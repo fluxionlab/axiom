@@ -1,0 +1,424 @@
+// What is lent to a callback, used after the loan has ended, or from inside another callback.
+
+///|
+priv struct KeptHook {
+  site : String
+  mut run : (async (String) -> Unit)?
+}
+
+///|
+impl @runtime.RuntimeHook for KeptHook with fn on_setup(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for KeptHook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  _events,
+) {
+  if self.run is Some(f) {
+    f("phase 1") catch {
+      err => raise @runtime.RuntimeError::ActionFailed(interaction="hook", message=err.to_string())
+    }
+  }
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for KeptHook with fn before_commit(self, _tx, _events) {
+  if self.run is Some(f) {
+    f("before_commit") catch {
+      err => raise @runtime.RuntimeError::ActionFailed(interaction="hook", message=err.to_string())
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for KeptHook with fn after_commit(self, _, _) {
+  if self.run is Some(f) {
+    f("after_commit") catch {
+      err => raise @runtime.RuntimeError::ActionFailed(interaction="hook", message=err.to_string())
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for KeptHook with fn on_async_scheduled(
+  _,
+  _,
+  _,
+  _,
+  _,
+  _,
+) {
+  ()
+}
+
+///|
+fn kept_schema() -> @core.Schema raise @core.SchemaError {
+  let interaction = fn(name : String) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=Create),
+      persistence=TransactionalAudit(
+        capture_result_ids=true,
+        retention_ttl_ms=None,
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "kept",
+      entities=[
+        @core.Entity::new("KeptBox", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("code"),
+        ]),
+        @core.Entity::new("KeptHost", properties=[
+          @core.Property::string("code"),
+          @core.Property::int("boxes", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("kept_count"),
+          target=@core.BindingTarget::Property(
+            record="KeptHost",
+            property="boxes",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="KeptBox"),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="code",
+              ),
+            ]),
+          ),
+        ),
+      ],
+      interactions=[
+        interaction("PutHost"),
+        interaction("PutBox"),
+        interaction("PutLate"),
+        interaction("FailLate"),
+        interaction("PutSlow"),
+        interaction("FailSlow"),
+      ],
+    ),
+  ])
+}
+
+///|
+fn box_of(name : String) -> Map[String, @driver.SqlValue] {
+  Map([
+    ("name", @driver.SqlValue::Text(name)),
+    ("code", @driver.SqlValue::Text("h")),
+  ])
+}
+
+///|
+priv struct Kept {
+  mut scope : @runtime.BusinessTransactionScope?
+  mut write : @runtime.ActionWriteContext?
+  told : Array[String]
+}
+
+///|
+async fn kept_controller(
+  driver : &@driver.DatabaseDriver,
+  kept : Kept,
+) -> @runtime.Controller {
+  let ctrl = @runtime.Controller::new(kept_schema(), driver)
+  ctrl.register_action("PutHost", async fn(write, _ctx) {
+    let _ = write.create_fact(
+      "KeptHost",
+      Map([("code", @driver.SqlValue::Text("h"))]),
+    )
+  })
+  for pair in [("PutBox", "body"), ("PutLate", "late"), ("PutSlow", "slow"), ("FailLate", "failed"), ("FailSlow", "failed slow")] {
+    let (name, value) = pair
+    ctrl.register_action(name, async fn(write, _ctx) {
+      if name == "PutBox" {
+        kept.write = Some(write)
+      }
+      if name.has_suffix("Slow") {
+        @async.sleep(60)
+      }
+      let _ = write.create_fact("KeptBox", box_of(value))
+      if name.has_prefix("Fail") {
+        raise @runtime.RuntimeError::ActionFailed(
+          interaction=name,
+          message="fails",
+        )
+      }
+    })
+  }
+  ctrl
+}
+
+///|
+async fn said(f : async () -> String) -> String {
+  f() catch {
+    @runtime.RuntimeError::BusinessTransactionBoundary(code~, ..) =>
+      match code {
+        @runtime.BusinessTransactionBoundaryCode::Aborted => "closed"
+        _ => "boundary"
+      }
+    @runtime.RuntimeError::PostCommitRerun(..) => "in transaction"
+    @runtime.RuntimeError::ActionFailed(message~, ..) =>
+      "action failed: " + message
+    err => {
+      let text = err.to_string()
+      if text.length() > 160 {
+        text.unsafe_substring(start=0, end=160)
+      } else {
+        text
+      }
+    }
+  }
+}
+
+///|
+async fn use_scope(bt : @runtime.BusinessTransactionScope, op : String) -> String {
+  said(async fn() {
+    match op {
+      "dispatch" => "dispatched \{bt.dispatch("PutLate", @runtime.InteractionContext::new()).error is None}"
+      "dispatch fails" => "dispatched \{bt.dispatch("FailLate", @runtime.InteractionContext::new()).error is None}"
+      "savepoint" => {
+        bt.with_savepoint(_ => ())
+        "savepoint"
+      }
+      "read" => "read \{bt.find_records("KeptBox").length()}"
+      "rerun_post_commit" => {
+        let _ = bt.rerun_post_commit("PutBox", @runtime.InteractionContext::new())
+        "ran"
+      }
+      _ => {
+        let _ = bt.rerun_create_mutation_side_effects("KeptBox", "x")
+        "ran"
+      }
+    }
+  })
+}
+
+///|
+async fn state_of(ctrl : @runtime.Controller) -> String {
+  let rows = ctrl.find_records("KeptBox").map(r => {
+    r.get("name").unwrap().as_text().unwrap()
+  })
+  rows.sort()
+  let events = ctrl
+    .find_records(@core.interaction_event_entity_name)
+    .map(r => r.get("interaction_name").unwrap().as_text().unwrap())
+    .filter(n => n != "PutHost")
+  events.sort()
+  let count = ctrl.find_records("KeptHost").map(r => match r.get("boxes") {
+    Some(Int(n)) => n.to_string()
+    _ => "-"
+  })
+  "rows \{rows.join(",")} events \{events.join(",")} counted \{count.join(",")}"
+}
+
+///|
+async fn scope_cell(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  site : String,
+  op : String,
+  mode : @runtime.BusinessTransactionOnDispatchError,
+) -> Unit {
+  let kept : Kept = { scope: None, write: None, told: [] }
+  let hook : KeptHook = { site, run: None }
+  let ctrl = kept_controller(driver, kept)
+  ctrl.register_hook(hook)
+  let busy = Ref(false)
+  let at = async fn(here : String) {
+    if here == site && !busy.val && kept.scope is Some(bt) {
+      busy.val = true
+      let was = bt.is_active()
+      kept.told.push("active \{was}: \{use_scope(bt, op)}")
+    }
+  }
+  hook.run = Some(at)
+  ctrl.register_action("PutBox", async fn(write, _ctx) {
+    let _ = write.create_fact("KeptBox", box_of("body"))
+    at("action")
+  })
+  ctrl.register_after_dispatch("PutBox", async fn(_after) {
+    at("after_dispatch")
+    Map([])
+  })
+  ctrl.register_transactional_audit_callback(async fn(audit) {
+    kept.told.push("audit of \{audit.interaction_names.join(",")}")
+    at("audit")
+  })
+  ctrl.setup()
+  let _ = ctrl.dispatch("PutHost", @runtime.InteractionContext::new())
+  kept.told.clear()
+  let outcome = said(async fn() {
+    let r = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="kept", on_dispatch_error=mode),
+      async fn(bt) {
+        kept.scope = Some(bt)
+        let _ = bt.dispatch("PutBox", @runtime.InteractionContext::new())
+      },
+    )
+    "committed \{r.dispatch_results.map(d => d.interaction_name).join(",")}"
+  })
+  println(
+    "SCOPE \{label} at=\{site} op=\{op} \{if mode == Abort { "Abort" } else { "Continue" }} | \{outcome} | \{kept.told.join(" ; ")} | aborted \{kept.scope.unwrap().is_aborted()} | \{state_of(ctrl)}",
+  )
+}
+
+///|
+async fn task_cell(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  what : String,
+  mode : @runtime.BusinessTransactionOnDispatchError,
+) -> Unit {
+  let kept : Kept = { scope: None, write: None, told: [] }
+  let ctrl = kept_controller(driver, kept)
+  ctrl.register_transactional_audit_callback(async fn(audit) {
+    kept.told.push("audit of \{audit.interaction_names.join(",")}")
+    @async.sleep(150)
+  })
+  ctrl.setup()
+  @async.with_task_group(async fn(group) {
+    let outcome = said(async fn() {
+      let r = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="kept", on_dispatch_error=mode),
+        async fn(bt) {
+          kept.scope = Some(bt)
+          let _ = bt.dispatch("PutBox", @runtime.InteractionContext::new())
+          group.spawn_bg(async fn() {
+            let s = match what {
+              "starts later" => {
+                @async.sleep(40)
+                use_scope(bt, "dispatch")
+              }
+              "running" =>
+                said(async fn() {
+                  "dispatched \{bt.dispatch("PutSlow", @runtime.InteractionContext::new()).error is None}"
+                })
+              "running, fails" =>
+                said(async fn() {
+                  "dispatched \{bt.dispatch("FailSlow", @runtime.InteractionContext::new()).error is None}"
+                })
+              _ =>
+                said(async fn() {
+                  bt.with_savepoint(async fn(sp) {
+                    @async.sleep(60)
+                    "dispatched \{sp.dispatch("PutLate", @runtime.InteractionContext::new()).error is None}"
+                  })
+                })
+            }
+            kept.told.push("task: " + s)
+          })
+          @async.sleep(20)
+        },
+      )
+      "committed \{r.dispatch_results.map(d => d.interaction_name).join(",")}"
+    })
+    kept.told.push(outcome)
+  })
+  println(
+    "TASK \{label} \{what} \{if mode == Abort { "Abort" } else { "Continue" }} | \{kept.told.join(" ; ")} | \{state_of(ctrl)}",
+  )
+}
+
+///|
+async fn write_cell(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  site : String,
+) -> Unit {
+  let kept : Kept = { scope: None, write: None, told: [] }
+  let hook : KeptHook = { site, run: None }
+  let ctrl = kept_controller(driver, kept)
+  ctrl.register_hook(hook)
+  let done = Ref(false)
+  let at = async fn(here : String) {
+    if here == site && !done.val && kept.write is Some(w) {
+      done.val = true
+      kept.told.push(
+        said(async fn() {
+          let _ = w.create_fact("KeptBox", box_of("kept"))
+          "written"
+        }),
+      )
+    }
+  }
+  hook.run = Some(at)
+  ctrl.register_after_dispatch("PutBox", async fn(_after) {
+    at("after_dispatch")
+    Map([])
+  })
+  ctrl.register_transactional_audit_callback(async fn(_audit) { at("audit") })
+  ctrl.setup()
+  let _ = ctrl.dispatch("PutHost", @runtime.InteractionContext::new())
+  let outcome = said(async fn() {
+    if site.has_prefix("body") {
+      let r = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="kept"),
+        async fn(bt) {
+          let _ = bt.dispatch("PutBox", @runtime.InteractionContext::new())
+          at(site)
+        },
+      )
+      "committed \{r.dispatch_results.map(d => d.mutations.length().to_string()).join(",")}"
+    } else {
+      let r = ctrl.dispatch("PutBox", @runtime.InteractionContext::new())
+      "dispatched, \{r.mutations.length()} mutations"
+    }
+  })
+  println(
+    "WRITE \{label} at=\{site} | \{outcome} | \{kept.told.join(" ; ")} | \{state_of(ctrl)}",
+  )
+}
+
+///|
+async fn on_both(
+  name : String,
+  f : async (&@driver.DatabaseDriver, String) -> Unit,
+) -> Unit {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(db, "SQLite")
+  db.close()
+  let _ : Unit = @driver.with_isolated_pg_db(name, async fn(pg) {
+    f(pg, "PostgreSQL")
+  })
+}
+
+///|
+async test "probe kept: scope" {
+  for site in ["action", "after_dispatch", "phase 1", "before_commit", "audit", "after_commit"] {
+    for op in ["dispatch", "dispatch fails", "savepoint", "read", "rerun_post_commit", "rerun_side_effects"] {
+      on_both("probe_kept", async fn(d, l) { scope_cell(d, l, site, op, Abort) })
+      if op == "dispatch fails" {
+        on_both("probe_kept", async fn(d, l) {
+          scope_cell(d, l, site, op, Continue)
+        })
+      }
+    }
+  }
+}
+
+///|
+async test "probe kept: task" {
+  for what in ["starts later", "running", "running, fails", "savepoint running"] {
+    on_both("probe_kept", async fn(d, l) { task_cell(d, l, what, Abort) })
+    on_both("probe_kept", async fn(d, l) { task_cell(d, l, what, Continue) })
+  }
+}
+
+///|
+async test "probe kept: write context" {
+  for site in ["after_dispatch", "phase 1", "before_commit", "audit", "after_commit", "body"] {
+    on_both("probe_kept", async fn(d, l) { write_cell(d, l, site) })
+  }
+}

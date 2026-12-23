@@ -1,0 +1,20 @@
+== 99ab94f native
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxion
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:34
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mb
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@flu
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== 99ab94f js
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxion
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:34
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mb
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@flu
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== HEAD native
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+== HEAD js
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green

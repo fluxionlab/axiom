@@ -1,0 +1,693 @@
+KEPT SQLite | dispatch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | dispatch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ resolve | reached true | refused | unchanged true
+KEPT SQLite | event source | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | dispatch @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | event source | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ timer | reached true | refused | unchanged true
+KEPT SQLite | settle | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | settle | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | due patch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT PostgreSQL | due patch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | due interaction | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | event source @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | due interaction | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ compute | reached true | refused | unchanged true
+KEPT SQLite | due tick | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | due tick | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ timer | reached true | refused | unchanged true
+KEPT SQLite | cleanup | done [2] | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw LaterTasks"))]; tasks 0; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | cleanup | done [2] | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw LaterTasks"))]; tasks 0; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | retention ttl | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT PostgreSQL | retention ttl | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | retention cap | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | settle @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | retention cap | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT SQLite | erase | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | erase | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ compute | reached true | refused | unchanged true
+KEPT SQLite | recompute | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | recompute | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ timer | reached true | refused | unchanged true
+KEPT SQLite | propagate | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ phase1 | reached true | refused | unchanged true
+KEPT PostgreSQL | propagate | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ phase1 | reached true | refused | unchanged true
+LEFT SQLite | due patch @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ compute | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ compute | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ timer | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ timer | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ compute | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ compute | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ timer | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ timer | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due tick @ resolve | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ resolve | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ compute | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ compute | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ timer | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ timer | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ phase1 | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ phase1 | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | cleanup @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ resolve | reached true | refused | unchanged true
+LEFT SQLite | cleanup @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ compute | reached true | refused | unchanged true
+LEFT SQLite | cleanup @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ timer | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ resolve | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ compute | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ timer | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ resolve | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ compute | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ timer | reached true | refused | unchanged true
+LEFT SQLite | erase @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ resolve | reached true | refused | unchanged true
+LEFT SQLite | erase @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ compute | reached true | refused | unchanged true
+LEFT SQLite | erase @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ timer | reached true | refused | unchanged true
+LEFT SQLite | erase @ phase1 | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ phase1 | reached true | refused | unchanged true
+LEFT SQLite | recompute @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ resolve | reached true | refused | unchanged true
+LEFT SQLite | recompute @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ compute | reached true | refused | unchanged true
+LEFT SQLite | recompute @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ timer | reached true | refused | unchanged true
+LEFT SQLite | propagate @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ resolve | reached true | refused | unchanged true
+LEFT SQLite | propagate @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ compute | reached true | refused | unchanged true
+LEFT SQLite | propagate @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ timer | reached true | refused | unchanged true
+Total tests: 2, passed: 2, failed: 0.
+$ native 'c55w caught*'
+CAUGHT SQLite | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | alone | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, abort | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, continue | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+Total tests: 1, passed: 1, failed: 0.
+$ native 'c55w timers*'
+TIMER sqlite, cancelled | true; 
+TIMER sqlite, refused at the commit | failed Success; 
+TIMER sqlite, retried | accepted Applied; runs 2; later - Host h due 4000 fence 0 {}
+TIMER sqlite, moved | later - Host h due 6000 fence 0 {}
+TIMER sqlite, delivered again | runs 0; later - Host h due 6000 fence 0 {}
+TIMER sqlite, removed | 
+TIMER sqlite, stale of 2 | true; runs 0; 
+TIMER pg, cancelled | true; 
+TIMER pg, refused at the commit | failed Success; 
+TIMER pg, retried | accepted Applied; runs 2; later - Host h due 4000 fence 0 {}
+TIMER pg, moved | later - Host h due 6000 fence 0 {}
+TIMER pg, delivered again | runs 0; later - Host h due 6000 fence 0 {}
+TIMER pg, removed | 
+TIMER pg, stale of 2 | true; runs 0; 
+Total tests: 1, passed: 1, failed: 0.
+$ native 'c55w cleanup*'
+CLEANUP sqlite | capabilities | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | capabilities | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | capabilities | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | capabilities | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | begin | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | begin | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | begin | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | begin | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | SELECT | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | SELECT | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | SELECT | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | SELECT | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | DELETE | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | DELETE | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | DELETE | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | DELETE | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | before_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | before_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | before_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | before_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | after_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | after_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | after_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | after_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+Total tests: 1, passed: 1, failed: 0.
+$ native 'c55w names*'
+NAME sqlite | Box
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | BoxTag
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | BoxLid
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | OpenBox
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | n_Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _ClockTick_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _InteractionEvent_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _RealDictionary_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | Box
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | BoxTag
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | BoxLid
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | OpenBox
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | n_Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _ClockTick_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _InteractionEvent_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _RealDictionary_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+Total tests: 1, passed: 1, failed: 0.
+$ js 'c55w probe: *'
+KEPT SQLite | dispatch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | dispatch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ resolve | reached true | refused | unchanged true
+KEPT SQLite | event source | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | event source | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ compute | reached true | refused | unchanged true
+KEPT SQLite | settle | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | dispatch @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | settle | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT SQLite | due patch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | dispatch @ phase1 | reached true | refused | unchanged true
+KEPT PostgreSQL | due patch | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | dispatch @ phase1 | reached true | refused | unchanged true
+LEFT SQLite | event source @ resolve | reached true | refused | unchanged true
+KEPT SQLite | due interaction | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | due interaction | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ compute | reached true | refused | unchanged true
+KEPT SQLite | due tick | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | due tick | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT SQLite | cleanup | done [2] | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw LaterTasks"))]; tasks 0; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | event source @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | cleanup | done [2] | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw LaterTasks"))]; tasks 0; own timers [Some(Int(5000))]
+LEFT SQLite | event source @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | retention ttl | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+KEPT PostgreSQL | retention ttl | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | event source @ phase1 | reached true | refused | unchanged true
+KEPT SQLite | retention cap | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ resolve | reached true | refused | unchanged true
+KEPT PostgreSQL | retention cap | done 1 | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ resolve | reached true | refused | unchanged true
+KEPT SQLite | erase | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ compute | reached true | refused | unchanged true
+KEPT PostgreSQL | erase | done | places timer,phase1,compute,resolve | bad  | changed true leak false 77 false | jobs []; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ compute | reached true | refused | unchanged true
+KEPT SQLite | recompute | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ timer | reached true | refused | unchanged true
+KEPT PostgreSQL | recompute | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw _ClockTick_"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ timer | reached true | refused | unchanged true
+KEPT SQLite | propagate | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT SQLite | settle @ phase1 | reached true | refused | unchanged true
+KEPT PostgreSQL | propagate | done | places timer,compute,resolve | bad  | changed true leak false 77 false | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("saw Evt"))]; tasks 1; own timers [Some(Int(5000))]
+LEFT PostgreSQL | settle @ phase1 | reached true | refused | unchanged true
+LEFT SQLite | due patch @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ compute | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ compute | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ timer | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ timer | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due patch @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due patch @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ resolve | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ compute | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ compute | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ timer | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ timer | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due interaction @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT PostgreSQL | due interaction @ phase1 | reached true | refused, to be tried again | unchanged true
+LEFT SQLite | due tick @ resolve | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ resolve | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ compute | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ compute | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ timer | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ timer | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | due tick @ phase1 | reached true | refused, to be tried again | unchanged false
+LEFT PostgreSQL | due tick @ phase1 | reached true | refused, to be tried again | unchanged false
+LEFT SQLite | cleanup @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ resolve | reached true | refused | unchanged true
+LEFT SQLite | cleanup @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ compute | reached true | refused | unchanged true
+LEFT SQLite | cleanup @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | cleanup @ timer | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ resolve | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ compute | reached true | refused | unchanged true
+LEFT SQLite | retention ttl @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | retention ttl @ timer | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ resolve | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ compute | reached true | refused | unchanged true
+LEFT SQLite | retention cap @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | retention cap @ timer | reached true | refused | unchanged true
+LEFT SQLite | erase @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ resolve | reached true | refused | unchanged true
+LEFT SQLite | erase @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ compute | reached true | refused | unchanged true
+LEFT SQLite | erase @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ timer | reached true | refused | unchanged true
+LEFT SQLite | erase @ phase1 | reached true | refused | unchanged true
+LEFT PostgreSQL | erase @ phase1 | reached true | refused | unchanged true
+LEFT SQLite | recompute @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ resolve | reached true | refused | unchanged true
+LEFT SQLite | recompute @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ compute | reached true | refused | unchanged true
+LEFT SQLite | recompute @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | recompute @ timer | reached true | refused | unchanged true
+LEFT SQLite | propagate @ resolve | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ resolve | reached true | refused | unchanged true
+LEFT SQLite | propagate @ compute | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ compute | reached true | refused | unchanged true
+LEFT SQLite | propagate @ timer | reached true | refused | unchanged true
+LEFT PostgreSQL | propagate @ timer | reached true | refused | unchanged true
+Total tests: 2, passed: 2, failed: 0.
+$ js 'c55w caught*'
+CAUGHT SQLite | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | alone | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, abort | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, continue | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+Total tests: 1, passed: 1, failed: 0.
+$ js 'c55w timers*'
+TIMER sqlite, cancelled | true; 
+TIMER sqlite, refused at the commit | failed Success; 
+TIMER sqlite, retried | accepted Applied; runs 2; later - Host h due 4000 fence 0 {}
+TIMER sqlite, moved | later - Host h due 6000 fence 0 {}
+TIMER sqlite, delivered again | runs 0; later - Host h due 6000 fence 0 {}
+TIMER sqlite, removed | 
+TIMER sqlite, stale of 2 | true; runs 0; 
+TIMER pg, cancelled | true; 
+TIMER pg, refused at the commit | failed Success; 
+TIMER pg, retried | accepted Applied; runs 2; later - Host h due 4000 fence 0 {}
+TIMER pg, moved | later - Host h due 6000 fence 0 {}
+TIMER pg, delivered again | runs 0; later - Host h due 6000 fence 0 {}
+TIMER pg, removed | 
+TIMER pg, stale of 2 | true; runs 0; 
+Total tests: 1, passed: 1, failed: 0.
+$ js 'c55w cleanup*'
+CLEANUP sqlite | capabilities | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | capabilities | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | capabilities | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | capabilities | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | begin | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | begin | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | begin | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | begin | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | SELECT | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | SELECT | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | SELECT | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | SELECT | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | DELETE | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | DELETE | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | DELETE | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | DELETE | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | before_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | before_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | before_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | before_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP sqlite | after_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP pg | after_commit | declared false | came 1, accepted, own 1 to 0, other applied pending | next: refused, other applied pending
+CLEANUP sqlite | after_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+CLEANUP pg | after_commit | declared true | came 1, accepted, own 1 to 0, other applied pending | next: accepted, other pending
+Total tests: 1, passed: 1, failed: 0.
+$ js 'c55w names*'
+NAME sqlite | Box
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | BoxTag
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | BoxLid
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | OpenBox
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | n_Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _ClockTick_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _InteractionEvent_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME sqlite | _RealDictionary_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | Box
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | BoxTag
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | BoxLid
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | OpenBox
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | n_Pet
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _ClockTick_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _InteractionEvent_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+NAME pg | _RealDictionary_
+    attach: InvalidConfiguration("async task table 'T' of computation 'later' 
+    list: InvalidConfiguration("async task table 'T' of computation 'later' 
+    setup: Unsupported("async task table 'T' of computation 'later' 
+    cleanup: InvalidConfiguration("async task table 'T' of computation 'later' 
+    find: InvalidConfiguration("async task table 'T' of computation 'later' 
+    return: InvalidConfiguration("async task table 'T' of computation 'later' 
+    invalidate: InvalidConfiguration("async task table 'T' of computation 'later' 
+    migration: Runtime(Unsupported("async task table 'T' of the asynchronous computation on 'property:Job.mark' 
+Total tests: 1, passed: 1, failed: 0.

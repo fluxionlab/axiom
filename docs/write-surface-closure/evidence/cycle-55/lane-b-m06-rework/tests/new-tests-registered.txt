@@ -1,0 +1,2 @@
+$ bash docs/write-surface-closure/evidence/cycle-55/lane-b-m06-rework/tests/new-tests-registered.sh     # at c91edd5b, with the rows of this commit
+test files added since e225a67: 89, without exactly one row: 0

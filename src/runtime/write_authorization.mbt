@@ -8,18 +8,11 @@ pub(all) struct ComputationOwner {
 }
 
 ///|
-/// The id a binding declares for its computation
-/// (`@core.ComputationBinding::computation_id`).
-pub fn declared_computation_id(binding : @core.ComputationBinding) -> String {
-  binding.computation_id()
-}
-
-///|
 pub fn ComputationOwner::of_binding(
   binding : @core.ComputationBinding,
 ) -> ComputationOwner {
   {
-    id: declared_computation_id(binding),
+    id: binding.computation_id(),
     target: ComputationTarget::of_binding_target(binding.target),
   }
 }
@@ -63,7 +56,7 @@ fn sequence_of_owner(
   for binding in schema.resolved_bindings() {
     if binding.spec is ScopedSequence(spec) &&
       binding.target.canonical_key() == key &&
-      declared_computation_id(binding) == owner.id {
+      binding.computation_id() == owner.id {
       return Some(spec)
     }
   }

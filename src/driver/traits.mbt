@@ -28,6 +28,10 @@ pub(open) trait DatabaseDriver {
   async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
   async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
   async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+  /// Returns only where the database has committed. Where it has rolled back instead, as after
+  /// a statement that failed and whose error was caught, this raises. That holds as long as
+  /// nothing but the driver ends the transaction: a `COMMIT` or `ROLLBACK` the application runs
+  /// on the connection as a statement of its own is not noticed on PostgreSQL.
   async fn commit(Self, &TransactionConn) -> Unit raise DriverError
   async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
   async fn close(Self) -> Unit raise DriverError

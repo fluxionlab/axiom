@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src/computations 235cec79 'sequence reservation: *'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/computations 235cec79 'sequence reservation: *'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green

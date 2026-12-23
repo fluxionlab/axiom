@@ -1,0 +1,24 @@
+== a87d58ba native
+ZZ a hook catches a conflict last: done after 2; the hook ran 2, after_commit 1, announced 1, boxes 1, idle in tx 0
+ZZ a hook catches a wrong last: failed 25P02; the hook ran 1, after_commit 0, announced 0, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.
+== a87d58ba js
+ZZ a hook catches a conflict last: done after 2; the hook ran 2, after_commit 1, announced 1, boxes 1, idle in tx 0
+ZZ a hook catches a wrong last: failed 25P02; the hook ran 1, after_commit 0, announced 0, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.
+== 1a72a1b9 native
+ZZ a hook catches a conflict last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+ZZ a hook catches a wrong last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.
+== 1a72a1b9 js
+ZZ a hook catches a conflict last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+ZZ a hook catches a wrong last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.
+== e225a675 native
+ZZ a hook catches a conflict last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+ZZ a hook catches a wrong last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.
+== e225a675 js
+ZZ a hook catches a conflict last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+ZZ a hook catches a wrong last: done after 1; the hook ran 1, after_commit 1, announced 1, boxes 0, idle in tx 0
+Total tests: 1, passed: 1, failed: 0.

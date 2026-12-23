@@ -157,6 +157,54 @@ fn collision_with_tables(
 }
 
 ///|
+/// The names under which an event tells of something other than a task: the
+/// records of `schema` (every entity and relation, views and merged ones among
+/// them, and the base of a merged one that `table_map` adds), its dictionaries,
+/// whose dependents are found under the same names, and the tick of the clock.
+/// Each is described for an error message.
+fn other_event_names(
+  schema : @core.Schema,
+  table_map : @storage.EntityToTableMap,
+) -> Map[String, String] {
+  let names : Map[String, String] = Map([])
+  for d in schema.dictionaries {
+    names.set(d.name, "dictionary '" + d.name + "'")
+  }
+  for name, _ in table_map.relations {
+    names.set(name, "relation '" + name + "'")
+  }
+  for r in schema.relations {
+    names.set(r.name, "relation '" + r.name + "'")
+  }
+  for name, _ in table_map.entities {
+    names.set(name, "entity '" + name + "'")
+  }
+  for e in schema.entities {
+    names.set(e.name, "entity '" + e.name + "'")
+  }
+  names.set(@runtime.clock_tick_event_record_name, "the tick of the clock")
+  names
+}
+
+///|
+/// Describes what of `schema` has the name `task_table` in events
+/// (`other_event_names`); `None` when nothing has. A cleanup tells of the tasks
+/// it deletes by events under the name of their table, so what reads the other
+/// would take them for its own. Events are told apart by the whole name and its
+/// case, unlike tables (`table_name_key`). The engine refuses such a name
+/// wherever it refuses the name of another table, and the migration engine
+/// refuses to make such a table.
+pub fn task_table_event_name_collision(
+  _cap : @kernel.Cap,
+  schema : @core.Schema,
+  task_table : String,
+) -> String? {
+  other_event_names(schema, @storage.EntityToTableMap::from_schema(schema)).get(
+    task_table,
+  )
+}
+
+///|
 /// Prefix of the transient tables of the migration engine's SQLite column
 /// rebuild, which drops such a table if it exists. Named by value for the same
 /// reason as the migration tables above.

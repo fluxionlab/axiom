@@ -1,0 +1,32 @@
+ZZ pool 1 Abort | nothing |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | nothing |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 1 Abort | reads only |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | reads only |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 1 Abort | a wrong read caught | caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | a wrong read caught | caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 1 Abort | a wrong read caught in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | a wrong read caught in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 1 Abort | a wrong read, savepoint, wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | a wrong read, savepoint, wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 1 Abort | a lost savepoint inside a caught error | caught, savepoint failed 25P02 | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 1 Continue | a lost savepoint inside a caught error | caught, savepoint failed 25P02 | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | nothing |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | nothing |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | reads only |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | reads only |  | committed 0 | boxes 0 announced 0 after_commit 0 on_rollback 0 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a wrong read caught | caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a wrong read caught | caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a wrong read caught in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a wrong read caught in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a wrong read, savepoint, wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a wrong read, savepoint, wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a conflict caught | caught | conflict 40001 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0; again: committed 1 boxes 1 | next dispatch ok
+ZZ pool 3 Continue | a conflict caught | caught | conflict 40001 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0; again: committed 1 boxes 1 | next dispatch ok
+ZZ pool 3 Abort | a conflict in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a conflict in a savepoint | savepoint failed 25P02 | committed 1 | boxes 1 announced 1 after_commit 1 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a conflict in a savepoint, then a wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a conflict in a savepoint, then a wrong read | savepoint failed 25P02, caught | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 2 idle in tx 0 | next dispatch ok
+ZZ pool 3 Abort | a lost savepoint inside a caught error | caught, savepoint failed 25P02 | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+ZZ pool 3 Continue | a lost savepoint inside a caught error | caught, savepoint failed 25P02 | failed 25P02 | boxes 0 announced 0 after_commit 0 on_rollback 1 idle in tx 0 | next dispatch ok
+Total tests: 1, passed: 1, failed: 0.
+exit 0

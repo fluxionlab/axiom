@@ -124,6 +124,10 @@ extern "C" fn c_pg_res_err_msg(r : PgResHandle) -> Bytes = "axiom_pg_res_err_msg
 
 ///|
 #borrow(r)
+extern "C" fn c_pg_res_cmd_status(r : PgResHandle) -> Bytes = "axiom_pg_res_cmd_status"
+
+///|
+#borrow(r)
 extern "C" fn c_pg_res_cmd_tuples(r : PgResHandle) -> Int64 = "axiom_pg_res_cmd_tuples"
 
 ///|
@@ -234,6 +238,8 @@ priv struct PgConnSlot {
   notify_fd : @raw_fd.RawFd
   notify_buf : FixedArray[Byte]
   mut broken : Bool
+  /// The first error of the transaction that is open that no savepoint took back
+  mut failure : DriverError?
   mut closed : Bool
   mut waiting : Bool
   mut notify_closed : Bool
@@ -363,6 +369,7 @@ async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
     notify_fd,
     notify_buf: FixedArray::make(64, b'\x00'),
     broken: false,
+    failure: None,
     closed: false,
     waiting: false,
     notify_closed: false,
@@ -477,7 +484,13 @@ async fn run_pg_raw_native(
   if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
     slot.broken = true
   }
-  raise classify_postgres_error(sqlstate_opt, constraint_opt, column_opt, msg)
+  let err = classify_postgres_error(
+    sqlstate_opt, constraint_opt, column_opt, msg,
+  )
+  if slot.failure is None {
+    slot.failure = Some(err)
+  }
+  raise err
 }
 
 ///|
@@ -753,6 +766,7 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
     [],
   )
   c_pg_res_clear(res)
+  slot.failure = None
 }
 
 ///|
@@ -797,6 +811,7 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   errdefer self.release_conn(slot, true)
   let res = run_pg_raw_native(slot, isolation_begin_sql(isolation), [])
   c_pg_res_clear(res)
+  slot.failure = None
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
   PostgresTxConn::{ driver: self, tx_id: tid, }
@@ -814,10 +829,16 @@ pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
       )
   }
   self.active_txs.remove(tid)
-  errdefer self.release_conn(slot, true)
-  let res = run_pg_raw_native(slot, "COMMIT", [])
-  c_pg_res_clear(res)
+  let answer = {
+    errdefer self.release_conn(slot, true)
+    let res = run_pg_raw_native(slot, "COMMIT", [])
+    let answer = @utf8.decode_lossy(c_pg_res_cmd_status(res)[:])
+    c_pg_res_clear(res)
+    answer
+  }
+  // Whatever the answer, the transaction is over and the connection is good
   self.release_conn(slot, false)
+  check_commit_answer(answer, slot.failure)
 }
 
 ///|

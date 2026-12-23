@@ -1,0 +1,12 @@
+$ bash scripts/escape-proof.sh --target native src 0c1529e9 '*task table*named as a*'
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:275 ("a definition that comes after attach is not used with a task table named as a record") failed: src/async_task_table_record_name_test.mbt:297:5-297:59@fluxionlab/axiom FAILED: `[] != ["refused", "refused", "refused"]`
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:302 ("a migration makes no task table named as a record, and leaves one that has such a name") failed: src/async_task_table_record_name_test.mbt:314:5-314:63@fluxionlab/axiom FAILED: `("installed", 13) != ("refused", 0)`
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: src/async_task_table_record_name_test.mbt:271:3-271:38@fluxionlab/axiom FAILED: `"sqlite 'BoxTag': removed [2]; wrong BoxTag Some(Int(0)) of 2; heard \npg 'BoxTag': removed [2]; wrong BoxTag Some(Int(0)) of 2; heard \nsqlite 'BoxLid': removed [2]; wrong BoxLid Some(Int(0)) of 2; 
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 0c1529e9 '*task table*named as a*'
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:275 ("a definition that comes after attach is not used with a task table named as a record") failed: src/async_task_table_record_name_test.mbt:297:5-297:59@fluxionlab/axiom FAILED: `[] != ["refused", "refused", "refused"]`
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:302 ("a migration makes no task table named as a record, and leaves one that has such a name") failed: src/async_task_table_record_name_test.mbt:314:5-314:63@fluxionlab/axiom FAILED: `("installed", 13) != ("refused", 0)`
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: src/async_task_table_record_name_test.mbt:271:3-271:38@fluxionlab/axiom FAILED: `"sqlite 'BoxTag': removed [2]; wrong BoxTag Some(Int(0)) of 2; heard \npg 'BoxTag': removed [2]; wrong BoxTag Some(Int(0)) of 2; heard \nsqlite 'BoxLid': removed [2]; wrong BoxLid Some(Int(0)) of 2; 
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]

@@ -44,7 +44,7 @@ fix-commit: f5ac7d6f87098aa819cda38aa3790a49185d16c7
   | `src/migration/recompute_executor.mbt` 整体重算 | 正式执行时有 | covered |
   | 同上，模拟 | 没有 | 有意：全部回滚 |
   | `src/migration/keyset_batch.mbt` 全局值、逐行两处 | 有 | covered |
-  | `src/async_computations/engine.mbt` 应用异步结果 | 没有 | 成立，不在本条修：`async_return` 经 `comp_ctx` 设的计时器同样丢掉，不报错（`E/probes/timer-set-in-async-return.mbt.txt`，两库、native 与 js）；写进提案，待主 agent 登记 |
+  | `src/async_computations/engine.mbt` 应用异步结果 | 没有；后来改为有 | 不在本条修，另记 `2026-12-23-timer-set-in-async-return-is-lost.md`（探针 `E/probes/timer-set-in-async-return.mbt.txt`，两库、native 与 js） |
   | `src/runtime/scheduler.mbt` 派发 | 有 | covered |
   | `src/computations/scoped_sequence.mbt` 两处 | 没有 | 不适用：序列不设计时器 |
 

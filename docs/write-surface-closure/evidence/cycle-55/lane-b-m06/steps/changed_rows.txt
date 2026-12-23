@@ -1,0 +1,7 @@
+HX-058	本项关闭（处置：保留；前提：TR-098、TR-099 删除	本项关闭（处置：保留）	basis kept	
+HX-085	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+HX-086	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+TR-100	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-101	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-111	未归类	交互之内的写（属第 2、3 项）	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 

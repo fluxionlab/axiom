@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src/runtime b7c9f6ca 'running read: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/runtime b7c9f6ca 'running read: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green

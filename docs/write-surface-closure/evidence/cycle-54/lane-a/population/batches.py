@@ -5,6 +5,8 @@
 # `B3` in a batch stands for the rows b3.txt gives that verdict. Judgements are an estimate (rows that differ only in facts a command gives count as one).
 # The order after the acceptance of the first step (lane-a-acceptor/acceptance.md, 切法): A7 before A8, A5 before A9, HX-117 in A5, A6 before A8.
 # A8 was over 30 rows on 4219524 (carry-segments.txt: 40 rows to adjudicate again); A11 takes those that can wait for it.
+# A12 (cycle 55): HX-082 and HX-083 state what the rows of the open methods of Controller say, HX-087 those of ManagedRuntime. Run
+# evidence/cycle-55/lane-b-m06/steps/open_methods.py again first: it has to give none for Controller, and for ManagedRuntime. A10 would be over 30 rows with them.
 # The `after` column is written by hand; what the bases cite is checked by lane-a-acceptor/scripts/cite_check.py before two batches are merged.
 # A batch all of whose rows are adjudicated is printed with no rows. A0 has the rows of the first step that carry-calibration.txt judges 重裁 on M4.
 # usage (repository root): python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/batches.py <ids file>
@@ -40,6 +42,7 @@ B = [
     ('A10 additions, second half', 5, 'read', 20, 'A9', 'HX-169..197'),
     ('A8 locked rows, in place', 5, 'read', 20, 'A1 A4 A6 A7', 'C'),
     ('A11 locked rows no row of A8 rests on, in place', 6, 'read', 4, 'A8', LAST),
+    ('A12 what gives out Controller and ManagedRuntime, additions of M-06', 6, 'read', 4, 'A2 A4 A5 A7 A9 A10', 'HX-082..083 HX-087 HX-201..202'),
 ]
 C = {l.split('\t')[0] for l in open(f'{O}/population/carry-segments.txt', encoding='utf-8') if l.split('\t')[1:2] == ['重裁']}
 seen, bad, wave = {}, 0, {}

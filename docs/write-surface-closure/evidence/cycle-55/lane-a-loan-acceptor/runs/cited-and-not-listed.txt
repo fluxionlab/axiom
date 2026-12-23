@@ -1,0 +1,11 @@
+# Rows of population.md that have been adjudicated and cite, by name, a declaration changed by the four fixes that section 3 of proposal.md does not list.
+population.md | execute_compute_outcome_in_tx | adjudicated 0:  | not yet 1: AD-009
+population.md | propagate_mutations_with_phase1_in_tx | adjudicated 2: TR-018 TR-019 | not yet 1: TR-125
+population.md | apply_computation_output | adjudicated 1: OV-002 | not yet 0: 
+population.md | ComputationContext::new | adjudicated 22: TR-054 TR-145 TR-146 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162 HX-052 SC-007 SC-008 SC-009 OV-002 | not yet 2: HX-080 SC-010
+population.md | AsyncComputationHandle | adjudicated 0:  | not yet 6: TR-020 TR-021 HX-093 SC-004 AD-010 AD-011
+population-additions.md | execute_compute_outcome_in_tx | adjudicated 0:  | not yet 0: 
+population-additions.md | propagate_mutations_with_phase1_in_tx | adjudicated 0:  | not yet 0: 
+population-additions.md | apply_computation_output | adjudicated 0:  | not yet 0: 
+population-additions.md | ComputationContext::new | adjudicated 0:  | not yet 2: HX-165 HX-185
+population-additions.md | AsyncComputationHandle | adjudicated 0:  | not yet 0: 

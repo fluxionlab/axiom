@@ -1,0 +1,139 @@
+CALLS None 0
+MIGRATION SQLite | batch None | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+CALLS None 0
+MIGRATION PostgreSQL | batch None | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+CALLS Some("custom full") 3
+MIGRATION SQLite | batch None | custom full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION PostgreSQL | batch None | custom full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION SQLite | batch None | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION PostgreSQL | batch None | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION SQLite | batch None | transform data returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION PostgreSQL | batch None | transform data returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION SQLite | batch None | transform property returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION PostgreSQL | batch None | transform property returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION SQLite | batch None | realtime value returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION PostgreSQL | batch None | realtime value returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION SQLite | batch None | realtime next returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION PostgreSQL | batch None | realtime next returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION SQLite | batch None | handle full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION PostgreSQL | batch None | handle full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION SQLite | batch None | hook timer returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION PostgreSQL | batch None | hook timer returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION SQLite | batch None | custom full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION PostgreSQL | batch None | custom full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION SQLite | batch None | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION PostgreSQL | batch None | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION SQLite | batch None | transform data fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION PostgreSQL | batch None | transform data fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION SQLite | batch None | transform property fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION PostgreSQL | batch None | transform property fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION SQLite | batch None | realtime value fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION PostgreSQL | batch None | realtime value fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION SQLite | batch None | realtime next fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION PostgreSQL | batch None | realtime next fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION SQLite | batch None | handle full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION PostgreSQL | batch None | handle full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION SQLite | batch None | hook timer fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION PostgreSQL | batch None | hook timer fails | failed | unchanged | again migrated, as the clean one true
+CALLS None 0
+MIGRATION SQLite | batch Some(1) | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+CALLS None 0
+MIGRATION PostgreSQL | batch Some(1) | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+CALLS Some("custom full") 3
+MIGRATION SQLite | batch Some(1) | custom full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION PostgreSQL | batch Some(1) | custom full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION SQLite | batch Some(1) | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION PostgreSQL | batch Some(1) | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION SQLite | batch Some(1) | transform data returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION PostgreSQL | batch Some(1) | transform data returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION SQLite | batch Some(1) | transform property returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION PostgreSQL | batch Some(1) | transform property returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION SQLite | batch Some(1) | realtime value returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION PostgreSQL | batch Some(1) | realtime value returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION SQLite | batch Some(1) | realtime next returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION PostgreSQL | batch Some(1) | realtime next returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION SQLite | batch Some(1) | handle full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION PostgreSQL | batch Some(1) | handle full returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION SQLite | batch Some(1) | hook timer returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION PostgreSQL | batch Some(1) | hook timer returns | refused | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION SQLite | batch Some(1) | custom full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("custom full") 3
+MIGRATION PostgreSQL | batch Some(1) | custom full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION SQLite | batch Some(1) | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("dictionary compute") 3
+MIGRATION PostgreSQL | batch Some(1) | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION SQLite | batch Some(1) | transform data fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform data") 3
+MIGRATION PostgreSQL | batch Some(1) | transform data fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION SQLite | batch Some(1) | transform property fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("transform property") 3
+MIGRATION PostgreSQL | batch Some(1) | transform property fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION SQLite | batch Some(1) | realtime value fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime value") 3
+MIGRATION PostgreSQL | batch Some(1) | realtime value fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION SQLite | batch Some(1) | realtime next fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("realtime next") 3
+MIGRATION PostgreSQL | batch Some(1) | realtime next fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION SQLite | batch Some(1) | handle full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("handle full") 3
+MIGRATION PostgreSQL | batch Some(1) | handle full fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION SQLite | batch Some(1) | hook timer fails | failed | unchanged | again migrated, as the clean one true
+CALLS Some("hook timer") 1
+MIGRATION PostgreSQL | batch Some(1) | hook timer fails | failed | unchanged | again migrated, as the clean one true
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+

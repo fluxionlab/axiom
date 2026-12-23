@@ -1186,15 +1186,8 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
     before_snapshots=[_snap],
     external_blobs=[],
   )
-  let erased = @driver.with_transaction(
-    @kernel.Cap::mint(),
-    drv,
-    isolation=@axiom.IsolationLevel::ReadCommitted,
-    async fn(tx) {
-      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
-    },
-  )
-  assert_eq(erased, 1)
+  let erased = ctrl.erase_subject("User", "u1", @axiom.PiiErasureMode::Erase)
+  assert_eq(erased.hook_rows_erased, 1)
   assert_eq(pii_spy.calls, 1)
   @axiom.close_driver(drv)
 }

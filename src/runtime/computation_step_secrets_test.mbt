@@ -379,3 +379,227 @@ async test "known secret values: what a computation wrote in the step that faile
     })
   })
 }
+
+///|
+/// A computation whose resolution of its hosts creates the host of a group and then fails.
+/// The built-in aggregates create theirs as the last step of the resolution, so the failure
+/// is staged by a handle that has the capability of the kernel. The key of the host is
+/// secret and does not come from the row of the event: only the event of the host holds it.
+priv struct HostMaking {
+  mut created : Bool
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn id(_self) {
+  "host_making"
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn target(_self) {
+  @runtime.ComputationTarget::Property(entity="MadeGroup", property="size")
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn data_dep_sources(_self) {
+  ["MadeItem"]
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn plan_incremental(
+  _self,
+  _ev,
+) {
+  @runtime.IncrementalPlan::FullRecompute("host_making")
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn resolve_target_ids(
+  self,
+  ctx,
+  _ev,
+) {
+  let (_, created) = ctx.ensure_group_host_by_key(
+    @kernel.Cap::mint(),
+    "MadeGroup",
+    ["code"],
+    Map([("code", @driver.SqlValue::Text("group-c41d08"))]),
+  )
+  self.created = created
+  raise @runtime.RuntimeError::ActionFailed(
+    interaction="host_making",
+    message="leaked group-c41d08",
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn compute_full(
+  _self,
+  _ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn compute_incremental(
+  _self,
+  _ctx,
+  _ev,
+  _host_id,
+  _last_val,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn compute_batch_incremental(
+  _self,
+  _ctx,
+  _events,
+  _skip,
+) {
+  false
+}
+
+///|
+impl @runtime.ComputationHandle for HostMaking with fn apply_event(
+  _self,
+  _ctx,
+  _ev,
+  _host_id,
+  _last_val,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+fn host_making_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "host_making_mod",
+      entities=[
+        @core.Entity::new("MadeItem", properties=[
+          @core.Property::string("code"),
+        ]),
+        @core.Entity::new(
+          "MadeGroup",
+          properties=[
+            @core.Property::string(
+              "code",
+              sensitivity=@core.FieldSensitivity::Secret,
+            ),
+            @core.Property::int("size", nullable=true),
+          ],
+          identity=Some(@core.EntityIdentity::new("uk_made_group", ["code"])),
+        ),
+      ],
+      // The declaration that lets the handle create the host
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("host_making"),
+          target=@core.BindingTarget::Property(
+            record="MadeGroup",
+            property="size",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="MadeItem"),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="code",
+              ),
+            ]),
+          ),
+          auto_create_host=true,
+        ),
+      ],
+      interactions=[
+        @core.Interaction::new(
+          name="AddItem",
+          action=@core.Action::new("AddItem", kind=@core.ActionKind::Create),
+          visibility=@core.InteractionVisibility::Public,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn run_host_making(driver : &@driver.DatabaseDriver) -> Unit {
+  let ctrl = @runtime.Controller::new(host_making_schema(), driver)
+  ctrl.register_action("AddItem", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "MadeItem",
+      Map([("code", @driver.SqlValue::Text("plain"))]),
+    )
+  })
+  ctrl.setup()
+  let making : HostMaking = { created: false, }
+  ctrl.register_computation(@kernel.Cap::mint(), making)
+  let ictx = @runtime.InteractionContext::new()
+  let messages : Array[String] = []
+  let told = fn(err : @runtime.RuntimeError) raise {
+    match err {
+      @runtime.RuntimeError::ActionFailed(message~, ..) =>
+        messages.push(message)
+      err => raise err
+    }
+  }
+  try {
+    let _ = ctrl.dispatch("AddItem", ictx)
+    fail("the dispatch was expected to fail")
+  } catch {
+    @runtime.RuntimeError::ActionFailed(..) as err => told(err)
+    err => raise err
+  }
+  // Without a host created there would be no event, and nothing to redact
+  assert_true(making.created)
+  making.created = false
+  try {
+    let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(
+        name="host_making",
+        on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
+      ),
+      async fn(bt) {
+        assert_true(bt.dispatch("AddItem", ictx).error is Some(_))
+        raise @runtime.RuntimeError::ActionFailed(
+          interaction="host_making",
+          message="leaked group-c41d08",
+        )
+      },
+    )
+    fail("the transaction was expected to fail")
+  } catch {
+    @runtime.RuntimeError::ActionFailed(..) as err => told(err)
+    err => raise err
+  }
+  assert_true(making.created)
+  assert_eq(messages, ["leaked [REDACTED]", "leaked [REDACTED]"])
+}
+
+///|
+async test "known secret values: the host created for a group in the step that failed (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_host_making(db)
+  db.close()
+}
+
+///|
+async test "known secret values: the host created for a group in the step that failed (PostgreSQL)" {
+  @driver.with_isolated_pg_db("host_making", async fn(pg) {
+    run_host_making(pg)
+  })
+}

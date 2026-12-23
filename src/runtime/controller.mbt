@@ -466,7 +466,12 @@ priv struct ScheduledSubjectErasure {
 ///|
 /// Guarded transactional write context passed to interaction action handlers.
 /// Enforces `DerivedFieldGuard` on every fact and relation mutation.
+/// Lent to the action: once the action has returned, failed or been cancelled, every method that
+/// reads, writes or leaves something to be done raises
+/// `Driver(DriverError::TransactionCapability(_))`. If a task the action started is still inside
+/// such a method then, the transaction does not commit.
 pub struct ActionWriteContext {
+  priv loan : Loan
   priv tx : &@driver.TransactionConn
   priv storage : @storage.ERStorage
   priv derived_guard : DerivedFieldGuard
@@ -505,6 +510,8 @@ pub async fn ActionWriteContext::create_fact(
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let data = data.copy()
   for
     sv in collect_secret_values_from_fields(
@@ -539,6 +546,8 @@ pub async fn ActionWriteContext::create_facts_batch(
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let rows = rows.map(row => row.copy())
   for data in rows {
     for
@@ -573,6 +582,8 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let match_exp = detached_match(match_exp)
   let patch = patch.copy()
   for
@@ -631,6 +642,8 @@ pub async fn ActionWriteContext::delete_fact(
   entity_name : String,
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let match_exp = detached_match(match_exp)
   self.derived_guard.check_delete(entity_name)
   let start_idx = self.events.length()
@@ -660,6 +673,8 @@ pub async fn ActionWriteContext::create_relation(
   target_id : String,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
@@ -690,6 +705,8 @@ pub async fn ActionWriteContext::update_relation(
   link_id : String,
   properties : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
@@ -720,6 +737,8 @@ pub async fn ActionWriteContext::delete_relation(
   source_id : String,
   target_id : String,
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   self.derived_guard.check_relation_delete(relation_name)
   self.storage.delete_relation_in_tx(
     @kernel.Cap::mint(),
@@ -742,6 +761,8 @@ pub async fn ActionWriteContext::find_records(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let rows = self.storage.find_in_tx(
     self.tx,
     entity_name,
@@ -773,6 +794,8 @@ pub async fn ActionWriteContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let rec_opt = self.storage.find_one_in_tx(
     self.tx,
     entity_name,
@@ -803,6 +826,8 @@ pub async fn ActionWriteContext::lock_records(
   targets : Array[LockRecordTarget],
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   lock_records_in_tx(
     self.storage,
     self.tx,
@@ -819,6 +844,8 @@ pub async fn ActionWriteContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let rows = self.storage.find_relations_in_tx(
     self.tx,
     relation_name,
@@ -844,6 +871,8 @@ pub async fn ActionWriteContext::get_global_value(
   self : ActionWriteContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   self.storage.get_global_value_in_tx(self.tx, key) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -855,6 +884,8 @@ pub async fn ActionWriteContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   self.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -866,6 +897,8 @@ pub async fn ActionWriteContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   self.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -883,6 +916,8 @@ pub async fn ActionWriteContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let page_res = self.storage.find_page_in_tx(
     self.tx,
     entity_name,
@@ -917,6 +952,8 @@ pub async fn ActionWriteContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   ReadExecutor::Tx(self.tx).hydrate_lookups(self.storage, records, lookups)
 }
 
@@ -927,6 +964,8 @@ pub async fn ActionWriteContext::atomic_increment(
   target : @storage.AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let pre_read = pre_read_tx_baseline_if_needed(
     self.storage,
     self.tx,
@@ -960,6 +999,8 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
   next : @driver.SqlValue,
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   let pre_read = pre_read_tx_baseline_if_needed(
     self.storage,
     self.tx,
@@ -1020,7 +1061,9 @@ pub fn ActionWriteContext::schedule_erase_subject(
   subject_kind : String,
   subject_id : String,
   mode : PiiErasureMode,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   self.scheduled_erasures.push({ subject_kind, subject_id, mode, })
 }
 
@@ -1032,6 +1075,8 @@ pub fn ActionWriteContext::defer_scheduled_trigger(
   self : ActionWriteContext,
   next_due_at_ms : Int64,
 ) -> Unit raise RuntimeError {
+  self.loan.enter()
+  defer self.loan.leave()
   if next_due_at_ms <= 0L {
     raise RuntimeError::InvalidPayload(
       interaction=self.interaction_name,
@@ -1474,9 +1519,12 @@ pub fn Controller::register_pii_erasure_hook(
 /// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
 /// inside an active transaction `tx`, returning the total number of erased/pseudonymized
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
-/// automatically via the trait's default implementation.
+/// automatically via the trait's default implementation. The kernel capability parameter
+/// keeps it inside this module: it is the second half of an erasure, and called alone it
+/// would leave the fact rows as they were.
 pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   ctx : PiiErasureHookContext,
 ) -> Int32 raise RuntimeError {
@@ -1485,20 +1533,6 @@ pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
     total = total + hook.on_erase_subject_with_context(tx, ctx)
   }
   total
-}
-
-///|
-/// Invokes all registered `PiiErasureHook` callbacks inside an active transaction `tx`,
-/// returning the total number of erased/pseudonymized rows reported.
-pub async fn Controller::notify_pii_erasure_hooks_in_tx(
-  self : Controller,
-  tx : &@driver.TransactionConn,
-  subject_kind : String,
-  subject_id : String,
-  mode : PiiErasureMode,
-) -> Int32 raise RuntimeError {
-  let ctx = PiiErasureHookContext::new(subject_kind~, subject_id~, mode~)
-  self.notify_pii_erasure_hooks_with_context_in_tx(tx, ctx)
 }
 
 ///|
@@ -1514,12 +1548,13 @@ pub fn Controller::storage(
 }
 
 ///|
-/// The context in which a migration makes the output of `owner` anew inside
-/// `tx`. A timer the computation asks for goes to the hooks of this controller,
-/// as in a dispatch, and so is stored in `tx` by whichever of them stores
-/// timers. The hooks hear of nothing else: a migration is no dispatch, and what
-/// they need of a row before it is updated is not asked, for a context made by
-/// `new` always reads the whole row.
+/// The context in which the output of `owner` is made inside `tx` outside the
+/// propagation of a dispatch: when a migration makes it anew, and when the
+/// result of an asynchronous task is applied. A timer the computation asks for
+/// goes to the hooks of this controller, as in a dispatch, and so is stored in
+/// `tx` by whichever of them stores timers. The hooks hear of nothing else
+/// through it, and what they need of a row before it is updated is not asked,
+/// for a context made by `new` always reads the whole row.
 pub fn Controller::rebuild_context(
   self : Controller,
   cap : @kernel.Cap,
@@ -1731,15 +1766,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         hooks=self.hooks,
       )
       let phase1_wave : Array[@storage.RecordMutationEvent] = []
-      for hook in self.hooks {
-        let extra = hook.after_propagation_before_finalize(
-          phase1_ctx,
-          detached_events(wave_input),
-        )
-        for ev in extra {
-          phase1_wave.push(detached_event(ev))
-        }
-      }
+      self.ask_phase1_hooks(phase1_ctx, wave_input, phase1_wave)
       if phase1_wave.length() == 0 {
         break
       }
@@ -3064,6 +3091,30 @@ fn Controller::collect_event_source_secret_columns(
 }
 
 ///|
+/// Adds to `wave` what each `RuntimeHook::after_propagation_before_finalize` returns for
+/// `events`.
+async fn Controller::ask_phase1_hooks(
+  self : Controller,
+  ctx : ComputationContext,
+  events : Array[@storage.RecordMutationEvent],
+  wave : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  for hook in self.hooks {
+    let extra = ctx.lend(
+      @kernel.Cap::mint(),
+      "hook",
+      "after_propagation_before_finalize",
+      async fn(lent) raise RuntimeError {
+        hook.after_propagation_before_finalize(lent, detached_events(events))
+      },
+    )
+    for ev in extra {
+      wave.push(detached_event(ev))
+    }
+  }
+}
+
+///|
 /// Phase 1 transactional hook runner:
 /// Invokes `RuntimeHook::after_propagation_before_finalize` once per hook after initial
 /// `Scheduler::propagate` convergence. If hooks return controlled state-advancement events
@@ -3078,6 +3129,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   force_full_old_record~ : Bool = false,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
@@ -3091,19 +3143,12 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     now_ms~,
     hooks=self.hooks,
     full_old_record_entities=Some(dyn_full),
+    left_running~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   // Also when a hook or the propagation fails
   defer events.append(phase1_wave)
-  for hook in self.hooks {
-    let extra = hook.after_propagation_before_finalize(
-      phase1_ctx,
-      detached_events(events),
-    )
-    for ev in extra {
-      phase1_wave.push(detached_event(ev))
-    }
-  }
+  self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
   if phase1_wave.length() > 0 {
     sched.propagate_with_async_hooks(
       @kernel.Cap::mint(),
@@ -3114,6 +3159,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
   }
 }
@@ -3261,7 +3307,9 @@ priv struct DispatchAttemptOutput {
 /// `Controller::dispatch` and `BusinessTransactionScope::dispatch`). `secret_values` holds the
 /// secret values known before the attempt: they are redacted from its error, from its
 /// `after_dispatch` context, and from what it keeps for a replay. The attempt adds to them
-/// those it reads and writes.
+/// those it reads and writes. `left_running` tells, however the attempt ends, that a task of
+/// its action was still using the write context when the action ended, or one of another
+/// callback the context that was lent to it.
 async fn Controller::execute_dispatch_attempt_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -3278,6 +3326,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   secret_values : Array[String],
   defer_transactional_audit~ : Bool = false,
   force_audit_full_snapshot~ : Bool = false,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> DispatchAttemptOutput raise RuntimeError {
   errdefer self.notify_rollback(tx.tx_id())
   self.with_attempt_events(secret_keys, secret_values, async fn(
@@ -3299,6 +3348,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
       events,
       defer_transactional_audit~,
       force_audit_full_snapshot~,
+      left_running~,
     )
   })
 }
@@ -3346,6 +3396,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   events : Array[@storage.RecordMutationEvent],
   defer_transactional_audit~ : Bool = false,
   force_audit_full_snapshot~ : Bool = false,
+  left_running~ : Ref[Bool],
 ) -> DispatchAttemptOutput raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
@@ -3542,7 +3593,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   if !is_get {
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
+        let loan = Loan::new("action", interaction_name, left_running~)
         let write_ctx : ActionWriteContext = {
+          loan,
           tx,
           storage: self.storage,
           derived_guard: self.derived_guard,
@@ -3559,9 +3612,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           scheduled_erasures,
           deferred_trigger_due_at_ms,
         }
-        action_fn(write_ctx, ctx) catch {
-          err => raise lift_runtime_error(interaction_name, err)
-        }
+        loan.lasts_for(async fn() raise RuntimeError {
+          action_fn(write_ctx, ctx) catch {
+            err => raise lift_runtime_error(interaction_name, err)
+          }
+        })
       }
       None => ()
     }
@@ -3580,6 +3635,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
   }
 
@@ -3591,6 +3647,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     now_ms,
     events,
     force_full_old_record=need_audit_full_snapshot,
+    left_running~,
   )
 
   // Same-transaction tail-phase subject PII erasure (imperative `schedule_erase_subject`
@@ -3660,6 +3717,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           skip_idempotency_key=skip_idem_pair,
           run_before_commit=false,
           force_full_old_record=need_audit_full_snapshot,
+          left_running~,
         )
       }
       for desc in erase_blobs {

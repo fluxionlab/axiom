@@ -1,0 +1,43 @@
+# a87d58ba merge(write-surface-closure): the task branch into lane B before the acceptance of the scope of a savepoint; cycle 55
+(1) contract 1 B (2): lines in the 9 interface files that are not internal; beside it the same on e225a67
+  0 (e225a67: 9)	BusinessTransactionScope::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation|atomic_increment|atomic_compare_and_set)\(
+  0 (e225a67: 14)	StorageTransactionScope
+  0 (e225a67: 1)	run_in_storage_transaction
+  0 (e225a67: 2)	TransactionalAuditContext::(create_fact|create_facts_batch)\(
+(2) contract 3 C: class2-units-open, the rows of the table whose last column does not begin with 第
+  units 32, open 0
+  units with a decision written in the section of a step:
+  32
+  lines of src/, tests included, that name the storage transaction scope:
+  0
+(3) D-14: state without a writer, its comments and test names, in src/
+  0	tx_baseline_snapshots
+  0	direct_events
+  0	insert_clock_ms
+  0	propagate_with_insert_clock
+  0	tx_started_at_ms
+  0	direct writes?
+  elsewhere or here: a87d58ba:src/runtime/atomic_baseline.mbt:106:fn merge_tx_baseline_snapshots_into_events(
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:486:  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:606:      self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:630:  merge_tx_baseline_snapshots_into_events(
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:632:    self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:661:    self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:972:    self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:986:    self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:1007:    self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:1025:      self.tx_baseline_snapshots,
+  elsewhere or here: a87d58ba:src/runtime/controller.mbt:3597:          tx_baseline_snapshots: Map([]),
+(4) the rows with step M-06 末: the three of STEP_OVERRIDE, and the three locked ones that had a premise
+  HX-058	class written: True	still with 前提: False
+  HX-085	class written: True	still with 前提: False
+  HX-086	class written: True	still with 前提: False
+  TR-100	class written: True	still with 前提: False
+  TR-101	class written: True	still with 前提: False
+  TR-111	class written: True	still with 前提: False
+(5) contract 1 B (5): lines pub added since e225a67 without a row
+# rev a87d58ba
+## added pub lines: 136
+pub let external_process_settlement_prefix : String MISSING
+  the script above takes no name from a line 'pub let'; the rows of those names:
+  external_process_settlement_prefix	HX-177

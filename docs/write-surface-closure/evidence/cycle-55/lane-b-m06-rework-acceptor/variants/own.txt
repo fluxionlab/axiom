@@ -1,0 +1,250 @@
+# The acceptor's variants (own.py.txt) on 14a26f84: file by file, native and js. Only what failed is named.
+== none | native | business_transaction_scope_kept_test.mbt 5/5
+== none | native | business_transaction_cancelled_test.mbt 5/5
+== none | native | action_context_kept_test.mbt 4/4
+== none | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== none | native | business_transaction_known_secrets_test.mbt 4/4
+== none | native | sequence_reserve_transaction_test.mbt 3/3
+== none | native | engine_registration_test.mbt 7/7
+== none | native | facade_test.mbt 9/9
+== none | native | v2_runtime_contracts_test.mbt 9/9
+== none | js | business_transaction_scope_kept_test.mbt 5/5
+== none | js | business_transaction_cancelled_test.mbt 5/5
+== none | js | action_context_kept_test.mbt 4/4
+== none | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== none | js | business_transaction_known_secrets_test.mbt 4/4
+== none | js | sequence_reserve_transaction_test.mbt 3/3
+== none | js | engine_registration_test.mbt 7/7
+== none | js | facade_test.mbt 9/9
+== none | js | v2_runtime_contracts_test.mbt 9/9
+      business_transaction_scope_kept_test.mbt | kept scope: a task the body left behind | 
+== O1-savepoint-running-ignored | native | business_transaction_scope_kept_test.mbt 4/5
+== O1-savepoint-running-ignored | native | business_transaction_cancelled_test.mbt 5/5
+== O1-savepoint-running-ignored | native | action_context_kept_test.mbt 4/4
+== O1-savepoint-running-ignored | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O1-savepoint-running-ignored | native | business_transaction_known_secrets_test.mbt 4/4
+      business_transaction_scope_kept_test.mbt | kept scope: a task the body left behind | 
+== O1-savepoint-running-ignored | js | business_transaction_scope_kept_test.mbt 4/5
+== O1-savepoint-running-ignored | js | business_transaction_cancelled_test.mbt 5/5
+== O1-savepoint-running-ignored | js | action_context_kept_test.mbt 4/4
+== O1-savepoint-running-ignored | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O1-savepoint-running-ignored | js | business_transaction_known_secrets_test.mbt 4/4
+      business_transaction_scope_kept_test.mbt | kept scope: a task the body left behind | 
+== O2-dispatch-running-ignored | native | business_transaction_scope_kept_test.mbt 4/5
+== O2-dispatch-running-ignored | native | business_transaction_cancelled_test.mbt 5/5
+== O2-dispatch-running-ignored | native | action_context_kept_test.mbt 4/4
+== O2-dispatch-running-ignored | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O2-dispatch-running-ignored | native | business_transaction_known_secrets_test.mbt 4/4
+      business_transaction_scope_kept_test.mbt | kept scope: a task the body left behind | 
+== O2-dispatch-running-ignored | js | business_transaction_scope_kept_test.mbt 4/5
+== O2-dispatch-running-ignored | js | business_transaction_cancelled_test.mbt 5/5
+== O2-dispatch-running-ignored | js | action_context_kept_test.mbt 4/4
+== O2-dispatch-running-ignored | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O2-dispatch-running-ignored | js | business_transaction_known_secrets_test.mbt 4/4
+== O3-scope-open-in-backoff | native | business_transaction_scope_kept_test.mbt 5/5
+== O3-scope-open-in-backoff | native | business_transaction_cancelled_test.mbt 5/5
+== O3-scope-open-in-backoff | native | action_context_kept_test.mbt 4/4
+== O3-scope-open-in-backoff | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O3-scope-open-in-backoff | native | business_transaction_known_secrets_test.mbt 4/4
+== O3-scope-open-in-backoff | js | business_transaction_scope_kept_test.mbt 5/5
+== O3-scope-open-in-backoff | js | business_transaction_cancelled_test.mbt 5/5
+== O3-scope-open-in-backoff | js | action_context_kept_test.mbt 4/4
+== O3-scope-open-in-backoff | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O3-scope-open-in-backoff | js | business_transaction_known_secrets_test.mbt 4/4
+== O4-secrets-cleared-while-running | native | business_transaction_scope_kept_test.mbt 5/5
+== O4-secrets-cleared-while-running | native | business_transaction_cancelled_test.mbt 5/5
+== O4-secrets-cleared-while-running | native | action_context_kept_test.mbt 4/4
+== O4-secrets-cleared-while-running | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O4-secrets-cleared-while-running | native | business_transaction_known_secrets_test.mbt 4/4
+== O4-secrets-cleared-while-running | js | business_transaction_scope_kept_test.mbt 5/5
+== O4-secrets-cleared-while-running | js | business_transaction_cancelled_test.mbt 5/5
+== O4-secrets-cleared-while-running | js | action_context_kept_test.mbt 4/4
+== O4-secrets-cleared-while-running | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O4-secrets-cleared-while-running | js | business_transaction_known_secrets_test.mbt 4/4
+== O5-telemetry-not-dropped | native | business_transaction_scope_kept_test.mbt 5/5
+== O5-telemetry-not-dropped | native | business_transaction_cancelled_test.mbt 5/5
+== O5-telemetry-not-dropped | native | action_context_kept_test.mbt 4/4
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite) | 
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL) | 
+== O5-telemetry-not-dropped | native | business_transaction_scope_lifecycle_test.mbt 0/2
+== O5-telemetry-not-dropped | native | business_transaction_known_secrets_test.mbt 4/4
+== O5-telemetry-not-dropped | js | business_transaction_scope_kept_test.mbt 5/5
+== O5-telemetry-not-dropped | js | business_transaction_cancelled_test.mbt 5/5
+== O5-telemetry-not-dropped | js | action_context_kept_test.mbt 4/4
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite) | 
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL) | 
+== O5-telemetry-not-dropped | js | business_transaction_scope_lifecycle_test.mbt 0/2
+== O5-telemetry-not-dropped | js | business_transaction_known_secrets_test.mbt 4/4
+== O6-blobs-not-dropped | native | business_transaction_scope_kept_test.mbt 5/5
+== O6-blobs-not-dropped | native | business_transaction_cancelled_test.mbt 5/5
+== O6-blobs-not-dropped | native | action_context_kept_test.mbt 4/4
+== O6-blobs-not-dropped | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O6-blobs-not-dropped | native | business_transaction_known_secrets_test.mbt 4/4
+== O6-blobs-not-dropped | js | business_transaction_scope_kept_test.mbt 5/5
+== O6-blobs-not-dropped | js | business_transaction_cancelled_test.mbt 5/5
+== O6-blobs-not-dropped | js | action_context_kept_test.mbt 4/4
+== O6-blobs-not-dropped | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O6-blobs-not-dropped | js | business_transaction_known_secrets_test.mbt 4/4
+== O7-audit-entries-not-dropped | native | business_transaction_scope_kept_test.mbt 5/5
+== O7-audit-entries-not-dropped | native | business_transaction_cancelled_test.mbt 5/5
+== O7-audit-entries-not-dropped | native | action_context_kept_test.mbt 4/4
+== O7-audit-entries-not-dropped | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O7-audit-entries-not-dropped | native | business_transaction_known_secrets_test.mbt 4/4
+== O7-audit-entries-not-dropped | js | business_transaction_scope_kept_test.mbt 5/5
+== O7-audit-entries-not-dropped | js | business_transaction_cancelled_test.mbt 5/5
+== O7-audit-entries-not-dropped | js | action_context_kept_test.mbt 4/4
+== O7-audit-entries-not-dropped | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O7-audit-entries-not-dropped | js | business_transaction_known_secrets_test.mbt 4/4
+== O8-audit-events-not-dropped | native | business_transaction_scope_kept_test.mbt 5/5
+== O8-audit-events-not-dropped | native | business_transaction_cancelled_test.mbt 5/5
+== O8-audit-events-not-dropped | native | action_context_kept_test.mbt 4/4
+== O8-audit-events-not-dropped | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O8-audit-events-not-dropped | native | business_transaction_known_secrets_test.mbt 4/4
+== O8-audit-events-not-dropped | js | business_transaction_scope_kept_test.mbt 5/5
+== O8-audit-events-not-dropped | js | business_transaction_cancelled_test.mbt 5/5
+== O8-audit-events-not-dropped | js | action_context_kept_test.mbt 4/4
+== O8-audit-events-not-dropped | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O8-audit-events-not-dropped | js | business_transaction_known_secrets_test.mbt 4/4
+== O9-no-rollback-notice | native | business_transaction_scope_kept_test.mbt 5/5
+== O9-no-rollback-notice | native | business_transaction_cancelled_test.mbt 5/5
+== O9-no-rollback-notice | native | action_context_kept_test.mbt 4/4
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite) | 
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL) | 
+== O9-no-rollback-notice | native | business_transaction_scope_lifecycle_test.mbt 0/2
+== O9-no-rollback-notice | native | business_transaction_known_secrets_test.mbt 4/4
+== O9-no-rollback-notice | js | business_transaction_scope_kept_test.mbt 5/5
+== O9-no-rollback-notice | js | business_transaction_cancelled_test.mbt 5/5
+== O9-no-rollback-notice | js | action_context_kept_test.mbt 4/4
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite) | 
+      business_transaction_scope_lifecycle_test.mbt | business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL) | 
+== O9-no-rollback-notice | js | business_transaction_scope_lifecycle_test.mbt 0/2
+== O9-no-rollback-notice | js | business_transaction_known_secrets_test.mbt 4/4
+== O10-retry-after-failed-rollback | native | business_transaction_scope_kept_test.mbt 5/5
+== O10-retry-after-failed-rollback | native | business_transaction_cancelled_test.mbt 5/5
+== O10-retry-after-failed-rollback | native | action_context_kept_test.mbt 4/4
+== O10-retry-after-failed-rollback | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O10-retry-after-failed-rollback | native | business_transaction_known_secrets_test.mbt 4/4
+== O10-retry-after-failed-rollback | js | business_transaction_scope_kept_test.mbt 5/5
+== O10-retry-after-failed-rollback | js | business_transaction_cancelled_test.mbt 5/5
+== O10-retry-after-failed-rollback | js | action_context_kept_test.mbt 4/4
+== O10-retry-after-failed-rollback | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O10-retry-after-failed-rollback | js | business_transaction_known_secrets_test.mbt 4/4
+== O11-cancel-in-ro-not-aborted | native | business_transaction_scope_kept_test.mbt 5/5
+      business_transaction_cancelled_test.mbt | cancelled in a business transaction: a savepoint that cannot be rolled back | 
+== O11-cancel-in-ro-not-aborted | native | business_transaction_cancelled_test.mbt 4/5
+== O11-cancel-in-ro-not-aborted | native | action_context_kept_test.mbt 4/4
+== O11-cancel-in-ro-not-aborted | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O11-cancel-in-ro-not-aborted | native | business_transaction_known_secrets_test.mbt 4/4
+== O11-cancel-in-ro-not-aborted | js | business_transaction_scope_kept_test.mbt 5/5
+      business_transaction_cancelled_test.mbt | cancelled in a business transaction: a savepoint that cannot be rolled back | 
+== O11-cancel-in-ro-not-aborted | js | business_transaction_cancelled_test.mbt 4/5
+== O11-cancel-in-ro-not-aborted | js | action_context_kept_test.mbt 4/4
+== O11-cancel-in-ro-not-aborted | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O11-cancel-in-ro-not-aborted | js | business_transaction_known_secrets_test.mbt 4/4
+== O12-loan-does-not-count | native | business_transaction_scope_kept_test.mbt 5/5
+== O12-loan-does-not-count | native | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: a write is running when the action ends | 
+== O12-loan-does-not-count | native | action_context_kept_test.mbt 3/4
+== O12-loan-does-not-count | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O12-loan-does-not-count | native | business_transaction_known_secrets_test.mbt 4/4
+== O12-loan-does-not-count | js | business_transaction_scope_kept_test.mbt 5/5
+== O12-loan-does-not-count | js | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: a write is running when the action ends | 
+== O12-loan-does-not-count | js | action_context_kept_test.mbt 3/4
+== O12-loan-does-not-count | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O12-loan-does-not-count | js | business_transaction_known_secrets_test.mbt 4/4
+== O13-left-running-only-on-return | native | business_transaction_scope_kept_test.mbt 5/5
+== O13-left-running-only-on-return | native | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: a write is running when the action ends | 
+== O13-left-running-only-on-return | native | action_context_kept_test.mbt 3/4
+== O13-left-running-only-on-return | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O13-left-running-only-on-return | native | business_transaction_known_secrets_test.mbt 4/4
+== O13-left-running-only-on-return | js | business_transaction_scope_kept_test.mbt 5/5
+== O13-left-running-only-on-return | js | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: a write is running when the action ends | 
+== O13-left-running-only-on-return | js | action_context_kept_test.mbt 3/4
+== O13-left-running-only-on-return | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O13-left-running-only-on-return | js | business_transaction_known_secrets_test.mbt 4/4
+      sequence_reserve_transaction_test.mbt | sequence reservation: what is retried and what is raised | 
+== O15-reserve-driver-error-wrapped | native | sequence_reserve_transaction_test.mbt 2/3
+      sequence_reserve_transaction_test.mbt | sequence reservation: what is retried and what is raised | 
+== O15-reserve-driver-error-wrapped | js | sequence_reserve_transaction_test.mbt 2/3
+      sequence_reserve_transaction_test.mbt | sequence reservation: what is retried and what is raised | 
+== O16-reserve-one-attempt-more | native | sequence_reserve_transaction_test.mbt 2/3
+      sequence_reserve_transaction_test.mbt | sequence reservation: what is retried and what is raised | 
+== O16-reserve-one-attempt-more | js | sequence_reserve_transaction_test.mbt 2/3
+      facade_test.mbt | @axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts | 
+      facade_test.mbt | facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and ind | 
+== O17-erasure-hooks-not-told | native | facade_test.mbt 7/9
+      v2_runtime_contracts_test.mbt | two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook c | 
+== O17-erasure-hooks-not-told | native | v2_runtime_contracts_test.mbt 8/9
+      facade_test.mbt | @axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts | 
+      facade_test.mbt | facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and ind | 
+== O17-erasure-hooks-not-told | js | facade_test.mbt 7/9
+      v2_runtime_contracts_test.mbt | two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook c | 
+== O17-erasure-hooks-not-told | js | v2_runtime_contracts_test.mbt 8/9
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the outbox, given to two controllers in every way and order | 
+== O18-outbox-commit-not-asked | native | engine_registration_test.mbt 5/7
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the outbox, given to two controllers in every way and order | 
+== O18-outbox-commit-not-asked | js | engine_registration_test.mbt 5/7
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the outbox, given to two controllers in every way and order | 
+== O19-outbox-erasure-not-asked | native | engine_registration_test.mbt 5/7
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the outbox, given to two controllers in every way and order | 
+== O19-outbox-erasure-not-asked | js | engine_registration_test.mbt 5/7
+      engine_registration_test.mbt | engine registration: a trigger of the same name does not reach the row of another entity | 
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the triggers, given to two controllers in every way and order | 
+== O20-trigger-commit-not-asked | native | engine_registration_test.mbt 4/7
+      engine_registration_test.mbt | engine registration: a trigger of the same name does not reach the row of another entity | 
+      engine_registration_test.mbt | engine registration: handed a transaction and not told whose, an engine refuses | 
+      engine_registration_test.mbt | engine registration: the triggers, given to two controllers in every way and order | 
+== O20-trigger-commit-not-asked | js | engine_registration_test.mbt 4/7
+== O14-loan-other-error | native | business_transaction_scope_kept_test.mbt 5/5
+== O14-loan-other-error | native | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: closed for what runs after the action in its transaction | 
+      action_context_kept_test.mbt | kept action context: every method is closed | 
+      action_context_kept_test.mbt | kept action context: closed when the action failed or was cancelled | 
+== O14-loan-other-error | native | action_context_kept_test.mbt 1/4
+== O14-loan-other-error | native | business_transaction_scope_lifecycle_test.mbt 2/2
+== O14-loan-other-error | native | business_transaction_known_secrets_test.mbt 4/4
+== O14-loan-other-error | js | business_transaction_scope_kept_test.mbt 5/5
+== O14-loan-other-error | js | business_transaction_cancelled_test.mbt 5/5
+      action_context_kept_test.mbt | kept action context: closed for what runs after the action in its transaction | 
+      action_context_kept_test.mbt | kept action context: every method is closed | 
+      action_context_kept_test.mbt | kept action context: closed when the action failed or was cancelled | 
+== O14-loan-other-error | js | action_context_kept_test.mbt 1/4
+== O14-loan-other-error | js | business_transaction_scope_lifecycle_test.mbt 2/2
+== O14-loan-other-error | js | business_transaction_known_secrets_test.mbt 4/4
+
+# Those that survived, or that only older tests hold: the whole packages, native
+== O3-scope-open-in-backoff | native | src/runtime 158/158
+== O3-scope-open-in-backoff | native | src/async_computations 94/94
+== O3-scope-open-in-backoff | native | src 465/465
+      v21_post_commit_auto_erase_internal_test.mbt | Same-transaction tail-phase auto erase_subject and strict post-commit ExternalBlob reclamation (dispatch & Bus | 
+== O6-blobs-not-dropped | native | src/runtime 157/158
+== O6-blobs-not-dropped | native | src/async_computations 94/94
+      insert_time_rsm_initial_state_paths_test.mbt | insert-time RSM initial state paths: interaction event row with nullable state columns (pg) | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+== O6-blobs-not-dropped | native | src 464/465
+      v21_transactional_audit_test.mbt | TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite) | 
+      v21_transactional_audit_test.mbt | TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL) | 
+== O8-audit-events-not-dropped | native | src/runtime 156/158
+== O8-audit-events-not-dropped | native | src/async_computations 94/94
+== O8-audit-events-not-dropped | native | src 465/465
+== O4-secrets-cleared-while-running | native | src/runtime 158/158
+== O4-secrets-cleared-while-running | native | src/async_computations 94/94
+== O4-secrets-cleared-while-running | native | src 465/465
+      v21_transactional_audit_test.mbt | TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite) | 
+      v21_transactional_audit_test.mbt | TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL) | 
+== O7-audit-entries-not-dropped | native | src/runtime 156/158
+== O7-audit-entries-not-dropped | native | src/async_computations 94/94
+      interaction_event_row_erasure_effects_test.mbt | interaction event row erasure effects pg: tail erasure propagates the deletion of event rows without matched @ | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+      insert_time_rsm_initial_state_paths_test.mbt | insert-time RSM initial state paths: KeyedProjection row with nullable state columns (pg) | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+      insert_time_rsm_initial_state_paths_test.mbt | insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (pg) | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+== O7-audit-entries-not-dropped | native | src 462/465
+== O10-retry-after-failed-rollback | native | src/runtime 158/158
+== O10-retry-after-failed-rollback | native | src/async_computations 94/94
+== O10-retry-after-failed-rollback | native | src 465/465

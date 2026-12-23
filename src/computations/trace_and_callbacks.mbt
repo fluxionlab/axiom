@@ -750,11 +750,24 @@ fn ComputationCallbacks::get_state_value(
 }
 
 ///|
+/// Calls the callback registered as `name` with `ctx` lent to it. Each `get_` below whose
+/// callback is given a context returns one that is called this way.
+async fn[T] lend_to(
+  ctx : @runtime.ComputationContext,
+  name : String,
+  callback : async (@runtime.ComputationContext) -> T raise @runtime.RuntimeError,
+) -> T raise @runtime.RuntimeError {
+  ctx.lend(@kernel.Cap::mint(), "callback", name, callback)
+}
+
+///|
 fn ComputationCallbacks::get_state_target(
   self : ComputationCallbacks,
   name : String,
 ) -> StateTargetFn? {
-  self.state_targets.get(name)
+  self.state_targets
+  .get(name)
+  .map(f => (ctx, event) => lend_to(ctx, name, lent => f(lent, event)))
 }
 
 ///|
@@ -762,7 +775,13 @@ fn ComputationCallbacks::get_state_mutation(
   self : ComputationCallbacks,
   name : String,
 ) -> StateMutationFn? {
-  self.state_mutations.get(name)
+  self.state_mutations
+  .get(name)
+  .map(f => {
+    (ctx, from, to, event) => {
+      lend_to(ctx, name, lent => f(lent, from, to, event))
+    }
+  })
 }
 
 ///|
@@ -770,7 +789,11 @@ fn ComputationCallbacks::get_record_state_patch(
   self : ComputationCallbacks,
   name : String,
 ) -> RecordStatePatchFn? {
-  self.record_state_patches.get(name)
+  self.record_state_patches
+  .get(name)
+  .map(f => {
+    (ctx, host, event) => lend_to(ctx, name, lent => f(lent, host, event))
+  })
 }
 
 ///|
@@ -778,7 +801,9 @@ fn ComputationCallbacks::get_transform_data(
   self : ComputationCallbacks,
   name : String,
 ) -> TransformDataFn? {
-  self.transform_data.get(name)
+  self.transform_data
+  .get(name)
+  .map(f => (ctx, row) => lend_to(ctx, name, lent => f(lent, row)))
 }
 
 ///|
@@ -786,7 +811,9 @@ fn ComputationCallbacks::get_transform_property(
   self : ComputationCallbacks,
   name : String,
 ) -> TransformPropertyFn? {
-  self.transform_property.get(name)
+  self.transform_property
+  .get(name)
+  .map(f => (ctx, row) => lend_to(ctx, name, lent => f(lent, row)))
 }
 
 ///|
@@ -794,7 +821,9 @@ fn ComputationCallbacks::get_transform_event(
   self : ComputationCallbacks,
   name : String,
 ) -> TransformEventFn? {
-  self.transform_event.get(name)
+  self.transform_event
+  .get(name)
+  .map(f => (ctx, event) => lend_to(ctx, name, lent => f(lent, event)))
 }
 
 ///|
@@ -802,7 +831,13 @@ fn ComputationCallbacks::get_transform_event_property(
   self : ComputationCallbacks,
   name : String,
 ) -> TransformEventPropertyFn? {
-  self.transform_event_property.get(name)
+  self.transform_event_property
+  .get(name)
+  .map(f => {
+    (ctx, event, host_id, current) => {
+      lend_to(ctx, name, lent => f(lent, event, host_id, current))
+    }
+  })
 }
 
 ///|
@@ -810,7 +845,9 @@ fn ComputationCallbacks::get_transform_event_target(
   self : ComputationCallbacks,
   name : String,
 ) -> TransformEventTargetFn? {
-  self.transform_event_targets.get(name)
+  self.transform_event_targets
+  .get(name)
+  .map(f => (ctx, event) => lend_to(ctx, name, lent => f(lent, event)))
 }
 
 ///|
@@ -818,7 +855,13 @@ fn ComputationCallbacks::get_keyed_projection(
   self : ComputationCallbacks,
   name : String,
 ) -> KeyedProjectionFn? {
-  self.keyed_projections.get(name)
+  self.keyed_projections
+  .get(name)
+  .map(f => {
+    (ctx, source_alias, row, deps) => {
+      lend_to(ctx, name, lent => f(lent, source_alias, row, deps))
+    }
+  })
 }
 
 ///|
@@ -826,7 +869,11 @@ fn ComputationCallbacks::get_realtime_value(
   self : ComputationCallbacks,
   name : String,
 ) -> RealTimeValueFn? {
-  self.realtime_values.get(name)
+  self.realtime_values
+  .get(name)
+  .map(f => {
+    (ctx, now_ms, deps) => lend_to(ctx, name, lent => f(lent, now_ms, deps))
+  })
 }
 
 ///|
@@ -834,7 +881,11 @@ fn ComputationCallbacks::get_realtime_next(
   self : ComputationCallbacks,
   name : String,
 ) -> RealTimeNextFn? {
-  self.realtime_nexts.get(name)
+  self.realtime_nexts
+  .get(name)
+  .map(f => {
+    (ctx, now_ms, deps) => lend_to(ctx, name, lent => f(lent, now_ms, deps))
+  })
 }
 
 ///|
@@ -842,7 +893,9 @@ fn ComputationCallbacks::get_dictionary_compute(
   self : ComputationCallbacks,
   name : String,
 ) -> DictionaryComputeFn? {
-  self.dictionary_computes.get(name)
+  self.dictionary_computes
+  .get(name)
+  .map(f => (ctx, deps) => lend_to(ctx, name, lent => f(lent, deps)))
 }
 
 ///|
@@ -850,7 +903,13 @@ fn ComputationCallbacks::get_dictionary_incremental(
   self : ComputationCallbacks,
   name : String,
 ) -> DictionaryIncrementalFn? {
-  self.dictionary_incrementals.get(name)
+  self.dictionary_incrementals
+  .get(name)
+  .map(f => {
+    (ctx, event, last, deps) => {
+      lend_to(ctx, name, lent => f(lent, event, last, deps))
+    }
+  })
 }
 
 ///|
@@ -866,5 +925,24 @@ fn ComputationCallbacks::get_custom_handlers(
   self : ComputationCallbacks,
   name : String,
 ) -> CustomComputationHandlers? {
-  self.custom_handlers.get(name)
+  guard self.custom_handlers.get(name) is Some(given) else { return None }
+  Some({
+    ..given,
+    compute_full: given.compute_full.map(f => {
+      (ctx, host_id, deps) => lend_to(ctx, name, lent => f(lent, host_id, deps))
+    }),
+    compute_incremental: given.compute_incremental.map(f => {
+      (ctx, event, host_id, last, deps) => {
+        lend_to(ctx, name, lent => f(lent, event, host_id, last, deps))
+      }
+    }),
+    apply_event: given.apply_event.map(f => {
+      (ctx, event, host_id, current) => {
+        lend_to(ctx, name, lent => f(lent, event, host_id, current))
+      }
+    }),
+    resolve_target_ids: given.resolve_target_ids.map(f => {
+      (ctx, event) => lend_to(ctx, name, lent => f(lent, event))
+    }),
+  })
 }
