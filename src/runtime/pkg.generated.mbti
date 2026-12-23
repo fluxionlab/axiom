@@ -107,7 +107,7 @@ pub async fn ActionWriteContext::hydrate_lookups(Self, Array[@storage.Record], A
 pub async fn ActionWriteContext::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub fn ActionWriteContext::reject(Self, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Unit raise RuntimeError
-pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit
+pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit raise RuntimeError
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub impl RecordReader for ActionWriteContext

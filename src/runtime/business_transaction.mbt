@@ -496,9 +496,15 @@ pub async fn BusinessTransactionScope::dispatch(
         err => raise RuntimeError::Driver(err)
       }
       let mut undone = true
+      let left_running = Ref(false)
       try {
         errdefer {
           undone = self.undo_savepoint(sp_name)
+          if left_running.val {
+            // The rollback does not reach what the action has yet to write
+            undone = false
+            self.aborted = true
+          }
         }
         let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
           self.tx,
@@ -515,6 +521,7 @@ pub async fn BusinessTransactionScope::dispatch(
           secret_values,
           defer_transactional_audit=true,
           force_audit_full_snapshot=!self.controller.transactional_audit_callbacks.is_empty(),
+          left_running~,
         )
         self.tx.release_savepoint(sp_name) catch {
           err => raise RuntimeError::Driver(err)
