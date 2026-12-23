@@ -1,0 +1,207 @@
+# moon test on cb518d2b, the whole package. No run passed; every file with a failure passes by itself.
+== first run, no limit on what runs side by side. The connection states of the host (limit 10000) were read only while waiting, not during the tests
+pf states 7524
+pf states 7009
+pf states 6510
+pf states 5947
+pf states 3258
+pf states 1518
+Thu Dec 24 01:32:56 CST 2026
+native exit 2
+Thu Dec 24 01:35:01 CST 2026
+  computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+Total tests: 1362, passed: 1361, failed: 1.
+pf states 8498
+pf states 7958
+pf states 7341
+pf states 6744
+pf states 6471
+pf states 5823
+pf states 2723
+pf states 2364
+pf states 1069
+Thu Dec 24 01:36:21 CST 2026
+js exit 2
+Thu Dec 24 01:37:52 CST 2026
+  computation_write_authorization_test.mbt:1905 ("computation write authorization: outputs within the declared target are written") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computation_timer_test.mbt:374 ("a timer for a row that is not there, or is of another record, is skipped and changes nothing") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computation_state_scope_test.mbt:326 ("a hook, which runs for no computation, reaches no state") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  migration/computation_replaced_wbtest.mbt:437 ("a state machine that moves to another record is in no state there") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  migration/migration_destructive_fuzz_wbtest.mbt:3114 ("migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real 
+Total tests: 1329, passed: 1324, failed: 5.
+== second run, moon test -j 2. The connection states of the host (limit 10000) were read every 3 s. They reached 10001 while this script was still waiting, before its tests began, and again during the native tests; highest during the js tests 9906. Below 2000 was not reached before native, so it began after ten minutes of waiting. What else on the machine opened connections was not looked into
+pf states 8560
+pf states 7879
+pf states 7339
+pf states 7704
+pf states 8366
+pf states 7776
+pf states 6843
+pf states 6825
+pf states 7121
+pf states 8090
+pf states 8272
+pf states 7880
+pf states 7457
+pf states 7232
+pf states 6918
+pf states 6835
+pf states 7408
+pf states 6492
+pf states 6686
+pf states 6320
+pf states 6226
+pf states 6066
+pf states 7299
+pf states 6515
+pf states 6973
+pf states 6717
+pf states 6548
+pf states 6555
+pf states 6637
+pf states 6473
+pf states 7051
+pf states 6253
+pf states 6594
+pf states 5490
+pf states 6108
+pf states 5259
+pf states 6483
+pf states 5806
+pf states 5947
+pf states 5163
+pf states 6045
+pf states 6030
+pf states 8706
+pf states 8299
+pf states 9455
+pf states 9204
+pf states 9059
+pf states 10001
+pf states 9454
+pf states 8935
+pf states 8630
+pf states 9915
+pf states 9884
+pf states 9339
+pf states 8975
+pf states 8837
+pf states 9728
+pf states 9720
+pf states 8832
+pf states 8540
+Thu Dec 24 01:54:00 CST 2026
+native exit 2
+Thu Dec 24 01:57:21 CST 2026
+  hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  hook_events_changed_test.mbt:291 ("what a hook does to the events it was given is not seen by the next hook") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  link_target_membership_test.mbt:99 ("link target membership: a link to a row the declared end does not have is refused, on SQLite and PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  given_values_changed_later_test.mbt:412 ("a condition a computation changes after handing it over finds what it found as given") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  given_values_changed_later_test.mbt:371 ("a condition an action changes after handing it over finds what it found as given") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  given_values_changed_later_test.mbt:176 ("columns and rows an action adds after handing them over are not written") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  global_value_events_test.mbt:362 ("global value events: an asynchronous computation propagates a value it writes through its context") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  global_value_events_test.mbt:227 ("global value events: a value written through the context propagates as a returned one does") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computations/v2_lookup_contract_test.mbt:1762 ("v2 Lookup: topology matrix (non-PK target_key migration, composite KeyEquiJoin, RelationPath, self-lookup, Relation host, FilteredEntity target) (SQLite & Postgres)") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computations/v2_lookup_contract_test.mbt:2890 ("v2 Lookup: independent full relational oracle + fresh-DB reconciliation (Postgres, 4 seeds x 35 steps)") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computations/v2_keyed_projection_contract_test.mbt:1590 ("v2 KeyedProjection PG: Relation target, data_deps, setup idempotency/orphan cleanup & multi-level DAG cascade") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computations/v2_keyed_projection_contract_test.mbt:2354 ("v2 KeyedProjection PG: independent full relational oracle + fresh-DB reconciliation") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  computations/v2_keyed_projection_contract_test.mbt:975 ("v2 KeyedProjection PG: multi-source fan-in, stable PK id, FOR UPDATE locking, multiplicity-safe withdrawal & SQL spy") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+Total tests: 1362, passed: 1346, failed: 16.
+pf states 9675
+pf states 9271
+pf states 8390
+pf states 9670
+pf states 9864
+pf states 9731
+pf states 8884
+pf states 8592
+pf states 10001
+pf states 8652
+pf states 9421
+pf states 8574
+pf states 9318
+pf states 8703
+pf states 8679
+pf states 8664
+pf states 8714
+pf states 9823
+pf states 10001
+pf states 10001
+pf states 8991
+pf states 8680
+pf states 10001
+pf states 8886
+pf states 9255
+pf states 9169
+pf states 9579
+pf states 10001
+pf states 9119
+pf states 8759
+pf states 8140
+pf states 8298
+pf states 8710
+pf states 9568
+pf states 8663
+pf states 8136
+pf states 9720
+pf states 8810
+pf states 9528
+pf states 8594
+pf states 8199
+pf states 10001
+pf states 8977
+pf states 8793
+pf states 8872
+pf states 8839
+pf states 9625
+pf states 8076
+pf states 7909
+pf states 7471
+pf states 6866
+pf states 6212
+pf states 5356
+pf states 4059
+pf states 2834
+pf states 1936
+Thu Dec 24 02:06:34 CST 2026
+js exit 2
+Thu Dec 24 02:08:54 CST 2026
+  computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: src/computation_context_kept_test.mbt:1140:9-1143:10@fluxionlab/axiom FAILED: `"PostgreSQL, hook after propagation fails: not reached" != "PostgreSQL,
+Total tests: 1329, passed: 1328, failed: 1.
+== the files of the first run by themselves
+native src/computation_context_kept_test.mbt, three times: Total tests: 7, passed: 7, failed: 0.
+js src/computation_write_authorization_test.mbt: 50 of 50; src/computation_timer_test.mbt: 4 of 4; src/computation_state_scope_test.mbt: 8 of 8; src/migration/computation_replaced_wbtest.mbt: 14 of 14; src/migration/migration_destructive_fuzz_wbtest.mbt: 1 of 1
+== the files of the second run by themselves
+native src/hook_events_changed_test.mbt: Total tests: 4, passed: 4, failed: 0.
+native src/link_target_membership_test.mbt: Total tests: 1, passed: 1, failed: 0.
+native src/given_values_changed_later_test.mbt: Total tests: 7, passed: 7, failed: 0.
+native src/global_value_events_test.mbt: Total tests: 2, passed: 2, failed: 0.
+native src/hook_target_changed_test.mbt: Total tests: 2, passed: 2, failed: 0.
+native src/computations/v2_lookup_contract_test.mbt: Total tests: 9, passed: 9, failed: 0.
+native src/computations/v2_keyed_projection_contract_test.mbt: Total tests: 10, passed: 10, failed: 0.
+native src/runtime/business_transaction_running_dispatch_test.mbt: Total tests: 4, passed: 4, failed: 0.
+js src/computation_context_kept_test.mbt: Total tests: 7, passed: 7, failed: 0.
+== the test files lane A changed or added, as on 203c0397, on the product code of cb518d2b: ten files, native and js, 39 of 39 each
+native src/action_context_kept_test.mbt Total tests: 4, passed: 4, failed: 0.
+native src/computation_context_kept_test.mbt Total tests: 8, passed: 8, failed: 0.
+native src/computations/sequence_reserve_transaction_test.mbt Total tests: 3, passed: 3, failed: 0.
+native src/runtime/business_transaction_cancelled_test.mbt Total tests: 5, passed: 5, failed: 0.
+native src/runtime/business_transaction_running_dispatch_test.mbt Total tests: 4, passed: 4, failed: 0.
+native src/runtime/business_transaction_running_read_test.mbt Total tests: 6, passed: 6, failed: 0.
+native src/runtime/business_transaction_scope_kept_test.mbt Total tests: 5, passed: 5, failed: 0.
+native src/async_cleanup_admits_every_definition_test.mbt Total tests: 1, passed: 1, failed: 0.
+native src/async_task_table_name_of_a_dictionary_or_base_test.mbt Total tests: 2, passed: 2, failed: 0.
+native src/driver/commit_answered_with_the_conflict_test.mbt Total tests: 1, passed: 1, failed: 0.
+js src/action_context_kept_test.mbt Total tests: 4, passed: 4, failed: 0.
+js src/computation_context_kept_test.mbt Total tests: 8, passed: 8, failed: 0.
+js src/computations/sequence_reserve_transaction_test.mbt Total tests: 3, passed: 3, failed: 0.
+js src/runtime/business_transaction_cancelled_test.mbt Total tests: 5, passed: 5, failed: 0.
+js src/runtime/business_transaction_running_dispatch_test.mbt Total tests: 4, passed: 4, failed: 0.
+js src/runtime/business_transaction_running_read_test.mbt Total tests: 6, passed: 6, failed: 0.
+js src/runtime/business_transaction_scope_kept_test.mbt Total tests: 5, passed: 5, failed: 0.
+js src/async_cleanup_admits_every_definition_test.mbt Total tests: 1, passed: 1, failed: 0.
+js src/async_task_table_name_of_a_dictionary_or_base_test.mbt Total tests: 2, passed: 2, failed: 0.
+js src/driver/commit_answered_with_the_conflict_test.mbt Total tests: 1, passed: 1, failed: 0.
