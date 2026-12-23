@@ -34,6 +34,15 @@ ze3 sqlite left [{ columns: ["status", "freshness_key"], values: [Text("applied"
 ze3 sqlite statuses=[Pending]: InvalidCleanupStatus([Pending])
 ze6 row meets it, event's record does not: [{ columns: ["id", "fence_a", "fk_parent_id"], values: [Text("victim"), Int(1), Text("go")], }]
 ze6 event's record meets it, row does not: [{ columns: ["id", "fence_a", "fk_parent_id"], values: [Text("victim"), Int(1), Text("go")], }]
+ze7 n:1, foreign key on Kid, patch of parent, declared as a property false: UnknownReference( owner_kind="ScheduledTriggerSpec", owner_name="t", ref_kind="Property", ref_name="Kid.parent", )
+ze7 n:1, foreign key on Kid, patch of parent, declared as a property true: ConflictingDeclaration( kind="Relation", name="Kid_parent_kids_Par", detail="source_property 'parent' collides with scalar property on 'Kid'", )
+ze7 n:1, foreign key on Kid, patch of fk_parent_id, declared as a property true: Storage( Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="duplicate column name: fk_parent_id", ), ), )
+ze7 1:1, foreign key on Kid, patch of parent, declared as a property false: UnknownReference( owner_kind="ScheduledTriggerSpec", owner_name="t", ref_kind="Property", ref_name="Kid.parent", )
+ze7 1:1, foreign key on Kid, patch of parent, declared as a property true: ConflictingDeclaration( kind="Relation", name="Kid_parent_kids_Par", detail="source_property 'parent' collides with scalar property on 'Kid'", )
+ze7 1:1, foreign key on Kid, patch of fk_parent_id, declared as a property true: Storage( Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="duplicate column name: fk_parent_id", ), ), )
+ze7 1:n, foreign key on Kid, patch of parent, declared as a property false: UnknownReference( owner_kind="ScheduledTriggerSpec", owner_name="t", ref_kind="Property", ref_name="Kid.parent", )
+ze7 1:n, foreign key on Kid, patch of parent, declared as a property true: ConflictingDeclaration( kind="Relation", name="Par_kids_parent_Kid", detail="target_property 'parent' collides with scalar property on 'Kid'", )
+ze7 1:n, foreign key on Kid, patch of fk_parent_id, declared as a property true: Storage( Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="duplicate column name: fk_parent_id", ), ), )
 ze4 pg claimed 2 of 3 with limit 2
 ze4 pg drain write WITH candidates AS (SELECT "id" FROM "_ScheduledTrigger_" WHERE (("status" = $1 AND "due_at_ms" <= $2) OR ("status" = $3 AND "lease_expires_at_ms" IS NOT NULL AND "lease_expires_at_ms" <= $4)) ORDER BY "due_at_ms" ASC, "id" ASC LIMIT $5 FOR UPDATE SKIP LOCKED) UPDATE "_ScheduledTrigger_" AS t SET "status" = $6, "lease_owner" = $7, "lease_expires_at_ms" = $8, "updated_at_ms" = $9 FROM candidates WHERE t."id" = candidates."id" RETURNING t."id", t."trigger_key", t."trigger_kind", t."spec_name", t."host_entity", t."record_id", t."generation_fence", t."due_at_ms", t."payload_json", t."status", t."attempts", t."lease_owner", t."lease_expires_at_ms", t."last_error", t."created_at_ms", t."updated_at_ms", t."fired_at_ms"
 ze4 pg drain write UPDATE "ZT" AS "t0" SET "done" = $1 WHERE "t0"."id" = $2 RETURNING "id" AS "id", "due_a" AS "due_a", "due_b" AS "due_b", "done" AS "done", "other" AS "other"
@@ -45,4 +54,4 @@ ze4 pg reports [ { computation_id: "mark_own", task_table_name: "_AsyncTask_Job_
 ze4 pg cleanup write DELETE FROM "_AsyncTask_Job_mark" WHERE "id" IN ($1, $2) RETURNING "id", "status", "args", "result", "freshness_key", "host_record_id"
 ze4 pg left [{ columns: ["status", "freshness_key"], values: [Text("applied"), Text("k2")], }, { columns: ["status", "freshness_key"], values: [Text("pending"), Text("k2")], }, { columns: ["status", "freshness_key"], values: [Text("applied"), Text("k3")], }, { columns: ["status", "freshness_key"], values: [Text("success"), Text("k3")], }]
 ze4 pg statuses=[Pending]: InvalidCleanupStatus([Pending])
-Total tests: 6, passed: 6, failed: 0.
+Total tests: 7, passed: 7, failed: 0.

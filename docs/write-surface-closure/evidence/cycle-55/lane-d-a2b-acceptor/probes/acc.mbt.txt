@@ -259,3 +259,42 @@ async test "ze6 a trigger condition that is not on the host's own columns" {
   zd_say("ze6 event's record meets it, row does not: \{zd_dump(driver, "ZJob")}")
   driver.close()
 }
+
+///|
+/// ze2 with the other layouts, and with a property named like the physical column of the foreign key. ze2 through a view
+/// is refused for the unknown columns of the view, before the patch: those four lines show nothing about the patch.
+async test "ze7 a patch on a foreign key, the other layouts" {
+  for cell in [
+    ("n:1", @core.Cardinality::ManyToOne, "Kid"),
+    ("1:1", @core.Cardinality::OneToOne, "Kid"),
+    ("1:n", @core.Cardinality::OneToMany, "Par"),
+  ] {
+    let (label, cardinality, source) = cell
+    let (source_property, target, target_property) = if source == "Kid" { ("parent", "Par", "kids") } else { ("kids", "Kid", "parent") }
+    for declared in ["", "parent", "fk_parent_id"] {
+      let column = if declared == "" { "parent" } else { declared }
+      let props = [@core.Property::int("due", nullable=true)]
+      if declared != "" {
+        props.push(@core.Property::string(declared, nullable=true))
+      }
+      let r = try {
+        let schema = @core.Schema::compile([
+          @core.SchemaModule::new("zk",
+            entities=[@core.Entity::new("Kid", properties=props), @core.Entity::new("Par", properties=[])],
+            relations=[@core.Relation::new(source~, source_property~, target~, target_property~, cardinality~)],
+            scheduled_triggers=[@core.ScheduledTriggerSpec::new(name="t", host_entity="Kid", due_at_property="due", on_due_patches=[
+              @core.FieldPatchSpec::new(property=column, expr=@core.FieldPatchExpr::Literal(Json::string("p"))),
+            ])],
+          ),
+        ])
+        let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let ctrl = @runtime.Controller::new(schema, driver)
+        ctrl.setup()
+        "compiled and set up"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      zd_say("ze7 \{label}, foreign key on Kid, patch of \{column}, declared as a property \{declared != ""}: \{r}")
+    }
+  }
+}
