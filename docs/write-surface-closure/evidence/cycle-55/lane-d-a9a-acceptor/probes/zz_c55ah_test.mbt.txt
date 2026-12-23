@@ -243,3 +243,92 @@ async test "zh3 writes by output" {
   zh_run("RecordPatch _isDeleted_", declared, [zh_code], out(RecordPatch(Map([("_isDeleted_", @driver.SqlValue::Bool(true))]))))
   zh_run("RecordPatch on a global target", @core.BindingTarget::Global("total"), [zh_global], out(RecordPatch(Map([("second", zh_t("no"))]))))
 }
+
+///|
+async test "zh4 the state of a kind the computation does not keep" {
+  zh_run("owner of Out.code", @core.BindingTarget::Property(record="Out", property="code"), [zh_code], async fn(ctx, id) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    if id is None { return @runtime.ComputationOutput::Skip }
+    let one = @driver.SqlValue::Int(1L)
+    let run = async fn() -> Unit {
+      for slot in [
+        @storage.InternalStateSlot::SequenceCounter(scope_json="[]"),
+        @storage.InternalStateSlot::StateMachine(host_id=id),
+        @storage.InternalStateSlot::Sum(host_id=id),
+      ] {
+        let kind = @debug.to_string(slot.family())
+        zh_try("ctx get \{kind}", async fn() { let _ = ctx.get_internal_state(slot) })
+        zh_try("ctx lock \{kind}", async fn() { let _ = ctx.lock_internal_state(slot) })
+        zh_try("ctx compare_and_set \{kind}", async fn() { let _ = ctx.atomic_compare_and_set_internal_state(slot, one, one) })
+        zh_try("ctx increment \{kind}", async fn() { let _ = ctx.atomic_increment_internal_state(slot, one) })
+      }
+    }
+    run() catch { _ => () }
+    @runtime.ComputationOutput::Skip
+  })
+}
+
+///|
+/// The rule reads the kernel's own map: a computation of `Made` clears the foreign key mark of a column, then gives that column.
+async test "zh5 the rule and a changed table map" {
+  for changes in [false, true] {
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    println("== computation of Made, changes the map=\{changes}")
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zh5",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("text")]),
+          @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+        ],
+        relations=[
+          @core.Relation::new(
+            source="Made",
+            source_property="src",
+            target="Src",
+            target_property="made",
+            cardinality=@core.Cardinality::ManyToOne,
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("declared"),
+            target=@core.BindingTarget::Entity("Made"),
+            spec=Custom(
+              @core.CustomComputationSpec::new(
+                name="probe",
+                async_config=Some(@core.AsyncConfig::new(task_record_name="_AsyncTask_probe")),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let ctrl = @runtime.Controller::new(schema, driver)
+    ctrl.register_declared_computation(ZhHandle::{
+      targets: [@runtime.ComputationTarget::Entity("Made")],
+      calls: Ref(0),
+      body: async fn(ctx, _id) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let run = async fn() -> Unit {
+          let columns = ctx.table_map().entities.get("Made").unwrap().column_by_property
+          let mut fk = ""
+          for name, column in columns {
+            if column.is_foreign_key { fk = name }
+          }
+          println("  foreign key column: \{fk}")
+          if changes {
+            columns.set(fk, { ..columns.get(fk).unwrap(), is_foreign_key: false })
+          }
+          zh_try("ctx create_owned_entity Made with it", async fn() {
+            let _ = ctx.create_owned_entity("Made", Map([("text", zh_t("m")), (fk, zh_t("given"))]), [])
+          })
+        }
+        run() catch { e => println("  " + @debug.to_string(e)) }
+        @runtime.ComputationOutput::Skip
+      },
+    })
+    zh_try("setup", async fn() { ctrl.setup() })
+    let rows = driver.query("SELECT * FROM \"Made\"", []).map(r => @debug.to_string(r)).join(" ")
+    println("  rows of Made: \{rows}")
+    driver.close()
+  }
+}

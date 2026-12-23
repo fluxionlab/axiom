@@ -93,4 +93,66 @@
   message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
 )
   Out[-=-] Other[] dict[]
-Total tests: 3, passed: 3, failed: 0.
+== owner of Out.code
+  setup: done
+  ctx get SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx lock SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx compare_and_set SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx increment SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx get StateMachine: done
+  ctx lock StateMachine: done
+  ctx compare_and_set StateMachine: done
+  ctx increment StateMachine: done
+  ctx get Sum: done
+  ctx lock Sum: done
+  ctx compare_and_set Sum: done
+  ctx increment Sum: done
+  ctx get SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx lock SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx compare_and_set SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx increment SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx get StateMachine: done
+  ctx lock StateMachine: done
+  ctx compare_and_set StateMachine: done
+  ctx increment StateMachine: done
+  ctx get Sum: done
+  ctx lock Sum: done
+  ctx compare_and_set Sum: done
+  ctx increment Sum: done
+  create: done
+  Out[-=-] Other[] dict[__axiom_state__:sm:8:declared:1:rec_1=-,__axiom_state__:sum:8:declared:1:rec_1=-]
+== computation of Made, changes the map=false
+  foreign key column: src
+  ctx create_owned_entity Made with it: DerivedFieldWriteForbidden(entity="Made", field="src")
+  setup: done
+  rows of Made: 
+== computation of Made, changes the map=true
+  foreign key column: src
+  ctx create_owned_entity Made with it: Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed")))
+  setup: done
+  rows of Made: 
+Total tests: 5, passed: 5, failed: 0.
