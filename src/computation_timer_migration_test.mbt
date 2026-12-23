@@ -149,16 +149,24 @@ async fn ctm_migrate(
   ctrl : @runtime.Controller,
   batch_size : Int32?,
   fault_injector? : @migration.MigrationFaultInjector,
+  decided? : @migration.ComputationDecisionKind,
 ) -> Unit raise Error {
   let engine = @migration.MigrationEngine::new()
-  let diff = engine.generate_migration_diff(ctrl)
-  let decisions = diff.required_decisions.map(asked => {
+  // An asynchronous computation has no value for a row until it is asked.
+  let handlers = @migration.MigrationHandlers::new(
+    async_completion=Map([("later", _ => None)]),
+  )
+  let diff = engine.generate_migration_diff(ctrl, handlers~)
+  let asked = diff.required_decisions.filter(asked => {
+    !(decided is Some(StateOnly) && asked is AsyncCompletionHandler(..))
+  })
+  let decisions = asked.map(asked => {
     match asked {
       Computation(id~, data_context~, recommended_decision~, reason~) =>
         @migration.MigrationDecision::Computation(
           id~,
           data_context~,
-          decision=recommended_decision,
+          decision=decided.unwrap_or(recommended_decision),
           reason~,
         )
       ComputationTakeover(
@@ -183,6 +191,8 @@ async fn ctm_migrate(
         )
       DestructiveScope(data_context~, record_name~, ids~, reason~) =>
         DestructiveScope(data_context~, record_name~, ids~, reason~)
+      AsyncCompletionHandler(data_context~, reason~) =>
+        AsyncCompletionHandler(data_context~, handler_ref="later", reason~)
       other => fail(@debug.to_string(other))
     }
   })
@@ -192,6 +202,7 @@ async fn ctm_migrate(
       approved_diff=Some(@migration.approve_migration_diff(diff, decisions)),
       batch_size~,
       fault_injector~,
+      handlers~,
     ),
   )
 }
