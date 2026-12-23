@@ -707,6 +707,34 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
     err => raise err
   }
   check("a dispatch that aborts the transaction", raised.val)
+  // The same for a dispatch refused before it is attempted, by what the body itself gave it
+  let unknown : Ref[String] = Ref("")
+  try {
+    let _ : @runtime.BusinessTransactionResult[Unit] = env.ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="known_secrets_unknown"),
+      async fn(bt) {
+        let phrase = secret_text(
+          bt.find_relations("VaultGrant")[0],
+          "pass_phrase",
+        )
+        let _ = bt.dispatch(
+          "leaked " + phrase,
+          @runtime.InteractionContext::new(),
+        ) catch {
+          @runtime.RuntimeError::UnknownInteraction(name) as err => {
+            unknown.val = name
+            raise err
+          }
+          err => raise err
+        }
+      },
+    )
+    fail("the transaction was expected to fail")
+  } catch {
+    @runtime.RuntimeError::UnknownInteraction(_) => ()
+    err => raise err
+  }
+  check("a dispatch refused before it is attempted", unknown.val)
   env.clock.advance(10L)
   match run(fn(t) { env.hook.in_retention = t }).entity_retention {
     Some(@runtime.EntityRetentionHookOutcome::Failed(error~, message~)) => {
