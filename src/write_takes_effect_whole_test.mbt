@@ -44,6 +44,8 @@ priv struct WtwStop {
   mut seen : Int32
   mut how : WtwHow
   mut message : String
+  /// What it ends with is a conflict, for which the kernel runs a dispatch again.
+  mut conflict : Bool
   /// The next rollback to a savepoint fails.
   mut no_undo : Bool
   /// The next release of a savepoint fails, the next savepoint does.
@@ -68,6 +70,7 @@ fn WtwStop::new() -> WtwStop {
     seen: 0,
     how: Refused,
     message: "stopped",
+    conflict: false,
     no_undo: false,
     no_release: false,
     no_savepoint: false,
@@ -111,10 +114,12 @@ async fn[T] WtwTx::run(
   if self.stop.seen != self.stop.at {
     return statement()
   }
-  let failure = @driver.DriverError::QueryFailed(
-    sqlstate=None,
-    message=self.stop.message,
-  )
+  let message = self.stop.message
+  let failure = if self.stop.conflict {
+    @driver.DriverError::RetryableConflict(sqlstate=Some("40001"), message~)
+  } else {
+    @driver.DriverError::QueryFailed(sqlstate=None, message~)
+  }
   if self.stop.how is Refused {
     raise failure
   }
@@ -401,6 +406,8 @@ priv struct WtwApp {
 /// Writes a row of the computation that asks for a timer.
 priv struct WtwTimers {
   mut asked : Int32
+  /// The first time, asks for the dispatch to be run again at a stricter isolation.
+  stricter : Bool
 }
 
 ///|
@@ -438,6 +445,9 @@ impl @runtime.RuntimeHook for WtwTimers with fn on_schedule_timer(
   _request,
 ) {
   self.asked += 1
+  if self.stricter && self.asked == 1 {
+    raise @runtime.RuntimeError::RequireSerializableRetry(reason="stricter")
+  }
   let row = Map([("name", wtw_text("timer"))])
   ignore(ctx.create_owned_entity("Out", row, []))
 }
@@ -1019,7 +1029,7 @@ async test "a write of a computation: its failure leaves nothing downstream and 
 async test "a write: two savepoints of one name are never open at a time" {
   wtw_on_both("wtw_names", async fn(db, on) {
     let app = WtwApp::new(db)
-    let timers : WtwTimers = { asked: 0, }
+    let timers : WtwTimers = { asked: 0, stricter: false, }
     app.ctrl.register_hook(timers)
     // A write inside a write: the hook writes when it is asked for a timer.
     app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
@@ -1185,5 +1195,201 @@ async test "a write of an action: without a savepoint, or without its release, i
         (on, "Box", 1.0, ""),
       )
     }
+  })
+}
+
+///|
+/// Another transaction changes the row `id` that this one has read, so that writing it is a
+/// conflict. SQLite has one connection here: statement `at` of the next write says so instead.
+async fn WtwApp::overtake(
+  self : WtwApp,
+  db : &@driver.DatabaseDriver,
+  record : String,
+  id : String,
+  at : Int32,
+) -> Unit {
+  if db.dialect() is Postgres {
+    let sql = "UPDATE \"\{record}\" SET \"name\" = 'overtaken' WHERE \"id\" = '\{id}'"
+    assert_eq(db.execute(sql, []).rows_affected, 1L)
+  } else {
+    self.stop.conflict = true
+    self.stop.set(at, FailsAfter)
+  }
+}
+
+///|
+/// Dispatches `Write` with what `app.action` is; how often it was tried, or its failure.
+async fn WtwApp::tries(self : WtwApp, max_retries : Int32) -> String {
+  let options = @runtime.DispatchOptions::new(
+    isolation=Serializable,
+    max_retries~,
+    retry_backoff_ms=[0],
+  )
+  let none = @runtime.InteractionContext::new()
+  let tried = self.ctrl.dispatch("Write", none, options~).attempts catch {
+      err => return @debug.to_string(err)
+    }
+  "\{tried} tries"
+}
+
+///|
+/// A conflict says that what the dispatch has read is out of date: nothing it does instead is
+/// right, and whether there is one depends on who else was writing. The kernel runs the dispatch
+/// again, handled or not.
+async test "a write that met a conflict: the action is run again, also when it handles it" {
+  wtw_on_both("wtw_conflict", async fn(db, on) {
+    let app = WtwApp::new(db)
+    ignore(app.fill())
+    let b = @storage.MatchExp::Eq("id", wtw_text("b"))
+    let failures : Array[String] = []
+    for i, handled in [true, false] {
+      for max_retries in [1, 0] {
+        let runs = Ref(0)
+        let instead = Ref("not tried")
+        let uses = wtw_int((10 * i + max_retries + 5).to_int64())
+        app.action = async fn(w) {
+          runs.val += 1
+          ignore(w.find_records("Box"))
+          if runs.val == 1 {
+            app.overtake(db, "Box", "b", 3)
+          }
+          let mut met = false
+          ignore(w.update_fact("Box", b, Map([("uses", uses)]))) catch {
+            err => if handled { met = true } else { raise err }
+          }
+          app.stop.set(0, Refused)
+          if met {
+            instead.val = "written"
+            ignore(w.create_fact("Box", wtw_box("instead"))) catch {
+              _ => instead.val = "refused"
+            }
+          }
+        }
+        let tries = app.tries(max_retries)
+        app.stop.set(0, Refused)
+        let rows = app.ctrl.find_records("Box", match_exp=b)
+        let made = rows.map(row => row.get("uses")) == [Some(uses)]
+        let what = if handled { "refused" } else { "not tried" }
+        if max_retries == 0 {
+          failures.push(tries)
+          assert_true(tries.contains("TransactionRetryExhausted"), msg=tries)
+          assert_true(tries.contains("40001"), msg=tries)
+        } else {
+          assert_eq((on, handled, tries), (on, handled, "2 tries"))
+        }
+        assert_eq(
+          (on, handled, instead.val, made, app.number("boxes"), app.astray()),
+          (on, handled, what, max_retries == 1, 2.0, ""),
+        )
+      }
+    }
+    // The caller is told the same.
+    assert_eq((on, failures[0]), (on, failures[1]))
+  })
+}
+
+///|
+async test "a write that met a conflict: a computation that handles it is run again with its dispatch" {
+  wtw_on_both("wtw_conflict_of", async fn(db, on) {
+    let app = WtwApp::new(db)
+    app.action = async fn(w) {
+      ignore(w.create_fact("Tag", Map([("name", wtw_text("tag"))])))
+    }
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      let row = Map([("id", wtw_text("x")), ("name", wtw_text("x"))])
+      ignore(ctx.create_owned_entity("Out", row, []))
+    }
+    assert_eq((on, app.tries(1)), (on, "1 tries"))
+    let runs = Ref(0)
+    let instead = Ref("not tried")
+    let x = @storage.MatchExp::Eq("id", wtw_text("x"))
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      runs.val += 1
+      ignore(ctx.find_records("Out"))
+      if runs.val == 1 {
+        app.overtake(db, "Out", "x", 1) catch {
+          err => raise Unsupported(err.to_string())
+        }
+      }
+      let name = Map([("name", wtw_text("changed"))])
+      ignore(ctx.update_owned_entity("Out", x, name, [])) catch {
+        _ => {
+          app.stop.set(0, Refused)
+          instead.val = "written"
+          let row = Map([("name", wtw_text("instead"))])
+          ignore(ctx.create_owned_entity("Out", row, [])) catch {
+            _ => instead.val = "refused"
+          }
+        }
+      }
+    }
+    let tries = app.tries(1)
+    let names = app.ctrl.find_records("Out").map(row => row.get("name"))
+    assert_eq(
+      (on, tries, instead.val, names, app.number("outs")),
+      (on, "2 tries", "refused", [Some(wtw_text("changed"))], 1.0),
+    )
+  })
+}
+
+///|
+/// The probe says so on both: on PostgreSQL what a transaction reads is as old at the second try.
+async test "a write that met a conflict: a dispatch of a business transaction is run again" {
+  wtw_on_both("wtw_conflict_in", async fn(db, on) {
+    let app = WtwApp::new(db)
+    let runs = Ref(0)
+    app.action = async fn(w) {
+      runs.val += 1
+      if runs.val == 1 {
+        app.stop.conflict = true
+        app.stop.set(1, FailsAfter)
+      }
+      ignore(w.create_fact("Box", wtw_box("first"))) catch {
+        _ => {
+          app.stop.set(0, Refused)
+          ignore(w.create_fact("Box", wtw_box("instead"))) catch {
+            _ => ()
+          }
+        }
+      }
+    }
+    let options = @runtime.BusinessTransactionOptions::new(name="wtw", retry_backoff_ms=[
+      0,
+    ])
+    let tried = Ref(0)
+    ignore(
+      app.ctrl.run_in_business_transaction(options, async fn(bt) {
+        let none = @runtime.InteractionContext::new()
+        tried.val = bt.dispatch("Write", none).attempts
+      }),
+    )
+    let names = app.ctrl.find_records("Box").map(row => row.get("name"))
+    assert_eq(
+      (on, tried.val, names, app.astray()),
+      (on, 2, [Some(wtw_text("first"))], ""),
+    )
+  })
+}
+
+///|
+/// So is one that is to be run again at a stricter isolation, here by a hook inside a write.
+async test "a write that asked for a stricter isolation: the dispatch is run again, also when it is handled" {
+  wtw_on_both("wtw_stricter", async fn(db, on) {
+    let app = WtwApp::new(db)
+    let timers : WtwTimers = { asked: 0, stricter: true, }
+    app.ctrl.register_hook(timers)
+    app.compute.val = ctx => {
+      ctx.schedule_timer(host_id=None, due_at_ms=5L) catch {
+        _ => ()
+      }
+    }
+    app.action = async fn(w) {
+      ignore(w.create_fact("Tag", Map([("name", wtw_text("tag"))])))
+    }
+    let tries = app.tries(1)
+    assert_eq(
+      (on, tries, timers.asked, app.number("outs")),
+      (on, "2 tries", 2, 1.0),
+    )
   })
 }
