@@ -22,6 +22,7 @@ derived-guard	TestWriter::delete_fact	src/runtime/test_writer.mbt	270	check_dele
 derived-guard	TestWriter::create_relation	src/runtime/test_writer.mbt	323	check_relation_write
 derived-guard	TestWriter::update_relation	src/runtime/test_writer.mbt	390	check_relation_write
 derived-guard	TestWriter::delete_relation	src/runtime/test_writer.mbt	456	check_relation_delete
+write-owner	allocate_steps_in_tx_for_spec	src/computations/scoped_sequence.mbt	2112	raise @runtime.RuntimeError::DerivedFieldWriteForbidden
 write-owner	clear_computation_state_in_tx	src/migration/computation_succession.mbt	84	authorize_rebuild_write
 write-owner	delete_rows_of_replaced_computation_in_tx	src/migration/computation_succession.mbt	281,294	authorize_rebuild_write
 write-owner	write_computation_columns_in_tx	src/migration/computation_writes.mbt	70	authorize_rebuild_write
@@ -35,9 +36,15 @@ write-owner	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.
 write-owner	write_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt	36	authorize_rebuild_write
 write-owner	ComputationContext::schedule_timer	src/runtime/protocol.mbt	526	authorize_write
 write-owner	ComputationContext::require_own_timer	src/runtime/protocol.mbt	560	authorize_write
-write-owner	ComputationContext::own_state_key	src/runtime/protocol.mbt	735	authorize_write
+write-owner	ComputationContext::get_global_value	src/runtime/protocol.mbt	627	raise RuntimeError::DerivedFieldWriteForbidden
+write-owner	ComputationContext::get_internal_state	src/runtime/protocol.mbt	749	own_state_key
+write-owner	ComputationContext::lock_internal_state	src/runtime/protocol.mbt	764	own_state_key
+write-owner	ComputationContext::set_internal_state	src/runtime/protocol.mbt	778	own_state_key
+write-owner	ComputationContext::atomic_compare_and_set_internal_state	src/runtime/protocol.mbt	795	own_state_key
+write-owner	ComputationContext::atomic_increment_internal_state	src/runtime/protocol.mbt	816	own_state_key
 write-owner	ComputationContext::set_owned_global_value	src/runtime/protocol.mbt	849	authorize_write
 write-owner	ComputationContext::create_owned_entity	src/runtime/protocol.mbt	874	authorize_write
+write-owner	require_settled_values	src/runtime/protocol.mbt	927	raise RuntimeError::DerivedFieldWriteForbidden
 write-owner	ComputationContext::update_owned_entity	src/runtime/protocol.mbt	951	authorize_write
 write-owner	ComputationContext::upsert_owned_entity_by_key	src/runtime/protocol.mbt	995	authorize_write
 write-owner	ComputationContext::delete_owned_entity	src/runtime/protocol.mbt	1059	authorize_write
@@ -49,7 +56,7 @@ write-owner	ComputationContext::update_owned_property	src/runtime/protocol.mbt	1
 write-owner	ComputationContext::atomic_delta_owned	src/runtime/protocol.mbt	1266	authorize_write
 write-owner	ComputationContext::compare_and_set_owned	src/runtime/protocol.mbt	1299	authorize_write
 write-owner	ComputationContext::compare_and_set_relation_owned	src/runtime/protocol.mbt	1334	authorize_write
-write-owner	ComputationContext::advance_external_process_fence	src/runtime/protocol.mbt	1387	authorize_write
+write-owner	ComputationContext::advance_external_process_fence	src/runtime/protocol.mbt	1367,1382,1387	authorize_write raise RuntimeError::DerivedFieldWriteForbidden
 write-owner	apply_record_patch_in_tx	src/runtime/scheduler.mbt	1435	authorize_output_write
 write-owner	apply_computation_output	src/runtime/scheduler.mbt	1601	authorize_output_write
 approval	MigrationEngine::migrate_with_lock	src/migration/migrate.mbt	605	validate_approved_diff
