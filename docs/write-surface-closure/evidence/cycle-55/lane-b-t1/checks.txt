@@ -1,0 +1,207 @@
+$ check.sh 858f6568
+TR-001	- 它们在裁定提交上未归类，下面按它们的方法体写；归类 
+TR-001	+ 
+TR-001	- 
+TR-001	+ 都归由声明驱动
+TR-001	- 一步须
+TR-001	+ 框架写，依据按各自的方法体写出
+TR-001	- 本行一致，不一致时本行随之改判
+TR-001	+ 下面 (1)–(4) 相同的四种写
+TR-001	- （前提「3.3 的全部定属主来源加闸或钉住」）
+TR-001	+ 
+TR-001	- 在裁定提交上 
+TR-001	+ 
+TR-001	- 注册
+TR-001	+ 交来
+TR-001	- `src/runtime/protocol.mbt:1357`
+TR-001	+ `src/runtime/protocol.mbt:2199`
+TR-001	  src/runtime/protocol.mbt:2199	ComputationRegistry::resolve_schema_handles	for idx, h in self.handles {
+TR-001	- 
+TR-001	+ 。经 `Controller::register_computation` 交来的
+TR-001	- 它们
+TR-001	+ 目标照 handle 自报，这个入口带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:441`，SC-031）；
+TR-001	  src/runtime/pkg.generated.mbti:441	None	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+TR-001	- Controller::register_computation
+TR-001	+ Controller::register_declared_computation
+TR-001	- `src/runtime/pkg.generated.mbti:414`；方法体
+TR-001	+ `:447`）交来的，目标上没有
+TR-001	  src/runtime/pkg.generated.mbti:447	None	pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+TR-001	- `src/runtime/controller.mbt:1241`–`:1247`）进入
+TR-001	+ schema 声明的异步计算绑定
+TR-001	- 而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以 
+TR-001	+ 
+TR-001	- 也为应用自己注册的、目标不由声明给出的 handle 写初值
+TR-001	+ 即报错
+TR-001	- 设计 F-10；premises.txt 第 (7) 节
+TR-001	+ `src/runtime/protocol.mbt:2202`–`:2211`
+TR-001	  src/runtime/protocol.mbt:2202	ComputationRegistry::resolve_schema_handles	if self.needs_declaration[idx] {
+TR-001	  src/runtime/protocol.mbt:2211	ComputationRegistry::resolve_schema_handles	}
+TR-001	- 裁定：第 32 圈，位置取自 de04ad1。（M-03 第 (4) 步 A 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-32/premises.txt`）条件锁定解除：TR-128、TR-129 在本批归由声明驱动的框架写，依据按各自的方法体（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`，与上文所引行号相同）写出与上文 (1)–(4) 相同的四种写，与本行的依据一致；按上文「归类 TR-128、TR-129 的一步须与本行一致」，条件锁定在本步解除，归类与裁定步不变。
+TR-001	+ 
+TR-112	- `:2319`
+TR-112	+ `:2364`
+TR-112	  src/runtime/compliance.mbt:2364	Controller::erase_subject	let (rep, blobs) = self.erase_subject_in_tx(
+TR-112	- `:2262`
+TR-112	+ `:2307`
+TR-112	  src/runtime/compliance.mbt:2307	Controller::erase_subject_in_tx	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)
+TR-114	- 15
+TR-114	+ 16
+TR-114	- 
+TR-114	+ 写出的事件先进这一次写自己的数组（`:612`），写生效之后才
+TR-114	  src/runtime/controller.mbt:612	ActionWriteContext::create_facts_batch	written,
+TR-114	- 把
+TR-114	+ 入
+TR-114	-  
+TR-114	+ （
+TR-114	- self.events
+TR-114	+ ActionWriteContext::write
+TR-114	-  传给它（`:559`
+TR-114	+ ，`:527`
+TR-114	  src/runtime/controller.mbt:527	ActionWriteContext::write	self.events.append(written)
+TR-114	- 写出的事件
+TR-114	+ 
+TR-115	-  
+TR-115	+ （`src/runtime/pkg.generated.mbti:438`）
+TR-115	  src/runtime/pkg.generated.mbti:438	None	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> U
+TR-115	-  `Controller::dispatch` 
+TR-115	+ 所派发交互
+TR-115	- 
+TR-115	+ 派发
+TR-115	- （`src/runtime/pkg.generated.mbti:410`）
+TR-115	+ ；派发的路有两条，执行处理器的私有函数各在 `src/runtime/controller.mbt:4190` 与业务事务作用域的 `src/runtime/business_transaction.mbt:628` 被调
+TR-115	  src/runtime/controller.mbt:4190	Controller::dispatch_with_post_commit_depth	self.execute_dispatch_attempt_in_tx(
+TR-115	  src/runtime/business_transaction.mbt:628	BusinessTransactionScope::dispatch	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+TR-116	- 15
+TR-116	+ 16
+TR-116	- `:629`
+TR-116	+ `:696`
+TR-116	  src/runtime/controller.mbt:696	ActionWriteContext::delete_fact	self.storage.delete_in_tx(
+TR-116	- 
+TR-116	+ 写出的事件先进这一次写自己的数组（`:701`），写生效之后才
+TR-116	  src/runtime/controller.mbt:701	ActionWriteContext::delete_fact	written,
+TR-116	- 把
+TR-116	+ 入
+TR-116	-  
+TR-116	+ （
+TR-116	- self.events
+TR-116	+ ActionWriteContext::write
+TR-116	-  传给它（`:634`
+TR-116	+ ，`:527`
+TR-116	  src/runtime/controller.mbt:527	ActionWriteContext::write	self.events.append(written)
+TR-116	- 写出的事件
+TR-116	+ 
+TR-117	- 15
+TR-117	+ 16
+TR-117	- 
+TR-117	+ 写出的事件先进这一次写自己的数组（`:735`），写生效之后才
+TR-117	  src/runtime/controller.mbt:735	ActionWriteContext::create_relation	written,
+TR-117	- 把
+TR-117	+ 入
+TR-117	-  
+TR-117	+ （
+TR-117	- self.events
+TR-117	+ ActionWriteContext::write
+TR-117	-  传给它（`:672`
+TR-117	+ ，`:527`
+TR-117	  src/runtime/controller.mbt:527	ActionWriteContext::write	self.events.append(written)
+TR-117	- 写出的事件
+TR-117	+ 
+TR-118	- 15
+TR-118	+ 16
+TR-118	- 
+TR-118	+ 写出的事件先进这一次写自己的数组（`:766`），写生效之后才
+TR-118	  src/runtime/controller.mbt:766	ActionWriteContext::update_relation	written,
+TR-118	- 把
+TR-118	+ 入
+TR-118	-  
+TR-118	+ （
+TR-118	- self.events
+TR-118	+ ActionWriteContext::write
+TR-118	-  传给它（`:700`
+TR-118	+ ，`:527`
+TR-118	  src/runtime/controller.mbt:527	ActionWriteContext::write	self.events.append(written)
+TR-118	- 写出的事件
+TR-118	+ 
+TR-119	- 15
+TR-119	+ 16
+TR-119	- 
+TR-119	+ 写出的事件先进这一次写自己的数组（`:788`），写生效之后才
+TR-119	  src/runtime/controller.mbt:788	ActionWriteContext::delete_relation	written,
+TR-119	- 把
+TR-119	+ 入
+TR-119	-  
+TR-119	+ （
+TR-119	- self.events
+TR-119	+ ActionWriteContext::write
+TR-119	-  传给它（`:720`
+TR-119	+ ，`:527`
+TR-119	  src/runtime/controller.mbt:527	ActionWriteContext::write	self.events.append(written)
+TR-119	- 写出的事件
+TR-119	+ 
+TR-120	- 15
+TR-120	+ 16
+TR-121	- 15
+TR-121	+ 16
+TR-121	- `:971`
+TR-121	+ `:1045`
+TR-121	  src/runtime/controller.mbt:1045	ActionWriteContext::atomic_compare_and_set	if done.0 {
+TR-131	- 
+TR-131	+ ，下面 (1) 至 (4) 除大对象的写入之外，
+TR-131	- 
+TR-131	+ （`:4138`）
+TR-131	  src/runtime/controller.mbt:4138	Controller::dispatch_with_post_commit_depth	let payload_json = self.serialize_interaction_payload_json(
+TR-131	- 
+TR-131	+ 没有落事件行的派发在
+TR-131	- 
+TR-131	+ （`:4249`）
+TR-131	  src/runtime/controller.mbt:4249	Controller::dispatch_with_post_commit_depth	self.serialize_interaction_payload_json(
+TR-131	- `:3914`、`:4036`
+TR-131	+ 这两处在派发事务之外
+TR-131	- `:3555`
+TR-131	+ `:3767`
+TR-131	  src/runtime/controller.mbt:3767	Controller::execute_dispatch_attempt_in_tx_inner	self.erase_subject_in_tx(
+TR-131	- `src/runtime/pkg.generated.mbti:96`
+TR-131	+ `src/runtime/pkg.generated.mbti:106`
+TR-131	  src/runtime/pkg.generated.mbti:106	None	pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit rais
+TR-131	- 记录与列由 schema 的 `@pii` 声明决定（与
+TR-131	+ 同
+TR-131	- 
+TR-131	+ 依据中的 (a)(b)(c)（
+TR-131	- 
+TR-131	+ ：实体、关系、列与变更种类由声明与框架确定，记录由主体 id 选出
+TR-131	- `:3755`
+TR-131	+ `:3946`
+TR-131	  src/runtime/controller.mbt:3946	Controller::execute_dispatch_attempt_in_tx_inner	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+TR-131	- 
+TR-131	+ 除了处理器排入的擦除请求所选的主体，
+TR-132	- `:4521`
+TR-132	+ `:4727`
+TR-132	  src/runtime/controller.mbt:4727	Controller::dispatch_event_source_with_post_commit_depth	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+TR-142	- 外层事务提交之后
+TR-142	+ 私有的 `run_post_commit_handlers`（`:670`）里
+TR-142	  src/runtime/post_commit.mbt:670	Controller::run_post_commit_handlers	async fn Controller::run_post_commit_handlers(
+TR-142	- 
+TR-142	+ ；调它的有两处：事务提交之后的提交后阶段（`src/runtime/post_commit.mbt:850`），与重跑这些回调的 `Controller::rerun_post_commit`（`:937`）
+TR-142	  src/runtime/post_commit.mbt:850	Controller::run_post_commit_phase	self.run_post_commit_handlers(
+TR-142	  src/runtime/post_commit.mbt:937	Controller::rerun_post_commit	self.run_post_commit_handlers(
+TR-142	- 
+TR-142	+ 自己
+TR-142	- 由被派发交互的声明决定
+TR-142	+ 同 TR-131 依据所写
+TR-143	- 在外层事务提交之后
+TR-143	+ 
+TR-143	- 
+TR-143	+ ，途径同 TR-142 依据所写
+TR-144	- 在提交后
+TR-144	+ 
+TR-164	- 
+TR-164	+ 逐行删除的
+TR-164	- 删除
+TR-164	+ 
+TR-164	- 径
+TR-164	+ 
+TR-164	- 
+TR-164	+ ；`Cap` 的窗口直删一路不传播，它只在没有注册钩子、没有计算或副作用看这个实体的删除、也没有依赖它的视图时才走（同文件 `:86`–`:121`）
+TR-164	  src/runtime/retention.mbt:86	Controller::can_use_direct_window_cap_delete	if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
+TR-164	  src/runtime/retention.mbt:121	Controller::can_use_direct_window_cap_delete	}
+rows 20; positions moved 364, unmoved 26, in changed text 33; errors 0
