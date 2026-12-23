@@ -1,4 +1,4 @@
-// Probes tv1-tv6 of lane B, step 3 (cycle 55). Not part of the product; run in a clone only.
+// Probes tv1-tv7 of lane B, step 3 (cycle 55). Not part of the product; run in a clone only.
 //
 // `TvHandle` is a `ComputationHandle` an application writes; each method calls `act` with its own name
 // and the context it was handed. `inner`, when given, is another handle it passes its context on to.
@@ -280,7 +280,10 @@ async test "tv4 a handle that hands its context to another handle" {
       @async_computations.AsyncComputationDef::new(
         id,
         target,
-        compute=async fn(_c, _h) { SyncEntityRecords([{ "name": tv_text("from " + id) }]) },
+        compute=async fn(c, _h) {
+          let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L))
+          SyncEntityRecords([{ "name": tv_text("from " + id) }])
+        },
         async_return=async fn(_c, _r, _a) { NoOp },
       ),
     )
@@ -419,4 +422,53 @@ async test "tv6 reserve_sequence_range: the specification given and the one decl
     dump("then")
   }
   driver.close()
+}
+
+///|
+/// A sequence declared on an entity whose rows leave and enter it, which a handle refuses to number.
+async test "tv7 reserve_sequence_range: a sequence declared on a filtered entity" {
+  let r = try {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "tvf",
+        entities=[
+          @core.Entity::new("Base", properties=[
+            @core.Property::string("tenant"),
+            @core.Property::boolean("active"),
+          ]),
+          @core.Entity::filtered(
+            "Live",
+            base_entity="Base",
+            properties=[@core.Property::string("tenant"), @core.Property::int("no", nullable=true)],
+            match_exp=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("seq"),
+            target=Property(record="Live", property="no"),
+            spec=ScopedSequence(tv_sequence(1L, "live_no")),
+          ),
+        ],
+      ),
+    ])
+    println("tv7 the schema compiles")
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    let set_up = try { ctrl.setup(); "set up" } catch { err => @debug.to_string(err) }
+    println(tv_line("tv7 setup: \{set_up}"))
+    let scope = @computations.ScopedSequenceHandle::new(
+      "seq", Property(entity="Live", property="no"), tv_sequence(1L, "live_no"),
+    ).encode_scope_key({ "tenant": tv_text("A") })
+    @debug.to_string(
+      @computations.reserve_sequence_range(ctrl, tv_sequence(1L, "live_no"), scope, 3).values(),
+    )
+  } catch {
+    err => @debug.to_string(err)
+  }
+  println(tv_line("tv7 reserve: \{r}"))
 }

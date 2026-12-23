@@ -8,17 +8,17 @@ _G = 'T7'
 _PR, _SC, _WA, _MB = 'src/runtime/protocol.mbt', 'src/runtime/scheduler.mbt', 'src/runtime/write_authorization.mbt', 'src/runtime/pkg.generated.mbti'
 _HD, _SQ = 'src/async_computations/handle.mbt', 'src/computations/scoped_sequence.mbt'
 
-_P1 = '`evidence/cycle-54/lane-a/p1/p1.txt`，取自 4219524；M4 上各方法问规则的位置见 premises.txt 第 5 节'
+_P1 = '`evidence/cycle-54/lane-a/p1/p1.txt`'
 _P2 = '`evidence/cycle-54/lane-a/b3/p2-probes.tsv`'
 _BYCTX = '按设计契约 1 C 类「只交出句柄、自身不到达写汇点的行」一条，照被交出的上下文还剩的写归类。'
 
 # What the holder of a lent context can write, by which declarations, under which rule.
 _WRITES = (
-    f'上下文不带能力的写方法有十六个（premises.txt 第 3 节），归 TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162；P1 把它们都列为 GUARDED（{_P1}）：'
+    f'上下文不带能力的写方法有十六个（premises.txt 第 3 节），归 TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162；P1 把它们都列为 GUARDED（{_P1}，位置见 premises.txt 第 5 节）：'
     f'写之前以上下文的属主问规则 `authorize_computation_write`（`{_WA}:163`），不符即抛错。'
-    f'规则许可的是：目标实体的行（`:216`）与目标关系的连接（`:228`），其中外键列与归别的声明的列不许可（`:222`、`:235`；许可手填的序列列除外，`:181`）；目标的各列（`:239`）；目标的字典项（`:296`）；'
+    f'规则许可的是：目标实体的行（`:216`），其中外键列与归别的声明的列不许可（`:222`）；目标关系的连接（`:228`），其中归别的声明的列不许可（`:235`），外键存在实体上的关系，写的是那一行的外键列；两处都除开许可手填的序列列（`:181`）；目标的各列（`:239`）；目标的字典项（`:296`）；'
     f'这个计算自己的内部状态（`:298`）与计时器（`:302`）；绑定声明了 `auto_create_host` 时宿主实体的行（`:257`、`:263`）。'
-    f'最后一种要经 `ensure_group_host_by_key`，它带 `@kernel.Cap`（`{_MB}:229`），应用不能直接调；应用把收到的上下文转给内建的分组聚合 handle 时，由后者调用（`src/computations/agg_common.mbt:2268`、`:2328`），'
+    f'最后一种要经 `ensure_group_host_by_key`（`{_MB}:229`），写内部状态另有 `set_internal_state`（`:245`），两个都带 `@kernel.Cap`，应用不能直接调；应用把收到的上下文转给内建的 handle 时，由后者调用（`src/computations/agg_common.mbt:2268`、`:2328`、`:2928`），同样先问规则。宿主实体的行，'
     '规则查的仍是属主的绑定有没有这条声明（探针 tv5：有则建行，没有则拒绝）。'
     f'`schedule_timer` 问过规则（`{_PR}:609`）之后把事务与上下文交给登记的每个 `RuntimeHook::on_schedule_timer`，钩子在那里做的写归 HX-077。')
 _OWNER = (
@@ -32,6 +32,7 @@ _AFTER = ('生命周期后果：附录 F SW-013、SW-015、SW-027、SW-036、SW-
           '各行「由声明决定」的全部对象。')
 _PA = ('声明以内核读到的 schema 为准（D-11）；它编译之后仍可改，登记为 OOS-09。'
        '写哪个对象、哪几列、哪种变更由声明与源码静态确定，按 P-1 口径 (a) 成立。不带前提。')
+_INNER = '内建的三种极值 handle 另把收到的上下文原样转给内层的 handle（`src/computations/extremum.mbt:%s`、`:%s`、`:%s`）。'
 _KEEP = 'P-4 补充结论二定：有属主校验的写方法保留并归本类。'
 
 
@@ -47,13 +48,13 @@ GROUPS += [('M-04 第 (8) 步：批次 A3 随组裁定留下的 8 行', _G, _D +
 
 ROWS.update({
     'HX-066': (_G, 'trait ComputationHandle::resolve_target_ids', _CLS, _method('resolve_target_ids', 899, 2057,
-        f'调用处有一处，在调度器的 `resolve_target_hosts`（`{_SC}:1312`），目标是一列或几列时才调。',
-        '它交回一批宿主 id，内核去掉空串与重复的，再逐个处理这些宿主：id 选定行，不选定表与列；没有这个 id 的行时，按输出写目标的一步不写，也不建行（探针 tv2）。', 'tv1a、tv1b、tv1d')),
+        f'内核运行 handle 时的调用处有一处，在调度器的 `resolve_target_hosts`（`{_SC}:1312`），目标是一列或几列时才调。' + _INNER % ('2327', '2474', '2624'),
+        '它交回一批宿主 id，内核去掉空串与重复的，再逐个处理这些宿主：id 选定行，不选定表与列；没有这个 id 的行时，按输出写目标的一步不写，也不建行（探针 tv2）。它们也作宿主 id 交给钩子：计划交回 `IncrementalPlan::Async` 时（`src/runtime/scheduler.mbt:2223`、`:2230`），与应用输出时；异步引擎以它定任务行属于哪个宿主，那里的写归 TR-008、TR-009，应用的钩子的写归 HX-063、HX-064、HX-076。', 'tv1a、tv1b、tv1d')),
     'HX-067': (_G, 'trait ComputationHandle::compute_full', _CLS, _method('compute_full', 900, 2064,
-        f'调用处在调度器有十处（`{_SC}:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）；宿主 id 由内核给。',
+        f'内核运行 handle 时的调用处，在调度器有十处（`{_SC}:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）；宿主 id 由内核给。' + _INNER % ('2336', '2483', '2633'),
         _OUT, 'tv1b', migration=True)),
     'HX-068': (_G, 'trait ComputationHandle::compute_incremental', _CLS, _method('compute_incremental', 901, 2077,
-        f'调用处有一处，在调度器（`{_SC}:2294`）；宿主 id 取自 HX-066 交回的，目标不是列时没有。', _OUT, 'tv1a、tv1e')),
+        f'内核运行 handle 时的调用处有一处，在调度器（`{_SC}:2294`）；宿主 id 取自 HX-066 交回的，目标不是列时没有。' + _INNER % ('2347', '2494', '2644'), _OUT, 'tv1a、tv1e')),
     'HX-069': (_G, 'trait ComputationHandle::compute_batch_incremental', _CLS, _method('compute_batch_incremental', 902, 2089,
         f'调用处有一处，在调度器（`{_SC}:2185`）。',
         f'它交回一个布尔值，不带行、列与值：为真时，内核以它这次写下的各个事件的记录 id 通知异步钩子（`{_SC}:2192`），不再逐个事件处理，通知里的写归 TR-008 与 HX-063；为假时照常逐个事件处理。缺省实现交回假（`{_PR}:1665`）。'
@@ -75,13 +76,13 @@ ROWS.update({
         f'写有两处，都在这个函数里：给新范围播种（`atomic_compare_and_set_internal_state`，`:2161`，TR-148）与加上这一段（`atomic_increment_internal_state`，`:2174`，TR-149）；P1 把这两个方法列为 GUARDED（{_P1}）。'
         f'两处都先以这个属主问规则 `authorize_computation_write`（`{_WA}:163`），请求种类是 `InternalState`（`:298`），键的命名空间是声明的序列名（`:77`）；P2 对它有拒绝与接受的探针（{_P2}）。'
         '写集：`_RealDictionary_` 里这条序列在一个范围的计数器一行，附录 F SW-003、SW-009 两行，没有由声明决定的别的对象。调用方定的是哪个范围与预留几个。'
-        f'存储与事务都取自给的控制器（`{_SQ}:2404`、`:2406`）；TR-071 另收调用方的存储与 driver，这是两行的不同之处。' + _PA),
+        f'存储与事务都取自给的控制器（`{_SQ}:2404`、`:2406`）；TR-071 另收调用方的存储与 driver。' + _PA),
     'AD-009': (_G, 'execute_compute_outcome_in_tx', _CLS,
         _A + _E + f'本行（`{_HD}:314`–`:379`）是包内私有函数，把异步定义的 `compute` 交回的结果换成 `ComputationOutput`；调用处有两处，在 `AsyncComputationHandle` 的 `compute_full` 与 `compute_incremental` 里（`:541`、`:555`）。'
-        f'它用到定义自报的 id 四次（`:326`、`:336`、`:345`、`:358`），id 都只进报错的文字：三次作 `apply_return_result_in_tx` 的 `computation`，到 `output_write_error`（`{_WA}:340`）；一次作借出上下文时的名字。所以 id 不定写到哪里（探针 tv4a：定义的 id 与绑定的不同，写的仍是声明的目标）。'
+        f'它用到定义自报的 id 四次（`:326`、`:336`、`:345`、`:358`），id 都只进报错的文字：三次作 `apply_return_result_in_tx` 的 `computation`，到 `output_write_error`（`{_WA}:340`）；一次作借出上下文时的名字。所以 id 不定写到哪里（探针 tv4a：定义的 id 与绑定的不同，写的仍是声明的目标）；内部状态、计时器与任务行用的是解析 handle 时固定的 id（`{_PR}:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。'
         f'写到哪里由两样定。(1) 定义的目标 `def.target`：整批替换实体的行时是删全部行、再逐行新建（`{_HD}:139`、`:141`，归 TR-154、TR-151），替换关系的连接时是逐对删、再逐条建（`:161`、`:168`，归 TR-157、TR-155）。'
         f'(2) 上下文的属主：这四个方法写之前以它问规则 `authorize_computation_write`（`{_WA}:163`），定义的目标不是属主的目标即拒绝（`:216`、`:228`；探针 tv4b）；P1 把四个都列为 GUARDED（{_P1}）。'
-        f'`async_return` 收到借出的上下文（`{_HD}:345`），它经上下文做的写归上下文的各写方法，问的是同一个属主。其余的分支不写，只换成输出交回，归 OV-001 与 OV-003 至 OV-005。'
+        f'`async_return` 收到借出的上下文（`{_HD}:345`），它经上下文做的写归上下文的各写方法，问的是同一个属主。其余的分支不写，只换成输出交回，归 OV-001 与 OV-003 至 OV-005；异步一支另定下新鲜度键（`{_HD}:368`），它是值。'
         + _OWNER % ('运行这个 handle 时，属主', _AT_S + '；' + _AT_M) +
-        f'P2 覆盖请求种类 `EntityRows` 与 `RelationLinks`，各有拒绝与接受的探针（{_P2}）。生命周期后果：附录 F SW-027、SW-029、`insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象。' + _PA),
+        f'P2 覆盖请求种类 `EntityRows` 与 `RelationLinks`，各有拒绝与接受的探针（{_P2}）。生命周期后果：附录 F SW-027、`insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象。' + _PA),
 })

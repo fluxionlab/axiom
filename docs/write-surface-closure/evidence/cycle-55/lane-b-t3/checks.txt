@@ -90,10 +90,15 @@ src/runtime/post_commit.mbt:236	priv controller : Controller
 src/runtime/pkg.generated.mbti:899	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
 src/runtime/protocol.mbt:2057	self.inner.resolve_target_ids(lent, event)
 src/runtime/scheduler.mbt:1312	let ids = handle.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2327	self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2474	self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2624	self.core.resolve_target_ids(ctx, event)
+src/runtime/scheduler.mbt:2223	tell_async_scheduled(
+src/runtime/scheduler.mbt:2230	async_hooks,
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -103,8 +108,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -140,10 +147,13 @@ src/migration/recompute_executor.mbt:4108	let out = handle.compute_full(comp_ctx
 src/migration/recompute_executor.mbt:4154	let out = handle.compute_full(comp_ctx, Some(rid)) catch {
 src/migration/keyset_batch.mbt:1595	let out = handle.compute_full(comp_ctx, None) catch {
 src/migration/keyset_batch.mbt:1698	let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+src/computations/extremum.mbt:2336	self.core.compute_full(ctx, host_id)
+src/computations/extremum.mbt:2483	self.core.compute_full(ctx, host_id)
+src/computations/extremum.mbt:2633	self.core.compute_full(ctx, host_id)
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -153,8 +163,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -180,10 +192,13 @@ src/runtime/pkg.generated.mbti:240	pub fn ComputationContext::new(@kernel.Cap, s
 src/runtime/pkg.generated.mbti:901	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise 
 src/runtime/protocol.mbt:2077	self.inner.compute_incremental(lent, event, id, last).settled()
 src/runtime/scheduler.mbt:2294	let mut out = handle.compute_incremental(
+src/computations/extremum.mbt:2347	self.core.compute_incremental(ctx, event, host_id, last_value)
+src/computations/extremum.mbt:2494	self.core.compute_incremental(ctx, event, host_id, last_value)
+src/computations/extremum.mbt:2644	self.core.compute_incremental(ctx, event, host_id, last_value)
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -193,8 +208,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -221,8 +238,8 @@ src/runtime/scheduler.mbt:2192	notify_sync_output_produced(
 src/runtime/protocol.mbt:1665	impl ComputationHandle with fn compute_batch_incremental(
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -232,8 +249,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -258,8 +277,8 @@ src/runtime/protocol.mbt:2102	self.inner.apply_event(lent, event, id, last).sett
 src/runtime/scheduler.mbt:2318	let mut out = handle.apply_event(
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -269,8 +288,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -304,8 +325,8 @@ src/runtime/scheduler.mbt:1567	emitted_out.append(ctx.take_recorded_events(@kern
 src/runtime/scheduler.mbt:2227	handle_ctx.take_recorded_events(@kernel.Cap::mint()),
 src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
-src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:222	if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/runtime/write_authorization.mbt:235	if owned_by_other(relation, column) {
 src/runtime/write_authorization.mbt:181	let owned_by_other = fn(record : String, column : String) -> Bool {
 src/runtime/write_authorization.mbt:239	(RecordColumns(record~, columns~), target) => {
@@ -315,8 +336,10 @@ src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | E
 src/runtime/write_authorization.mbt:257	GroupHost(entity~, key_columns~, columns~),
 src/runtime/write_authorization.mbt:263	if binding.auto_create_host && binding.target.canonical_key() == key {
 src/runtime/pkg.generated.mbti:229	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@stor
+src/runtime/pkg.generated.mbti:245	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeEr
 src/computations/agg_common.mbt:2268	let (ensured, _created) = ctx.ensure_group_host_by_key(
 src/computations/agg_common.mbt:2328	let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2928	ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 src/runtime/protocol.mbt:609	self.authorize_write(Timer(host_id~))
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
@@ -345,6 +368,7 @@ src/async_computations/handle.mbt:336	def.id,
 src/async_computations/handle.mbt:345	let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
 src/async_computations/handle.mbt:358	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
 src/runtime/write_authorization.mbt:340	pub fn output_write_error(
+src/runtime/protocol.mbt:2212	out.push(PinnedHandle::{
 src/async_computations/handle.mbt:139	let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
 src/async_computations/handle.mbt:141	let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
 src/async_computations/handle.mbt:161	let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
@@ -353,6 +377,7 @@ src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
 src/runtime/write_authorization.mbt:216	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
 src/runtime/write_authorization.mbt:228	RelationLinks(relation~, columns~),
 src/async_computations/handle.mbt:345	let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+src/async_computations/handle.mbt:368	let resolved_fk = resolve_freshness_key(
 src/runtime/protocol.mbt:169	priv active_owner : ComputationOwner?
 src/runtime/protocol.mbt:292	pub async fn[T] ComputationContext::lend(
 src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
@@ -373,4 +398,4 @@ src/runtime/pkg.generated.mbti:441	pub fn Controller::register_computation(Self,
 src/runtime/pkg.generated.mbti:734	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
 src/runtime/pkg.generated.mbti:735	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 src/runtime/pkg.generated.mbti:240	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&
-rows of the step 10; positions 365; errors 0
+rows of the step 10; positions 390; errors 0

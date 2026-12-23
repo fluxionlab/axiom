@@ -28,3 +28,5 @@ grep -rn 'execute_compute_outcome_in_tx(' src | nt
 grep -nE '\bdef\.id\b' src/async_computations/handle.mbt
 grep -nE '\bcomputation\b' src/async_computations/handle.mbt
 grep -nE '^(pub )?fn output_write_error|computation~,|message=' src/runtime/write_authorization.mbt
+echo; echo '## 10. set_internal_state and advance_external_process_fence, the other two gated write methods: callers outside tests'
+grep -rnE '\.(set_internal_state|advance_external_process_fence)\(' src | nt

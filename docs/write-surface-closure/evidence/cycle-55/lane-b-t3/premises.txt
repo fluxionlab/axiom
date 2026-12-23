@@ -215,3 +215,7 @@ src/async_computations/handle.mbt:555:  execute_compute_outcome_in_tx(self.def, 
 340:pub fn output_write_error(
 346:      computation~,
 347:      message="output attempted to write \{what} property '\{property}' on '\{record}'",
+
+## 10. set_internal_state and advance_external_process_fence, the other two gated write methods: callers outside tests
+src/async_computations/external_process.mbt:1274:      let updated_recs = ctx.advance_external_process_fence(
+src/computations/agg_common.mbt:2928:  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)

@@ -113,7 +113,7 @@ _TEXT = {
               '方法体不写库，也不调用处理器。处理器只在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3441` 起）里被取出（`:3653`），按的是已解析的交互声明的名字，'
               '所以注册的名字不对应已声明交互的处理器不会被取到；在这里构造 `ActionWriteContext`（`:3657`，全仓唯一的构造点）交给它（`:3676`）。'
               '派发的路有两条，执行处理器的私有函数各在 `src/runtime/controller.mbt:4190` 与业务事务作用域的 `src/runtime/business_transaction.mbt:628` 被调。'
-              '`ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:82`），按设计契约 1 C 类「只交出句柄、自身不到达写汇点的行」一条，照被交出的对象还剩的写归类。它的公开方法（`:85`–`:108`）里：'
+              '`ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:82`），按设计契约 1 C 类「只交出句柄、自身不到达写汇点的行」一条（关闭落地之后被交出的句柄还剩的写）归类。它的公开方法（`:85`–`:108`）里：'
               '到达写汇点的是 TR-113 至 TR-121，本项不删除其中任何一个（P-14 (i)）；'
               '`schedule_erase_subject`（`:106`，HX-204）只排入擦除请求，擦除由派发的尾段做，是派发的入口行自己的写（见 TR-131 依据）；'
               '`defer_scheduled_trigger`（`:93`）只放一个改期时刻，随派发结果交出，到期排空（TR-038、TR-039）据以改期它正在排空的那一行；'

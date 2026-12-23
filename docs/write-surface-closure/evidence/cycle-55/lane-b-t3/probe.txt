@@ -118,7 +118,7 @@ tv4a committed
 tv4a SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Null, Null], [Text("k"), Text("k"), Null, Null], ]
 tv4a SELECT name FROM "Made": [[Text("from another-id")]]
 tv4a SELECT name FROM "Other": []
-tv4a SELECT key, value_type, value_int FROM "_RealDictionary_": []
+tv4a SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(2)]]
 tv4b ComputationFailed( computation="c", message="output attempted to write unowned property '*' on 'Other'", )
 tv4b SELECT id, name, mark, plain FROM "Host": []
 tv4b SELECT name FROM "Made": []
@@ -135,4 +135,7 @@ tv6 step=7 name=inv_no scope=A: ComputationFailed( computation="ScopedSequence:i
 tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"B\"]]"), Text("int"), Int(3), ], ] Inv 0
 tv6 step=1 name=other scope=A: ComputationFailed( computation="ScopedSequence:other", message="ScopedSequence 'other' is not declared with this specification in the schema", )
 tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"B\"]]"), Text("int"), Int(3), ], ] Inv 0
-Total tests: 6, passed: 6, failed: 0.
+tv7 the schema compiles
+tv7 setup: ComputationFailed( computation="seq", message="ScopedSequence 'live_no' on Live.no cannot be mounted on dynamic/re-enterable view host 'Live' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp", )
+tv7 reserve: [1, 2, 3]
+Total tests: 7, passed: 7, failed: 0.
