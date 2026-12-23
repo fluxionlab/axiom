@@ -45,3 +45,26 @@ the sorted lines of native and js are the same; the 64 labelled lines of SQLite 
 $ select count(*) from pg_database where datname like 'axiom_test_%c55aa%'
 0
 Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.
+
+# Second acceptance: 5748d9df and 08f479ef against d44bbd8a
+$ git diff --stat 8efac751 08f479ef -- src
+(empty)
+$ regen.sh WORKTREE <scratch>/regen2
+population.md: identical to WORKTREE; violations 0; exit 0
+$ positions.py
+rows 107 errors 0
+$ changed_rows.py d44bbd8a 5748d9df SC-018,SC-019,SC-027
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0; the same at 08f479ef
+$ population.md compared line by line, d44bbd8a and 08f479ef
+3 lines differ: SC-018 and SC-019, one insertion each, the same text but for its number; SC-027, half a sentence gone
+$ facts.sh 8efac751
+identical to facts.txt
+$ the 20 grounds without positions: 12 texts, the same groups
+$ unadjudicated, 08f479ef: 265 (it counts SC-018 and SC-019 as done; without them 267)
+$ the fields of the specs in src/core that name a callback, against the getters of ComputationCallbacks (trace_and_callbacks.mbt:697-865)
+16 fields; 22 getters, each looked up by one of the 16; the ground has all 16 and no other
+$ probe: probes/zz_c55aa_async_test.mbt.txt, probes/out-async-native.txt, probes/out-async-js.txt
+lockf -k <variants.lock> moon test --target native src/zz_c55aa_async_test.mbt ; the same with --target js
+both: Total tests: 1, passed: 1, failed: 0 (it prints, it does not assert); the sorted lines are the same; SQLite and PostgreSQL agree
+$ databases left behind: 0
+Not run: ci.sh, whole-package tests, variants (dispatch).
