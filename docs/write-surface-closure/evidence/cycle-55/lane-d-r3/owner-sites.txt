@@ -21,3 +21,22 @@ count: 14
 36265844:src/migration/recompute_executor.mbt:4077:      controller.rebuild_context(
 36265844:src/runtime/controller.mbt:1602:pub fn Controller::rebuild_context(
 36265844:src/runtime/protocol.mbt:292:pub async fn[T] ComputationContext::lend(
+# copies of a ComputationContext made from another by naming some fields (`..self`), in src/runtime/protocol.mbt, with the five lines after each: only the one of with_owner_scope (:275) names active_owner
+src/runtime/protocol.mbt:275:    ..self,
+src/runtime/protocol.mbt:276:    active_owner: owner.map(fn(o) { o.owned_copy() }),
+src/runtime/protocol.mbt:277:    allow_external_process_fence: false,
+src/runtime/protocol.mbt:278:  }
+src/runtime/protocol.mbt:279:}
+src/runtime/protocol.mbt:280:
+src/runtime/protocol.mbt:306:    callback({ ..self, loan: Some(loan), })
+src/runtime/protocol.mbt:307:  })
+src/runtime/protocol.mbt:308:}
+src/runtime/protocol.mbt:309:
+src/runtime/protocol.mbt:310:///|
+src/runtime/protocol.mbt:311:async fn[T] ComputationContext::read(
+src/runtime/protocol.mbt:617:          ..self,
+src/runtime/protocol.mbt:618:          tx: inside,
+src/runtime/protocol.mbt:619:          recorded_events: self.recorded_events.map(_ => written),
+src/runtime/protocol.mbt:620:          auto_created_host_events: Some(hosts),
+src/runtime/protocol.mbt:621:        }
+src/runtime/protocol.mbt:622:        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
