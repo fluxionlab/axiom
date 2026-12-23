@@ -12,6 +12,9 @@
 | `dbed6b68` | 借期已经结束的上下文先报「已关闭」，再判断准不准写（`f61c84dd` 把次序弄反了，由已有的测试查出） |
 | `a15a2afc`、`0d039158`、`8ee1e25e` | 只有测试：给存活的变体 R12、R23、R24 补断言；计算一侧每一格换新的存储，`set_internal_state` 才在每条语句上都停过 |
 | `b6663a91` 与其后一次 | 只有文档：台账、普查、变体、红绿、开销与本提案；其后一次按顾问的意见改正 |
+| `f63be064` | 红测试：碰到冲突而被接住的写（主 agent 验收之前要求补的一处） |
+| `909d8a90` | 修复：内核自己会重来的错误，接住了也不能提交 |
+| 其后一次 | 只有文档 |
 
 台账：`docs/escaped-defects/2026-12-23-half-of-a-failed-write-is-committed.md`。
 
@@ -26,6 +29,10 @@
 5. 事件、旧值快照接到上下文上。
 
 第 3、4 步报错、被取消或超时：回滚到保存点，什么也不记，把原来的错误抛给应用。回滚不成：上下文记下来，之后的操作都被拒绝，回调结束时派发失败，不论应用接没接住；业务事务里也是。
+
+**内核自己会重来的错误另有一条规则。** 一次操作以这样的错误失败，写照样撤回，但上下文记下这个错误：之后的操作与回调结束时的检查都抛出它，整个派发由内核照常重试，次数用尽时报的与没有接住时相同。认哪些错误，只问内核现有的两个判断：`is_retryable_runtime_error` 与 `is_require_serializable_retry`。理由：冲突说明这次派发读到的已经过时，在同一个事务里做别的都不对，而且做不做取决于当时有没有别人在写。
+
+这条规则放在读与写共用的 `ContextTx::in_turn`，所以读也算。只放在写上会漏一处：钩子在一次写里面读，碰到冲突而接住，PostgreSQL 随后只以 25P02 拒绝外面那次写，撤回之后冲突就看不见了。单独的读在 PostgreSQL 上结果不变（N-200 本来就使它重试），SQLite 上从此相同。
 
 为什么这样选：
 
@@ -45,7 +52,7 @@
 - 修复前，37 种情形里每一种都有会留下行的停法。只有 `lock_internal_state`（那一条状态还没有时）在 SQLite 上不留。规律是：第一条改数据的语句一旦执行，之后不论在哪里停下，行就留下，事件没有记；动作一侧除原子写外，依赖它们的派生值因此算错。
 - 只发一条语句的写也一样：语句执行了，回应没有回来。
 - 修复后，每一格都不留。
-- 数据库自己拒绝一条语句（如唯一约束），PostgreSQL 上不留一半，但整个事务不能再用，接住之后做的别的事也提交不了；SQLite 上可以提交。修复后两种数据库都可以提交，由测试块 `what it does instead of a refused write is committed` 守着。
+- 数据库自己拒绝一条语句（如唯一约束），PostgreSQL 上不留一半，但整个事务不能再用，接住之后做的别的事也提交不了；SQLite 上可以提交。修复后两种数据库都可以提交，由测试块 `what it does instead of a refused write is committed` 守着；冲突除外，见第 2 节。
 
 **不算写的公开异步方法。** 两个上下文里经 `read` 走的 19 个：动作的 `find_records`、`find_one`、`lock_records`、`find_relations`、`get_global_value`、`count`、`aggregate`、`find_page`、`hydrate_lookups`；计算的 `get_global_value`、`find_records`、`find_one`、`find_relations`、`find_relation_by_id`、`find_first_relation_by_fields_for_update`、`get_internal_state`、`count`、`aggregate`、`find_page`。它们不写行只是**读码**得出的，没有用探针试：由它们到得了的存储函数里，`execute` 只有一处，是 PostgreSQL 向量扫描的会话设置（`find_in_tx`、`find_page_in_tx`）。
 
@@ -66,13 +73,13 @@
 
 调度器在上下文之外发的写（计算的输出、幂等记录、事件行）出错时向外抛，中间没有应用的代码，事务随之回滚。钩子直接收到的事务连接 `tx` 由应用自己发语句，属 OOS-03。
 
-## 4. 改到的声明（`a42cb0d7` 到 `dbed6b68`）
+## 4. 改到的声明（`a42cb0d7` 到 `909d8a90`）
 
-由 `tests/changed_declarations.py` 列出，逐个见 `changed-declarations.txt`，后两列是它自己的人口行与点了它的名的已裁定依据。合计 79 个（到 `8ee1e25e` 为止产品代码没有再变）：公开的 53 个，签名都没有变（两个上下文的结构体改的是私有字段）；私有的 26 个，其中新增 14、删去 2、只改注释 1。两个目标的 `.mbti` 与起点相同。
+由 `tests/changed_declarations.py` 列出，逐个见 `changed-declarations.txt`，后两列是它自己的人口行与点了它的名的已裁定依据。合计 79 个：公开的 53 个，签名都没有变（两个上下文的结构体改的是私有字段）；私有的 26 个，其中新增 14、删去 2、只改注释 1。两个目标的 `.mbti` 与起点相同。
 
 | 文件 | 怎样 | 声明 |
 |---|---|---|
-| `src/runtime/context_tx.mbt` | 新增，私有 | `ContextTx`、`ContextTx::new`、`ContextTx::inside`、`ContextTx::require_whole`、`ContextTx::in_turn`、`ContextTx::read`、`ContextTx::write`、`ContextTx::take_back`、`to_the_end` |
+| `src/runtime/context_tx.mbt` | 新增，私有 | `ContextTx`、`ContextTx::new`、`ContextTx::inside`、`ContextTx::require_committable`、`ContextTx::in_turn`、`ContextTx::read`、`ContextTx::write`、`ContextTx::take_back`、`to_the_end` |
 | `src/runtime/controller.mbt` | 改了实现，公开 | `ActionWriteContext`、`ActionWriteContext::create_fact`、`ActionWriteContext::create_facts_batch`、`ActionWriteContext::update_fact`、`ActionWriteContext::delete_fact`、`ActionWriteContext::create_relation`、`ActionWriteContext::update_relation`、`ActionWriteContext::delete_relation`、`ActionWriteContext::find_records`、`ActionWriteContext::find_one`、`ActionWriteContext::lock_records`、`ActionWriteContext::find_relations`、`ActionWriteContext::get_global_value`、`ActionWriteContext::count`、`ActionWriteContext::aggregate`、`ActionWriteContext::find_page`、`ActionWriteContext::hydrate_lookups`、`ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` |
 | `src/runtime/controller.mbt` | 新增，私有 | `ActionWriteContext::read`、`ActionWriteContext::write` |
 | `src/runtime/controller.mbt` | 改了实现，私有 | `Controller::execute_dispatch_attempt_in_tx_inner` |
@@ -99,6 +106,8 @@
 - **R22 只在 native 上变红。** 它去掉的是「任务已被取消就不发第一条语句」。这条规则为的是 PostgreSQL 的 native 驱动：语句发到一半被取消，连接就不能再用。js 上语句会跑完，再被撤回，看不出差别。
 - R25（不问借期）使已有的 `src/computation_context_kept_test.mbt` 在 native 上不结束，在 js 上一块也没跑成；算作变红的是 `src/action_context_kept_test.mbt` 与白盒文件。
 - 第一次跑时 R12、R23、R24 没有测试变红，补了断言；上面是补过之后整套重跑的结果。
+
+**在 `909d8a90` 上**另跑了 R26（冲突不记下），以及规则的文字被这次改到的 R03、R05、R06、R08，native 与 js，在 `tests/variants.txt` 末尾：五个都在两个目标上变红，R26 变红的正是冲突那四块。其余的没有重跑，只核对过 54 个变体在 `909d8a90` 上都还套得上。
 
 ## 6. 开销
 
@@ -132,7 +141,8 @@
 1. **升级说明**（行为变化）：
    - 动作或计算接住一次失败的写之后继续：这次写一行不留，也不传播。以前会留下一部分，派生值算错；已经这样提交过的库不会自动改正，要重算派生值。
    - PostgreSQL 上接住一次失败的写之后，派发可以提交。以前提交时报错。
-   - 接住的若是并发冲突（40001、40P01），派发不再因为它自动重试：错误给了应用，应用没有再抛。要重试就别接住，或再抛出去。
+   - 上一条不包括内核自己会重来的错误：并发冲突（40001、40P01、55P03、`SQLITE_BUSY`、`RetryableWriteConflict`）与 `RequireSerializableRetry`。接住了派发也不能提交，由内核照常重试；接住之后再用同一个上下文，每次都得到原来的错误。PostgreSQL 上本来就会重试；SQLite 上以前接住了可以提交，现在也重试。
+   - 业务事务里的派发按它现有的规则：40001、40P01、`RetryableWriteConflict` 回到这次派发的保存点重试，其余的直接失败。
    - 失败的写不往 `emitted` 里放东西。
    - 撤不回去时，派发以 `RuntimeError::Driver(TransactionCapability("a write that failed could not be taken back; the transaction cannot commit"))` 失败，接住了也一样。
    - 同一个上下文上同时发起的操作排队进行。`on_schedule_timer` 钩子要用它收到的那个上下文写；在里面等另一个留下来的外层上下文，会一直等下去。
@@ -147,15 +157,18 @@
 
 ## 8. 检查
 
-在 `8ee1e25e` 上，此后只改文档：
+在 `909d8a90` 上，此后只改文档；红与绿两行各写明在哪一次提交上：
 
 | 检查 | 结果 | 输出 |
 |---|---|---|
 | `moon info && moon fmt` | 没有改动；两个目标的 `.mbti` 与起点相同 | |
-| `bash scripts/ci.sh` | 退出码 0：wasm-gc 103，native 1352，js 1319 | `tests/ci.txt` |
-| 红与绿 | 修复前红、修复后绿，native 与 js | `tests/proofs.txt` |
+| `bash scripts/ci.sh` | 退出码 0：wasm-gc 103，native 1356，js 1323 | `tests/ci.txt` |
+| 红与绿，一次写整个生效 | 修复前红、修复后绿，native 与 js，测试是 `8ee1e25e` 的 | `tests/proofs.txt` |
+| 红与绿，冲突 | 四块在 `f63be064` 的产品代码上全红，在 `909d8a90` 上全绿；SQLite 与 PostgreSQL 分开看，native 与 js | `tests/conflict-red.txt` |
 | 新测试文件登记 | 103 个，各恰好一行 | `tests/registered.txt` |
 | 人口文件重新生成 | 相同，违例 0；没有动这两个文件 | |
 | `positions.py` | 115 行，错误 0 | |
 
-`ci.sh` 在同一个提交上跑了两遍，**第一遍退出码 2**：js 上迁移的随机测试一块报 `ConnectionFailed`。第二遍全过，同时采样到本机的状态表到了 10001 条。第一遍没有采样，所以状态表占满只是最可能的原因，没有证实。
+`909d8a90` 上 `ci.sh` 也跑了两遍，**第一遍没有过**：native 上 `src/computation_context_kept_test.mbt` 的「closed when the callback failed or was cancelled」一块报 `BusinessTransactionBoundary`，js 没有跑到。那一块在派发开始 100 毫秒之后取消它，属于靠固定毫秒数的一类；取消若碰上 PostgreSQL 还没有回应的语句，native 上连接作废，业务事务拒绝提交。这是读码得出的，没有量。单独重跑那个文件，native 与 js 各两遍，都是 7 块全过。
+
+此前在 `8ee1e25e` 上 `ci.sh` 跑了两遍，**第一遍退出码 2**：js 上迁移的随机测试一块报 `ConnectionFailed`。第二遍全过，同时采样到本机的状态表到了 10001 条。第一遍没有采样，所以状态表占满只是最可能的原因，没有证实。

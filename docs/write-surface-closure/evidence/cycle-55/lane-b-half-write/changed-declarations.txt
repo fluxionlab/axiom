@@ -2,7 +2,7 @@
 new	private	ContextTx	row: -	named in the basis of: -
 new	private	ContextTx::new	row: -	named in the basis of: -
 new	private	ContextTx::inside	row: -	named in the basis of: -
-new	private	ContextTx::require_whole	row: -	named in the basis of: -
+new	private	ContextTx::require_committable	row: -	named in the basis of: -
 new	private	ContextTx::in_turn	row: -	named in the basis of: -
 new	private	ContextTx::read	row: -	named in the basis of: -
 new	private	ContextTx::write	row: -	named in the basis of: -

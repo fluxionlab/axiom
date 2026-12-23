@@ -11,13 +11,13 @@ edits = {
     'R01-not-taken-back': [(X, '        undone(written)\n        self.take_back()\n', '        undone(written)\n')],
     'R02-savepoint-left-open': [(X, '    self.conn.rollback_to_savepoint(self.savepoint)\n    self.conn.release_savepoint(self.savepoint)\n', '    self.conn.rollback_to_savepoint(self.savepoint)\n')],
     # what cannot be taken back is not remembered; a release that fails is no failure; it is not asked at the end of the callback, nor before the next operation
-    'R03-never-broken': [(X, '  self.broken = failure is Some(_)\n', '  self.broken = failure is Some(_) && false\n')],
+    'R03-never-broken': [(X, '  if failure is Some(_) {\n    self.failure', '  if failure is Some(_) && false {\n    self.failure')],
     'R04-release-of-undo-ignored': [(X, '    self.conn.rollback_to_savepoint(self.savepoint)\n    self.conn.release_savepoint(self.savepoint)\n', '    self.conn.rollback_to_savepoint(self.savepoint)\n    self.conn.release_savepoint(self.savepoint) catch { _ => () }\n')],
-    'R05-broken-not-asked-at-the-end': [(L, '  tx.require_whole()\n', '  let _ = tx\n')],
-    'R06-broken-not-asked-before-the-next': [(X, '  self.require_whole()\n  operation()\n', '  operation()\n')],
+    'R05-broken-not-asked-at-the-end': [(L, '  tx.require_committable()\n', '  let _ = tx\n')],
+    'R06-broken-not-asked-before-the-next': [(X, '  self.require_committable()\n  operation() catch', '  operation() catch')],
     # no turns; none for a read; the loan is not asked, at the beginning, after the wait
     'R07-no-turns': [(X, '  self.turn.acquire()\n  defer self.turn.release()\n', '')],
-    'R08-reads-take-no-turn': [(X, '  self.in_turn(loan, () => statements(self.conn))\n', '  if loan is Some(loan) { loan.enter() }\n  defer (if loan is Some(loan) { loan.leave() })\n  self.require_whole()\n  statements(self.conn)\n')],
+    'R08-reads-take-no-turn': [(X, '  self.in_turn(loan, () => statements(self.conn))\n', '  if loan is Some(loan) { loan.enter() }\n  defer (if loan is Some(loan) { loan.leave() })\n  self.require_committable()\n  statements(self.conn)\n')],
     'R09-loan-not-asked-after-the-wait': [(X, '  if loan is Some(loan) {\n    loan.require_open()\n  }\n', '')],
     'R25-loan-not-asked': [(X, '  if loan is Some(loan) {\n    loan.enter()\n  }\n  defer (if loan is Some(loan) { loan.leave() })\n', ''), (X, '  if loan is Some(loan) {\n    loan.require_open()\n  }\n', '  let _ = loan\n')],
     # the events of a failed write are recorded: of the action, of a computation
@@ -41,6 +41,8 @@ edits = {
     # a savepoint, a release that was refused is taken for done
     'R23-savepoint-refused-ignored': [(X, '    let failure = to_the_end(() => self.conn.savepoint(self.savepoint))\n    if failure is Some(err) {\n', '    let failure = to_the_end(() => self.conn.savepoint(self.savepoint))\n    if failure is Some(err) && false {\n')],
     'R24-release-refused-ignored': [(X, '      let failure = to_the_end(() => self.conn.release_savepoint(self.savepoint))\n      if failure is Some(err) {\n', '      let failure = to_the_end(() => self.conn.release_savepoint(self.savepoint))\n      if failure is Some(err) && false {\n')],
+    # an error for which the kernel runs the dispatch again is not kept: handled, it commits
+    'R26-conflict-not-kept': [(X, '      self.failure = Some(err)\n      raise err\n', '      raise err\n')],
 }
 # A method that writes as before: nothing is taken back, and what was recorded until a failure stays.
 BYPASS = {

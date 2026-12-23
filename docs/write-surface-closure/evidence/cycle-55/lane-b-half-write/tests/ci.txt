@@ -1,3 +1,20 @@
+# bash scripts/ci.sh on 909d8a90 (the last commit that changes src), under full-run.lock; pf states before it: 1851
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 103, passed: 103, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 1356, passed: 1356, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 1323, passed: 1323, failed: 0.
+==> All axiom CI gates passed.
+exit 0
+
+# the run before it, also on 909d8a90; pf states before it: 1879: native 1355 of 1356, js not reached.
+#   src/computation_context_kept_test.mbt:1110 "kept computation context: closed when the callback failed or was cancelled"
+#   failed: RuntimeError.BusinessTransactionBoundary
+#   The block cancels a dispatch 100 ms after its start. Where that meets a statement PostgreSQL has not answered, on native, the
+#   connection is lost and the business transaction refuses to commit (doc comment of BusinessTransactionScope::dispatch). That this
+#   is what happened is read from the code, not measured. The file alone on 909d8a90: 7 of 7, twice, native and js.
+
 # bash scripts/ci.sh on 8ee1e25e (the last commit that changes src), under full-run.lock; pf states before it: 1527, most while it ran: 10001
 ==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
 ==> [1/6] Checking formatting (moon fmt --check)...
