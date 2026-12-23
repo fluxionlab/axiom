@@ -39,6 +39,7 @@ _OPENING = {
     '0a81e35': ('', ''),
 }
 
+_FAMILY = ('计算族各行（TR-150–TR-162）依据中按附录 F 写的写集一句', '计算族各行（TR-150–TR-157、TR-159–TR-162；TR-158 尚未归类）依据中的写集一句')
 _FIELDS = ('15 个字段都是 `priv`', '16 个字段都是 `priv`')
 
 
@@ -50,9 +51,11 @@ def _events(old, new):
 # row -> the sentences that no longer hold, and what stands in their place, with positions of 3292a25a.
 _EDITS = {
     'TR-001': [
+        ('被转发的两行在附录 H 标 M-03 末，也在', '被转发的两行在 M-03 末裁定，也在'),
         ('它们在裁定提交上未归类，下面按它们的方法体写；归类 TR-128、TR-129 的一步须与本行一致，不一致时本行随之改判。它们的写',
          'TR-128、TR-129 都归由声明驱动的框架写，依据按各自的方法体写出与下面 (1)–(4) 相同的四种写。它们的写'),
         ('（前提「3.3 的全部定属主来源加闸或钉住」）', ''),
+        ('TR-150–TR-162 各行依据中按附录 F 写的写集一句', 'TR-150–TR-157、TR-159–TR-162 各行依据中的写集一句，TR-158 尚未归类'),
         ('在裁定提交上 `resolve_schema_handles` 先收直接注册的 handle（`src/runtime/protocol.mbt:1357`–`:1360`），它们经不带能力参数的 `Controller::register_computation`（`src/runtime/pkg.generated.mbti:414`；方法体 `src/runtime/controller.mbt:1241`–`:1247`）进入，而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以 setup 也为应用自己注册的、目标不由声明给出的 handle 写初值（设计 F-10；premises.txt 第 (7) 节）。',
          '`resolve_schema_handles` 先收直接交来的 handle（`src/runtime/protocol.mbt:2199`–`:2231`）。经 `Controller::register_computation` 交来的，目标照 handle 自报，这个入口带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:441`，SC-031）；经不带能力参数的 `Controller::register_declared_computation`（`:447`）交来的，目标上没有 schema 声明的异步计算绑定，setup 即报错（`src/runtime/protocol.mbt:2202`–`:2211`）。'),
     ],
@@ -67,11 +70,14 @@ _EDITS = {
     'TR-119': [_FIELDS, _events(720, 788)],
     'TR-120': [_FIELDS],
     'TR-121': [_FIELDS],
+    'TR-128': [_FAMILY],
+    'TR-129': [_FAMILY],
     'TR-131': [
         ('本行自己的写都在这一个派发事务里（premises.txt 第 (3) 节）：', '本行自己的写，下面 (1) 至 (4) 除大对象的写入之外，都在这一个派发事务里（premises.txt 第 (3) 节）：'),
         ('开了遥测时，只读路与提交后的遥测也调它，`:3914`、`:4036`', '开了遥测时，只读路（`:4138`）与没有落事件行的派发在提交后的遥测（`:4249`）也调它，这两处在派发事务之外'),
         ('所写的记录与列由 schema 的 `@pii` 声明决定（与 TR-112 同一私有函数）', '所写的同 TR-112 依据中的 (a)(b)(c)（同一私有函数）：实体、关系、列与变更种类由声明与框架确定，记录由主体 id 选出'),
         ('所以本行自己写什么由被派发交互的声明决定；', '所以除了处理器排入的擦除请求所选的主体，本行自己写什么由被派发交互的声明决定；'),
+        ('；事务内审计回调（', '；尾段擦除里的传播、第一阶段钩子与 `PiiErasureHook`（各处见 TR-112 依据；TR-167、HX-074、HX-071、HX-072）；事务内审计回调（'),
     ],
     'TR-142': [
         ('在外层事务提交之后交给经 HX-057 `Controller::register_post_commit`（`src/runtime/pkg.generated.mbti:423`）注册的回调',

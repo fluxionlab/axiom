@@ -1,4 +1,8 @@
 $ check.sh 858f6568
+TR-001	- 附录 H 标
+TR-001	+ 
+TR-001	- 
+TR-001	+ 裁定
 TR-001	- 它们在裁定提交上未归类，下面按它们的方法体写；归类 
 TR-001	+ 
 TR-001	- 
@@ -9,6 +13,12 @@ TR-001	- 本行一致，不一致时本行随之改判
 TR-001	+ 下面 (1)–(4) 相同的四种写
 TR-001	- （前提「3.3 的全部定属主来源加闸或钉住」）
 TR-001	+ 
+TR-001	- 
+TR-001	+ 157、TR-159–TR-
+TR-001	- 按附录 F 写
+TR-001	+ 
+TR-001	- 
+TR-001	+ ，TR-158 尚未归类
 TR-001	- 在裁定提交上 
 TR-001	+ 
 TR-001	- 注册
@@ -145,6 +155,18 @@ TR-121	+ 16
 TR-121	- `:971`
 TR-121	+ `:1045`
 TR-121	  src/runtime/controller.mbt:1045	ActionWriteContext::atomic_compare_and_set	if done.0 {
+TR-128	- 
+TR-128	+ 157、TR-159–TR-
+TR-128	- 
+TR-128	+ ；TR-158 尚未归类
+TR-128	- 按附录 F 写
+TR-128	+ 
+TR-129	- 
+TR-129	+ 157、TR-159–TR-
+TR-129	- 
+TR-129	+ ；TR-158 尚未归类
+TR-129	- 按附录 F 写
+TR-129	+ 
 TR-131	- 
 TR-131	+ ，下面 (1) 至 (4) 除大对象的写入之外，
 TR-131	- 
@@ -172,6 +194,8 @@ TR-131	+ ：实体、关系、列与变更种类由声明与框架确定，记�
 TR-131	- `:3755`
 TR-131	+ `:3946`
 TR-131	  src/runtime/controller.mbt:3946	Controller::execute_dispatch_attempt_in_tx_inner	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+TR-131	- 
+TR-131	+ ）；尾段擦除里的传播、第一阶段钩子与 `PiiErasureHook`（各处见 TR-112 依据；TR-167、HX-074、HX-071、HX-072
 TR-131	- 
 TR-131	+ 除了处理器排入的擦除请求所选的主体，
 TR-132	- `:4521`

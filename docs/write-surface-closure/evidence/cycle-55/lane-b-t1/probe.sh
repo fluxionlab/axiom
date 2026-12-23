@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs probe.mbt.txt and tests of the repository on src/ of 3292a25a in a copy, native, for the sentences this step changed: the probe on SQLite; of the
-# tests, the one of retention also opens the isolated PostgreSQL.
+# tests, several also open the isolated PostgreSQL.
 # usage (repository root): AXIOM_PG_URL=<isolated container> probe.sh <scratch dir>
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -10,3 +10,4 @@ echo '## probe.mbt.txt'; moon test --target native src/runtime/t1_probe_test.mbt
 run src/runtime/computation_target_key_test.mbt 'computation target key: a handle offered as declared*'
 run src/async_task_table_late_registration_test.mbt '*'
 run src/runtime/v2_hierarchy_retention_audit_test.mbt 'Controller::maintain_entity_retention SQL ROW_NUMBER*'
+run src/runtime/v21_post_commit_auto_erase_internal_test.mbt 'Same-transaction tail-phase auto erase_subject*'

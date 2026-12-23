@@ -16,3 +16,5 @@ Total tests: 1, passed: 1, failed: 0.
 Total tests: 8, passed: 8, failed: 0.
 ## src/runtime/v2_hierarchy_retention_audit_test.mbt :: Controller::maintain_entity_retention SQL ROW_NUMBER*
 Total tests: 1, passed: 1, failed: 0.
+## src/runtime/v21_post_commit_auto_erase_internal_test.mbt :: Same-transaction tail-phase auto erase_subject*
+Total tests: 1, passed: 1, failed: 0.
