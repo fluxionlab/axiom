@@ -21,17 +21,18 @@ _EVENTS = '事件由 `report_write` 记下（`src/runtime/protocol.mbt:380`）�
 # Columns of rows and links.
 _COLS = ('列上规则另作两项限制：外键列一律拒绝（`src/runtime/write_authorization.mbt:238`），别的声明所有的列拒绝，唯一的例外是许可手填的序列列（`:197`）。'
          '所以附录 F 的 K4（字段或补丁里的外键列，由调用方选定、落在目标之外）在本行写不出来，P2 有专测外键列与别的计算所有的列的探针。')
+_D13 = '原依据的另一个前提是设计 D-13 (iv) 的修复，即外键列不能由计算写，它也已落地：规则拒绝外键列（`src/runtime/write_authorization.mbt:238`）。'
 _LINKS = ('列上规则要求每一列都是该关系的列，并拒绝别的声明所有的列（`src/runtime/write_authorization.mbt:247`–`:254`）。')
 _ENTITY = '规则在请求种类 `EntityRows` 下要求属主的目标就是这个实体（`src/runtime/write_authorization.mbt:232`）。'
 _RELATION = '规则在请求种类 `RelationLinks` 下要求属主的目标就是这条关系（`src/runtime/write_authorization.mbt:243`–`:246`）。'
 _SETTLED = '许可手填的序列列另行取出（`take_settled_values`，`src/runtime/protocol.mbt:883`），不写进已有的行，只与它已有的值比较，不同即抛错（`require_settled_values`，`:902`）。'
-_DONE = '原依据的前提（各定属主来源加闸或钉住，D-04、D-11、D-12）对本行已经落地：'
+_DONE = '原依据的前提（各定属主来源加闸或钉住，D-04、D-11、D-12）里，本行要用的部分已经落地，依据是下面引的代码，上文列的定属主位置各行另行裁定：'
 
 
 def _state(pos, body, last):
     return (_A + _E + '本行（' + pos + '）先取键 `own_state_key(slot)`，' + body + _RULE +
             '`own_state_key`（`src/runtime/protocol.mbt:719`–`:730`）先以请求种类 `InternalState` 问规则（`:724`），再由 `state_namespace_owner`（`src/runtime/write_authorization.mbt:86`）得出命名空间：序列计数器是属主绑定所声明的序列名，其余种类是属主的 id；'
-            '没有属主、或属主的绑定不是序列而要取计数器，都抛 `DerivedFieldWriteForbidden`。P1 的输出把本行列为 GUARDED（停在 `own_state_key`）。' + _OWNER + '本行放行与否看属主的 id，它是不可变的字符串，核对之后改不了；计数器一类还要求目标的键与 id 都等于那条声明序列的绑定（`:71`–`:75`），目标的列清单若被改动，只会使它找不到序列而拒绝。' +
+            '没有属主、或属主的绑定不是序列而要取计数器，都抛 `DerivedFieldWriteForbidden`。P1 的输出把本行列为 GUARDED（停在 `own_state_key`）。' + _OWNER + '本行放行与否看属主的 id，它是不可变的字符串，核对之后改不了；计数器一类再要求有一条序列绑定，它的目标的键与 id 都和属主相同（`:71`–`:75`）。目标里可变的只有 `Properties` 的列清单，而目标是 `Properties` 的绑定，声明的 id 就是绑定自己的 id（`:22`），`Schema::compile` 拒绝两条绑定用同一个 id（`src/core/compile.mbt:2611`）；所以列清单无论怎样，都得不出别的绑定的序列。' +
             '键由带标记的编码拼出（`src/storage/internal_state_key.mbt:262`），前缀含命名空间；调用方只选同一命名空间里的槽（`InternalStateSlot`，`:38`），选不到别的计算的状态，也选不到 schema 声明的全局键。' + last +
             'D-19「内部状态键、定时器与围栏」一条规定，对象由钉住的绑定求出的保持公开，本行属于这种，不加闸。P2 覆盖请求种类 `InternalState`，拒绝与接受各有探针。不带前提。')
 
@@ -145,16 +146,16 @@ AGAIN = {
         '目标的全局键', 'GlobalValue')),
     'TR-151': (_CLS, _rows('`src/runtime/protocol.mbt:856`–`:876`',
         '先复制字段（`:862`），以副本的全部列问规则（`:863`），再调一次 `insert_entity_row_in_tx`（`:868`；`src/runtime/row_insert.mbt:41`）。' + _ENTITY + _COPY,
-        '写集：该实体的一行新行，附录 F `insert_entity_row_in_tx` 行；行入口按声明补上的列（K12）与该行「由声明决定」的其它对象由 schema 决定。' + _COLS,
+        _D13 + '写集：该实体的一行新行，附录 F `insert_entity_row_in_tx` 行；行入口按声明补上的列（K12）与该行「由声明决定」的其它对象由 schema 决定。' + _COLS,
         '目标实体的名字', 'EntityRows')),
     'TR-152': (_CLS, _rows('`src/runtime/protocol.mbt:930`–`:967`',
         '先复制条件与补丁（`:938`、`:939`），以副本的全部列问规则（`:940`），再调一次 `ERStorage::update_in_tx`（`:953`，SW-036）。' + _ENTITY + _COPY + _SETTLED,
-        '写集：该实体里条件选中的行，附录 F SW-036 行；选哪些行、写什么值由计算给出，行都在声明的目标之内。' + _COLS,
+        _D13 + '写集：该实体里条件选中的行，附录 F SW-036 行；选哪些行、写什么值由计算给出，行都在声明的目标之内。' + _COLS,
         '目标实体的名字', 'EntityRows')),
     'TR-153': (_CLS, _rows('`src/runtime/protocol.mbt:975`–`:1035`',
         '先复制字段与键列（`:982`、`:983`），以键列加字段的全部列问规则（`:984`），再调一次 `upsert_entity_row_by_key_in_tx`（`:1018`；`src/runtime/row_insert.mbt:121`）。' + _ENTITY + _COPY + _SETTLED +
         '序列列作键时只用来查找；它与行入口补上的列只进新行（`src/runtime/row_insert.mbt:136`–`:149`）。',
-        '写集：该实体里按自然键的一行，附录 F `upsert_entity_row_by_key_in_tx` 行：没有就新建，有就按字段更新。' + _COLS,
+        _D13 + '写集：该实体里按自然键的一行，附录 F `upsert_entity_row_by_key_in_tx` 行：没有就新建，有就按字段更新。' + _COLS,
         '目标实体的名字', 'EntityRows')),
     'TR-154': (_CLS, _rows('`src/runtime/protocol.mbt:1041`–`:1060`',
         '先复制条件（`:1047`），以空的列清单问规则（`:1048`），再调一次 `ERStorage::delete_in_tx`（`:1051`，SW-027）。' + _ENTITY + _COPY,
@@ -162,7 +163,7 @@ AGAIN = {
         '目标实体的名字', 'EntityRows')),
     'TR-155': (_CLS, _rows('`src/runtime/protocol.mbt:1066`–`:1090`',
         '先复制属性（`:1074`），以副本的全部列问规则（`:1075`），再调一次 `insert_relation_link_in_tx`（`:1080`；`src/runtime/row_insert.mbt:84`）。' + _RELATION + _COPY,
-        '写集：该关系的一条新连接，附录 F `insert_relation_link_in_tx` 行。关系的外键放在实体上时，写的是宿主行的外键列：规则把关系当作独立的目标，不论它的外键存在哪里；宿主原有的连接被替换（K7）由基数与布局决定，仍在该关系之内。' + _LINKS,
+        '写集：该关系的一条新连接，附录 F `insert_relation_link_in_tx` 行。关系的外键放在实体上时，写的是宿主行的外键列：规则把关系当作独立的目标，不论它的外键存在哪里；其余后果是附录 F 该行里由声明决定的全部对象。' + _LINKS,
         '目标关系的名字', 'RelationLinks')),
     'TR-156': (_CLS, _rows('`src/runtime/protocol.mbt:1097`–`:1128`',
         '先复制补丁（`:1104`），以副本的全部列问规则（`:1105`），再调一次 `ERStorage::update_relation_by_id_in_tx`（`:1118`，SW-039）。' + _RELATION + _COPY + _SETTLED,
@@ -170,6 +171,6 @@ AGAIN = {
         '目标关系的名字', 'RelationLinks')),
     'TR-157': (_CLS, _rows('`src/runtime/protocol.mbt:1134`–`:1154`',
         '先以空的列清单问规则（`:1141`），再调一次 `ERStorage::delete_relation_in_tx`（`:1144`，SW-029）。' + _RELATION + '参数里除收事件的数组外都是字符串，没有可变的部分。',
-        '写集：该关系里给定两端之间的连接（删除），附录 F SW-029 行：连接表布局删连接行，内联外键布局把宿主行的外键置空，不级联，没有其它对象。',
+        '写集：该关系里给定两端之间的连接（删除），附录 F SW-029 行；后果是该行里由声明决定的全部对象，调用方只选两端。没有调用方选定而落在目标之外的对象。',
         '目标关系的名字', 'RelationLinks')),
 }
