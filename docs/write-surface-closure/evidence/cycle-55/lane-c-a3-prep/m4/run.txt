@@ -1,17 +1,17 @@
-# batch A3 on 3292a25, cycle 55, documents of 91878994
-step (7) took 400 s; every part exits 0 but: batches exit 1
+# batch A3 on 3292a25, cycle 55, documents of 65b74830
+taken out: HX-150
+step (7) took 318 s; every part exits 0 but: none
 ok    every part of step (7) but the batches exits 0
 ok    P1 from all entries reports nothing, every exclusion is used once
 ok    every excluded declaration reads as when its reason was read
 ok    no closing row fails
 ok    every row left is in one batch, batches in order (a batch over the limit is printed below and not a failure here)
-unadjudicated-m04-rows: 275
-# rows left 275, in batches 275, missing 0 ; judgements 193; problems 1
-# over the limit: A8 37 20
+unadjudicated-m04-rows: 146
+# rows left 146, in batches 146, missing 0 ; judgements 193; problems 0
 # condition (1): entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24 -> True
 # condition (2): 6 probe files on native and js, all passed -> True
 declarations the wording rests on that have changed since it was read: none
-planned 107, in batches.py now 107; with a group 98 in 8 groups, left 9
+planned 107, in batches.py now 106; with a group 98 in 8 groups, left 9
   A3 宿主行 9: TR-043 TR-046 TR-049 TR-052 TR-056 TR-059 TR-062 TR-076 TR-080
   A3 聚合的状态与增量 19: TR-044 TR-045 TR-047 TR-048 TR-050 TR-051 TR-053 TR-055 TR-057 TR-058 TR-060 TR-061 TR-063 TR-064 TR-077 TR-078 TR-079 TR-081 TR-082
   A3 状态机与实时 5: TR-067 TR-068 TR-069 TR-074 TR-075
@@ -27,12 +27,12 @@ rows of population-additions.md adjudicated: HX-150
 ok    the rows of population-additions.md are filled in
 violations 0
 ok    population.md generated again is the same, violations 0
-rows of population.md that changed: 97; not of A3: []; bases that cite another row: 0
+rows of population.md that changed: 97; not of A3: []; bases without the one sentence that cites appendix F, or that cite another row: 0
 rows of population-additions.md that changed: HX-150
-ok    the rows that changed are the rows of the groups, and none cites a row
-rows 317 errors 0
+ok    the rows that changed are the rows of the groups, and each cites rows of appendix F in one sentence and no other row
+rows 366 errors 0
 ok    every position in a basis of step (8) names a line of code
-unadjudicated-m04-rows: 177 with these bases in place
-took 412 s
+unadjudicated-m04-rows: 48 with these bases in place
+took 331 s
 applied to /private/tmp/claude-501/s/189661908435/scratchpad/c55bg-worker/gen
 result: every check passed

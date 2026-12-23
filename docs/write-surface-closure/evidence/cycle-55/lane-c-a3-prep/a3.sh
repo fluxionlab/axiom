@@ -3,9 +3,11 @@
 # with a group and which are left, the bases of the first with every position taken on the target, population.md generated from them, and the checks of both.
 # It works in a clone under <scratch dir>; this checkout is read (HEAD, committed) and not written, unless APPLY=1.
 # usage (repository root):
-#   [P2_LOCK=<file>] [CYCLE=<n>] [EXCLUDE_MORE=<tsv>] [APPLY=1] bash docs/write-surface-closure/evidence/cycle-55/lane-c-a3-prep/a3.sh <commit> <scratch dir> <out dir>
+#   [P2_LOCK=<file>] [P2_KEEP=<rev>] [REDO=1] [CYCLE=<n>] [EXCLUDE_MORE=<tsv>] [APPLY=1] bash docs/write-surface-closure/evidence/cycle-55/lane-c-a3-prep/a3.sh <commit> <scratch dir> <out dir>
 #   CYCLE         the cycle written into the marker of the bases; default: the current one of the design document
 #   EXCLUDE_MORE  rows added to the exclusion table of P1 in the clone, for a trial before they are accepted into the table itself; the result says so
+#   REDO=1        batch A3 is in the documents already: its rows are taken out in the clone first (class and basis; nothing else), then made again
+#   P2_KEEP=<rev> the probes of P2 are not run: b3/p2-run.sh proves that the output committed in <rev> is of the same source and the same probes
 #   APPLY=1       when every check passed and EXCLUDE_MORE added nothing: the outputs of step (7), the generator input and population.md are put into this checkout
 # exit 0: every check passed. 1: a check failed, or no row can go with a group. 2: not run.
 set -uo pipefail
@@ -26,6 +28,10 @@ git -c advice.detachedHead=false checkout -q --detach "$(git -C "$R" rev-parse H
 added=0
 if [ -n "$MORE" ]; then while IFS= read -r l; do case $l in '#'*|'') continue;; esac
   cut -f1 $E/cycle-53/lane-a/p1/exclusion.tsv | grep -qxF "$(echo "$l" | cut -f1)" || { echo "$l" >> $E/cycle-53/lane-a/p1/exclusion.tsv; added=$((added + 1)); say "exclusion added for this run, not accepted yet: $l"; }; done < "$MORE"; fi
+if [ "${REDO:-}" = 1 ]; then
+  rm $E/cycle-6/derive/classified.d/c$CYCLE-a3.py && python3 -B $H/a3_undo.py && bash $E/cycle-30/regen.sh WORKTREE "$W/undone" > "$W/undone.log" 2>&1
+  tail -1 "$W/undone.log" | grep -qx 'violations 0' && cp "$W/undone/population.md" $D/population.md || { say "the rows of A3 could not be taken out"; exit 2; }
+fi
 git -c user.name=a3 -c user.email=a3@localhost commit -q --allow-empty --no-verify -am "src of $M4"
 [ -d "$NM/node_modules" ] && ln -s "$NM/node_modules" node_modules
 bash $O/derive-m4.sh "$M4" "$W/work" > "$W/derive.log" 2>&1; cp "$W/derive.log" "$OUT/derive.log"
@@ -63,8 +69,21 @@ old = subprocess.run(['git', 'show', 'HEAD:' + P], capture_output=True, text=Tru
 new = open(sys.argv[2], encoding='utf-8').read().split('\n')
 rid = lambda l: (re.match(r'^\| `?([A-Z]{2}-\d+)`? \|', l) or [None, None])[1]
 changed = {rid(l) for l in set(new) ^ set(old)} - {None}
-cited = sorted(i for i, v in g['ROWS'].items() if re.search(r'\b(TR|HX|SC|OV|AD|SN|SW)-\d{3}', v[3]))
-print(f'rows of population.md that changed: {len(changed)}; not of A3: {sorted(changed - set(g["ROWS"]))}; bases that cite another row: {len(cited)}')
+# a basis may name rows in one place only: the one sentence on what follows a write, and there only rows of appendix F
+sys.path.insert(0, 'docs/write-surface-closure/evidence/cycle-6/derive')
+import disposition as dp
+F = set()
+for l in open(P, encoding='utf-8').read().split('\n## 附录 F.')[1].split('\n## 附录 G.')[0].split('\n'):
+    x = dp.split_row(l) if l.startswith('| `') else []
+    if len(x) == 8:
+        F.add(x[1] if x[1].startswith('SW-') else x[0])
+SAYS = re.compile(r'生命周期后果：(没有；)?附录 F ([^。]*?) (?:各)?行(?:「由声明决定」的全部对象|除点名的记录外没有别的对象)。')
+def cites(b):
+    m = SAYS.findall(b)
+    return len(m) != 1 or b.count('生命周期后果') != 1 or not set(m[0][1].split('、')) <= F or bool(re.search(r'\b(TR|HX|SC|OV|AD|SN|SW)-\d{3}', SAYS.sub('', b)))
+bases = {i: v[3] for i, v in g['ROWS'].items()} | {l.split('\t')[0]: l.rstrip('\n').split('\t')[2] for l in open(sys.argv[3], encoding='utf-8')}
+cited = sorted(i for i, b in bases.items() if cites(b))
+print(f'rows of population.md that changed: {len(changed)}; not of A3: {sorted(changed - set(g["ROWS"]))}; bases without the one sentence that cites appendix F, or that cite another row: {len(cited)}')
 A = 'docs/write-surface-closure/population-additions.md'
 olda = subprocess.run(['git', 'show', 'HEAD:' + A], capture_output=True, text=True, check=True).stdout.split('\n')
 adds = {l.split('\t')[0] for l in open(sys.argv[3], encoding='utf-8')}
@@ -72,13 +91,13 @@ chga = {rid(l) for l in set(open(A, encoding='utf-8').read().split('\n')) ^ set(
 print(f'rows of population-additions.md that changed: {" ".join(map(str, sorted(chga, key=str))) or "-"}')
 sys.exit(changed != set(g['ROWS']) or bool(cited) or chga != adds)
 PY
-  check $? "the rows that changed are the rows of the groups, and none cites a row"
+  check $? "the rows that changed are the rows of the groups, and each cites rows of appendix F in one sentence and no other row"
   python3 -B $O/population/positions.py > "$W/positions.txt"; r=$?; tail -1 "$W/positions.txt"; check $r "every position in a basis of step (8) names a line of code"
   python3 -B $O/population/unadjudicated.py WORKTREE | grep '^unadjudicated-m04-rows' | sed 's/$/ with these bases in place/'
 fi
 say "took $(( $(date +%s) - T0 )) s"
 if [ "${APPLY:-}" = 1 ]; then
-  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md $D/population-additions.md "$R/$D/"; say "applied to $R"
+  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$OUT/a3-appendix-f.tsv" "$OUT/a3-via.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md $D/population-additions.md "$R/$D/"; say "applied to $R"
   else say "NOT applied: failed checks $bad, exclusions not accepted yet $added"; bad=1; fi
 fi
 [ $bad = 0 ] && say "result: every check passed$([ $added = 0 ] || echo ", with $added exclusion(s) that are not accepted yet")" || say "result: not to be handed in"

@@ -43,3 +43,6 @@ src/runtime	fn ComputationContext::schedule_timer	3292a25	schedule_timer
 src/runtime	fn tell_async_scheduled	3292a25	handle
 src/async_computations	fn upsert_scheduled_trigger_in_tx	3292a25	Timer
 src/async_computations	fn cancel_scheduled_trigger_by_key_in_tx	3292a25	Timer
+src/async_computations	fn execute_compute_outcome_in_tx	3292a25	outcome
+src/async_computations	fn apply_return_result_in_tx	3292a25	outcome
+src/runtime	fn apply_record_patch_in_tx	3292a25	handle

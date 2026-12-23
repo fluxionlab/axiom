@@ -12,9 +12,8 @@ Controller::propagate_mutations_with_phase1_in_tx (TR-125): gated
 Controller::register_computation (SC-031): gated
 Controller::run_in_retryable_framework_transaction (HX-059): gated
 Scheduler::initialize_all (TR-166): gated
-Scheduler::initialize_all_with_async_hooks (TR-165): absent
 Scheduler::new (SC-037): gated
 Scheduler::new_with_schema (SC-038): gated
 Scheduler::propagate (TR-168): gated
 Scheduler::propagate_with_async_hooks (TR-167): absent
-distinct symbols 19; ungated 0
+distinct symbols 18; ungated 0
