@@ -52,3 +52,11 @@ CAUGHT  js  P3 a producer is the consumer when the texts are the same  zz_acc_cy
 -- P6
 CAUGHT  native  P6 only the two lookups of a view of the event record take the key of a binding  plan_node_identity_test.mbt (1)
 CAUGHT  js  P6 only the two lookups of a view of the event record take the key of a binding  plan_node_identity_test.mbt (1)
+-- the names of sequences, from cycle-52/lane-a
+CAUGHT  native  S1 a sequence name declared twice compiles  scoped_sequence_name_owner_test.mbt (2)
+CAUGHT  js  S1 a sequence name declared twice compiles  scoped_sequence_name_owner_test.mbt (2)
+CAUGHT  native  S2 the same name with another step compiles  scoped_sequence_name_owner_test.mbt (2)
+CAUGHT  js  S2 the same name with another step compiles  scoped_sequence_name_owner_test.mbt (2)
+-- P4 against the whole of src/core
+PASSES  native  P4 the order shows views only by name (the whole of src/core)  
+PASSES  js  P4 the order shows views only by name (the whole of src/core)  

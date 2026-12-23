@@ -359,6 +359,54 @@
    "killers": [
     "src/core/plan_node_identity_test.mbt"
    ]
+  },
+  {
+   "name": "S1 a sequence name declared twice compiles",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      if seen_sequence_names.contains(seq.name) {",
+     "new": "      if seen_sequence_names.contains(seq.name) && seq.name == \"\" {"
+    }
+   ],
+   "killers": [
+    "src/core/core_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt",
+    "src/facade_test.mbt"
+   ]
+  },
+  {
+   "name": "S2 the same name with another step compiles",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "seen_sequence_names.contains(seq.name)",
+     "new": "seen_sequence_names.contains(seq.name + seq.step.to_string())"
+    },
+    {
+     "file": "src/core/compile.mbt",
+     "old": "seen_sequence_names[seq.name] = true",
+     "new": "seen_sequence_names[seq.name + seq.step.to_string()] = true"
+    }
+   ],
+   "killers": [
+    "src/core/core_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt",
+    "src/facade_test.mbt"
+   ]
+  },
+  {
+   "name": "P4 the order shows views only by name (the whole of src/core)",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    EntityView(name) => \"entity:\" + name",
+     "new": "    EntityView(name) => name"
+    }
+   ],
+   "killers": [
+    "src/core"
+   ]
   }
  ]
 }
