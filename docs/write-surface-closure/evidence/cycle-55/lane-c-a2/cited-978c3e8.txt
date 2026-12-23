@@ -15,6 +15,7 @@ same	src/async_computations/external_process.mbt:2032-2050	pub async fn settle_e
 same	src/async_computations/field_patch_eval.mbt:1218-1240	fn eval_field_patches(	TR-018,TR-019
 same	src/async_computations/managed_effects_ddl.mbt:1-4	pub let outbox_table_name : String = "_Outbox_"	TR-015,TR-017,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034
 same	src/async_computations/managed_effects_ddl.mbt:5-8	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"	TR-015,TR-017,TR-035,TR-036,TR-037,TR-038,TR-039,TR-040,TR-041,TR-042
+same	src/async_computations/managed_effects_ddl.mbt:17-26	fn managed_pk_column_ddl(dialect : @driver.Dialect) -> String {	TR-027,TR-038,TR-039
 same	src/async_computations/managed_effects_ddl.mbt:27-173	pub fn compile_outbox_ddl(	TR-015,TR-017,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034
 same	src/async_computations/managed_effects_ddl.mbt:174-313	pub fn compile_scheduled_trigger_ddl(	TR-015,TR-017,TR-035,TR-036,TR-037,TR-038,TR-039,TR-040,TR-041,TR-042
 same	src/async_computations/managed_effects_ddl.mbt:314-325	async fn execute_managed_ddl(	TR-015,TR-025,TR-035
@@ -28,7 +29,7 @@ same	src/async_computations/outbox.mbt:34-42	pub fn OutboxStatus::is_terminal(se
 same	src/async_computations/outbox.mbt:1379-1405	fn build_subject_pii_maps(	TR-027
 same	src/async_computations/outbox.mbt:1808-1927	async fn insert_outbox_entry_in_tx(	TR-026
 CHANGED	src/async_computations/outbox.mbt:1978-1987	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	TR-025
-CHANGED	src/async_computations/outbox.mbt:2012-2384	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(	TR-026
+CHANGED	src/async_computations/outbox.mbt:2012-2384	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(	TR-026,TR-027,TR-122,TR-123
 CHANGED	src/async_computations/outbox.mbt:2415-2619	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(	TR-027,TR-122,TR-123
 same	src/async_computations/outbox.mbt:2695-3016	pub async fn OutboxEngine::claim_outbox_batch_in_tx(	TR-028,TR-029
 same	src/async_computations/outbox.mbt:3067-3121	pub async fn OutboxEngine::claim_outbox_batch(	TR-029
@@ -69,6 +70,7 @@ CHANGED	src/core/open_schema.mbt:114-130	pub fn ComputationBinding::computation_
 same	src/core/ports.mbt:92-106	#derive(Eq, Debug)	TR-038,TR-039
 same	src/core/ports.mbt:132-156	#derive(Eq, Debug)	TR-038,TR-039
 same	src/core/schema.mbt:3504-4418	fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {	TR-018,TR-019
+same	src/pkg.generated.mbti:223-223	outbox : @async_computations.OutboxEngine?	TR-122,TR-123
 CHANGED	src/runtime/compliance.mbt:1307-2289	async fn Controller::erase_subject_in_tx(	TR-122,TR-123
 same	src/runtime/controller.mbt:1065-1105	pub struct Controller {	TR-122,TR-123
 CHANGED	src/runtime/controller.mbt:1320-1329	pub fn Controller::register_hook(	TR-017,TR-026,TR-027,TR-037
@@ -96,5 +98,7 @@ same	src/runtime/protocol.mbt:2261-2265	impl PiiErasureHook with fn on_erase_sub
 same	src/runtime/write_authorization.mbt:27-35	pub fn ComputationOwner::of_handle(	TR-036
 same	src/runtime/write_authorization.mbt:141-335	pub fn authorize_computation_write(	TR-036
 same	src/storage/computation_timer_key.mbt:21-40	pub fn ComputationTimer::key(self : ComputationTimer) -> String {	TR-036
+same	src/storage/global_state.mbt:6-41	async fn setup_real_dictionary_table(	TR-018,TR-019
 same	src/storage/internal_state_key.mbt:514-517	pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"	TR-018,TR-019
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 99, text not found on 978c3e8: 28
+same	src/storage/sql_compiler.mbt:250-310	fn ERStorage::compile_create_table_sql(	TR-018,TR-019
+# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 978c3e8: 28

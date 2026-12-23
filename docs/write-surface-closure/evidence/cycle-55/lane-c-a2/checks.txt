@@ -1,8 +1,7 @@
-# Checks of batch A2 on the working tree of this step. src/ is that of 9b829e7b.
+# Checks of batch A2 on the working tree of the last step commit. src/ is that of 9b829e7b.
 $ git diff --quiet 9b829e7b -- src
 no difference
 $ regen.sh WORKTREE <dir>
-violations 0
 population.md: identical to WORKTREE
 violations 0
 $ positions.py (last line)
@@ -13,18 +12,63 @@ $ cite_check.py ... A2 A1, then A1 A2
 # rows citing: 0
 # rows citing: 0
 $ cited_decls.py classified.d/c54-a2.py 4219524, then 978c3e8 (last lines)
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 99, text not found on 4219524: 13
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 99, text not found on 978c3e8: 28
+# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 4219524: 13
+# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 978c3e8: 28
+$ cited_decls.py classified.d/c54-a2.py 261d8e58 (the tip of lane A, not merged; it does not have the merges of lanes B and D yet)
+CHANGED	src/async_computations/engine_schema.mbt:71-84	fn EngineSchema::against(	TR-017,TR-026,TR-027,TR-031,TR-036,TR-037
+CHANGED	src/async_computations/engine_schema.mbt:109-120	fn EngineSchema::bound_to(	TR-018,TR-038
+CHANGED	src/async_computations/engine_schema.mbt:152-163	fn EngineSchema::declared(	TR-017,TR-026,TR-027,TR-037
+CHANGED	src/async_computations/engine_schema.mbt:164-183	fn EngineSchema::declared_for(	TR-015,TR-025,TR-035,TR-036
+CHANGED	src/async_computations/engine_schema.mbt:184-195	fn EngineSchema::require(	TR-018,TR-031,TR-038
+CHANGED	src/async_computations/external_process.mbt:1070-1081	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	TR-015
+CHANGED	src/async_computations/outbox.mbt:1978-1987	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	TR-025
+CHANGED	src/async_computations/scheduled_trigger.mbt:961-971	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(	TR-035
+same	src/async_computations/scheduled_trigger.mbt:4091-4285	async fn ScheduledTriggerEngine::execute_realtime_trigger(	TR-038,TR-039
+CHANGED	src/runtime/compliance.mbt:1307-2289	async fn Controller::erase_subject_in_tx(	TR-122,TR-123
+CHANGED	src/runtime/controller.mbt:1320-1329	pub fn Controller::register_hook(	TR-017,TR-026,TR-027,TR-037
+CHANGED	src/runtime/controller.mbt:1461-1472	pub fn Controller::register_pii_erasure_hook(	TR-017,TR-026,TR-027,TR-037,TR-122,TR-123
+same	src/runtime/protocol.mbt:177-199	pub fn ComputationContext::new(	TR-036
+same	src/storage/computation_timer_key.mbt:21-40	pub fn ComputationTimer::key(self : ComputationTimer) -> String {	TR-036
+# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 261d8e58: 11
 $ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy; m4.txt still says 4219524)
+(a) appendix H, M-04 末: 281 rows (AD 11, HX 87, OV 18, SC 42, TR 123)
+   gated rows decided by contract 1 B (3): 16; adjudicated on 9b829e7, or carried to it: 49; left: 216
 (b) population-additions.md, 未归类: 62 rows (HX 62)
    gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 62
 (c) locked rows to adjudicate again on M4: 40 rows (HX 20, SN 1, TR 19)
    gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 40
 rows to adjudicate on M4 in all: 383
 unadjudicated-m04-rows: 318
-left of (a): AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 AD-008 AD-009 AD-010 AD-011 HX-001 HX-003 HX-004 HX-005 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-062 HX-066 HX-067 HX-068 HX-069 HX-070 HX-073 HX-074 HX-076 HX-077 HX-078 HX-079 HX-080 HX-081 HX-084 HX-088 HX-089 HX-090 HX-091 HX-092 HX-093 HX-094 HX-095 HX-096 HX-097 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-114 HX-115 HX-117 HX-121 HX-122 HX-123 OV-001 OV-002 OV-003 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-010 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 OV-017 OV-018 SC-001 SC-002 SC-003 SC-004 SC-005 SC-006 SC-015 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-027 SC-028 SC-029 SC-030 SC-032 SC-033 SC-034 SC-035 SC-036 SC-039 SC-040 SC-041 SC-042 TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-013 TR-014 TR-016 TR-020 TR-021 TR-043 TR-044 TR-045 TR-046 TR-047 TR-048 TR-049 TR-050 TR-051 TR-052 TR-053 TR-054 TR-055 TR-056 TR-057 TR-058 TR-059 TR-060 TR-061 TR-062 TR-063 TR-064 TR-065 TR-066 TR-067 TR-068 TR-069 TR-070 TR-072 TR-073 TR-074 TR-075 TR-076 TR-077 TR-078 TR-079 TR-080 TR-081 TR-082 TR-083 TR-084 TR-085 TR-086 TR-087 TR-088 TR-089 TR-090 TR-091 TR-092 TR-093 TR-094 TR-095 TR-096 TR-097 TR-127 TR-148 TR-159 TR-160 TR-161 TR-162
-left of (b): HX-131 HX-140 HX-141 HX-142 HX-143 HX-144 HX-145 HX-146 HX-147 HX-148 HX-149 HX-150 HX-151 HX-152 HX-153 HX-154 HX-155 HX-156 HX-157 HX-158 HX-159 HX-160 HX-161 HX-162 HX-163 HX-164 HX-165 HX-166 HX-167 HX-168 HX-169 HX-170 HX-171 HX-172 HX-173 HX-174 HX-175 HX-176 HX-177 HX-178 HX-179 HX-180 HX-181 HX-182 HX-183 HX-184 HX-185 HX-186 HX-187 HX-188 HX-189 HX-190 HX-191 HX-192 HX-193 HX-194 HX-195 HX-196 HX-197 HX-198 HX-199 HX-200
-left of (c): HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-056 HX-057 HX-063 HX-064 HX-065 HX-071 HX-072 HX-075 HX-120 HX-124 SN-007 TR-001 TR-112 TR-113 TR-114 TR-115 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 TR-128 TR-129 TR-130 TR-131 TR-132 TR-142 TR-143 TR-164
+$ git grep -n -E '(self|engine|outbox)[.]schema([^_a-z]|$)' 9b829e7b -- src/async_computations, without tests and engine_schema.mbt: every place an engine reaches for the schema it was built from
+9b829e7b:src/async_computations/external_process.mbt:494:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/external_process.mbt:504:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/external_process.mbt:1067:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/external_process.mbt:1076:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/external_process.mbt:1115:  let (schema, table_map) = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/external_process.mbt:1336:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/external_process.mbt:2025:  let _ = self.schema.bound_to(controller.schema).require()
+9b829e7b:src/async_computations/managed_worker.mbt:342:  let _ = self.outbox.schema.require()
+9b829e7b:src/async_computations/managed_worker.mbt:344:    let _ = engine.schema.require()
+9b829e7b:src/async_computations/managed_worker.mbt:347:    let _ = engine.schema.require()
+9b829e7b:src/async_computations/outbox.mbt:140:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/outbox.mbt:151:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/outbox.mbt:1975:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/outbox.mbt:1984:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/outbox.mbt:1994:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/outbox.mbt:2018:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/outbox.mbt:2412:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/outbox.mbt:2430:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/outbox.mbt:3355:  let (schema, table_map) = self.schema.require()
+9b829e7b:src/async_computations/scheduled_trigger.mbt:216:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/scheduled_trigger.mbt:226:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/scheduled_trigger.mbt:958:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/scheduled_trigger.mbt:967:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/scheduled_trigger.mbt:998:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/scheduled_trigger.mbt:1080:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/scheduled_trigger.mbt:1116:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/scheduled_trigger.mbt:4706:  let _ = self.schema.bound_to(controller.schema).require()
+$ git grep -n -E '[.]schema[.](schema|table_map)' (same places): a read that goes around the comparison
+0 lines
 $ git grep -n notify_pii_erasure_hooks 9b829e7b -- src
 9b829e7b:src/facade_test.mbt:1194:      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
 9b829e7b:src/runtime/compliance.mbt:2267:  let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
@@ -35,3 +79,23 @@ $ git grep -n notify_pii_erasure_hooks 9b829e7b -- src
 9b829e7b:src/runtime/pkg.generated.mbti:432:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
 9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:1869:      let c1 = ctrl.notify_pii_erasure_hooks_in_tx(
 9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:1875:      let c2 = ctrl.notify_pii_erasure_hooks_in_tx(
+$ git grep -n "PiiErasureHook for" 9b829e7b -- src
+9b829e7b:src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+9b829e7b:src/async_computations/outbox.mbt:2423:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
+9b829e7b:src/async_computations/outbox_test.mbt:173:impl @runtime.PiiErasureHook for FailingPiiHook with fn on_erase_subject(
+9b829e7b:src/async_computations/pkg.generated.mbti:288:pub impl @runtime.PiiErasureHook for OutboxEngine
+9b829e7b:src/facade_test.mbt:927:impl @axiom.PiiErasureHook for FacadePiiSpyHook with fn on_erase_subject(
+9b829e7b:src/facade_test.mbt:1704:impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject(
+9b829e7b:src/facade_test.mbt:1715:impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject_with_context(
+9b829e7b:src/interaction_event_row_erasure_effects_test.mbt:217:impl @runtime.PiiErasureHook for IeeSpy with fn on_erase_subject(
+9b829e7b:src/interaction_event_row_erasure_effects_test.mbt:228:impl @runtime.PiiErasureHook for IeeSpy with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/dispatch_event_secrets_test.mbt:306:impl @runtime.PiiErasureHook for StagedHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:8:impl @runtime.PiiErasureHook for LegacyFiveArgPiiHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:33:impl @runtime.PiiErasureHook for ContextAwarePiiHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:44:impl @runtime.PiiErasureHook for ContextAwarePiiHook with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/v21_post_commit_auto_erase_internal_test.mbt:68:impl @runtime.PiiErasureHook for ControllableErasureHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_post_commit_auto_erase_internal_test.mbt:86:impl @runtime.PiiErasureHook for ControllableErasureHook with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/v2_compliance_secret_pii_test.mbt:1512:impl @runtime.PiiErasureHook for TransactionalPiiOutboxHook with fn on_erase_subject(
+9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:515:impl @runtime.PiiErasureHook for V2SpyPiiHook with fn on_erase_subject(
+9b829e7b:src/v21_erase_subject_rsm_ep_test.mbt:9:impl @axiom.PiiErasureHook for FacadeContextPiiSpy with fn on_erase_subject(
+9b829e7b:src/v21_erase_subject_rsm_ep_test.mbt:20:impl @axiom.PiiErasureHook for FacadeContextPiiSpy with fn on_erase_subject_with_context(
