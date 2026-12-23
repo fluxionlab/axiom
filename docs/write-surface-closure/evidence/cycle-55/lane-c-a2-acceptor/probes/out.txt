@@ -1,0 +1,60 @@
+# src/ of 9b829e7b (tree a48258a3), 2026-12-23. The probe uses the helpers em_* of src/async_computations/engine_schema_mismatch_test.mbt.
+# In a clone: cp probes/zz_c55m_test.mbt.txt src/async_computations/zz_c55m_test.mbt; lockf -k <lock> moon test --target <t> src/async_computations/zz_c55m_test.mbt
+# ZM1 a hook of the application, registered before the engines, appends an event in both of its methods and gives one back in phase 1
+# ZM2 one attempt settled as Started, then as Completed; the row of the marker after each
+# ZM3 the list of topics changed after the call began: claim_outbox_batch_in_tx, then claim_outbox_batch
+# ZM4 reclaim_expired_leases, given a late time, between the check of the lease and the dispatch of the target interaction
+# ZM5 a process without a state column whose host stops matching trigger_match
+# ZM6 as ZM4, with cancel_trigger
+# --target native
+Total tests: 6, passed: 6, failed: 0.
+ZM1 pg _Outbox_ record_id: [real; given-back]
+ZM1 sqlite _Outbox_ record_id: [real; given-back]
+ZM2 pg settled as Completed({}): applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:completed]
+ZM2 pg settled as Started: applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:started]
+ZM2 sqlite settled as Completed({}): applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:completed]
+ZM2 sqlite settled as Started: applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:started]
+ZM3 pg in_tx: asked a.topic, list now b.topic, claimed a.topic
+ZM3 pg own transaction: asked a.topic, list now b.topic, claimed b.topic
+ZM3 sqlite in_tx: asked a.topic, list now b.topic, claimed a.topic
+ZM3 sqlite own transaction: asked a.topic, list now b.topic, claimed b.topic
+ZM4 pg first executor: outcomes 0, Note rows [expired], trigger [pending]
+ZM4 pg reclaimed 1: [leased first] -> [pending -], Note rows []
+ZM4 pg second executor: outcomes 1, Note rows [expired; expired], trigger [fired]
+ZM4 sqlite first executor: outcomes 0, Note rows [expired], trigger [pending]
+ZM4 sqlite reclaimed 1: [leased first] -> [pending -], Note rows []
+ZM4 sqlite second executor: outcomes 1, Note rows [expired; expired], trigger [fired]
+ZM5 pg [extproc:proc:j1:1 pending] -> [extproc:proc:j1:1 cancelled]
+ZM5 sqlite [extproc:proc:j1:1 pending] -> [extproc:proc:j1:1 cancelled]
+ZM6 pg cancel_trigger gave true: [leased first] -> [cancelled -], Note rows []
+ZM6 pg first executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 pg second executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 sqlite cancel_trigger gave true: [leased first] -> [cancelled -], Note rows []
+ZM6 sqlite first executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 sqlite second executor: outcomes 0, Note rows [expired], trigger [cancelled]
+# --target js
+Total tests: 6, passed: 6, failed: 0.
+ZM1 pg _Outbox_ record_id: [real; given-back]
+ZM1 sqlite _Outbox_ record_id: [real; given-back]
+ZM2 pg settled as Completed({}): applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:completed]
+ZM2 pg settled as Started: applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:started]
+ZM2 sqlite settled as Completed({}): applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:completed]
+ZM2 sqlite settled as Started: applied true; _RealDictionary_: [__axiom_ep_settled__:proc:j1 1:started]
+ZM3 pg in_tx: asked a.topic, list now b.topic, claimed a.topic
+ZM3 pg own transaction: asked a.topic, list now b.topic, claimed b.topic
+ZM3 sqlite in_tx: asked a.topic, list now b.topic, claimed a.topic
+ZM3 sqlite own transaction: asked a.topic, list now b.topic, claimed b.topic
+ZM4 pg first executor: outcomes 0, Note rows [expired], trigger [pending]
+ZM4 pg reclaimed 1: [leased first] -> [pending -], Note rows []
+ZM4 pg second executor: outcomes 1, Note rows [expired; expired], trigger [fired]
+ZM4 sqlite first executor: outcomes 0, Note rows [expired], trigger [pending]
+ZM4 sqlite reclaimed 1: [leased first] -> [pending -], Note rows []
+ZM4 sqlite second executor: outcomes 1, Note rows [expired; expired], trigger [fired]
+ZM5 pg [extproc:proc:j1:1 pending] -> [extproc:proc:j1:1 cancelled]
+ZM5 sqlite [extproc:proc:j1:1 pending] -> [extproc:proc:j1:1 cancelled]
+ZM6 pg cancel_trigger gave true: [leased first] -> [cancelled -], Note rows []
+ZM6 pg first executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 pg second executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 sqlite cancel_trigger gave true: [leased first] -> [cancelled -], Note rows []
+ZM6 sqlite first executor: outcomes 0, Note rows [expired], trigger [cancelled]
+ZM6 sqlite second executor: outcomes 0, Note rows [expired], trigger [cancelled]
