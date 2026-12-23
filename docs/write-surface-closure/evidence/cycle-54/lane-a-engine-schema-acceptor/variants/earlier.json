@@ -1,0 +1,573 @@
+{
+ "files": [
+  "src/hook_events_changed_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "O2 a new host is initialized under another id",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        Some(ComputationOwner::of_handle(t_handle)),",
+     "new": "        Some({ id: t_handle.id() + \"#x\", target: t_handle.target(), }),"
+    }
+   ],
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/computation_timer_test.mbt",
+    "src/internal_state_key_test.mbt",
+    "src/internal_state_key_joined_test.mbt",
+    "src/storage/internal_state_key_test.mbt",
+    "src/storage/computation_timer_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/runtime/state_authorization_wbtest.mbt",
+    "src/runtime/computation_taken_id_test.mbt",
+    "src/async_definition_name_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt"
+   ]
+  },
+  {
+   "name": "O3 events are applied under another id",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      let handle_ctx = ctx.with_owner_scope(\n        Some(ComputationOwner::of_handle(handle)),",
+     "new": "      let handle_ctx = ctx.with_owner_scope(\n        Some({ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ],
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/computation_timer_test.mbt",
+    "src/internal_state_key_test.mbt",
+    "src/internal_state_key_joined_test.mbt",
+    "src/storage/internal_state_key_test.mbt",
+    "src/storage/computation_timer_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/runtime/state_authorization_wbtest.mbt",
+    "src/runtime/computation_taken_id_test.mbt",
+    "src/async_definition_name_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt"
+   ]
+  },
+  {
+   "name": "t04 the engine takes any request",
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "  ctx.require_own_timer(request)\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t11 a timer of the older format is passed over when one is set or cancelled",
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "  refuse_older_timer_on_host_in_tx(tx, request)\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "a03 two engines may queue for one computation",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  if async_hooks.length() < 2 {",
+     "new": "  if async_hooks.length() < 9 {"
+    }
+   ],
+   "killers": [
+    "src/async_task_table_pin_test.mbt"
+   ]
+  },
+  {
+   "name": "z15 a value of the scheduler is written without asking",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let change",
+     "new": "          let change"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "g03 a returned value has no event",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          if change is Some(event) {\n            emitted_out.push(event)\n          }",
+     "new": "          ignore(change)"
+    }
+   ],
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "k h a value computed at once does not ask who keeps the tasks",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  require_one_task_keeper(async_hooks, computation_id, target)\n  for ahook in async_hooks {\n    ahook.on_sync_output_produced",
+     "new": "  for ahook in async_hooks {\n    ahook.on_sync_output_produced"
+    }
+   ],
+   "killers": [
+    "src/async_task_table_pin_test.mbt"
+   ]
+  },
+  {
+   "name": "m51 S2 a returned dictionary value is not authorized",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let change = ctx.storage",
+     "new": "          let change = ctx.storage"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt",
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/runtime/computation_target_key_test.mbt",
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/runtime/computation_owner_scope_wbtest.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt",
+    "src/async_task_table_target_key_test.mbt",
+    "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt",
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of FullRecomputeFallback(_)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::FullRecomputeFallback(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 C own events lose the relation keys",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          extra_source_keys=extra_keys,\n",
+     "new": "          extra_source_keys=[],\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of Skip",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Skip) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of Value(_)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Value(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of RecordPatch(_)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::RecordPatch(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of AsyncScheduled(_)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::AsyncScheduled(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of Mutations",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Mutations) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 C a processed batch notifies nobody",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            if processed {\n",
+     "new": "            if false {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 C resolver window after the automatically created hosts",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly_auto_created : Map[String, Bool] = Map([])\n",
+     "new": "        let newly_auto_created : Map[String, Bool] = Map([])\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "W1  no window at the output point (scheduler)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {",
+     "new": "  match output {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W3  no window after resolving hosts (data-based)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly",
+     "new": "        let newly"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W4  the batch window is dropped when the batch answers false",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            propagate_own_event(em)\n          }\n          if processed {",
+     "new": "            if processed { propagate_own_event(em) }\n          }\n          if processed {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W6  no window after on_async_scheduled of a plan",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                  emitted.append(\n                    handle_ctx.take_recorded_events(@kernel.Cap::mint()),\n                  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W7  no window after resolving hosts (event-based)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))\n            for host_id in hosts",
+     "new": "            for host_id in hosts"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W11 the computation gets the kernel's event (one by one)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        let ev = detached_event(recorded)",
+     "new": "        let ev = recorded"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W12 the computation gets the kernel's events (batch)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          batch_events.push(detached_event(item.0))",
+     "new": "          batch_events.push(item.0)"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W20 the window comes after the scheduler's own write",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {",
+     "new": "  defer emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "no-initialization-of-created-rows",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      if initialized_by_node[t_node_idx].contains(rid) {\n",
+     "new": "      if true || initialized_by_node[t_node_idx].contains(rid) {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "on_mutations_propagated gets the framework's events",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, detached_events(events))\n  }\n",
+     "new": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, events)\n  }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "on_mutations_propagated: one copy for all hooks",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, detached_events(events))\n  }\n",
+     "new": "  let given = detached_events(events)\n  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, given)\n  }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "on_mutations_propagated: a copy of the array only",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, detached_events(events))\n  }\n",
+     "new": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, events.copy())\n  }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "on_async_scheduled gets the framework's payload",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      detached_json(payload),\n",
+     "new": "      payload,\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "on_async_scheduled: a copy of the outer object only",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      detached_json(payload),\n",
+     "new": "      match payload {\n        Object(fields) => Json::object(fields.copy())\n        other => other\n      },\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "on_async_scheduled: one copy for all hooks",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_async_scheduled(\n      tx,\n      computation_id,\n      target.owned_copy(),\n      host_id,\n      detached_json(payload),\n    )\n  }\n",
+     "new": "  let payload = detached_json(payload)\n  for ahook in async_hooks {\n    ahook.on_async_scheduled(\n      tx,\n      computation_id,\n      target.owned_copy(),\n      host_id,\n      payload,\n    )\n  }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "P1 the propagation starts at rank 0",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "if start_rank < 0 { 0 } else { start_rank }",
+     "new": "{\n    ignore(start_rank)\n    0\n  }"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt",
+    "src/async_computations/async_hygiene_compat_test.mbt",
+    "src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt",
+    "src/async_computations/external_process_rollback_wbtest.mbt",
+    "src/async_computations/external_process_test.mbt",
+    "src/async_computations/outbox_test.mbt",
+    "src/async_computations/scheduled_trigger_test.mbt",
+    "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt",
+    "src/computations/agg_differential_oracle_test.mbt",
+    "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt",
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/full_stack_parity_e2e_test.mbt",
+    "src/hook_events_changed_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/pg_full_stack_transactions_e2e_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v212_record_guard_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v21_post_commit_auto_erase_internal_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v21_vector_and_lookup_hydration_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_replica_telemetry_blob_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/v21_batch_create_and_facade_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/v21_related_record_lock_test.mbt"
+   ]
+  }
+ ]
+}

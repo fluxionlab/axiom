@@ -1,0 +1,494 @@
+///|
+fn zt(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn zi(n : Int64) -> @driver.SqlValue {
+  @driver.SqlValue::Int(n)
+}
+
+///|
+fn[T : Debug] zd(x : T) -> String {
+  Debug::to_repr(x)
+  .to_string()
+  .split("\n")
+  .map(l => l.trim().to_owned())
+  .to_array()
+  .join(" ")
+}
+
+///|
+async fn zz_both(
+  label : String,
+  body : async (&@driver.DatabaseDriver, (String) -> Unit) -> Unit,
+) -> Unit {
+  let run = async fn(name : String, db : &@driver.DatabaseDriver) {
+    let say = (s : String) => println("ZZ \{label} | \{name} | \{s}")
+    body(db, say) catch {
+      err => say("RAISED " + zd(err))
+    }
+  }
+  let lite = @driver.SqliteDriver::open_memory()
+  run("sqlite", lite)
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("zz_acc", async fn(pg) { run("pg", pg) })
+}
+
+///|
+/// Every row of every table, without clocks of the database itself.
+async fn zz_dump(db : &@driver.DatabaseDriver) -> Array[String] {
+  let sql = if db.dialect() == @driver.Dialect::Sqlite {
+    "SELECT name AS t FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  } else {
+    "SELECT table_name::text AS t FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name"
+  }
+  let out : Array[String] = []
+  for row in db.query(sql, []) {
+    guard row.get("t") is Some(Text(t)) else { continue }
+    let rows = db.query("SELECT * FROM " + db.dialect().quote_identifier(t), [])
+    let lines = rows.map(r => t + " " + zd(r))
+    lines.sort()
+    out.append(lines)
+  }
+  out
+}
+
+///|
+fn zz_changed(before : Array[String], after : Array[String]) -> String {
+  let gone = before.filter(x => !after.contains(x))
+  let come = after.filter(x => !before.contains(x))
+  if gone.is_empty() && come.is_empty() {
+    "nothing changed"
+  } else {
+    "CHANGED -[" + gone.join(" // ") + "] +[" + come.join(" // ") + "]"
+  }
+}
+
+///|
+async fn zz_try(call : async () -> String) -> String {
+  try call() catch {
+    err => "refused: " + err.to_string() + " " + zd(err)
+  } noraise {
+    s => "went through: " + s
+  }
+}
+
+///|
+priv struct ZOpt {
+  payload : Array[String]
+  match_ : @core.BoolExp?
+  fence : String
+  due : String
+  marked : Bool
+  extra_out : Bool
+  due_host : String
+  amount_kind : @core.Property
+}
+
+///|
+let zz_a : ZOpt = {
+  payload: ["amount"],
+  match_: None,
+  fence: "attempt_fence",
+  due: "due_at",
+  marked: true,
+  extra_out: false,
+  due_host: "Job",
+  amount_kind: @core.Property::int("amount"),
+}
+
+///|
+fn zz_zero(name : String) -> @core.Property {
+  @core.Property::int(
+    name,
+    default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+  )
+}
+
+///|
+fn zz_schema(o : ZOpt) -> @core.Schema raise {
+  let sens = (s : @core.FieldSensitivity) => {
+    if o.marked {
+      s
+    } else {
+      @core.FieldSensitivity::Public
+    }
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("Person", properties=[@core.Property::string("name")]),
+        @core.Entity::new(
+          "Old",
+          properties=[@core.Property::int("at"), @core.Property::string("code")],
+          retention=Some(
+            @core.EntityRetention::Ttl(
+              partition_by=[],
+              ttl=@core.RetentionTtl::new(
+                timestamp_property="at",
+                max_age_ms=100L,
+              ),
+            ),
+          ),
+        ),
+        @core.Entity::new("Peer", properties=[
+          @core.Property::string("status"),
+          @core.Property::int("due_at"),
+          @core.Property::string("code"),
+          @core.Property::int("olds"),
+        ]),
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("status"),
+          o.amount_kind,
+          @core.Property::int("due_at"),
+          @core.Property::int("other_due"),
+          zz_zero("attempt_fence"),
+          zz_zero("other_count"),
+          @core.Property::string("result"),
+          @core.Property::string("taken"),
+          @core.Property::string("owner_id"),
+          @core.Property::string("code"),
+          @core.Property::int("olds"),
+          @core.Property::string(
+            "holder",
+            sensitivity=sens(
+              @core.FieldSensitivity::Pii(
+                subject_kind="Person",
+                subject_key_path="owner_id",
+              ),
+            ),
+          ),
+          @core.Property::string(
+            "token",
+            sensitivity=sens(@core.FieldSensitivity::Secret),
+          ),
+          @core.Property::int(
+            "tick",
+            nullable=true,
+            computation=Some(
+              RealTime(@core.RealTimeSpec::new(callback_name="tick")),
+            ),
+          ),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("olds"),
+          target=@core.BindingTarget::Property(record="Peer", property="olds"),
+          join_key=Some(
+            @core.JoinKeySpec::KeyEquiJoin(pairs=[
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="code",
+              ),
+            ]),
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="Old"),
+          ),
+        ),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="make_job",
+          action=@core.Action::new("make_job"),
+        ),
+        @core.Interaction::public(
+          name="change_job",
+          action=@core.Action::new("change_job"),
+        ),
+        @core.Interaction::public(
+          name="make_peer",
+          action=@core.Action::new("make_peer"),
+        ),
+        @core.Interaction::public(
+          name="make_old",
+          action=@core.Action::new("make_old"),
+        ),
+        @core.Interaction::public(
+          name="drop_job",
+          action=@core.Action::new("drop_job"),
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="job_out",
+          topic="job.topic",
+          source_record="Job",
+          payload_fields=["owner_id", "holder", "status", "amount"],
+        ),
+        @core.OutboxSpec::new(
+          name="old_out",
+          topic="old.topic",
+          source_record="Old",
+          mutation_types=[Delete],
+          payload_fields=if o.extra_out { [] } else { ["at"] },
+        ),
+        ..if o.extra_out {
+          [
+            @core.OutboxSpec::new(
+              name="only_b",
+              topic="only_b.topic",
+              source_record="Job",
+              mutation_types=[Create, Update],
+            ),
+          ]
+        } else {
+          []
+        },
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity=o.due_host,
+          due_at_property=o.due,
+          match_exp=o.match_,
+          payload_fields=o.payload,
+          on_due_patches=[
+            @core.FieldPatchSpec::new(
+              property=if o.due_host == "Job" { "taken" } else { "status" },
+              expr=@core.FieldPatchExpr::EventPath("status"),
+            ),
+          ],
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="proc",
+          host_entity="Job",
+          attempt_fence_property=o.fence,
+          outbox_topic="proc.topic",
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "status",
+              @core.MatchOp::Eq(Json::string("queued")),
+            ),
+          ),
+          timeout_ms=Some(5000L),
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="result",
+              expr=@core.FieldPatchExpr::OutcomePath("url"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+priv struct ZRig {
+  db : &@driver.DatabaseDriver
+  ctrl : @runtime.Controller
+  clock : @runtime.ManualClock
+}
+
+///|
+fn zz_ctrl(
+  db : &@driver.DatabaseDriver,
+  s : @core.Schema,
+  now~ : Int64 = 1000L,
+) -> ZRig raise {
+  let clock = @runtime.ManualClock::new(initial_ms=now)
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_realtime_value("tick", (_ctx, now_ms, _deps) => {
+    @driver.SqlValue::Int(now_ms)
+  })
+  cbs.register_realtime_next("tick_next", (_ctx, now_ms, _deps) => {
+    if now_ms < 5000L {
+      Some(5000L)
+    } else {
+      None
+    }
+  })
+  let ctrl = @runtime.Controller::new(
+    s,
+    db,
+    clock~,
+    registry=@computations.builtin_computation_registry(s, callbacks=Some(cbs)),
+  )
+  for p in [("make_job", "Job"), ("make_old", "Old"), ("make_peer", "Peer")] {
+    ctrl.register_action(p.0, async fn(w, ctx) {
+      let _ = w.create_fact(p.1, ctx.payload)
+    })
+  }
+  ctrl.register_action("change_job", async fn(w, ctx) {
+    let patch = ctx.payload.copy()
+    patch.remove("id")
+    let _ = w.update_fact(
+      "Job",
+      @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+      patch,
+    )
+  })
+  ctrl.register_action("drop_job", async fn(w, ctx) {
+    let _ = w.delete_fact(
+      "Job",
+      @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+    )
+  })
+  { db, ctrl, clock, }
+}
+
+///|
+async fn ZRig::send(
+  self : ZRig,
+  name : String,
+  payload : Array[(String, @driver.SqlValue)],
+) -> Unit {
+  let _ = self.ctrl.dispatch(
+    name,
+    @runtime.InteractionContext::new(payload=Map(payload)),
+  )
+}
+
+///|
+priv struct ZEng {
+  o : @async_computations.OutboxEngine
+  t : @async_computations.ScheduledTriggerEngine
+  p : @async_computations.ExternalProcessEngine
+}
+
+///|
+fn zz_eng(s : @core.Schema, clock : @runtime.ManualClock) -> ZEng {
+  {
+    o: @async_computations.OutboxEngine::new(s, clock~),
+    t: @async_computations.ScheduledTriggerEngine::new(s, clock~),
+    p: @async_computations.ExternalProcessEngine::new(s, clock~),
+  }
+}
+
+///|
+fn ZEng::attach(self : ZEng, c : @runtime.Controller) -> Unit {
+  self.o.attach(c)
+  self.t.attach(c)
+  self.p.attach(c)
+}
+
+///|
+fn ZEng::direct(self : ZEng, c : @runtime.Controller) -> Unit {
+  c.register_hook(self.o)
+  c.register_pii_erasure_hook(self.o)
+  c.register_hook(self.t)
+  c.register_hook(self.p)
+}
+
+///|
+let zz_job : Array[(String, @driver.SqlValue)] = [
+  ("id", @driver.SqlValue::Text("j1")),
+  ("status", @driver.SqlValue::Text("idle")),
+  ("amount", @driver.SqlValue::Int(7L)),
+  ("due_at", @driver.SqlValue::Int(9000L)),
+  ("other_due", @driver.SqlValue::Int(2000L)),
+  ("owner_id", @driver.SqlValue::Text("p-1")),
+  ("code", @driver.SqlValue::Text("c")),
+  ("holder", @driver.SqlValue::Text("PLAIN-HOLDER")),
+  ("token", @driver.SqlValue::Text("PLAIN-TOKEN")),
+]
+
+///|
+async fn ZRig::q(self : ZRig, sql : String) -> String {
+  zd(self.db.query(sql, []))
+}
+
+///|
+/// 7. The engine's trigger of the same name is on another entity. A commit
+/// without phase 1 changes only a `Peer`; a sound controller drains later.
+async test "zz 7 a trigger of the same name on another entity" {
+  for own_fired in [true, false] {
+    let a = zz_schema({
+      ..zz_a,
+      payload: ["status"],
+      match_: if own_fired {
+        None
+      } else {
+        Some(
+          @core.BoolExp::atom(
+            "status",
+            @core.MatchOp::Eq(Json::string("ready")),
+          ),
+        )
+      },
+    })
+    let b = zz_schema({
+      ..zz_a,
+      payload: ["status"],
+      due_host: "Peer",
+      match_: Some(
+        @core.BoolExp::atom("olds", @core.MatchOp::Eq(Json::number(0.0))),
+      ),
+    })
+    for way in ["own", "attached to B", "direct on both", "direct, nowhere before"] {
+      zz_both("7 \{way}, its own fired before=\{own_fired}", async fn(db, say) {
+        let job = async fn() {
+          zd(
+            db.query(
+              "SELECT \"id\",\"status\",\"taken\",\"attempt_fence\" FROM \"Job\" ORDER BY \"id\"",
+              [],
+            ),
+          )
+        }
+        let first = zz_ctrl(db, a)
+        let fe = zz_eng(a, first.clock)
+        fe.attach(first.ctrl)
+        first.ctrl.setup()
+        first.send("make_old", [
+          ("id", zt("o1")),
+          ("at", zi(1L)),
+          ("code", zt("c")),
+        ])
+        first.send("make_peer", [
+          ("id", zt("j1")),
+          ("status", zt("of the peer")),
+          ("due_at", zi(9000L)),
+          ("code", zt("c")),
+        ])
+        first.send("make_job", zz_job)
+        say(
+          "first drain: " +
+          zd(fe.t.drain_due_triggers(first.ctrl, now_ms=Some(9100L)).length()),
+        )
+        say("Job before: " + job())
+        let r = zz_ctrl(db, a, now=9300L)
+        let e = zz_eng(if way == "own" { a } else { b }, r.clock)
+        if way == "own" {
+          e.attach(r.ctrl)
+        } else {
+          if way == "attached to B" {
+            e.attach(@runtime.Controller::new(b, db))
+          }
+          if way == "direct on both" {
+            let lite = @driver.SqliteDriver::open_memory()
+            let other = zz_ctrl(lite, b)
+            e.direct(other.ctrl)
+            other.ctrl.setup()
+            @driver.DatabaseDriver::close(lite)
+          }
+          e.direct(r.ctrl)
+        }
+        r.ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+        let before = zz_dump(db)
+        say(
+          "retention: " +
+          zz_try(async fn() {
+            let _ = r.ctrl.maintain_entity_retention(entity_names=Some(["Old"]))
+            ""
+          }),
+        )
+        say(zz_changed(before, zz_dump(db)))
+        let last = zz_ctrl(db, a, now=9500L)
+        let le = zz_eng(a, last.clock)
+        le.attach(last.ctrl)
+        last.ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+        say(
+          "drained: " +
+          zd(le.t.drain_due_triggers(last.ctrl, now_ms=Some(9500L))),
+        )
+        say("Job after: " + job())
+      })
+    }
+  }
+}
