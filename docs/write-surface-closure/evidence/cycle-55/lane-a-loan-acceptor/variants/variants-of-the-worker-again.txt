@@ -62,3 +62,41 @@
 == M-atomic_delta_owned native: Total tests: 7, passed: 6, failed: 1.
      ("kept computation context: every method is closed") failed
 exit 0
+
+# a second run, stopped on the word of the main agent after L6
+== none native: Total tests: 14, passed: 14, failed: 0.
+== none js: Total tests: 14, passed: 14, failed: 0.
+== L1 native: Total tests: 7, passed: 2, failed: 5.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== L1 js: Total tests: 7, passed: 2, failed: 5.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== L2 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L2 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L3 native: Total tests: 7, passed: 5, failed: 2.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+== L3 js: Total tests: 7, passed: 5, failed: 2.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+== L4 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L4 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L5 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L5 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L6 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L6 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed

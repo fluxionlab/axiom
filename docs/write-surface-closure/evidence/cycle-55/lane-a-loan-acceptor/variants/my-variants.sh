@@ -10,7 +10,7 @@ cd "$dir"; bash scripts/ensure-deps.sh "$PWD" >/dev/null 2>&1
 cat > .git/v.py <<'PY'
 import re, sys
 R='src/runtime/'; L=R+'loan.mbt'; P=R+'protocol.mbt'; S=R+'scheduler.mbt'; C=R+'controller.mbt'
-N='src/async_computations/engine.mbt'; D='src/async_computations/ddl.mbt'; X='src/migration/ddl_executor.mbt'; H='src/async_computations/handle.mbt'
+K='src/runtime/controller.mbt'; N='src/async_computations/engine.mbt'; D='src/async_computations/ddl.mbt'; X='src/migration/ddl_executor.mbt'; H='src/async_computations/handle.mbt'
 E={
  'none':[],
  # an operation is not counted as running at all
@@ -31,6 +31,10 @@ E={
  'A8':[(L,'  if !self.open {\n','  if !self.open && self.what != "hook" {\n')],
  # async_return is told no owner's hooks but those of a dispatch that failed: the timer is told after the result is applied only if a host is there
  'B1':[(N,'      let comp_ctx = controller.rebuild_context(\n        @kernel.Cap::mint(),\n        tx~,\n        now_ms=controller.now_ms(),','      let comp_ctx = controller.rebuild_context(\n        @kernel.Cap::mint(),\n        tx~,\n        now_ms=0L,')],
+ # only the first hook of the controller hears of the timer
+ 'B2':[(K,'    hooks=self.hooks,\n    active_owner=Some(owner),','    hooks=self.hooks[:1].to_array(),\n    active_owner=Some(owner),')],
+ # the timer is not of the computation
+ 'B3':[(K,'    hooks=self.hooks,\n    active_owner=Some(owner),','    hooks=self.hooks,\n    active_owner=if true { None } else { Some(owner) },')],
  # only the first definition is admitted
  'C3':[(N,'  for entry in entries {\n    admit(entry, declared)\n  }\n  entries\n','  for entry in entries {\n    admit(entry, declared)\n    break\n  }\n  entries\n')],
  # the copy is admitted, and what the engine has by then is handed back
@@ -60,7 +64,9 @@ for v in "$@"; do
     grep -aoE '\("[^"]*"\) failed|Error: \[[0-9]+\].*' <<<"$out" | sort -u | sed 's/^/     /'
   done
   cp "$probes"/zz_c55w_{paths,rest}_test.mbt src/
-  out=$(moon test --target native -p fluxionlab/axiom --filter 'c55w*' 2>&1)
-  echo "== $v native, probes: $(grep -aE '^Total' <<<"$out" || echo 'does not compile')"
+  for t in ${PROBE_TARGETS:-native}; do
+  out=$(moon test --target $t -p fluxionlab/axiom --filter 'c55w*' 2>&1)
+  echo "== $v $t, probes: $(grep -aE '^Total' <<<"$out" || echo 'does not compile')"
   grep -aoE '\("[^"]*"\) failed|Error: \[[0-9]+\].*' <<<"$out" | sort -u | sed 's/^/     /'
+  done
 done

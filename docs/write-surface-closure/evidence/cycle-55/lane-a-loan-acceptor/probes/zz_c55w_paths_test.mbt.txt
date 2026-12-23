@@ -88,6 +88,15 @@ async fn ZwKeep::given(
       while !self.db.slow.waiting {
         @async.sleep(2) catch { _ => break }
       }
+      // How the hook ends that has left an operation running.
+      if self.mode.has_suffix("hook fails") {
+        raise @runtime.RuntimeError::Unsupported("the hook fails")
+      }
+      if self.mode.has_suffix("hook cancelled") {
+        @async.sleep(5_000) catch {
+          _ => raise @runtime.RuntimeError::Unsupported("the hook is cancelled")
+        }
+      }
     }
   } else {
     let ended = Ref(false)
@@ -173,10 +182,21 @@ impl @runtime.ComputationHandle for ZwHandle with fn compute_incremental(
       self.keep.told.push("together \{counts.length()}")
     }
     mode => {
-      ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L) catch {
+      (async fn() raise {
+        if mode.has_suffix("hook cancelled") {
+          let done = @async.with_timeout_opt(60, async fn() {
+            ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+          })
+          if done is None {
+            self.keep.told.push("caught")
+          }
+        } else {
+          ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+        }
+      })() catch {
         _ => self.keep.told.push("caught")
       }
-      if mode == "caught, waits" {
+      if mode.has_prefix("caught, waits") {
         @async.sleep(250) catch {
           _ => ()
         }
@@ -702,7 +722,11 @@ async test "c55w probe: an operation left running, on every path" {
 ///|
 async test "c55w caught: a computation that catches the error, and one that does several things at a time" {
   let modes : Array[(String, @runtime.BusinessTransactionOnDispatchError?)] = []
-  for m in ["caught, waits", "caught, returns", "together"] {
+  for m in [
+    "caught, waits", "caught, waits; hook fails", "caught, waits; hook cancelled",
+    "caught, returns", "caught, returns; hook fails", "caught, returns; hook cancelled",
+    "together",
+  ] {
     modes.push((m, None))
     modes.push((m, Some(Abort)))
     modes.push((m, Some(Continue)))
@@ -734,8 +758,8 @@ async test "c55w caught: a computation that catches the error, and one that does
         "CAUGHT \{on} | \{mode} | \{how} | left \{left} | \{outcome} | \{told.join(", ")} | unchanged \{before == after} | \{after}",
       )
       let ok = match mode {
-        "caught, returns" => outcome != "done" && before == after
-        "caught, waits" =>
+        [.. "caught, returns", ..] => outcome != "done" && before == after
+        [.. "caught, waits", ..] =>
           outcome == "done" && after.contains("late") && told.contains("told late")
         _ => outcome == "done" && told.contains("together 4")
       }
