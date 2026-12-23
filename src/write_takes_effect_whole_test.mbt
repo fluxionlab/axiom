@@ -46,8 +46,9 @@ priv struct WtwStop {
   mut message : String
   /// The next rollback to a savepoint fails.
   mut no_undo : Bool
-  /// The next release of a savepoint fails.
+  /// The next release of a savepoint fails, the next savepoint does.
   mut no_release : Bool
+  mut no_savepoint : Bool
   /// Given one by the statement whose answer does not come.
   waiting : @async.Semaphore
   /// The answer to the next savepoint, or to the next release of one, comes late.
@@ -69,6 +70,7 @@ fn WtwStop::new() -> WtwStop {
     message: "stopped",
     no_undo: false,
     no_release: false,
+    no_savepoint: false,
     waiting: @async.Semaphore(1, initial_value=0),
     late_savepoint: false,
     late_release: false,
@@ -148,6 +150,13 @@ impl @driver.TransactionConn for WtwTx with fn execute(self, sql, params) {
 
 ///|
 impl @driver.TransactionConn for WtwTx with fn savepoint(self, name) {
+  if self.stop.no_savepoint {
+    self.stop.no_savepoint = false
+    raise @driver.DriverError::QueryFailed(
+      sqlstate=None,
+      message="no savepoint",
+    )
+  }
   if self.stop.open.contains(name) {
     self.stop.twice.push(name)
   }
@@ -1149,5 +1158,32 @@ async test "a write of an action: what an atomic write keeps for the next update
     }
     assert_eq((on, changed(), app.astray()), (on, [["hits", "uses"]], ""))
     assert_true(!app.stop.no_release)
+  })
+}
+
+///|
+/// A write that cannot have a savepoint does not begin, and one whose savepoint is not released is
+/// taken back: both are reported, and neither is a reason not to commit what the action does next.
+async test "a write of an action: without a savepoint, or without its release, it is not made" {
+  wtw_on_both("wtw_refused", async fn(db, on) {
+    for of_release in [false, true] {
+      let app = WtwApp::new(db)
+      let before = app.number("boxes")
+      let mut told = ""
+      let written = app.dispatch(async fn(w) {
+        app.stop.no_savepoint = !of_release
+        app.stop.no_release = of_release
+        ignore(w.create_fact("Box", wtw_box("not made \{of_release}"))) catch {
+          err => told = @debug.to_string(err)
+        }
+        ignore(w.create_fact("Box", wtw_box("next \{of_release}")))
+      })
+      let expected = if of_release { "not released" } else { "no savepoint" }
+      assert_true(told.contains(expected), msg="\{on}: \{told}")
+      assert_eq(
+        (on, written, app.number("boxes") - before, app.astray()),
+        (on, "Box", 1.0, ""),
+      )
+    }
   })
 }
