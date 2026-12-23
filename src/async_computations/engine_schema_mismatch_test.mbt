@@ -884,41 +884,53 @@ async test "engine schema: a worker with an engine of another schema claims noth
   let b = em_card_schema(false)
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   for engine in em_engines {
-    all.both("", async fn(db, wrong) {
-      let r = em_installed(db, a)
-      r.send("make_card", [("id", em_t("c1")), ("token", em_t("PLAIN-TOKEN"))])
-      // Not attached to anything: the worker is the only one to compare.
-      let worker = match engine {
-        "OutboxEngine" =>
-          em_failing_worker(
-            r,
-            outbox=Some(@async_computations.OutboxEngine::new(b, clock~)),
-          )
-        "ScheduledTriggerEngine" =>
-          em_failing_worker(
-            r,
-            triggers=Some(
-              @async_computations.ScheduledTriggerEngine::new(b, clock~),
-            ),
-          )
-        _ =>
-          em_failing_worker(
-            r,
-            external_processes=Some(
-              @async_computations.ExternalProcessEngine::new(b, clock~),
-            ),
-          )
-      }
-      wrong.refused("the outbox, \{engine}", [engine], async fn() {
-        let _ = worker.poll_outbox_once(now_ms=Some(2000L))
+    // Not attached to anything, and attached to a controller it goes with: the
+    // worker is the one to compare it with its own controller.
+    for attached in [false, true] {
+      all.both(", attached=\{attached}", async fn(db, wrong) {
+        let r = em_installed(db, a)
+        r.send("make_card", [("id", em_t("c1")), ("token", em_t("PLAIN-TOKEN"))])
+        let elsewhere = @runtime.Controller::new(b, db, clock~)
+        let worker = match engine {
+          "OutboxEngine" => {
+            let other = @async_computations.OutboxEngine::new(b, clock~)
+            if attached {
+              other.attach(elsewhere)
+            }
+            em_failing_worker(r, outbox=Some(other))
+          }
+          "ScheduledTriggerEngine" => {
+            let other = @async_computations.ScheduledTriggerEngine::new(
+              b,
+              clock~,
+            )
+            if attached {
+              other.attach(elsewhere)
+            }
+            em_failing_worker(r, triggers=Some(other))
+          }
+          _ => {
+            let other = @async_computations.ExternalProcessEngine::new(
+              b,
+              clock~,
+            )
+            if attached {
+              other.attach(elsewhere)
+            }
+            em_failing_worker(r, external_processes=Some(other))
+          }
+        }
+        wrong.refused("the outbox, \{engine}", [engine], async fn() {
+          let _ = worker.poll_outbox_once(now_ms=Some(2000L))
+        })
+        wrong.refused("the triggers, \{engine}", [engine], async fn() {
+          let _ = worker.poll_triggers_once(now_ms=Some(2000L))
+        })
+        wrong.rows(r, "_Outbox_", ["status", "attempts", "last_error"], [
+          "pending 0 -",
+        ])
       })
-      wrong.refused("the triggers, \{engine}", [engine], async fn() {
-        let _ = worker.poll_triggers_once(now_ms=Some(2000L))
-      })
-      wrong.rows(r, "_Outbox_", ["status", "attempts", "last_error"], [
-        "pending 0 -",
-      ])
-    })
+    }
   }
   all.none()
 }
@@ -993,33 +1005,43 @@ async test "engine schema: an engine refused by a controller scrubs no error tex
 
 ///|
 async test "engine schema: the methods that take a controller refuse another schema" {
+  let all = EmWrong::new()
   let a = em_all_ports("own")
   let b = em_all_ports("other")
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  em_both(async fn(db, wrong) {
-    let r = em_installed(db, a)
-    r.send("make_job", em_queued_job)
-    let triggers = @async_computations.ScheduledTriggerEngine::new(b, clock~)
-    wrong.refused("drain", ["ScheduledTriggerEngine"], async fn() {
-      let _ = triggers.drain_due_triggers(r.ctrl, now_ms=Some(9500L))
+  // Also where the engine goes with another controller it was attached to.
+  for attached in [false, true] {
+    all.both(", attached=\{attached}", async fn(db, wrong) {
+      let r = em_installed(db, a)
+      r.send("make_job", em_queued_job)
+      let elsewhere = @runtime.Controller::new(b, db, clock~)
+      let triggers = @async_computations.ScheduledTriggerEngine::new(b, clock~)
+      let processes = @async_computations.ExternalProcessEngine::new(b, clock~)
+      if attached {
+        triggers.attach(elsewhere)
+        processes.attach(elsewhere)
+      }
+      wrong.refused("drain", ["ScheduledTriggerEngine"], async fn() {
+        let _ = triggers.drain_due_triggers(r.ctrl, now_ms=Some(9500L))
+      })
+      wrong.rows(r, "_ScheduledTrigger_", ["status", "attempts"], [
+        "pending 0", "pending 0",
+      ])
+      wrong.refused("settle", ["ExternalProcessEngine"], async fn() {
+        let _ = processes.settle_external_process(
+          r.ctrl,
+          "proc",
+          "j1",
+          1L,
+          @async_computations.ExternalProcessOutcome::Completed(
+            Map([("url", Json::string("done"))]),
+          ),
+        )
+      })
+      wrong.rows(r, "Job", ["id", "result"], ["j1 -"])
     })
-    wrong.rows(r, "_ScheduledTrigger_", ["status", "attempts"], [
-      "pending 0", "pending 0",
-    ])
-    let processes = @async_computations.ExternalProcessEngine::new(b, clock~)
-    wrong.refused("settle", ["ExternalProcessEngine"], async fn() {
-      let _ = processes.settle_external_process(
-        r.ctrl,
-        "proc",
-        "j1",
-        1L,
-        @async_computations.ExternalProcessOutcome::Completed(
-          Map([("url", Json::string("done"))]),
-        ),
-      )
-    })
-    wrong.rows(r, "Job", ["id", "result"], ["j1 -"])
-  })
+  }
+  all.none()
 }
 
 ///|
