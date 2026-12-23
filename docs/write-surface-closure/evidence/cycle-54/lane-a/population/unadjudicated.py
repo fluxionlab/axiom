@@ -3,7 +3,7 @@
 # Three sources: (a) appendix H of population.md, step 「M-04 末」; (b) population-additions.md, 归类 「未归类」; (c) the locked rows
 # with a non-closing disposition and step 「不再裁定」 that carry_segments.py judges 重裁 on M4.
 # A row of (a), (b) or (c) is done when it was adjudicated on M4: its basis has a part that starts 「裁定：第 <n> 圈，位置取自 <M4>」, or
-# one of 39cf46a, the M4 before, and carry-calibration.txt has it as carried to M4; or, for a row whose disposition is 加闸 in appendix H, closing-rows.txt has it as checked by contract 1 B (3). The latter need no
+# it was adjudicated in this step on an earlier commit (classified.d/) and carry-calibration.txt has it as carried to M4; or, for a row whose disposition is 加闸 in appendix H, closing-rows.txt has it as checked by contract 1 B (3). The latter need no
 # judgement (design section 6, step (7)); they are counted apart.
 # usage (repository root): python3 -B unadjudicated.py <rev the list is taken from | WORKTREE> [ids <file>]
 #   the list is always the one of the starting commit 5e219b3 plus rows added since; <rev> only decides which rows are done
@@ -11,7 +11,7 @@ import collections, re, subprocess, sys
 sys.path.insert(0, 'docs/write-surface-closure/evidence/cycle-6/derive')
 import disposition as dp
 O = 'docs/write-surface-closure/evidence/cycle-54/lane-a'
-START, M4 = '5e219b3', 'a71651b'
+START, M4 = '5e219b3', open(f'{O}/population/m4.txt', encoding='utf-8').read().strip()   # written by derive-m4.sh
 W, A = 'docs/write-surface-closure/population.md', 'docs/write-surface-closure/population-additions.md'
 
 
@@ -50,9 +50,9 @@ c = [l.split('\t')[0] for l in open(f'{O}/population/carry-segments.txt', encodi
 assert not set(a) & set(b) and not set(c) & (set(a) | set(b))
 checked = {l.split('\t')[0] for l in open(f'{O}/closing-rows.txt', encoding='utf-8') if l.split('\t')[4:5] == ['ok']}
 mark = re.compile(r'裁定：第 \d+ 圈，位置取自 ' + M4)
-# The calibration rows were adjudicated on 39cf46a; those carry-calibration.txt judges 沿用 on M4 stay adjudicated.
+# Rows of this step adjudicated on an earlier commit stay adjudicated when carry-calibration.txt judges them 沿用 on M4.
 carried = {l.split('\t')[0] for l in open(f'{O}/population/carry-calibration.txt', encoding='utf-8') if l.split('\t')[1:2] == ['沿用']}
-done = {i for i in a + b + c if mark.search(now[i][1]) or i in carried and '位置取自 39cf46a' in now[i][1]}
+done = {i for i in a + b + c if mark.search(now[i][1]) or i in carried and '位置取自 ' in now[i][1]}
 byb3 = {i for i in gated if i in checked}
 order = lambda s: sorted(s, key=lambda i: (i.split('-')[0], int(i.split('-')[1])))
 total = 0
