@@ -1,0 +1,188 @@
+## create_fact: Controller::create_fact at 652d219 vs TestWriter::create_fact at 87702f60 (64 / 62 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::create_fact(
+-  self : Controller,
++pub async fn TestWriter::create_fact(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+@@ -26 +26,0 @@
+-        @kernel.Cap::mint(),
+OTHER: -        @kernel.Cap::mint(),
+@@ -36,3 +36 @@
+-      for hook in self.hooks {
+OTHER: -      for hook in self.hooks {
+-        hook.before_commit(tx, events)
+OTHER: -        hook.before_commit(tx, events)
+-      }
+OTHER: -      }
++      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+@@ -45 +43 @@
+-        self.storage.table_map,
+OTHER: -        self.storage.table_map,
++        self.storage.table_map(@kernel.Cap::mint()),
+OTHER: +        self.storage.table_map(@kernel.Cap::mint()),
+
+## create_facts_batch: Controller::create_facts_batch at 652d219 vs TestWriter::create_facts_batch at 87702f60 (98 / 96 lines)
+--- 
++++ 
+@@ -6,2 +6,2 @@
+-pub async fn Controller::create_facts_batch(
+-  self : Controller,
++pub async fn TestWriter::create_facts_batch(
++  self : TestWriter,
+@@ -10,0 +11 @@
++  let self = self.controller
+@@ -48 +48,0 @@
+-        @kernel.Cap::mint(),
+OTHER: -        @kernel.Cap::mint(),
+@@ -58,3 +58 @@
+-      for hook in self.hooks {
+OTHER: -      for hook in self.hooks {
+-        hook.before_commit(tx, events)
+OTHER: -        hook.before_commit(tx, events)
+-      }
+OTHER: -      }
++      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+@@ -70 +68 @@
+-            self.storage.table_map,
+OTHER: -            self.storage.table_map,
++            self.storage.table_map(@kernel.Cap::mint()),
+OTHER: +            self.storage.table_map(@kernel.Cap::mint()),
+
+## update_fact: Controller::update_fact at 652d219 vs TestWriter::update_fact at 87702f60 (70 / 68 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::update_fact(
+-  self : Controller,
++pub async fn TestWriter::update_fact(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+@@ -37 +37,0 @@
+-      @kernel.Cap::mint(),
+OTHER: -      @kernel.Cap::mint(),
+@@ -47,3 +47 @@
+-    for hook in self.hooks {
+OTHER: -    for hook in self.hooks {
+-      hook.before_commit(tx, events)
+OTHER: -      hook.before_commit(tx, events)
+-    }
+OTHER: -    }
++    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+@@ -55 +53 @@
+-        self.storage.table_map,
+OTHER: -        self.storage.table_map,
++        self.storage.table_map(@kernel.Cap::mint()),
+OTHER: +        self.storage.table_map(@kernel.Cap::mint()),
+
+## delete_fact: Controller::delete_fact at 652d219 vs TestWriter::delete_fact at 87702f60 (50 / 48 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::delete_fact(
+-  self : Controller,
++pub async fn TestWriter::delete_fact(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+@@ -28 +28,0 @@
+-      @kernel.Cap::mint(),
+OTHER: -      @kernel.Cap::mint(),
+@@ -38,3 +38 @@
+-    for hook in self.hooks {
+OTHER: -    for hook in self.hooks {
+-      hook.before_commit(tx, events)
+OTHER: -      hook.before_commit(tx, events)
+-    }
+OTHER: -    }
++    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+
+## create_relation: Controller::create_relation at 652d219 vs TestWriter::create_relation at 87702f60 (65 / 63 lines)
+--- 
++++ 
+@@ -3,2 +3,2 @@
+-pub async fn Controller::create_relation(
+-  self : Controller,
++pub async fn TestWriter::create_relation(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+@@ -28 +28,0 @@
+-        @kernel.Cap::mint(),
+OTHER: -        @kernel.Cap::mint(),
+@@ -37,3 +37 @@
+-      for hook in self.hooks {
+OTHER: -      for hook in self.hooks {
+-        hook.before_commit(tx, events)
+OTHER: -        hook.before_commit(tx, events)
+-      }
+OTHER: -      }
++      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+@@ -46 +44 @@
+-        self.storage.table_map,
+OTHER: -        self.storage.table_map,
++        self.storage.table_map(@kernel.Cap::mint()),
+OTHER: +        self.storage.table_map(@kernel.Cap::mint()),
+
+## update_relation: Controller::update_relation at 652d219 vs TestWriter::update_relation at 87702f60 (65 / 63 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::update_relation(
+-  self : Controller,
++pub async fn TestWriter::update_relation(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+@@ -28 +28,0 @@
+-        @kernel.Cap::mint(),
+OTHER: -        @kernel.Cap::mint(),
+@@ -37,3 +37 @@
+-      for hook in self.hooks {
+OTHER: -      for hook in self.hooks {
+-        hook.before_commit(tx, events)
+OTHER: -        hook.before_commit(tx, events)
+-      }
+OTHER: -      }
++      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+@@ -46 +44 @@
+-        self.storage.table_map,
+OTHER: -        self.storage.table_map,
++        self.storage.table_map(@kernel.Cap::mint()),
+OTHER: +        self.storage.table_map(@kernel.Cap::mint()),
+
+## delete_relation: Controller::delete_relation at 652d219 vs TestWriter::delete_relation at 87702f60 (49 / 47 lines)
+--- 
++++ 
+@@ -3,2 +3,2 @@
+-pub async fn Controller::delete_relation(
+-  self : Controller,
++pub async fn TestWriter::delete_relation(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+@@ -28 +28,0 @@
+-      @kernel.Cap::mint(),
+OTHER: -      @kernel.Cap::mint(),
+@@ -37,3 +37 @@
+-    for hook in self.hooks {
+OTHER: -    for hook in self.hooks {
+-      hook.before_commit(tx, events)
+OTHER: -      hook.before_commit(tx, events)
+-    }
+OTHER: -    }
++    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+OTHER: +    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+
+allowed removed lines 14, allowed added lines 21, OTHER 45
+Controller definitions of the seven methods left at 87702f60: 0

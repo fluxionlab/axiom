@@ -1,0 +1,36 @@
+# d9076f6
+## src/probe_writer_hooks_test.mbt :: probe: the second hook
+PROBE 0: []
+PROBE 1: []
+PROBE 2: []
+PROBE 3: []
+PROBE 4: []
+PROBE 5: []
+PROBE 6: []
+Total tests: 1, passed: 1, failed: 0.
+# 87702f60
+## src/probe_writer_hooks_test.mbt :: probe: the second hook
+PROBE 0: [create A]
+PROBE 1: [create A, create A]
+PROBE 2: [update A]
+PROBE 3: [create R]
+PROBE 4: [update R]
+PROBE 5: [delete R]
+PROBE 6: [delete A]
+Total tests: 1, passed: 1, failed: 0.
+## src/hook_events_changed_test.mbt :: what a hook does to the events it was given is not seen by the next hook
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports*
+Total tests: 2, passed: 2, failed: 0.
+## src/write_takes_effect_whole_test.mbt :: a timer: the context*
+Total tests: 2, passed: 2, failed: 0.
+## src/computation_timer_test.mbt :: the timer engine takes a request only from the computation it is for
+Total tests: 1, passed: 1, failed: 0.
+## src/computation_state_scope_test.mbt :: a computation sets and cancels no timer of another, and none on a host of another
+Total tests: 1, passed: 1, failed: 0.
+## src/computation_state_scope_test.mbt :: a computation reaches no state of another computation
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/state_authorization_wbtest.mbt :: state authorization: every method*
+Total tests: 1, passed: 1, failed: 0.
+## src/computation_write_authorization_test.mbt :: computation write authorization:*
+Total tests: 50, passed: 50, failed: 0.

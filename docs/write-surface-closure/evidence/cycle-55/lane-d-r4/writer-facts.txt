@@ -1,0 +1,59 @@
+# the test-support boundary on 87702f60 (evidence/cycle-38/lane-a/gates.txt, the section of that name)
+## (i) src/internal/test_support/pkg.generated.mbti
+package "fluxionlab/axiom/internal/test_support"
+type TestCap
+pub fn TestCap::mint() -> Self
+## (ii) TestWriter in src/runtime/pkg.generated.mbti
+468:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+823:type TestWriter
+824:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+825:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+826:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+827:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+828:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+829:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+830:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+## (iii) packages whose main import block names internal/test_support
+src/async_computations/moon.pkg } for "test"
+src/async_computations/moon.pkg } for "wbtest"
+src/computations/moon.pkg } for "test"
+src/migration/moon.pkg } for "test"
+src/migration/moon.pkg } for "wbtest"
+src/moon.pkg } for "test"
+src/runtime/moon.pkg main
+## (iv) the non-internal .mbti (9) that name TestCap or TestWriter
+src/async_computations/pkg.generated.mbti 0
+src/computations/pkg.generated.mbti 0
+src/core/pkg.generated.mbti 0
+src/driver/pkg.generated.mbti 0
+src/migration/pkg.generated.mbti 0
+src/pkg.generated.mbti 0
+src/runtime/pkg.generated.mbti 9
+src/storage/pkg.generated.mbti 0
+src/write_model_prototype/pkg.generated.mbti 0
+returns TestWriter:
+src/runtime/pkg.generated.mbti:468:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+returns TestCap, or has a field of either type, or takes either inside a function type:
+## (v) the seven signatures against those of Controller on 652d219, the receiver type dropped
+identical
+## callers of notify_before_commit_in_tx, and calls of before_commit
+87702f60:src/async_computations/engine.mbt:1311:      controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
+87702f60:src/async_computations/scheduled_trigger.mbt:2256:    controller.notify_before_commit_in_tx(
+87702f60:src/runtime/compliance.mbt:2307:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)
+87702f60:src/runtime/controller.mbt:1769:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/controller.mbt:1865:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/controller.mbt:1874:pub async fn Controller::notify_before_commit_in_tx(
+87702f60:src/runtime/controller.mbt:1881:    hook.before_commit(tx, detached_events(events))
+87702f60:src/runtime/controller.mbt:1938:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+87702f60:src/runtime/controller.mbt:3946:  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/controller.mbt:4727:          self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/retention.mbt:208:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/retention.mbt:298:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/retention.mbt:382:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:58:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:143:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:229:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:289:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:337:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:401:      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+87702f60:src/runtime/test_writer.mbt:465:    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
