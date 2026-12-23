@@ -51,7 +51,7 @@ ROWS.update({
         f'内核运行 handle 时的调用处有一处，在调度器的 `resolve_target_hosts`（`{_SC}:1312`），目标是一列或几列时才调。' + _INNER % ('2327', '2474', '2624'),
         '它交回一批宿主 id，内核去掉空串与重复的，再逐个处理这些宿主：id 选定行，不选定表与列；没有这个 id 的行时，按输出写目标的一步不写，也不建行（探针 tv2）。它们也作宿主 id 交给钩子：计划交回 `IncrementalPlan::Async` 时（`src/runtime/scheduler.mbt:2223`、`:2230`），与应用输出时；异步引擎以它定任务行属于哪个宿主，那里的写归 TR-008、TR-009，应用的钩子的写归 HX-063、HX-064、HX-076。', 'tv1a、tv1b、tv1d')),
     'HX-067': (_G, 'trait ComputationHandle::compute_full', _CLS, _method('compute_full', 900, 2064,
-        f'内核运行 handle 时的调用处，在调度器有十处（`{_SC}:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）；宿主 id 由内核给。' + _INNER % ('2336', '2483', '2633'),
+        f'内核运行 handle 时的调用处，在调度器有十处（`{_SC}:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）。' + _INNER % ('2336', '2483', '2633'),
         _OUT, 'tv1b', migration=True)),
     'HX-068': (_G, 'trait ComputationHandle::compute_incremental', _CLS, _method('compute_incremental', 901, 2077,
         f'内核运行 handle 时的调用处有一处，在调度器（`{_SC}:2294`）；宿主 id 取自 HX-066 交回的，目标不是列时没有。' + _INNER % ('2347', '2494', '2644'), _OUT, 'tv1a、tv1e')),
@@ -79,10 +79,11 @@ ROWS.update({
         f'存储与事务都取自给的控制器（`{_SQ}:2404`、`:2406`）；TR-071 另收调用方的存储与 driver。' + _PA),
     'AD-009': (_G, 'execute_compute_outcome_in_tx', _CLS,
         _A + _E + f'本行（`{_HD}:314`–`:379`）是包内私有函数，把异步定义的 `compute` 交回的结果换成 `ComputationOutput`；调用处有两处，在 `AsyncComputationHandle` 的 `compute_full` 与 `compute_incremental` 里（`:541`、`:555`）。'
-        f'它用到定义自报的 id 四次（`:326`、`:336`、`:345`、`:358`），id 都只进报错的文字：三次作 `apply_return_result_in_tx` 的 `computation`，到 `output_write_error`（`{_WA}:340`）；一次作借出上下文时的名字。所以 id 不定写到哪里（探针 tv4a：定义的 id 与绑定的不同，写的仍是声明的目标）；内部状态、计时器与任务行用的是解析 handle 时固定的 id（`{_PR}:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。'
+        f'它用到定义自报的 id 四次（`:326`、`:336`、`:345`、`:358`），id 都只进报错的文字：三次作 `apply_return_result_in_tx` 的 `computation`，到 `output_write_error`（`{_WA}:340`）；一次作借出上下文时的名字。所以 id 不定写到哪里（探针 tv4a：定义的 id 与绑定的不同，写的仍是声明的目标）；内部状态、计时器用的是解析 handle 时固定的 id（`{_PR}:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。'
         f'写到哪里由两样定。(1) 定义的目标 `def.target`：整批替换实体的行时是删全部行、再逐行新建（`{_HD}:139`、`:141`，归 TR-154、TR-151），替换关系的连接时是逐对删、再逐条建（`:161`、`:168`，归 TR-157、TR-155）。'
         f'(2) 上下文的属主：这四个方法写之前以它问规则 `authorize_computation_write`（`{_WA}:163`），定义的目标不是属主的目标即拒绝（`:216`、`:228`；探针 tv4b）；P1 把四个都列为 GUARDED（{_P1}）。'
-        f'`async_return` 收到借出的上下文（`{_HD}:345`），它经上下文做的写归上下文的各写方法，问的是同一个属主。其余的分支不写，只换成输出交回，归 OV-001 与 OV-003 至 OV-005；异步一支另定下新鲜度键（`{_HD}:368`），它是值。'
+        f'`async_return` 收到借出的上下文（`{_HD}:345`），它经上下文做的写归上下文的各写方法，问的是同一个属主。' + _WRITES +
+        f'其余的分支不写，只换成输出交回，归 OV-001 与 OV-003 至 OV-005；异步一支另定下新鲜度键（`{_HD}:368`），它是值。'
         + _OWNER % ('运行这个 handle 时，属主', _AT_S + '；' + _AT_M) +
-        f'P2 覆盖请求种类 `EntityRows` 与 `RelationLinks`，各有拒绝与接受的探针（{_P2}）。生命周期后果：附录 F SW-027、`insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象。' + _PA),
+        _KINDS + _AFTER + _PA),
 })
