@@ -2000,7 +2000,7 @@ pub fn ComputationRegistry::registered_handles(
 /// otherwise this raises `RuntimeError::Unsupported`.
 ///
 /// The id of every resolved handle is the one its binding declares
-/// (`declared_computation_id`), whatever the handle reports. A directly
+/// (`@core.ComputationBinding::computation_id`), whatever the handle reports. A directly
 /// registered handle on a target without a binding keeps the id it reports,
 /// read once. No two resolved handles have one id, and no handle without a
 /// binding has the id of one: `RuntimeError::DuplicateComputation` otherwise,
@@ -2017,7 +2017,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
   let declared_ids : Map[String, String] = Map([])
   let taken_ids : Map[String, Bool] = Map([])
   for binding in schema.resolved_bindings() {
-    let id = declared_computation_id(binding)
+    let id = binding.computation_id()
     declared_ids.set(binding.target.canonical_key(), id)
     taken_ids.set(id, true)
   }
@@ -2077,7 +2077,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
 
   for binding in schema.resolved_bindings() {
     try_add_binding(
-      declared_computation_id(binding),
+      binding.computation_id(),
       ComputationTarget::of_binding_target(binding.target),
       binding,
     )

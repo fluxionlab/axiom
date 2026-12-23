@@ -1,0 +1,54 @@
+== native
+SEQ SQLite, the driver as it is first: reserved 1
+SEQ SQLite, a driver whose statements suspend first: reserved 1
+SEQ SQLite, the driver as it is cancelled: reserved 2 
+SEQ PostgreSQL, a driver that suspends between statements first: reserved 1
+SEQ PostgreSQL, waiting for a lock first: reserved 1
+SEQ SQLite, a driver whose statements suspend cancelled: timed out 
+SEQ PostgreSQL, a driver that suspends between statements cancelled: timed out (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, waiting for a lock cancelled: timed out (transactions open in the driver: 2, connections in use: 2)
+SEQ SQLite, the driver as it is dispatch after it: done 
+SEQ SQLite, the driver as it is plain statement after it: done
+SEQ SQLite, the driver as it is notes seen by this driver 2, by another connection 2
+SEQ SQLite, the driver as it is reserve again: reserved 3 
+SEQ SQLite, a driver whose statements suspend dispatch after it: refused: nested transaction is already active on SQLite connection; use savepoint 
+SEQ SQLite, a driver whose statements suspend plain statement after it: done
+SEQ SQLite, a driver whose statements suspend notes seen by this driver 1, by another connection 0
+SEQ SQLite, a driver whose statements suspend reserve again: refused: nested transaction is already active on SQLite connection; use savepoint 
+SEQ SQLite wrapped, notes after the connection is closed: 0
+SEQ PostgreSQL, waiting for a lock dispatch after it: done (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, waiting for a lock plain statement after it: done
+SEQ PostgreSQL, waiting for a lock notes seen by this driver 2, by another connection 2
+SEQ PostgreSQL, a driver that suspends between statements dispatch after it: done (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, a driver that suspends between statements plain statement after it: done
+SEQ PostgreSQL, waiting for a lock reserve again: reserved 2 (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, a driver that suspends between statements notes seen by this driver 2, by another connection 2
+SEQ PostgreSQL, a driver that suspends between statements reserve again: reserved 2 (transactions open in the driver: 1, connections in use: 1)
+Total tests: 4, passed: 4, failed: 0.
+== js
+SEQ SQLite, the driver as it is first: reserved 1
+SEQ SQLite, a driver whose statements suspend first: reserved 1
+SEQ SQLite, the driver as it is cancelled: reserved 2 
+SEQ PostgreSQL, a driver that suspends between statements first: reserved 1
+SEQ PostgreSQL, waiting for a lock first: reserved 1
+SEQ SQLite, a driver whose statements suspend cancelled: timed out 
+SEQ PostgreSQL, a driver that suspends between statements cancelled: timed out (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, waiting for a lock cancelled: reserved 2 (transactions open in the driver: 0, connections in use: 0)
+SEQ SQLite, the driver as it is dispatch after it: done 
+SEQ SQLite, the driver as it is plain statement after it: done
+SEQ SQLite, the driver as it is notes seen by this driver 2, by another connection 2
+SEQ SQLite, the driver as it is reserve again: reserved 3 
+SEQ SQLite, a driver whose statements suspend dispatch after it: refused: nested transaction is already active on SQLite connection; use savepoint 
+SEQ SQLite, a driver whose statements suspend plain statement after it: done
+SEQ SQLite, a driver whose statements suspend notes seen by this driver 1, by another connection 0
+SEQ SQLite, a driver whose statements suspend reserve again: refused: nested transaction is already active on SQLite connection; use savepoint 
+SEQ SQLite wrapped, notes after the connection is closed: 0
+SEQ PostgreSQL, a driver that suspends between statements dispatch after it: done (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, a driver that suspends between statements plain statement after it: done
+SEQ PostgreSQL, a driver that suspends between statements notes seen by this driver 2, by another connection 2
+SEQ PostgreSQL, a driver that suspends between statements reserve again: reserved 2 (transactions open in the driver: 1, connections in use: 1)
+SEQ PostgreSQL, waiting for a lock dispatch after it: done (transactions open in the driver: 0, connections in use: 0)
+SEQ PostgreSQL, waiting for a lock plain statement after it: done
+SEQ PostgreSQL, waiting for a lock notes seen by this driver 2, by another connection 2
+SEQ PostgreSQL, waiting for a lock reserve again: reserved 3 (transactions open in the driver: 0, connections in use: 0)
+Total tests: 4, passed: 4, failed: 0.

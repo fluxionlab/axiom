@@ -304,3 +304,66 @@ async test "business transaction dispatch below the required isolation is refuse
 async test "business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)" {
   @driver.with_isolated_pg_db("btdi", async fn(pg) { btdi_run(pg) })
 }
+
+///|
+/// Under `Abort` the refusal ends the transaction even when the body catches it and ends well:
+/// a later dispatch is not run, the transaction does not commit, and what the body wrote
+/// before is undone.
+async fn btdi_refusal_caught(driver : &@driver.DatabaseDriver) -> Unit {
+  let h = btdi_harness(driver)
+  let before = h.written()
+  let caught : Ref[@runtime.RuntimeError?] = Ref(None)
+  let raised : Ref[@runtime.RuntimeError?] = Ref(None)
+  let mut before_refusal = false
+  let later : Ref[@runtime.RuntimeError?] = Ref(None)
+  try {
+    let _ = h.ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(
+        name="btdi",
+        isolation=ReadCommitted,
+        on_dispatch_error=Abort,
+      ),
+      async fn(bt) {
+        let _ = bt.dispatch("PlainNote", h.context())
+        before_refusal = true
+        try {
+          let _ = bt.dispatch("RecordLedger", h.context())
+        } catch {
+          err => caught.val = Some(err)
+        }
+        try {
+          let _ = bt.dispatch("PlainNote", h.context())
+        } catch {
+          err => later.val = Some(err)
+        }
+      },
+    )
+  } catch {
+    err => raised.val = Some(err)
+  }
+  assert_true(before_refusal)
+  assert_true(caught.val is Some(err) && btdi_is_refusal(err, "RecordLedger"))
+  for error in [later.val, raised.val] {
+    assert_true(
+      error
+      is Some(
+        @runtime.RuntimeError::BusinessTransactionBoundary(code=Aborted, ..),
+      ),
+    )
+  }
+  assert_eq(h.written(), before)
+}
+
+///|
+async test "business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  btdi_refusal_caught(driver)
+  driver.close()
+}
+
+///|
+async test "business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)" {
+  @driver.with_isolated_pg_db("btdi_caught", async fn(pg) {
+    btdi_refusal_caught(pg)
+  })
+}

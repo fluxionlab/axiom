@@ -1159,6 +1159,8 @@ for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__fi
     with open(_f, encoding='utf-8') as _h:
         exec(compile(_h.read(), _f, 'exec'), _b)
     assert not (set(ROWS) & set(_b['ROWS'])), (_f, sorted(set(ROWS) & set(_b['ROWS'])))
+    # What AGAIN of an earlier file says of a row this file defines has not been applied, and nothing later would apply it.
+    assert not (set(AGAIN) & set(_b['ROWS'])), ('named in AGAIN of a file that sorts before the one that defines the row; name that file later', _f, sorted(set(AGAIN) & set(_b['ROWS'])))
     GROUPS += _b['GROUPS']
     ROWS.update(_b['ROWS'])
     assert not (set(AGAIN) & set(_b['AGAIN'])) and not (set(_b['ROWS']) & set(_b['AGAIN'])), _f

@@ -1,0 +1,27 @@
+HX-197	build_source_map	NOT LOCKED	additions	无直接到达的汇点：经 `ensure_scheduler` 建调度器（铸造点在那里），返回 `ComputationSourceMap`，不
+TR-131	dispatch	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-132	dispatch_event_source	locked	不再裁定	经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_
+TR-130	dispatch_internal	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-112	erase_subject	locked	不再裁定	经调用；trait dispatch×6, ERStorage::update_in_tx×3, ERStorage::update_rel
+HX-117	initialize_scheduler_only	NOT LOCKED	M-04 末	交出句柄：returns（按派生的句柄基础集，第 1 节 (x)）
+TR-164	maintain_entity_retention	locked	不再裁定	经调用；trait dispatch×6, ERStorage::delete_in_tx×4, ERStorage::update_in_
+TR-123	notify_pii_erasure_hooks_in_tx	NOT LOCKED	M-04 末	经调用；trait dispatch×1
+TR-122	notify_pii_erasure_hooks_with_context_in_tx	NOT LOCKED	M-04 末	经 trait 派发；trait dispatch×1
+HX-130	read_external_blob	locked	additions	无：方法体只有一句 `self.storage.read_external_blob(descriptor)`（`:1193`），即对控制器
+TR-127	recompute_time_dependent	NOT LOCKED	M-04 末	经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::upd
+HX-056	register_action	locked	不再裁定	交出句柄：callback-param
+SC-032	register_computation_binding_factory	NOT LOCKED	M-04 末	签名含 &ComputationHandle（D-11）
+SC-033	register_computation_factory	NOT LOCKED	M-04 末	签名含 &ComputationHandle（D-11）
+SC-034	register_custom_computation_binding_factory	NOT LOCKED	M-04 末	签名含 &ComputationHandle（D-11）
+SC-035	register_custom_computation_factory	NOT LOCKED	M-04 末	签名含 &ComputationHandle（D-11）
+HX-140	register_declared_computation	NOT LOCKED	additions	不交出句柄，不直接到达汇点：方法体只有 `self.registry.register_declared_handle(handle)` 与
+HX-057	register_post_commit	locked	不再裁定	交出句柄：callback-param
+HX-058	register_transactional_audit_callback	locked	不再裁定	交出句柄：callback-param
+SC-036	resolved_handles	NOT LOCKED	M-04 末	签名含 &ComputationHandle（D-11）
+TR-111	run_in_business_transaction	locked	M-06 末	经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_
+HX-124	set_read_replica_driver	locked	不再裁定	改绑：字段 `read_replica_driver`（`src/runtime/controller.mbt:1140`）（第 1 节 (
+TR-129	setup	locked	不再裁定	经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::upd
+TR-128	setup_with_mode	locked	不再裁定	经 trait 派发；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::upd
+# Controller: 74 public methods, 12 with a capability; without one and without a row 38: aggregate capabilities computation_count count decode_entity_patch_json decode_interaction_payload_json dialect effective_update_old_record_policy encode_record_json find_one find_page find_records find_relations get_global_value handler_closure_violations hydrate_lookups last_routed_candidate_count last_routed_computation_ids load_idempotency_in_tx new notify_after_commit notify_rollback now_ms redact_mutation_events register_after_dispatch register_async_hook register_condition register_hook register_pii_erasure_hook register_policy_condition register_record_mutation_side_effect register_setup_hook register_side_effect_handler rerun_create_mutation_side_effects rerun_post_commit reset_scheduler set_telemetry_sink verify_handler_closure
+# without a capability, row not locked: 11: HX-197 HX-117 TR-123 TR-122 TR-127 SC-032 SC-033 SC-034 SC-035 HX-140 SC-036
+# not locked, and not a public method (public fields, and symbols that are gone): none

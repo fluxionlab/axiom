@@ -1,0 +1,100 @@
+# Checks of batch A2 on the working tree of the last step commit: 19 rows handed over, 9 of them reworked after the first acceptance, 7 held. src/ is that of 9b829e7b.
+$ git diff --stat 9b829e7b -- src
+
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+exit 0
+$ positions.py (last line)
+rows 46 errors 0
+exit 0
+$ changed_rows.py 75ca85c1 WORKTREE <the 19 rows, and TR-036, whose text of cycle 54 was still on 75ca85c1> (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ changed_rows.py 126714bb WORKTREE <the 9 rows sent back> (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+rows that differ: TR-017 TR-018 TR-019 TR-022 TR-026 TR-028 TR-029 TR-037 TR-041
+$ the 7 held rows, each line against 2d87783b^, before the batch was first touched
+TR-023 same TR-024 same TR-036 same TR-038 same TR-039 same TR-122 same TR-123 same
+$ the OOS entries cited by the 19 rows
+OOS-03: TR-015 TR-017 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-033 TR-034 TR-035 TR-037 TR-040 TR-041 TR-042
+OOS-05: TR-015 TR-017 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-033 TR-034 TR-035 TR-037 TR-040 TR-041 TR-042
+OOS-24: TR-015 TR-025 TR-035
+OOS-43: TR-034 TR-042
+OOS-50: TR-018 TR-019
+$ in the 19 rows: the 7 held ids, notify_pii_erasure_hooks
+0 places
+$ cite_check.py ... A2 A1
+# rows citing: 0
+exit 0
+$ cite_check.py ... A1 A2
+# rows citing: 0
+exit 0
+$ cited_decls.py classified.d/c54-a2.py 4219524 (last line)
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 69, text not found on 4219524: 10
+$ of these, in protocol.mbt, computation_timer_key.mbt, src/migration, or the drain of due triggers
+0 declarations
+$ cited_decls.py classified.d/c54-a2.py 978c3e8 (last line)
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 69, text not found on 978c3e8: 19
+$ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy)
+(a) appendix H, M-04 末: 281 rows (AD 11, HX 87, OV 18, SC 42, TR 123)
+   gated rows decided by contract 1 B (3): 16; adjudicated on 9b829e7, or carried to it: 42; left: 223
+(b) population-additions.md, 未归类: 62 rows (HX 62)
+   gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 62
+(c) locked rows to adjudicate again on M4: 40 rows (HX 20, SN 1, TR 19)
+   gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 40
+rows to adjudicate on M4 in all: 383
+unadjudicated-m04-rows: 325
+of the 19 still listed: 0 | of the 7 held listed: 7
+$ git grep -n -E '(self|engine|outbox)[.]schema([^_a-z]|$)' 9b829e7b -- src/async_computations, without tests and engine_schema.mbt: every place an engine reaches for the schema it was built from
+9b829e7b:src/async_computations/external_process.mbt:494:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/external_process.mbt:504:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/external_process.mbt:1067:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/external_process.mbt:1076:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/external_process.mbt:1115:  let (schema, table_map) = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/external_process.mbt:1336:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/external_process.mbt:2025:  let _ = self.schema.bound_to(controller.schema).require()
+9b829e7b:src/async_computations/managed_worker.mbt:342:  let _ = self.outbox.schema.require()
+9b829e7b:src/async_computations/managed_worker.mbt:344:    let _ = engine.schema.require()
+9b829e7b:src/async_computations/managed_worker.mbt:347:    let _ = engine.schema.require()
+9b829e7b:src/async_computations/outbox.mbt:140:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/outbox.mbt:151:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/outbox.mbt:1975:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/outbox.mbt:1984:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/outbox.mbt:1994:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/outbox.mbt:2018:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/outbox.mbt:2412:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/outbox.mbt:2430:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/outbox.mbt:3355:  let (schema, table_map) = self.schema.require()
+9b829e7b:src/async_computations/scheduled_trigger.mbt:216:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+9b829e7b:src/async_computations/scheduled_trigger.mbt:226:  { ..self, schema: self.schema.bound_to(controller.schema), }
+9b829e7b:src/async_computations/scheduled_trigger.mbt:958:  self.schema.registered_at(schema)
+9b829e7b:src/async_computations/scheduled_trigger.mbt:967:  let _ = self.schema.declared_for(storage.schema)
+9b829e7b:src/async_computations/scheduled_trigger.mbt:998:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/scheduled_trigger.mbt:1080:  let _ = self.schema.declared_for(ctx.schema())
+9b829e7b:src/async_computations/scheduled_trigger.mbt:1116:  let (schema, table_map) = self.schema.declared()
+9b829e7b:src/async_computations/scheduled_trigger.mbt:4706:  let _ = self.schema.bound_to(controller.schema).require()
+$ git grep -n -E '[.]schema[.](schema|table_map)' (same places): a read that goes around the comparison
+0 lines
+$ git grep -n "PiiErasureHook for" 9b829e7b -- src
+9b829e7b:src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+9b829e7b:src/async_computations/outbox.mbt:2423:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
+9b829e7b:src/async_computations/outbox_test.mbt:173:impl @runtime.PiiErasureHook for FailingPiiHook with fn on_erase_subject(
+9b829e7b:src/async_computations/pkg.generated.mbti:288:pub impl @runtime.PiiErasureHook for OutboxEngine
+9b829e7b:src/facade_test.mbt:927:impl @axiom.PiiErasureHook for FacadePiiSpyHook with fn on_erase_subject(
+9b829e7b:src/facade_test.mbt:1704:impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject(
+9b829e7b:src/facade_test.mbt:1715:impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject_with_context(
+9b829e7b:src/interaction_event_row_erasure_effects_test.mbt:217:impl @runtime.PiiErasureHook for IeeSpy with fn on_erase_subject(
+9b829e7b:src/interaction_event_row_erasure_effects_test.mbt:228:impl @runtime.PiiErasureHook for IeeSpy with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/dispatch_event_secrets_test.mbt:306:impl @runtime.PiiErasureHook for StagedHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:8:impl @runtime.PiiErasureHook for LegacyFiveArgPiiHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:33:impl @runtime.PiiErasureHook for ContextAwarePiiHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_erase_subject_compliance_test.mbt:44:impl @runtime.PiiErasureHook for ContextAwarePiiHook with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/v21_post_commit_auto_erase_internal_test.mbt:68:impl @runtime.PiiErasureHook for ControllableErasureHook with fn on_erase_subject(
+9b829e7b:src/runtime/v21_post_commit_auto_erase_internal_test.mbt:86:impl @runtime.PiiErasureHook for ControllableErasureHook with fn on_erase_subject_with_context(
+9b829e7b:src/runtime/v2_compliance_secret_pii_test.mbt:1512:impl @runtime.PiiErasureHook for TransactionalPiiOutboxHook with fn on_erase_subject(
+9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:515:impl @runtime.PiiErasureHook for V2SpyPiiHook with fn on_erase_subject(
+9b829e7b:src/v21_erase_subject_rsm_ep_test.mbt:9:impl @axiom.PiiErasureHook for FacadeContextPiiSpy with fn on_erase_subject(
+9b829e7b:src/v21_erase_subject_rsm_ep_test.mbt:20:impl @axiom.PiiErasureHook for FacadeContextPiiSpy with fn on_erase_subject_with_context(

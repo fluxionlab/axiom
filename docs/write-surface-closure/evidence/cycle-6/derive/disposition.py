@@ -30,9 +30,11 @@ STEP_OVERRIDE = {
     'TR-100': ('M-06 末', 'Q2：H-3 的处置（P-7 (a)）在 M-06 第 (7) 步落地；本行是该处置所改的事务内派发'),
     'TR-101': ('M-06 末', 'Q2：同 TR-100'),
     'TR-111': ('M-06 末', 'Q2：交给回调的作用域在 M-06 失去写方法（D-06，TR-102–TR-108）'),
-    'HX-082': ('M-06 末', 'Q2：D-05 以 G1 删除为前提，G1 的删除在 M-05 第 (11) 步与 M-06 落地'),
-    'HX-083': ('M-06 末', 'Q2：同 HX-082'),
-    'HX-087': ('M-06 末', '返回的 ManagedRuntime 带两个直写转发（TR-002、TR-003，M-05 第 (11) 步删除）与 HX-082 的字段'),
+    # Cycle 55: HX-082, HX-083 and HX-087 were 'M-06 末' (Q2). Q2 took the adjudication of the methods to come first ('M-03 末'); those that
+    # are open are now adjudicated in M-04 step (8), after the end of M-06. The rows are given by evidence/cycle-55/lane-b-m06/steps/open_methods.py.
+    'HX-082': ('M-04 末', '设计 D-05 与契约 1 C 类「前提随结论」：结论陈述 `Controller` 每个不带能力参数、到达写汇点的公开方法所在行的状态，取其中最晚的一步；还没有裁定的是 SC-032 至 SC-036、TR-122、TR-123、TR-127、HX-117、HX-140、HX-197'),
+    'HX-083': ('M-04 末', '同 HX-082'),
+    'HX-087': ('M-04 末', '契约 1 C 类「交出对象剩下的写分属两类以上」：取 `ManagedRuntime` 的写方法所在各行最晚的一步，即 TR-006 与 HX-131；它的字段 `controller` 是 HX-082，同一步'),
     'TR-006': ('M-04 末', '方法体转发到 ScheduledTriggerEngine（TR-038/TR-039，异步引擎一侧，M-04 末裁定），依据要引用它们'),
     'HX-088': ('M-04 末', '交出 OutboxEngine，其写方法（TR-025–TR-034）在 M-04 末裁定'),
     'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),

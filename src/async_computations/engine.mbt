@@ -182,10 +182,7 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
     match binding.spec.async_config() {
       Some(config) => {
         let target_key = binding.target.canonical_key()
-        computation_ids.set(
-          target_key,
-          @runtime.declared_computation_id(binding),
-        )
+        computation_ids.set(target_key, binding.computation_id())
         match async_configs.get(target_key) {
           Some(configs) => configs.push(config)
           None => async_configs.set(target_key, [config])

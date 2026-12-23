@@ -3127,7 +3127,7 @@ fn manifest_hash_payload_json(
 fn normalize_binding_target_identity(
   binding : @core.ComputationBinding,
 ) -> (String, String, String, String, String?, Array[String]) {
-  let id = @runtime.declared_computation_id(binding)
+  let id = binding.computation_id()
   match binding.target {
     @core.BindingTarget::Global(name) =>
       (id, "global:" + name, "global", name, None, [])

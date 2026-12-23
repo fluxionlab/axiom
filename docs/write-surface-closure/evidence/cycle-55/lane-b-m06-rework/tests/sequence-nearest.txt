@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src/computations d88b944b '*reserve*'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/computations d88b944b '*reserve*'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green

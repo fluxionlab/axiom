@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src 2795fdfa 'an action that writes to what belongs to a computation is refused'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 2795fdfa 'an action that writes to what belongs to a computation is refused'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

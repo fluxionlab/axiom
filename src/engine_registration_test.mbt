@@ -1041,3 +1041,128 @@ async test "engine registration: called for another controller, an engine looks 
     cases
   })
 }
+
+///|
+/// A hook of the application that hands the transactions it is given to an
+/// engine, and does not tell the engine whose they are (`on_registered`).
+priv struct ErHandsOn {
+  engine : ErEngine
+}
+
+///|
+impl @runtime.RuntimeHook for ErHandsOn with fn on_setup(_self, _storage, _db) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ErHandsOn with fn after_propagation_before_finalize(
+  _self,
+  _ctx,
+  _events,
+) {
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for ErHandsOn with fn before_commit(self, tx, events) {
+  self.engine.hook().before_commit(tx, events)
+}
+
+///|
+impl @runtime.RuntimeHook for ErHandsOn with fn after_commit(
+  _self,
+  _id,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ErHandsOn with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _computation_id,
+  _target,
+  _record_id,
+  _args,
+) {
+  ()
+}
+
+///|
+impl @runtime.PiiErasureHook for ErHandsOn with fn on_erase_subject(
+  self,
+  tx,
+  kind,
+  id,
+  mode,
+) {
+  guard self.engine is Outbox(engine) else { 0 }
+  @runtime.PiiErasureHook::on_erase_subject(engine, tx, kind, id, mode)
+}
+
+///|
+/// With a transaction alone an engine cannot see whose it is. If it has not been
+/// told either, it writes nothing, also when it was attached elsewhere, and when
+/// the application has called its `on_setup` with its own schema: that looks at a
+/// schema, and does not say that the engine is registered there.
+async test "engine registration: handed a transaction and not told whose, an engine refuses" {
+  er_on_both(async fn(d) {
+    let mut cases = 0
+    for name in er_engines {
+      for attached in [false, true] {
+        for asked in [false, true] {
+          for
+            operation in [
+              "a commit without phase 1", "an erasure of a row that is gone",
+            ] {
+            let erases = operation.has_prefix("an erasure")
+            if erases && name != "OutboxEngine" {
+              continue
+            }
+            cases += 1
+            let engine = ErEngine::new(name, d.own)
+            if attached {
+              engine.given_to(er_controller(d.db, d.own), "attach")
+            }
+            if asked {
+              // Refused itself while the engine is known nowhere
+              let refused = er_error(async fn() {
+                engine
+                .hook()
+                .on_setup(@storage.ERStorage::new(d.own, d.db.dialect()), d.db)
+              })
+              if (refused is None) != attached {
+                d.wrong.push(
+                  "\{name}, attached elsewhere \{attached}: on_setup called: \{er_dbg(refused)}",
+                )
+              }
+            }
+            let ctrl = er_controller(d.db, d.other)
+            let hook : ErHandsOn = { engine, }
+            if erases {
+              ctrl.register_pii_erasure_hook(hook)
+            } else {
+              ctrl.register_hook(hook)
+            }
+            d.ready(true, operation)
+            ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+            let before = d.rows()
+            let error = er_error(async fn() { er_operate(ctrl, operation) })
+            let after = d.rows()
+            d.judge(
+              "\{name}, attached elsewhere \{attached}, on_setup called \{asked}: \{operation}",
+              name,
+              true,
+              error,
+              before,
+              after,
+              before,
+            )
+          }
+        }
+      }
+    }
+    cases
+  })
+}
