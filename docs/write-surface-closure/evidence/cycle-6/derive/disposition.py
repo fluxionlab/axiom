@@ -35,16 +35,11 @@ STEP_OVERRIDE = {
     'HX-082': ('M-04 末', '设计 D-05 与契约 1 C 类「前提随结论」：结论陈述 `Controller` 每个不带能力参数、到达写汇点的公开方法所在行的状态，取其中最晚的一步；还没有裁定的是 SC-032 至 SC-036、TR-122、TR-123、TR-127、HX-117、HX-140、HX-197'),
     'HX-083': ('M-04 末', '同 HX-082'),
     'HX-087': ('M-04 末', '契约 1 C 类「交出对象剩下的写分属两类以上」：取 `ManagedRuntime` 的写方法所在各行最晚的一步，即 TR-006 与 HX-131；它的字段 `controller` 是 HX-082，同一步'),
-    'TR-006': ('M-04 末', '方法体转发到 ScheduledTriggerEngine（TR-038/TR-039，异步引擎一侧，M-04 末裁定），依据要引用它们'),
-    'HX-088': ('M-04 末', '交出 OutboxEngine，其写方法（TR-025–TR-034）在 M-04 末裁定'),
-    'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),
-    'HX-090': ('M-04 末', '交出 ExternalProcessEngine，其写方法（TR-015–TR-019）在 M-04 末裁定'),
-    'HX-091': ('M-04 末', '返回 ManagedWorker，其写方法（TR-022–TR-024）在 M-04 末裁定'),
+    # Cycle 55 (N-227 (3), N-228 (4), N-229 (3), N-230 (4)): TR-006, TR-127 and HX-088 to HX-091 removed. Each was 'M-04 末' because the rows it
+    # rests on were still to be adjudicated in step (8); all six are adjudicated now, without a premise, and rule L1 gives their step.
     # M-03 step (4), cycle 30: HX-078 was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行'),
     # then ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立').
     # M-03 step (4) batch A, cycle 32: removed; rule L4 gives the same step (design contract 1 C 「落进附录 H」).
-    # M-03 step (4) batch A, cycle 32: TR-127 added (design contract 1 C 「转发行」, review c23).
-    'TR-127': ('M-04 末', '转发行（契约 1 C 类，复评 c23）：方法体转给 TR-167 `Scheduler::propagate_with_async_hooks`（M-04 末裁定），取两者中较晚的裁定步'),
 }
 # milestone in which each decision lands (design section 6)
 DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',
