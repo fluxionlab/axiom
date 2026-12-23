@@ -157,6 +157,8 @@ src/runtime/post_commit.mbt:364	}
 src/runtime/post_commit.mbt:359	ReadExecutor::Driver(self.driver).hydrate_lookups(
 src/runtime/pkg.generated.mbti:673	pub impl RecordReader for PostCommitContext
 src/runtime/pkg.generated.mbti:912	pub(open) trait RecordReader {
+src/runtime/record_reader.mbt:614	pub impl RecordReader for PostCommitContext with fn find_one(
+src/runtime/record_reader.mbt:690	}
 src/runtime/post_commit.mbt:687	let pc_ctx : PostCommitContext = {
 src/runtime/post_commit.mbt:670	async fn Controller::run_post_commit_handlers(
 src/runtime/post_commit.mbt:889	pub async fn Controller::rerun_post_commit(
@@ -333,4 +335,4 @@ src/runtime/pkg.generated.mbti:467	pub fn Controller::storage(Self, @kernel.Cap)
 src/runtime/pkg.generated.mbti:731	pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit 
 src/runtime/pkg.generated.mbti:736	pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent
 src/computations/pkg.generated.mbti:222	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSeque
-rows of the step 23, of the deletion 4; positions 312; errors 0
+rows of the step 23, of the deletion 4; positions 314; errors 0

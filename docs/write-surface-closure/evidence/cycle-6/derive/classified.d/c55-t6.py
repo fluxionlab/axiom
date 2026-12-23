@@ -18,7 +18,7 @@ _EDITS = {
          '所写的同 TR-112 依据中的 (a)(b)(c)（同一私有函数）：实体、关系、列与变更种类由声明与框架确定，记录由主体 id 选出。'),
         ('`RuntimeHook::before_commit`（`:3946`，HX-075）。',
          '`RuntimeHook::before_commit`（`:3946`，HX-075）；尾段擦除里的传播、第一阶段钩子与 `PiiErasureHook`（各处见 TR-112 依据；TR-167、HX-074、HX-071、HX-072）。'),
-        ('；写哪些对象由被派发交互的声明决定。', '；所以除了处理器排入的擦除请求所选的主体，本行自己写什么由被派发交互的声明决定。'),
+        ('；写哪些对象由被派发交互的声明决定。', '。本行自己写什么同 TR-131 依据所写：除了处理器排入的擦除请求所选的主体，由被派发交互的声明决定。'),
     ],
     'TR-164': [
         ('（同文件 `:200`、`:290`、`:374`）驱动下游派生计算；',
@@ -112,10 +112,10 @@ _TEXT = {
     'HX-056': '本行 `src/runtime/pkg.generated.mbti:438`；`src/runtime/controller.mbt:1322`–`:1337` 只按调用方给的交互名存处理器（`:1336`），名字对应的交互是 `ActionKind::Get` 时拒绝（`:1328`–`:1333`）；'
               '方法体不写库，也不调用处理器。处理器只在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3441` 起）里被取出（`:3653`），按的是已解析的交互声明的名字，'
               '所以注册的名字不对应已声明交互的处理器不会被取到；在这里构造 `ActionWriteContext`（`:3657`，全仓唯一的构造点）交给它（`:3676`）。'
-              '走到这里的派发有两条路：TR-131 `Controller::dispatch`（`:4190`）与 TR-101 `BusinessTransactionScope::dispatch`（`src/runtime/business_transaction.mbt:628`）。'
+              '派发的路有两条，执行处理器的私有函数各在 `src/runtime/controller.mbt:4190` 与业务事务作用域的 `src/runtime/business_transaction.mbt:628` 被调。'
               '`ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:82`），按 1 节 (viii) 的归类口径（关闭落地之后被交出的句柄还剩的写）归类。它的公开方法（`:85`–`:108`）里：'
               '到达写汇点的是 TR-113 至 TR-121，本项不删除其中任何一个（P-14 (i)）；'
-              '`schedule_erase_subject`（`:106`，HX-204）只排入擦除请求，擦除由派发的尾段做，是 TR-131、TR-101 自己的写；'
+              '`schedule_erase_subject`（`:106`，HX-204）只排入擦除请求，擦除由派发的尾段做，是派发的入口行自己的写（见 TR-131 依据）；'
               '`defer_scheduled_trigger`（`:93`）只放一个改期时刻，随派发结果交出，到期排空（TR-038、TR-039）据以改期它正在排空的那一行；'
               '`dispatch`（`:96`）总是报 `NestedDispatch`；其余不写库。'
               '前两种是所派发交互自己的写，属第 2、3 项要建立的交互写集声明与决策钩子；第三种是排空自己的写，本行的处理器只给时刻，不给写入对象。'
@@ -127,7 +127,7 @@ _TEXT = {
               '没有返回值、公开字段或开放 trait 方法参数位置。'
               '(2) 公开方法与字段。12 个公开方法（`src/runtime/pkg.generated.mbti:661`–`:672`）中 `dispatch`、`dispatch_event_source`、`erase_subject` 是 TR-142、TR-143、TR-144；'
               '其余 9 个不在人口里，也不到达汇点集：方法体（`src/runtime/post_commit.mbt:247`–`:364`）对私有字段的使用只有 `ERStorage` 的读方法与 `ReadExecutor::Driver(…).hydrate_lookups`（`:359`）。'
-              '`impl RecordReader`（`src/runtime/pkg.generated.mbti:673`）的 trait（`:912` 起）只有读方法与 `now_ms`。'
+              '`impl RecordReader`（`src/runtime/pkg.generated.mbti:673`）的 trait（`:912` 起）只有读方法与 `now_ms`，实现（`src/runtime/record_reader.mbt:614`–`:690`）只逐个转到上面同名的方法。'
               '公开字段是 `interaction_name`、`event_id`（字符串）、`interaction_ctx`（`InteractionContext`）、`mutations`（`Array[@storage.RecordMutationEvent]`）、'
               '`after_dispatch_context`（`Map[String, @json.Json]`），类型都不在句柄基础集里，没有自己成行的字段。后三个字段交出后可被回调改动。'
               '回调收到上下文的途径有两条，构造点是同一个（`src/runtime/post_commit.mbt:687`，在 `run_post_commit_handlers`（`:670`）里）：'

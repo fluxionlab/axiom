@@ -20,6 +20,7 @@ echo; echo '## 6 PostCommitContext: where it is handed out, points of constructi
 grep -nE '(^|[^A-Za-z0-9_])PostCommitContext([^A-Za-z0-9_]|$)' "${B[@]}" | grep -vE ':(pub (async )?fn PostCommitContext::|pub (\([a-z]+\) )?struct PostCommitContext |pub impl .* for PostCommitContext$)'
 grep -rnE 'PostCommitContext = \{|\.run_post_commit_(handlers|phase)\(' "${CODE[@]}" src
 awk 'NR>=247 && NR<=364' src/runtime/post_commit.mbt | grep -oE 'self\.(storage\.[a-z_]+|driver|controller)|\.(execute|query)\(|_in_tx\(|hydrate_lookups' | sort | uniq -c
+grep -nE 'RecordReader for PostCommitContext' src/runtime/record_reader.mbt; awk 'NR>=614 && NR<=690' src/runtime/record_reader.mbt | grep -oE '(PostCommitContext::|self\.)[a-z_]+\(' | sort | uniq -c
 echo; echo '## 7 who reads mutations and after_dispatch_context of a dispatch result'
 grep -rnE 'res\.(mutations|after_dispatch_context)|extract_deferred_trigger_due_at_ms\(|\.(latest_record|final_records)\(' "${CODE[@]}" src
 echo; echo '## 8 functions with ExternalBlobStore in the signature'

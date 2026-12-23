@@ -88,6 +88,22 @@ src/runtime/controller.mbt:4783:    let (post_commit_phase, side_effect_results)
    1 self.storage.find_page
    1 self.storage.find_relations
    1 self.storage.get_global_value
+614:pub impl RecordReader for PostCommitContext with fn find_one(
+624:pub impl RecordReader for PostCommitContext with fn find_records(
+634:pub impl RecordReader for PostCommitContext with fn find_page(
+655:pub impl RecordReader for PostCommitContext with fn find_relations(
+665:pub impl RecordReader for PostCommitContext with fn count(
+674:pub impl RecordReader for PostCommitContext with fn aggregate(
+683:pub impl RecordReader for PostCommitContext with fn get_global_value(self, key) {
+688:pub impl RecordReader for PostCommitContext with fn now_ms(self) {
+   1 PostCommitContext::aggregate(
+   1 PostCommitContext::count(
+   1 PostCommitContext::find_one(
+   1 PostCommitContext::find_page(
+   1 PostCommitContext::find_records(
+   1 PostCommitContext::find_relations(
+   1 PostCommitContext::get_global_value(
+   1 PostCommitContext::now_ms(
 
 ## 7 who reads mutations and after_dispatch_context of a dispatch result
 src/runtime/controller.mbt:440:pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
