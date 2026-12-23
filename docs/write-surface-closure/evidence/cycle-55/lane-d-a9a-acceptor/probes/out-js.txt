@@ -1,0 +1,96 @@
+== declared asynchronous, reported as declared
+  setup: done
+  create: done
+  Out[-=-] Other[] dict[total=v]
+== no binding on the reported target
+  setup: Unsupported("asynchronous computation 'says_1' reports target 'global:second' but the schema declares no asynchronous computation binding on it")
+  create: Unsupported("asynchronous computation 'says_2' reports target 'global:second' but the schema declares no asynchronous computation binding on it")
+  Out[] Other[] dict[]
+== the binding is not asynchronous
+  setup: Unsupported("asynchronous computation 'says_1' reports target 'global:total' but the schema declares no asynchronous computation binding on it")
+  create: Unsupported("asynchronous computation 'says_2' reports target 'global:total' but the schema declares no asynchronous computation binding on it")
+  Out[] Other[] dict[]
+== reports another target after each first read
+  setup: done
+  create: done
+  Out[-=-] Other[] dict[total=v]
+== owner of Out.code
+  setup: done
+  ctx update_owned_property Out.code: done
+  ctx update_owned_property Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx update_owned_entity Out.size: DerivedFieldWriteForbidden(entity="Out", field="*")
+  ctx create_owned_entity Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+  ctx upsert_owned_entity_by_key Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+  ctx delete_owned_entity Out: DerivedFieldWriteForbidden(entity="Out", field="*")
+  ctx create_owned_relation: DerivedFieldWriteForbidden(entity="Src_outs_srcs_Out", field="*")
+  ctx delete_owned_relation: DerivedFieldWriteForbidden(entity="Src_outs_srcs_Out", field="*")
+  ctx set_owned_global_value total: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="total")
+  ctx atomic_delta_owned Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx compare_and_set_owned Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx lock_internal_state StateMachine: done
+  ctx atomic_increment SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx atomic_increment Application: done
+  ctx schedule_timer without a host: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="Out")
+  ctx update_owned_property Out.code: done
+  ctx update_owned_property Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx update_owned_entity Out.size: DerivedFieldWriteForbidden(entity="Out", field="*")
+  ctx create_owned_entity Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+  ctx upsert_owned_entity_by_key Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+  ctx delete_owned_entity Out: DerivedFieldWriteForbidden(entity="Out", field="*")
+  ctx create_owned_relation: DerivedFieldWriteForbidden(entity="Src_outs_srcs_Out", field="*")
+  ctx delete_owned_relation: DerivedFieldWriteForbidden(entity="Src_outs_srcs_Out", field="*")
+  ctx set_owned_global_value total: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="total")
+  ctx atomic_delta_owned Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx compare_and_set_owned Out.size: DerivedFieldWriteForbidden(entity="Out", field="size")
+  ctx lock_internal_state StateMachine: done
+  ctx atomic_increment SequenceCounter: DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:0::",
+)
+  ctx atomic_increment Application: done
+  ctx schedule_timer without a host: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="Out")
+  create: done
+  Out[own=-] Other[] dict[__axiom_state__:app:8:declared:1:mine=-]
+== Value
+  setup: done
+  create: done
+  Out[v=-] Other[] dict[]
+== RecordPatch code
+  setup: done
+  create: done
+  Out[p=-] Other[] dict[]
+== RecordPatch size
+  setup: done
+  create: ComputationFailed(
+  computation="declared",
+  message="output attempted to write unowned property 'size' on 'Out'",
+)
+  Out[] Other[] dict[]
+== RecordPatch code and size
+  setup: done
+  create: ComputationFailed(
+  computation="declared",
+  message="output attempted to write unowned property 'size' on 'Out'",
+)
+  Out[] Other[] dict[]
+== RecordPatch _isDeleted_
+  setup: done
+  create: ComputationFailed(
+  computation="declared",
+  message="output attempted to write unowned property '_isDeleted_' on 'Out'",
+)
+  Out[] Other[] dict[]
+== RecordPatch on a global target
+  setup: ComputationFailed(
+  computation="declared",
+  message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
+)
+  create: ComputationFailed(
+  computation="declared",
+  message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
+)
+  Out[-=-] Other[] dict[]
+Total tests: 3, passed: 3, failed: 0.

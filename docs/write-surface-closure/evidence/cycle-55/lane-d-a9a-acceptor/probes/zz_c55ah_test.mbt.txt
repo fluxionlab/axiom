@@ -1,0 +1,245 @@
+// Probes of the acceptance of the first part of batch A9 (cycle 55, lane D). Not part of the product; run in a clone only.
+// They print, they do not assert.
+
+///|
+fn zh_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+/// An application-made handle. Its n-th `target()` gives `targets[min(n, last)]`; its id is never the declared one.
+priv struct ZhHandle {
+  targets : Array[@runtime.ComputationTarget]
+  calls : Ref[Int]
+  body : async (@runtime.ComputationContext, String?) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn id(self) {
+  "says_\{self.calls.val}"
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn target(self) {
+  let n = self.calls.val
+  self.calls.val = n + 1
+  let last = self.targets.length() - 1
+  self.targets[if n > last { last } else { n }]
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn data_dep_sources(_self) {
+  ["Src"]
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn plan_incremental(_self, _ev) {
+  @runtime.IncrementalPlan::FullRecompute("probe")
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn resolve_target_ids(
+  _self,
+  ctx,
+  _ev,
+) {
+  ctx.find_records("Out").map(r => r.id().unwrap_or(""))
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn compute_full(self, ctx, id) {
+  (self.body)(ctx, id)
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn compute_incremental(
+  self,
+  ctx,
+  _ev,
+  id,
+  _last,
+) {
+  (self.body)(ctx, id)
+}
+
+///|
+impl @runtime.ComputationHandle for ZhHandle with fn apply_event(
+  self,
+  ctx,
+  _ev,
+  id,
+  _last,
+) {
+  (self.body)(ctx, id)
+}
+
+///|
+fn zh_schema(
+  target : @core.BindingTarget,
+  asynchronous : Bool,
+) -> @core.Schema raise @core.SchemaError {
+  let src = @core.Entity::new("Src", properties=[@core.Property::string("text")])
+  let out = @core.Entity::new("Out", properties=[
+    @core.Property::string("code", nullable=true),
+    @core.Property::string("size", nullable=true),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zh",
+      entities=[
+        src,
+        out,
+        @core.Entity::new("Other", properties=[@core.Property::string("text")]),
+      ],
+      relations=[
+        @core.Relation::new(
+          source="Src",
+          source_property="outs",
+          target="Out",
+          target_property="srcs",
+          cardinality=@core.Cardinality::ManyToMany,
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("total", @core.ScalarType::String),
+        @core.RealDictionary::new("second", @core.ScalarType::String),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("declared"),
+          target~,
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="probe",
+              async_config=if asynchronous {
+                Some(@core.AsyncConfig::new(task_record_name="_AsyncTask_probe"))
+              } else {
+                None
+              },
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn zh_state(driver : &@driver.DatabaseDriver) -> String {
+  let text = async fn(sql : String) -> String {
+    driver
+    .query(sql, [])
+    .map(r => ["a", "b"].map(c => r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-")).join("="))
+    .join(",")
+  }
+  "Out[\{text("SELECT code AS a, size AS b FROM \"Out\"")}] Other[\{text("SELECT text AS a, text AS b FROM \"Other\"")}] dict[\{text("SELECT key AS a, value_text AS b FROM \"_RealDictionary_\" ORDER BY key")}]"
+}
+
+///|
+async fn zh_try(name : String, f : async () -> Unit raise) -> Unit {
+  try {
+    f()
+    println("  \{name}: done")
+  } catch {
+    e => {
+      let s = @debug.to_string(e)
+      println("  \{name}: \{if s.length() > 150 { s[:150].to_owned() } else { s }}")
+    }
+  }
+}
+
+///|
+async fn zh_run(
+  label : String,
+  declared : @core.BindingTarget,
+  targets : Array[@runtime.ComputationTarget],
+  asynchronous? : Bool = true,
+  body : async (@runtime.ComputationContext, String?) -> @runtime.ComputationOutput raise @runtime.RuntimeError,
+) -> Unit {
+  let driver = @driver.SqliteDriver::open_memory()
+  println("== \{label}")
+  let schema = zh_schema(declared, asynchronous)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.register_declared_computation(ZhHandle::{ targets, calls: Ref(0), body })
+  zh_try("setup", async fn() { ctrl.setup() })
+  zh_try("create", async fn() {
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = w.create_fact("Out", Map([]))
+    let _ = w.create_fact("Src", Map([("text", zh_t("s"))]))
+  })
+  println("  " + (zh_state(driver) catch { e => "state: " + @debug.to_string(e) }))
+  @driver.DatabaseDriver::close(driver)
+}
+
+///|
+let zh_global : @runtime.ComputationTarget = @runtime.ComputationTarget::Global("total")
+
+///|
+let zh_second : @runtime.ComputationTarget = @runtime.ComputationTarget::Global("second")
+
+///|
+let zh_code : @runtime.ComputationTarget = @runtime.ComputationTarget::Property(
+  entity="Out",
+  property="code",
+)
+
+///|
+async test "zh1 resolution" {
+  let value = async fn(_c : @runtime.ComputationContext, _i : String?) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    @runtime.ComputationOutput::Value(zh_t("v"))
+  }
+  zh_run("declared asynchronous, reported as declared", @core.BindingTarget::Global("total"), [zh_global], value)
+  zh_run("no binding on the reported target", @core.BindingTarget::Global("total"), [zh_second], value)
+  zh_run("the binding is not asynchronous", @core.BindingTarget::Global("total"), [zh_global], asynchronous=false, value)
+  zh_run("reports another target after each first read", @core.BindingTarget::Global("total"), [zh_global, zh_second], value)
+}
+
+///|
+async test "zh2 writes through the context" {
+  let events : Array[@storage.RecordMutationEvent] = []
+  zh_run("owner of Out.code", @core.BindingTarget::Property(record="Out", property="code"), [zh_code], async fn(ctx, id) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    guard id is Some(rid) else { return @runtime.ComputationOutput::Skip }
+    let own = async fn(name : String, f : async () -> Unit raise) { zh_try("ctx " + name, f) }
+    let run = async fn() -> Unit {
+      own("update_owned_property Out.code", async fn() { ctx.update_owned_property("Out", rid, "code", zh_t("own"), events) })
+      own("update_owned_property Out.size", async fn() { ctx.update_owned_property("Out", rid, "size", zh_t("no"), events) })
+      own("update_owned_entity Out.size", async fn() { let _ = ctx.update_owned_entity("Out", @storage.MatchExp::Eq("id", zh_t(rid)), Map([("size", zh_t("no"))]), events) })
+      own("create_owned_entity Other", async fn() { let _ = ctx.create_owned_entity("Other", Map([("text", zh_t("no"))]), events) })
+      own("upsert_owned_entity_by_key Other", async fn() { let _ = ctx.upsert_owned_entity_by_key("Other", ["text"], Map([("text", zh_t("no"))]), events) })
+      own("delete_owned_entity Out", async fn() { let _ = ctx.delete_owned_entity("Out", @storage.MatchExp::All, events) })
+      own("create_owned_relation", async fn() { let _ = ctx.create_owned_relation("Src_outs_srcs_Out", rid, rid, events) })
+      own("delete_owned_relation", async fn() { let _ = ctx.delete_owned_relation("Src_outs_srcs_Out", rid, rid, events) })
+      own("set_owned_global_value total", async fn() { ctx.set_owned_global_value("total", zh_t("no")) })
+      own("atomic_delta_owned Out.size", async fn() { let _ = ctx.atomic_delta_owned("Out", rid, Map([("size", @driver.SqlValue::Int(1L))]), events) })
+      own("compare_and_set_owned Out.size", async fn() { let _ = ctx.compare_and_set_owned("Out", rid, Map([("size", zh_t("no"))]), events) })
+      own("lock_internal_state StateMachine", async fn() { let _ = ctx.lock_internal_state(@storage.InternalStateSlot::StateMachine(host_id=Some(rid))) })
+      own("atomic_increment SequenceCounter", async fn() { let _ = ctx.atomic_increment_internal_state(@storage.InternalStateSlot::SequenceCounter(scope_json="[]"), @driver.SqlValue::Int(1L)) })
+      own("atomic_increment Application", async fn() { let _ = ctx.atomic_increment_internal_state(@storage.InternalStateSlot::Application(name="mine"), @driver.SqlValue::Int(1L)) })
+      own("schedule_timer without a host", async fn() { ctx.schedule_timer(host_id=None, due_at_ms=1L) })
+    }
+    run() catch { _ => () }
+    @runtime.ComputationOutput::Skip
+  })
+}
+
+///|
+async test "zh3 writes by output" {
+  let out = (o : @runtime.ComputationOutput) => async fn(_c : @runtime.ComputationContext, _i : String?) -> @runtime.ComputationOutput raise @runtime.RuntimeError { o }
+  let declared = @core.BindingTarget::Property(record="Out", property="code")
+  zh_run("Value", declared, [zh_code], out(Value(zh_t("v"))))
+  zh_run("RecordPatch code", declared, [zh_code], out(RecordPatch(Map([("code", zh_t("p"))]))))
+  zh_run("RecordPatch size", declared, [zh_code], out(RecordPatch(Map([("size", zh_t("no"))]))))
+  zh_run("RecordPatch code and size", declared, [zh_code], out(RecordPatch(Map([("code", zh_t("p")), ("size", zh_t("no"))]))))
+  zh_run("RecordPatch _isDeleted_", declared, [zh_code], out(RecordPatch(Map([("_isDeleted_", @driver.SqlValue::Bool(true))]))))
+  zh_run("RecordPatch on a global target", @core.BindingTarget::Global("total"), [zh_global], out(RecordPatch(Map([("second", zh_t("no"))]))))
+}

@@ -1,0 +1,59 @@
+# 在 8fa92148 的一个干净工作树里重跑，src/ 与 b6663a91 是同一个树对象 dc7f1802
+$ check.py (8fa92148)
+rows 27 positions 124 errors 0
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ positions.py
+rows 142 errors 0
+$ facts.sh against facts.txt
+       0
+$ git diff b6663a91 8fa92148 -- src
+       0
+$ 两份人口文件里归类为「未归类」的行：5fb6cd96、8fa92148
+235
+208
+$ git grep authorize_write / authorize_output_write，src/runtime 非测试（行号）
+src/runtime/protocol.mbt:597:    self.authorize_write(Timer(host_id~))
+src/runtime/protocol.mbt:643:  self.authorize_write(Timer(host_id~))
+src/runtime/protocol.mbt:825:  self.authorize_write(InternalState(family~))
+src/runtime/protocol.mbt:951:    self.authorize_write(GlobalValue(key~))
+src/runtime/protocol.mbt:979:    self.authorize_write(
+src/runtime/protocol.mbt:1057:    self.authorize_write(
+src/runtime/protocol.mbt:1104:    self.authorize_write(
+src/runtime/protocol.mbt:1171:    self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+src/runtime/protocol.mbt:1199:    self.authorize_write(
+src/runtime/protocol.mbt:1230:    self.authorize_write(
+src/runtime/protocol.mbt:1273:    self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+src/runtime/protocol.mbt:1310:    self.authorize_write(
+src/runtime/protocol.mbt:1344:    self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+src/runtime/protocol.mbt:1385:    self.authorize_write(
+src/runtime/protocol.mbt:1419:    self.authorize_write(
+src/runtime/protocol.mbt:1455:    self.authorize_write(
+src/runtime/protocol.mbt:1509:    self.authorize_write(
+src/runtime/scheduler.mbt:1406:fn authorize_output_write(
+src/runtime/scheduler.mbt:1411:  ctx.authorize_write(request) catch {
+src/runtime/scheduler.mbt:1437:  authorize_output_write(
+src/runtime/scheduler.mbt:1619:          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+src/runtime/write_authorization.mbt:363:fn ComputationContext::authorize_write(
+$ ComputationOwner::of_handle 的调用处，非测试
+src/migration/keyset_batch.mbt:1586:                owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/keyset_batch.mbt:1682:                  owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/recompute_executor.mbt:4066:    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+src/runtime/scheduler.mbt:1702:      Some(ComputationOwner::of_handle(handle)),
+src/runtime/scheduler.mbt:1935:        Some(ComputationOwner::of_handle(t_handle)),
+src/runtime/scheduler.mbt:2060:        Some(ComputationOwner::of_handle(handle)),
+src/runtime/write_authorization.mbt:23:pub fn ComputationOwner::of_handle(
+$ f15_lists.sh b6663a91 里与本步各符号同名的行
+### A4. non-test uses of the declared registration entrance: 'register_declared_(handle|computation)\('
+b6663a91:src/async_computations/engine.mbt:170:    controller.register_declared_computation(
+b6663a91:src/runtime/controller.mbt:1358:pub fn Controller::register_declared_computation(
+b6663a91:src/runtime/controller.mbt:1362:  self.registry.register_declared_handle(handle)
+b6663a91:src/runtime/protocol.mbt:1807:pub fn ComputationRegistry::register_declared_handle(
+         controller.register_declared_computation(
+b6663a91:src/async_computations/engine.mbt:1295:      let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
+src/runtime/pkg.generated.mbti:290:pub fn ComputationOwner::of_handle(&ComputationHandle) -> Self
+src/runtime/pkg.generated.mbti:303:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:450:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+$ moon test --target native|js src/zz_c55ah_test.mbt（自己的克隆，SQLite）
+两个 target 各 3 个，通过 3 个，输出相同：probes/out-native.txt、probes/out-js.txt
