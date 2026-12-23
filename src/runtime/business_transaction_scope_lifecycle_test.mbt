@@ -168,6 +168,9 @@ async fn run_scope_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.register_hook(spy)
   ctrl.register_action("AddScopeNote", async fn(wctx, ictx) {
     let _ = wctx.create_fact("ScopeNote", ictx.payload)
+    if ictx.payload.get("text") == Some(@driver.SqlValue::Text("unwanted")) {
+      wctx.reject(code="unwanted", message="written, then refused")
+    }
   })
   ctrl.register_condition("never", _cctx => false)
   ctrl.setup()
@@ -198,12 +201,17 @@ async fn run_scope_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit {
       )
       assert_eq(spy.rollbacks, 1)
 
-      // A read-only Get that is refused rolls its own savepoint back
+      // So does a dispatch that fails, and a read-only Get that is refused
+      assert_true(
+        bt.dispatch("AddScopeNote", scope_note_ctx("unwanted")).error is Some(_),
+      )
+      assert_true(spy.rollbacks > 1)
+      let told = spy.rollbacks
       assert_true(
         bt.dispatch("ListScopeNotes", @runtime.InteractionContext::new()).error
         is Some(_),
       )
-      assert_eq(spy.rollbacks, 2)
+      assert_eq(spy.rollbacks, told + 1)
       let _ = bt.dispatch("AddScopeNote", scope_note_ctx("after"))
       assert_eq(sink.events().length(), 0)
     },

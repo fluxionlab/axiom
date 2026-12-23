@@ -903,6 +903,8 @@ async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
         @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
       )
       assert_true(res.error is None)
+      // The rows of that wave are reported with the dispatch's own
+      assert_true(res.mutations.iter().any(ev => ev.record_name == "NmdFolded"))
       clock.advance(100L)
     },
   )
