@@ -114,11 +114,15 @@ pub struct BusinessTransactionScope {
   priv pending_blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
   priv audit_entries : Array[DeferredAuditInteraction]
   priv audit_events : Array[@storage.RecordMutationEvent]
-  /// Every secret value the kernel has come to know in this transaction: what the scope's read
-  /// methods returned, and what each dispatch, failed or not, was given, read, or wrote.
-  /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch. Only
-  /// grows while the transaction runs: rolling back a savepoint does not take back what the
-  /// application has seen.
+  /// The secret values registered in this transaction: those in the rows the scope's own reads
+  /// return, and, for each dispatch, however it ends, those in its payload, in the rows its
+  /// admission locks, in what its conditions and its handler read or its handler writes, and in
+  /// every mutation event it recorded. A dispatch adds to this list as it runs. Not
+  /// registered: what `aggregate` returns, what `after_dispatch` handlers, audit callbacks and
+  /// `ComputationContext` read, and the existing row an insert meets under its natural key.
+  /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch, and from
+  /// the `after_dispatch` context a dispatch returns or keeps for a replay. Only grows while the
+  /// transaction runs: rolling back a savepoint does not take back what the application has seen.
   priv known_secret_values : Array[String]
   priv mut active : Bool
   priv mut aborted : Bool
@@ -301,9 +305,11 @@ pub async fn BusinessTransactionScope::dispatch(
     self.controller.schema,
     interaction_name,
   )
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
-  // However the dispatch ends, the application may hold what it was given, read, or wrote
-  defer self.known_secret_values.append(secret_values)
+  // The dispatch redacts by, and adds to, the values of the whole transaction: its handlers
+  // may hold what was known before it, and however it ends, the application may hold what it
+  // was given, read, or wrote
+  let secret_values = self.known_secret_values
+  secret_values.append(collect_secret_values_from_context(ctx, secret_keys))
   let mut attempts_done = 0
   try {
     let interaction = match
@@ -473,12 +479,6 @@ pub async fn BusinessTransactionScope::dispatch(
       }
     }
 
-    collect_secret_values_from_events(
-      self.controller.schema.plan(),
-      self.controller.storage.table_map,
-      final_events,
-      secret_values,
-    )
     let redacted_events = self.controller.redact_mutation_events(final_events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
     let redacted_after_ctx = redact_json_map_secrets(
@@ -566,11 +566,10 @@ pub async fn BusinessTransactionScope::dispatch(
     }
   } catch {
     err => {
-      // The handler may hold what the transaction read or wrote before this dispatch
       let lifted = sanitize_runtime_error_with_keys(
         lift_runtime_error(interaction_name, err),
         secret_keys,
-        [..self.known_secret_values, ..secret_values],
+        secret_values,
       )
       match self.on_dispatch_error {
         BusinessTransactionOnDispatchError::Abort => {
