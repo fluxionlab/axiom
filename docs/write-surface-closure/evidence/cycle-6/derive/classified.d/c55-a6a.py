@@ -58,8 +58,8 @@ def _hook(decl, calls):
 GROUPS += [
     ('M-04 第 (8) 步 A6 第一部分', _G,
      '`evidence/cycle-55/lane-c-a6a/reached.txt`、`facts.txt`、`consumers.txt`（逐行语义裁定，不按共用条件成组）',
-     '无：逐行裁定。孪生行三组：TR-088 与 TR-089；TR-090 与 TR-091；HX-062、HX-073 与 HX-079。HX-078 就地重裁，另计 1 个',
-     12),
+     '无：逐行裁定。孪生行三组：TR-088 与 TR-089；TR-090 与 TR-091；HX-062、HX-073 与 HX-079',
+     11),
 ]
 
 ROWS.update({
