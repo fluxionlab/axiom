@@ -17,7 +17,7 @@ cp "$W"/b7/out/* $O/b7/
 python3 -B $O/closing_rows.py > $O/closing-rows.txt; echo "closing rows exit $?"
 # the rows locked before step (8); the rows of step (8) committed since, on whatever commit each was adjudicated, are compared apart
 python3 -B $O/population/carry_segments.py HEAD $E/cycle-34/bases.tsv "$M4" "$W/seg" > $O/population/carry-segments.txt; echo "carry exit $?"
-DONE=$(git grep -hoE "^    '(TR|HX|SC|OV|AD|SW|SN)-[0-9]+': \(" HEAD -- $E/cycle-6/derive/classified.d | grep -oE '[A-Z]+-[0-9]+' | sort -u | paste -sd, -)
+DONE=$(python3 -B $O/population/unadjudicated.py HEAD marked)
 python3 -B $O/population/carry_segments.py HEAD $E/cycle-34/bases.tsv "$M4" "$W/seg" "$DONE" > $O/population/carry-calibration.txt; echo "carry of the rows of step (8) exit $?"
 bash $E/cycle-34/acceptor/m04-initial.sh > $O/gates/m04-initial.txt; echo "m04-initial exit $?"
 bash $E/cycle-25/gate/07-ungated-storage-symbols.sh "$M4" > $O/gates/ungated-storage-symbols.txt; echo "ungated storage symbols exit $?"

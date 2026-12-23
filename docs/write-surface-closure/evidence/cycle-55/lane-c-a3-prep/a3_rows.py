@@ -11,7 +11,7 @@
 # Every position is looked up on the target by the text of its line; a text that is not there exactly once stops the command.
 # usage (repository root, src/ = target, tables of derive-m4.sh in place):
 #   python3 -B a3_rows.py <target, 7 characters> <cycle> <tables dir> <work dir> <planned ids file> <out dir>
-# writes c55-a3.py, a3-rows.txt, a3-left.txt into <out dir>
+# writes c55-a3.py, a3-additions.tsv, a3-rows.txt, a3-left.txt into <out dir>
 import contextlib, io, os, re, sys
 E = 'docs/write-surface-closure/evidence'
 O = f'{E}/cycle-54/lane-a'
@@ -130,7 +130,7 @@ KIND = {
     'InternalState': ('set_internal_state lock_internal_state atomic_compare_and_set_internal_state atomic_increment_internal_state', '`_RealDictionary_` 里这个计算的内部状态',
                       at(WA, r'^\s+\(InternalState\(family~\), _\)'), '键的命名空间由 `state_namespace_owner`（' + decl('src/runtime', 'fn state_namespace_owner') + '）从属主得出；状态的种类、键的其余部分与值由计算的代码定'),
     'Timer': ('schedule_timer', '`_ScheduledTrigger_` 里这个计算的计时器', at(WA, r'^\s+\(Timer\(host_id=None\), Some'),
-              '计算的 id 与记录名取自属主；宿主、名字、时间与载荷由计算的代码定。登记的钩子收到请求后写表，内建的是 `on_schedule_timer`（' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '）'),
+              '计算的 id 与记录名取自属主；名字、时间与载荷由计算的代码定，给不给宿主由规则按目标核对，哪一行由计算的代码定。请求连同这笔事务交给登记的每个钩子：内建的触发器引擎据它在表里写一行或作废一行（`on_schedule_timer` ' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '），应用登记的钩子写什么由它的代码定'),
 }
 VERB = dict(create_owned_entity='新建', update_owned_entity='更新', upsert_owned_entity_by_key='按键新建或更新', delete_owned_entity='删除',
             create_owned_relation='新建', update_owned_relation_by_id='更新', delete_owned_relation='删除', update_owned_property='写一列', atomic_delta_owned='按增量更新',
@@ -143,10 +143,12 @@ OWNER = ('属主是上下文的私有字段（' + at(RT, r'^\s+priv active_owner
          '，`ComputationOwner::of_handle` ' + decl('src/runtime', 'fn ComputationOwner::of_handle') + '），异步定义先与 schema 核对（`admitted_entry` ' + decl('src/async_computations', 'fn AsyncComputationEngine::admitted_entry') +
          '），序列取声明它的绑定（`ComputationOwner::of_sequence` ' + decl('src/runtime', 'fn ComputationOwner::of_sequence') + '）；`ComputationContext::new` 与不对照声明就登记 handle 的两个入口带 `@kernel.Cap`（' + '、'.join(at('src/runtime/pkg.generated.mbti', x) for x in (
              r'^pub fn ComputationContext::new\(@kernel\.Cap', r'^pub fn ComputationRegistry::register_handle\(Self, @kernel\.Cap', r'^pub fn Controller::register_computation\(Self, @kernel\.Cap')) + '）。')
+FOLLOWS = '行入口与存储随这笔写所做的改动由 schema 定，不在请求里，规则不核对：列的默认值，状态机的初始列，删除时连带的连接与依赖行（登记为 OOS-06）。'
+FOLLOWED = {'create_owned_entity', 'upsert_owned_entity_by_key', 'delete_owned_entity', 'create_owned_relation', 'delete_owned_relation', 'ensure_group_host_by_key'}
 CLASS = '能写哪张表、哪些列、作哪种变更由绑定与源码定，所以归「由声明驱动的框架写」（P-1 口径 (a)）。'
 OUTPUT = ('调度器另把 handle 交回的输出写进目标，硬删除列为真时删除那一行，也先以同一个属主问规则（`apply_computation_output` ' + decl('src/runtime', 'fn apply_computation_output') + '，`hard_delete_host_in_tx` ' + decl('src/runtime', 'fn hard_delete_host_in_tx') +
           '）。应用输出时通知异步钩子：目标上有异步定义时，引擎在这个定义的任务表里新建一行（`insert_pending_task_in_tx` ' + decl('src/async_computations', 'fn insert_pending_task_in_tx') +
-          '）或作废未应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，宿主与载荷由计算的代码定。')
+          '）或作废未应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，宿主与载荷由计算的代码定。交回的是排入任务时，还把上下文借给登记的每个钩子（`tell_async_scheduled` ' + decl('src/runtime', 'fn tell_async_scheduled') + '）：应用的钩子能用它写这个计算能写的，属主与规则同一。')
 GONE = {'StateMutationFn', 'ComputationCallbacks::register_state_mutation'}   # design section 6 M-04 (5b), 「对人口行的作用」
 
 
@@ -187,6 +189,7 @@ WHY = {'fence': '到达 `ProcessFence`：这处写没有计算属主，声明是
        'trait': '开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）',
        'handed': '签名收控制器、存储、driver 或事务：两种来源都要说明（acceptance.md「口径」1），属主由它自己从给的规格找出',
        'id': '列入人口是因为用到异步定义的 id：id 在这里定不定写到哪里，要另外说明',
+       'done': '已在第 (8) 步的别的批裁过',
        'wording': '到达的停止点里有一个没有写好的说法', 'batch': '不在 batches.py 的 A3 里：判为 B3，但归别的批'}
 group, basis, left, facts = {}, {}, {}, []
 for rid in rows:
@@ -198,7 +201,9 @@ for rid in rows:
     facts.append((rid, sym, v[1], kind, ','.join(sorted({decls[k][0].split('::')[-1] for k in stops})), ' | '.join(' > '.join(outer(x) for x in p) for p in sorted(res.values())) or '-'))
     head = decls[k_at[0]][1].split('{')[0] if kind == 'fn' and k_at else line
     text = CTX_TEXT if kind == 'context' else phrases(stops)
-    if v[1] != 'B3':
+    if rid not in batch and r.get('cls', '未归类') != '未归类':
+        left[rid] = WHY['done']
+    elif v[1] != 'B3':
         left[rid] = 'b3.py：' + v[1] + ('，到达 ' + ' '.join(x for x in v[6:8] if x != '-') if v[1] == 'other-writes' else '')
     elif rid not in batch:
         left[rid] = WHY['batch']
@@ -231,7 +236,7 @@ for rid in rows:
             s = sym.split('.')[0]
             a = next(i for i, l in enumerate(b3['mbti'][f], 1) if re.match(r'^pub(\(all\))? struct ' + s + r'\b', l))
             hit = [next(i for i in hit if i > a)]
-        body = (f'本行（`{f}:{hit[0]}`）自己不写，把 `ComputationContext` 交给应用的代码；归类按这段代码经它能做的写。它不带能力的写方法写这些：' + CTX_TEXT.replace('计算的代码', '这段代码') + ASK + OWNER)
+        body = (f'本行（`{f}:{hit[0]}`）自己不写，把 `ComputationContext` 交给应用的代码；归类按这段代码经它能做的写。它不带能力的写方法写这些：' + CTX_TEXT.replace('计算的代码', '这段代码') + ASK + FOLLOWS + OWNER)
         if sym.replace('type ', '') in GONE:
             assert 'RecordMutationEvent]' not in line.split('->')[-1], (rid, line)
             body += '返回事件这一半已随 (5b) 删除。'
@@ -242,13 +247,13 @@ for rid in rows:
         assert len(mk) == 1, (rid, mk)
         s, x, o = walk(mk)
         assert not (s or x or o), (rid, 'the constructor reaches a write', s, x, o)
-        body = f'本行（{span(mk[0])}）造一个 handle 交回，自己不写；归类按它运行时的写。它的方法经上下文写：' + text + lent(res) + ASK + OUTPUT + OWNER
+        body = f'本行（{span(mk[0])}）造一个 handle 交回，自己不写；归类按它运行时的写。它的方法经上下文写：' + text + lent(res) + ASK + OUTPUT + FOLLOWS + OWNER
     else:
         g = ('A3 异步定义' if k_at[0].startswith('src/async_computations/') else 'A3 序列' if names == SEQ else 'A3 宿主行' if names == {'ensure_group_host_by_key'} else
              'A3 产出行与连接' if names & {'create_owned_entity', 'create_owned_relation', 'delete_owned_entity'} else 'A3 状态机与实时' if res else 'A3 聚合的状态与增量')
         given_ctx = '' if decls[k_at[0]][0].startswith('impl ') else ('上下文由调用方给。应用的代码手里的上下文是内核借给它的，属主是正在运行的那个计算；那个计算的绑定没有声明这条序列，就在读写之前抛错。' if names == SEQ else None)
         assert given_ctx is not None, (rid, 'a public function that is given a context, without wording')
-        body = f'本行（{span(k_at[0])}）经上下文写：' + text + lent(res) + ASK + given_ctx + OWNER
+        body = f'本行（{span(k_at[0])}）经上下文写：' + text + lent(res) + ASK + (FOLLOWS if res or names & FOLLOWED else '') + given_ctx + OWNER
     group[rid], basis[rid] = g, (sym, HEAD + body.replace('。。', '。') + CLASS)
 
 order = ['A3 宿主行', 'A3 聚合的状态与增量', 'A3 状态机与实时', 'A3 产出行与连接', 'A3 序列', 'A3 异步定义', 'A3 造 handle', 'A3 交出上下文']
@@ -262,9 +267,13 @@ with open(f'{out}/c55-a3.py', 'w', encoding='utf-8') as h:
         h.write('    ' + repr(('M-04 第 (8) 步 A3', g, '`evidence/cycle-54/lane-a/b3/b3.txt`（设计第 6 节分支 B3 的三个条件；`p1/p1.txt`、`b3/p2-run.txt`）',
                                '不随组的行与缘由见 `evidence/cycle-55/lane-c-a3-prep/m4/a3-left.txt`', 1)) + ',\n')
     h.write(']\nROWS.update({\n')
-    for i in sorted(group, key=key):
+    for i in sorted((i for i in group if pop[i]['src'] != '附加'), key=key):
         h.write(f'    {i!r}: ({group[i]!r}, {basis[i][0]!r}, \'由声明驱动的框架写\',\n        {basis[i][1]!r}),\n')
     h.write('})\n')
+# rows of population-additions.md: id TAB class TAB basis; a3.sh puts them into the row there
+with open(f'{out}/a3-additions.tsv', 'w', encoding='utf-8') as h:
+    for i in sorted((i for i in group if pop[i]['src'] == '附加'), key=key):
+        h.write(f'{i}\t由声明驱动的框架写\t{basis[i][1]}\n')
 with open(f'{out}/a3-rows.txt', 'w', encoding='utf-8') as h:
     h.write(f'# batch A3 on {target}: id, symbol, verdict of b3.py, what it stands for, stops reached (methods of ComputationContext), callbacks its context is lent to (path), group\n')
     for f in sorted(facts, key=lambda f: key(f[0])):

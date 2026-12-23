@@ -42,18 +42,19 @@ grep -q '^# not the same: 0 ' $O/p1/exclusion-carry.txt; check $? "every exclude
 [ "$(grep -c '^# over the limit' $O/population/batches.tsv)" = "$(sed -nE 's/.*problems ([0-9]+)$/\1/p' $O/population/batches.tsv)" ]; check $? "every row left is in one batch, batches in order (a batch over the limit is printed below and not a failure here)"
 grep -m2 '^REPORT' $O/p1/p1.txt | sed 's/^/P1: /'
 grep -h '^unadjudicated-m04-rows' $O/population/unadjudicated.txt; tail -1 $O/population/batches.tsv; grep '^# over\|^# twice\|^# order' $O/population/batches.tsv
-rm -f "$OUT"/c*-a3.py "$OUT/population.diff"
+rm -f "$OUT"/c*-a3.py "$OUT/population.diff" "$OUT/a3-additions.tsv"
 python3 -B $H/a3_rows.py "$M4" "$CYCLE" "$W/work/p1/p1-$M4/tv" "$W/work/seg" $H/a3-planned.txt "$OUT"; r=$?
 check $r "a3_rows.py: rows go with a group"
 if [ $r = 0 ]; then
   F=c$CYCLE-a3.py; [ $F = c55-a3.py ] || mv "$OUT/c55-a3.py" "$OUT/$F"
   cp "$OUT/$F" $E/cycle-6/derive/classified.d/
+  python3 -B $H/a3_additions.py "$OUT/a3-additions.tsv" "$M4"; check $? "the rows of population-additions.md are filled in"
   bash $E/cycle-30/regen.sh WORKTREE "$W/regen" > "$W/regen.log" 2>&1; tail -1 "$W/regen.log"
   git diff --no-index --unified=0 $D/population.md "$W/regen/population.md" > "$OUT/population.diff"
   cp "$W/regen/population.md" $D/population.md
   bash $E/cycle-30/regen.sh WORKTREE "$W/regen2" > "$W/regen2.log" 2>&1
   grep -q ': identical' "$W/regen2.log" && grep -qx 'violations 0' "$W/regen2.log"; check $? "population.md generated again is the same, violations 0"
-  python3 -B - "$OUT/$F" "$W/regen/population.md" <<'PY'
+  python3 -B - "$OUT/$F" "$W/regen/population.md" "$OUT/a3-additions.tsv" <<'PY'
 import re, subprocess, sys
 g = {'GROUPS': [], 'ROWS': {}}
 exec(open(sys.argv[1], encoding='utf-8').read(), g)
@@ -64,7 +65,12 @@ rid = lambda l: (re.match(r'^\| `?([A-Z]{2}-\d+)`? \|', l) or [None, None])[1]
 changed = {rid(l) for l in set(new) ^ set(old)} - {None}
 cited = sorted(i for i, v in g['ROWS'].items() if re.search(r'\b(TR|HX|SC|OV|AD|SN|SW)-\d{3}', v[3]))
 print(f'rows of population.md that changed: {len(changed)}; not of A3: {sorted(changed - set(g["ROWS"]))}; bases that cite another row: {len(cited)}')
-sys.exit(changed != set(g['ROWS']) or bool(cited))
+A = 'docs/write-surface-closure/population-additions.md'
+olda = subprocess.run(['git', 'show', 'HEAD:' + A], capture_output=True, text=True, check=True).stdout.split('\n')
+adds = {l.split('\t')[0] for l in open(sys.argv[3], encoding='utf-8')}
+chga = {rid(l) for l in set(open(A, encoding='utf-8').read().split('\n')) ^ set(olda)}
+print(f'rows of population-additions.md that changed: {" ".join(map(str, sorted(chga, key=str))) or "-"}')
+sys.exit(changed != set(g['ROWS']) or bool(cited) or chga != adds)
 PY
   check $? "the rows that changed are the rows of the groups, and none cites a row"
   python3 -B $O/population/positions.py > "$W/positions.txt"; r=$?; tail -1 "$W/positions.txt"; check $r "every position in a basis of step (8) names a line of code"
@@ -72,7 +78,7 @@ PY
 fi
 say "took $(( $(date +%s) - T0 )) s"
 if [ "${APPLY:-}" = 1 ]; then
-  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md "$R/$D/population.md"; say "applied to $R"
+  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md $D/population-additions.md "$R/$D/"; say "applied to $R"
   else say "NOT applied: failed checks $bad, exclusions not accepted yet $added"; bad=1; fi
 fi
 [ $bad = 0 ] && say "result: every check passed$([ $added = 0 ] || echo ", with $added exclusion(s) that are not accepted yet")" || say "result: not to be handed in"

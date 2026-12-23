@@ -129,7 +129,25 @@ pop = {r['id']: r for r in dp.parse_population('docs/write-surface-closure/popul
 for l in open('docs/write-surface-closure/population-additions.md', encoding='utf-8'):
     if re.match(r'^\| HX-\d+ \|', l):
         x = dp.split_row(l.rstrip('\n'))
-        pop[x[0]] = dict(id=x[0], sym=x[2].strip('`'), loc=re.search(r'`(src/[^`]+:\d+)`', x[3]).group(1) if re.search(r'`(src/[^`]+:\d+)`', x[3]) else '', src='附加')
+        pop[x[0]] = dict(id=x[0], sym=x[2].strip('`'), loc=re.search(r'`(src/[^`]+:\d+)`', x[3]).group(1) if re.search(r'`(src/[^`]+:\d+)`', x[3]) else '', src='附加', cls=x[5])
+
+
+def of_line(line, key, f):
+    """what a line of an interface file stands for"""
+    if re.search(r'\((@runtime\.)?ComputationContext\b|, (@runtime\.)?ComputationContext\b|^\s+comp_ctx : (@runtime\.)?ComputationContext', line):
+        if re.search(r'\b(TransactionConn|DatabaseDriver|ERStorage|Controller|AsyncReturnContext|AsyncCleanupHookContext)\b', line):
+            return 'context and another handle', [], line
+        if re.search(r'-> Array\[@storage\.RecordMutationEvent\]', line):
+            return 'context and returned events', [], line
+        return 'context', CTX, line
+    m = re.search(r'-> (?:Self|(?:@\w+\.)?(\w+))', line)
+    ty = key.split(' ')[-1].split('::')[0]
+    if m and line.startswith('pub') and (m.group(1) or ty) in HANDLES:
+        return 'handle', HANDLES[m.group(1) or ty], line
+    if key.startswith('fn '):
+        src = c.mbti_source(new, f, key) or []
+        return 'fn', [k for i in src if i[0] == 'mbt' for k in by_key[(i[1], i[2])]], line
+    return 'no-declaration', [], line
 
 
 def entry(r):
@@ -139,6 +157,10 @@ def entry(r):
         n = 'fn ' + sym
         at = [k for (p, key), v in by_key.items() if key == n for k in v]
         line = next((l for f in mbti for l in mbti[f] if re.match(r'^pub (async )?fn(\[[^\]]*\])? ' + re.escape(sym) + r'\(', l)), '')
+        f = r['loc'].split(':')[0]
+        items = [] if at or f not in mbti else new.find_item(f, 'type ' + sym)
+        if items:                                           # a type that is not in population.md
+            return of_line(items[0][3].split('\n')[0], items[0][2], f)
         return ('fn', at, line) if at else ('no-declaration', [], '')
     f, n = r['loc'].rsplit(':', 1)
     if re.search(r'定属主位置|个来源|构造点|内的注册调用', r['sym']) or r['id'].startswith('OV-'):
@@ -152,20 +174,7 @@ def entry(r):
             return 'no-declaration', [], ''
         text = items[0][3].split('\n')
         line = text[0] if int(n) == it[0] else next((x for x in text if re.match(r'^\s+(async )?(fn )?' + head.group(3) + r'\b', x)), '')
-        if re.search(r'\((@runtime\.)?ComputationContext\b|, (@runtime\.)?ComputationContext\b|^\s+comp_ctx : (@runtime\.)?ComputationContext', line):
-            if re.search(r'\b(TransactionConn|DatabaseDriver|ERStorage|Controller|AsyncReturnContext|AsyncCleanupHookContext)\b', line):
-                return 'context and another handle', [], line
-            if re.search(r'-> Array\[@storage\.RecordMutationEvent\]', line):
-                return 'context and returned events', [], line
-            return 'context', CTX, line
-        m = re.search(r'-> (?:Self|(?:@\w+\.)?(\w+))', line)
-        ty = it[2].split(' ')[-1].split('::')[0]
-        if m and line.startswith('pub') and (m.group(1) or ty) in HANDLES:
-            return 'handle', HANDLES[m.group(1) or ty], line
-        if it[2].startswith('fn '):
-            src = c.mbti_source(new, f, it[2]) or []
-            return 'fn', [k for i in src if i[0] == 'mbt' for k in by_key[(i[1], i[2])]], line
-        return 'no-declaration', [], line
+        return of_line(line, it[2], f)
     ids, err = c.resolve(old, f, int(n), int(n))
     if err:
         return 'no-declaration', [], ''

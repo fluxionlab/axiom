@@ -9,6 +9,7 @@
 #     premise   adjudicated before step (8), its basis has a premise that lands in a milestone (a step that is not 「不再裁定」), not adjudicated since
 #     locked    adjudicated before step (8) without such a premise; carry-segments.txt judges it 重裁 on M4
 #     again     adjudicated in cycle 54 or later on another commit; carry-calibration.txt judges it 重裁 on M4
+#     unread    adjudicated, but the carry command cannot read a position or a declaration the row cites (读不出): somebody has to read it
 #     unknown   one of the two files should judge the row and does not name it, or closing-rows.txt does not name a closing row or has it as FAIL
 #   not counted:
 #     done      adjudicated in cycle 54 or later on M4, or on another commit and 沿用
@@ -19,6 +20,7 @@
 # m4.txt, carry-segments.txt, carry-calibration.txt and closing-rows.txt are written by derive-m4.sh. A row whose class changed since shows as unknown
 # until that is run again.
 # usage (repository root): python3 -B unadjudicated.py <rev | WORKTREE> [ids <file>] [all <file>] [states <file>]
+#                          python3 -B unadjudicated.py <rev | WORKTREE> marked      ; the rows with a marker of step (8), for carry_segments.py
 #   ids: the rows counted; all: those, and the rows done in step (8); states: id TAB state TAB class of every row
 import collections, re, subprocess, sys
 sys.path.insert(0, 'docs/write-surface-closure/evidence/cycle-6/derive')
@@ -29,7 +31,7 @@ M4 = open(f'{O}/population/m4.txt', encoding='utf-8').read().strip()
 MARK = re.compile(r'裁定：第 (\d+) 圈，位置取自 ([0-9a-f]{7})')
 FIRST_CYCLE = 54                                     # step (8) began in this cycle
 CLOSING = ('删除', '改为私有', '加闸')
-COUNTED = ('open', 'premise', 'locked', 'again', 'unknown')
+COUNTED = ('open', 'premise', 'locked', 'again', 'unread', 'unknown')
 
 
 def text(rev, path):
@@ -81,7 +83,7 @@ def state(i, cls, basis, disp, step, segments, calibration, closing):
     if marks:
         if marks[-1][1] == M4:
             return 'done'
-        return {'沿用': 'done', '重裁': 'again'}.get(calibration.get(i), 'unknown')
+        return {'沿用': 'done', '重裁': 'again', '读不出': 'unread'}.get(calibration.get(i), 'unknown')
     if added:
         return 'rule'
     if step != '不再裁定':
@@ -90,6 +92,9 @@ def state(i, cls, basis, disp, step, segments, calibration, closing):
 
 
 def main():
+    if sys.argv[2:] == ['marked']:
+        print(','.join(i for i, r in population(sys.argv[1]).items() if r[0] != '未归类' and any(int(m[0]) >= FIRST_CYCLE for m in MARK.findall(r[1]))))
+        return
     rev, opts = sys.argv[1], dict(zip(sys.argv[2::2], sys.argv[3::2]))
     assert set(opts) <= {'ids', 'all', 'states'}, opts
     pop = population(rev)
