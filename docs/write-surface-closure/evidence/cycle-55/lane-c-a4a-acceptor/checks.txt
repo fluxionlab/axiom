@@ -22,7 +22,16 @@ The public ways in that take a transaction from the caller, Scheduler::propagate
 and Controller::propagate_mutations_in_tx, take @kernel.Cap (src/runtime/pkg.generated.mbti:741, :735, :435).
 $ every file:line of the 11 grounds printed from 9b829e7b
 each is the line the ground says it is
-$ probes: probes/out.txt (SQLite and the isolated PostgreSQL on 127.0.0.1:55439, native and js)
+$ probes: probes/out-native.txt, probes/out-js.txt, as printed (SQLite and the isolated PostgreSQL on 127.0.0.1:55439)
+moon test --target native src/zz_c55q_test.mbt ; NODE_PATH=<worktree>/node_modules moon test --target js src/zz_c55q_test.mbt, in the root package of the clone
+both: Total tests: 3, passed: 3, failed: 0; the lines of the two outputs are the same when sorted
+$ grep of &@driver.DatabaseDriver in every pkg.generated.mbti
+handed out without @kernel.Cap: runtime :883, :930 (on_setup), :941 (before_setup), :942 (after_setup); FaultInjectingDriver::inner gives back the
+application's own driver; Controller::driver (:411) and Controller::read_replica_driver (:438) take @kernel.Cap; every other place takes a driver
+$ grep of the entries and the index by host in src/async_computations/engine.mbt
+private fields; written only by register (:107, :117-:119), which appends
+$ grep of RecordMutationEvent::new and record_name= in engine.mbt, handle.mbt, ddl.mbt
+one place, :1548-:1550, in cleanup_single_task_table_in_tx
 $ databases left behind: select datname from pg_database where datname like '%c55q%'
 0 rows
 $ unadjudicated.py with 9b829e7 in m4.txt (changed in the clone, put back)
