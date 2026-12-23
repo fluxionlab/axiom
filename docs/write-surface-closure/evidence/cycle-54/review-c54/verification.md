@@ -15,5 +15,6 @@
 | 动作的 `find_records`、`find_one`、`find_page`（两种分页，偏移分页另取第二页）、`lock_records`，请求的 12 种改法，在每条语句之前各改一次 | 幂等记录里没有明文，两库 | 相同 |
 
 - **探针能不能看见泄漏。** 去掉 `ActionWriteContext::find_records` 登记机密的一段再跑，`find_records` 一行报出泄漏，别的行不变。
-- **规则的调用处。** 对 `collect_secret_columns`、`append_record_secret_values`、`collect_secret_values_from_*`、`redact_*`、`is_property_path_secret`、`merge_get_*` 的全部非测试调用处逐个看过输入的来源。读方法里收下应用可变值的只有上表前两类；`rerun_post_commit` 收下应用的事件，在第一条语句之前复制（已锁定）。派生列守卫、写权限、审批与序列四组在 A 路两次验收里已锁定，这里只核对了每个调用处所在的声明开头确有副本，或输入是内核自己造的；`BusinessTransactionScope` 与 `StorageTransactionScope` 的写方法除外（M-06 删除）。
+- **规则的调用处。** 人口由 `rule_sites.py` 给出，输出 `01-rule-sites.tsv`，126 行（派生列守卫 24、写权限 30、审批 1、序列 1、机密 70）。这份命令是在 (A) 提交之后、主 agent 问到完成条件的证据时补的；逐行写来源由返工交付，我没有逐行填。我读过的是：对 `collect_secret_columns`、`append_record_secret_values`、`collect_secret_values_from_*`、`redact_*`、`is_property_path_secret`、`merge_get_*` 的全部非测试调用处逐个看过输入的来源。读方法里收下应用可变值的只有上表前两类；`rerun_post_commit` 收下应用的事件，在第一条语句之前复制（已锁定）。派生列守卫、写权限、审批与序列四组在 A 路两次验收里已锁定，这里只核对了每个调用处所在的声明开头确有副本，或输入是内核自己造的；`BusinessTransactionScope` 与 `StorageTransactionScope` 的写方法除外（M-06 删除）。
+  - `storage` 包里的机密规则（写失败时按写入的列替换错误文字）在失败之后才读调用方的 Map。能到这里的公开函数都要能力参数，应用只能经动作或计算上下文到达，那里已取副本；`TestWriter` 不取，它是测试支撑。读码。
 - **读请求中途被改的后果**（OOS-45）。查询树核对之后把子节点下标改成越界：一开始就越界，报 `InvalidQuery`；核对之后改，native 与 js 都是数组越界，进程中止（`01-tree.txt`）。
