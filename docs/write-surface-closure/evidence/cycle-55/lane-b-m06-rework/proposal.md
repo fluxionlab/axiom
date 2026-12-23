@@ -11,7 +11,7 @@
 | 动作的写上下文（N-177 的 E、N-178） | `ff3a017c` | `1ac06b14` |
 | 预留序列号被取消（N-183） | `c7980320` | `235cec79` |
 
-其余：`d88b944b`（两个目标的差别写进注释与测试）；`170a5d1c`（删 `declared_computation_id`）；`a59f07e9`（`fail_outbox` 的注释）；`7ede67cd`、`4bdc03a1`（没有登记过的引擎）；`85fcd97b`（第二部分）；`c91edd5b`（四条台账与证据）；`baae21a1`（第三部分）；`91f8dd48`（N-180）。
+其余：`d88b944b`（两个目标的差别写进注释与测试）；`170a5d1c`（删 `declared_computation_id`）；`a59f07e9`（`fail_outbox` 的注释）；`7ede67cd`、`4bdc03a1`（没有登记过的引擎）；`85fcd97b`（第二部分）；`c91edd5b`（四条台账与证据）；`baae21a1`（第三部分）；`91f8dd48`、`29859a52`（N-180、N-188）；`3a085c6f` 与它之后的记录提交（人口文件）。任务分支在 `592ebaad`、`2489511a` 两次合入，冲突只有 `population.md`，按重新生成的写。
 
 红绿与变体的命令和输出在 `tests/`：`proofs.sh`、`variants.sh`。去掉规则的变体在它守的测试上都变红，native 与 js；例外是 D1，它编译不过，由编译器守着。20 个方法逐个去掉检查的变体只跑 native，每个都变红。
 
@@ -90,22 +90,24 @@ C 路验收者的探针在 `7ede67cd`（三路合并后的代码）上重跑，�
 
 ## 6. 检查
 
-- 整个包：`src/runtime` 158、`src/async_computations` 94，native 与 js，在 `91f8dd48`，全过（`tests/runs.txt`）。
+- 整个包：`src/runtime` 158、`src/async_computations` 94，native 与 js，在 `91f8dd48` 与 `2489511a` 各跑一次，全过（`tests/runs.txt`）。
 - 动到的别的包只跑了点名的文件，同一文件。`src/computations`、`src/migration` 的整个包没有跑。调用 `reserve_sequence_range` 的测试文件都跑了。
-- 与 lane-a `95b15ee7` 试合并没有冲突；试合并的树上 `moon check --deny-warn` 两个目标通过，lane-a 新加的三个测试文件与这里的两个通过。与任务分支 `37a43de2` 试合并也没有冲突。
+- `91f8dd48` 与 lane-a `95b15ee7` 试合并没有冲突；`f8b1bff0` 与 lane-a `4c66c0bb` 也没有。试合并的树上 `moon check --deny-warn` 两个目标通过，lane-a 新加的三个测试文件通过。
+- `2489511a` 与 lane-a `94db01e2` 试合并，代码没有冲突，`population-additions.md` 有一处：两边在相邻的位置各改了行（HX-200、HX-203、HX-204），合并时都留下。
+- 人口文件：重新生成的与提交的相同，`check` 0 处违反，`positions.py` 0 处错误（`merged-population.txt`）。
 - `moon fmt --check` 通过；`moon info` 不改变接口文件，两个目标。
-- M-06 的完成条件重跑（`../lane-b-m06/completion.sh`，输出 `tests/completion.txt`）：除行号外只有一处不同，契约 1 B (5) 的命令报 `ActionWriteContext::schedule_erase_subject` 没有行，因为它的签名加了 `raise RuntimeError`。
+- M-06 的完成条件重跑（`../lane-b-m06/completion.sh`，输出 `tests/completion.txt`）：在 `f8b1bff0` 上除行号外只有一处不同，契约 1 B (5) 的命令报 `ActionWriteContext::schedule_erase_subject` 没有行，因为它的签名加了 `raise RuntimeError`；补了行之后不再报（`merged-population.txt`）。
 
 ## 7. 请主 agent 登记或定
 
 1. N-162 (6) 的更正与 OOS-09 的后果：第 4 节。
 2. 清理回调的上下文并入 OOS-03：第 2 节，已用探针试过。
-3. 归并时要动的行：TR-122、TR-123、HX-169、HX-200。怎么动写在 `derive-changes.txt` 第 2 条。
+3. 人口文件改了 TR-122、TR-123、HX-169、HX-200，新增 HX-204；写在 `derive-changes.txt` 第 2、3 条，请验收者判。
 4. 第 3 节的第一行（取消时 `on_rollback` 不运行）要不要另立一项。它影不影响写入没有定论：只读了码，见那一行下面的说明。
 5. 升级说明：
    - 留下的作用域与动作的写上下文，用过期限就报错；
    - `ActionWriteContext::schedule_erase_subject` 会抛 `RuntimeError`；
    - 动作结束时还有写入在运行，派发失败，业务事务不能提交；
    - `Abort` 之下，参数不合法或在派发里面再派发而被拒绝的，也使事务作废；
-   - 两个 `notify_pii_erasure_hooks_*` 与 `declared_computation_id` 没有了，改用 `erase_subject` 与 `ComputationBinding::computation_id`。
+   - `notify_pii_erasure_hooks_in_tx` 与 `declared_computation_id` 没有了，`notify_pii_erasure_hooks_with_context_in_tx` 要传内核能力，应用调不了；改用 `erase_subject` 与 `ComputationBinding::computation_id`。
 6. 两份早先任务的设计文档（`docs/axiom-v2-outbox-timers-and-external-process/`、`docs/axiom-v2-storage-sql-pushdown/`）还提到 `notify_pii_erasure_hooks_in_tx`。没有改。

@@ -1,6 +1,6 @@
-# The two methods that notify the hooks of an erasure (ledger N-180 and the correction of it). Positions are those of 29859a52.
+# The two methods that notify the hooks of an erasure (ledger N-180, N-188). Positions are those of 29859a52.
 _G = 'N180'
-_E = '裁定：第 55 圈，位置取自 29859a5。（M-06 返工，账本 N-180 与主 agent 对它的更正；命令输出：`evidence/cycle-55/lane-b-m06-rework/n180.txt`）'
+_E = '裁定：第 55 圈，位置取自 29859a5。（M-06 返工，账本 N-180、N-188；命令输出：`evidence/cycle-55/lane-b-m06-rework/n180.txt`）'
 
 GROUPS += [
     ('M-06 返工', _G,
