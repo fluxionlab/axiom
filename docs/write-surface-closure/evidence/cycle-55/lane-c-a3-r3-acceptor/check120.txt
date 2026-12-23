@@ -1,0 +1,37 @@
+rows 120 ; A3 98 ; kinds with both probes EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+P2 EntityRows RelationLinks GroupHost InternalState: 10: TR-020 TR-021 TR-065 TR-066 TR-083 TR-084 TR-085 HX-093 HX-102 HX-112
+lent: the rest of the seven: 19: TR-020 TR-021 TR-065 TR-066 TR-067 TR-068 TR-069 TR-074 TR-075 TR-083 TR-084 TR-085 HX-093 HX-102 HX-106 HX-107 HX-108 HX-110 HX-112
+P2 GroupHost: 9: TR-043 TR-046 TR-049 TR-052 TR-056 TR-059 TR-062 TR-076 TR-080
+P2 InternalState: 18: TR-044 TR-045 TR-047 TR-048 TR-050 TR-051 TR-053 TR-057 TR-058 TR-060 TR-061 TR-063 TR-064 TR-070 TR-073 TR-077 TR-081 HX-109
+host B: 22: TR-044 TR-047 TR-050 TR-053 TR-057 TR-060 TR-063 TR-067 TR-074 TR-077 TR-081 HX-098 HX-099 HX-100 HX-101 HX-103 HX-104 HX-105 HX-106 HX-110 HX-111 HX-113
+P2 RecordColumns: 2: TR-055 TR-079
+P2 GroupHost InternalState Timer: 3: TR-067 TR-068 HX-106
+host C: 2: TR-067 HX-106
+P2 RecordColumns GroupHost InternalState: 6: TR-069 HX-100 HX-107 HX-108 HX-111 HX-113
+P2 GroupHost InternalState: 9: TR-074 TR-075 HX-098 HX-099 HX-101 HX-103 HX-104 HX-105 HX-110
+P2 RecordColumns InternalState: 2: TR-078 TR-082
+P2 EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer: 39: HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-150
+host A: 17: HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113
+scheduler: RecordColumns GlobalValue: 7: HX-098 HX-099 HX-101 HX-103 HX-104 HX-105 HX-109
+scheduler: GlobalValue: 3: HX-100 HX-111 HX-113
+four items, form 0: 9: HX-232 HX-233 HX-234 HX-235 HX-236 HX-237 HX-238 HX-239 HX-240
+one word deleted: 15: HX-232 HX-233 HX-234 HX-235 HX-236 HX-237 HX-238 HX-248 HX-249 HX-250 HX-251 HX-252 HX-253 HX-254 HX-255
+four items, form 1: 5: HX-241 HX-242 HX-243 HX-244 HX-245
+# rows of A3 that keep 「状态的种类、键的其余部分与值由计算的代码定」 or 「哪一行由计算的代码定」 on a timer
+TR-045 impl @runtime.ComputationHandle for AverageHandle :: compute_incremental
+TR-048 impl @runtime.ComputationHandle for EveryHandle :: compute_incremental
+TR-051 impl @runtime.ComputationHandle for AnyHandle :: compute_incremental
+TR-058 impl @runtime.ComputationHandle for MinHandle :: compute_incremental
+TR-061 impl @runtime.ComputationHandle for MaxHandle :: compute_incremental
+TR-064 impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental
+TR-065 impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full
+TR-066 impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental
+TR-068 impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental
+TR-075 impl @runtime.ComputationHandle for StateMachineHandle :: apply_event
+TR-078 impl @runtime.ComputationHandle for SummationHandle :: compute_incremental
+TR-082 impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental
+TR-083 impl @runtime.ComputationHandle for TransformHandle :: compute_full
+TR-084 impl @runtime.ComputationHandle for TransformHandle :: compute_incremental
+HX-102 KeyedProjectionHandle::new
+HX-112 TransformHandle::new
+BAD 0
