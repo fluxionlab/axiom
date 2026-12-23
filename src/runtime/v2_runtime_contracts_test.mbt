@@ -1862,27 +1862,18 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
   ctrl.register_pii_erasure_hook(pii_outbox)
   ctrl.register_pii_erasure_hook(pii_triggers)
 
-  let (erased_total, pseudo_total) : (Int32, Int32) = @driver.with_transaction(
-    @kernel.Cap::mint(),
-    driver,
-    async fn(tx) {
-      let c1 = ctrl.notify_pii_erasure_hooks_in_tx(
-        tx,
-        "User",
-        "u_42",
-        @runtime.PiiErasureMode::Erase,
-      )
-      let c2 = ctrl.notify_pii_erasure_hooks_in_tx(
-        tx,
-        "User",
-        "u_99",
-        @runtime.PiiErasureMode::Pseudonymize("anon_99"),
-      )
-      (c1, c2)
-    },
+  let erased = ctrl.erase_subject(
+    "User",
+    "u_42",
+    @runtime.PiiErasureMode::Erase,
   )
-  assert_eq(erased_total, 5)
-  assert_eq(pseudo_total, 5)
+  let pseudonymized = ctrl.erase_subject(
+    "User",
+    "u_99",
+    @runtime.PiiErasureMode::Pseudonymize("anon_99"),
+  )
+  assert_eq(erased.hook_rows_erased, 5)
+  assert_eq(pseudonymized.hook_rows_erased, 5)
   assert_eq(pii_outbox.calls.length(), 2)
   assert_eq(pii_triggers.calls.length(), 2)
   assert_eq(

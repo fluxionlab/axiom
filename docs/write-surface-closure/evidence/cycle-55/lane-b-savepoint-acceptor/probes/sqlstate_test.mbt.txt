@@ -1,0 +1,25 @@
+///|
+/// Every conflict the driver names, met in a transaction and caught, is one at COMMIT.
+async test "zz sqlstate pg" {
+  @driver.with_isolated_pg_db("zzstate", max_connections=1, async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    for state in ["40001", "40P01", "55P03", "40002", "23505", "57014"] {
+      let tx = db.begin_transaction(ReadCommitted)
+      let _ = tx.execute(
+        "DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = '\{state}'; END $$",
+        [],
+      ) catch {
+        _ => { rows_affected: 0L, last_insert_rowid: None }
+      }
+      let told = try {
+        db.commit(tx)
+        "returned"
+      } catch {
+        RetryableConflict(sqlstate~, ..) => "conflict \{sqlstate.unwrap_or("")}"
+        QueryFailed(sqlstate~, ..) => "failed \{sqlstate.unwrap_or("")}"
+        _ => "another"
+      }
+      println("ZZ \{state} caught, COMMIT: \{told}")
+    }
+  })
+}

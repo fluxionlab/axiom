@@ -1,0 +1,21 @@
+# 29859a52 refactor(compliance): the hook of an erasure is gated by the kernel capability, not hidden
+(1) in the 9 interface files that are not internal: lines, and the lines
+  0  notify_pii_erasure_hooks_in_tx
+  1  notify_pii_erasure_hooks_with_context_in_tx
+     HEAD:src/runtime/pkg.generated.mbti:429:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
+  0  fn declared_computation_id
+  1  ActionWriteContext::schedule_erase_subject
+     HEAD:src/runtime/pkg.generated.mbti:108:pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit raise RuntimeError
+  1  ComputationBinding::computation_id
+     HEAD:src/core/pkg.generated.mbti:258:pub fn ComputationBinding::computation_id(Self) -> String
+(2) every line of src/ that names them, tests included
+  HEAD:src/runtime/compliance.mbt:2267:  let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+  HEAD:src/runtime/controller.mbt:1525:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
+  HEAD:src/runtime/pkg.generated.mbti:429:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
+(3) the calls of on_erase_subject_with_context and on_erase_subject outside tests
+  HEAD:src/runtime/controller.mbt:1533:    total = total + hook.on_erase_subject_with_context(tx, ctx)
+  HEAD:src/runtime/protocol.mbt:2263:  self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+(4) calls of Cap::mint() outside tests, in how many files; the commits after fb0990e that change the number
+  fb0990e 383; 29859a52 385 in 39 files
+  235cec79 383 -> 384  fix(computations): a reservation of sequence numbers ends its transaction also when it is cancelled
+  29859a52 384 -> 385  refactor(compliance): the hook of an erasure is gated by the kernel capability, not hidden

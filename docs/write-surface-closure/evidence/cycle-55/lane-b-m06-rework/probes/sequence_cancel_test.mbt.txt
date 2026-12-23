@@ -1,0 +1,196 @@
+// A reservation of sequence numbers (`ScopedSequenceHandle::reserve_sequence_range`) cancelled
+// half way, then ordinary work through the same driver.
+
+///|
+priv struct ZsTx {
+  inner : &@driver.TransactionConn
+  hold : Ref[Bool]
+}
+
+///|
+async fn ZsTx::wait(self : ZsTx) -> Unit {
+  if self.hold.val {
+    self.hold.val = false
+    @async.sleep(300)
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZsTx with fn tx_id(self) { self.inner.tx_id() }
+
+///|
+impl @driver.TransactionConn for ZsTx with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.TransactionConn for ZsTx with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZsTx with fn execute(self, sql, params) {
+  let done = self.inner.execute(sql, params)
+  self.wait() catch { _ => () }
+  done
+}
+
+///|
+impl @driver.TransactionConn for ZsTx with fn savepoint(self, name) { self.inner.savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZsTx with fn release_savepoint(self, name) { self.inner.release_savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZsTx with fn rollback_to_savepoint(self, name) { self.inner.rollback_to_savepoint(name) }
+
+///|
+priv struct ZsDriver {
+  inner : &@driver.DatabaseDriver
+  hold : Ref[Bool]
+}
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn capabilities(self) { self.inner.capabilities() }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn query(self, sql, params) { self.inner.query(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn execute(self, sql, params) { self.inner.execute(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn begin_transaction(self, isolation) {
+  let tx : ZsTx = { inner: self.inner.begin_transaction(isolation), hold: self.hold }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn commit(self, tx) { self.inner.commit(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn rollback(self, tx) { self.inner.rollback(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZsDriver with fn close(self) { self.inner.close() }
+
+///|
+async fn zs_said(f : async () -> String) -> String {
+  f() catch {
+    @async.TimeoutError => "timed out"
+    @runtime.RuntimeError::Driver(@driver.DriverError::TransactionCapability(m)) => "refused: " + m
+    @driver.DriverError::TransactionCapability(m) => "refused: " + m
+    err => err.to_string()
+  }
+}
+
+///|
+async fn zs_run(
+  driver : &@driver.DatabaseDriver,
+  other : &@driver.DatabaseDriver,
+  label : String,
+  before : async (&@driver.DatabaseDriver) -> Unit,
+  arm : () -> Unit,
+  counts : () -> String,
+) -> Unit {
+  let sequence = @core.ScopedSequenceSpec::new(name="zs", scope=[ScalarScope(name="shop", scalar_type=String, path="shop")])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zs",
+      entities=[
+        @core.Entity::new("Row", properties=[
+          @core.Property::string("shop"),
+          @core.Property::int("no", nullable=true, computation=Some(@core.ComputationSpec::ScopedSequence(sequence))),
+        ]),
+        @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+      ],
+      interactions=[
+        @core.Interaction::public(name="PutNote", action=@core.Action::new("PutNote", kind=@core.ActionKind::Create)),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_action("PutNote", async fn(write, _ctx) {
+    let _ = write.create_fact("Note", Map([("text", @driver.SqlValue::Text("n"))]))
+  })
+  ctrl.setup()
+  let handle = @computations.ScopedSequenceHandle::new(
+    "Row.no",
+    @runtime.ComputationTarget::Property(entity="Row", property="no"),
+    sequence,
+    schema=Some(schema),
+  )
+  let scope = handle.encode_scope_key(Map([("shop", @driver.SqlValue::Text("a"))]))
+  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  let reserve = async fn() {
+    let r = handle.reserve_sequence_range(storage, driver, scope, 1)
+    "reserved \{r.start}"
+  }
+  println("SEQ \{label} first: \{zs_said(reserve)}")
+  before(other)
+  arm()
+  println("SEQ \{label} cancelled: \{zs_said(async fn() { @async.with_timeout(100, reserve) })} \{counts()}")
+  @async.sleep(500)
+  println("SEQ \{label} dispatch after it: \{zs_said(async fn() { @async.with_timeout(1500, async fn() { let _ = ctrl.dispatch("PutNote", @runtime.InteractionContext::new()); "done" }) })} \{counts()}")
+  println("SEQ \{label} plain statement after it: \{zs_said(async fn() { let _ = driver.execute("INSERT INTO \"Note\" (\"id\", \"text\") VALUES ('plain', 'plain')", []); "done" })}")
+  let ids = async fn(d : &@driver.DatabaseDriver) { d.query("SELECT \"text\" FROM \"Note\"", []).length().to_string() }
+  println("SEQ \{label} notes seen by this driver \{zs_said(() => ids(driver))}, by another connection \{zs_said(() => ids(other))}")
+  println("SEQ \{label} reserve again: \{zs_said(async fn() { @async.with_timeout(1500, reserve) })} \{counts()}")
+}
+
+///|
+async test "zs sqlite as shipped" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  zs_run(db, db, "SQLite, the driver as it is", _ => (), () => (), () => "")
+  db.close()
+}
+
+///|
+async test "zs sqlite wrapped" {
+  let path = "/private/tmp/claude-501/s/189661908435/scratchpad/c55j-worker/zs-" + @driver.current_time_ms().to_string() + ".db"
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  let hold = Ref(false)
+  let wrapped : ZsDriver = { inner: db, hold }
+  let other : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  zs_run(wrapped, other, "SQLite, a driver whose statements suspend", _ => (), () => hold.val = true, () => "")
+  db.close()
+  let again : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  println("SEQ SQLite wrapped, notes after the connection is closed: \{again.query("SELECT \"text\" FROM \"Note\"", []).length()}")
+  again.close()
+  other.close()
+}
+
+///|
+async test "zs pg" {
+  @driver.with_isolated_pg_db("zs_seq", async fn(pg) {
+    @async.with_task_group(async fn(group) {
+      zs_run(
+        pg, pg, "PostgreSQL, waiting for a lock",
+        async fn(_d) {
+          let holds = Ref(false)
+          group.spawn_bg(async fn() {
+            @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
+              let _ = tx.execute("LOCK TABLE \"_RealDictionary_\" IN ACCESS EXCLUSIVE MODE", [])
+              holds.val = true
+              @async.sleep(300)
+            })
+          })
+          while !holds.val { @async.sleep(5) }
+        },
+        () => (),
+        () => "(transactions open in the driver: \{pg.active_tx_count()}, connections in use: \{pg.in_flight_count()})",
+      )
+    })
+  })
+}
+
+///|
+async test "zs pg wrapped" {
+  @driver.with_isolated_pg_db("zs_seq", async fn(pg) {
+    let hold = Ref(false)
+    let wrapped : ZsDriver = { inner: pg, hold }
+    zs_run(wrapped, pg, "PostgreSQL, a driver that suspends between statements", _ => (), () => hold.val = true,
+      () => "(transactions open in the driver: \{pg.active_tx_count()}, connections in use: \{pg.in_flight_count()})")
+  })
+}

@@ -64,7 +64,7 @@ fix-commit: aecb16ba4741a86d75d7c0ebfbc1e9ad9a6daab4
   - 在事务体里或在保存点里；
   - 失败的派发怎样处理：`Abort`、`Continue`。
 
-  被拒绝的格断言：错误的种类与四个字段；处理器没有运行；业务表、`_InteractionEvent_`、`_DispatchIdempotency_` 的行数不变；`Continue` 之下事务照常往下走并提交。没有被拒绝的格断言派发成功，隔离级等于事务的。
+  被拒绝的格断言：错误的种类与四个字段；处理器没有运行；业务表、`_InteractionEvent_`、`_DispatchIdempotency_` 的行数不变；`Continue` 之下事务照常往下走并提交。`Abort` 之下事务体接住这个错误再往下走，事务仍作废：之后的派发与事务本身都报 `BusinessTransactionBoundary`（`Aborted`），什么都没有写下；这一格在第 55 圈验收之后补上，去掉它守的规则就失败（变体 J5，`docs/write-surface-closure/evidence/cycle-55/lane-b-m06/tests/`）。没有被拒绝的格断言派发成功，隔离级等于事务的。
 - 规则与各入口的结论：次序是 `ReadCommitted` < `Serializable`；计划为 `ReadOnly` 的按 `ReadCommitted` 执行，任何事务都满足（`isolation_satisfies`）。
 
   | 入口或情形 | 结论 |
@@ -76,7 +76,7 @@ fix-commit: aecb16ba4741a86d75d7c0ebfbc1e9ad9a6daab4
   | 只读 `Get`（没有订阅者，也不落事件） | 不会被拒绝：顶层也不开事务 |
   | 落事件或加锁的 `Get` | 按计划值比较；被可串行化的绑定订阅时，在 `ReadCommitted` 的事务里被拒绝 |
   | 系统交互（`InteractionVisibility::Internal`） | 没有例外，同一规则。框架自己派发它们的地方（定时触发）走 `Controller::dispatch`，自己开事务，不受影响 |
-  | 幂等键已经用过的重放 | 同样拒绝；只读过代码，没有写测试 |
+  | 幂等键已经用过的重放 | 同样拒绝，五张表不变；在 `Serializable` 的事务里照常重放，也不写。运行所得，两库，native 与 js：探针 `docs/write-surface-closure/evidence/cycle-55/lane-b-acceptor/probes/acc55_isolation_test.mbt.txt`，输出是同目录的 `secrets-isolation-truthy-fixed-native.txt` 与 `-js.txt`。没有写成测试 |
 
   `Controller::dispatch` 的 `isolation_override` 仍可以由调用方写明取更低的隔离级；事务内派发没有这个选项。
 - 类别普查（修复后）：`Controller::execute_dispatch_attempt_in_tx` 的全部调用方，与其它在已开的事务里执行交互的入口。

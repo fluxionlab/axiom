@@ -1,0 +1,12 @@
+$ [base e225a675] moon test --target native src/zz_m06_sweep_test.mbt
+ZZ batch of 3: ok, rows 0, counted true
+ZZ batch of 20000: ok, rows 19800, counted true
+ZZ overlap Abort, the later one fails first: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ overlap Abort, the earlier one fails last: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B ok | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ overlap Abort, the earlier one fails first: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last] counted 1 events [Last,Shelve] audited [] announced []
+ZZ overlap Abort, both end, earlier first: A ok | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last,First] counted 2 events [Last,First,Shelve] audited [] announced []
+ZZ overlap Continue, the later one fails first: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ overlap Continue, the earlier one fails last: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B ok | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ overlap Continue, the earlier one fails first: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last] counted 1 events [Last,Shelve] audited [] announced []
+ZZ overlap Continue, both end, earlier first: A ok | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last,First] counted 2 events [Last,First,Shelve] audited [] announced []
+Total tests: 10, passed: 10, failed: 0.

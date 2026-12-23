@@ -1,0 +1,39 @@
+The population after the merge of the task branch and the rows of N-180. HEAD = 29859a52; 6f9da20c = the task branch
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+check.txt: violations 0
+$ python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py | tail -1
+rows 54 errors 0
+$ python3 -I docs/write-surface-closure/evidence/cycle-55/lane-a-acceptor/scripts/changed_rows.py HEAD WORKTREE TR-122,TR-123
+TR-122	未归类	本项关闭（处置：加闸）	basis kept	
+TR-123	未归类	本项关闭（处置：删除）	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ python3 -I docs/write-surface-closure/evidence/cycle-55/lane-a-acceptor/scripts/changed_rows.py 6f9da20c WORKTREE TR-100,TR-101,TR-111,HX-058,HX-085,HX-086,TR-122,TR-123,TR-098,TR-099,TR-102,TR-103,TR-104,TR-105,TR-106,TR-107,TR-108,TR-109,TR-110,HX-060,HX-061
+HX-058	本项关闭（处置：保留；前提：TR-098、TR-099 删除	本项关闭（处置：保留）	basis kept	
+HX-060	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+HX-061	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+HX-085	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+HX-086	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+TR-098	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-099	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-100	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-101	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-102	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-103	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-104	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-105	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-106	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-107	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-108	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-109	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-110	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-111	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-122	未归类	本项关闭（处置：加闸）	basis kept	
+TR-123	未归类	本项关闭（处置：删除）	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh HEAD | grep -E 'MISSING|added pub'     (the 'pub let' is HX-177)
+## added pub lines: 135
+pub let external_process_settlement_prefix : String MISSING

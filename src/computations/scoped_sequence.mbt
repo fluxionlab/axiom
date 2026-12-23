@@ -2341,76 +2341,43 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
     self.spec,
   )
   let max_attempts : Int32 = 6
-  let mut attempt : Int32 = 0
-  let mut last_err_msg = ""
-  while attempt < max_attempts {
-    attempt = attempt + 1
-    let tx = driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
-      err => {
-        let rt_err = @runtime.RuntimeError::Driver(err)
-        match retryable_sequence_error_detail(rt_err) {
-          Some(msg) if attempt < max_attempts => {
-            last_err_msg = msg
-            continue
-          }
-          _ => raise rt_err
-        }
-      }
-    }
-    let ctx = @runtime.ComputationContext::new(
-      @kernel.Cap::mint(),
-      storage~,
-      tx~,
-      now_ms=@driver.current_time_ms(),
-      active_owner=Some(owner),
-    )
-    let result_opt : ReservedSequenceRange? = Some(
+  for attempt = 1; ; attempt = attempt + 1 {
+    // `with_transaction` ends the transaction also when this call is cancelled,
+    // which no `catch` here would see.
+    return @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+      let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage~,
+        tx~,
+        now_ms=@driver.current_time_ms(),
+        active_owner=Some(owner),
+      )
       allocate_reserved_range_in_tx(
         self.handle_id,
         self.spec,
         ctx,
         canonical_scope_json,
         count,
-      ),
-    ) catch {
+      )
+    }) catch {
       err => {
-        let _ = driver.rollback(tx) catch { _ => () }
-        match retryable_sequence_error_detail(err) {
-          Some(msg) if attempt < max_attempts => {
-            last_err_msg = msg
-            None
-          }
-          _ => raise err
+        let rt_err = match err {
+          @driver.DriverError::_ as err => @runtime.RuntimeError::Driver(err)
+          @runtime.RuntimeError::_ as err => err
+          err =>
+            @runtime.RuntimeError::ComputationFailed(
+              computation=self.handle_id,
+              message="\{err}",
+            )
         }
-      }
-    }
-    match result_opt {
-      None => continue
-      Some(reserved) => {
-        let mut commit_ok = true
-        driver.commit(tx) catch {
-          err => {
-            commit_ok = false
-            let _ = driver.rollback(tx) catch { _ => () }
-            let rt_err = @runtime.RuntimeError::Driver(err)
-            match retryable_sequence_error_detail(rt_err) {
-              Some(msg) if attempt < max_attempts => last_err_msg = msg
-              _ => raise rt_err
-            }
-          }
+        if attempt < max_attempts &&
+          retryable_sequence_error_detail(rt_err) is Some(_) {
+          continue attempt + 1
         }
-        if commit_ok {
-          return reserved
-        }
+        raise rt_err
       }
     }
   }
-  raise @runtime.RuntimeError::TransactionRetryExhausted(
-    operation="ScopedSequence::reserve_sequence_range:" + self.spec.name,
-    attempts=attempt,
-    isolation=@driver.IsolationLevel::ReadCommitted,
-    last_error=last_err_msg,
-  )
 }
 
 ///|

@@ -1,0 +1,102 @@
+ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+ZZ      13042 savepoint refused
+ZZ      4851 dispatch success
+ZZ      3453 savepoint success
+ZZ      2485 savepoint raised
+ZZ      3388 transaction committed
+ZZ      1779 transaction committed something
+ZZ      414 transaction committed without what a savepoint took back
+ZZ      15036 dispatch refused
+ZZ      3929 read success
+ZZ      6427 read refused
+ZZ      1846 dispatch returned an error
+ZZ      2612 transaction refused
+ZZ      43 read cancelled
+ZZ      441 dispatch cancelled
+ZZ      319 dispatch raised
+ZZ      242 savepoint cancelled
+ZZ      29 read raised
+ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+ZZ      1101 savepoint refused
+ZZ      1303 dispatch refused
+ZZ      315 read success
+ZZ      175 savepoint raised
+ZZ      528 read refused
+ZZ      289 transaction committed
+ZZ      376 dispatch success
+ZZ      251 savepoint success
+ZZ      132 dispatch returned an error
+ZZ      211 transaction refused
+ZZ      5 read cancelled
+ZZ      26 dispatch cancelled
+ZZ      40 transaction committed without what a savepoint took back
+ZZ      141 transaction committed something
+ZZ      20 dispatch raised
+ZZ      17 savepoint cancelled
+ZZ      2 read raised
+ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3465 faults
+ZZ      14958 dispatch refused
+ZZ      12949 savepoint refused
+ZZ      2793 savepoint raised
+ZZ      3016 savepoint success
+ZZ      3052 transaction committed
+ZZ      3686 read success
+ZZ      3528 dispatch success
+ZZ      1284 transaction committed something
+ZZ      6414 read refused
+ZZ      283 transaction committed without what a savepoint took back
+ZZ      2730 dispatch returned an error
+ZZ      2948 transaction refused
+ZZ      494 dispatch raised
+ZZ      181 read raised
+ZZ      361 dispatch cancelled
+ZZ      210 savepoint cancelled
+ZZ      38 read cancelled
+ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+ZZ      11647 dispatch success
+ZZ      2885 dispatch returned an error
+ZZ      5645 savepoint raised
+ZZ      8377 savepoint success
+ZZ      4635 transaction committed
+ZZ      3126 transaction committed something
+ZZ      1271 transaction committed without what a savepoint took back
+ZZ      7355 read success
+ZZ      1365 transaction refused
+ZZ      955 dispatch raised
+ZZ      898 dispatch refused
+ZZ      839 savepoint refused
+ZZ      444 read refused
+ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 297 faults
+ZZ      1098 savepoint refused
+ZZ      1285 dispatch refused
+ZZ      288 read success
+ZZ      217 savepoint raised
+ZZ      553 read refused
+ZZ      255 transaction committed
+ZZ      21 read raised
+ZZ      267 dispatch success
+ZZ      209 savepoint success
+ZZ      222 dispatch returned an error
+ZZ      245 transaction refused
+ZZ      4 read cancelled
+ZZ      31 dispatch cancelled
+ZZ      97 transaction committed something
+ZZ      29 transaction committed without what a savepoint took back
+ZZ      43 dispatch raised
+ZZ      16 savepoint cancelled
+ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+ZZ      986 dispatch success
+ZZ      249 dispatch returned an error
+ZZ      488 savepoint raised
+ZZ      711 savepoint success
+ZZ      379 transaction committed
+ZZ      260 transaction committed something
+ZZ      109 transaction committed without what a savepoint took back
+ZZ      629 read success
+ZZ      121 transaction refused
+ZZ      87 dispatch raised
+ZZ      85 dispatch refused
+ZZ      82 savepoint refused
+ZZ      38 read refused
+Total tests: 2, passed: 2, failed: 0.
+exit 0

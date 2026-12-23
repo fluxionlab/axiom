@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src/runtime 2795fdfa 'cancelled in a business transaction: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/runtime 2795fdfa 'cancelled in a business transaction: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green

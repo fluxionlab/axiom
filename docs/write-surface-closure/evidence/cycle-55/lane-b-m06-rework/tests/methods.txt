@@ -1,0 +1,69 @@
+# variants.sh methods, at 4bdc03a1, native: the check of one method taken away at a time
+
+== M:create_fact | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:476 ("kept action context: closed for what runs after the action in its transaction") failed: src/action_context_kept_test.mbt:488:9-488:80@fluxionlab/axiom FAILED: `"SQLite, phase 1, in a business transaction false: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, phase 1, in a business transaction false: closed; rows [box] counted 1 events [PutBox,PutS
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_fact: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, create_fact: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action fails: done; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action fails: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+[fluxionlab/axiom] test action_context_kept_test.mbt:529 ("kept action context: a write is running when the action ends") failed: src/action_context_kept_test.mbt:587:9-590:10@fluxionlab/axiom FAILED: `"SQLite, the action returns, in a business transaction false: committed; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, the action returns, in a business transaction false: failed; rows [] counted 0 events [PutShelf]
+Total tests: 4, passed: 0, failed: 4.
+== M:create_facts_batch | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_facts_batch: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, create_facts_batch: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:update_fact | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, update_fact: done; rows [late] counted 1 events [PutBox,PutShelf]" != "SQLite, update_fact: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:delete_fact | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, delete_fact: done; rows [] counted 1 events [PutBox,PutShelf]" != "SQLite, delete_fact: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:create_relation | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_relation: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, create_relation: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+-"SQLite, create_relation: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:update_relation | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, update_relation: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, update_relation: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+-"SQLite, update_relation: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:delete_relation | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, delete_relation: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, delete_relation: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:find_records | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, find_records: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, find_records: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:find_one | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, find_one: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, find_one: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:lock_records | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, lock_records: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, lock_records: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:find_relations | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, find_relations: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, find_relations: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:get_global_value | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, get_global_value: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, get_global_value: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:count | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, count: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, count: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:aggregate | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, aggregate: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, aggregate: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+-"SQLite, aggregate: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:find_page | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, find_page: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, find_page: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:hydrate_lookups | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, hydrate_lookups: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, hydrate_lookups: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:atomic_increment | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, atomic_increment: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, atomic_increment: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+-"SQLite, atomic_increment: fluxionlab/axiom/runtime.RuntimeError.Storage; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:atomic_compare_and_set | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, atomic_compare_and_set: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, atomic_compare_and_set: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:schedule_erase_subject | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, schedule_erase_subject: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, schedule_erase_subject: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== M:defer_scheduled_trigger | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, defer_scheduled_trigger: done; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, defer_scheduled_trigger: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.

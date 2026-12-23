@@ -1,0 +1,9 @@
+$ bash scripts/escape-proof.sh --target native src/computations d88b944b 'sequence reservation: *'
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:180 ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed: src/computations/sequence_reserve_transaction_test.mbt:200:3-200:72@fluxionlab/axiom FAILED: `0 != 1`
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:210 ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)") failed: src/computations/sequence_reserve_transaction_test.mbt:231:5-231:68@fluxionlab/axiom FAILED: `(1, 1) != (0, 0)`
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src/computations d88b944b 'sequence reservation: *'
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:180 ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed: src/computations/sequence_reserve_transaction_test.mbt:200:3-200:72@fluxionlab/axiom FAILED: `0 != 1`
+Total tests: 3, passed: 2, failed: 1.
+ESCAPE-PROOF: red [test-failure]

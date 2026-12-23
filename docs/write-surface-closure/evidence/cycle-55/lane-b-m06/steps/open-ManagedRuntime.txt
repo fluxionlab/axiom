@@ -1,0 +1,10 @@
+HX-196	close	NOT LOCKED	additions	无：方法体只有 `self.controller.driver(@kernel.Cap::mint()).close()`；为取自己的控制器
+TR-004	dispatch	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-005	dispatch_internal	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-006	drain_due_triggers	NOT LOCKED	M-04 末	经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage
+HX-091	new_worker	NOT LOCKED	M-04 末	交出句柄：returns（按派生的句柄基础集，第 1 节 (x)）
+HX-131	settle_external_process	NOT LOCKED	additions	经调用：方法体只有一次对 `settle_external_process` 的非限定调用（`src/facade.mbt:1017`，该名
+TR-001	setup	locked	不再裁定	经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_rel
+# ManagedRuntime: 19 public methods, 0 with a capability; without one and without a row 12: aggregate count decode_entity_patch_json decode_interaction_payload_json encode_record_json find_one find_page find_records find_relations get_global_value hydrate_lookups now_ms
+# without a capability, row not locked: 4: HX-196 TR-006 HX-091 HX-131
+# not locked, and not a public method (public fields, and symbols that are gone): HX-082 ManagedRuntime::controller HX-088 ManagedRuntime::outbox HX-089 ManagedRuntime::triggers HX-090 ManagedRuntime::external_processes

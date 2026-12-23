@@ -1,0 +1,36 @@
+# variants.sh Q1 Q2 Q3 Q4
+
+# at 4bdc03a1
+== Q1 | native | sequence_reserve_transaction_test.mbt
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:180 ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed: src/computations/sequence_reserve_transaction_test.mbt:200:3-200:72@fluxionlab/axiom FAILED: `0 != 1`
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:210 ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)") failed: src/computations/sequence_reserve_transaction_test.mbt:231:5-231:68@fluxionlab/axiom FAILED: `(1, 1) != (0, 0)`
+Total tests: 3, passed: 1, failed: 2.
+== Q1 | js | sequence_reserve_transaction_test.mbt
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:180 ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed: src/computations/sequence_reserve_transaction_test.mbt:200:3-200:72@fluxionlab/axiom FAILED: `0 != 1`
+Total tests: 3, passed: 2, failed: 1.
+
+# at 7ede67cd
+== Q2 | native | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+== Q2 | js | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+
+# at 7ede67cd
+== Q3 | native | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+== Q3 | js | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+
+# at 7ede67cd
+== Q4 | native | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: src/computations/sequence_reserve_transaction_test.mbt:250:3-250:47@fluxionlab/axiom FAILED: the reservation was expected to fail
+Total tests: 3, passed: 2, failed: 1.
+== Q4 | js | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: src/computations/sequence_reserve_transaction_test.mbt:250:3-250:47@fluxionlab/axiom FAILED: the reservation was expected to fail
+Total tests: 3, passed: 2, failed: 1.

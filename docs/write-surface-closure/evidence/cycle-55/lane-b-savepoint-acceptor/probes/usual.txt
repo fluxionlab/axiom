@@ -1,0 +1,24 @@
+== 1a72a1b9 native
+ZZ SQLite | a: same event true, runs 1, listed 1, read [1, 1, 1] | b: same event true, runs 2, listed 2, read [2, 2, 2] | c: same event true, runs 3, listed 3, read [3, 3, 3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4, 4, 4] | d: same event true, runs 5, listed 4, read [4, 4, 4]
+ZZ SQLite | rows 4, results 4
+ZZ PostgreSQL | a: same event true, runs 1, listed 1, read [1] | b: same event true, runs 2, listed 2, read [2] | c: same event true, runs 3, listed 3, read [3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4] | d: same event true, runs 5, listed 4, read [4]
+ZZ PostgreSQL | rows 4, results 4
+Total tests: 1, passed: 1, failed: 0.
+== 1a72a1b9 js
+ZZ SQLite | a: same event true, runs 1, listed 1, read [1, 1, 1] | b: same event true, runs 2, listed 2, read [2, 2, 2] | c: same event true, runs 3, listed 3, read [3, 3, 3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4, 4, 4] | d: same event true, runs 5, listed 4, read [4, 4, 4]
+ZZ SQLite | rows 4, results 4
+ZZ PostgreSQL | a: same event true, runs 1, listed 1, read [1] | b: same event true, runs 2, listed 2, read [2] | c: same event true, runs 3, listed 3, read [3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4] | d: same event true, runs 5, listed 4, read [4]
+ZZ PostgreSQL | rows 4, results 4
+Total tests: 1, passed: 1, failed: 0.
+== a87d58ba native
+ZZ SQLite | a: same event true, runs 1, listed 1, read [1, 1, 1] | b: same event true, runs 2, listed 2, read [2, 2, 2] | c: same event true, runs 3, listed 3, read [3, 3, 3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4, 4, 4] | d: same event true, runs 5, listed 4, read [4, 4, 4]
+ZZ SQLite | rows 4, results 4
+ZZ PostgreSQL | a: same event true, runs 1, listed 1, read [1] | b: same event true, runs 2, listed 2, read [2] | c: same event true, runs 3, listed 3, read [3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4] | d: same event true, runs 5, listed 4, read [4]
+ZZ PostgreSQL | rows 4, results 4
+Total tests: 1, passed: 1, failed: 0.
+== a87d58ba js
+ZZ SQLite | a: same event true, runs 1, listed 1, read [1, 1, 1] | b: same event true, runs 2, listed 2, read [2, 2, 2] | c: same event true, runs 3, listed 3, read [3, 3, 3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4, 4, 4] | d: same event true, runs 5, listed 4, read [4, 4, 4]
+ZZ SQLite | rows 4, results 4
+ZZ PostgreSQL | a: same event true, runs 1, listed 1, read [1] | b: same event true, runs 2, listed 2, read [2] | c: same event true, runs 3, listed 3, read [3] | a again in the savepoint: true, runs 3 | d: same event true, runs 4, listed 4, read [4] | d: same event true, runs 5, listed 4, read [4]
+ZZ PostgreSQL | rows 4, results 4
+Total tests: 1, passed: 1, failed: 0.

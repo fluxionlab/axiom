@@ -1,0 +1,10 @@
+$ [b7c9f6ca] moon test --target native src/driver/yy_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+YY1 PostgreSQL: the application's own ROLLBACK ok; commit ok; rows 0
+YY1 SQLite: the application's own ROLLBACK ok; commit error fluxionlab/axiom/driver.DriverError.QueryFailed; rows 0
+YY2 PostgreSQL: error fluxionlab/axiom/driver.DriverError.QueryFailed; ok; commit ok
+$ [b7c9f6ca] moon test --target js src/driver/yy_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+YY1 PostgreSQL: the application's own ROLLBACK ok; commit ok; rows 0
+YY1 SQLite: the application's own ROLLBACK ok; commit error fluxionlab/axiom/driver.DriverError.QueryFailed; rows 0
+YY2 PostgreSQL: ok; ok; commit ok
