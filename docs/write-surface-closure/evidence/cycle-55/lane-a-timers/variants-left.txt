@@ -1,0 +1,163 @@
+commit e1e25579
+== none
+-- native
+Total tests: 3, passed: 3, failed: 0.
+Total tests: 14, passed: 14, failed: 0.
+-- js
+Total tests: 3, passed: 3, failed: 0.
+Total tests: 14, passed: 14, failed: 0.
+== no timer is cleared
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+== the timers of every computation are cleared
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+== only of the ids the next version has
+-- native
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 2, failed: 1.
+== only of the ids the version before had
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+== the target does not count
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a Transform that moves to another record makes there what it makes in an empty database") failed
+("two Transforms that trade their records make there what they make in an empty database") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 9, failed: 5.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a Transform that moves to another record makes there what it makes in an empty database") failed
+("two Transforms that trade their records make there what they make in an empty database") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 9, failed: 5.
+== the id does not count
+-- native
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 2, failed: 1.
+("two Transforms that trade their records make there what they make in an empty database") failed
+Total tests: 14, passed: 13, failed: 1.
+-- js
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 2, failed: 1.
+("two Transforms that trade their records make there what they make in an empty database") failed
+Total tests: 14, passed: 13, failed: 1.
+== a leased timer stays
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+== only a leased timer goes
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+== one that has fired goes too
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+== a declared trigger of that name goes too
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+Total tests: 3, passed: 2, failed: 1.
+== whoever set it
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+== not in batches
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 11, failed: 3.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 11, failed: 3.
+== not in one transaction
+-- native
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a Transform that moves to another record makes there what it makes in an empty database") failed
+("two Transforms that trade their records make there what they make in an empty database") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 9, failed: 5.
+-- js
+("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed
+("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed
+("after a migration a timer that waits fires for the computation that set it on its target or for none") failed
+Total tests: 3, passed: 0, failed: 3.
+("a computation that moves to another target leaves its state behind also when nothing is rebuilt") failed
+("a state machine that moves to another record is in no state there") failed
+("a Transform that moves to another record makes there what it makes in an empty database") failed
+("two Transforms that trade their records make there what they make in an empty database") failed
+("a computation that moves to another target leaves behind all state kept under its id") failed
+Total tests: 14, passed: 9, failed: 5.

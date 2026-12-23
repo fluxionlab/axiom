@@ -1,0 +1,35 @@
+commit 261d8e58
+$ moon test --target native src/core
+Total tests: 103, passed: 103, failed: 0.
+$ moon test --target native src/storage
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target native src/runtime
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target native src/computations
+Total tests: 181, passed: 181, failed: 0.
+$ moon test --target native src/async_computations
+Total tests: 94, passed: 94, failed: 0.
+$ moon test --target native src/migration
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target native src/.
+Total tests: 447, passed: 447, failed: 0.
+$ moon test --target js src/core
+Total tests: 103, passed: 103, failed: 0.
+$ moon test --target js src/storage
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target js src/runtime
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target js src/computations
+Total tests: 181, passed: 181, failed: 0.
+$ moon test --target js src/async_computations
+Total tests: 94, passed: 94, failed: 0.
+$ moon test --target js src/migration
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target js src/.
+Total tests: 447, passed: 447, failed: 0.
+$ moon check --target native --deny-warn
+Finished. moon: ran 40 tasks, now up to date
+$ moon check --target js --deny-warn
+Finished. moon: ran 26 tasks, now up to date
+$ moon check --target wasm-gc --deny-warn src/core
+Finished. moon: ran 2 tasks, now up to date

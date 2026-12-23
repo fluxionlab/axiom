@@ -27,11 +27,11 @@ fix-commit: 3f89953474b4caad4c4b2341c1ee65f59ee37c27
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：重复的 id 只试了「两条都显式写」，没有试「显式的一条等于另一条的缺省 id」；运行期的测试里两条绑定的 id 总是不同。
 - 要补的覆盖：
-  - `src/core/computation_id_owner_test.mbt`（native、js、wasm-gc）：全局值、实体、关系、单列、多列各三种声明方式，15 种都被拒绝，报错写出 id 与两边的目标；把自己的规范键写成 id 的一条同样换算；11 种合法的相近写法编译通过。
+  - `src/core/computation_id_owner_test.mbt`（native、js、wasm-gc）：全局值、实体、关系、单列、多列各三种声明方式，15 种都被拒绝，报错写出 id 与两边的目标；缺省 id 在关系的列上、相撞的两条中间隔着别的绑定，也被拒绝；把自己的规范键写成 id 的一条同样换算；11 种合法的相近写法编译通过。
   - `src/computation_id_shared_test.mbt`（SQLite 与 PostgreSQL，native 与 js）：两个情形在 id 不同时互不影响，id 相同时编译不过。
 - 类别普查：见下节。
 - red-first 证明：`bash scripts/escape-proof.sh src/core 5edd212c '*default*'`、`bash scripts/escape-proof.sh src 5edd212c '*whichever controller takes it'`、`bash scripts/escape-proof.sh src 5edd212c 'computations of two controllers share*'` → 都是 `red [test-failure]`（`E/red-first.txt`）；修复后通过（`E/green.txt`）。
-- 变体（`E/variants.txt`）：去掉新的查重，两个文件都变红；去掉对 `b.id` 的查重，一个测试变红；把换算那一处的写法改掉、测试只换 id 的字面，全部仍通过，所以查重与使用不会各用各的。
+- 变体（`E/variants.txt`；验收提出的两个在 `E/plan-variants-2.txt`：只查相邻的两条、不换算关系的列，各有一个测试变红）：去掉新的查重，两个文件都变红；去掉对 `b.id` 的查重，一个测试变红；把换算那一处的写法改掉、测试只换 id 的字面，全部仍通过，所以查重与使用不会各用各的。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。
 
@@ -50,7 +50,7 @@ fix-commit: 3f89953474b4caad4c4b2341c1ee65f59ee37c27
 | 异步任务表 | `table_name_key` | 每次用表之前按同一个键核对 | 相同 |
 | 异步引擎的定义 id | 登记时查重 | 只供调用引擎的人取用；计算以声明的 id 运行 | 相同 |
 | 触发器、外部过程、出箱的名字 | 各类之内按名字查重 | 同一张表里再加种类：`spec:`、`extproc:`、`computation_timer:`，出箱里外部过程加 `external_process:` | 相同；名字是标识符，不含冒号 |
-| 迁移的先后次序 `rank_by_ctx` | 不适用 | 目标的键、清单的上下文与计算 id 放在一张表里，可能取到别的计算的次序 | 只在没有依赖的计算之间排先后，依赖边另算；读码，没有试 |
+| 迁移的先后次序 `rank_by_ctx` | 不适用 | 目标的键、清单的上下文与计算 id 放在一张表里，可能取到别的计算的次序 | 依赖写在声明里时另有依赖边，没有看到算错；handle 报告的依赖多于声明时会排错次序，由验收试出，登记为该任务的 OOS-49，不在本条修 |
 | 实体、关系、索引的物理名 | 按字面查名字 | 数据库里的物理名（大小写、长度） | 已登记为该任务的 OOS-24，负责人定为另立任务（N-78） |
 
-普查以一份 schema 为界。跨版本的一种情形只读了码，没有试：前一版的计算留下的计时器，后一版由得到同一个 id 的另一个计算收到（迁移清理内部状态，不清理计时器），已写进提案交主 agent 登记。
+普查以一份 schema 为界。跨版本的一种情形另有一条：前一版的计算留下的计时器，后一版由得到同一个 id 的另一个计算收到，见 `2026-12-23-migration-hands-on-timers-of-an-earlier-target.md`。

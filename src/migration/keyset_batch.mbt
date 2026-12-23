@@ -556,8 +556,8 @@ async fn run_batched_short_tx_phase2(
         let inv_cnt = invalidate_retired_async_task_tables_in_tx(
           tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
         )
-        clear_state_of_earlier_targets_in_tx(
-          controller, tx, previous_manifest, next_manifest,
+        clear_leavings_of_earlier_targets_in_tx(
+          controller, tx, previous_manifest, next_manifest, catalog_in_tx,
         )
         ensure_entity_identity_indexes_in_tx(
           controller.storage(@kernel.Cap::mint()),
@@ -1579,12 +1579,11 @@ async fn run_batched_short_tx_phase2(
                 owner,
                 clear_transform_state=clear_tf,
               )
-              let comp_ctx = @runtime.ComputationContext::new(
+              let comp_ctx = controller.rebuild_context(
                 @kernel.Cap::mint(),
-                storage=controller.storage(@kernel.Cap::mint()),
                 tx~,
                 now_ms=controller.now_ms(),
-                active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
+                owner=@runtime.ComputationOwner::of_handle(handle),
               )
               let out = handle.compute_full(comp_ctx, None) catch {
                 err => raise MigrationError::Runtime(err)
@@ -1676,14 +1675,11 @@ async fn run_batched_short_tx_phase2(
                   batch_size,
                   stats=Some(stats_tracker),
                 )
-                let comp_ctx = @runtime.ComputationContext::new(
+                let comp_ctx = controller.rebuild_context(
                   @kernel.Cap::mint(),
-                  storage=controller.storage(@kernel.Cap::mint()),
                   tx~,
                   now_ms=controller.now_ms(),
-                  active_owner=Some(
-                    @runtime.ComputationOwner::of_handle(handle),
-                  ),
+                  owner=@runtime.ComputationOwner::of_handle(handle),
                 )
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 for rec in rows {

@@ -95,6 +95,7 @@ fn pni_schema(
   let columns = () => {
     [
       @core.Property::string("kind", nullable=true),
+      @core.Property::int("n", nullable=true),
       @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
     ]
   }
@@ -250,6 +251,79 @@ test "a cycle through a view is refused whatever id its computation has" {
     }
   }
   assert_eq(compiled, [])
+}
+
+///|
+/// `id` says which rows of the base are deleted, and `behind` computes another
+/// column of the same rows from the view. No edge leads from the one to the
+/// other but through the view. The first reads that column if `cyclic`.
+fn pni_two_columns(
+  view : PniView,
+  id : String,
+  first : Bool,
+  cyclic~ : Bool,
+) -> @core.Schema raise @core.SchemaError {
+  let reads = (record : String, field : String) => {
+    @core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name="reads", data_deps=[
+        @core.DataDepSpec::new(
+          "read",
+          RecordDep(record_name=record, attribute_query=[field], match_exp=None),
+        ),
+      ]),
+    )
+  }
+  let deletes = @core.ComputationBinding::new(
+    id=Some(id),
+    target=Property(
+      record=view.base,
+      property=@core.hard_deletion_property_name,
+    ),
+    spec=if cyclic { reads(view.base, "n") } else { reads("Apart", "v") },
+  )
+  let behind = @core.ComputationBinding::new(
+    id=Some("behind"),
+    target=Property(record=view.base, property="n"),
+    spec=reads(view.name, "kind"),
+    requires_serializable=true,
+  )
+  pni_schema(view, if first { [deletes, behind] } else { [behind, deletes] })
+}
+
+///|
+test "a cycle of two columns of one record through a view is refused whatever id its computation has" {
+  let compiled = []
+  for view in pni_views() {
+    for id in ["deletes", view.shown] {
+      for first in [true, false] {
+        try {
+          let _ = pni_two_columns(view, id, first, cyclic=true)
+          compiled.push(view.name + " " + id + " " + first.to_string())
+        } catch {
+          CyclicDependency(..) => ()
+          e => raise e
+        }
+      }
+    }
+  }
+  assert_eq(compiled, [])
+}
+
+///|
+/// The kind stands before the name of a view, and the id of a binding as it is
+/// written.
+test "the order of a plan shows each view and each computation once, a view behind what writes its base" {
+  for view in pni_views() {
+    for id in ["deletes", view.name] {
+      for first in [true, false] {
+        let order = pni_two_columns(view, id, first, cyclic=false).plan().topological_order
+        assert_eq(
+          (view.name, first, order),
+          (view.name, first, [id, view.shown, "behind"]),
+        )
+      }
+    }
+  }
 }
 
 ///|
