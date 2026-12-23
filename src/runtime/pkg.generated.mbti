@@ -9,6 +9,7 @@ import {
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -237,6 +238,7 @@ pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @s
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn ComputationContext::get_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
+pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise RuntimeError) -> T raise RuntimeError
 pub async fn ComputationContext::lock_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
 pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
 pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
@@ -736,7 +738,7 @@ pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
-pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?, left_running? : @ref.Ref[Bool]) -> Unit raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupAction {

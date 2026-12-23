@@ -1258,15 +1258,15 @@ pub async fn AsyncComputationEngine::handle_async_return(
         now_ms=controller.now_ms(),
         active_owner=Some(owner),
       )
-      let rctx : AsyncReturnContext = {
-        comp_ctx,
-        isolation,
-        attempt,
-        host_id: task.host_record_id,
-      }
-      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
-        err => raise lift_async_callback_error(owner.id, err)
-      }
+      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+        let rctx : AsyncReturnContext = {
+          comp_ctx: lent,
+          isolation,
+          attempt,
+          host_id: task.host_record_id,
+        }
+        (entry.def.async_return)(rctx, task.result, task.args)
+      })
       apply_return_result_in_tx(
         owner.id,
         comp_ctx,

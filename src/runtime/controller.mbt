@@ -1765,15 +1765,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         hooks=self.hooks,
       )
       let phase1_wave : Array[@storage.RecordMutationEvent] = []
-      for hook in self.hooks {
-        let extra = hook.after_propagation_before_finalize(
-          phase1_ctx,
-          detached_events(wave_input),
-        )
-        for ev in extra {
-          phase1_wave.push(detached_event(ev))
-        }
-      }
+      self.ask_phase1_hooks(phase1_ctx, wave_input, phase1_wave)
       if phase1_wave.length() == 0 {
         break
       }
@@ -3098,6 +3090,30 @@ fn Controller::collect_event_source_secret_columns(
 }
 
 ///|
+/// Adds to `wave` what each `RuntimeHook::after_propagation_before_finalize` returns for
+/// `events`.
+async fn Controller::ask_phase1_hooks(
+  self : Controller,
+  ctx : ComputationContext,
+  events : Array[@storage.RecordMutationEvent],
+  wave : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  for hook in self.hooks {
+    let extra = ctx.lend(
+      @kernel.Cap::mint(),
+      "hook",
+      "after_propagation_before_finalize",
+      async fn(lent) raise RuntimeError {
+        hook.after_propagation_before_finalize(lent, detached_events(events))
+      },
+    )
+    for ev in extra {
+      wave.push(detached_event(ev))
+    }
+  }
+}
+
+///|
 /// Phase 1 transactional hook runner:
 /// Invokes `RuntimeHook::after_propagation_before_finalize` once per hook after initial
 /// `Scheduler::propagate` convergence. If hooks return controlled state-advancement events
@@ -3112,6 +3128,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   force_full_old_record~ : Bool = false,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
@@ -3125,19 +3142,12 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     now_ms~,
     hooks=self.hooks,
     full_old_record_entities=Some(dyn_full),
+    left_running~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   // Also when a hook or the propagation fails
   defer events.append(phase1_wave)
-  for hook in self.hooks {
-    let extra = hook.after_propagation_before_finalize(
-      phase1_ctx,
-      detached_events(events),
-    )
-    for ev in extra {
-      phase1_wave.push(detached_event(ev))
-    }
-  }
+  self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
   if phase1_wave.length() > 0 {
     sched.propagate_with_async_hooks(
       @kernel.Cap::mint(),
@@ -3148,6 +3158,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
   }
 }
@@ -3296,7 +3307,8 @@ priv struct DispatchAttemptOutput {
 /// secret values known before the attempt: they are redacted from its error, from its
 /// `after_dispatch` context, and from what it keeps for a replay. The attempt adds to them
 /// those it reads and writes. `left_running` tells, however the attempt ends, that a task of
-/// its action was still using the write context when the action ended.
+/// its action was still using the write context when the action ended, or one of another
+/// callback the context that was lent to it.
 async fn Controller::execute_dispatch_attempt_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -3580,7 +3592,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   if !is_get {
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
-        let loan = Loan::new("action '" + interaction_name + "'")
+        let loan = Loan::new("action", interaction_name, left_running~)
         let write_ctx : ActionWriteContext = {
           loan,
           tx,
@@ -3599,16 +3611,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           scheduled_erasures,
           deferred_trigger_due_at_ms,
         }
-        {
-          defer {
-            loan.close()
-            left_running.val = loan.running > 0
-          }
+        loan.lasts_for(async fn() raise RuntimeError {
           action_fn(write_ctx, ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-        }
-        loan.require_nothing_running()
+        })
       }
       None => ()
     }
@@ -3627,6 +3634,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
   }
 
@@ -3638,6 +3646,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     now_ms,
     events,
     force_full_old_record=need_audit_full_snapshot,
+    left_running~,
   )
 
   // Same-transaction tail-phase subject PII erasure (imperative `schedule_erase_subject`
@@ -3707,6 +3716,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           skip_idempotency_key=skip_idem_pair,
           run_before_commit=false,
           force_full_old_record=need_audit_full_snapshot,
+          left_running~,
         )
       }
       for desc in erase_blobs {

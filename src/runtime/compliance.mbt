@@ -1329,6 +1329,7 @@ async fn Controller::erase_subject_in_tx(
   skip_idempotency_key~ : (String, String)? = None,
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> (SubjectErasureReport, Array[@storage.ExternalBlobDescriptor]) raise RuntimeError {
   if subject_kind.trim().length() == 0 {
     raise RuntimeError::InvalidPayload(
@@ -2193,6 +2194,7 @@ async fn Controller::erase_subject_in_tx(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
     self.run_phase1_hooks_and_propagate_once(
       sched,
@@ -2200,6 +2202,7 @@ async fn Controller::erase_subject_in_tx(
       now_ms,
       fact_events,
       force_full_old_record~,
+      left_running~,
     )
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
