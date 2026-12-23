@@ -1,7 +1,7 @@
-# M-04 step (8), batch A2: outbox, scheduled triggers, external processes, erasure. Positions are those of 978c3e8.
+# M-04 step (8), batch A2: outbox, scheduled triggers, external processes. The rows left out wait for N-148. Positions are those of 978c3e8.
 _A = '裁定：第 54 圈，位置取自 978c3e8。'
 _E = ('（M-04 第 (8) 步 A2；引到的命令输出在 `evidence/cycle-54/lane-a/`：`p1/p1.txt`、`b3/b3.txt`、`b3/p2-probes.tsv`、`b3/p2-run.txt`，都取自 a71651b，'
-      '引到的声明在 978c3e8 上文字相同（依据另外写明的除外），见 `evidence/cycle-54/lane-c-a2/cited-a71651b.txt`）')
+      '引到的声明在 978c3e8 上文字相同，见 `evidence/cycle-54/lane-c-a2/cited-a71651b.txt`）')
 _CLS = '由声明驱动的框架写'
 _G = 'A2'
 # Where a driver or a transaction given by the caller comes from.
@@ -22,18 +22,8 @@ GROUPS += [
     ('M-04 第 (8) 步 A2', _G,
      '`evidence/cycle-54/lane-a/` 下的 `p1/p1.txt`、`b3/b3.txt`、`b3/p2-run.txt`（逐行语义裁定，不按共用条件成组）',
      '无：逐行裁定；孪生行在 `evidence/cycle-54/lane-c-a2/proposal.md` 列出',
-     15),
+     9),
 ]
-
-
-def _setup(pos, stmts, extra, tables):
-    return (_A + _E + '本行（' + pos + '）只建框架表：' + stmts + '`execute_managed_ddl`（`src/async_computations/managed_effects_ddl.mbt:315`）把编译好的语句逐条在 driver 上执行，'
-            '语句全部是 `CREATE TABLE IF NOT EXISTS` 与 `CREATE INDEX IF NOT EXISTS`，不写任何行；`b3/b3.txt` 本行也只到这一处。' + extra +
-            '写集：' + tables + '，表名、列与索引都是源码里的常量。调用方给的存储只取 `schema_dialect`，决定方言与标识符的长度上限，选不了建哪张表，也与引擎或控制器持哪一份 schema 无关。'
-            '与已锁定的 SN-007 建框架表的部分同理：固定的框架对象，写集静态确定，按 P-1 口径 (a) 成立。'
-            '本行是公开类型实现的公开 trait 方法，内核在建库时调用（`src/runtime/controller.mbt:2147`、`:2185`），应用也可以自己调用：'
-            'driver 是应用自己的（OOS-05），或是同一类钩子方法交来的内核的（`src/runtime/pkg.generated.mbti:906`、`:951`、`:962`、`:963`，OOS-03），两种上应用本来就能执行任意 SQL，本行仍只发这几条语句，不增加能力。'
-            '应用的实体与框架表同名是 OOS-24，不改变本行。不带前提。')
 
 
 def _settle(sig, how):
@@ -71,43 +61,14 @@ _DRAIN = ('写分三部分。(1) 队列行自身：' + _TRG.replace('写集：',
           '(3) 经别的人口行做的写，归那些行，下面只列编号，不陈述它们的归类：派发声明的 `target_interaction`（`src/async_computations/scheduled_trigger.mbt:3559`，TR-131，带内核自己的凭据 `:3555`）与 `target_event_source`（`:3642`，TR-132），两个名字编译时核对过（`src/core/compile.mbt:1748`、`:1758`）；'
           '宿主行的改动与定时器的时钟事件经 `propagate_trigger_events_in_tx`（`src/async_computations/scheduled_trigger.mbt:2199`）传播并交给提交前的钩子（`:2208` TR-125，`:2227` TR-126）。'
           '`b3/b3.txt` 本行「别的含写汇点的声明」一栏里，属于本包的有九个：上面的领取、记进度、记终态、记失败、改期，三个执行函数，与经派发到达的擦除钩子实现；其余属于内核别的包，经 (3) 的派发与传播到达。`execute_realtime_trigger`（`:4071`）自己只记终态与交出时钟事件，不写宿主行。'
-          '调用方给控制器、时刻、条数、租约持有者与时长、重试选项与链深：只决定何时、领哪些到期的行，选不了写哪个实体或哪些列；给一个偏大的时刻会提前触发，但触发之前还要按宿主行现在的截止时刻、围栏与匹配条件复核。'
+          '调用方给控制器、时刻、条数、租约持有者与时长、重试选项与链深：只决定何时、领哪些到期的行，选不了写哪个实体或哪些列；给一个偏大的时刻会提前触发，因为哪些行到期、触发器的宿主行现在的截止时刻到没到（`src/async_computations/scheduled_trigger.mbt:2885`）都以给定的时刻为准；提前触发写的仍是声明的实体与列。'
           '所凭的声明：控制器 schema 的 `ScheduledTriggerSpec`（`src/core/ports.mbt:95`）与 `ExternalProcessSpec`（`:137`）。按 P-1 口径 (a) 成立。不带前提。')
 
-_ERASE = ('所做的写都经登记在控制器上的擦除钩子：列表是私有字段（`src/runtime/controller.mbt:1103`），由 `Controller::register_pii_erasure_hook`（`:1462`）加入。写归钩子所在的行，下面只列编号，不陈述它们的归类：内核自己的实现只有 `OutboxEngine`（TR-027；`git grep -n "PiiErasureHook for" 978c3e8 -- src`，其余在测试里），应用的实现是 HX-071、HX-072。'
-          '本行自己没有写语句，不选定写哪张表、哪一列，也不改动调用方给的主体种类、主体 id 与模式。它不是内核跨包管道：非测试的调用点只有同包的 `erase_subject_in_tx`（`src/runtime/compliance.mbt:2257`；这个声明在 a71651b 之后改过，这一处调用没有变）与 `src/runtime/controller.mbt:1497`'
-          '（`git grep -n notify_pii_erasure_hooks 978c3e8 -- src`，其余在测试里），它公开不是因为包的边界，D-04 列举的已知成员里也没有它。'
-          'D-04 要「写不出声明绑定的加闸」，本行写得出：内核的钩子只取上下文里的主体与模式（默认实现，`src/runtime/protocol.mbt:2331`），写哪些行、哪些列由它按引擎所持的 schema 的 `@pii` 注解选定（`src/async_computations/outbox.mbt:2405`），不由调用方选；`Controller::erase_subject`（TR-112）擦除 `_Outbox_` 的那一步走的就是本行这条路。应用的钩子写什么由应用的实现定，与经 TR-112 到达时相同。'
-          + _TX + '并且也能直接调用同一个钩子（它是公开 trait 的方法），所以本行不增加能力。与 TR-128、TR-129 按入口行写的方式相同：本行不带前提，所引的行改判不改变本行。暂定类别是内核跨包管道（规则 C6），理由如上，不取。')
-
 ROWS.update({
-    'TR-015': (_G, 'impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup', _CLS,
-        _setup('`src/async_computations/external_process.mbt:1051`–`:1059`',
-               '依次调 `setup_outbox_table`（`:1057`）与 `setup_scheduled_trigger_table`（`:1058`）。',
-               '它另把给定的存储记进引擎的私有字段 `storage_cache`（`src/async_computations/external_process.mbt:1056`），那是进程内的状态，供提交前的钩子读库时用。',
-               '框架表 `_Outbox_` 与 `_ScheduledTrigger_` 及其索引（`src/async_computations/managed_effects_ddl.mbt:3`、`:7`、`:32`、`:179`）')),
-    'TR-025': (_G, 'impl @runtime.RuntimeHook for OutboxEngine :: on_setup', _CLS,
-        _setup('`src/async_computations/outbox.mbt:1951`–`:1957`', '调 `setup_outbox_table`（`:1956`）。', '',
-               '框架表 `_Outbox_` 及其索引（`src/async_computations/managed_effects_ddl.mbt:3`、`:32`）')),
-    'TR-035': (_G, 'impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup', _CLS,
-        _setup('`src/async_computations/scheduled_trigger.mbt:942`–`:949`', '调 `setup_scheduled_trigger_table`（`:948`）。',
-               '它另把给定的存储记进引擎的私有字段 `storage_cache`（`src/async_computations/scheduled_trigger.mbt:947`），那是进程内的状态，供提交前的钩子读库时用。',
-               '框架表 `_ScheduledTrigger_` 及其索引（`src/async_computations/managed_effects_ddl.mbt:7`、`:179`）')),
     'TR-018': (_G, 'ExternalProcessEngine::settle_external_process', _CLS,
         _settle('`src/async_computations/external_process.mbt:1994`–`:2010`', '不用引擎自己（`:2005`），把全部参数交给实现（`:2006`）。')),
     'TR-019': (_G, 'settle_external_process', _CLS,
         _settle('`src/async_computations/external_process.mbt:2015`–`:2029`', '把全部参数交给实现（`:2025`）。')),
-    'TR-022': (_G, 'ManagedWorker::poll_outbox_once', _CLS,
-        _A + _E + '本行（`src/async_computations/managed_worker.mbt:335`–`:508`）自己没有写语句，每一步写都是对别的人口行的调用：收回过期租约（`:359`，TR-032）、领取一批（`:364`，TR-029）、结算外部过程（`:394`，TR-019）、确认（`:411`、`:449`，TR-030）、记失败（`:434`、`:470`、`:485`，TR-031）。'
-        '`b3/b3.txt` 本行「别的含写汇点的声明」一栏就是这五行的写语句所在的声明，没有别的。按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类：五行都是「由声明驱动的框架写」（TR-032 已锁定，其余四行在本批）。'
-        '本行自己定的只有：driver 取自控制器（`:357`，内核铸造能力）；主题是登记过处理函数的那些（`:349`）；租约持有者、条数、时长取自配置；结算哪个过程、哪个宿主、哪个围栏取自领到的条目里的命令（`:381`），交给结算之后仍按控制器的声明与围栏核对。'
-        '应用的处理函数只收到条目或命令，不收到事务、driver 或存储，它返回的结果只是结算的值。引擎可以由应用给（`:353`），它持的 schema 不一定是控制器的；所转的四个引擎方法里只有记失败读它，用来找出要从错误文本里抹去的机密列，不影响写哪张表、哪几列。不带前提。'),
-    'TR-023': (_G, 'ManagedWorker::poll_triggers_once', _CLS,
-        _A + _E + '本行（`src/async_computations/managed_worker.mbt:520`–`:631`）自己没有写语句：先在控制器的 driver 上取会话级的建议锁（driver 不支持时用进程内的互斥标记，`src/async_computations/managed_worker.mbt:129`），取不到就返回；取到后只调一次排空，有应用给的引擎时调 TR-038，没有时调 TR-039，结束时放锁。锁不落任何行。'
-        '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类：两行都是「由声明驱动的框架写」，都在本批。交给它们的控制器是本行自己的，条数、租约时长、持有者与链深取自配置，时刻与重试选项取自调用方，没有一样选定写哪个实体或哪些列；'
-        '应用给的引擎即使持另一份 schema，排空仍在控制器的 schema 里查声明（`src/async_computations/scheduled_trigger.mbt:4750`、`:4772`）。不带前提。'),
-    'TR-024': (_G, 'ManagedWorker::tick_once', _CLS,
-        _A + _E + '本行（`src/async_computations/managed_worker.mbt:636`–`:653`）依次调 TR-022（`:641`）与 TR-023（`:642`），把两份报告合成一份，没有别的语句；时刻与重试选项原样交给两者。按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类：两行都是「由声明驱动的框架写」，都在本批。不带前提。'),
     'TR-028': (_G, 'OutboxEngine::claim_outbox_batch_in_tx', _CLS,
         _claim('`src/async_computations/outbox.mbt:2678`–`:2989`', '在调用方给的事务上领取一批条目。') + _TX +
         '而本行在哪一种上都只发上面这一条语句，表、列与变更种类不随事务变，所以不增加能力。不带前提。'),
@@ -115,14 +76,8 @@ ROWS.update({
         _claim('`src/async_computations/outbox.mbt:3043`–`:3094`', '核对参数之后在调用方给的 driver 上自开一个 `ReadCommitted` 事务（`:3076`），在其中只调一次 TR-028（`:3081`），自己没有别的语句。') + _DRV + '不带前提。'),
     'TR-030': (_G, 'OutboxEngine::ack_outbox', _CLS,
         _A + _E + '本行（`src/async_computations/outbox.mbt:3100`–`:3164`）只发一条 `UPDATE`（`:3115`，执行在 `:3152`），不经存储写方法，也不经 D-19 的规则：它不是替计算写。' + _OUT +
-        '列固定为 `status`、`lease_owner`、`lease_expires_at_ms`、`acked_at_ms`、`updated_at_ms`（`src/async_computations/outbox.mbt:3118`–`:3130`），行至多一行：给定 id、状态是 `Leased`、持有者是给定的名字、租约没有到期（`:3134`–`:3148`），写成 `Acked`，租约两列写空。'
+        '列固定为 `status`、`lease_owner`、`lease_expires_at_ms`、`acked_at_ms`、`updated_at_ms`（`src/async_computations/outbox.mbt:3118`–`:3130`），行至多一行：给定 id、状态是 `Leased`、持有者是给定的名字、租约没有到期或没有期限（`:3134`–`:3148`），写成 `Acked`，租约两列写空。'
         '调用方给条目 id、持有者与时刻；持有者只是一个名字，知道它就能确认别的工作者领走的条目，后果是那一条不再投递，不改载荷。' + _LIT + _NOSPEC + _PA + _FW + _DRV + '不带前提。'),
-    'TR-031': (_G, 'OutboxEngine::fail_outbox', _CLS,
-        _A + _E + '本行（`src/async_computations/outbox.mbt:3312`–`:3559`）在调用方给的 driver 上自开一个 `ReadCommitted` 事务（`:3331`），先读这一条目并核对状态与持有者（`:3364`、`:3383`），再按失败次数二选一发一条 `UPDATE`：'
-        '超过重试上限写成 `DeadLetter`（`:3438`，执行在 `:3472`），否则写回 `Pending` 并推迟可投递时刻（`:3495`，执行在 `:3533`）。`collect_target_record_secrets_in_tx`（`:3416`；定义 `:3171`）只读。它不经存储写方法，也不经 D-19 的规则：它不是替计算写。' + _OUT +
-        '列固定为 `status`、`attempts`、`last_error`、`lease_owner`、`lease_expires_at_ms`、`updated_at_ms`，写回 `Pending` 的一支另有 `available_at_ms`（`src/async_computations/outbox.mbt:3441`–`:3457`、`:3498`–`:3518`）；行至多一行，仍以 id、`Leased` 与持有者为条件。'
-        '调用方给条目 id、持有者、错误文本与代码、要抹去的机密值与时刻：错误文本去掉机密之后进 `last_error`，次数与推迟的时长由条目自己的列算出。抹去哪些机密列按引擎所持的 schema 找（`:3417`），它不一定是控制器的，影响的只是 `last_error` 的内容。'
-        + _LIT + _NOSPEC + _PA + _FW + _DRV + '不带前提。'),
     'TR-033': (_G, 'OutboxEngine::replay_dead_letter', _CLS,
         _A + _E + '本行（`src/async_computations/outbox.mbt:3624`–`:3706`）只发一条 `UPDATE`（`:3673`，执行在 `:3702`），不经存储写方法，也不经 D-19 的规则：它不是替计算写。' + _OUT +
         '列固定为 `status`、`attempts`、`available_at_ms`、`lease_owner`、`lease_expires_at_ms`、`last_error`、`updated_at_ms`（`src/async_computations/outbox.mbt:3676`–`:3694`），行固定为状态是 `DeadLetter` 的（`:3698`），写成 `Pending`，次数归零，租约两列与错误写空。'
@@ -144,8 +99,6 @@ ROWS.update({
         + _TX + '而本行仍只写属主自己的定时器，所以不增加能力。P2 覆盖请求种类 `Timer`，拒绝与接受各有探针，两个目标通过。不带前提。'),
     'TR-038': (_G, 'ScheduledTriggerEngine::drain_due_triggers', _CLS,
         _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:4670`–`:4799`）先在一个短事务里领取到期的行（`:4721`），再逐行按类别执行（`:4746` 起），出错的记为失败（`:4785`）。引擎自己只提供租约时长、重试次数与退避，声明不取自引擎。' + _DRAIN),
-    'TR-039': (_G, 'drain_due_triggers', _CLS,
-        _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:4804`–`:4823`）用控制器的 schema 建一个引擎（`:4813`），只调一次 TR-038（`:4814`），自己没有写语句。' + _DRAIN),
     'TR-040': (_G, 'ScheduledTriggerEngine::reclaim_expired_leases', _CLS,
         _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:4962`–`:5003`）只发一条 `UPDATE`（`:4970`，执行在 `:4994`），不经存储写方法，也不经 D-19 的规则：它不是替计算写。' + _TRG +
         '列固定为 `status`、`lease_owner`、`lease_expires_at_ms`、`updated_at_ms`（`src/async_computations/scheduled_trigger.mbt:4973`–`:4981`），行固定为状态是 `leased` 而租约已到期的（`:4985`–`:4991`），写回 `pending`，租约两列写空；不动到期时刻、次数与进度。'
@@ -155,8 +108,4 @@ ROWS.update({
         '列固定为 `status`、`lease_owner`、`lease_expires_at_ms`、`dispatch_progress_json`、`updated_at_ms`（`src/async_computations/scheduled_trigger.mbt:5019`–`:5029`），行至多一行：键等于给定的键、状态是 `pending` 或 `leased` 的（`:5033`–`:5041`），写成 `cancelled`，其余三列写空。'
         '调用方给的键可以是三族里的任何一个：声明的触发器、外部过程的超时、计算的定时器。所以本行能取消一个计算自己的定时器，而计算之间做不到这一点（D-19 的 `Timer`）；这是调用方选行，不是选写入的种类：它不新建行，不改键、宿主、到期时刻与载荷，只让已有的一行不再触发。'
         + _LIT + _NOSPEC + _PA + _FW + _DRV + '不带前提。'),
-    'TR-122': (_G, 'Controller::notify_pii_erasure_hooks_with_context_in_tx', _CLS,
-        _A + _E + '本行是入口行（契约 1 C 类「前提随结论」）。方法体（`src/runtime/controller.mbt:1474`–`:1484`）只有一个循环：对每个擦除钩子调 `on_erase_subject_with_context`（`:1481`），把调用方给的事务与上下文原样交给它，合计返回的行数。' + _ERASE),
-    'TR-123': (_G, 'Controller::notify_pii_erasure_hooks_in_tx', _CLS,
-        _A + _E + '本行是入口行（契约 1 C 类「前提随结论」）。方法体（`src/runtime/controller.mbt:1489`–`:1498`）用给定的主体种类、主体 id 与模式构造上下文（`:1496`），只调一次 TR-122（`:1497`）。' + _ERASE),
 })
