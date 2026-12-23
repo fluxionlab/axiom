@@ -101,6 +101,9 @@ priv struct DeferredAuditInteraction {
 /// Explicit scoped capability handle passed into `Controller::run_in_business_transaction`.
 /// Owns a single database transaction connection without any reverse reference from `Controller`
 /// (acyclic for Perceus safety and safe for concurrent business transactions on one `Controller`).
+/// Lent to the body: when the body returns or raises, the scope is closed, before the audit
+/// callbacks run and before the transaction ends. While a dispatch runs, the scope is refused to
+/// everything else, the callbacks of that dispatch included.
 pub struct BusinessTransactionScope {
   priv controller : Controller
   priv tx : &@driver.TransactionConn
@@ -126,6 +129,9 @@ pub struct BusinessTransactionScope {
   priv known_secret_values : Array[String]
   priv mut active : Bool
   priv mut aborted : Bool
+  priv mut dispatching : Bool
+  /// The calls of `with_savepoint` that have not ended
+  priv mut open_savepoints : Int32
   priv mut savepoint_seq : Int32
 }
 
@@ -177,6 +183,23 @@ fn BusinessTransactionScope::assert_usable(
         "' is already aborted or closed; further operations are rejected",
     )
   }
+  if self.dispatching {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Reentrant,
+      business_transaction_name=Some(self.name),
+      message="a dispatch of business transaction '" +
+        self.name +
+        "' is running; its scope cannot be used until that dispatch ends",
+    )
+  }
+}
+
+///|
+/// Whether something that writes through the scope has not ended.
+fn BusinessTransactionScope::is_running(
+  self : BusinessTransactionScope,
+) -> Bool {
+  self.dispatching || self.open_savepoints > 0
 }
 
 ///|
@@ -286,6 +309,12 @@ pub async fn BusinessTransactionScope::dispatch_internal(
 /// `Controller::dispatch` would run at a stricter one, by its plan or because it has an action
 /// handler, is refused with `RuntimeError::InsufficientIsolation` before anything is run,
 /// also when its idempotency key has been used. A read-only query is never refused.
+///
+/// One dispatch runs at a time. Another one started before it has ended, by a callback of it or
+/// by a concurrent task, is refused: `BusinessTransactionBoundaryCode::Reentrant` is raised, also
+/// under `Continue`, and nothing is run, audited, or added to the results. Under
+/// `Abort` the transaction cannot commit after any dispatch that did not succeed, one refused
+/// for its options or for this reason included, wherever its error is caught.
 pub async fn BusinessTransactionScope::dispatch(
   self : BusinessTransactionScope,
   interaction_name : String,
@@ -294,17 +323,21 @@ pub async fn BusinessTransactionScope::dispatch(
   query~ : GetQueryOptions? = None,
   internal_credential~ : InternalDispatchCredential? = None,
 ) -> DispatchResult raise RuntimeError {
-  self.assert_usable()
+  // Refused while another dispatch runs. On a closed scope nothing is left to abort
+  {
+    errdefer (if self.active &&
+      self.on_dispatch_error == BusinessTransactionOnDispatchError::Abort {
+      self.aborted = true
+    })
+    self.assert_usable()
+  }
+  self.dispatching = true
+  defer {
+    self.dispatching = false
+  }
   let effective_max_retries = match max_retries {
     Some(r) => r
     None => self.max_retries
-  }
-  if effective_max_retries < 0 {
-    raise RuntimeError::Unsupported(
-      "dispatch max_retries must be non-negative (got " +
-      effective_max_retries.to_string() +
-      ")",
-    )
   }
   let secret_keys = collect_interaction_secret_keys(
     self.controller.schema,
@@ -317,6 +350,13 @@ pub async fn BusinessTransactionScope::dispatch(
   secret_values.append(collect_secret_values_from_context(ctx, secret_keys))
   let mut attempts_done = 0
   try {
+    if effective_max_retries < 0 {
+      raise RuntimeError::Unsupported(
+        "dispatch max_retries must be non-negative (got " +
+        effective_max_retries.to_string() +
+        ")",
+      )
+    }
     let interaction = match
       self.controller.schema.find_interaction(interaction_name) {
       Some(i) => i
@@ -633,6 +673,10 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   f : async (BusinessTransactionScope) -> T,
 ) -> T raise RuntimeError {
   self.assert_usable()
+  self.open_savepoints = self.open_savepoints + 1
+  defer {
+    self.open_savepoints = self.open_savepoints - 1
+  }
   self.savepoint_seq = self.savepoint_seq + 1
   let sp_name = "axiom_bt_user_sp_" + self.savepoint_seq.to_string()
   let saved_deferred_len = self.deferred.length()
@@ -880,6 +924,10 @@ pub async fn BusinessTransactionScope::hydrate_lookups(
 /// Each `bt.dispatch(...)` inside `f` runs within its own `SAVEPOINT`.
 /// Stage P (`post_commit` + `RecordMutationSideEffect` + `RuntimeHook::after_commit`) is
 /// deferred until the outermost transaction commits, and discarded completely on rollback.
+///
+/// The scope is closed when `f` returns or raises. If a dispatch or a savepoint that `f`
+/// started is still running then, the transaction is rolled back and the call raises
+/// `BusinessTransactionBoundaryCode::Aborted`.
 pub async fn[T] Controller::run_in_business_transaction(
   self : Controller,
   options : BusinessTransactionOptions,
@@ -930,10 +978,28 @@ pub async fn[T] Controller::run_in_business_transaction(
       known_secret_values: [],
       active: true,
       aborted: false,
+      dispatching: false,
+      open_savepoints: 0,
       savepoint_seq: 0,
     }
     scope_opt = Some(bt)
-    let res = f(bt)
+    let res = {
+      // Also when the body fails: nothing that kept the scope runs in what is left of the
+      // transaction
+      defer {
+        bt.active = false
+      }
+      f(bt)
+    }
+    if bt.is_running() {
+      raise RuntimeError::BusinessTransactionBoundary(
+        code=BusinessTransactionBoundaryCode::Aborted,
+        business_transaction_name=Some(bt.name),
+        message="the body of business transaction '" +
+          bt.name +
+          "' returned while a dispatch or a savepoint it started was still running; it cannot commit",
+      )
+    }
     if bt.aborted {
       raise RuntimeError::BusinessTransactionBoundary(
         code=BusinessTransactionBoundaryCode::Aborted,
@@ -991,14 +1057,16 @@ pub async fn[T] Controller::run_in_business_transaction(
       match scope_opt {
         Some(bt) => {
           err_secrets.append(bt.known_secret_values)
-          bt.active = false
           bt.aborted = true
           bt.deferred.clear()
           bt.deferred_telemetry.clear()
           bt.pending_blobs_to_delete.clear()
           bt.audit_entries.clear()
           bt.audit_events.clear()
-          bt.known_secret_values.clear()
+          // What the body left running still redacts its own error by them
+          if !bt.is_running() {
+            bt.known_secret_values.clear()
+          }
         }
         None => ()
       }
@@ -1017,7 +1085,6 @@ pub async fn[T] Controller::run_in_business_transaction(
     Array[String],
   ) = match scope_opt {
     Some(bt) => {
-      bt.active = false
       let drained = bt.deferred.copy()
       bt.deferred.clear()
       let drained_tel = bt.deferred_telemetry.copy()
