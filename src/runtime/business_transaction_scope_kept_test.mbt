@@ -149,16 +149,19 @@ async fn kept_until(reached : () -> Bool, loc~ : SourceLoc) -> Unit {
 priv struct Hold {
   mut waiting : Bool
   mut go : Bool
+  /// It was neither let go on nor cancelled in a minute: what became of the case says nothing.
+  mut overdue : Bool
 }
 
 ///|
 fn Hold::new() -> Hold {
-  { waiting: false, go: false, }
+  { waiting: false, go: false, overdue: false, }
 }
 
 ///|
 async fn Hold::wait(self : Hold) -> Unit {
   self.waiting = true
+  errdefer (if !@async.is_being_cancelled() { self.overdue = true })
   kept_until(() => self.go)
 }
 
@@ -582,6 +585,7 @@ async test "kept scope: a task the body left behind" {
           // Where the transaction was refused, nothing has let the task go on yet
           hold.go = true
         })
+        assert_eq((hold.waiting, hold.overdue), (true, false))
         let cell = [on, task.text(), kept_mode(mode)].join(", ")
         let (got, end, state) = match task {
           StartsLater => ("closed", "committed", kept_only_box)

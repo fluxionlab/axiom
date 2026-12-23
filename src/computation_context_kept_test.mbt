@@ -22,12 +22,14 @@ async fn cck_until(reached : () -> Bool, loc~ : SourceLoc) -> Unit {
 
 ///|
 /// Cancels `f` as `@async.with_timeout_opt` does, not after a time but once `reached`. `None`
-/// where `f` was cancelled.
+/// where `f` was cancelled. Nothing else ends `f`: it would look like a failure of its own.
 async fn[X] cck_cancelled_once(reached : () -> Bool, f : async () -> X) -> X? {
   let mut result : X? = None
   @async.with_task_group(async fn(group) {
     group.spawn_bg(no_wait=true, async fn() {
-      cck_until(reached)
+      while !reached() {
+        @async.sleep(1)
+      }
       group.return_immediately()
     })
     result = Some(f())
@@ -45,11 +47,20 @@ priv struct CckGate {
   mut done : Bool
   /// The callback that started the task waits for its cancellation.
   mut cancel : Bool
+  /// It was not let through, or not cancelled, in a minute: what became of the case says nothing.
+  mut overdue : Bool
 }
 
 ///|
 fn CckGate::new() -> CckGate {
-  { armed: false, waiting: false, go: false, done: false, cancel: false, }
+  {
+    armed: false,
+    waiting: false,
+    go: false,
+    done: false,
+    cancel: false,
+    overdue: false,
+  }
 }
 
 ///|
@@ -61,11 +72,13 @@ async fn CckGate::pass(
     self.armed = false
     self.waiting = true
     cck_until(() => self.go) catch {
-      err =>
+      err => {
+        self.overdue = true
         raise @driver.DriverError::QueryFailed(
           sqlstate=None,
           message=err.to_string(),
         )
+      }
     }
   }
 }
@@ -101,6 +114,7 @@ async fn CckGate::leaves_running(
     Fails => fail("the callback fails")
     Cancelled => {
       self.cancel = true
+      errdefer (if !@async.is_being_cancelled() { self.overdue = true })
       cck_until(() => false)
     }
   }
@@ -238,6 +252,9 @@ priv struct CckNotes {
   mut skips : Int32
   /// What a callback does before it ends, by its place.
   mut acts : (String, async (@runtime.ComputationContext) -> Unit)?
+  /// The callback ends once it has done what `acts` says. An operation is left running then, and
+  /// another one on the same context may have to wait for that.
+  mut ends_there : Bool
 }
 
 ///|
@@ -246,7 +263,7 @@ fn CckNotes::new(
     let _ = ctx.find_records("Item")
   },
 ) -> CckNotes {
-  { kept: [], got: Map([]), use_, skips: 0, acts: None, }
+  { kept: [], got: Map([]), use_, skips: 0, acts: None, ends_there: false, }
 }
 
 ///|
@@ -319,6 +336,9 @@ async fn CckNotes::given(
     act(ctx) catch {
       @runtime.RuntimeError::Driver(_) as err => raise err
       err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+    }
+    if self.ends_there {
+      return
     }
   }
   work()
@@ -1350,6 +1370,7 @@ async test "kept computation context: an operation is running when the callback 
           }
           let before = cck_state(ctrl)
           notes.skips = skips
+          notes.ends_there = true
           let none = @runtime.InteractionContext::new()
           let ended = Ref("")
           @async.with_task_group(async fn(group) {
@@ -1386,7 +1407,10 @@ async test "kept computation context: an operation is running when the callback 
             }
             gate.let_through()
             // An operation was running when the callback ended.
-            assert_eq((gate.waiting, gate.cancel), (true, end is Cancelled))
+            assert_eq(
+              (gate.waiting, gate.cancel, gate.overdue),
+              (true, end is Cancelled, false),
+            )
           })
           let cell = "\{on}, \{name}, \{place} \{end.text()}, in a business transaction \{in_business}: "
           assert_eq(
@@ -1429,7 +1453,10 @@ async test "kept computation context: a result is delivered, and an operation is
         }
         gate.let_through()
         // An operation was running when the callback ended.
-        assert_eq((gate.waiting, gate.cancel), (true, end is Cancelled))
+        assert_eq(
+          (gate.waiting, gate.cancel, gate.overdue),
+          (true, end is Cancelled, false),
+        )
       })
       let cell = "\{on}, async_return \{end.text()}: "
       assert_eq(
@@ -1649,8 +1676,8 @@ async test "kept computation context: an operation of the callback it was handed
       gate.go = true
     })
     assert_eq(
-      (on, gate.waiting, ended.val, cck_state(ctrl)),
-      (on, true, "failed", before),
+      (on, gate.waiting, gate.overdue, ended.val, cck_state(ctrl)),
+      (on, true, false, "failed", before),
     )
   })
 }

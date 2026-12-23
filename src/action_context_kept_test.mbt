@@ -462,7 +462,10 @@ async test "kept action context: a write is running when the action ends" {
           }
           gate.let_through()
           // A write was running when the action ended.
-          assert_eq((gate.waiting, gate.cancel), (true, end is Cancelled))
+          assert_eq(
+            (gate.waiting, gate.cancel, gate.overdue),
+            (true, end is Cancelled, false),
+          )
         })
         let cell = "\{on}, the action \{end.text()}, in a business transaction \{in_business}: "
         assert_eq(

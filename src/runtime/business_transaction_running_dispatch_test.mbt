@@ -368,6 +368,7 @@ async test "running dispatch: left behind, it keeps the known secret values out 
         // The transaction has let go, and only now does the dispatch fail
         hold.go = true
       })
+      assert_eq((hold.waiting, hold.overdue), (true, false))
       assert_eq(
         (on, left_by, ended.val, got.val),
         (on, left_by, "refused", "leaked [REDACTED]"),

@@ -313,7 +313,7 @@ async fn cancelled_run(
     err => raise err
   }
   // It was cancelled where it waits, and nowhere before
-  assert_eq(hold.waiting, step.is_slow())
+  assert_eq((hold.waiting, hold.overdue), (step.is_slow(), false))
   let names = async fn(record : String, column : String) -> String {
     let found = ctrl
       .find_records(record)
@@ -450,7 +450,7 @@ async test "cancelled in a business transaction: with_savepoint cannot roll back
         err => raise err
       }
       assert_true(fault.hit)
-      assert_eq(hold.waiting, slow)
+      assert_eq((hold.waiting, hold.overdue), (slow, false))
       assert_eq((on, slow, refused), (on, slow, true))
       assert_eq(ctrl.find_records("CancelBox").length(), 0)
     })

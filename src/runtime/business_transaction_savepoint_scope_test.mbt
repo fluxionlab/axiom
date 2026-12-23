@@ -509,6 +509,8 @@ async test "savepoint scope: a task its callback left behind" {
               hold.go = true
             })
           })
+          // The task was at its place when the savepoint ended
+          assert_eq((hold.waiting, hold.overdue), (true, false))
           cells.check(
             [on, kept_mode(mode), what, "the savepoint " + end.text()],
             savepoint.val + "; " + after,
@@ -844,6 +846,7 @@ async test "savepoint scope: while the savepoint is being ended, neither its sco
         } else {
           ("taken back", ["PutLate"])
         }
+        assert_eq((ending.hold.waiting, ending.hold.overdue), (true, false))
         cells.check(
           [on, use_.text(), "the savepoint " + end.text()],
           [around.val, inside.val, savepoint.val, after].join("; "),
