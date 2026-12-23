@@ -1132,7 +1132,11 @@ async test "engine registration: handed a transaction and not told whose, an eng
                 .hook()
                 .on_setup(@storage.ERStorage::new(d.own, d.db.dialect()), d.db)
               })
-              assert_eq(refused is None, attached)
+              if (refused is None) != attached {
+                d.wrong.push(
+                  "\{name}, attached elsewhere \{attached}: on_setup called: \{er_dbg(refused)}",
+                )
+              }
             }
             let ctrl = er_controller(d.db, d.other)
             let hook : ErHandsOn = { engine, }
