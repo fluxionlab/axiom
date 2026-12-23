@@ -32,7 +32,7 @@ _OUT = '本行是异步定义的 `compute` 交回的结果的一个变体'
 _RES = '本行是异步定义的 `async_return` 交回的结果的一个变体'
 _ONE = ('内核处理它的位置有一处（facts.txt 第 1 节）：`execute_compute_outcome_in_tx` 的这一分支（`' + _HA + ':{n}`），由 `AsyncComputationHandle` 的两个计算方法 `compute_full` 与 `compute_incremental` 调用（`:537`、`:551`）。')
 
-_TRIG = ('引擎的字段都是私有的（`ScheduledTriggerEngine`，`' + _ST + ':167`–`:172`），能用的是它的公开方法与 `RuntimeHook` 的实现（facts.txt 第 2 节）。'
+_TRIG = ('引擎的字段都是私有的（`ScheduledTriggerEngine`，`' + _ST + ':167`），能用的是它的公开方法与 `RuntimeHook` 的实现（facts.txt 第 2 节）。'
          '发写语句或使别的行写的有七个，即 TR-035 至 TR-038 与 TR-040 至 TR-042：`on_setup`、`on_schedule_timer`、`before_commit`、`drain_due_triggers`、`reclaim_expired_leases`、`cancel_trigger`、`cleanup_terminal_triggers`，都已裁为本类，不带前提。'
          '`ScheduledTriggerEngine::attach` 把引擎登记为一个控制器的钩子（`:217`），此后的写仍是上面三个钩子方法的。'
          '其余的不写：`new` 造引擎；`ScheduledTriggerEngine::find_trigger`、`ScheduledTriggerEngine::find_trigger_by_key`、`ScheduledTriggerEngine::list_triggers` 发的是 `SELECT`（`:4854`、`:4885`、`:4917`）；别的钩子方法不发语句（`on_registered`、`requires_full_old_record`、`on_rollback`、`after_propagation_before_finalize`、`after_commit`、`on_async_scheduled`，`:954`、`:976`、`:985`、`:993`、`:1473`、`:1482`）。'
@@ -65,7 +65,7 @@ ROWS.update({
         '传播与提交前的钩子归 TR-124（`' + _EN + ':1296`）与 TR-126（`:1310`）。'
         + _MUT + _PA),
     'TR-127': (_G, 'Controller::recompute_time_dependent', _CLS,
-        _A + _E + '本行是入口行（契约 1 C 类「前提随结论」）：经别的人口行做的写归那些行，下面只按编号引用，不陈述它们的归类。设计契约 1 C 类「裁定步」把本行列为转给 TR-167 的转发行，TR-167 还没有裁定，所以没有归类可引；本行的归类就本行自己作出。本行（`' + _CT + ':1890`–`:1933`）除接收者外不收参数。'
+        _A + _E + '本行是入口行（契约 1 C 类「前提随结论」）：经别的人口行做的写归那些行，TR-126 下面只按编号引用，不陈述它的归类。设计契约 1 C 类「裁定步」把本行列为转给 TR-167 的转发行，要引它的归类：TR-167 按 D-04 是「本项关闭（处置：加闸）」。本行（`' + _CT + ':1890`–`:1933`）除接收者外不收参数。'
         '它在一个事务里自己造一条时钟事件（`_ClockTick_` 的 `Update`，时刻取自控制器的时钟，`:1900`、`:1894`），'
         '交给 `Scheduler::propagate_with_async_hooks`（`:1909`，TR-167），存储、调度器与两组钩子都是控制器自己的；再把派生的事件交给提交前的钩子（`Controller::notify_before_commit_in_tx`，`:1922`，TR-126）。'
         '时钟事件自己不写进库，也不在交给提交前的钩子的事件里（`:1919`）。本行没有自己的写。'
@@ -104,7 +104,7 @@ ROWS.update({
         '这一分支把上下文借给定义的 `async_return`（`lend_to_definition`，`:343`），两段 JSON 原样交给它（`:350`），内核自己不存它们；再按 `async_return` 交回的变体处理：'
         '`Value` 换成 `ComputationOutput::Value`（`:353`），此后归 OV-001；`EntityRecords` 与 `RelationLinks` 经 `apply_return_result_in_tx` 写（`:356`），归 OV-015、OV-016；`Mutations` 与 `NoOp` 不写（`:359`）。后四种都交回 `ComputationOutput::Mutations`，归 OV-003。'
         '`async_return` 自己经上下文做的写归上下文的各个写方法，写之前以上下文的属主问规则（`authorize_computation_write`，`' + _WA + ':163`）；这一点靠借出的上下文与原来的同一个属主（`ComputationContext::lend`、`ComputationContext::write`，`' + _PR + ':292`、`:321`）。'
-        '探针 zg2 列出每种变体在每种目标上的写语句。' + _HTGT + _MUT + _PA),
+        '' + _HTGT + _MUT + _PA),
     'OV-012': (_G, 'AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)', _CLS,
         _A + _E + _OUT + '（`AsyncComputeOutcome`，`' + _MB + ':118`），带参数与新鲜度键，不带表名、列名与变更种类。' + _ONE.format(n=365) +
         '这一分支不发语句：它定下新鲜度键（`resolve_freshness_key`，`:366`），把键与参数包成一段 JSON（`encode_async_schedule_envelope`，`:373`），换成 `ComputationOutput::AsyncScheduled` 交回（`:374`），此后归 OV-005。两样都是值。'
