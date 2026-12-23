@@ -1,0 +1,253 @@
+// The plan orders the filtered and merged views of a schema together with its
+// computations. A binding may be given any id, also the text the plan shows for
+// a view (`entity:Name`, `relation:Name`): it stays another node than the view,
+// so what reaches the computations behind the view is found all the same.
+
+///|
+priv struct PniView {
+  name : String
+  /// The text the plan shows for the view.
+  shown : String
+  /// The record the view is over.
+  base : String
+  entities : Array[@core.Entity]
+  relations : Array[@core.Relation]
+}
+
+///|
+/// A filtered and a merged view, of an entity and of a relation.
+fn pni_views() -> Array[PniView] {
+  let every = @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("k")))
+  let merged_relation = @core.Relation::new(
+    name=Some("MergedLink"),
+    source="Left",
+    source_property="mergedRights",
+    target="Right",
+    target_property="mergedLefts",
+    cardinality=ManyToMany,
+    merged=Some(@core.MergedRelationSpec::new(input_relations=["Link", "Tie"])),
+  )
+  [
+    {
+      name: "FilteredItem",
+      shown: "entity:FilteredItem",
+      base: "Item",
+      entities: [
+        @core.Entity::filtered(
+          "FilteredItem",
+          base_entity="Item",
+          match_exp=every,
+        ),
+      ],
+      relations: [],
+    },
+    {
+      name: "MergedItem",
+      shown: "entity:MergedItem",
+      base: "Item",
+      entities: [
+        @core.Entity::new(
+          "MergedItem",
+          merged=Some(
+            @core.MergedEntitySpec::new(input_entities=["Item", "Other"]),
+          ),
+        ),
+      ],
+      relations: [],
+    },
+    {
+      name: "FilteredLink",
+      shown: "relation:FilteredLink",
+      base: "Link",
+      entities: [],
+      relations: [
+        @core.Relation::new(
+          name=Some("FilteredLink"),
+          source="Left",
+          source_property="filteredRights",
+          target="Right",
+          target_property="filteredLefts",
+          cardinality=ManyToMany,
+          filtered=Some(
+            @core.FilteredRelationSpec::new(
+              base_relation="Link",
+              match_exp=every,
+            ),
+          ),
+        ),
+      ],
+    },
+    {
+      name: "MergedLink",
+      shown: "relation:MergedLink",
+      base: "Link",
+      entities: [],
+      relations: [merged_relation],
+    },
+  ]
+}
+
+///|
+fn pni_schema(
+  view : PniView,
+  bindings : Array[@core.ComputationBinding],
+) -> @core.Schema raise @core.SchemaError {
+  let columns = () => {
+    [
+      @core.Property::string("kind", nullable=true),
+      @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
+    ]
+  }
+  let relation = (name : String, source : String, target : String) => {
+    @core.Relation::new(
+      name=Some(name),
+      source="Left",
+      source_property=source,
+      target="Right",
+      target_property=target,
+      cardinality=ManyToMany,
+      properties=columns(),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "pni",
+      entities=[
+        @core.Entity::new("Item", properties=columns()),
+        @core.Entity::new("Other", properties=columns()),
+        @core.Entity::new("Left"),
+        @core.Entity::new("Right"),
+        @core.Entity::new("Apart", properties=[@core.Property::float("v")]),
+        ..view.entities,
+      ],
+      relations=[
+        relation("Link", "rights", "lefts"),
+        relation("Tie", "tiedRights", "tiedLefts"),
+        ..view.relations,
+      ],
+      event_sources=[@core.EventSource::new("arrived", "Item")],
+      interactions=[
+        @core.Interaction::public(
+          name="Do",
+          action=@core.Action::new("do", kind=@core.ActionKind::Create),
+          data=Some(@core.Data::new(view.base)),
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("behind", @core.ScalarType::Int),
+        @core.RealDictionary::new("apart", @core.ScalarType::Float),
+      ],
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+/// Counts the rows of `view`, and has to run under `Serializable`.
+fn pni_behind(view : PniView) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some("behind"),
+    target=Global("behind"),
+    spec=Count(@core.CountSpec::new(record_name=view.name)),
+    requires_serializable=true,
+  )
+}
+
+///|
+/// Reads nothing of what `view` is over.
+fn pni_apart(id : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=Global("apart"),
+    spec=Average(@core.AverageSpec::new(record_name="Apart", value_field="v")),
+  )
+}
+
+///|
+test "a computation behind a view is reached whatever id another computation has" {
+  let found = []
+  let expected = []
+  for view in pni_views() {
+    for id in ["apart", view.shown] {
+      for first in [true, false] {
+        let schema = pni_schema(
+          view,
+          if first {
+            [pni_apart(id), pni_behind(view)]
+          } else {
+            [pni_behind(view), pni_apart(id)]
+          },
+        )
+        let plan = schema.plan()
+        let place = view.name + " " + id + " " + first.to_string()
+        let of_interaction = plan.find_interaction_plan("Do").unwrap()
+        found.push(
+          (
+            place,
+            of_interaction.isolation,
+            of_interaction.reachable_computation_ids,
+          ),
+        )
+        expected.push(
+          (place, @core.ExecutionIsolation::Serializable, ["behind"]),
+        )
+        if view.base == "Item" {
+          guard plan.event_source_plans is [of_source] else {
+            fail("one event source")
+          }
+          found.push(
+            (place, of_source.isolation, of_source.reachable_computation_ids),
+          )
+          expected.push(
+            (place, @core.ExecutionIsolation::Serializable, ["behind"]),
+          )
+        }
+      }
+    }
+  }
+  assert_eq(found, expected)
+}
+
+///|
+/// A computation that deletes rows of the base by how many the view has: what
+/// it reads depends on what it writes.
+test "a cycle through a view is refused whatever id its computation has" {
+  let compiled = []
+  for view in pni_views() {
+    for id in ["deletes", view.shown] {
+      for first in [true, false] {
+        let deletes = @core.ComputationBinding::new(
+          id=Some(id),
+          target=Property(
+            record=view.base,
+            property=@core.hard_deletion_property_name,
+          ),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="deletes", data_deps=[
+              @core.DataDepSpec::new(
+                "behind",
+                DictionaryDep(dictionary_name="behind"),
+              ),
+            ]),
+          ),
+        )
+        let behind = pni_behind(view)
+        try {
+          let _ = pni_schema(
+            view,
+            if first {
+              [deletes, behind]
+            } else {
+              [behind, deletes]
+            },
+          )
+          compiled.push(view.name + " " + id + " " + first.to_string())
+        } catch {
+          CyclicDependency(..) => ()
+          e => raise e
+        }
+      }
+    }
+  }
+  assert_eq(compiled, [])
+}
