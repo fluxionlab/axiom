@@ -1,0 +1,80 @@
+escape-proof: package src, target native, pre-fix ref 0e555f9 (0e555f9), filter '*a hook masks*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:164 ("a secret a hook masks in the events it was given is still taken out of what is stored") failed: src/hook_events_changed_test.mbt:251:3-254:4@fluxionlab/axiom FAILED: `"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was in clear, is [REDACTED]" != "none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]"`
+diff:
+-"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was in clear, is [REDACTED]"
++"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target native, pre-fix ref 0e555f9 (0e555f9), filter 'what a hook does*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:291 ("what a hook does to the events it was given is not seen by the next hook") failed: src/hook_events_changed_test.mbt:396:3-401:4@fluxionlab/axiom FAILED: `"action: propagated , before_commit \nevent source: propagated , before_commit \nbusiness transaction: propagated , before_commit \nwriter: propagated , before_commit \nsettlement: propagated , before_commit \ndelivery: propagated , before_commit " != "action: propagated given, before_commit given\nevent source: propagated given, before_commit given\nbusiness transaction: propagated given, before_commit given\nwriter: propagated given, before_commit given\nsettlement: propagated given, before_commit given\ndelivery: propagated given, before_commit given"`
+diff:
+-"action: propagated , before_commit \nevent source: propagated , before_commit \nbusiness transaction: propagated , before_commit \nwriter: propagated , before_commit \nsettlement: propagated , before_commit \ndelivery: propagated , before_commit "
++"action: propagated given, before_commit given\nevent source: propagated given, before_commit given\nbusiness transaction: propagated given, before_commit given\nwriter: propagated given, before_commit given\nsettlement: propagated given, before_commit given\ndelivery: propagated given, before_commit given"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target native, pre-fix ref 0e555f9 (0e555f9), filter 'arguments of a task a hook*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:407 ("arguments of a task a hook changes are stored as the computation gave them") failed: src/hook_events_changed_test.mbt:462:3-464:4@fluxionlab/axiom FAILED: `"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\",\"changed\"],\"value\":\"changed\"}" != "told {\"list\":[\"given\"]}, stored {\"list\":[\"given\"]}"`
+diff:
+-"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\",\"changed\"],\"value\":\"changed\"}"
++"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\"]}"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 0e555f9 (0e555f9), filter '*a hook masks*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:164 ("a secret a hook masks in the events it was given is still taken out of what is stored") failed: src/hook_events_changed_test.mbt:251:3-254:4@fluxionlab/axiom FAILED: `"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was in clear, is [REDACTED]" != "none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]"`
+diff:
+-"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was in clear, is [REDACTED]"
++"none: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\nbefore_commit: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]\non_mutations_propagated: {\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 0e555f9 (0e555f9), filter 'what a hook does*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:291 ("what a hook does to the events it was given is not seen by the next hook") failed: src/hook_events_changed_test.mbt:396:3-401:4@fluxionlab/axiom FAILED: `"action: propagated , before_commit \nevent source: propagated , before_commit \nbusiness transaction: propagated , before_commit \nwriter: propagated , before_commit \nsettlement: propagated , before_commit \ndelivery: propagated , before_commit " != "action: propagated given, before_commit given\nevent source: propagated given, before_commit given\nbusiness transaction: propagated given, before_commit given\nwriter: propagated given, before_commit given\nsettlement: propagated given, before_commit given\ndelivery: propagated given, before_commit given"`
+diff:
+-"action: propagated , before_commit \nevent source: propagated , before_commit \nbusiness transaction: propagated , before_commit \nwriter: propagated , before_commit \nsettlement: propagated , before_commit \ndelivery: propagated , before_commit "
++"action: propagated given, before_commit given\nevent source: propagated given, before_commit given\nbusiness transaction: propagated given, before_commit given\nwriter: propagated given, before_commit given\nsettlement: propagated given, before_commit given\ndelivery: propagated given, before_commit given"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 0e555f9 (0e555f9), filter 'arguments of a task a hook*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:407 ("arguments of a task a hook changes are stored as the computation gave them") failed: src/hook_events_changed_test.mbt:462:3-464:4@fluxionlab/axiom FAILED: `"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\",\"changed\"],\"value\":\"changed\"}" != "told {\"list\":[\"given\"]}, stored {\"list\":[\"given\"]}"`
+diff:
+-"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\",\"changed\"],\"value\":\"changed\"}"
++"told {\"list\":[\"given\"]}, stored {\"list\":[\"given\"]}"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+nearest tests there were
+escape-proof: package src, target native, pre-fix ref 0e555f9 (0e555f9), filter 'returned output: what the application is told*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
