@@ -14,7 +14,7 @@
 | TR-017 | 无 | `runtime{fn Controller::notify_pii_erasure_hooks_in_tx}（已删去）` | 无 | 不计 | 由声明驱动的框架写（不变） |
 | TR-018 | `runtime{fn Controller::propagate_mutations_with_phase1_in_tx}` | 无 | 无 | 不计 | 由声明驱动的框架写（不变） |
 | TR-019 | `runtime{fn Controller::propagate_mutations_with_phase1_in_tx}` | 无 | 无 | 不计 | 由声明驱动的框架写（不变） |
-| TR-022 | `async_computations{fn OutboxEngine::fail_outbox}` | 无 | 无 | 不计 | 由声明驱动的框架写（不变） |
+| TR-022 | `async_computations{fn OutboxEngine::fail_outbox}` | 无 | 「（TR-032 已锁定，其余四行在本批）」 | 7 | 由声明驱动的框架写（不变） |
 | TR-025 | 无 | `runtime{fn ActionWriteContext::atomic_increment}` | 无 | 不计 | 由声明驱动的框架写（不变） |
 | TR-031 | `async_computations{fn OutboxEngine::fail_outbox}` | 无 | 无 | 不计 | 由声明驱动的框架写（不变） |
 | TR-032 | `runtime/pkg.generated.mbti[type RuntimeHook]`；`runtime{type RuntimeHook}` | 无 | 「声明：表随 schema 的 `OutboxSpec`……条目由声明的订阅写入」 | 2 | 由声明驱动的框架写（不变） |

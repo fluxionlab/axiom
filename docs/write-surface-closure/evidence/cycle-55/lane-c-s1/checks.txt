@@ -14,6 +14,8 @@ TR-010	-
 TR-010	+ 现
 TR-010	-  9b829e7 上
 TR-010	+ 
+TR-022	- （TR-032 已锁定，其余四行在本批）
+TR-022	+ 
 TR-032	- 随 schema 的 `OutboxSpec`（`src/core/ports.mbt:46`）
 TR-032	+ 
 TR-032	- 

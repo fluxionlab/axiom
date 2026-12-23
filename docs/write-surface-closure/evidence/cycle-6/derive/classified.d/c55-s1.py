@@ -32,6 +32,7 @@ _ON_NOW = '本行现在是包内私有类型 `ControllerBoundHook`'
 
 _EDITS = {
     **{f'TR-{n:03}': [(_ON_THEN, _ON_NOW)] for n in range(7, 11)},
+    'TR-022': [('五行都是「由声明驱动的框架写」（TR-032 已锁定，其余四行在本批）。', '五行都是「由声明驱动的框架写」。')],
     'TR-032': [('声明：表随 schema 的 `OutboxSpec`（`src/core/ports.mbt:46`）与框架的建表语句（`src/async_computations/managed_effects_ddl.mbt:36`）而有，条目由声明的订阅写入。',
                 '声明：表与列由框架的建表语句定死（`compile_outbox_ddl`，`src/async_computations/managed_effects_ddl.mbt:32`），不随 schema 变；'
                 '条目由 schema 声明的订阅（`OutboxSpec`，`src/core/ports.mbt:46`）与外部过程写入（`src/async_computations/outbox.mbt:2365`、`src/async_computations/external_process.mbt:1430`）。')],
