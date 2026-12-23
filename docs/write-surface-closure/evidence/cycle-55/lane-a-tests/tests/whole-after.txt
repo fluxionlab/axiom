@@ -1,0 +1,52 @@
+# ci.sh, once, on a clean clone of the trial merge (203c0397 of lane A and b6663a91 of lane B; src tree 0aa4dc03843b56ea6f81d9d9a24f8140dd75bc31)
+ci.sh at 9bb041c4, src 0aa4dc03843b56ea6f81d9d9a24f8140dd75bc31: exit 0, 23:53:18 to 23:57:03; waited 144 s; pf states 1962 at the start, 10001 at the most, full for 38 s
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 103, passed: 103, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 1359, passed: 1359, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 1326, passed: 1326, failed: 0.
+==> All axiom CI gates passed.
+
+# the whole package on the same src tree, with the default parallelism (begins below 2000 states)
+== run 1 native: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:00:20 to 00:02:25  waited 66 s; pf states 1901 at the start, 10001 at the most  connection 0
+== run 1 js: Total tests: 1326, passed: 1311, failed: 15.  exit 2 from 00:03:48 to 00:05:23  waited 80 s; pf states 1666 at the start, 10001 at the most  connection 15
+[fluxionlab/axiom] test declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test declared_column_owner_test.mbt:215 ("declared column owner: a column that two computations own through different records is refused") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test engine_registration_test.mbt:807 ("engine registration: the triggers, given to two controllers in every way and order") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test computation_write_events_test.mbt:1551 ("computation write events: a delivered result whose callback writes before the rows are replaced is propagated in write order") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test computation_write_events_test.mbt:1698 ("computation write events: scheduled triggers and external process timeouts follow rows a computation writes before Skip") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:262 ("computation write events: a processed batch without a write propagates nothing") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:240 ("computation write events: the writes of a processed batch are propagated and notified by row") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED: postgres failed: Failure("src/migration/kill_resume_contract_wbtest.mbt:1621:14-1621:76@
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:574 ("a deletion added to the approved ones while the migration starts is refused") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:266 ("a rebuild that would delete a row nobody approved deletes nothing") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:1473 ("migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+
+# the same with moon test -j 2 (run 1 begins below 2000 states; the others wait for less than 500, at most 300 s; tests of other lanes ran next to runs 2, 3 and 5)
+== run 1 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:10:12 to 00:12:32  waited 50 s; pf states 1914 at the start, 9881 at the most  full for 0 s  connections to axiom_default 4245  connection failures 0
+== run 1 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 00:13:22 to 00:15:17  waited 48 s; pf states 1984 at the start, 10001 at the most  full for 3 s  connections to axiom_default 4160  connection failures 0
+== run 4 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:52:43 to 00:54:58  waited 82 s; pf states 425 at the start, 9809 at the most  full for 0 s  connections to axiom_default 4244  connection failures 0
+== run 4 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 00:56:28 to 00:58:25  waited 86 s; pf states 478 at the start, 10001 at the most  full for 3 s  connections to axiom_default 4167  connection failures 0
+== run 5 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:59:54 to 01:02:15  waited 86 s; pf states 497 at the start, 10001 at the most  full for 1 s  connections to axiom_default 4595  connection failures 0
+== run 5 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 01:07:26 to 01:09:26  waited 300 s; pf states 769 at the start, 10001 at the most  full for 2 s  connections to axiom_default 4236  connection failures 0
+== run 2 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 01:14:38 to 01:17:10  waited 300 s; pf states 1055 at the start, 10001 at the most  full for 12 s  connections to axiom_default 5290  connection failures 0
+== run 2 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 01:22:22 to 01:24:31  waited 300 s; pf states 4135 at the start, 10001 at the most  full for 5 s  connections to axiom_default 4631  connection failures 0
+== run 3 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 01:29:41 to 01:32:05  waited 300 s; pf states 751 at the start, 10001 at the most  full for 3 s  connections to axiom_default 4257  connection failures 0
+== run 3 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 01:41:55 to 01:43:56  waited 234 s; pf states 471 at the start, 10001 at the most  full for 4 s  connections to axiom_default 4616  connection failures 0
+
+# not kept, in a throwaway clone: one connection for CREATE and DROP DATABASE instead of two (run 1 of the first two lines: default parallelism)
+== run 1 native: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:16:32 to 00:18:30  waited 72 s; pf states 1790 at the start, 9835 at the most  full for 0 s  connections to axiom_default 2261  connection failures 0
+== run 1 js: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 00:25:07 to 00:26:49  waited 78 s; pf states 1824 at the start, 10001 at the most  full for 10 s  connections to axiom_default 2696  connection failures 0
+== run 1 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:36:50 to 00:39:08  waited 300 s; pf states 3443 at the start, 9335 at the most  full for 0 s  connections to axiom_default 2123  connection failures 0
+== run 1 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 00:42:34 to 00:44:23  waited 198 s; pf states 486 at the start, 9712 at the most  full for 0 s  connections to axiom_default 2101  connection failures 0
+== run 2 native -j 2: Total tests: 1359, passed: 1359, failed: 0.  exit 0 from 00:45:53 to 00:48:09  waited 86 s; pf states 405 at the start, 9275 at the most  full for 0 s  connections to axiom_default 2123  connection failures 0
+== run 2 js -j 2: Total tests: 1326, passed: 1326, failed: 0.  exit 0 from 00:49:24 to 00:51:17  waited 72 s; pf states 499 at the start, 9605 at the most  full for 0 s  connections to axiom_default 2101  connection failures 0

@@ -1,0 +1,11 @@
+# each package by itself on the trial merge, default parallelism, begun below 500 states where the wait of 200 s was enough; tests of other lanes ran at times, so the counts are upper bounds
+native src/async_computations: Total tests: 94, passed: 94, failed: 0. exit 0, 10 s; states 466 at the start, 1111 at the most; connections to axiom_default 235
+native src/computations: Total tests: 184, passed: 184, failed: 0. exit 0, 62 s; states 467 at the start, 1959 at the most; connections to axiom_default 434
+native src/driver: Total tests: 25, passed: 25, failed: 0. exit 0, 1 s; states 417 at the start, 882 at the most; connections to axiom_default 33
+native src/migration: Total tests: 144, passed: 144, failed: 0. exit 0, 63 s; states 476 at the start, 6090 at the most; connections to axiom_default 837
+native src: Total tests: 495, passed: 495, failed: 0. exit 0, 35 s; states 437 at the start, 6996 at the most; connections to axiom_default 2151
+native src/runtime: Total tests: 184, passed: 184, failed: 0. exit 0, 9 s; states 1030 at the start, 3144 at the most; connections to axiom_default 657
+native src/storage: Total tests: 98, passed: 98, failed: 0. exit 0, 19 s; states 427 at the start, 661 at the most; connections to axiom_default 119
+native src/write_model_prototype: Total tests: 32, passed: 32, failed: 0. exit 0, 33 s; states 449 at the start, 769 at the most; connections to axiom_default 83
+js src: Total tests: 495, passed: 495, failed: 0. exit 0, 50 s; states 454 at the start, 7752 at the most; connections to axiom_default 2403
+js src/migration: Total tests: 144, passed: 144, failed: 0. exit 0, 50 s; states 4854 at the start, 9123 at the most; connections to axiom_default 1216
