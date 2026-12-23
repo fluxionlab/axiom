@@ -1,0 +1,58 @@
+{
+ "files": [
+  "src/runtime/business_transaction_known_secrets_test.mbt",
+  "src/runtime/dispatch_event_secrets_test.mbt",
+  "src/runtime/computation_step_secrets_test.mbt",
+  "src/runtime/business_transaction_scope_lifecycle_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "G2+AV1 an aborted dispatch hands the body its error unredacted, neither inside nor outside",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n",
+     "new": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise err\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.aborted = true\n          raise lifted\n",
+     "new": "          self.aborted = true\n          raise lift_runtime_error(interaction_name, err)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G2+T a top-level dispatch hands out its error unredacted, neither inside nor outside",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n",
+     "new": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise err\n"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n  }\n}\n\n///|\n/// Builds the persisted row map for an `EventSource` target entity, supporting both\n/// `_InteractionEvent_` ",
+     "new": "      raise err\n  }\n}\n\n///|\n/// Builds the persisted row map for an `EventSource` target entity, supporting both\n/// `_InteractionEvent_` "
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G2+E the same for an event source",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n",
+     "new": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise err\n"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n  }\n}\n\n///|\n/// Queries records from the controller's underlying `ERStorage`.\npub async fn Controller::find_records(\n  sel",
+     "new": "      raise err\n  }\n}\n\n///|\n/// Queries records from the controller's underlying `ERStorage`.\npub async fn Controller::find_records(\n  sel"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}

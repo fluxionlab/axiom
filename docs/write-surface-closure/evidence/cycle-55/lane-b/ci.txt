@@ -1,0 +1,36 @@
+# bash scripts/ci.sh, at ace75acb59ecc054f2f9651007605111663c4a61, under the full-run lock, started 2026-12-23
+# the lines of the steps and totals, and the failing tests of the js step (names and errors cut at 420 characters)
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 92, passed: 92, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 1219, passed: 1219, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 1186, passed: 1176, failed: 10.
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6745 ("nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED: postgres failed: ConnectionFailed("connect ETIMEDOUT 127.0.0.1:55439")
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:266 ("a rebuild that would delete a row nobody approved deletes nothing") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved") failed: src/migration/hard_delete_output_wbtest.mbt:221:3-221:23@fluxionlab/axiom FAILED: `["size+_isDeleted_+code, known true: not approved, but Some(Driver(ConnectionFailed(\"connect ETIMEDOUT 127.0.0.1:55439\")))"] != []`
+[fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler") failed: src/migration/hard_delete_output_wbtest.mbt:262:3-262:23@fluxionlab/axiom FAILED: `["_isDeleted_, Int(2): Some(Driver(ConnectionFailed(\"connect ETIMEDOUT 127.0.0.1:55439\"))), rows left a,x1,y1, the added one stays false"] != []`
+[fluxionlab/axiom] test migration/migration_destructive_fuzz_wbtest.mbt:3114 ("migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/execution_contract_wbtest.mbt:3874 ("online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/execution_contract_wbtest.mbt:1409 ("dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:1473 ("migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3645 ("migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+
+# exit code not 0: the js step failed. Each file with a failure, run again alone (moon test --target js src/<file>), at the same commit:
+== computations/bool_agg_contract_test.mbt
+Total tests: 12, passed: 12, failed: 0.
+== migration/kill_resume_contract_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+== migration/hard_delete_output_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+== migration/migration_destructive_fuzz_wbtest.mbt
+Total tests: 1, passed: 1, failed: 0.
+== migration/execution_contract_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+== migration/migration_generative_fuzz_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.

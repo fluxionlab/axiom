@@ -7,14 +7,16 @@ mechanism: admission-policy
 module: runtime
 lanes: contract, pg
 status: closed
-fix-commit: 31b49d1950a9879deabc4bb804c738334c17335c
+fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）M-06 第 (5) 步的执行结论：裁定业务事务的测试单元时读代码看出，随后用测试确认。同机制的既有条目 13 条，加本条 14 条（`grep -l 'mechanism: admission-policy' docs/escaped-defects/*.md`）；按缺陷协议第 5 节，合并时在 PR 描述里点出。
 
 修复与跟踪：跟踪去向是该任务的设计与评审账本，不开 issue、不在 issue 上评论（该任务价值判断 P-13）。
 
-证据目录：`docs/write-surface-closure/evidence/cycle-54/lane-b-step5/secrets/`，下文写作 `S/`。
+证据目录：`docs/write-surface-closure/evidence/cycle-54/lane-b-step5/secrets/`，下文写作 `S/`；第二次修复的在 `docs/write-surface-closure/evidence/cycle-55/lane-b/secrets/`，写作 `S2/`。
+
+修复分两次。第一次 `31b49d1`（第 54 圈）把事务一侧收成一份只增不减的名单。验收发现派发一侧还有漏口：派发失败时，它的变更事件里的机密值是否进名单，由各个出口各写一遍，漏了两处（`docs/write-surface-closure/evidence/cycle-54/lane-b-step5-acceptor/acceptance.md` 卡片 1）。第二次（第 55 圈）是 `a5ecbc5` 与 `99ab94f`，见「第二次修复」。`fix-commit` 指后一次的末个提交。
 
 ## Escaped defect
 
@@ -39,22 +41,54 @@ fix-commit: 31b49d1950a9879deabc4bb804c738334c17335c
 - 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh src/runtime dfa9e17 'runtime: SecretPii full-channel*'` → `Total tests: 1, passed: 1`，`ESCAPE-PROOF: green`（`S/nearest-dfa9e17-native.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：现有测试只有「`find_one` × 事务体报错」一格。值的来历与错误的出口各是一维，都没有枚举。
-- 要补的覆盖（层、推导方法、目标文件）：runtime 包黑盒 `src/runtime/business_transaction_known_secrets_test.mbt`，SQLite 与 PostgreSQL 各一个测试块。来历由 `BusinessTransactionScope` 在 `src/runtime/pkg.generated.mbti` 里的方法与派发的各阶段推出，16 种；出口 4 种；逐格核对。另有由内核回调报错的出口：派发自己的准入条件、审计回调、`after_commit`、`post_commit`、保留清理。准入条件一格与只读 `Get` 返回值一项在修复之后加（`c55b5f8`、`ae42a46`），它们守的规则在修复之前就成立。
-- 类别普查（修复后）：`business_transaction.mbt` 里读写机密名单的地方，与作用域上能取得行的方法。
+- 第二次修复：
+  - 症状：派发失败，机密值只在它的变更事件里（更新、删除返回的旧行，钩子返回的事件，擦除删除的行，计算写下的值）时，下列情形的错误是明文。每一种在 `e225a67` 的行为见验收记录卡片 1（前两种），后三种没有在 `e225a67` 上试。
+    1. `auto_erase_subject` 取不到主体；
+    2. 尾段的擦除做到一半失败，擦除自己的事件随失败丢掉；
+    3. 第 1 阶段后一个钩子失败，前一个钩子返回的事件丢掉；
+    4. 计算在失败的那一步里写的值：`Scheduler::propagate_with_async_hooks` 到一步做完才把这一步的事件交给调用方；
+    5. 后一次派发的 `after_dispatch_context` 只按这次派发自己的名单脱敏，返回值与 `_DispatchIdempotency_.context_json` 里是事务早先知道的机密值的明文。
 
-  | 位置 | 状态 |
+    1 至 4 不只在业务事务里：顶层派发自己的错误走同一段代码；事件源的派发（`dispatch_event_source`）有同样的漏口，一并修好。
+  - 根因：「失败时登记事件里的机密值」由每个出口各写一遍，新加的出口默认是漏的。
+  - 修复：`Controller::with_attempt_events` 建一个事件数组交给一次尝试，尝试在任何一处失败，都在这一处登记数组里的机密值，再脱敏错误；派发与事件源都用它，各出口自己的登记删去。会随失败丢掉的事件改为失败时也放进这个数组：第 1 阶段一波、擦除、传播中失败的那一步。业务事务里的派发直接用事务的名单，不再另建一份、结束时并入。
+  - 逃逸类别：仍是 B1 缺维度。缺的两维是「值只在事件里」与「派发失败在哪一段」。证明：把「处理器报错时登记事件」去掉，第一次修复之后的全量测试没有一个失败（验收者的变体 AV5）。
+- 要补的覆盖（层、推导方法、目标文件）：runtime 包黑盒 `src/runtime/business_transaction_known_secrets_test.mbt`，SQLite 与 PostgreSQL 各一个测试块。来历由 `BusinessTransactionScope` 在 `src/runtime/pkg.generated.mbti` 里的方法与派发的各阶段推出，16 种；出口 4 种；逐格核对。另有由内核回调报错的出口：派发自己的准入条件、审计回调、`after_commit`、`post_commit`、保留清理。准入条件一格与只读 `Get` 返回值一项在修复之后加（`c55b5f8`、`ae42a46`），它们守的规则在修复之前就成立。第二次修复加三项，都是两库 × native 与 js：
+  - `src/runtime/dispatch_event_secrets_test.mbt`：值怎样进到事件里（更新返回的行、删除返回的行、被替换的旧值、第 1 阶段钩子返回的事件、尾段擦除删除的行）× 派发失败在哪一段（处理器至 `before_commit` 12 段，加不失败），去掉不可能的组合；另有事件源的派发。看派发自己的错误与事务后来的错误。
+  - `src/runtime/computation_step_secrets_test.mbt`：计算写下的值 × 这一步里之后失败的是什么。
+  - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back and keeps none`：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误。
+- 类别普查（修复后）：机密值从哪里进到事务里。「covered」都有测试；只读过代码的写明。
+
+  | 来历 | 状态 |
   |---|---|
-  | `find_records`、`find_one`、`lock_records`、`find_relations`、`find_page` | covered：返回时记下 |
-  | `dispatch`（`dispatch_internal` 经它），成功与失败，读写事务与只读 `Get` | covered：结束时一处并入，不分结果 |
-  | `hydrate_lookups` | 不适用：返回之前去掉机密列 |
-  | `count` | 不适用：只返回行数 |
-  | `aggregate`、`get_global_value` | 不在本条的性质之内：内核不把它们的结果登记为机密。按机密列分组或取其最大值的 `aggregate` 会交出机密值，其它入口（`Controller`、处理器、准入条件的 `aggregate`）也一样；没有写测试，列在该任务第 54 圈 B 路第 (5) 步的提案里 |
-  | 错误出口：事务体、保存点、派发、审计回调、`after_commit`、`post_commit`、保留清理 | covered：都用同一份名单 |
+  | 作用域的 `find_records`、`find_one`、`lock_records`、`find_relations`、`find_page` | covered：返回时登记 |
+  | 派发的载荷 | covered |
+  | 派发的准入快照锁住的行，准入条件与处理器的读 | covered |
+  | 派发的处理器写入时给出的值 | covered |
+  | 派发的变更事件：处理器、传播、第 1 阶段的钩子与传播、尾段的擦除 | covered：失败时在 `with_attempt_events` 一处登记，成功时在 `after_dispatch` 之后登记一次 |
+  | 为分组自动建的宿主的事件（`auto_created_events`） | 失败时与上一行一起交出；只读过代码：它的字段只有分组键，没有写出能单独看见它的测试 |
+  | 计算给出、但写入本身失败的值 | 不登记：没有事件。只读过代码 |
+  | 尾段擦除删去的交互事件行，`result_ids_json` 的更新 | 不登记：这些事件应用看不到。只读过代码 |
+  | 作用域的 `hydrate_lookups`、`count` | 不适用：返回之前去掉机密列；只返回行数 |
+  | `aggregate`、`get_global_value` 的结果；`after_dispatch` 处理器、审计回调、`ComputationContext` 的读；建实体撞上自然键时返回的已有行；`Controller::erase_subject` 单独调用 | 不在本条的性质之内：任何入口都从来不登记。登记在该任务账本 OOS-44 |
+
+  机密值从哪里出去：
+
+  | 出口 | 状态 |
+  |---|---|
+  | 事务体、保存点、派发（`Abort` 抛出，`Continue` 的结果）的错误 | covered |
+  | 审计回调、`before_commit`、`after_commit`、`post_commit`、副作用处理器、保留清理的错误 | covered |
+  | `post_commit` 的返回值 | covered |
+  | 派发的 `after_dispatch_context`：返回值、重放、`_DispatchIdempotency_.context_json` | covered |
+  | `_DispatchIdempotency_.result_json` | covered |
+  | 作用域的读方法报错，事务体当场接住 | 不脱敏：值本来就在事务体手里；离开事务时脱敏 |
 
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src/runtime dfa9e17 'known secret values*'` → `Total tests: 2, passed: 0, failed: 2`，`ESCAPE-PROOF: red [test-failure]`（`S/red-dfa9e17-*.txt`）。
   - 同一命令在 `c55b5f8` 上（产品代码与 `31b49d1` 相同）→ `Total tests: 2, passed: 2`，`ESCAPE-PROOF: green`（`S/green-c55b5f8-*.txt`）。
   - 修复：名单改名 `known_secret_values`，只增不减。去掉保存点对它的保存与截短；派发结束时，不论成败，把自己的名单并入；只读 `Get` 改用派发传入的名单；派发的错误按事务的名单加自己的清洗；提交之后的各出口用事务的名单，不再用各次派发的副本。
   - 判别：逐处去掉修复的变体 K1–K6、K8–K10、K10c、K11–K13 与五个读方法各一，都被这两个测试块抓到（`docs/write-surface-closure/evidence/cycle-54/lane-b-step5/variants/own.txt`）。K7（审计回调的报错在内层不按事务的名单清洗）没有测试抓到：同一个错误离开事务时按同一份名单再清洗一次，结果相同。
+  - 第二次修复：过滤式不变，`bash scripts/escape-proof.sh --target native|js src/runtime 57e0032 'known secret values*'` → `Total tests: 8, passed: 2, failed: 6`，`ESCAPE-PROOF: red [test-failure]`（`S2/red-57e0032-*.txt`）；在 `ace75ac` 上 → `Total tests: 8, passed: 8`，`ESCAPE-PROOF: green`（`S2/green-ace75ac-*.txt`）。
+  - 第二次修复的判别：`docs/write-surface-closure/evidence/cycle-55/lane-b/variants/group1.json`、`group1.txt`；上一条的 K1–K5、H1–H3 按现在的代码改写后重跑，也在其中。
 - 最小 schema 复现（下游报告时必填）：不适用（读码发现）。最小 schema 在测试文件里：一个有机密列的实体，一个有机密属性的关系，五个交互。
 - 依赖缺陷（仅 C2）：不适用。
