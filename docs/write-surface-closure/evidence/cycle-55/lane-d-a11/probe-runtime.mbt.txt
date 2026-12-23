@@ -1,0 +1,37 @@
+// Probe za1 of batch A11 (cycle 55, lane D), for HX-203. Not part of the product; run in a clone only.
+
+///|
+async test "za1 rebuild_context: the owner is the caller's, whether or not the schema declares it" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("za", entities=[
+      @core.Entity::new("Plain", properties=[@core.Property::string("v", nullable=true)]),
+    ], dictionaries=[@core.RealDictionary::new("free", @core.ScalarType::String)]),
+  ])
+  println("za1 bindings \{schema.resolved_bindings().length()}")
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = Controller::new(schema, drv)
+  ctrl.setup()
+  let t = @driver.SqlValue::Text("w")
+  let tries : Array[(String, ComputationTarget, async (ComputationContext) -> Unit)] = [
+    ("row of Plain, owner Entity(Plain)", Entity("Plain"), async fn(c) { let _ = c.create_owned_entity("Plain", Map([("v", t)]), []) }),
+    ("Plain.v, owner Property(Plain.v)", Property(entity="Plain", property="v"), async fn(c) { c.update_owned_property("Plain", "p", "v", t, []) }),
+    ("free, owner Global(free)", Global("free"), async fn(c) { c.set_owned_global_value("free", t) }),
+    ("state, owner Global(free)", Global("free"), async fn(c) { let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L)) }),
+    ("row of Plain, owner Global(free)", Global("free"), async fn(c) { let _ = c.create_owned_entity("Plain", Map([("v", t)]), []) }),
+  ]
+  let _ = drv.execute("INSERT INTO \"Plain\" (\"id\") VALUES ('p')", [])
+  for one in tries {
+    let r = try {
+      @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
+        let c = ctrl.rebuild_context(@kernel.Cap::mint(), tx~, now_ms=0L, owner={ id: "nobody", target: one.1 })
+        (one.2)(c)
+      })
+      "written"
+    } catch { err => @debug.to_string(err) }
+    println("za1 \{one.0}: \{r}")
+  }
+  for table in ["Plain", "_RealDictionary_"] {
+    println("za1 \{table} \{@debug.to_string(drv.query("SELECT * FROM \"" + table + "\"", [])).split("\n").map(p => p.trim().to_owned()).join(" ")}")
+  }
+  drv.close()
+}

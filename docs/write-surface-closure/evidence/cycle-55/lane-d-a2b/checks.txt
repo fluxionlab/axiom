@@ -1,0 +1,201 @@
+# Checks of batch A2b on the working tree of the step commit; <dir> is a scratch directory
+$ regen.sh WORKTREE <dir>, after the generated file was put in place
+population.md: identical to WORKTREE
+violations 0
+$ git diff --stat b6663a91 -- src
+$ positions.py (last line)
+rows 176 errors 0
+$ closing_rows.py (its exit code, then the lines with FAIL; none = no output)
+exit 0
+$ check.py 16a392ce TR-036,TR-038,TR-039,TR-006,TR-023,TR-024,TR-016,TR-014,AD-008,AD-006,AD-007,AD-010,AD-011
+other line changed:   - 已归类 249 行（第 5 节校准 6 行，第 6 节按组 243 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 167 行**。
+other line changed:   - 已归类 262 行（第 5 节校准 6 行，第 6 节按组 256 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 154 行**。
+other line changed:   - 由声明驱动的框架写：AD-006、AD-007、AD-008、AD-010、AD-011、TR-006、TR-014、TR-016、TR-023、TR-024、TR-036、TR-038、TR-039（13 行）
+other line changed: - **M-04 第 (8) 步 A2b：触发器、外部过程与异步引擎余下的行（不含应用异步结果） · A2b 组**（13 行，12 个判断）：共用条件见 `evidence/cycle-55/lane-d-a2b/`（逐行语义裁定，位置取自 b6663a91）；组外反例：无：都不改源码。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 160，暂定 151，不适用 1，合计 416。裁定步：不再裁定 233，M-04 末 180，M-06 末 3，合计 416。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 173，暂定 138，不适用 1，合计 416。裁定步：不再裁定 245，M-04 末 168，M-06 末 3，合计 416。
+other line changed: 本节合计 243 行；本文件当前未归类 167 行。
+other line changed: 本节合计 256 行；本文件当前未归类 154 行。
+TR-006	b6663a9	src/facade.mbt:1010	ManagedRuntime::drain_due_triggers	pub async fn ManagedRuntime::drain_due_triggers(
+TR-006	b6663a9	src/facade.mbt:1041	ManagedRuntime::drain_due_triggers	}
+TR-006	b6663a9	src/facade.mbt:1021	ManagedRuntime::drain_due_triggers	eng.drain_due_triggers(
+TR-006	b6663a9	src/facade.mbt:1031	ManagedRuntime::drain_due_triggers	drain_due_triggers(
+TR-014	b6663a9	src/async_computations/engine.mbt:1686	AsyncComputationEngine::cleanup_async_tasks	pub async fn AsyncComputationEngine::cleanup_async_tasks(
+TR-014	b6663a9	src/async_computations/engine.mbt:1769	AsyncComputationEngine::cleanup_async_tasks	}
+TR-014	b6663a9	src/async_computations/engine.mbt:1725	AsyncComputationEngine::cleanup_async_tasks	) = controller.run_in_retryable_framework_transaction(
+TR-014	b6663a9	src/async_computations/engine.mbt:1729	AsyncComputationEngine::cleanup_async_tasks	cleanup_single_task_table_in_tx(
+TR-014	b6663a9	src/async_computations/engine.mbt:1713	AsyncComputationEngine::cleanup_async_tasks	let entries = self.admit_all(declared)
+TR-014	b6663a9	src/async_computations/engine.mbt:386	AsyncComputationEngine::admit_all	let entries = self.entries.copy()
+TR-014	b6663a9	src/async_computations/engine.mbt:388	AsyncComputationEngine::admit_all	admit(entry, declared)
+TR-014	b6663a9	src/async_computations/engine.mbt:94	AsyncComputationEngine::register	let task_table_name = resolve_task_table_name(def.target, def.config)
+TR-014	b6663a9	src/async_computations/engine.mbt:110	AsyncComputationEngine::register	self.entries.push({ def, task_table_name, })
+TR-014	b6663a9	src/async_computations/engine.mbt:356	admission_refusal	fn admission_refusal(
+TR-014	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+TR-014	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+TR-014	b6663a9	src/async_computations/engine.mbt:252	collision_refusal	match collision_with_tables(declared.others, entry.task_table_name) {
+TR-014	b6663a9	src/async_computations/engine.mbt:263	collision_refusal	match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+TR-014	b6663a9	src/async_computations/engine.mbt:197	controller_tables	resolve_task_table_name(
+TR-014	b6663a9	src/async_computations/engine.mbt:1702	AsyncComputationEngine::cleanup_async_tasks	if !st.is_terminal() {
+TR-014	b6663a9	src/async_computations/engine.mbt:1709	AsyncComputationEngine::cleanup_async_tasks	raise AsyncError::InvalidCleanupStatus(illegal)
+TR-016	b6663a9	src/async_computations/external_process.mbt:1110	after_propagation_before_finalize	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_f
+TR-016	b6663a9	src/async_computations/external_process.mbt:1324	after_propagation_before_finalize	}
+TR-016	b6663a9	src/async_computations/external_process.mbt:1272	after_propagation_before_finalize	let updated_recs = ctx.advance_external_process_fence(
+TR-016	b6663a9	src/runtime/protocol.mbt:1478	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(
+TR-016	b6663a9	src/async_computations/external_process.mbt:1145	after_propagation_before_finalize	for proc in procs {
+TR-016	b6663a9	src/async_computations/external_process.mbt:1146	after_propagation_before_finalize	if proc.host_entity != entry.host_entity {
+TR-016	b6663a9	src/runtime/protocol.mbt:1517	ComputationContext::advance_external_process_fence	proc.host_entity,
+TR-016	b6663a9	src/runtime/protocol.mbt:1519	ComputationContext::advance_external_process_fence	Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
+TR-016	b6663a9	src/async_computations/external_process.mbt:1275	after_propagation_before_finalize	entry.record_id,
+TR-016	b6663a9	src/async_computations/external_process.mbt:1271	after_propagation_before_finalize	let next_fence = current_fence + 1L
+TR-016	b6663a9	src/runtime/protocol.mbt:1488	ComputationContext::advance_external_process_fence	if !self.allow_external_process_fence {
+TR-016	b6663a9	src/runtime/protocol.mbt:258	ComputationContext::for_runtime_hook	allow_external_process_fence: true,
+TR-016	b6663a9	src/runtime/write_authorization.mbt:307	authorize_computation_write	(ProcessFence(process~, entity~, columns~), None) => {
+TR-016	b6663a9	src/runtime/write_authorization.mbt:317	authorize_computation_write	}
+TR-016	b6663a9	src/runtime/controller.mbt:3147	Controller::ask_phase1_hooks	let extra = ctx.lend(
+TR-016	b6663a9	src/async_computations/external_process.mbt:1115	after_propagation_before_finalize	let (schema, table_map) = self.schema.declared_for(ctx.schema())
+TR-016	b6663a9	src/async_computations/engine_schema.mbt:169	EngineSchema::declared_for	fn EngineSchema::declared_for(
+TR-016	b6663a9	src/async_computations/external_process.mbt:1323	after_propagation_before_finalize	extra_events
+TR-016	b6663a9	src/runtime/controller.mbt:3155	Controller::ask_phase1_hooks	for ev in extra {
+TR-016	b6663a9	src/runtime/controller.mbt:3156	Controller::ask_phase1_hooks	wave.push(detached_event(ev))
+TR-016	b6663a9	src/async_computations/external_process.mbt:1321	after_propagation_before_finalize	self.pending_by_tx.set(tx_id, merged)
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:538	ManagedWorker::poll_triggers_once	pub async fn ManagedWorker::poll_triggers_once(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:650	ManagedWorker::poll_triggers_once	}
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:576	ManagedWorker::poll_triggers_once	eng.drain_due_triggers(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:620	ManagedWorker::poll_triggers_once	eng.drain_due_triggers(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:586	ManagedWorker::poll_triggers_once	drain_due_triggers(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:630	ManagedWorker::poll_triggers_once	drain_due_triggers(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:554	ManagedWorker::poll_triggers_once	let lock_handle : &@driver.AdvisoryLockHandle? = driver.try_acquire_advisory_lock(
+TR-023	b6663a9	src/async_computations/managed_worker.mbt:572	ManagedWorker::poll_triggers_once	fallback_trigger_mutex_by_ns.set(ns, true)
+TR-024	b6663a9	src/async_computations/managed_worker.mbt:655	ManagedWorker::tick_once	pub async fn ManagedWorker::tick_once(
+TR-024	b6663a9	src/async_computations/managed_worker.mbt:672	ManagedWorker::tick_once	}
+TR-024	b6663a9	src/async_computations/managed_worker.mbt:660	ManagedWorker::tick_once	let outbox_rep = self.poll_outbox_once(now_ms~, options~)
+TR-024	b6663a9	src/async_computations/managed_worker.mbt:661	ManagedWorker::tick_once	let trig_rep = self.poll_triggers_once(now_ms~, options~)
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1074	on_schedule_timer	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1104	on_schedule_timer	}
+TR-036	b6663a9	src/async_computations/managed_effects_ddl.mbt:7	scheduled_trigger_table_name	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1084	on_schedule_timer	let _ = cancel_scheduled_trigger_by_key_in_tx(
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:534	cancel_scheduled_trigger_by_key_in_tx	async fn cancel_scheduled_trigger_by_key_in_tx(
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1092	on_schedule_timer	upsert_scheduled_trigger_in_tx(
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:386	upsert_scheduled_trigger_in_tx	async fn upsert_scheduled_trigger_in_tx(
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1095	on_schedule_timer	trigger_kind=ScheduledTriggerKind::RealTime,
+TR-036	b6663a9	src/async_computations/managed_effects_ddl.mbt:190	compile_scheduled_trigger_ddl	d.quote_identifier("trigger_key") +
+TR-036	b6663a9	src/async_computations/managed_effects_ddl.mbt:191	compile_scheduled_trigger_ddl	" TEXT NOT NULL UNIQUE, " +
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1081	on_schedule_timer	ctx.require_own_timer(request)
+TR-036	b6663a9	src/runtime/protocol.mbt:635	ComputationContext::require_own_timer	pub fn ComputationContext::require_own_timer(
+TR-036	b6663a9	src/runtime/protocol.mbt:667	ComputationContext::own_timer	(Some(timer), Some(owner)) if timer.computation_id == owner.id =>
+TR-036	b6663a9	src/runtime/protocol.mbt:645	ComputationContext::require_own_timer	request.computation_id == owner.id &&
+TR-036	b6663a9	src/runtime/protocol.mbt:647	ComputationContext::require_own_timer	request.record_id == timer_record_id(host_id) else {
+TR-036	b6663a9	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+TR-036	b6663a9	src/runtime/write_authorization.mbt:306	authorize_computation_write	) => ()
+TR-036	b6663a9	src/runtime/write_authorization.mbt:323	authorize_computation_write	(Timer(..), target) =>
+TR-036	b6663a9	src/async_computations/scheduled_trigger.mbt:1080	on_schedule_timer	let _ = self.schema.declared_for(ctx.schema())
+TR-036	b6663a9	src/async_computations/engine_schema.mbt:169	EngineSchema::declared_for	fn EngineSchema::declared_for(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4696	ScheduledTriggerEngine::drain_due_triggers	pub async fn ScheduledTriggerEngine::drain_due_triggers(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4826	ScheduledTriggerEngine::drain_due_triggers	}
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4706	ScheduledTriggerEngine::drain_due_triggers	let _ = self.schema.bound_to(controller.schema).require()
+TR-038	b6663a9	src/async_computations/engine_schema.mbt:112	EngineSchema::bound_to	fn EngineSchema::bound_to(
+TR-038	b6663a9	src/async_computations/engine_schema.mbt:187	EngineSchema::require	fn EngineSchema::require(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4777	ScheduledTriggerEngine::drain_due_triggers	find_scheduled_trigger_spec(controller.schema, entry.spec_name) {
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4799	ScheduledTriggerEngine::drain_due_triggers	match find_external_process_spec(controller.schema, entry.spec_name) {
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4812	ScheduledTriggerEngine::drain_due_triggers	self.record_trigger_failure(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4217	ScheduledTriggerEngine::execute_realtime_trigger	let _ = mark_trigger_status_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4246	ScheduledTriggerEngine::execute_realtime_trigger	let derived_events = propagate_trigger_events_in_tx(
+TR-038	b6663a9	src/async_computations/managed_effects_ddl.mbt:7	scheduled_trigger_table_name	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:1497	claim_due_triggers_in_tx	async fn claim_due_triggers_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:1911	mark_trigger_status_in_tx	async fn mark_trigger_status_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:1841	save_trigger_dispatch_progress	async fn save_trigger_dispatch_progress(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3202	reschedule_trigger_via_defer_signal	async fn reschedule_trigger_via_defer_signal(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:2313	ScheduledTriggerEngine::record_trigger_failure	async fn ScheduledTriggerEngine::record_trigger_failure(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3002	ScheduledTriggerEngine::execute_spec_trigger_atomic	.compare_and_set_record_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3958	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	.compare_and_set_record_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4544	ScheduledTriggerEngine::execute_external_process_timeout_trigger	.compare_and_set_record_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3005	ScheduledTriggerEngine::execute_spec_trigger_atomic	spec.host_entity,
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3961	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	spec.host_entity,
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4547	ScheduledTriggerEngine::execute_external_process_timeout_trigger	proc.host_entity,
+TR-038	b6663a9	src/async_computations/field_patch_eval.mbt:1236	eval_field_patches	out.set(spec.property, val)
+TR-038	b6663a9	src/core/compile.mbt:1770	validate_scheduled_triggers	if find_declared_property_on_record(st.host_entity, pf.property, idx)
+TR-038	b6663a9	src/core/compile.mbt:1974	validate_external_processes	if find_declared_property_on_record(ep.host_entity, pf.property, idx)
+TR-038	b6663a9	src/storage/concurrency_primitives.mbt:194	ERStorage::compare_and_set_record_in_tx_inner	let patch = self.offload_external_blob_fields(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4626	ScheduledTriggerEngine::execute_external_process_timeout_trigger	.set_global_value_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4292	external_process_settled_dict_key	@storage.external_process_settlement_prefix + process_name + ":" + record_id
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:2231	propagate_trigger_events_in_tx	controller.propagate_mutations_with_phase1_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:2250	propagate_trigger_events_in_tx	controller.notify_before_commit_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3582	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	let res = controller.dispatch(iname, ictx, options=dispatch_opts) catch {
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3665	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	let res = controller.dispatch_event_source(es_name, es_ctx, options~) catch {
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:3593	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	match @runtime.extract_deferred_trigger_due_at_ms(res) {
+TR-039	b6663a9	src/async_computations/scheduled_trigger.mbt:4831	drain_due_triggers	pub async fn drain_due_triggers(
+TR-039	b6663a9	src/async_computations/scheduled_trigger.mbt:4850	drain_due_triggers	}
+TR-039	b6663a9	src/async_computations/scheduled_trigger.mbt:4840	drain_due_triggers	let engine = ScheduledTriggerEngine::new(controller.schema)
+TR-039	b6663a9	src/async_computations/scheduled_trigger.mbt:4841	drain_due_triggers	engine.drain_due_triggers(
+AD-006	b6663a9	src/async_computations/engine.mbt:900	AsyncComputationEngine::list_tasks	pub async fn AsyncComputationEngine::list_tasks(
+AD-006	b6663a9	src/async_computations/engine.mbt:925	AsyncComputationEngine::list_tasks	}
+AD-006	b6663a9	src/async_computations/engine.mbt:914	AsyncComputationEngine::list_tasks	let rows = driver.query(sql, []) catch {
+AD-006	b6663a9	src/async_computations/engine.mbt:461	AsyncComputationEngine::bound_entry	fn AsyncComputationEngine::bound_entry(
+AD-006	b6663a9	src/async_computations/engine.mbt:425	AsyncComputationEngine::bound_refusal	for declared in self.bound {
+AD-006	b6663a9	src/async_computations/engine.mbt:416	AsyncComputationEngine::bound_refusal	if self.bound.length() == 0 {
+AD-006	b6663a9	src/async_computations/engine.mbt:94	AsyncComputationEngine::register	let task_table_name = resolve_task_table_name(def.target, def.config)
+AD-006	b6663a9	src/async_computations/engine.mbt:110	AsyncComputationEngine::register	self.entries.push({ def, task_table_name, })
+AD-006	b6663a9	src/async_computations/engine.mbt:356	admission_refusal	fn admission_refusal(
+AD-006	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+AD-006	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+AD-006	b6663a9	src/async_computations/engine.mbt:252	collision_refusal	match collision_with_tables(declared.others, entry.task_table_name) {
+AD-006	b6663a9	src/async_computations/engine.mbt:263	collision_refusal	match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+AD-006	b6663a9	src/async_computations/engine.mbt:197	controller_tables	resolve_task_table_name(
+AD-007	b6663a9	src/async_computations/engine.mbt:929	AsyncComputationEngine::find_task	pub async fn AsyncComputationEngine::find_task(
+AD-007	b6663a9	src/async_computations/engine.mbt:955	AsyncComputationEngine::find_task	}
+AD-007	b6663a9	src/async_computations/engine.mbt:945	AsyncComputationEngine::find_task	let rows = driver.query(sql, [@driver.SqlValue::Int(task_id)]) catch {
+AD-007	b6663a9	src/async_computations/engine.mbt:461	AsyncComputationEngine::bound_entry	fn AsyncComputationEngine::bound_entry(
+AD-007	b6663a9	src/async_computations/engine.mbt:425	AsyncComputationEngine::bound_refusal	for declared in self.bound {
+AD-007	b6663a9	src/async_computations/engine.mbt:416	AsyncComputationEngine::bound_refusal	if self.bound.length() == 0 {
+AD-007	b6663a9	src/async_computations/engine.mbt:94	AsyncComputationEngine::register	let task_table_name = resolve_task_table_name(def.target, def.config)
+AD-007	b6663a9	src/async_computations/engine.mbt:110	AsyncComputationEngine::register	self.entries.push({ def, task_table_name, })
+AD-007	b6663a9	src/async_computations/engine.mbt:356	admission_refusal	fn admission_refusal(
+AD-007	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+AD-007	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+AD-007	b6663a9	src/async_computations/engine.mbt:252	collision_refusal	match collision_with_tables(declared.others, entry.task_table_name) {
+AD-007	b6663a9	src/async_computations/engine.mbt:263	collision_refusal	match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+AD-007	b6663a9	src/async_computations/engine.mbt:197	controller_tables	resolve_task_table_name(
+AD-008	b6663a9	src/async_computations/engine.mbt:1379	cleanup_single_task_table_in_tx	async fn cleanup_single_task_table_in_tx(
+AD-008	b6663a9	src/async_computations/engine.mbt:1597	cleanup_single_task_table_in_tx	}
+AD-008	b6663a9	src/async_computations/engine.mbt:1729	AsyncComputationEngine::cleanup_async_tasks	cleanup_single_task_table_in_tx(
+AD-008	b6663a9	src/async_computations/engine.mbt:1713	AsyncComputationEngine::cleanup_async_tasks	let entries = self.admit_all(declared)
+AD-008	b6663a9	src/async_computations/engine.mbt:94	AsyncComputationEngine::register	let task_table_name = resolve_task_table_name(def.target, def.config)
+AD-008	b6663a9	src/async_computations/engine.mbt:110	AsyncComputationEngine::register	self.entries.push({ def, task_table_name, })
+AD-008	b6663a9	src/async_computations/engine.mbt:356	admission_refusal	fn admission_refusal(
+AD-008	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+AD-008	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+AD-008	b6663a9	src/async_computations/engine.mbt:252	collision_refusal	match collision_with_tables(declared.others, entry.task_table_name) {
+AD-008	b6663a9	src/async_computations/engine.mbt:263	collision_refusal	match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+AD-008	b6663a9	src/async_computations/engine.mbt:197	controller_tables	resolve_task_table_name(
+AD-008	b6663a9	src/async_computations/engine.mbt:1516	cleanup_single_task_table_in_tx	let del_sql = "DELETE FROM " +
+AD-008	b6663a9	src/async_computations/engine.mbt:1536	cleanup_single_task_table_in_tx	let del_sql = "DELETE FROM " +
+AD-008	b6663a9	src/async_computations/engine.mbt:1441	cleanup_single_task_table_in_tx	let mut where_sql = qstatus +
+AD-008	b6663a9	src/async_computations/engine.mbt:1476	cleanup_single_task_table_in_tx	" IN ('pending', 'success'))"
+AD-008	b6663a9	src/async_computations/engine.mbt:1582	cleanup_single_task_table_in_tx	cb(hook_ctx) catch {
+AD-008	b6663a9	src/async_computations/engine.mbt:1588	cleanup_single_task_table_in_tx	controller.propagate_mutations_in_tx(
+AD-008	b6663a9	src/async_computations/engine.mbt:1560	cleanup_single_task_table_in_tx	deleted_events.push(
+AD-010	b6663a9	src/async_computations/handle.mbt:397	id	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn id(self) {
+AD-010	b6663a9	src/async_computations/handle.mbt:399	id	}
+AD-010	b6663a9	src/runtime/write_authorization.mbt:26	ComputationOwner::of_handle	{ id: handle.id(), target: handle.target().owned_copy(), }
+AD-010	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+AD-010	b6663a9	src/runtime/controller.mbt:1952	Controller::ensure_scheduler	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+AD-010	b6663a9	src/runtime/protocol.mbt:2199	ComputationRegistry::resolve_schema_handles	pinned_id: declared.id,
+AD-010	b6663a9	src/runtime/protocol.mbt:1927	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+AD-010	b6663a9	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	Some(id) => id
+AD-010	b6663a9	src/runtime/protocol.mbt:2210	ComputationRegistry::resolve_schema_handles	}
+AD-010	b6663a9	src/runtime/protocol.mbt:1767	ComputationRegistry::register_handle	_cap : @kernel.Cap,
+AD-010	b6663a9	src/runtime/scheduler.mbt:1177	Scheduler::new	_cap : @kernel.Cap,
+AD-011	b6663a9	src/async_computations/handle.mbt:489	resolve_target_ids	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_target_ids(
+AD-011	b6663a9	src/async_computations/handle.mbt:526	resolve_target_ids	}
+AD-011	b6663a9	src/runtime/scheduler.mbt:1311	resolve_target_hosts	let ids = handle.resolve_target_ids(ctx, event)
+AD-011	b6663a9	src/runtime/protocol.mbt:2198	ComputationRegistry::resolve_schema_handles	pinned: declared.target,
+AD-011	b6663a9	src/runtime/protocol.mbt:1927	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+AD-011	b6663a9	src/async_computations/handle.mbt:495	resolve_target_ids	Some(resolver) =>
+AD-011	b6663a9	src/async_computations/handle.mbt:504	resolve_target_ids	[event.record_id]
+AD-011	b6663a9	src/async_computations/handle.mbt:509	resolve_target_ids	let rows = if ctx.table_map().is_relation_or_relation_view(entity) {
+AD-011	b6663a9	src/async_computations/handle.mbt:521	resolve_target_ids	ids
+AD-011	b6663a9	src/async_computations/handle.mbt:293	lend_to_definition	async fn[T] lend_to_definition(
+AD-011	b6663a9	src/runtime/scheduler.mbt:2059	Scheduler::propagate_with_async_hooks	let handle_ctx = ctx.with_owner_scope(
+AD-011	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+rows 13 positions 181 errors 0
+$ of the positions above, those in the two files changed after b6663a91 (none = no output)

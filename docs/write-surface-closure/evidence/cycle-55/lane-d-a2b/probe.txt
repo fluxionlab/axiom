@@ -1,0 +1,30 @@
+# probe.mbt.txt as src/async_computations/zz_a2b_probe_wbtest.mbt in a clone at b6663a91; moon test --target native src/async_computations/zz_a2b_probe_wbtest.mbt; SQLite in memory
+zd1 before [{ columns: ["id", "stage", "fence_a", "fence_b", "note"], values: [Text("victim"), Text("queued_a"), Int(1), Int(0), Null], }]
+zd1 after [{ columns: ["id", "stage", "fence_a", "fence_b", "note"], values: [Text("other"), Text("queued_a"), Int(1), Int(0), Null], }, { columns: ["id", "stage", "fence_a", "fence_b", "note"], values: [Text("victim"), Text("queued_a"), Int(41), Int(0), Null], }]
+zd1 events returned 1
+zd1 context of ComputationContext::new, owner false: DerivedFieldWriteForbidden( entity="proc_chain_a", field="attempt_fence", )
+zd1 context of ComputationContext::new, owner true: DerivedFieldWriteForbidden( entity="proc_chain_a", field="attempt_fence", )
+zd2 outcome Fired( trigger_id=1, trigger_key="spec:t_patch:h1", trigger_kind=Spec, spec_name="t_patch", host_entity="ZT", record_id="h1", generation_fence=0, mutation_count=1, )
+zd2 outcome Fired( trigger_id=2, trigger_key="spec:t_disp:h2", trigger_kind=Spec, spec_name="t_disp", host_entity="ZT", record_id="h2", generation_fence=0, mutation_count=2, )
+zd2 outcome FailedRetry( trigger_id=3, trigger_key="spec:t_patch:h3", attempts=1, next_due_at_ms=4000, error="{\"attempt\":1,\"failed_at_ms\":3000,\"lease_owner\":\"default-timer-worker\",\"message\":\"InvalidConfiguration(unknown ScheduledTriggerSpec 'gone')\"}", )
+zd2 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "lease_owner" = ?, "lease_expires_at_ms" = ?, "updated_at_ms" = ? WHERE "id" = ? AND (("status" = ? AND "due_at_ms" <= ?) OR ("status" = ? AND "lease_expires_at_ms" IS NOT NULL AND "lease_expires_at_ms" <= ?)) RETURNING "id", "trigger_key", "trigger_kind", "spec_name", "host_entity", "record_id", "generation_fence", "due_at_ms", "payload_json", "status", "attempts", "lease_owner", "lease_expires_at_ms", "last_error", "created_at_ms", "updated_at_ms", "fired_at_ms"
+zd2 write UPDATE "ZT" AS "t0" SET "done" = ? WHERE "t0"."id" = ? RETURNING "id" AS "id", "due_a" AS "due_a", "due_b" AS "due_b", "done" AS "done", "other" AS "other"
+zd2 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "lease_owner" = NULL, "lease_expires_at_ms" = NULL, "dispatch_progress_json" = NULL, "fired_at_ms" = ?, "last_error" = ?, "updated_at_ms" = ? WHERE "id" = ? AND "status" = ? AND "lease_owner" = ? AND "lease_expires_at_ms" = ?
+zd2 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "lease_owner" = NULL, "lease_expires_at_ms" = NULL, "dispatch_progress_json" = NULL, "updated_at_ms" = ? WHERE "trigger_key" = ? AND "status" = ?
+zd2 write INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?)
+zd2 write UPDATE "_ScheduledTrigger_" SET "dispatch_progress_json" = ?, "updated_at_ms" = ? WHERE "id" = ? AND "status" = ? AND "lease_owner" = ? AND "lease_expires_at_ms" = ?
+zd2 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "attempts" = ?, "due_at_ms" = ?, "last_error" = ?, "lease_owner" = NULL, "lease_expires_at_ms" = NULL, "updated_at_ms" = ? WHERE "id" = ? AND "status" = ? AND "lease_owner" = ? AND "lease_expires_at_ms" = ?
+zd2 hosts [{ columns: ["id", "due_a", "due_b", "done", "other"], values: [Text("h1"), Int(2000), Null, Text("a"), Text("o")], }, { columns: ["id", "due_a", "due_b", "done", "other"], values: [Text("h2"), Null, Int(2000), Text("b"), Text("o")], }, { columns: ["id", "due_a", "due_b", "done", "other"], values: [Text("h3"), Int(2000), Null, Null, Text("o")], }]
+zd3 [ { computation_id: "mark_own", task_table_name: "_AsyncTask_Job_mark", removed: 0, }, ]
+zd3 write DELETE FROM "_AsyncTask_Job_mark" WHERE "status" IN (?, ?) AND "freshness_key" NOT IN (?, ?) RETURNING "id", "status", "args", "result", "freshness_key", "host_record_id"
+zd3 left in _AsyncTask_Job_mark: 2
+zd3 left in _AsyncTask_Job_late: 4
+zd3 read SELECT "id", "status", "args", "result", "freshness_key", "host_record_id" FROM "_AsyncTask_Job_mark" ORDER BY "id" ASC
+zd3 read SELECT "id", "status", "args", "result", "freshness_key", "host_record_id" FROM "_AsyncTask_Job_mark" WHERE "id" = ?
+zd3 never attached: InvalidConfiguration("async task table '_AsyncTask_Job_mark' of computation 'mark_own' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+zd4 its own id own_id, resolved [mark_declared, late_declared]
+zd4 in the resolver, name: DerivedFieldWriteForbidden(entity="Job", field="name")
+zd4 in the resolver, late: DerivedFieldWriteForbidden(entity="Job", field="late")
+zd4 in the resolver, mark: written
+zd4 hosts [{ columns: ["id", "name", "mark", "late"], values: [Text("bystander"), Null, Text("computed for bystander"), Null], }, { columns: ["id", "name", "mark", "late"], values: [Text("new"), Text("n"), Text("computed for new"), Null], }]
+Total tests: 4, passed: 4, failed: 0.

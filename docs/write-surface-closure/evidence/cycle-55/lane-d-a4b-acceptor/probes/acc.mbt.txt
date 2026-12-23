@@ -1,0 +1,375 @@
+// The acceptor's probes for batch A4b (cycle 55, lane D). Not part of the product; run in a clone only, together with
+// the worker's evidence/cycle-55/lane-d-a4b/probe.mbt.txt, which has the driver that keeps statements and `zg_*`.
+
+///|
+/// A target of one column, one of two columns, a column on a relation and a column kept outside the row.
+fn zh_schema() -> @core.Schema raise Error {
+  let asy = (id, target) => @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=id + "_custom", async_config=Some(@core.AsyncConfig::new())),
+    ),
+  )
+  let act = name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zh",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("one", nullable=true),
+          @core.Property::string("two_a", nullable=true),
+          @core.Property::string("two_b", nullable=true),
+          @core.Property::string("mark", nullable=true),
+          @core.Property::string("plain", nullable=true),
+          @core.Property::string("body", nullable=true, storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=8)),
+        ]),
+        @core.Entity::new("Other", properties=[@core.Property::string("v", nullable=true)]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Ln"),
+          source="Src",
+          source_property="outs",
+          target="Other",
+          target_property="ins",
+          cardinality=@core.Cardinality::ManyToMany,
+          properties=[@core.Property::string("w", nullable=true), @core.Property::string("free", nullable=true)],
+        ),
+      ],
+      interactions=[act("zg_make"), act("zh_link")],
+      computation_bindings=[
+        asy("c_one", @core.BindingTarget::Properties(record="Src", properties=["one"])),
+        asy("c_two", @core.BindingTarget::Properties(record="Src", properties=["two_a", "two_b"])),
+        asy("c_w", @core.BindingTarget::Property(record="Ln", property="w")),
+        asy("c_mark", @core.BindingTarget::Property(record="Src", property="mark")),
+        asy("c_body", @core.BindingTarget::Property(record="Src", property="body")),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zh_target(pick : String) -> @runtime.ComputationTarget {
+  match pick {
+    "one" => Properties(record="Src", properties=["one"])
+    "two" => Properties(record="Src", properties=["two_a", "two_b"])
+    "w" => Property(entity="Ln", property="w")
+    p => Property(entity="Src", property=p)
+  }
+}
+
+///|
+/// One definition `pick`, a task or its result at once; what is written, or the refusal.
+async fn zh_one(
+  label : String,
+  inner : &@driver.DatabaseDriver,
+  pick : String,
+  at_once : Bool,
+  result : (AsyncReturnContext) -> AsyncReturnApplyResult,
+  trying : Bool,
+  repeat? : Bool = false,
+) -> Unit raise {
+  let log = ZgDriver::over(inner)
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(zh_schema(), driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let engine = AsyncComputationEngine::new()
+  engine.register(
+    AsyncComputationDef::new(
+      pick,
+      zh_target(pick),
+      data_dep_sources=[if pick == "w" { "Ln" } else { "Src" }],
+      skip_setup_init=Some(true),
+      compute=(_c, _h) => if at_once {
+        Resolved(result=Json::null(), args=Json::null())
+      } else {
+        Async(args=Json::null(), freshness_key=None)
+      },
+      async_return=async fn(rc, _r, _a) {
+        if trying {
+          let t = @driver.SqlValue::Text("w")
+          for pair in [("Src", "one"), ("Src", "two_a"), ("Src", "two_b"), ("Src", "mark"), ("Src", "plain"), ("Ln", "w"), ("Ln", "free")] {
+            let r = try { rc.comp_ctx.update_owned_property(pair.0, rc.host_id.unwrap_or("none"), pair.1, t, []); "accepted" } catch { err => @debug.to_string(err) }
+            zg_say("\{label} try \{pair.0}.\{pair.1}: \{r}")
+          }
+        }
+        result(rc)
+      },
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.setup()
+  ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  ctrl.register_action("zh_link", async fn(a, _ic) {
+    let _ = a.create_fact("Src", Map([("id", @driver.SqlValue::Text("s"))]))
+    let _ = a.create_fact("Other", Map([("id", @driver.SqlValue::Text("o"))]))
+    let _ = a.create_relation("Ln", "s", "o")
+  })
+  let start = async fn() {
+    if pick == "w" {
+      let _ = ctrl.dispatch("zh_link", @runtime.InteractionContext::new())
+    } else {
+      let _ = ctrl.dispatch("zg_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text("a"))])))
+    }
+  }
+  let r = try {
+    log.statements.clear()
+    start()
+    if at_once {
+      "ok"
+    } else {
+      let l = engine.list_tasks(driver, pick)
+      if l.is_empty() {
+        "no task"
+      } else {
+        let id = l[l.length() - 1].id
+        let _ = engine.complete_task_as_worker(driver, pick, id, Json::null())
+        log.statements.clear()
+        let first = @debug.to_string(engine.handle_async_return(ctrl, pick, id))
+        if repeat {
+          // the same task made success again: the value is already there
+          let _ = inner.execute("UPDATE \"" + engine.task_table_name(pick) + "\" SET \"status\" = 'success'", [])
+          for w in zg_writes(log.statements) {
+            zg_say("\{label} first write \{w}")
+          }
+          log.statements.clear()
+          first + ", then " + @debug.to_string(engine.handle_async_return(ctrl, pick, id))
+        } else {
+          first
+        }
+      }
+    }
+  } catch {
+    err => @debug.to_string(err)
+  }
+  zg_say("\{label} on \{pick}, at once \{at_once}: \{r}")
+  for w in zg_writes(log.statements) {
+    zg_say("\{label} on \{pick} write \{w}")
+  }
+  for s in log.statements {
+    if s.contains("FOR UPDATE") {
+      zg_say("\{label} on \{pick} lock \{s}")
+    }
+  }
+  zg_say("\{label} Src \{zg_dump(inner, "Src")}")
+  if !at_once {
+    zg_say("\{label} on \{pick} tasks \{engine.list_tasks(driver, pick).map(t => @debug.to_string(t.status))}")
+  }
+  if pick == "w" {
+    zg_say("\{label} Ln \{zg_dump(inner, "rel_Ln")}")
+  }
+}
+
+///|
+fn zh_value(text : String) -> (AsyncReturnContext) -> AsyncReturnApplyResult {
+  _rc => Value(@driver.SqlValue::Text(text))
+}
+
+///|
+async test "zh1 a target of several columns and a column on a relation" {
+  for pick in ["one", "two", "w"] {
+    for at_once in [false, true] {
+      let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      zh_one("zh1 Value", d, pick, at_once, zh_value("r"), false)
+      d.close()
+    }
+  }
+}
+
+///|
+async test "zh2 what a definition writes through its context, by target" {
+  for pick in ["one", "two", "w", "mark"] {
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    zh_one("zh2 NoOp", d, pick, false, _rc => NoOp, true)
+    d.close()
+  }
+}
+
+///|
+async test "zh3 the same value again, and a column kept outside the row" {
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  zh_one("zh3 again", d, "mark", false, zh_value("r"), false, repeat=true)
+  d.close()
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  zh_one("zh3 long", d, "body", false, zh_value("x".repeat(50)), false)
+  for t in d.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%lob%'", []) {
+    zg_say("zh3 long table \{@debug.to_string(t)}")
+  }
+  d.close()
+}
+
+///|
+/// Two tasks of one host: the older one is stale. On `inner`.
+async fn zh_stale(label : String, inner : &@driver.DatabaseDriver) -> Unit raise {
+  let trying : Ref[Bool] = { val: false }
+  let log = ZgDriver::over(inner)
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(zg_schema(), driver)
+  let engine = AsyncComputationEngine::new()
+  for id in ["mark", "tot", "made", "ln"] {
+    let target : @runtime.ComputationTarget = match id {
+      "mark" => Property(entity="Src", property="mark")
+      "tot" => Global("tot")
+      "made" => Entity("Made")
+      _ => Relation("Ln")
+    }
+    engine.register(zg_def(id, target, ["Src"], () => Async(args=Json::null(), freshness_key=None), () => zg_natural(id), trying))
+  }
+  engine.attach(ctrl)
+  ctrl.setup()
+  let _ = inner.execute("INSERT INTO \"Src\" (\"id\") VALUES ('by')", [])
+  let _ = inner.execute("INSERT INTO \"Other\" (\"id\") VALUES ('o1')", [])
+  ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  zg_make(ctrl, "a")
+  zg_make(ctrl, "b")
+  let tot = engine.list_tasks(driver, "tot")
+  zg_say("\{label} tasks of tot \{tot.map(t => @debug.to_string(t.status))}")
+  for id in ["mark", "made", "ln", "tot"] {
+    let l = engine.list_tasks(driver, id)
+    for i in [0, l.length() - 1] {
+      let _ = engine.complete_task_as_worker(driver, id, l[i].id, Json::null())
+      log.statements.clear()
+      zg_say("\{label} \{id} task \{i + 1} of \{l.length()}: \{@debug.to_string(engine.handle_async_return(ctrl, id, l[i].id))}")
+      for w in zg_writes(log.statements) {
+        zg_say("\{label} \{id} write \{w}")
+      }
+      for s in log.statements {
+        if s.contains("FOR UPDATE") {
+          zg_say("\{label} \{id} lock \{s}")
+        }
+      }
+    }
+  }
+}
+
+///|
+async test "zh4 stale tasks, sqlite" {
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  zh_stale("zh4 sqlite", d)
+  d.close()
+}
+
+///|
+async test "zh5 stale tasks and a column on a relation, postgres" {
+  let _ : Unit = @driver.with_isolated_pg_db("a4b_acc", async fn(pg) { zh_stale("zh5 pg", pg) })
+  let _ : Unit = @driver.with_isolated_pg_db("a4b_acc", async fn(pg) { zh_one("zh5 pg", pg, "w", false, zh_value("r"), false) })
+}
+
+///|
+/// A property named as the physical foreign key: the database is made by the schema without it, then attached to with it.
+async test "zh6 a patch of a trigger on a property named as the column of the foreign key" {
+  let schema = (declared : Bool) => {
+    let props = [@core.Property::int("due", nullable=true)]
+    if declared {
+      props.push(@core.Property::string("fk_parent_id", nullable=true))
+    }
+    @core.Schema::compile([
+      @core.SchemaModule::new("zk",
+        entities=[@core.Entity::new("Kid", properties=props), @core.Entity::new("Par", properties=[])],
+        relations=[@core.Relation::new(source="Kid", source_property="parent", target="Par", target_property="kids", cardinality=@core.Cardinality::ManyToOne)],
+        scheduled_triggers=[@core.ScheduledTriggerSpec::new(name="t", host_entity="Kid", due_at_property="due", on_due_patches=[
+          @core.FieldPatchSpec::new(
+            property=if declared { "fk_parent_id" } else { "due" },
+            expr=@core.FieldPatchExpr::Literal(if declared { Json::string("p2") } else { Json::null() }),
+          ),
+        ])],
+        interactions=[@core.Interaction::public(name="zg_make", action=@core.Action::new("zg_make", kind=@core.ActionKind::Custom("custom")))],
+      ),
+    ])
+  }
+  let log = ZgDriver::over(@driver.SqliteDriver::open_memory())
+  let driver : &@driver.DatabaseDriver = log
+  let r = try {
+    let first = @runtime.Controller::new(schema(false), driver)
+    ScheduledTriggerEngine::new(schema(false)).attach(first)
+    first.setup()
+    let _ = driver.execute("INSERT INTO \"Par\" (\"id\") VALUES ('p1'), ('p2')", [])
+    let second_schema = schema(true)
+    let ctrl = @runtime.Controller::new(second_schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+    let engine = ScheduledTriggerEngine::new(second_schema)
+    engine.attach(ctrl)
+    ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+    ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Kid", ic.payload) })
+    let _ = ctrl.dispatch("zg_make", @runtime.InteractionContext::new(payload=Map([
+      ("id", @driver.SqlValue::Text("k")), ("due", @driver.SqlValue::Int(2000L)),
+    ])))
+    zg_say("zh6 before \{zg_dump(driver, "Kid")}")
+    log.statements.clear()
+    let out = engine.drain_due_triggers(ctrl, now_ms=Some(3000L))
+    for w in zg_writes(log.statements) {
+      zg_say("zh6 write \{w}")
+    }
+    "ran \{out.length()}"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  zg_say("zh6 \{r}")
+  zg_say("zh6 after \{zg_dump(driver, "Kid")}")
+}
+
+///|
+/// Rows made for an entity whose property is named as the physical foreign key of a relation on it.
+async test "zh7 rows of an entity target with the column of the foreign key" {
+  let schema = (declared : Bool) => {
+    let props = [@core.Property::string("v", nullable=true)]
+    if declared {
+      props.push(@core.Property::string("fk_parent_id", nullable=true))
+    }
+    @core.Schema::compile([
+      @core.SchemaModule::new("zk",
+        entities=[
+          @core.Entity::new("Kid", properties=props),
+          @core.Entity::new("Par", properties=[]),
+          @core.Entity::new("Src", properties=[]),
+        ],
+        relations=[@core.Relation::new(source="Kid", source_property="parent", target="Par", target_property="kids", cardinality=@core.Cardinality::ManyToOne)],
+        interactions=[@core.Interaction::public(name="zg_make", action=@core.Action::new("zg_make", kind=@core.ActionKind::Custom("custom")))],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("c_kid"),
+            target=@core.BindingTarget::Entity("Kid"),
+            spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="kid_custom", async_config=Some(@core.AsyncConfig::new()))),
+          ),
+        ],
+      ),
+    ])
+  }
+  for field in ["parent", "fk_parent_id"] {
+    for declared in [false, true] {
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let r = try {
+        let engine_on = (s : @core.Schema, mode : @runtime.SetupMode) => {
+          let ctrl = @runtime.Controller::new(s, driver)
+          let engine = AsyncComputationEngine::new()
+          engine.register(
+            zg_def("kid", Entity("Kid"), ["Src"], () => Async(args=Json::null(), freshness_key=None), () => {
+              EntityRecords([Map([("v", @driver.SqlValue::Text("r")), (field, @driver.SqlValue::Text("p2"))])])
+            }, { val: false }),
+          )
+          engine.attach(ctrl)
+          ctrl.setup_with_mode(mode)
+          (ctrl, engine)
+        }
+        let _ = engine_on(schema(false), @runtime.SetupMode::Default)
+        let _ = driver.execute("INSERT INTO \"Par\" (\"id\") VALUES ('p1'), ('p2')", [])
+        let (ctrl, engine) = engine_on(schema(declared), @runtime.SetupMode::Attach)
+        ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+        zg_make_plain(ctrl)
+        let id = engine.list_tasks(driver, "kid")[0].id
+        let _ = engine.complete_task_as_worker(driver, "kid", id, Json::null())
+        @debug.to_string(engine.handle_async_return(ctrl, "kid", id))
+      } catch {
+        err => @debug.to_string(err)
+      }
+      zg_say("zh7 field \{field}, fk_parent_id declared \{declared}: \{r}")
+      let rows = zg_dump(driver, "Kid") catch { _ => ["no table"] }
+      zg_say("zh7 field \{field}, fk_parent_id declared \{declared}: rows \{rows}")
+      driver.close()
+    }
+  }
+}
+
+///|
+async fn zg_make_plain(ctrl : @runtime.Controller) -> Unit {
+  let _ = ctrl.dispatch("zg_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text("s"))])))
+}

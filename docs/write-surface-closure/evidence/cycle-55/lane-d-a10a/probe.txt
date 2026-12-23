@@ -1,0 +1,12 @@
+# probe.mbt.txt as src/runtime/zz_a10_probe_wbtest.mbt in a clone at b6663a91; moon test --target native src/runtime/zz_a10_probe_wbtest.mbt; SQLite in memory
+zz1 accepted,refused,refused,refused,refused,refused,refused,refused
+zz2 change true false
+zz2 no kind given: gone 0
+zz2 gone __axiom_state__:app:1:a:1:x
+zz2 kept __axiom_state__:app:2:ab:1:x
+zz2 kept __axiom_state__:app:3:a:b:1:x
+zz2 kept __axiom_state__:tf_idx:1:a:0:
+zz2 kept __axiom_state__:tf_idx:2:ab:0:
+zz2 kept __axiom_state__:tf_idx:3:a:b:0:
+zz2 kept any key
+Total tests: 2, passed: 2, failed: 0.

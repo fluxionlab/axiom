@@ -1,0 +1,98 @@
+///|
+async test "zz1: a request that is not one of the computation is refused" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(sta_schema(), driver.dialect())
+  let owner = ComputationOwner::{
+    id: "c",
+    target: ComputationTarget::Property(entity="E", property="p"),
+  }
+  let key = fn(id : String, host : String?) {
+    @storage.ComputationTimer::{ computation_id: id, name: None, host_id: host }.key()
+  }
+  let out : Array[String] = []
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) raise Error {
+    let ask = fn(
+      o : ComputationOwner?,
+      id : String,
+      k : String,
+      rec : String,
+      row : String,
+    ) {
+      let ctx = ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage~,
+        tx~,
+        now_ms=0L,
+        active_owner=o,
+      )
+      let r = TimerScheduleRequest::new(
+        computation_id=id,
+        trigger_key=k,
+        record_name=rec,
+        record_id=row,
+        due_at_ms=1L,
+      )
+      try {
+        ctx.require_own_timer(r)
+        out.push("accepted")
+      } catch {
+        RuntimeError::DerivedFieldWriteForbidden(..) => out.push("refused")
+        _ => out.push("other")
+      }
+    }
+    ask(Some(owner), "c", key("c", Some("h")), "E", "h")
+    ask(None, "c", key("c", Some("h")), "E", "h")
+    ask(Some(owner), "d", key("c", Some("h")), "E", "h")
+    ask(Some(owner), "c", key("d", Some("h")), "E", "h")
+    ask(Some(owner), "c", key("c", Some("h")), "F", "h")
+    ask(Some(owner), "c", key("c", Some("h")), "E", "i")
+    ask(Some(owner), "c", key("c", None), "E", "__global__")
+    ask(Some(owner), "c", "spec:x", "E", "h")
+  })
+  println("zz1 " + out.join(","))
+  driver.close()
+}
+
+///|
+async test "zz2: what the clearing and the change of a value write" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(sta_schema(), driver.dialect())
+  storage.setup(driver)
+  let keys = async fn() raise Error {
+    driver
+    .query("SELECT \"key\" FROM \"_RealDictionary_\" ORDER BY \"key\"", [])
+    .map(r => r.get("key").bind(@driver.SqlValue::as_text).unwrap_or("?"))
+  }
+  let cap = @kernel.Cap::mint()
+  @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+    for id in ["a", "a:b", "ab"] {
+      for slot in [
+          @storage.InternalStateSlot::Application(name="x"),
+          @storage.InternalStateSlot::TransformIndex,
+        ] {
+        storage.set_global_value_in_tx(
+          cap,
+          tx,
+          @storage.internal_state_key(id, slot),
+          @driver.SqlValue::Int(1L),
+        )
+      }
+    }
+    let first = storage.change_global_value_in_tx(cap, tx, "any key", Int(1L))
+    let again = storage.change_global_value_in_tx(cap, tx, "any key", Int(1L))
+    println("zz2 change \{first is Some(_)} \{again is Some(_)}")
+  })
+  let before = keys()
+  @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+    storage.clear_internal_state_in_tx(cap, tx, "a", [])
+  })
+  println("zz2 no kind given: gone \{before.length() - keys().length()}")
+  @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+    storage.clear_internal_state_in_tx(cap, tx, "a", [Application])
+  })
+  let after = keys()
+  for k in before {
+    println("zz2 " + (if after.contains(k) { "kept " } else { "gone " }) + k)
+  }
+  driver.close()
+}
