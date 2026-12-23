@@ -957,16 +957,24 @@ async test "engine schema: an engine refused by a controller scrubs no error tex
     let refused = em_rig(db, a, outbox=b)
     let claimed = refused.outbox.claim_outbox_batch(db, "w", now_ms=Some(2000L))
     guard claimed is [entry] else { fail("claimed " + em_dbg(claimed)) }
-    wrong.refused("fail_outbox", ["OutboxEngine"], async fn() {
-      let _ = refused.outbox.fail_outbox(
-        db,
-        entry.id,
-        "w",
-        "the service said PLAIN-TOKEN",
-        now_ms=Some(2000L),
-      )
-    })
-    wrong.rows(r, "_Outbox_", ["attempts", "last_error"], ["0 -"])
+    // Whose entry it is does not show, so attaching the engine to a controller
+    // of its own schema afterwards does not lift the refusal.
+    for since in [false, true] {
+      if since {
+        refused.outbox.attach(@runtime.Controller::new(b, db))
+      }
+      let name = "fail_outbox, attached to its own since=\{since}"
+      wrong.refused(name, ["OutboxEngine"], async fn() {
+        let _ = refused.outbox.fail_outbox(
+          db,
+          entry.id,
+          "w",
+          "the service said PLAIN-TOKEN",
+          now_ms=Some(2000L),
+        )
+      })
+      wrong.rows(r, "_Outbox_", ["attempts", "last_error"], ["0 -"])
+    }
     // The engine of the controller's schema takes it from there.
     let _ = r.outbox.fail_outbox(
       db,
