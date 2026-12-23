@@ -1,0 +1,58 @@
+== 16bdc105 native: dispatches with one fault, then with two; "n x" are the cells that did not commit, by fault
+CELLS double=false: 804; whole { "b-hang": 48, "a-hang": 44, "b-err": 4 }
+  44 x b-err SAVEPOINT axiom_write
+  48 x a-err RELEASE axiom_write
+CELLS double=true: 3088; whole { "b-hang": 172, "a-hang": 172, "b-err": 8, "a-err": 8 }
+  126 x b-err SAVEPOINT axiom_write
+  134 x a-err RELEASE axiom_write
+Total tests: 2, passed: 2, failed: 0.
+== 16bdc105 native: the 19 write methods of a computation; HALF only where it may not commit
+WB cells 960
+WB 24 x b-err at SAVEPOINT: none, may commit false
+WB 48 x a-err at SAVEPOINT: none, may commit true
+WB 48 x b-hang at SAVEPOINT: none, may commit true
+WB 48 x a-hang at SAVEPOINT: none, may commit true
+WB 144 x b-err at a statement: none, may commit true
+WB 144 x a-err at a statement: none, may commit true
+WB 144 x b-hang at a statement: none, may commit true
+WB 144 x a-hang at a statement: none, may commit true
+WB 48 x b-err at RELEASE: none, may commit true
+WB 38 x a-err at RELEASE: HALF, may commit false
+WB 47 x b-hang at RELEASE: whole, may commit true
+WB 47 x a-hang at RELEASE: whole, may commit true
+WB 9 x a-err at RELEASE: whole, may commit false
+WB 1 x a-err at RELEASE: none, may commit false
+WB 1 x b-hang at RELEASE: none, may commit true
+WB 1 x a-hang at RELEASE: none, may commit true
+WB 19 x b-err at SAVEPOINT: HALF, may commit false
+WB 5 x b-err at SAVEPOINT: whole, may commit false
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 js: dispatches with one fault, then with two; "n x" are the cells that did not commit, by fault
+CELLS double=false: 804; whole { "b-hang": 48, "a-hang": 44, "b-err": 4 }
+  44 x b-err SAVEPOINT axiom_write
+  48 x a-err RELEASE axiom_write
+CELLS double=true: 3088; whole { "b-hang": 172, "a-hang": 172, "b-err": 8, "a-err": 8 }
+  126 x b-err SAVEPOINT axiom_write
+  134 x a-err RELEASE axiom_write
+Total tests: 2, passed: 2, failed: 0.
+== 16bdc105 js: the 19 write methods of a computation; HALF only where it may not commit
+WB cells 960
+WB 24 x b-err at SAVEPOINT: none, may commit false
+WB 48 x a-err at SAVEPOINT: none, may commit true
+WB 48 x b-hang at SAVEPOINT: none, may commit true
+WB 48 x a-hang at SAVEPOINT: none, may commit true
+WB 144 x b-err at a statement: none, may commit true
+WB 144 x a-err at a statement: none, may commit true
+WB 144 x b-hang at a statement: none, may commit true
+WB 144 x a-hang at a statement: none, may commit true
+WB 48 x b-err at RELEASE: none, may commit true
+WB 38 x a-err at RELEASE: HALF, may commit false
+WB 47 x b-hang at RELEASE: whole, may commit true
+WB 47 x a-hang at RELEASE: whole, may commit true
+WB 9 x a-err at RELEASE: whole, may commit false
+WB 1 x a-err at RELEASE: none, may commit false
+WB 1 x b-hang at RELEASE: none, may commit true
+WB 1 x a-hang at RELEASE: none, may commit true
+WB 19 x b-err at SAVEPOINT: HALF, may commit false
+WB 5 x b-err at SAVEPOINT: whole, may commit false
+Total tests: 1, passed: 1, failed: 0.

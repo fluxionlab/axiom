@@ -1,0 +1,241 @@
+///|
+/// A context lent on outside of any write: the callback of one computation hands its context to the
+/// handle of another, whose callback leaves a write running. The first handles the error, waits
+/// until the write is done, and returns; or does not wait.
+async test "acc I: left running, not inside a write" {
+  ac_both("acc_i", async fn(db, on) {
+    for waits in [true, false] {
+      for call in ["SAVEPOINT", "INSERT", "RELEASE"] {
+        for phase in ["b", "a"] {
+          let app = AcApp::new(db)
+          let id = "i \{waits} \{call} \{phase}"
+          let at_stop = @async.Semaphore(1, initial_value=0)
+          let go_on = @async.Semaphore(1, initial_value=0)
+          let done = @async.Semaphore(1, initial_value=0)
+          let left = Ref("made")
+          let told = Ref("no error")
+          let r = Ref("")
+          let before = app.ctrl.find_records("Made").length()
+          let mades = async fn() {
+            match app.ctrl.get_global_value("mades") {
+              Some(Int(n)) => n.to_int()
+              _ => 0
+            }
+          }
+          let m0 = mades()
+          @async.with_task_group(async fn(group) {
+            let callbacks = @computations.ComputationCallbacks::new()
+            callbacks.register_custom_handlers(
+              "c_made",
+              @computations.CustomComputationHandlers::new(
+                compute_full=Some((_c, _h, _d) => @runtime.ComputationOutput::Skip),
+                apply_event=Some(async fn(c, _e, _h, _l) raise @runtime.RuntimeError {
+                  group.spawn_bg(async fn() {
+                    ignore(
+                      c.create_owned_entity(
+                        "Made",
+                        Map([("id", ac_t(id)), ("code", ac_t(id))]),
+                        [],
+                      ),
+                    ) catch {
+                      err => left.val = ac_line(@debug.to_string(err))
+                    }
+                    done.release()
+                  })
+                  at_stop.acquire() catch { _ => () }
+                  @runtime.ComputationOutput::Skip
+                }),
+              ),
+            )
+            let target = @core.BindingTarget::Entity("Made")
+            app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+              let inner = @computations.builtin_computation_registry(
+                ac_schema() catch { _ => abort("schema") },
+                callbacks=Some(callbacks),
+              ).build_handle_from_binding(
+                "c_made",
+                @runtime.ComputationTarget::Entity("Made"),
+                ac_custom("c_made", target),
+              )
+              let seen = Ref(false)
+              app.a.arm(async fn(p, _n, w) raise @driver.DriverError {
+                if p == phase && w.contains(call) && !seen.val {
+                  seen.val = true
+                  at_stop.release()
+                  go_on.acquire()
+                }
+              })
+              ignore(inner.apply_event(c, ac_event.val.unwrap(), None, None)) catch {
+                err => told.val = ac_line(@debug.to_string(err))
+              }
+              if waits {
+                go_on.release()
+                done.acquire() catch { _ => () }
+                app.a.off()
+              }
+            }
+            r.val = app.go(async fn(w) {
+              ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+            })
+            go_on.release()
+          })
+          app.a.off()
+          let rows = app.ctrl.find_records("Made").length() - before
+          println("I \{on} waits \{waits}, at \{phase} \{call}: dispatch \{ac_line(r.val)[:ac_line(r.val).length().min(170)]}; rows \{rows}, derived \{mades() - m0}; left write \{left.val[:left.val.length().min(60)]}; told \{told.val[:told.val.length().min(120)]}")
+        }
+      }
+    }
+  })
+}
+
+///|
+/// Two levels: the hook asks for a timer with the context it is lent, so the hook runs inside a
+/// write that is inside a write.
+async test "acc J: a hook inside a hook" {
+  ac_both("acc_j", async fn(db, on) {
+    for what in ["fine", "conflict, all handled", "left running, all handled and waited for", "uses the outermost", "uses the one around", "own error, all handled"] {
+      let app = AcApp::new(db)
+      let level = Ref(0)
+      let runs = Ref(0)
+      let outermost : Ref[@runtime.ComputationContext?] = Ref(None)
+      let around : Ref[@runtime.ComputationContext?] = Ref(None)
+      let told = Ref("")
+      let done = @async.Semaphore(1, initial_value=0)
+      let r = Ref("")
+      let make = async fn(c : @runtime.ComputationContext, id : String) raise @runtime.RuntimeError {
+        ignore(c.create_owned_entity("Made", Map([("id", ac_t(id)), ("code", ac_t(id))]), []))
+      }
+      let before = app.ctrl.find_records("Made").length()
+      let mades = async fn() {
+        match app.ctrl.get_global_value("mades") {
+          Some(Int(n)) => n.to_int()
+          _ => 0
+        }
+      }
+      let m0 = mades()
+      let ended = @async.with_timeout_opt(4000, () => {
+        @async.with_task_group(async fn(group) {
+          app.hook.val = async fn(c) raise @runtime.RuntimeError {
+            level.val += 1
+            defer { level.val -= 1 }
+            if level.val == 1 {
+              around.val = Some(c)
+              make(c, what + " 1")
+              c.schedule_timer(host_id=None, due_at_ms=6L) catch {
+                err =>
+                  if what.contains("handled") { () } else { raise err }
+              }
+              return
+            }
+            runs.val += 1
+            match what {
+              "conflict, all handled" =>
+                if runs.val == 1 {
+                  ac_conflict(app, 2, async fn() raise @runtime.RuntimeError { make(c, what + " 2") }) catch {
+                    _ => raise @runtime.RuntimeError::Unsupported("mine")
+                  }
+                } else {
+                  make(c, what + " 2")
+                }
+              "left running, all handled and waited for" => {
+                group.spawn_bg(async fn() {
+                  make(c, what + " 2") catch { _ => () }
+                  done.release()
+                })
+                @async.pause()
+              }
+              "uses the outermost" =>
+                make(outermost.val.unwrap(), what + " 2") catch {
+                  err => told.val = ac_line(@debug.to_string(err))
+                }
+              "uses the one around" =>
+                make(around.val.unwrap(), what + " 2") catch {
+                  err => told.val = ac_line(@debug.to_string(err))
+                }
+              "own error, all handled" => {
+                make(c, what + " 2")
+                raise @runtime.RuntimeError::Unsupported("mine")
+              }
+              _ => make(c, what + " 2")
+            }
+          }
+          app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+            outermost.val = Some(c)
+            c.schedule_timer(host_id=None, due_at_ms=5L) catch {
+              err => if what.contains("handled") { () } else { raise err }
+            }
+            if what.contains("waited for") {
+              done.acquire() catch { _ => () }
+            }
+            make(c, what + " 0")
+          }
+          r.val = app.go(async fn(w) {
+            ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+          })
+        })
+      })
+      app.a.off()
+      println("J \{on} \{what}: ended \{ended is Some(_)}, level-2 hook ran \{runs.val}, dispatch \{ac_line(r.val)[:ac_line(r.val).length().min(170)]}; rows \{app.ctrl.find_records("Made").length() - before}, derived \{mades() - m0}; \{told.val[:told.val.length().min(110)]}; savepoints \{app.a.bad.join("; ")}")
+    }
+  })
+}
+
+///|
+/// The same left-over write in a dispatch of a business transaction that goes on after a failure.
+async test "acc K: left running inside a write, in a business transaction under Continue" {
+  ac_both("acc_k", async fn(db, on) {
+    for waits in [true, false] {
+      for call in ["SAVEPOINT", "INSERT", "RELEASE"] {
+        let app = AcApp::new(db)
+        let id = "k \{waits} \{call}"
+        let at_stop = @async.Semaphore(1, initial_value=0)
+        let go_on = @async.Semaphore(1, initial_value=0)
+        let done = @async.Semaphore(1, initial_value=0)
+        let told = Ref("")
+        let before = app.ctrl.find_records("Made").length()
+        @async.with_task_group(async fn(group) {
+          app.hook.val = async fn(c) raise @runtime.RuntimeError {
+            group.spawn_bg(async fn() {
+              ignore(c.create_owned_entity("Made", Map([("id", ac_t(id)), ("code", ac_t(id))]), [])) catch { _ => () }
+              done.release()
+            })
+            at_stop.acquire() catch { _ => () }
+          }
+          app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+            let seen = Ref(false)
+            app.a.arm(async fn(p, _n, w) raise @driver.DriverError {
+              if p == "b" && !seen.val && (if call == "INSERT" { w.contains("INSERT INTO") } else { w.contains(call) && w.contains("inside") }) {
+                seen.val = true
+                at_stop.release()
+                go_on.acquire()
+              }
+            })
+            c.schedule_timer(host_id=None, due_at_ms=5L) catch { _ => () }
+            if waits {
+              go_on.release()
+              done.acquire() catch { _ => () }
+            }
+          }
+          app.act.val = async fn(w) {
+            ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+          }
+          let options = @runtime.BusinessTransactionOptions::new(name="ac", retry_backoff_ms=[0], on_dispatch_error=Continue)
+          ignore(
+            app.ctrl.run_in_business_transaction(options, async fn(bt) {
+              let r = bt.dispatch("Do", @runtime.InteractionContext::new())
+              told.val = "dispatch failed \{r.error is Some(_)}"
+              if !waits {
+                go_on.release()
+                done.acquire() catch { _ => () }
+              }
+            }),
+          ) catch {
+            err => told.val += "; BT " + ac_line(@debug.to_string(err))
+          }
+          app.a.off()
+        })
+        println("K \{on} waits \{waits}, at \{call}: \{told.val[:told.val.length().min(230)]}; rows \{app.ctrl.find_records("Made").length() - before}, mades \{@debug.to_string(app.ctrl.get_global_value("mades"))}")
+      }
+    }
+  })
+}

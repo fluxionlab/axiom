@@ -1,0 +1,33 @@
+// The same for the write methods of a computation. Runs beside
+// src/runtime/computation_write_whole_wbtest.mbt; every cell is rolled back by `cww_try`.
+
+///|
+async test "zz survey" {
+  cww_on_both("cww_survey", async fn(on, db) {
+    let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+    let (tables, link_id) = cww_fill(storage, db)
+    for case_ in cww_cases(link_id) {
+      let mut at = 0
+      let mut running = true
+      while running {
+        at += 1
+        for how in [CwwHow::Refused, FailsAfter, Cancelled] {
+          let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+          let left = cww_try(storage, db, tables, case_, at, how)
+          if left.statements < at {
+            running = false
+            break
+          }
+          let of_events = if left.events == "recorded , handed out , hosts " {
+            ""
+          } else {
+            "events kept"
+          }
+          println(
+            "SURVEY|\{on}|ComputationContext::\{case_.name}|\{at}|\{how.text()}|\{if left.ended { "may commit" } else { "cannot commit" }}|\{if left.rows == left.before { "nothing left" } else { "rows left" }}|\{of_events}",
+          )
+        }
+      }
+    }
+  })
+}

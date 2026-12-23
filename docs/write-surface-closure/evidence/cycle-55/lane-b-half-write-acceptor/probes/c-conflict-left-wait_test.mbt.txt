@@ -1,0 +1,274 @@
+///|
+/// Conflict on the write `w`, met on call `at` once; what the application does with it.
+async fn ac_conflict(
+  app : AcApp,
+  at : Int,
+  body : async () -> Unit raise @runtime.RuntimeError,
+) -> Unit raise @runtime.RuntimeError {
+  app.a.arm(async fn(p, n, _w) raise @driver.DriverError {
+    if p == "b" && n == at {
+      raise @driver.DriverError::RetryableConflict(
+        sqlstate=Some("40001"),
+        message="conflict",
+      )
+    }
+  })
+  defer app.a.off()
+  body()
+}
+
+///|
+let ac_ways : Array[String] = [
+  "not caught", "caught, returns", "caught, writes another", "caught, rejects", "caught, raises its own error",
+]
+
+///|
+async test "acc conflict: action, four ways to handle it" {
+  ac_both("acc_conflict", async fn(db, on) {
+    for op in ["write", "read"] {
+      for way in ac_ways {
+        let app = AcApp::new(db)
+        let runs = Ref(0)
+        let code = "\{op} \{way}"
+        let r = app.go(async fn(w) {
+          runs.val += 1
+          let f = async fn() raise @runtime.RuntimeError {
+            if op == "write" {
+              ignore(w.create_fact("Item", ac_item(code, 1L)))
+            } else {
+              ignore(w.count("Item"))
+            }
+          }
+          let mut met = false
+          (if runs.val == 1 { ac_conflict(app, if op == "write" { 2 } else { 1 }, f) } else { f() }) catch {
+            err =>
+              if way == "not caught" {
+                raise err
+              } else {
+                met = true
+              }
+          }
+          if met {
+            match way {
+              "caught, writes another" =>
+                ignore(w.create_fact("Item", ac_item("other", 1L))) catch { _ => () }
+              "caught, rejects" =>
+                w.reject(code="BUSY", message="could not be written")
+              "caught, raises its own error" => raise Failure::Failure("mine")
+              _ => ()
+            }
+          }
+        })
+        println("CONFLICT \{on} \{op}, \{way}: runs \{runs.val}, \{r[:r.length().min(150)]}")
+        ignore(app.go(async fn(w) { ignore(w.delete_fact("Item", All)) }))
+      }
+    }
+  })
+}
+
+///|
+async test "acc conflict: computation, and in a business transaction" {
+  ac_both("acc_conflict2", async fn(db, on) {
+    for way in ac_ways {
+      if way == "caught, rejects" {
+        continue
+      }
+      let app = AcApp::new(db)
+      let runs = Ref(0)
+      let made = (c : String) => Map([("id", ac_t(c)), ("code", ac_t(c))])
+      app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+        runs.val += 1
+        let f = async fn() raise @runtime.RuntimeError {
+          ignore(c.create_owned_entity("Made", made("x"), []))
+        }
+        let mut met = false
+        (if runs.val == 1 { ac_conflict(app, 2, f) } else { f() }) catch {
+          err => if way == "not caught" { raise err } else { met = true }
+        }
+        if met {
+          match way {
+            "caught, writes another" =>
+              ignore(c.create_owned_entity("Made", made("other"), [])) catch { _ => () }
+            "caught, raises its own error" =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation="c_made",
+                message="mine",
+              )
+            _ => ()
+          }
+        }
+      }
+      let go = async fn(w : @runtime.ActionWriteContext) {
+        ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+      }
+      let r = app.go(go)
+      println("CONFLICT-C \{on} \{way}: runs \{runs.val}, \{r[:r.length().min(150)]}")
+      app.act.val = async fn(w) { ignore(w.delete_fact("Go", All)) }
+    }
+    for mode in ["Abort", "Continue"] {
+      for way in ac_ways {
+        let app = AcApp::new(db)
+        let runs = Ref(0)
+        app.act.val = async fn(w) {
+          runs.val += 1
+          let f = async fn() raise @runtime.RuntimeError {
+            ignore(w.create_fact("Item", ac_item("bt \{mode} \{way}", 1L)))
+          }
+          let mut met = false
+          (if runs.val == 1 { ac_conflict(app, 2, f) } else { f() }) catch {
+            err => if way == "not caught" { raise err } else { met = true }
+          }
+          if met {
+            match way {
+              "caught, writes another" =>
+                ignore(w.create_fact("Item", ac_item("other", 1L))) catch { _ => () }
+              "caught, rejects" => w.reject(code="BUSY", message="no")
+              "caught, raises its own error" => raise Failure::Failure("mine")
+              _ => ()
+            }
+          }
+        }
+        let options = @runtime.BusinessTransactionOptions::new(
+          name="ac",
+          retry_backoff_ms=[0],
+          on_dispatch_error=if mode == "Abort" { Abort } else { Continue },
+        )
+        let told = Ref("")
+        ignore(
+          app.ctrl.run_in_business_transaction(options, async fn(bt) {
+            let r = bt.dispatch("Do", @runtime.InteractionContext::new())
+            told.val = "\{r.attempts} \{r.error is Some(_)}"
+          }),
+        ) catch {
+          err => told.val = "BT " + @debug.to_string(err)[:90].to_owned()
+        }
+        println("CONFLICT-BT \{on} \{mode} \{way}: runs \{runs.val}, attempts/error \{told.val}, items \{app.ctrl.find_records("Item").length()}")
+        ignore(app.go(async fn(w) { ignore(w.delete_fact("Item", All)) }))
+      }
+    }
+  })
+}
+
+///|
+/// The hook of a timer leaves a write of its own running and returns; the computation handles the
+/// failure of `schedule_timer`, waits for what was left, and returns.
+async test "acc A: what a hook leaves running writes after the write around it was taken back" {
+  ac_both("acc_left", async fn(db, on) {
+    for stop_at in ["SAVEPOINT", "INSERT", "RELEASE"] {
+      for phase in ["b", "a"] {
+        let app = AcApp::new(db)
+        let sem = @async.Semaphore(1, initial_value=0)
+        let go_on = @async.Semaphore(1, initial_value=0)
+        let left_done = @async.Semaphore(1, initial_value=0)
+        let inner = Ref("")
+        let outer = Ref("")
+        let id = "left \{stop_at} \{phase}"
+        let got = Ref("")
+        @async.with_task_group(async fn(group) {
+          app.hook.val = async fn(c) raise @runtime.RuntimeError {
+            group.spawn_bg(async fn() {
+              ignore(
+                c.create_owned_entity(
+                  "Made",
+                  Map([("id", ac_t(id)), ("code", ac_t(id))]),
+                  [],
+                ),
+              ) catch {
+                err => inner.val = @debug.to_string(err)
+              }
+              left_done.release()
+            })
+            sem.acquire() catch { _ => () }
+          }
+          app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+            let seen = Ref(false)
+            app.a.arm(async fn(p, _n, w) raise @driver.DriverError {
+              let what = if stop_at == "INSERT" {
+                w.contains("INSERT INTO")
+              } else {
+                w.contains(stop_at) && w.contains("inside")
+              }
+              if p == phase && what && !seen.val {
+                seen.val = true
+                sem.release()
+                go_on.acquire()
+              }
+            })
+            c.schedule_timer(host_id=None, due_at_ms=5L) catch {
+              err => outer.val = @debug.to_string(err)
+            }
+            go_on.release()
+            left_done.acquire() catch { _ => () }
+            app.a.off()
+          }
+          got.val = app.go(async fn(w) {
+            ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+          })
+        })
+        let r = got.val
+        println("LEFT \{on} at \{phase} \{stop_at}: dispatch \{r[:r.length().min(200)]}")
+        println("   schedule_timer: \{outer.val[:outer.val.length().min(160)]}")
+        println("   left write: \{inner.val[:inner.val.length().min(160)]}")
+        println("   \{app.ctrl.find_records("Made").length()} rows of Made in the database, mades \{@debug.to_string(app.ctrl.get_global_value("mades"))}; \{app.a.bad.join("; ")}")
+      }
+    }
+  })
+}
+
+///|
+/// The hook uses the context of the computation around it.
+async test "acc H: a hook that uses the context around it" {
+  ac_both("acc_wait", async fn(db, on) {
+    let app = AcApp::new(db)
+    let outer : Ref[@runtime.ComputationContext?] = Ref(None)
+    app.hook.val = async fn(_c) raise @runtime.RuntimeError {
+      let c = outer.val.unwrap()
+      ignore(c.create_owned_entity("Made", Map([("id", ac_t("o")), ("code", ac_t("o"))]), []))
+    }
+    app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+      outer.val = Some(c)
+      c.schedule_timer(host_id=None, due_at_ms=5L)
+    }
+    let r = Ref("still waiting after 3 s")
+    let other = Ref("")
+    @async.with_task_group(async fn(g) {
+      let t = g.spawn(allow_failure=true, async fn() {
+        r.val = app.go(async fn(w) {
+          ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+        })
+      })
+      @async.sleep(1500)
+      if db.dialect() is Postgres {
+        let q = db.query(
+          "SELECT \"state\" AS \"s\" FROM \"pg_stat_activity\" WHERE \"datname\" = current_database() AND \"state\" LIKE 'idle in%'",
+          [],
+        )
+        other.val = "open transactions: \{q.length()}"
+      }
+      @async.sleep(1500)
+      t.cancel()
+    })
+    println("WAIT \{on}: \{r.val}; \{other.val}")
+  })
+}
+
+///|
+async test "acc C: a savepoint that is there though its making failed" {
+  ac_both("acc_c", async fn(db, on) {
+    let app = AcApp::new(db)
+    let r = app.go(async fn(w) {
+      app.a.arm(async fn(p, n, _w) raise @driver.DriverError {
+        if p == "a" && n == 1 { raise ac_fail("x") }
+      })
+      ignore(w.create_fact("Item", ac_item("1", 1L))) catch { _ => () }
+      app.a.off()
+      ignore(w.create_fact("Item", ac_item("2", 1L)))
+      app.a.arm(async fn(p, _n, what) raise @driver.DriverError {
+        if p == "a" && what.has_prefix("RELEASE") { app.a.off(); raise ac_fail("y") }
+      })
+      ignore(w.create_fact("Item", ac_item("3", 1L))) catch { _ => () }
+      app.a.off()
+    })
+    println("SAVEPOINT \{on}: \{r}; items \{app.ctrl.find_records("Item").length()}, derived \{@debug.to_string(app.ctrl.get_global_value("items"))}; \{app.a.bad.join("; ")}")
+  })
+}
