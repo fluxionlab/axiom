@@ -14,13 +14,15 @@ priv struct ContextTx {
   /// Held by the operation that runs. Another task of the application waits: a statement of its
   /// own between those of a write would be taken back with it, and would see half of it.
   turn : @async.Mutex
-  /// What a write left, or its savepoint, could not be taken away: the transaction must not commit.
-  mut broken : Bool
+  /// Why the transaction must not commit, whether or not the application handled it: what a write
+  /// left, or its savepoint, could not be taken away; or an operation met an error for which the
+  /// kernel runs the dispatch again.
+  mut failure : RuntimeError?
 }
 
 ///|
 fn ContextTx::new(conn : &@driver.TransactionConn) -> ContextTx {
-  { conn, savepoint: "axiom_write", turn: @async.Mutex(), broken: false, }
+  { conn, savepoint: "axiom_write", turn: @async.Mutex(), failure: None, }
 }
 
 ///|
@@ -30,18 +32,17 @@ fn ContextTx::inside(self : ContextTx) -> ContextTx {
 }
 
 ///|
-/// Raises when a write that failed is still there in part.
-fn ContextTx::require_whole(self : ContextTx) -> Unit raise RuntimeError {
-  if self.broken {
-    raise RuntimeError::Driver(
-      @driver.DriverError::TransactionCapability(
-        "a write that failed could not be taken back; the transaction cannot commit",
-      ),
-    )
+/// Raises what keeps the transaction from being committed, if there is anything.
+fn ContextTx::require_committable(self : ContextTx) -> Unit raise RuntimeError {
+  if self.failure is Some(err) {
+    raise err
   }
 }
 
 ///|
+/// An error for which the kernel runs the dispatch again is kept: what the dispatch has read is out
+/// of date, or was read at too weak an isolation, so nothing the application does instead of the
+/// operation is right, and it would be done only where somebody else was writing at the time.
 async fn[T] ContextTx::in_turn(
   self : ContextTx,
   loan : Loan?,
@@ -57,8 +58,14 @@ async fn[T] ContextTx::in_turn(
   if loan is Some(loan) {
     loan.require_open()
   }
-  self.require_whole()
-  operation()
+  self.require_committable()
+  operation() catch {
+    err if is_retryable_runtime_error(err) || is_require_serializable_retry(err) => {
+      self.failure = Some(err)
+      raise err
+    }
+    err => raise err
+  }
 }
 
 ///|
@@ -76,7 +83,7 @@ async fn[T] ContextTx::read(
 /// they end well, `record` is called with that array: the events, and whatever else is kept of
 /// the write in memory, are recorded there and nowhere else. Where they raise or are cancelled,
 /// the database is put back to what it was before them, whatever they had done, and `undone` is
-/// called instead: the application may handle the failure and commit.
+/// called instead: the application may handle the failure and commit, unless `in_turn` keeps it.
 ///
 /// Whether the write is allowed is asked in `statements` too, so that a loan that is over is told
 /// before anything else is.
@@ -126,7 +133,15 @@ async fn ContextTx::take_back(self : ContextTx) -> Unit noraise + nocancel {
     self.conn.rollback_to_savepoint(self.savepoint)
     self.conn.release_savepoint(self.savepoint)
   })
-  self.broken = failure is Some(_)
+  if failure is Some(_) {
+    self.failure = Some(
+      RuntimeError::Driver(
+        @driver.DriverError::TransactionCapability(
+          "a write that failed could not be taken back; the transaction cannot commit",
+        ),
+      ),
+    )
+  }
 }
 
 ///|

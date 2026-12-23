@@ -64,8 +64,8 @@ fn Loan::leave(self : Loan) -> Unit {
 ///|
 /// Runs `callback`. The loan ends however that does, also by a cancellation. What an operation
 /// still running then writes would be propagated to nothing, so this raises; and so it does where
-/// a write made through `tx` failed and is still there in part, whether or not the callback
-/// handled the failure.
+/// an operation made through `tx` failed in a way that keeps the transaction from being committed,
+/// whether or not the callback handled the failure.
 async fn[T] Loan::lasts_for(
   self : Loan,
   tx : ContextTx,
@@ -87,6 +87,6 @@ async fn[T] Loan::lasts_for(
       ),
     )
   }
-  tx.require_whole()
+  tx.require_committable()
   result
 }

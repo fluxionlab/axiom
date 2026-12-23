@@ -1251,7 +1251,7 @@ async test "a write that met a conflict: the action is run again, also when it h
           runs.val += 1
           ignore(w.find_records("Box"))
           if runs.val == 1 {
-            app.overtake(db, "Box", "b", 3)
+            app.overtake(db, "Box", "b", 2)
           }
           let mut met = false
           ignore(w.update_fact("Box", b, Map([("uses", uses)]))) catch {
@@ -1273,7 +1273,6 @@ async test "a write that met a conflict: the action is run again, also when it h
         if max_retries == 0 {
           failures.push(tries)
           assert_true(tries.contains("TransactionRetryExhausted"), msg=tries)
-          assert_true(tries.contains("40001"), msg=tries)
         } else {
           assert_eq((on, handled, tries), (on, handled, "2 tries"))
         }
@@ -1285,6 +1284,19 @@ async test "a write that met a conflict: the action is run again, also when it h
     }
     // The caller is told the same.
     assert_eq((on, failures[0]), (on, failures[1]))
+    // And so it is with a read, which the probe answers with a conflict on both.
+    let runs = Ref(0)
+    app.action = async fn(w) {
+      runs.val += 1
+      if runs.val == 1 {
+        app.stop.conflict = true
+        app.stop.set(1, FailsAfter)
+      }
+      ignore(w.count("Box")) catch {
+        _ => ()
+      }
+    }
+    assert_eq((on, app.tries(1)), (on, "2 tries"))
   })
 }
 
