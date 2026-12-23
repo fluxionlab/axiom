@@ -255,6 +255,7 @@ pub(all) struct ComputationBinding {
   module_name : String?
   auto_create_host : Bool
 }
+pub fn ComputationBinding::computation_id(Self) -> String
 pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?, auto_create_host? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)

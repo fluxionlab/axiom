@@ -2604,13 +2604,27 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     }
   }
 
-  // Ensure distinct ComputationBinding explicit IDs
+  // The plan knows a binding by its `id`: distinct as written.
   let seen_binding_ids : Map[String, Bool] = Map([])
   for b in schema.computation_bindings {
     if seen_binding_ids.contains(b.id) {
       raise SchemaError::DuplicateName(kind="ComputationBinding", name=b.id)
     }
     seen_binding_ids[b.id] = true
+  }
+
+  // Everything a computation keeps is under its `computation_id`, which may be
+  // the `id` written on another binding: distinct as well.
+  let computation_ids : Map[String, ComputationBinding] = Map([])
+  for b in schema.computation_bindings {
+    let id = b.computation_id()
+    if computation_ids.get(id) is Some(first) {
+      raise SchemaError::DuplicateName(
+        kind="ComputationBinding",
+        name="\{id} (the computation id of both \{first.target.canonical_key()} and \{b.target.canonical_key()})",
+      )
+    }
+    computation_ids[id] = b
   }
 
   // A relation stored as a foreign key has a column of its host entity.
