@@ -1,0 +1,21 @@
+   30.0  unchanged source: PASSES, 0 failing of 30 in the 5 selected files
+   33.4  2 trees ready, 7 variants
+   40.2  caught U3a S1 the writes of a dispatch that ends well are rolled back (async_freshness_and_orphan_test.mbt alone): 1 failing of 2 (killers, 7s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   46.7  caught U3b S1 the writes of a dispatch that ends well are rolled back (agg_differential_oracle_test.mbt alone): 2 failing of 8 (killers, 13s)
+            computations/agg_differential_oracle_test.mbt:2948 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2962 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   50.5  caught U3c S1 the writes of a dispatch that ends well are rolled back (v21_ivm_auto_host_and_rsm_cas_test.mbt alone): 1 failing of 4 (killers, 10s)
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:921 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+   56.8  CRASHED U3d S1 the writes of a dispatch that ends well are rolled back (v21_mealy_rsm_and_atomic_init_test.mbt alone): 0 failing of 0 (killers, 10s)
+            2/t1/src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:496 "Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)"
+      - /private/tmp/claude-501/s/189661908435/s
+   62.5  caught U3e S1 the writes of a dispatch that ends well are rolled back (merged_and_downstream_freeze_test.mbt alone): 2 failing of 10 (killers, 12s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   63.0  caught U4a find_one of a business transaction reads outside it (async_freshness_and_orphan_test.mbt alone): 1 failing of 2 (killers, 6s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   72.3  CRASHED U4d find_one of a business transaction reads outside it (v21_mealy_rsm_and_atomic_init_test.mbt alone): 0 failing of 0 (killers, 10s)
+            ieldRef end-to-end across FilteredEntity, Count IVM, and MatchLock (SQLite & Postgres)"
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54g-worker/v2/t0/src/computations/v21_mealy
+   72.3  done: 2 CRASHED, 5 caught

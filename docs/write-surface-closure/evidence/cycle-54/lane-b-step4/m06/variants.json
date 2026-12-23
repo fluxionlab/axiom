@@ -1,0 +1,81 @@
+{
+ "files": [
+  "src/async_computations/async_freshness_and_orphan_test.mbt",
+  "src/computations/agg_differential_oracle_test.mbt",
+  "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt",
+  "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt",
+  "src/merged_and_downstream_freeze_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "U1 S10 what an aborted business transaction wrote is committed",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let res = f(bt)\n",
+     "new": "    let res = f(bt) catch {\n      err => {\n        self.driver.commit(tx) catch {\n          _ => ()\n        }\n        raise err\n      }\n    }\n"
+    }
+   ]
+  },
+  {
+   "name": "U2 P6 the writes of a dispatch in a business transaction are not propagated",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  },
+  {
+   "name": "U3 S1 the writes of a dispatch that ends well are rolled back",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ]
+  },
+  {
+   "name": "U4 find_one of a business transaction reads outside it",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  let rec_opt = self.controller.storage.find_one_in_tx(\n    self.tx,\n    entity_name,\n    match_exp,\n    query~,\n    for_update~,\n    lock_mode~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n",
+     "new": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  ignore(for_update)\n  ignore(lock_mode)\n  let rec_opt = self.controller.storage.find_one(\n    self.controller.driver,\n    entity_name,\n    match_exp,\n    query~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "U5 a handler may write a computed column of a relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.derived_guard.check_relation_write(relation_name, properties)\n  self.storage.update_relation_by_id_in_tx(",
+     "new": "  self.storage.update_relation_by_id_in_tx("
+    }
+   ]
+  },
+  {
+   "name": "U6 a dispatch in a business transaction is propagated twice",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE\n",
+     "new": "  if defer_transactional_audit {\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n  }\n  // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE\n"
+    }
+   ]
+  },
+  {
+   "name": "U7 P3 a failed dispatch under Continue loses the kind of its error",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            error: Some(lifted),\n",
+     "new": "            error: Some(\n              RuntimeError::ActionFailed(\n                interaction=interaction_name,\n                message=\"lost\",\n              ),\n            ),\n"
+    }
+   ]
+  }
+ ]
+}
