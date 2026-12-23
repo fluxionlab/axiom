@@ -1,0 +1,191 @@
+// Probes of the acceptance of the first part of batch A10 (cycle 55, lane D). Not part of the product; run in a clone only.
+// They print, they do not assert.
+
+///|
+fn zk_schema() -> @core.Schema raise @core.SchemaError {
+  let named = (n : String) => @core.Entity::new(n, properties=[@core.Property::string("text")])
+  @core.Schema::new(
+    entities=[
+      named("A"),
+      named("B"),
+      named("P"),
+      named("Q"),
+      @core.Entity::merged("M", input_entities=["A", "B"], common_properties=[@core.Property::string("text")]),
+      @core.Entity::filtered("VA", base_entity="A", match_exp=@core.BoolExp::atom("text", @core.MatchOp::Eq(Json::string("x")))),
+      @core.Entity::filtered("VM", base_entity="M", match_exp=@core.BoolExp::atom("text", @core.MatchOp::Eq(Json::string("x")))),
+    ],
+    relations=["A", "M", "VA", "VM", "Q"].map(s => @core.Relation::new(
+      source=s,
+      source_property="p_of_" + s,
+      target="P",
+      target_property="all_" + s,
+      cardinality=@core.Cardinality::ManyToOne,
+    )),
+  )
+}
+
+///|
+async fn zk_keys(driver : &@driver.DatabaseDriver, table : String, column : String) -> Array[String] {
+  driver
+  .query("SELECT \"\{column}\" AS k FROM \"\{table}\" ORDER BY 1", [])
+  .map(r => r.get("k").bind(@driver.SqlValue::as_text).unwrap_or("-"))
+}
+
+///|
+async test "zk1 what the owner given to the clearing names, by kind" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(zk_schema(), driver.dialect())
+  storage.setup(driver)
+  let cap = @kernel.Cap::mint()
+  // The computation "c" declares the sequence "s": its counter is kept under "s", the rest of its state under "c".
+  let given : Array[(String, @storage.InternalStateSlot)] = [
+    ("c", Sum(host_id=None)),
+    ("s", SequenceCounter(scope_json="[]")),
+  ]
+  for pair in [("c", @storage.InternalStateFamily::SequenceCounter), ("s", SequenceCounter), ("c", Sum)] {
+    @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+      for g in given {
+        storage.set_global_value_in_tx(cap, tx, @storage.internal_state_key(g.0, g.1), Int(1L))
+      }
+      storage.clear_internal_state_in_tx(cap, tx, pair.0, [pair.1])
+    })
+    println("clear owner=\{pair.0} \{@debug.to_string(pair.1)}: left \{zk_keys(driver, "_RealDictionary_", "key")}")
+  }
+  driver.close()
+}
+
+///|
+async test "zk2 the change of a value, twice the same value" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(zk_schema(), driver.dialect())
+  storage.setup(driver)
+  let cap = @kernel.Cap::mint()
+  let nan = 0.0 / 0.0
+  let values : Array[(String, @driver.SqlValue)] = [
+    ("null", Null),
+    ("int", Int(3L)),
+    ("bool", Bool(true)),
+    ("float", Float(1.5)),
+    ("float of int", Float(2.0)),
+    ("nan", Float(nan)),
+    ("dec 1.50", Decimal(@core.DecimalValue::from_string("1.50"))),
+    ("text", Text("t")),
+    ("bytes", Bytes(b"ab")),
+  ]
+  for v in values {
+    @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+      let kinds = []
+      for _ in 0..<2 {
+        kinds.push(match storage.change_global_value_in_tx(cap, tx, "k " + v.0, v.1) {
+          Some(e) => @debug.to_string(e.kind)
+          None => "none"
+        })
+      }
+      println("\{v.0}: \{kinds}")
+    })
+  }
+  driver.close()
+}
+
+///|
+test "zk3 keys of timers" {
+  let texts = ["", "a", "a:", "0:", "1:a", "\u{0}", "\\", "\\0", "\\u", "__global__", "é", "😀"]
+  let seen : Map[String, Bool] = Map([])
+  let mut n = 0
+  let mut bad = 0
+  for id in texts {
+    for name in [None, ..texts.map(t => Some(t))] {
+      for host_id in [None, ..texts.map(t => Some(t))] {
+        let t = @storage.ComputationTimer::{ computation_id: id, name, host_id }
+        let key = t.key()
+        n += 1
+        if seen.contains(key) || @storage.ComputationTimer::from_key(key) != Some(t) {
+          bad += 1
+        }
+        seen[key] = true
+      }
+    }
+  }
+  println("timers \{n}, keys \{seen.length()}, not given back \{bad}")
+  for k in ["computation_timer:", "computation_timer:01:a:0:0:", "computation_timer:1:a:0:0:x", "computation_timer:1:a:2:0:", "computation_timer:9:a:0:0:", "computation_timer:1:a:1:0::0:", "spec:x"] {
+    println("  \{k} -> \{@debug.to_string(@storage.ComputationTimer::from_key(k))}")
+  }
+}
+
+///|
+async test "zk4 the engine's hook, called by hand" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = zk_schema()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = ScheduledTriggerEngine::new(schema)
+  engine.attach(ctrl)
+  ctrl.setup()
+  let cap = @kernel.Cap::mint()
+  let storage = ctrl.storage(cap)
+  let targets : Array[(String, @runtime.ComputationTarget?)] = [
+    ("none", None),
+    ("Global", Some(Global("P"))),
+    ("Entity", Some(Entity("P"))),
+    ("Relation", Some(Relation("P"))),
+    ("Property", Some(Property(entity="P", property="text"))),
+    ("Properties", Some(Properties(record="P", properties=["text"]))),
+  ]
+  for t in targets {
+    let line = []
+    for host_id in ([None, Some("h")] : Array[String?]) {
+      let before = zk_keys(driver, scheduled_trigger_table_name, "trigger_key").length()
+      let result = try {
+        @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+          let ctx = @runtime.ComputationContext::new(
+            cap,
+            storage~,
+            tx~,
+            now_ms=0L,
+            active_owner=t.1.map(target => @runtime.ComputationOwner::{ id: "c" + t.0, target }),
+          )
+          @runtime.RuntimeHook::on_schedule_timer(
+            engine,
+            tx,
+            ctx,
+            @runtime.TimerScheduleRequest::new(
+              computation_id="c" + t.0,
+              trigger_key=@storage.ComputationTimer::{ computation_id: "c" + t.0, name: None, host_id }.key(),
+              record_name="P",
+              record_id=host_id.unwrap_or("__global__"),
+              due_at_ms=1L,
+            ),
+          )
+        })
+        "ok"
+      } catch {
+        _ => "refused"
+      }
+      let after = zk_keys(driver, scheduled_trigger_table_name, "trigger_key").length()
+      line.push("host \{@debug.to_string(host_id)} \{result} rows +\{after - before}")
+    }
+    println("\{t.0}: \{line}")
+  }
+  driver.close()
+}
+
+///|
+test "zk5 the hosts of a foreign key" {
+  let storage = @storage.ERStorage::new(zk_schema(), @driver.Dialect::Sqlite)
+  let table_map = storage.table_map
+  for name, rel in table_map.relations {
+    println("\{name}: \{@debug.to_string(rel.layout)} -> \{@debug.to_string(storage.match_foreign_key_hosts(rel, All))}")
+  }
+}
+
+///|
+test "zk6 what an error of a refused output becomes" {
+  let errs : Array[@runtime.RuntimeError] = [
+    DerivedFieldWriteForbidden(entity="E", field="f"),
+    Storage(UnknownProperty(entity="E", property="f")),
+    Storage(UnknownEntity("E")),
+    Unsupported("x"),
+  ]
+  for e in errs {
+    println(@debug.to_string(@runtime.output_write_error("c", e)))
+  }
+}
