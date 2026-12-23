@@ -457,3 +457,64 @@ async test "zs5 the counter of ids after a simulation" {
 fn zs_first(r : @storage.Record) -> String {
   r.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
 }
+
+///|
+/// A computation of `Made`, which has neither a driver nor a storage, points `Note` at the table of `Ledger` through its context.
+async test "zs6 a computation turns a declared write to another table through its context" {
+  for turns in [false, true] {
+    zs_both(async fn(driver, db) {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "zs6",
+          entities=[
+            @core.Entity::new("Src", properties=[@core.Property::string("text")]),
+            @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+            @core.Entity::new("Ledger", properties=[@core.Property::string("text")]),
+            @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+          ],
+          interactions=[
+            @core.Interaction::public(
+              name="add",
+              action=@core.Action::new("add", kind=@core.ActionKind::Create),
+            ),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("made"),
+              target=@core.BindingTarget::Entity("Made"),
+              spec=Custom(@core.CustomComputationSpec::new(name="made")),
+            ),
+          ],
+        ),
+      ])
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_custom_handlers(
+        "made",
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some(async fn(ctx, _host, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+            if turns {
+              let map = ctx.table_map().entities
+              if map.get("Ledger") is Some(m) {
+                map.set("Note", { ..m, entity_name: "Note" })
+              }
+            }
+            @runtime.ComputationOutput::Skip
+          }),
+        ),
+      )
+      let ctrl = @runtime.Controller::new(
+        schema,
+        driver,
+        registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+      )
+      ctrl.setup()
+      ctrl.register_action("add", async fn(w, _ctx) {
+        let _ = w.create_fact("Note", Map([("text", zs_t("n"))]))
+      })
+      let _ = ctrl.dispatch("add", @runtime.InteractionContext::new())
+      let note = driver.query("SELECT * FROM \"Note\"", []).length()
+      let ledger = driver.query("SELECT * FROM \"Ledger\"", []).length()
+      println("\{db} computation turns=\{turns}: rows Note=\{note} Ledger=\{ledger}")
+    })
+  }
+}
