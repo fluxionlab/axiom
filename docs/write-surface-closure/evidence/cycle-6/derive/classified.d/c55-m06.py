@@ -53,7 +53,7 @@ AGAIN = {
         '`TransactionalAuditContext` 现在的公开方法是 11 个（第 (3) 节，`src/runtime/pkg.generated.mbti:863`–`:873`）：8 个读方法，方法体都只转给私有的 `reader`（第 (6) 节），`now_ms`、`current_isolation`，以及只抛 `NestedDispatch` 的 `dispatch`（`src/runtime/audit.mbt:160`）。'
         '`reader` 与 `storage` 是私有字段（`:32`、`:33`），事务连接在 `reader` 里，回调取不到。唯一的构造点是 `:566`，由两处调用：派发事务（`src/runtime/controller.mbt:3746`）与业务事务（`src/runtime/business_transaction.mbt:970`）；接口文件里交出它的只有本行（第 (2) 节，`src/runtime/pkg.generated.mbti:458`）。`src/runtime/audit.mbt` 全文没有写汇点的调用（第 (5) 节 none）。'
         '回调能改的是交给它的数据，探针 `evidence/cycle-55/lane-b-m06/probes/` 让它全改一遍（两库，native 与 js）。`deltas`、交互名与事件 id 都是交出时新建的（`:545`、`:555`、`:564`）：一次尝试之内，业务行、事件行、幂等记录与交给 `before_commit` 的事件都不变，业务事务里也不变。'
-        '`interaction_ctx` 例外：交互没有机密键时交出的就是派发自己的上下文（`:549`；`src/runtime/compliance.mbt:351`），回调改了载荷，提交又失败而重试时，下一次尝试用改后的载荷，准入也照它重新判。那时被写的仍是调用方派发的那个交互，写的是 TR-131 一行的写，写集由它的声明决定，回调只改了取值；同一个对象在准入之后可被改动已登记为 OOS-38。'
+        '`interaction_ctx` 例外：交互没有机密键时交出的就是派发自己的上下文（`:549`；`src/runtime/compliance.mbt:351`），回调改了载荷，提交又失败而重试时，下一次尝试用改后的载荷：条件重新问（`src/runtime/controller.mbt:3454`），不放行就什么都不写；必填项的检查不重新问，它只在事务之前（`:3955`），所以改后的载荷可以缺必填项而派发成功。那时被写的仍是调用方派发的那个交互，写的是 TR-131 一行的写，写集由它的声明决定，回调只改了取值；同一个对象在准入之后可被改动已登记为 OOS-38。'
         '所以经本行交出的上下文不剩任何写，抛错则整个事务回滚。归类与处置不变，不再带前提。'),
     'HX-085': (_IN,
         _A + _E + '上文的两项前提都成立。(1) ' + _LEFT + '(2) TR-100、TR-101 在同一步裁定，归交互之内的写，与本行一致。'

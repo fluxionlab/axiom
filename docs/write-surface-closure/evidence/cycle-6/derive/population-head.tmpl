@@ -441,9 +441,10 @@
    - 提交 8adf0d1：TR-102 至 TR-108。
 2. **随之失效的调用点。** 所在声明是上述符号的，全部失效：
    - 附录 A.1 的 11 条：`src/runtime/audit.mbt:184`、`:218`；`src/runtime/business_transaction.mbt:701`、`:775`、`:856`、`:922`、`:992`、`:1059`、`:1119`、`:1445`、`:1478`。`fb0990e` 的这两个文件里没有写汇点的调用（`premises.txt` 第 (5) 节）；
-   - 附录 C 的 11 行：TR-098、TR-099、TR-102 至 TR-110。
-3. **只是名字变的行。** SC-016、SC-017 符号栏里的 `Scheduler::propagate_with_insert_clock` 在 8adf0d1 并回 `Scheduler::propagate_with_async_hooks`（`src/runtime/scheduler.mbt:1834`），两处定属主位置仍在。
-4. **`Cap::mint()` 的非测试调用点。** (iii)-3 的命令在 fb0990e 上得 383 处，分在 39 个文件。M-06 各提交里只有 8adf0d1 改变这个数，由 386 减为 382：`src/runtime/business_transaction.mbt` 少 5 处，`src/runtime/controller.mbt` 多 1 处。
+   - 附录 C 的 11 行：TR-098、TR-099、TR-102 至 TR-110；
+   - 附录 H 里这 13 行的对象已删除，处置与裁定步照旧。
+3. **只是名字或位置变的行。** SC-016、SC-017 符号栏里的 `Scheduler::propagate_with_insert_clock` 在 8adf0d1 并回 `Scheduler::propagate_with_async_hooks`（`src/runtime/scheduler.mbt:1834`），两处定属主位置仍在。TR-100、TR-101、TR-111、HX-085、HX-086 的符号仍在，只是位置变了；新位置在各行依据里，取自 fb0990e，位置栏仍是 `0a81e35` 上的。
+4. **`Cap::mint()` 的非测试调用点。** (iii)-3 的命令在 fb0990e 上得 383 处，分在 39 个文件。从 M-06 开始（`0ce7c06`）到 fb0990e，改产品代码的提交里三个改变这个数（`mint_count.txt` 逐个列出）：286972c 由 370 增为 386，是交给钩子的副本，不是 M-06 的删除；8adf0d1 由 386 减为 382，`src/runtime/business_transaction.mbt` 少 5 处，`src/runtime/controller.mbt` 多 1 处；99ab94f 由 382 增为 383，是传播失败时交出事件的一处，也不是删除。
 5. **没有归并的。** 其余里程碑的删除（例如 M-05 的 `Controller` 与 `ManagedRuntime` 的直写方法）不在这里，由 M-07 第 (2) 步的重新派生比对。
 
 ## 2. 计数、两路对照与进度量初值

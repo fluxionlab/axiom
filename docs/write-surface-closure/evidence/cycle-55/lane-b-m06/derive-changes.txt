@@ -17,3 +17,5 @@
    不加的话它们不在任何一批里，batches.py 也查不出。
 5. evidence/cycle-54/lane-a/population/batches.py：新的一批 A12（第 6 轮），HX-082、HX-083、HX-087 与新登记的 HX-201、HX-202。
    A10 原有 29 行，加上它们超过每批 30 行。A12 在 A10 之后；裁定之前先重跑 steps/open_methods.py，除本批自己的行之外不应再有没锁定的行。
+6. classified.d/c55-m06.py，HX-058 的依据：裁定提交（b0078a49）写「准入也照它重新判」，只对条件成立。其后的探针（probes/context-retry.txt）查出必填项的检查
+   在重试时不重新问，依据改写这一句；归类与处置没有变。

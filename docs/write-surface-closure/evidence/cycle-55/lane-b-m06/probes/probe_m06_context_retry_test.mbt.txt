@@ -1,0 +1,341 @@
+// Probe of OOS-38 on a retry: a callback changes the payload of the context it was given, the commit
+// fails once, and the next attempt runs. `site`: which callback. `change`: a value that is still valid,
+// or the required item taken out. `deny`: the interaction has a condition that refuses the changed value.
+
+///|
+priv struct RetryHook {
+  mut fail : Bool
+  seen : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for RetryHook with fn on_setup(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RetryHook with fn before_commit(
+  self,
+  _tx,
+  events,
+) {
+  for ev in events {
+    let name = match ev.record {
+      Some(r) =>
+        match r.get("name") {
+          Some(Text(s)) => s
+          _ => "-"
+        }
+      None => "-"
+    }
+    self.seen.push(ev.record_name + ":" + name + ":" + ev.changed_keys.join(","))
+  }
+  if self.fail {
+    self.fail = false
+    raise RetryableWriteConflict(reason="probe")
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for RetryHook with fn after_commit(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RetryHook with fn on_async_scheduled(
+  _,
+  _,
+  _,
+  _,
+  _,
+  _,
+) {
+  ()
+}
+
+///|
+async fn retry_run(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  site : String,
+  change : String,
+  deny : Bool,
+) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "context_retry",
+      entities=[
+        @core.Entity::new("RetryBox", properties=[
+          @core.Property::string("name"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="PutBox",
+          action=@core.Action::new("PutBox", kind=Create),
+          data=Some(@core.Data::new("RetryBox")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new("name", Scalar(String), required=true),
+            ]),
+          ),
+          conditions=if deny {
+            Some(
+              @core.Conditions::single(
+                @core.Condition::new("as_asked", handler_name=Some("as_asked")),
+              ),
+            )
+          } else {
+            None
+          },
+          persistence=TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
+          idempotency=Some(@core.IdempotencySpec::new("metadata.idem_key")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1720000000000L),
+  )
+  let hook : RetryHook = { fail: false, seen: [] }
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  ctrl.register_action("PutBox", async fn(write, ctx) {
+    let _ = write.create_fact(
+      "RetryBox",
+      Map([
+        ("id", @driver.SqlValue::Text("box-1")),
+        (
+          "name",
+          ctx.payload.get("name").unwrap_or(@driver.SqlValue::Text("(absent)")),
+        ),
+      ]),
+    )
+  })
+  let conditions_run : Ref[Int32] = Ref(0)
+  ctrl.register_condition("as_asked", fn(check) {
+    conditions_run.val = conditions_run.val + 1
+    check.interaction_ctx.payload.get("name") ==
+    Some(@driver.SqlValue::Text("asked"))
+  })
+  let alter = fn(ctx : @runtime.InteractionContext) {
+    if change == "value" {
+      ctx.payload.set("name", @driver.SqlValue::Text("CHANGED"))
+    } else {
+      ctx.payload.remove("name")
+    }
+  }
+  if site == "audit" {
+    ctrl.register_transactional_audit_callback(audit => alter(
+      audit.interaction_ctx,
+    ))
+  } else {
+    ctrl.register_after_dispatch("PutBox", fn(after) {
+      alter(after.interaction_ctx)
+      Map([])
+    })
+  }
+  hook.seen.clear()
+  hook.fail = true
+  let ctx = @runtime.InteractionContext::new(
+    payload=Map([("name", @driver.SqlValue::Text("asked"))]),
+    metadata=Map([("idem_key", @driver.SqlValue::Text("k1"))]),
+  )
+  let result = try {
+    ctrl.dispatch("PutBox", ctx).attempts.to_string() + " attempts"
+  } catch {
+    AdmissionDenied(..) => "AdmissionDenied"
+    err => (err : Error).to_string()
+  }
+  let out : Array[String] = []
+  for r in ctrl.find_records("RetryBox") {
+    out.push("row " + r.get("name").unwrap().as_text().unwrap())
+  }
+  for r in ctrl.find_records(@core.interaction_event_entity_name) {
+    out.push(
+      "event " +
+      (match r.get("payload_json") {
+        Some(Text(s)) => s
+        _ => "-"
+      }),
+    )
+  }
+  for row in driver.query("SELECT * FROM \"_DispatchIdempotency_\"", []) {
+    for column in ["result_json", "context_json"] {
+      out.push(
+        "idempotency " +
+        column +
+        " changed=" +
+        (match row.get(column) {
+          Some(Text(s)) => s.contains("CHANGED").to_string()
+          _ => "absent"
+        }),
+      )
+    }
+  }
+  println(
+    "\{label} site=\{site} change=\{change} deny=\{deny} | \{result}, conditions run \{conditions_run.val} | " +
+    out.join(" | "),
+  )
+}
+
+///|
+async test "a callback changes the payload and the dispatch is retried" {
+  for site in ["audit", "after_dispatch"] {
+    for cell in [("value", false), ("value", true), ("drop", false)] {
+      let (change, deny) = cell
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      retry_run(db, "SQLite", site, change, deny)
+      db.close()
+      let _ : Unit = @driver.with_isolated_pg_db("m06_ctx_retry", async fn(pg) {
+        retry_run(pg, "PostgreSQL", site, change, deny)
+      })
+    }
+  }
+}
+
+///|
+/// The payload item `token` is declared Secret. The after_dispatch handler gives it back. `when`:
+/// "never" - nobody changes it; the commit fails once.
+/// "same attempt" - the callback changes it before the handler gives it back; no failure (N-129).
+/// "next attempt" - the callback changes it after the handler gave it back; the commit fails once.
+async fn secret_run(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  site : String,
+  when : String,
+) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "context_retry_secret",
+      entities=[
+        @core.Entity::new("RetryBox", properties=[
+          @core.Property::string("name"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="PutBox",
+          action=@core.Action::new("PutBox", kind=Create),
+          data=Some(@core.Data::new("RetryBox")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "token",
+                Scalar(String),
+                required=true,
+                sensitivity=@core.FieldSensitivity::Secret,
+              ),
+            ]),
+          ),
+          persistence=TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
+          idempotency=Some(@core.IdempotencySpec::new("metadata.idem_key")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1720000000000L),
+  )
+  let hook : RetryHook = { fail: false, seen: [] }
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  ctrl.register_action("PutBox", async fn(write, _ctx) {
+    let _ = write.create_fact(
+      "RetryBox",
+      Map([
+        ("id", @driver.SqlValue::Text("box-1")),
+        ("name", @driver.SqlValue::Text("box")),
+      ]),
+    )
+  })
+  let alter = fn(ctx : @runtime.InteractionContext) {
+    ctx.payload.set("token", @driver.SqlValue::Text("LATER-SECRET"))
+  }
+  if site == "audit" && when != "never" {
+    ctrl.register_transactional_audit_callback(audit => alter(
+      audit.interaction_ctx,
+    ))
+  }
+  ctrl.register_after_dispatch("PutBox", fn(after) {
+    if site == "after_dispatch" && when == "same attempt" {
+      alter(after.interaction_ctx)
+    }
+    let seen = after.interaction_ctx.payload
+      .get("token")
+      .unwrap()
+      .as_text()
+      .unwrap()
+    if site == "after_dispatch" && when == "next attempt" {
+      alter(after.interaction_ctx)
+    }
+    Map([("seen", Json::string("token " + seen))])
+  })
+  hook.fail = when != "same attempt"
+  let ctx = @runtime.InteractionContext::new(
+    payload=Map([("token", @driver.SqlValue::Text("FIRST-SECRET"))]),
+    metadata=Map([("idem_key", @driver.SqlValue::Text("k1"))]),
+  )
+  let plain = fn(s : String) {
+    if s.contains("LATER-SECRET") {
+      "PLAIN later value"
+    } else if s.contains("FIRST-SECRET") {
+      "PLAIN first value"
+    } else {
+      "clean"
+    }
+  }
+  let res = ctrl.dispatch("PutBox", ctx)
+  let out : Array[String] = [
+    "returned " + plain(Json::object(res.after_dispatch_context).stringify()),
+  ]
+  for r in ctrl.find_records(@core.interaction_event_entity_name) {
+    out.push(
+      "event " +
+      (match r.get("payload_json") {
+        Some(Text(s)) => plain(s)
+        _ => "-"
+      }),
+    )
+  }
+  for row in driver.query("SELECT * FROM \"_DispatchIdempotency_\"", []) {
+    for column in ["result_json", "context_json"] {
+      out.push(
+        column +
+        " " +
+        (match row.get(column) {
+          Some(Text(s)) => plain(s)
+          _ => "absent"
+        }),
+      )
+    }
+  }
+  println(
+    "\{label} secret site=\{site} change=\{when} | \{res.attempts} attempts | " +
+    out.join(" | "),
+  )
+}
+
+///|
+async test "a callback changes a secret payload item" {
+  for site in ["audit", "after_dispatch"] {
+    for when in ["never", "same attempt", "next attempt"] {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      secret_run(db, "SQLite", site, when)
+      db.close()
+      let _ : Unit = @driver.with_isolated_pg_db("m06_ctx_secret", async fn(pg) {
+        secret_run(pg, "PostgreSQL", site, when)
+      })
+    }
+  }
+}

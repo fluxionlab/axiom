@@ -1,10 +1,20 @@
-1c2326a	370 -> 370	refactor(runtime): delete the storage transaction scope, migrate its tests to dispatches
-29a0dd0	370 -> 370	feat(runtime)!: a transactional audit callback only reads
-8adf0d1	386 -> 382	refactor(runtime): a business transaction writes base facts only through the interactions it dispatches
-ace75ac	383 -> 383	refactor(migration): one rule for the values of _isDeleted_ that delete a row
-aecb16b	383 -> 383	fix(runtime): a business transaction refuses a dispatch that needs a stricter isolation
-a5ecbc5	382 -> 382	fix(runtime): register the secret values of a dispatch's events in one place, whatever stage fails
 fb0990e	383, in 39 files
+29a0dd0d	370 -> 370	feat(runtime)!: a transactional audit callback only reads
+1c2326a9	370 -> 370	refactor(runtime): delete the storage transaction scope, migrate its tests to dispatches
+8e4231b9	370 -> 370	fix: take a copy where the application hands a value over, and give one where it is told
+07387103	370 -> 370	fix: what an application hands over is used as it was handed over
+6aadde9b	370 -> 370	fix(runtime): hydrate_lookups takes the secret columns out, and a Get query is ordered, by the arrays as they were handed over
+286972cc	370 -> 386	fix(runtime): a hook is given events, or a payload, of its own
+8adf0d1d	386 -> 382	refactor(runtime): a business transaction writes base facts only through the interactions it dispatches
+dfa9e171	382 -> 382	test(runtime): secret values a business transaction reads are redacted from every error it raises
+31b49d19	382 -> 382	fix(runtime): every error a business transaction hands out is redacted by all the secret values known in it
+2725e66c	386 -> 386	fix(async_computations): an engine works by its controller's schema or not at all
+69ce3fbe	382 -> 382	fix: each hook is given a target of its own
+a5ecbc55	382 -> 382	fix(runtime): register the secret values of a dispatch's events in one place, whatever stage fails
+99ab94f2	382 -> 383	fix(runtime): a propagation that fails leaves the events of its last step to the caller
+aecb16ba	383 -> 383	fix(runtime): a business transaction refuses a dispatch that needs a stricter isolation
+ace75acb	383 -> 383	refactor(migration): one rule for the values of _isDeleted_ that delete a row
+by file, before and after 8adf0d1:
 8adf0d1^:src/runtime/business_transaction.mbt:5
 8adf0d1^:src/runtime/controller.mbt:30
 8adf0d1^:src/runtime/scheduler.mbt:14
