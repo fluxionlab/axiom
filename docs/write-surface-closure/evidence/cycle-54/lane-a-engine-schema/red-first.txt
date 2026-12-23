@@ -1,0 +1,548 @@
+# Product code of a51f414 (src/ the same as 978c3e8), tests of this change.
+# First the verdicts of scripts/escape-proof.sh, which shows only the last 80 lines of a run; then the whole output of both targets.
+
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'engine schema*'
+Total tests: 20, passed: 2, failed: 18.
+ESCAPE-PROOF: red [test-failure]
+
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'engine schema*'
+Total tests: 20, passed: 2, failed: 18.
+ESCAPE-PROOF: red [test-failure]
+
+## moon test --target native src/async_computations/engine_schema_mismatch_test.mbt
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:485 ("engine schema: a trigger nobody declared, and one set by another column") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job: not refused
+  sqlite: _ScheduledTrigger_ holds [spec:due:j1 2000; spec:only_b:j1 9000], not []
+  sqlite: Job holds [j1], not []
+  pg: a job: not refused
+  pg: _ScheduledTrigger_ holds [spec:due:j1 2000; spec:only_b:j1 9000], not []
+  pg: Job holds [j1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:428 ("engine schema: another fence column takes the fence back and lets an old result in") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a fourth attempt: not refused
+  sqlite: Job holds [j1 queued 1], not [j1 idle 3]
+  sqlite: the result of attempt 1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+  sqlite: Job holds [j1 of the first attempt], not [j1 -]
+  pg: a fourth attempt: not refused
+  pg: Job holds [j1 queued 1], not [j1 idle 3]
+  pg: the result of attempt 1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+  pg: Job holds [j1 of the first attempt], not [j1 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:464 ("engine schema: an outbox entry nobody declared, with a secret in it") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a card: not refused
+  sqlite: _Outbox_ holds [card_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}; only_b_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}], not []
+  sqlite: Card holds [c1], not []
+  pg: a card: not refused
+  pg: _Outbox_ holds [card_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}; only_b_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}], not []
+  pg: Card holds [c1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:448 ("engine schema: another host entity moves the fence of an unrelated row") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a Peer named j1: not refused
+  sqlite: Job holds [j1 1], not [j1 3]
+  sqlite: Peer holds [j1], not []
+  pg: a Peer named j1: not refused
+  pg: Job holds [j1 1], not [j1 3]
+  pg: Peer holds [j1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:730 ("engine schema: an erasure hook nobody compared with a controller erases nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: an erasure: not refused
+  sqlite: Card holds [], not [c1 PLAIN-HOLDER]
+  pg: an erasure: not refused
+  pg: Card holds [], not [c1 PLAIN-HOLDER]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:793 ("engine schema: the engines' schema value changed after it was compared") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: Job holds [j1 queued 0], not [j1 queued 1]
+  sqlite: _Outbox_ holds []
+  sqlite: _ScheduledTrigger_ holds []
+  pg: Job holds [j1 queued 0], not [j1 queued 1]
+  pg: _Outbox_ holds []
+  pg: _ScheduledTrigger_ holds []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:507 ("engine schema: an erasure reported as done leaves the holder in the outbox") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: Erase: not refused
+  sqlite: Card holds [], not [c1 PLAIN-HOLDER]
+  pg: Erase: not refused
+  pg: Card holds [], not [c1 PLAIN-HOLDER]
+  sqlite: Pseudonymize("tok"): reported as done, and the outbox still holds the holder
+  sqlite: Pseudonymize("tok"): not refused
+  sqlite: Card holds [c1 tok], not [c1 PLAIN-HOLDER]
+  sqlite: Pseudonymize("tok"): the right engine left the holder
+  pg: Pseudonymize("tok"): reported as done, and the outbox still holds the holder
+  pg: Pseudonymize("tok"): not refused
+  pg: Card holds [c1 tok], not [c1 PLAIN-HOLDER]
+  pg: Pseudonymize("tok"): the right engine left the holder
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:951 ("engine schema: an engine refused by a controller scrubs no error text either") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: fail_outbox: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: fail_outbox: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:668 ("engine schema: every commit is refused, also one no phase 1 comes before") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 2 rows in _Outbox_
+  sqlite: OutboxEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, OutboxEngine: not refused
+  pg: a job, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 2 rows in _Outbox_
+  pg: OutboxEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, OutboxEngine: not refused
+  sqlite: a job, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 2 rows in _Outbox_
+  sqlite: ScheduledTriggerEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ScheduledTriggerEngine: not refused
+  pg: a job, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 2 rows in _Outbox_
+  pg: ScheduledTriggerEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, ScheduledTriggerEngine: not refused
+  sqlite: a job, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 2 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ExternalProcessEngine: not refused
+  pg: a job, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 2 rows in _Outbox_
+  pg: ExternalProcessEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, ExternalProcessEngine: not refused
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:704 ("engine schema: an engine nobody compared with a controller writes nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 1 rows in _Outbox_
+  sqlite: a clock tick, OutboxEngine: not refused
+  pg: a job, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 1 rows in _Outbox_
+  pg: a clock tick, OutboxEngine: not refused
+  sqlite: a job, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ScheduledTriggerEngine: not refused
+  pg: a job, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  pg: a clock tick, ScheduledTriggerEngine: not refused
+  sqlite: a job, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 1 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ExternalProcessEngine: not refused
+  pg: a job, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 1 rows in _Outbox_
+  pg: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  pg: a clock tick, ExternalProcessEngine: not refused
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1156 ("engine schema: an engine that was never attached stores no error text") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: of another schema: not refused
+  sqlite: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  sqlite: of the right one: not refused
+  sqlite: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  sqlite: attached: LeaseLost
+  sqlite: last_error: ["{\"attempt\":1,\"code\":\"PLAIN-TOKEN\",\"failed_at_ms\":3000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: of another schema: not refused
+  pg: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  pg: of the right one: not refused
+  pg: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  pg: attached: LeaseLost
+  pg: last_error: ["{\"attempt\":1,\"code\":\"PLAIN-TOKEN\",\"failed_at_ms\":3000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:987 ("engine schema: the methods that take a controller refuse another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: drain: not refused
+  sqlite: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite: settle: not refused
+  sqlite: Job holds [j1 by own], not [j1 -]
+  pg: drain: not refused
+  pg: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg: settle: not refused
+  pg: Job holds [j1 by own], not [j1 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1203 ("engine schema: a computation's timer is not stored by an engine of another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: never compared: not refused
+  sqlite: of another schema: not refused
+  sqlite: _ScheduledTrigger_ holds [computation_timer:5:timed:0:1:h], not []
+  pg: never compared: not refused
+  pg: of another schema: not refused
+  pg: _ScheduledTrigger_ holds [computation_timer:5:timed:0:1:h], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:809 ("engine schema: a difference that does not show at first sight") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the digits of a number: not refused
+  sqlite: the digits of a number: 1 rows in Job
+  pg: the digits of a number: not refused
+  pg: the digits of a number: 1 rows in Job
+  sqlite: the digits of a number 40 levels down: not refused
+  sqlite: the digits of a number 40 levels down: 1 rows in Job
+  pg: the digits of a number 40 levels down: not refused
+  pg: the digits of a number 40 levels down: 1 rows in Job
+  sqlite: the order of two ports: not refused
+  sqlite: the order of two ports: 1 rows in Job
+  sqlite: the order of two ports: 2 rows in _Outbox_
+  pg: the order of two ports: not refused
+  pg: the order of two ports: 1 rows in Job
+  pg: the order of two ports: 2 rows in _Outbox_
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:881 ("engine schema: a worker with an engine of another schema claims nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the outbox, OutboxEngine: not refused
+  sqlite: the triggers, OutboxEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg: the outbox, OutboxEngine: not refused
+  pg: the triggers, OutboxEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite: the outbox, ScheduledTriggerEngine: not refused
+  sqlite: the triggers, ScheduledTriggerEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg: the outbox, ScheduledTriggerEngine: not refused
+  pg: the triggers, ScheduledTriggerEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite: the outbox, ExternalProcessEngine: not refused
+  sqlite: the triggers, ExternalProcessEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg: the outbox, ExternalProcessEngine: not refused
+  pg: the triggers, ExternalProcessEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:626 ("engine schema: setup with an engine of another schema is refused before its table is made") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: setup, OutboxEngine attached: not refused
+  sqlite: OutboxEngine attached: _Outbox_ is there
+  pg: setup, OutboxEngine attached: not refused
+  pg: OutboxEngine attached: _Outbox_ is there
+  sqlite: setup, ScheduledTriggerEngine attached: not refused
+  sqlite: ScheduledTriggerEngine attached: _ScheduledTrigger_ is there
+  pg: setup, ScheduledTriggerEngine attached: not refused
+  pg: ScheduledTriggerEngine attached: _ScheduledTrigger_ is there
+  sqlite: setup, ExternalProcessEngine attached: not refused
+  sqlite: ExternalProcessEngine attached: _Outbox_ is there
+  sqlite: ExternalProcessEngine attached: _ScheduledTrigger_ is there
+  pg: setup, ExternalProcessEngine attached: not refused
+  pg: ExternalProcessEngine attached: _Outbox_ is there
+  pg: ExternalProcessEngine attached: _ScheduledTrigger_ is there
+  sqlite: setup, OutboxEngine registered: not refused
+  sqlite: OutboxEngine registered: _Outbox_ is there
+  pg: setup, OutboxEngine registered: not refused
+  pg: OutboxEngine registered: _Outbox_ is there
+  sqlite: setup, ScheduledTriggerEngine registered: not refused
+  sqlite: ScheduledTriggerEngine registered: _ScheduledTrigger_ is there
+  pg: setup, ScheduledTriggerEngine registered: not refused
+  pg: ScheduledTriggerEngine registered: _ScheduledTrigger_ is there
+  sqlite: setup, ExternalProcessEngine registered: not refused
+  sqlite: ExternalProcessEngine registered: _Outbox_ is there
+  sqlite: ExternalProcessEngine registered: _ScheduledTrigger_ is there
+  pg: setup, ExternalProcessEngine registered: not refused
+  pg: ExternalProcessEngine registered: _Outbox_ is there
+  pg: ExternalProcessEngine registered: _ScheduledTrigger_ is there
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1113 ("engine schema: an engine registered on two controllers is refused on both") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the other controller, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 1 rows in _Outbox_
+  sqlite: the first from then on, OutboxEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 1 rows in _Outbox_
+  pg: the first from then on, OutboxEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+  sqlite: the other controller, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  sqlite: the first from then on, ScheduledTriggerEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  pg: the first from then on, ScheduledTriggerEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+  sqlite: the other controller, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 1 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  sqlite: the first from then on, ExternalProcessEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 1 rows in _Outbox_
+  pg: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  pg: the first from then on, ExternalProcessEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1054 ("engine schema: engines attached to two controllers work for the one of their schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, other first=false: the other controller: not refused
+  sqlite, other first=false: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job.id"), message="UNIQUE constraint failed: Job.id", ), ), )
+  sqlite, other first=false: the other database: 1 rows in Job
+  sqlite, other first=false: the other database: 2 rows in _Outbox_
+  sqlite, other first=false: the other database: 2 rows in _ScheduledTrigger_
+  pg, other first=false: the other controller: not refused
+  pg, other first=false: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job_pkey"), message="duplicate key value violates unique constraint \"Job_pkey\"", ), ), )
+  pg, other first=false: the other database: 1 rows in Job
+  pg, other first=false: the other database: 2 rows in _Outbox_
+  pg, other first=false: the other database: 2 rows in _ScheduledTrigger_
+  sqlite, other first=true: the other controller: not refused
+  sqlite, other first=true: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job.id"), message="UNIQUE constraint failed: Job.id", ), ), )
+  sqlite, other first=true: the other database: 1 rows in Job
+  sqlite, other first=true: the other database: 2 rows in _Outbox_
+  sqlite, other first=true: the other database: 2 rows in _ScheduledTrigger_
+  pg, other first=true: the other controller: not refused
+  pg, other first=true: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job_pkey"), message="duplicate key value violates unique constraint \"Job_pkey\"", ), ), )
+  pg, other first=true: the other database: 1 rows in Job
+  pg, other first=true: the other database: 2 rows in _Outbox_
+  pg, other first=true: the other database: 2 rows in _ScheduledTrigger_
+Total tests: 20, passed: 2, failed: 18.
+
+## moon test --target js src/async_computations/engine_schema_mismatch_test.mbt
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:485 ("engine schema: a trigger nobody declared, and one set by another column") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job: not refused
+  sqlite: _ScheduledTrigger_ holds [spec:due:j1 2000; spec:only_b:j1 9000], not []
+  sqlite: Job holds [j1], not []
+  pg: a job: not refused
+  pg: _ScheduledTrigger_ holds [spec:due:j1 2000; spec:only_b:j1 9000], not []
+  pg: Job holds [j1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:730 ("engine schema: an erasure hook nobody compared with a controller erases nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: an erasure: not refused
+  sqlite: Card holds [], not [c1 PLAIN-HOLDER]
+  pg: an erasure: not refused
+  pg: Card holds [], not [c1 PLAIN-HOLDER]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:464 ("engine schema: an outbox entry nobody declared, with a secret in it") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a card: not refused
+  sqlite: _Outbox_ holds [card_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}; only_b_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}], not []
+  sqlite: Card holds [c1], not []
+  pg: a card: not refused
+  pg: _Outbox_ holds [card_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}; only_b_out {"holder":null,"id":"c1","owner_id":null,"token":"PLAIN-TOKEN"}], not []
+  pg: Card holds [c1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:448 ("engine schema: another host entity moves the fence of an unrelated row") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a Peer named j1: not refused
+  sqlite: Job holds [j1 1], not [j1 3]
+  sqlite: Peer holds [j1], not []
+  pg: a Peer named j1: not refused
+  pg: Job holds [j1 1], not [j1 3]
+  pg: Peer holds [j1], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:428 ("engine schema: another fence column takes the fence back and lets an old result in") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a fourth attempt: not refused
+  sqlite: Job holds [j1 queued 1], not [j1 idle 3]
+  sqlite: the result of attempt 1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+  sqlite: Job holds [j1 of the first attempt], not [j1 -]
+  pg: a fourth attempt: not refused
+  pg: Job holds [j1 queued 1], not [j1 idle 3]
+  pg: the result of attempt 1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+  pg: Job holds [j1 of the first attempt], not [j1 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:507 ("engine schema: an erasure reported as done leaves the holder in the outbox") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: Erase: not refused
+  sqlite: Card holds [], not [c1 PLAIN-HOLDER]
+  pg: Erase: not refused
+  pg: Card holds [], not [c1 PLAIN-HOLDER]
+  sqlite: Pseudonymize("tok"): reported as done, and the outbox still holds the holder
+  sqlite: Pseudonymize("tok"): not refused
+  sqlite: Card holds [c1 tok], not [c1 PLAIN-HOLDER]
+  sqlite: Pseudonymize("tok"): the right engine left the holder
+  pg: Pseudonymize("tok"): reported as done, and the outbox still holds the holder
+  pg: Pseudonymize("tok"): not refused
+  pg: Card holds [c1 tok], not [c1 PLAIN-HOLDER]
+  pg: Pseudonymize("tok"): the right engine left the holder
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:793 ("engine schema: the engines' schema value changed after it was compared") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: Job holds [j1 queued 0], not [j1 queued 1]
+  sqlite: _Outbox_ holds []
+  sqlite: _ScheduledTrigger_ holds []
+  pg: Job holds [j1 queued 0], not [j1 queued 1]
+  pg: _Outbox_ holds []
+  pg: _ScheduledTrigger_ holds []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:951 ("engine schema: an engine refused by a controller scrubs no error text either") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: fail_outbox: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: fail_outbox: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:704 ("engine schema: an engine nobody compared with a controller writes nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 1 rows in _Outbox_
+  sqlite: a clock tick, OutboxEngine: not refused
+  pg: a job, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 1 rows in _Outbox_
+  pg: a clock tick, OutboxEngine: not refused
+  sqlite: a job, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ScheduledTriggerEngine: not refused
+  pg: a job, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  pg: a clock tick, ScheduledTriggerEngine: not refused
+  sqlite: a job, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 1 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ExternalProcessEngine: not refused
+  pg: a job, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 1 rows in _Outbox_
+  pg: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  pg: a clock tick, ExternalProcessEngine: not refused
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:668 ("engine schema: every commit is refused, also one no phase 1 comes before") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: a job, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 2 rows in _Outbox_
+  sqlite: OutboxEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, OutboxEngine: not refused
+  pg: a job, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 2 rows in _Outbox_
+  pg: OutboxEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, OutboxEngine: not refused
+  sqlite: a job, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 2 rows in _Outbox_
+  sqlite: ScheduledTriggerEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ScheduledTriggerEngine: not refused
+  pg: a job, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 2 rows in _Outbox_
+  pg: ScheduledTriggerEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, ScheduledTriggerEngine: not refused
+  sqlite: a job, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 2 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 2 rows in _ScheduledTrigger_
+  sqlite: a clock tick, ExternalProcessEngine: not refused
+  pg: a job, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 2 rows in _Outbox_
+  pg: ExternalProcessEngine: 2 rows in _ScheduledTrigger_
+  pg: a clock tick, ExternalProcessEngine: not refused
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:987 ("engine schema: the methods that take a controller refuse another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: drain: not refused
+  sqlite: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite: settle: not refused
+  sqlite: Job holds [j1 by own], not [j1 -]
+  pg: drain: not refused
+  pg: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg: settle: not refused
+  pg: Job holds [j1 by own], not [j1 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1156 ("engine schema: an engine that was never attached stores no error text") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: of another schema: not refused
+  sqlite: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  sqlite: of the right one: not refused
+  sqlite: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  sqlite: attached: LeaseLost
+  sqlite: last_error: ["{\"attempt\":1,\"code\":\"PLAIN-TOKEN\",\"failed_at_ms\":3000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: of another schema: not refused
+  pg: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  pg: of the right one: not refused
+  pg: _Outbox_ holds [pending 1 - - 4000 {"attempt":1,"code":"PLAIN-TOKEN","failed_at_ms":3000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [leased 0 w 32000 1000 -]
+  pg: attached: LeaseLost
+  pg: last_error: ["{\"attempt\":1,\"code\":\"PLAIN-TOKEN\",\"failed_at_ms\":3000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1203 ("engine schema: a computation's timer is not stored by an engine of another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: never compared: not refused
+  sqlite: of another schema: not refused
+  sqlite: _ScheduledTrigger_ holds [computation_timer:5:timed:0:1:h], not []
+  pg: never compared: not refused
+  pg: of another schema: not refused
+  pg: _ScheduledTrigger_ holds [computation_timer:5:timed:0:1:h], not []
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:809 ("engine schema: a difference that does not show at first sight") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the digits of a number: not refused
+  sqlite: the digits of a number: 1 rows in Job
+  pg: the digits of a number: not refused
+  pg: the digits of a number: 1 rows in Job
+  sqlite: the digits of a number 40 levels down: not refused
+  sqlite: the digits of a number 40 levels down: 1 rows in Job
+  pg: the digits of a number 40 levels down: not refused
+  pg: the digits of a number 40 levels down: 1 rows in Job
+  sqlite: the order of two ports: not refused
+  sqlite: the order of two ports: 1 rows in Job
+  sqlite: the order of two ports: 2 rows in _Outbox_
+  pg: the order of two ports: not refused
+  pg: the order of two ports: 1 rows in Job
+  pg: the order of two ports: 2 rows in _Outbox_
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:881 ("engine schema: a worker with an engine of another schema claims nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the outbox, OutboxEngine: not refused
+  sqlite: the triggers, OutboxEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg: the outbox, OutboxEngine: not refused
+  pg: the triggers, OutboxEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite: the outbox, ScheduledTriggerEngine: not refused
+  sqlite: the triggers, ScheduledTriggerEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg: the outbox, ScheduledTriggerEngine: not refused
+  pg: the triggers, ScheduledTriggerEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite: the outbox, ExternalProcessEngine: not refused
+  sqlite: the triggers, ExternalProcessEngine: not refused
+  sqlite: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg: the outbox, ExternalProcessEngine: not refused
+  pg: the triggers, ExternalProcessEngine: not refused
+  pg: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:626 ("engine schema: setup with an engine of another schema is refused before its table is made") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: setup, OutboxEngine attached: not refused
+  sqlite: OutboxEngine attached: _Outbox_ is there
+  pg: setup, OutboxEngine attached: not refused
+  pg: OutboxEngine attached: _Outbox_ is there
+  sqlite: setup, ScheduledTriggerEngine attached: not refused
+  sqlite: ScheduledTriggerEngine attached: _ScheduledTrigger_ is there
+  pg: setup, ScheduledTriggerEngine attached: not refused
+  pg: ScheduledTriggerEngine attached: _ScheduledTrigger_ is there
+  sqlite: setup, ExternalProcessEngine attached: not refused
+  sqlite: ExternalProcessEngine attached: _Outbox_ is there
+  sqlite: ExternalProcessEngine attached: _ScheduledTrigger_ is there
+  pg: setup, ExternalProcessEngine attached: not refused
+  pg: ExternalProcessEngine attached: _Outbox_ is there
+  pg: ExternalProcessEngine attached: _ScheduledTrigger_ is there
+  sqlite: setup, OutboxEngine registered: not refused
+  sqlite: OutboxEngine registered: _Outbox_ is there
+  pg: setup, OutboxEngine registered: not refused
+  pg: OutboxEngine registered: _Outbox_ is there
+  sqlite: setup, ScheduledTriggerEngine registered: not refused
+  sqlite: ScheduledTriggerEngine registered: _ScheduledTrigger_ is there
+  pg: setup, ScheduledTriggerEngine registered: not refused
+  pg: ScheduledTriggerEngine registered: _ScheduledTrigger_ is there
+  sqlite: setup, ExternalProcessEngine registered: not refused
+  sqlite: ExternalProcessEngine registered: _Outbox_ is there
+  sqlite: ExternalProcessEngine registered: _ScheduledTrigger_ is there
+  pg: setup, ExternalProcessEngine registered: not refused
+  pg: ExternalProcessEngine registered: _Outbox_ is there
+  pg: ExternalProcessEngine registered: _ScheduledTrigger_ is there
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1054 ("engine schema: engines attached to two controllers work for the one of their schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, other first=false: the other controller: not refused
+  sqlite, other first=false: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job.id"), message="UNIQUE constraint failed: Job.id", ), ), )
+  sqlite, other first=false: the other database: 1 rows in Job
+  sqlite, other first=false: the other database: 2 rows in _Outbox_
+  sqlite, other first=false: the other database: 2 rows in _ScheduledTrigger_
+  pg, other first=false: the other controller: not refused
+  pg, other first=false: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job_pkey"), message="duplicate key value violates unique constraint \"Job_pkey\"", ), ), )
+  pg, other first=false: the other database: 1 rows in Job
+  pg, other first=false: the other database: 2 rows in _Outbox_
+  pg, other first=false: the other database: 2 rows in _ScheduledTrigger_
+  sqlite, other first=true: the other controller: not refused
+  sqlite, other first=true: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job.id"), message="UNIQUE constraint failed: Job.id", ), ), )
+  sqlite, other first=true: the other database: 1 rows in Job
+  sqlite, other first=true: the other database: 2 rows in _Outbox_
+  sqlite, other first=true: the other database: 2 rows in _ScheduledTrigger_
+  pg, other first=true: the other controller: not refused
+  pg, other first=true: the other controller: the error does not name Engine: fluxionlab/axiom/runtime.RuntimeError.Storage Storage( Driver( UniqueViolation( constraint=Some("Job_pkey"), message="duplicate key value violates unique constraint \"Job_pkey\"", ), ), )
+  pg, other first=true: the other database: 1 rows in Job
+  pg, other first=true: the other database: 2 rows in _Outbox_
+  pg, other first=true: the other database: 2 rows in _ScheduledTrigger_
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1113 ("engine schema: an engine registered on two controllers is refused on both") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: the other controller, OutboxEngine: not refused
+  sqlite: OutboxEngine: 1 rows in Job
+  sqlite: OutboxEngine: 1 rows in _Outbox_
+  sqlite: the first from then on, OutboxEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, OutboxEngine: not refused
+  pg: OutboxEngine: 1 rows in Job
+  pg: OutboxEngine: 1 rows in _Outbox_
+  pg: the first from then on, OutboxEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+  sqlite: the other controller, ScheduledTriggerEngine: not refused
+  sqlite: ScheduledTriggerEngine: 1 rows in Job
+  sqlite: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  sqlite: the first from then on, ScheduledTriggerEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, ScheduledTriggerEngine: not refused
+  pg: ScheduledTriggerEngine: 1 rows in Job
+  pg: ScheduledTriggerEngine: 1 rows in _ScheduledTrigger_
+  pg: the first from then on, ScheduledTriggerEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+  sqlite: the other controller, ExternalProcessEngine: not refused
+  sqlite: ExternalProcessEngine: 1 rows in Job
+  sqlite: ExternalProcessEngine: 1 rows in _Outbox_
+  sqlite: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  sqlite: the first from then on, ExternalProcessEngine: not refused
+  sqlite: Job holds [j1; j2], not [j1]
+  pg: the other controller, ExternalProcessEngine: not refused
+  pg: ExternalProcessEngine: 1 rows in Job
+  pg: ExternalProcessEngine: 1 rows in _Outbox_
+  pg: ExternalProcessEngine: 1 rows in _ScheduledTrigger_
+  pg: the first from then on, ExternalProcessEngine: not refused
+  pg: Job holds [j1; j2], not [j1]
+Total tests: 20, passed: 2, failed: 18.
