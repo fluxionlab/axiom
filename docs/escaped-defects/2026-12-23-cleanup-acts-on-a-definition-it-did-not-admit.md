@@ -32,8 +32,8 @@ fix-commit: 0a3efcc53e4c8ee4491f2eddf0b961cc7538726d
   | 位置 | 准入之后等待什么 | 结论 |
   |---|---|---|
   | `cleanup_async_tasks`，准入与遍历之间 | 问 driver 的能力 | 有缺陷，本条修 |
-  | 同上，遍历之中（`on_tasks_deleted`、driver） | 应用的回调 | 修复前就成立：测试在旧代码上通过。`for` 在开始时就定下了长度，后加的条目不进这一次。现在遍历的是副本 |
-  | `on_setup` | 建每张任务表 | 成立：两个循环之间没有等待，后一个循环同上。测试在旧代码上通过 |
+  | 同上，遍历之中（`on_tasks_deleted`、driver） | 应用的回调 | 修复前就成立：测试在旧代码上通过。两个目标上，`for` 都不走到循环中后加的条目；这是测出来的，不是语言写明的保证。现在遍历的是副本 |
+  | `on_setup` | 建每张任务表 | 成立：两个循环之间没有等待，后一个循环同上；它仍遍历活数组。测试在旧代码上通过 |
   | `on_mutations_propagated` | 逐个处理宿主被删的任务 | 同上。测试在旧代码上通过 |
   | `on_sync_output_produced`、`on_async_scheduled`、`keeps_tasks_of` | — | 不适用：取出一个条目，准入之后只用这一个；条目不可变 |
   | `handle_async_return`、`invalidate_unapplied_tasks`、`list_tasks`、`find_task`、`complete_task_as_worker` | — | 不适用：同上 |

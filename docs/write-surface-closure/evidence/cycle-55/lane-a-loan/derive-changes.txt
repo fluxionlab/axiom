@@ -10,5 +10,7 @@
    - TR-014（清理）：第三、四组都改了它；AD-008 随它。
    - TR-007 至 TR-012、AD-001 至 AD-005 刚锁定的依据：admission_refusal、collision_refusal 多了一项检查，admit_all 改为交回数组。只会多拒绝。
    - 依据里写「给计算的上下文直到事务结束都能写」的，现在不再成立。
-4. 核对：regen.sh WORKTREE，population.md 相同，违反 0；positions.py，54 行，0 处错误；06-new-pub-lines.sh 只报 pub let（HX-177，原来就这样）；
+   - HX-203（population-additions.md）写 rebuild_context 用于「迁移，三处」：现在投递异步结果也用它。没有改。
+   - SC-006（population.md，handle_async_return 里的 active_owner=Some(…)）：那一处已经没有了，定属主改在 rebuild_context 之内。没有改。
+4. 核对：regen.sh WORKTREE，population.md 相同，违反 0；positions.py，54 行，0 处错误（它只看裁定过的行，不含新增的两行）；06-new-pub-lines.sh 只报 pub let（HX-177，原来就这样）；
    new-tests-registered.sh，96 个文件各一行。
