@@ -56,7 +56,7 @@ async fn acceptor_probe(inner : &@driver.DatabaseDriver) -> Unit {
     let range = reserve(reserve_sequence())
     println("PROBE \\{range.start}..\\{range.end} begun=\\{faults.begun - n}")
     for sql in faults.said {
-      if !sql.has_prefix("SELECT") {
+      if !sql.has_prefix("SELECT") || sql.contains("\\"Row\\"") {
         println("PROBE   " + sql)
       }
     }
