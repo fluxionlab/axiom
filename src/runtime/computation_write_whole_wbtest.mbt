@@ -31,8 +31,10 @@ priv struct CwwStop {
   mut at : Int32
   mut seen : Int32
   mut how : CwwHow
-  /// The rollback to a savepoint fails.
-  mut no_undo : Bool
+  /// How many of the next rollbacks to a savepoint fail.
+  mut no_undo : Int32
+  /// How many of the next releases of a savepoint fail.
+  mut no_release : Int32
   /// Given one by the statement that is to be cancelled.
   waiting : @async.Semaphore
 }
@@ -43,7 +45,8 @@ fn CwwStop::new() -> CwwStop {
     at: 0,
     seen: 0,
     how: Refused,
-    no_undo: false,
+    no_undo: 0,
+    no_release: 0,
     waiting: @async.Semaphore(1, initial_value=0),
   }
 }
@@ -116,12 +119,17 @@ impl @driver.TransactionConn for CwwTx with fn savepoint(self, name) {
 
 ///|
 impl @driver.TransactionConn for CwwTx with fn release_savepoint(self, name) {
+  if self.stop.no_release > 0 {
+    self.stop.no_release -= 1
+    raise @driver.DriverError::QueryFailed(sqlstate=None, message="kept")
+  }
   self.inner.release_savepoint(name)
 }
 
 ///|
 impl @driver.TransactionConn for CwwTx with fn rollback_to_savepoint(self, name) {
-  if self.stop.no_undo {
+  if self.stop.no_undo > 0 {
+    self.stop.no_undo -= 1
     raise @driver.DriverError::QueryFailed(sqlstate=None, message="no way back")
   }
   self.inner.rollback_to_savepoint(name)
@@ -514,7 +522,13 @@ async fn cww_try(
   case_ : CwwCase,
   at : Int32,
   how : CwwHow,
-  no_undo~ : Bool = false,
+  no_undo~ : Int32 = 0,
+  hooks~ : (CwwStop) -> Array[&RuntimeHook] = _ => {
+    [
+      CwwTimers::{ table: "cww_timers_a", },
+      CwwTimers::{ table: "cww_timers_b", },
+    ]
+  },
 ) -> CwwLeft raise Error {
   let cap = @kernel.Cap::mint()
   let left : Ref[CwwLeft?] = Ref(None)
@@ -522,10 +536,7 @@ async fn cww_try(
     let before = cww_dump(inner, tables)
     let stop = CwwStop::new()
     let tx : CwwTx = { inner, stop, }
-    let hooks : Array[&RuntimeHook] = [
-      CwwTimers::{ table: "cww_timers_a", },
-      CwwTimers::{ table: "cww_timers_b", },
-    ]
+    let hooks = hooks(stop)
     let created : Array[@storage.RecordMutationEvent] = []
     let ctx = match case_.target {
       Some(target) =>
@@ -559,7 +570,7 @@ async fn cww_try(
       _ => ended.val = false
     }
     let statements = stop.seen
-    stop.no_undo = false
+    stop.no_undo = 0
     stop.set(0, Refused)
     let shown = (events : Array[@storage.RecordMutationEvent]) => {
       events
@@ -614,7 +625,9 @@ async test "a computation's write: stopped at any of its statements it leaves no
           if left.statements < at {
             // Nothing stopped it: it has written.
             running = false
-            if at == 1 || left.failed || left.rows == left.before {
+            // On SQLite there is no row to lock, and none is put there.
+            let nothing = on == "SQLite" && case_.name.has_prefix("lock_")
+            if at == 1 || left.failed || (left.rows == left.before && !nothing) {
               wrong.push(cell + "writes nothing")
             }
             break
@@ -646,12 +659,209 @@ async test "a computation's write: where what was written cannot be taken back, 
     let wrong : Array[String] = []
     for case_ in cww_cases(link_id) {
       for how in [CwwHow::FailsAfter, Cancelled] {
-        let left = cww_try(storage, db, tables, case_, 1, how, no_undo=true)
+        let left = cww_try(storage, db, tables, case_, 1, how, no_undo=1)
         if left.ended {
           wrong.push("\{on}, \{case_.name}, \{how.text()}: ended well")
         }
       }
     }
     assert_eq(wrong.join("\n"), "")
+  })
+}
+
+///|
+/// Asked for a timer, it writes twice: a value of the computation through its context, then a row
+/// of its own through the transaction.
+priv struct CwwWriter {
+  stop : CwwStop
+  /// The write through the context stops after its statement ran, and the hook handles it.
+  fails : Bool
+  no_undo : Int32
+  no_release : Int32
+  /// The hook fails after both.
+  raises : Bool
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn on_setup(_self, _storage, _driver) {
+  ()
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn before_commit(_self, _tx, _events) {
+  ()
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn after_commit(_self, _op, _events) {
+  ()
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn on_schedule_timer(
+  self,
+  tx,
+  ctx,
+  _request,
+) {
+  let insert = async fn(id : String) raise RuntimeError {
+    ignore(
+      tx.execute("INSERT INTO \"cww_timers_a\" (\"id\") VALUES ('\{id}')", []),
+    ) catch {
+      err => raise RuntimeError::Driver(err)
+    }
+  }
+  insert("first")
+  if self.fails {
+    // The second statement is the UPDATE.
+    self.stop.set(2, FailsAfter)
+    self.stop.no_undo = self.no_undo
+    self.stop.no_release = self.no_release
+  }
+  if ctx.active_owner is Some({ target: Property(entity="Host", ..), .. }) {
+    let cap = @kernel.Cap::mint()
+    let host = wa_fields(["code"])
+    ignore(ctx.ensure_group_host_by_key(cap, "Host", ["code"], host))
+  } else {
+    ctx.update_owned_property("Out", "o1", "tagged", cww_text("new"), []) catch {
+      _ => ()
+    }
+  }
+  self.stop.set(0, Refused)
+  insert("last")
+  if self.raises {
+    raise RuntimeError::Unsupported("the hook fails")
+  }
+}
+
+///|
+/// What a hook does when it is asked for a timer is part of that write: also what it writes
+/// through the context it is given, whose writes are inside the one that asks.
+async test "a computation's write: what a hook writes for a timer goes with the timer" {
+  cww_on_both("cww_inside", async fn(on, db) {
+    let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+    let (tables, _) = cww_fill(storage, db)
+    let timer : CwwCase = {
+      name: "schedule_timer",
+      target: Some(Property(entity="Out", property="tagged")),
+      write: (ctx, _) => ctx.schedule_timer(host_id=Some("o1"), due_at_ms=5L),
+    }
+    let run = async fn(
+      fails : Bool,
+      no_undo : Int32,
+      no_release : Int32,
+      raises : Bool,
+    ) {
+      let left = cww_try(storage, db, tables, timer, 0, Refused, hooks=stop => {
+        [CwwWriter::{ stop, fails, no_undo, no_release, raises, }]
+      })
+      let rows = ["first", "last", "new"].filter(id => {
+        left.rows.contains("Text(\"\{id}\")")
+      })
+      (on, rows.join(","), left.events, left.failed, left.ended)
+    }
+    let none = "recorded , handed out , hosts "
+    let updated = "recorded Update Out [tagged], handed out , hosts "
+    assert_eq(
+      run(false, 0, 0, false),
+      (on, "first,last,new", updated, false, true),
+    )
+    // It fails: nothing is left, and of its events neither.
+    assert_eq(run(false, 0, 0, true), (on, "", none, true, true))
+    // It handles the failure of its own write.
+    assert_eq(run(true, 0, 0, false), (on, "first,last", none, false, true))
+    // ... which cannot be taken back alone, but with the write it is in.
+    assert_eq(run(true, 1, 0, false), (on, "", none, true, true))
+    // The savepoint of its own write cannot be taken away, and is not taken for the outer one.
+    assert_eq(run(true, 0, 1, false), (on, "", none, true, true))
+    assert_eq(run(true, 0, 1, true), (on, "", none, true, true))
+    // A host it has created: the event of that goes its own way.
+    let of_host : CwwCase = {
+      name: "schedule_timer",
+      target: Some(Property(entity="Host", property="total")),
+      write: (ctx, _) => ctx.schedule_timer(host_id=Some("h1"), due_at_ms=5L),
+    }
+    for raises in [false, true] {
+      let hooks = (stop : CwwStop) => {
+        let hook : CwwWriter = {
+          stop,
+          fails: false,
+          no_undo: 0,
+          no_release: 0,
+          raises,
+        }
+        ([hook] : Array[&RuntimeHook])
+      }
+      let left = cww_try(storage, db, tables, of_host, 0, Refused, hooks~)
+      let hosts = if raises { "" } else { "Create Host [id,code]" }
+      assert_eq(
+        (on, left.failed, left.rows == left.before, left.events),
+        (on, raises, raises, "recorded , handed out , hosts " + hosts),
+      )
+    }
+  })
+}
+
+///|
+/// The computation has ended while one of its writes was under way and another waited for it: the
+/// one that waited begins nothing.
+async test "a computation's write: one that has waited until the computation ended does not begin" {
+  cww_on_both("cww_waited", async fn(on, db) {
+    let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+    ignore(cww_fill(storage, db))
+    let cap = @kernel.Cap::mint()
+    @driver.with_transaction(cap, db, async fn(inner) {
+      let stop = CwwStop::new()
+      let ctx = ComputationContext::new(
+        cap,
+        storage~,
+        tx=CwwTx::{ inner, stop, },
+        now_ms=0L,
+        active_owner=Some(wa_owner(storage.schema, Entity("Out"))),
+      )
+      let create = async fn(ctx : ComputationContext, code : String) {
+        let fields = Map([("code", cww_text(code))])
+        ignore(ctx.create_owned_entity("Out", fields, []))
+      }
+      let told = Ref("")
+      let ended = Ref("well")
+      @async.with_task_group(async fn(group) {
+        let first : Ref[@async.Task[Unit]?] = Ref(None)
+        stop.set(1, Cancelled)
+        ctx.lend(cap, "callback", "writer", lent => {
+          first.val = Some(
+            group.spawn(allow_failure=true, () => create(lent, "first")),
+          )
+          stop.waiting.acquire()
+          group.spawn_bg(async fn() {
+            create(lent, "second") catch {
+              err => told.val = @debug.to_string(err)
+            }
+          })
+          @async.pause()
+        }) catch {
+          _ => ended.val = "badly"
+        }
+        first.val.unwrap().cancel()
+      })
+      assert_eq((on, ended.val, stop.seen), (on, "badly", 1))
+      assert_true(told.val.contains("the callback has ended"))
+      raise WaRollback
+    }) catch {
+      WaRollback => ()
+      err => raise err
+    }
   })
 }

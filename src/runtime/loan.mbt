@@ -30,7 +30,7 @@ fn Loan::new(
 ///|
 /// Raises what a driver raises once a transaction has ended, as for the holder it has: an error
 /// the application does not get for a failure of its own.
-fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
+fn Loan::require_open(self : Loan) -> Unit raise RuntimeError {
   if !self.open {
     raise RuntimeError::Driver(
       @driver.DriverError::TransactionCapability(
@@ -38,6 +38,15 @@ fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
       ),
     )
   }
+  if self.within is Some(outer) {
+    outer.require_open()
+  }
+}
+
+///|
+/// An operation begins; raises when the loan is over.
+fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
+  self.require_open()
   if self.within is Some(outer) {
     outer.enter()
   }
@@ -54,9 +63,12 @@ fn Loan::leave(self : Loan) -> Unit {
 
 ///|
 /// Runs `callback`. The loan ends however that does, also by a cancellation. What an operation
-/// still running then writes would be propagated to nothing, so this raises.
+/// still running then writes would be propagated to nothing, so this raises; and so it does where
+/// a write made through `tx` failed and is still there in part, whether or not the callback
+/// handled the failure.
 async fn[T] Loan::lasts_for(
   self : Loan,
+  tx : ContextTx,
   callback : async () -> T raise RuntimeError,
 ) -> T raise RuntimeError {
   let result = {
@@ -75,5 +87,6 @@ async fn[T] Loan::lasts_for(
       ),
     )
   }
+  tx.require_whole()
   result
 }

@@ -48,6 +48,14 @@ priv struct WtwStop {
   mut no_undo : Bool
   /// Given one by the statement whose answer does not come.
   waiting : @async.Semaphore
+  /// The answer to the next savepoint, or to the next release of one, comes late.
+  mut late_savepoint : Bool
+  mut late_release : Bool
+  /// The savepoints of the transaction that are open, the outermost first.
+  open : Array[String]
+  /// How deep they were at the most, and the names asked for while there was one of that name.
+  mut deepest : Int32
+  twice : Array[String]
 }
 
 ///|
@@ -59,6 +67,11 @@ fn WtwStop::new() -> WtwStop {
     message: "stopped",
     no_undo: false,
     waiting: @async.Semaphore(1, initial_value=0),
+    late_savepoint: false,
+    late_release: false,
+    open: [],
+    deepest: 0,
+    twice: [],
   }
 }
 
@@ -67,6 +80,15 @@ fn WtwStop::set(self : WtwStop, at : Int32, how : WtwHow) -> Unit {
   self.at = at
   self.seen = 0
   self.how = how
+}
+
+///|
+/// Has the database done what it was asked, the waiting for it can be cancelled before the answer.
+async fn WtwStop::answer_late(self : WtwStop) -> Unit noraise {
+  self.waiting.release()
+  for _ in 0..<50 {
+    @async.pause()
+  }
 }
 
 ///|
@@ -123,12 +145,31 @@ impl @driver.TransactionConn for WtwTx with fn execute(self, sql, params) {
 
 ///|
 impl @driver.TransactionConn for WtwTx with fn savepoint(self, name) {
+  if self.stop.open.contains(name) {
+    self.stop.twice.push(name)
+  }
   self.inner.savepoint(name)
+  self.stop.open.push(name)
+  if self.stop.late_savepoint {
+    self.stop.late_savepoint = false
+    self.stop.answer_late()
+  }
+  if self.stop.open.length() > self.stop.deepest {
+    self.stop.deepest = self.stop.open.length()
+  }
 }
 
 ///|
 impl @driver.TransactionConn for WtwTx with fn release_savepoint(self, name) {
   self.inner.release_savepoint(name)
+  // It takes those opened after it away too.
+  while self.stop.open.pop() is Some(last) && last != name {
+
+  }
+  if self.stop.late_release {
+    self.stop.late_release = false
+    self.stop.answer_late()
+  }
 }
 
 ///|
@@ -171,6 +212,7 @@ impl @driver.DatabaseDriver for WtwDriver with fn begin_transaction(
   self,
   isolation,
 ) {
+  self.stop.open.clear()
   let tx : WtwTx = {
     inner: self.inner.begin_transaction(isolation),
     stop: self.stop,
@@ -232,6 +274,8 @@ fn wtw_schema() -> @core.Schema raise @core.SchemaError {
           properties=[
             @core.Property::string("name"),
             @core.Property::int("uses", nullable=true),
+            // For the atomic writes, which have no events of their own.
+            @core.Property::int("hits", nullable=true),
           ],
           constraints=[@core.UniqueConstraint::new("box_name", ["name"])],
         ),
@@ -316,7 +360,12 @@ fn wtw_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 fn wtw_box(name : String) -> Map[String, @driver.SqlValue] {
-  Map([("id", wtw_text(name)), ("name", wtw_text(name)), ("uses", wtw_int(1L))])
+  Map([
+    ("id", wtw_text(name)),
+    ("name", wtw_text(name)),
+    ("uses", wtw_int(1L)),
+    ("hits", wtw_int(1L)),
+  ])
 }
 
 ///|
@@ -327,6 +376,51 @@ priv struct WtwApp {
   compute : Ref[
     async (@runtime.ComputationContext) -> Unit raise @runtime.RuntimeError,
   ]
+}
+
+///|
+/// Writes a row of the computation that asks for a timer.
+priv struct WtwTimers {
+  mut asked : Int32
+}
+
+///|
+impl @runtime.RuntimeHook for WtwTimers with fn on_setup(_self, _storage, _db) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwTimers with fn before_commit(_self, _tx, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwTimers with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwTimers with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwTimers with fn on_schedule_timer(
+  self,
+  _tx,
+  ctx,
+  _request,
+) {
+  self.asked += 1
+  let row = Map([("name", wtw_text("timer"))])
+  ignore(ctx.create_owned_entity("Out", row, []))
 }
 
 ///|
@@ -493,10 +587,10 @@ fn wtw_writes() -> Array[
   (String, async (@runtime.ActionWriteContext, String) -> Unit),
 ] {
   let all = @storage.MatchExp::All
-  let uses = @storage.AtomicTarget::RecordField(
+  let hits = @storage.AtomicTarget::RecordField(
     entity="Box",
     record_id="a",
-    property="uses",
+    property="hits",
   )
   let stock = @storage.AtomicTarget::GlobalKey("stock")
   [
@@ -546,7 +640,7 @@ fn wtw_writes() -> Array[
     ),
     (
       "atomic_increment, of a column",
-      async fn(w, _) { ignore(w.atomic_increment(uses, wtw_int(5L))) },
+      async fn(w, _) { ignore(w.atomic_increment(hits, wtw_int(5L))) },
     ),
     (
       "atomic_increment, of a dictionary entry",
@@ -555,7 +649,7 @@ fn wtw_writes() -> Array[
     (
       "atomic_compare_and_set, of a column",
       async fn(w, _) {
-        ignore(w.atomic_compare_and_set(uses, wtw_int(1L), wtw_int(8L)))
+        ignore(w.atomic_compare_and_set(hits, wtw_int(1L), wtw_int(8L)))
       },
     ),
     (
@@ -627,7 +721,7 @@ async test "a write of an action: stopped at any of its statements it leaves not
             }
             break
           }
-          if written != "" || left != before {
+          if written != "" || left != before || !app.stop.twice.is_empty() {
             wrong.push(
               "\{on}, \{name}, statement \{at} \{how.text()}: events [\{written}], rows left \{left != before}, \{astray}",
             )
@@ -736,9 +830,7 @@ async test "a write of an action: where it cannot be taken back, the dispatch do
       let failed = Ref(false)
       ignore(
         app.ctrl.run_in_business_transaction(options, async fn(bt) {
-          ignore(bt.dispatch("Write", none)) catch {
-            _ => failed.val = true
-          }
+          failed.val = bt.dispatch("Write", none).error is Some(_)
         }),
       )
       app.stop.no_undo = false
@@ -785,21 +877,26 @@ async test "a write of an action: what another task does meanwhile is not taken 
 }
 
 ///|
+/// Whether the time is up before the statement ran or after, nothing is left. On PostgreSQL it may
+/// be up while the statement is on its way; the connection is lost then, and the dispatch with it.
 async test "a write of an action: one that runs out of time leaves nothing" {
   wtw_on_both("wtw_timeout", async fn(db, on) {
     let app = WtwApp::new(db)
     let mut late = false
-    let written = app.dispatch(async fn(w) {
-      app.stop.set(1, Hangs)
-      @async.with_timeout(1, async fn() {
-        ignore(w.create_fact("Box", wtw_box("late")))
-      }) catch {
-        _ => late = true
-      }
-    })
+    ignore(
+      app.failure(async fn(w) {
+        app.stop.set(1, Hangs)
+        defer app.stop.set(0, Refused)
+        @async.with_timeout(1, async fn() {
+          ignore(w.create_fact("Box", wtw_box("late")))
+        }) catch {
+          _ => late = true
+        }
+      }),
+    )
     assert_eq(
-      (on, late, written, app.number("boxes"), app.astray()),
-      (on, true, "", 0.0, ""),
+      (on, late, app.number("boxes"), app.astray()),
+      (on, true, 0.0, ""),
     )
   })
 }
@@ -894,5 +991,132 @@ async test "a write of a computation: its failure leaves nothing downstream and 
       }
     }
     assert_true(redacted > 0, msg="\{on}: \{at} statements, none redacted")
+  })
+}
+
+///|
+/// The rollback to a savepoint goes to the last one of its name, and so to the wrong one where two
+/// of a name are open.
+async test "a write: two savepoints of one name are never open at a time" {
+  wtw_on_both("wtw_names", async fn(db, on) {
+    let app = WtwApp::new(db)
+    let timers : WtwTimers = { asked: 0, }
+    app.ctrl.register_hook(timers)
+    // A write inside a write: the hook writes when it is asked for a timer.
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      ctx.schedule_timer(host_id=None, due_at_ms=5L)
+    }
+    app.action = async fn(w) {
+      // One after another that was taken back.
+      ignore(w.create_fact("Box", wtw_box("one")))
+      ignore(w.create_fact("Box", wtw_box("one"))) catch {
+        _ => ()
+      }
+      ignore(w.create_fact("Tag", Map([("name", wtw_text("tag"))])))
+      // One while another is under way, that is cut off.
+      app.stop.set(1, Hangs)
+      @async.with_task_group(async fn(group) {
+        let first = group.spawn(allow_failure=true, async fn() {
+          ignore(w.create_fact("Box", wtw_box("cut off")))
+        })
+        app.stop.waiting.acquire()
+        group.spawn_bg(async fn() {
+          ignore(w.create_fact("Box", wtw_box("two")))
+        })
+        for _ in 0..<50 {
+          @async.pause()
+        }
+        first.cancel()
+      })
+    }
+    // All of it inside a savepoint of a business transaction, and of a dispatch.
+    let options = @runtime.BusinessTransactionOptions::new(name="wtw")
+    ignore(
+      app.ctrl.run_in_business_transaction(options, async fn(bt) {
+        bt.with_savepoint(async fn(inner) {
+          ignore(inner.dispatch("Write", @runtime.InteractionContext::new()))
+        })
+      }),
+    )
+    assert_eq(
+      (on, app.stop.twice, app.stop.deepest, app.stop.open, timers.asked),
+      (on, [], 4, [], 1),
+    )
+    assert_eq(
+      (on, app.number("boxes"), app.number("outs"), app.astray()),
+      (on, 2.0, 1.0, ""),
+    )
+  })
+}
+
+///|
+/// Cancelled when it has just begun or has just ended, a write is whole or is not there either.
+async test "a write of an action: cut off at the beginning or at the end of it" {
+  wtw_on_both("wtw_edges", async fn(db, on) {
+    for at_the_end in [false, true] {
+      let app = WtwApp::new(db)
+      let before = app.number("boxes")
+      let written = app.dispatch(async fn(w) {
+        if at_the_end {
+          app.stop.late_release = true
+        } else {
+          app.stop.late_savepoint = true
+        }
+        app.stop.until_waiting(async fn() {
+          ignore(w.create_fact("Box", wtw_box("cut off \{at_the_end}")))
+        }) catch {
+          _ => ()
+        }
+        ignore(w.create_fact("Box", wtw_box("next \{at_the_end}")))
+      })
+      // Either way the action goes on; one that had ended has its event.
+      let created = written.split(",").to_array().length()
+      assert_eq(
+        (on, at_the_end, app.stop.twice, app.stop.open, app.astray()),
+        (on, at_the_end, [], [], ""),
+      )
+      assert_eq(app.number("boxes") - before, created.to_double())
+      if at_the_end {
+        assert_eq((on, created), (on, 2))
+      }
+    }
+  })
+}
+
+///|
+/// An atomic write has no event; the next update of the row has it in its own. What is kept for
+/// that is of the writes that took effect.
+async test "a write of an action: what an atomic write keeps for the next update goes with it" {
+  wtw_on_both("wtw_atomic", async fn(db, on) {
+    let app = WtwApp::new(db)
+    ignore(app.fill())
+    let column = (property : String) => {
+      @storage.AtomicTarget::RecordField(entity="Box", record_id="a", property~)
+    }
+    let a = @storage.MatchExp::Eq("id", wtw_text("a"))
+    let patch = (n : Int64) => Map([("uses", wtw_int(n))])
+    app.action = async fn(w) {
+      // The second statement is the UPDATE; the first reads the row.
+      app.stop.set(2, FailsAfter)
+      ignore(w.atomic_increment(column("hits"), wtw_int(5L))) catch {
+        _ => ()
+      }
+      app.stop.set(2, FailsAfter)
+      ignore(w.atomic_compare_and_set(column("hits"), wtw_int(1L), wtw_int(9L))) catch {
+        _ => ()
+      }
+      app.stop.set(0, Refused)
+      ignore(w.atomic_increment(column("uses"), wtw_int(5L)))
+      app.stop.set(2, FailsAfter)
+      ignore(w.update_fact("Box", a, patch(7L))) catch {
+        _ => ()
+      }
+      app.stop.set(0, Refused)
+      ignore(w.update_fact("Box", a, patch(8L)))
+    }
+    let result = app.ctrl.dispatch("Write", @runtime.InteractionContext::new())
+    let updates = result.mutations.filter(ev => ev.record_name == "Box")
+    let keys = updates.map(ev => ev.changed_keys)
+    assert_eq((on, keys, app.astray()), (on, [["uses"]], ""))
   })
 }
