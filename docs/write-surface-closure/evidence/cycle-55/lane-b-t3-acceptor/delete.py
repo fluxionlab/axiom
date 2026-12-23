@@ -1,5 +1,6 @@
 # what is to be deleted from HX-067 and AD-009 at 8a62466c: each string occurs once in its row with what stands around it; prints the sentence that is
-# left (▮ marks the cut). Changes nothing.
+# left (▮ marks the cut). Changes nothing. HX-067 is locked with
+# the cut; AD-009 goes back, and its cut is made with that.
 import subprocess
 P='docs/write-surface-closure/population.md'
 T=subprocess.run(['git','show','8a62466c:'+P],capture_output=True,text=True,check=True).stdout.split('\n')
