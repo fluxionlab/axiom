@@ -26,32 +26,34 @@ sqlite: rows 1
 sqlite: callback ran 1, tables and rows unchanged true, sequence - then -
 sqlite: next id rec_3
 sqlite computation turns=false: rows Note=1 Ledger=0
-pg fails=yes: raised, rows 0, put 1, held 1
+sqlite not declared: returned, rows Note=0 foreign_table=1
 pg: rows 1
+pg fails=yes: raised, rows 0, put 1, held 1
 pg fails=no: returned, rows 1, put 2, held 2
 pg none: returned; rows Note=1 Ledger=0 _DispatchIdempotency_=0
 pg computation turns=false: rows Note=1 Ledger=0
+pg not declared: returned, rows Note=0 foreign_table=1
 pg output start: put 0, held 0, tables and rows unchanged true, sequence 4
+pg output diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 4
 pg: callback ran 1, tables and rows unchanged true, sequence 1 then 2
 pg: next id rec_3
-pg output diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 4
-sqlite before_setup: returned; rows Ledger=1 _DispatchIdempotency_=0
-sqlite computation turns=true: rows Note=0 Ledger=1
 pg output diff: put 2, held 2, tables and rows unchanged true, sequence 4
+sqlite computation turns=true: rows Note=0 Ledger=1
+sqlite before_setup: returned; rows Ledger=1 _DispatchIdempotency_=0
+pg output diff again: put 4, held 2, tables and rows unchanged true, sequence 4
 pg computation turns=true: rows Note=0 Ledger=1
 pg before_setup: returned; rows Ledger=1 _DispatchIdempotency_=0
-pg output diff again: put 4, held 2, tables and rows unchanged true, sequence 4
-sqlite after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
 pg output validate: put 6, held 2, tables and rows unchanged true, sequence 4
 pg output: held 'version 2 of the text of a' true
 pg output: held 'a default longer than sixteen bytes' false
-pg after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+sqlite after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
 pg default start: put 0, held 0, tables and rows unchanged true, sequence 8
 pg default diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 8
-sqlite on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
-pg on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+pg after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
 pg default diff: put 2, held 1, tables and rows unchanged true, sequence 8
+sqlite on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
 pg default diff again: put 4, held 1, tables and rows unchanged true, sequence 8
+pg on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
 pg default validate: put 6, held 1, tables and rows unchanged true, sequence 8
 pg default: held 'version 2 of the text of a' false
 pg default: held 'a default longer than sixteen bytes' true
@@ -62,4 +64,4 @@ pg neither diff again: put 0, held 0, tables and rows unchanged true, sequence 1
 pg neither validate: put 0, held 0, tables and rows unchanged true, sequence 12
 pg neither: held 'version 2 of the text of a' false
 pg neither: held 'a default longer than sixteen bytes' false
-Total tests: 6, passed: 6, failed: 0.
+Total tests: 7, passed: 7, failed: 0.

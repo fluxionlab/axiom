@@ -32,9 +32,15 @@ handed out: the public field ERStorage.table_map (storage :255) and ComputationC
 $ grep of ComputationHandle in every pkg.generated.mbti
 ways to give the kernel a handle: the factories; register_declared_computation, and register_declared_handle of a ComputationRegistry given to
 Controller::new, which is the same way; register_computation, register_handle, Scheduler::new and new_with_schema take @kernel.Cap
+$ grep of notify_ and propagate_mutations in src/migration/*.mbt outside the tests
+0 lines: the simulation calls no RuntimeHook; its context is made without hooks (src/migration/recompute_executor.mbt:4067-:4075)
+$ reached.txt, the ten 'read' roots
+no statement; the text hits are catalog.mbt:634, :743, comparisons of index definitions; one transaction, of require_account_of_replaced_rows
+$ TR-128 in population.md at 168c6b7a
+由声明驱动的框架写, 不带前提, 不再裁定
 $ probes: probes/out-native.txt, probes/out-js.txt, lines as printed (SQLite and the isolated PostgreSQL on 127.0.0.1:55439)
 lockf -k <variants.lock> moon test --target native src/zz_c55s_test.mbt ; NODE_PATH=<worktree>/node_modules ... --target js ..., root package of the clone
-both: Total tests: 6, passed: 6, failed: 0 (they print, they do not assert); the lines of the two outputs are the same when sorted
+both: Total tests: 7, passed: 7, failed: 0 (they print, they do not assert); the lines of the two outputs are the same when sorted
 $ databases left behind: select count(*) from pg_database where datname like 'axiom_test_%c55s%'
 0
 Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.

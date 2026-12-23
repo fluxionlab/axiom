@@ -518,3 +518,64 @@ async test "zs6 a computation turns a declared write to another table through it
     })
   }
 }
+
+///|
+/// The same way in, with a mapping to a table no declaration names.
+async test "zs7 a computation turns a declared write to a table that is not declared" {
+  zs_both(async fn(driver, db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zs7",
+        entities=[
+          @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+          @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+        ],
+        interactions=[
+          @core.Interaction::public(
+            name="add",
+            action=@core.Action::new("add", kind=@core.ActionKind::Create),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("made"),
+            target=@core.BindingTarget::Entity("Made"),
+            spec=Custom(@core.CustomComputationSpec::new(name="made")),
+          ),
+        ],
+      ),
+    ])
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "made",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(ctx, _host, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          let map = ctx.table_map().entities
+          if map.get("Note") is Some(m) {
+            map.set("Note", { ..m, table_name: "foreign_table" })
+          }
+          @runtime.ComputationOutput::Skip
+        }),
+      ),
+    )
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+    )
+    let _ = driver.execute("CREATE TABLE \"foreign_table\" (\"id\" TEXT PRIMARY KEY, \"text\" TEXT)", [])
+    ctrl.setup()
+    ctrl.register_action("add", async fn(w, _ctx) {
+      let _ = w.create_fact("Note", Map([("text", zs_t("n"))]))
+    })
+    let r = try {
+      let _ = ctrl.dispatch("add", @runtime.InteractionContext::new())
+      "returned"
+    } catch {
+      e => "raised \{@debug.to_string(e)}"
+    }
+    let note = driver.query("SELECT * FROM \"Note\"", []).length()
+    let other = driver.query("SELECT * FROM \"foreign_table\"", []).length()
+    println("\{db} not declared: \{r}, rows Note=\{note} foreign_table=\{other}")
+  })
+}
