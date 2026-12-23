@@ -21,3 +21,7 @@ code '(ctx|comp_ctx)\.(set_owned_global_value|update_owned_property|create_owned
 echo '## 4. the status of a task row, and what recompute_time_dependent hands on'
 code '[^_a-z]mark_task_status_in_tx\(|clock_tick_event_record_name'
 git show "$R:src/runtime/pkg.generated.mbti" | grep -nE 'recompute_time_dependent|Scheduler::propagate_with_async_hooks'
+echo '## 5. the rows the bases of the handles name: class, and whether without a premise (population.md of the working tree)'
+for r in $(seq -f 'TR-%03g' 11 18) $(seq -f 'TR-%03g' 22 38) TR-040 TR-041 TR-042; do
+  awk -F' [|] ' -v k="| $r" '$1==k && NF==7 {print substr(k,3)"\t"$6"\t"($7 ~ /不带前提/ ? "不带前提" : "PREMISE")}' docs/write-surface-closure/population.md
+done

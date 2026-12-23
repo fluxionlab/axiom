@@ -15,6 +15,8 @@
 
 没有查出「应当关闭」的行。
 
+**附录 H 的裁定步**：16 行里 TR-127、HX-089、HX-090、HX-091 仍是「M-04 末」，因为它们在 `disposition.py` 的显式清单里，与 TR-006 同一情形（N-228 (4)）。本步没有改生成器；后三行所等的写方法各行都已裁定。请与 TR-006 一起在最后的 M4 一步处理，TR-127 等 TR-167。
+
 ## 3. 设计与账本已点名的行
 
 - TR-127：设计契约 1 C 类「裁定步」的转发行一条。
@@ -23,7 +25,7 @@
 
 ## 4. 请验收者单独看的行
 
-- TR-127：被转发的 TR-167 还没有裁定，契约要求引被转发行的归类；依据怎样处理见该行。
+- **TR-127**：设计把它列为转发行，要求引被转发行的归类；TR-167 还没有裁定，没有归类可引。依据照入口行（TR-128）的写法。若认为要等 TR-167，只撤这一行。
 - HX-092：清理的回调另外收到事务连接，那是 HX-002 的交出位置。
 - 合入时要重核哪些行，见 `rows.md` 末尾（写着归类，裁完再看）。
 
@@ -32,7 +34,7 @@
 | 项 | 命令（仓库根） | 结果 |
 |---|---|---|
 | 第一个提交的差异 | 在 `57d7466c` 的检出上 `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-a4b/rowdiff.py 37b36095` | 4 行，字与验收记录相同 |
-| 恰好变本步的行、归类取值合法、位置都对得上 `b6663a91`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-a4b/check.py 57d7466c TR-013,TR-127,HX-092,HX-094,HX-095,HX-096,HX-097,HX-089,HX-090,HX-091,OV-011,OV-012,OV-014,OV-015,OV-016,OV-018` | 16 行、247 个位置、错误 0 |
+| 恰好变本步的行、归类取值合法、位置都对得上 `b6663a91`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-a4b/check.py 57d7466c TR-013,TR-127,HX-092,HX-094,HX-095,HX-096,HX-097,HX-089,HX-090,HX-091,OV-011,OV-012,OV-014,OV-015,OV-016,OV-018` | 16 行、255 个位置、错误 0 |
 | 重新生成 | `bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <目录>` | 再生成一次相同，违例 0 |
 | 两份人口文件的位置 | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py` | 错误 0 |
 | 契约 1 B (3) | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/closing_rows.py` | 退出 0 |

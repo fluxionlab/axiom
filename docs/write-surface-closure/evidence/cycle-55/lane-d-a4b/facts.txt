@@ -139,3 +139,32 @@ src/runtime/controller.mbt:4:pub let clock_tick_event_record_name : String = "_C
 src/runtime/controller.mbt:1902:        record_name=clock_tick_event_record_name,
 439:pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 741:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?, left_running? : @ref.Ref[Bool]) -> Unit raise RuntimeError
+## 5. the rows the bases of the handles name: class, and whether without a premise (population.md of the working tree)
+TR-011	由声明驱动的框架写	不带前提
+TR-012	由声明驱动的框架写	不带前提
+TR-013	由声明驱动的框架写	不带前提
+TR-014	由声明驱动的框架写	不带前提
+TR-015	由声明驱动的框架写	不带前提
+TR-016	由声明驱动的框架写	不带前提
+TR-017	由声明驱动的框架写	不带前提
+TR-018	由声明驱动的框架写	不带前提
+TR-022	由声明驱动的框架写	不带前提
+TR-023	由声明驱动的框架写	不带前提
+TR-024	由声明驱动的框架写	不带前提
+TR-025	由声明驱动的框架写	不带前提
+TR-026	由声明驱动的框架写	不带前提
+TR-027	由声明驱动的框架写	不带前提
+TR-028	由声明驱动的框架写	不带前提
+TR-029	由声明驱动的框架写	不带前提
+TR-030	由声明驱动的框架写	不带前提
+TR-031	由声明驱动的框架写	不带前提
+TR-032	由声明驱动的框架写	不带前提
+TR-033	由声明驱动的框架写	不带前提
+TR-034	由声明驱动的框架写	不带前提
+TR-035	由声明驱动的框架写	不带前提
+TR-036	由声明驱动的框架写	不带前提
+TR-037	由声明驱动的框架写	不带前提
+TR-038	由声明驱动的框架写	不带前提
+TR-040	由声明驱动的框架写	不带前提
+TR-041	由声明驱动的框架写	不带前提
+TR-042	由声明驱动的框架写	不带前提

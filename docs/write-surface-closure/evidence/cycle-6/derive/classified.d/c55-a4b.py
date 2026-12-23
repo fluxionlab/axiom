@@ -53,32 +53,32 @@ GROUPS += [('M-04 第 (8) 步 A4b：应用异步结果、各引擎的句柄与�
 ROWS.update({
     'TR-013': (_G, 'AsyncComputationEngine::handle_async_return', _CLS,
         _A + _E + '本行（`' + _EN + ':1065`–`:1323`）把一个异步任务的结果应用到它的目标上。'
-        '调用方给的是控制器、定义的 id、任务的 id 与重试选项：定义的 id 在引擎里选一个条目，任务的 id 在它的任务表里选一行。'
+        '调用方给的是控制器、定义的 id、任务的 id 与派发选项：定义的 id 在引擎里选一个条目，任务的 id 在它的任务表里选一行。'
         '第一条语句之前，条目对照这个控制器的 schema 准入（`AsyncComputationEngine::admitted_entry`，`:1073`）。写有两部分。'
         '(1) 任务表：`mark_task_status_in_tx`（`:1018`）发 `UPDATE`，按任务的 id 改 `status` 一列，值是 `skipped`（`:1172`、`:1206`、`:1250`）或 `applied`（`:1304`）。' + _PIN + '任务表是框架表，算作写面（P-4 补充结论八）。'
         '(2) 目标：属主是 schema 在这个目标上声明的 id 与这个目标（`:1074`），内核以它造上下文（`Controller::rebuild_context`，`' + _CT + ':1602`），借给定义的 `async_return`（`lend_to_definition`，`' + _HA + ':293`），'
         '再由 `apply_return_result_in_tx`（`:206`）按交回的变体写：字典项归 TR-150（`:240`），一列归 TR-159（`:250`、`:268`），实体的行归 TR-154 与 TR-151（`replace_entity_records_in_tx`，`:139`、`:141`），关系的连接归 TR-157 与 TR-155（`replace_relation_links_in_tx`，`:161`、`:168`）；变体与目标不合时抛错（`:222`、`:233`、`:283`）。'
         '`async_return` 自己经上下文做的写归上下文的各个写方法。它们写之前以上下文的属主问规则（`ComputationContext::authorize_write`，`' + _WA + ':363`；`authorize_computation_write`，`:163`）；'
         '探针 zg1：四种目标各试写自己的目标与六样别的东西，放行的是自己的目标。这一点靠借出的上下文与原来的同一个属主（`ComputationContext::lend`，`' + _PR + ':292`）与这几个写方法共用的 `ComputationContext::write`（`:321`）。'
-        '写集里目标的部分是附录 F SW-034、SW-036、SW-039、SW-027、SW-029 与 `insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象；由补丁或字段选定的 K4（外键列）：建实体的行时规则拒绝外键列（`' + _WA + ':222`），改一列时写的是目标自己的那一列。'
+        '写集里目标的部分是附录 F SW-034、SW-036、SW-039、SW-027、SW-029 与 `insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象；由补丁或字段选定的 K4（外键列）：建实体的行时规则拒绝外键列（`' + _WA + ':222`），改一列时只在目标自己就是那一列时写得到。'
         '目标是 `_isDeleted_` 时写的也是这一列，不删行（探针 zg5），登记为 OOS-60。'
         '传播与提交前的钩子归 TR-124（`' + _EN + ':1296`）与 TR-126（`:1310`）。'
         + _MUT + _PA),
     'TR-127': (_G, 'Controller::recompute_time_dependent', _CLS,
-        _A + _E + '转发行（设计契约 1 C 类「裁定步」点名本行转给 TR-167）。本行（`' + _CT + ':1890`–`:1933`）除接收者外不收参数。'
+        _A + _E + '本行是入口行（契约 1 C 类「前提随结论」）：经别的人口行做的写归那些行，下面只按编号引用，不陈述它们的归类。设计契约 1 C 类「裁定步」把本行列为转给 TR-167 的转发行，TR-167 还没有裁定，所以没有归类可引；本行的归类就本行自己作出。本行（`' + _CT + ':1890`–`:1933`）除接收者外不收参数。'
         '它在一个事务里自己造一条时钟事件（`_ClockTick_` 的 `Update`，时刻取自控制器的时钟，`:1900`、`:1894`），'
         '交给 `Scheduler::propagate_with_async_hooks`（`:1909`，TR-167），存储、调度器与两组钩子都是控制器自己的；再把派生的事件交给提交前的钩子（`Controller::notify_before_commit_in_tx`，`:1922`，TR-126）。'
-        '时钟事件自己不写进库，也不在交给提交前的钩子的事件里（`:1919`）。本行没有自己的写；经那两行做的写归它们与它们所到的行，TR-167 还没有裁定，这里不引它的归类。'
+        '时钟事件自己不写进库，也不在交给提交前的钩子的事件里（`:1919`）。本行没有自己的写。'
         'TR-167 的签名带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:741`），能力由本行铸造；契约 1 B (7) 要问的是调用方选定的写入对象有没有转交给加闸符号，本行的调用方没有东西可选。'
         '运行哪些计算、写哪些目标由 schema 的绑定定：调度器由控制器的注册表对照它的 schema 解析出的 handle 建成（`Controller::ensure_scheduler`，`' + _CT + ':1952`）。探针 zg4 列出两次运行的写语句。'
         + _MUT + _PA),
     'HX-092': (_G, 'AsyncComputationEngine::new', _CLS,
         _A + _E + '本行（`' + _EN + ':64`–`:73`；`' + _MB + ':100`）交出一个空的异步引擎。自己不写；归类按经这个引擎还能做的写。'
         '引擎的字段都是私有的（`AsyncComputationEngine`，`' + _EN + ':51`–`:59`），能用的是它的公开方法（facts.txt 第 2 节）。'
-        '发写语句的有四个，即 TR-011 至 TR-014：`complete_task_as_worker`、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`，都已裁为本类，不带前提。'
+        '发写语句或使别的行写的有四个，即 TR-011 至 TR-014：`complete_task_as_worker`、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`，都已裁为本类，不带前提。'
         '`attach` 向一个控制器登记钩子与各定义的 handle，此后的写见 HX-145。'
         '其余的不写：`AsyncComputationEngine::register`、`AsyncComputationEngine::task_table_name`、`AsyncComputationEngine::registered_computation_ids` 不发语句（`:78`、`:475`、`:484`），`AsyncComputationEngine::list_tasks` 与 `AsyncComputationEngine::find_task` 发的是 `SELECT`（`:900`、`:929`）。'
-        '清理的回调收到的存储与事务连接是另两个交出位置，归 HX-001 与 HX-002；`handle_async_return` 借给定义的回调的上下文见 TR-013。'
+        '清理的回调收到的存储与事务连接是另两个交出位置，归 HX-001 与 HX-002；`handle_async_return` 借给定义的回调的上下文（`ComputationContext::lend`，`' + _PR + ':292`）见 TR-013。'
         '写集是上面各行的。' + _MUT + _SAME),
     'HX-094': (_G, 'ExternalProcessEngine::new', _CLS,
         _A + _E + '本行（`' + _EP + ':455`；`' + _MB + ':218`）以调用方给的 schema 造一个外部过程引擎交出。自己不写；归类按经这个引擎还能做的写。' + _PROC),
@@ -103,7 +103,7 @@ ROWS.update({
         _A + _E + _OUT + '（`AsyncComputeOutcome`，`' + _MB + ':117`），带结果与参数两段 JSON，不带表名、列名与变更种类。' + _ONE.format(n=342) +
         '这一分支把上下文借给定义的 `async_return`（`lend_to_definition`，`:343`），两段 JSON 原样交给它（`:350`），内核自己不存它们；再按 `async_return` 交回的变体处理：'
         '`Value` 换成 `ComputationOutput::Value`（`:353`），此后归 OV-001；`EntityRecords` 与 `RelationLinks` 经 `apply_return_result_in_tx` 写（`:356`），归 OV-015、OV-016；`Mutations` 与 `NoOp` 不写（`:359`）。后四种都交回 `ComputationOutput::Mutations`，归 OV-003。'
-        '`async_return` 自己经上下文做的写归上下文的各个写方法，写之前以上下文的属主问规则（`authorize_computation_write`，`' + _WA + ':163`）。'
+        '`async_return` 自己经上下文做的写归上下文的各个写方法，写之前以上下文的属主问规则（`authorize_computation_write`，`' + _WA + ':163`）；这一点靠借出的上下文与原来的同一个属主（`ComputationContext::lend`、`ComputationContext::write`，`' + _PR + ':292`、`:321`）。'
         '探针 zg2 列出每种变体在每种目标上的写语句。' + _HTGT + _MUT + _PA),
     'OV-012': (_G, 'AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)', _CLS,
         _A + _E + _OUT + '（`AsyncComputeOutcome`，`' + _MB + ':118`），带参数与新鲜度键，不带表名、列名与变更种类。' + _ONE.format(n=365) +
@@ -113,14 +113,14 @@ ROWS.update({
         _A + _E + _RES + '（`AsyncReturnApplyResult`，`' + _MB + ':138`），带一个值，不带表名、列名与变更种类。' + _TWO +
         '(1) `apply_return_result_in_tx` 的这一分支（`' + _HA + ':237`）在应用任务结果时走到（`AsyncComputationEngine::handle_async_return`，`' + _EN + ':1286`，TR-013），按定义的目标写：字典项的一行归 TR-150（`' + _HA + ':240`）；一列归 TR-159（`:250`、`:268`），行是任务所记的宿主，没有宿主、行不在或值相同时不写；目标是几列、实体或关系时抛错（`:283`）。'
         '(2) `compute` 当场给出结果时，`execute_compute_outcome_in_tx` 把它换成 `ComputationOutput::Value` 交回（`:353`），此后归 OV-001。'
-        '两个方法写之前以这个键、这一列问规则（`ComputationContext::set_owned_global_value`、`ComputationContext::update_owned_property`，`' + _PR + ':951`、`:1344`；`authorize_computation_write`，`' + _WA + ':296`、`:251`）。'
-        '写集是附录 F SW-034、SW-036、SW-039 各行「由声明决定」的全部对象；SW-036 的 K4（外键列）在一般的调用方由补丁选定，在这里补丁的一列就是目标自己的那一列。目标是 `_isDeleted_` 时，(1) 写的也是这一列，不删行（探针 zg5），登记为 OOS-60。'
+        '两个方法经 `ComputationContext::write`（`' + _PR + ':321`）写，写之前以这个键、这一列问规则（`ComputationContext::set_owned_global_value`、`ComputationContext::update_owned_property`，`' + _PR + ':951`、`:1344`；`authorize_computation_write`，`' + _WA + ':296`、`:251`）。'
+        '写集是附录 F SW-034、SW-036、SW-039 各行「由声明决定」的全部对象；SW-036 的 K4（外键列）只在目标自己就是那一列时写得到。目标是 `_isDeleted_` 时，(1) 写的也是这一列，不删行（探针 zg5），登记为 OOS-60。'
         + _TGT + _MUT + _PA),
     'OV-015': (_G, 'AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])', _CLS,
         _A + _E + _RES + '（`AsyncReturnApplyResult`，`' + _MB + ':139`），带一批行。' + _TWO +
         '(1) `apply_return_result_in_tx` 的这一分支（`' + _HA + ':215`）：定义的目标是实体时由 `replace_entity_records_in_tx` 写（`:218`），不是实体时抛错（`:222`）。写有两种，都经上下文的写方法：删这个实体的全部行（`:139`），归 TR-154；按给的各行建行（`:141`），归 TR-151。'
         '(2) `compute` 当场给出结果时，`execute_compute_outcome_in_tx` 调同一个函数（`:356`），再交回 `ComputationOutput::Mutations`，归 OV-003。'
-        '实体名取自定义的目标，行的列与值由 `async_return` 给。两个方法写之前以这个实体名与所给的列问规则（`ComputationContext::delete_owned_entity`、`ComputationContext::create_owned_entity`，`' + _PR + ':1171`、`:979`）：'
+        '实体名取自定义的目标，行的列与值由 `async_return` 给。两个方法经 `ComputationContext::write`（`' + _PR + ':321`）写，写之前以这个实体名与所给的列问规则（`ComputationContext::delete_owned_entity`、`ComputationContext::create_owned_entity`，`' + _PR + ':1171`、`:979`）：'
         '实体不是属主的目标，或有一列是外键或归别的声明拥有，即拒绝（`authorize_computation_write`，`' + _WA + ':216`、`:222`）；归别的声明拥有的列里唯一的例外是许可手填的序列列（声明带 `allow_manual_value=true`，`:181`），只在建行时可以给它值。'
         '写集是附录 F SW-027 与 `insert_entity_row_in_tx` 两行「由声明决定」的全部对象；后者由字段选定的 K4 在这里没有，规则拒绝外键列。'
         + _TGT + _MUT + _PA),
@@ -128,7 +128,7 @@ ROWS.update({
         _A + _E + _RES + '（`AsyncReturnApplyResult`，`' + _MB + ':140`），带一批连接。' + _TWO +
         '(1) `apply_return_result_in_tx` 的这一分支（`' + _HA + ':226`）：定义的目标是关系时由 `replace_relation_links_in_tx` 写（`:229`），不是关系时抛错（`:233`）。写有两种，都经上下文的写方法：读出这个关系现有的连接，按两端逐对删（`:153`、`:161`），归 TR-157；按给的各条建连接（`:168`），归 TR-155。'
         '(2) `compute` 当场给出结果时，`execute_compute_outcome_in_tx` 调同一个函数（`:356`），再交回 `ComputationOutput::Mutations`，归 OV-003。'
-        '关系名取自定义的目标，连接的两端、附带属性与值由 `async_return` 给。两个方法写之前以这个关系名与所给的属性问规则（`ComputationContext::delete_owned_relation`、`ComputationContext::create_owned_relation`，`' + _PR + ':1273`、`:1199`）：'
+        '关系名取自定义的目标，连接的两端、附带属性与值由 `async_return` 给。两个方法经 `ComputationContext::write`（`' + _PR + ':321`）写，写之前以这个关系名与所给的属性问规则（`ComputationContext::delete_owned_relation`、`ComputationContext::create_owned_relation`，`' + _PR + ':1273`、`:1199`）：'
         '关系不是属主的目标，或有一个属性归别的声明拥有，即拒绝（`authorize_computation_write`，`' + _WA + ':228`、`:235`）；唯一的例外是许可手填的序列列（声明带 `allow_manual_value=true`，`:181`），只在建连接时可以给它值。'
         '写集是附录 F SW-029 与 `insert_relation_link_in_tx` 两行「由声明决定」的全部对象。'
         + _TGT + _MUT + _PA),
@@ -136,6 +136,6 @@ ROWS.update({
         _A + _E + _RES + '（`AsyncReturnApplyResult`，`' + _MB + ':142`），没有载荷，给不出表、列、行与值。' + _TWO +
         '(1) `apply_return_result_in_tx` 的这一分支什么都不做（`' + _HA + ':214`）；任务的状态照样改为 `applied`，归 TR-013。'
         '(2) `compute` 当场给出结果时，`execute_compute_outcome_in_tx` 把它换成 `ComputationOutput::Mutations` 交回（`:359`），此后归 OV-003。'
-        '`async_return` 自己经上下文做的写归上下文的各个写方法，内核收下它们的事件不看变体（`AsyncComputationEngine::handle_async_return`，`' + _EN + ':1295`；`apply_computation_output`，`' + _SC + ':1556`）。'
+        '`async_return` 自己经借出的上下文做的写（`ComputationContext::lend`、`ComputationContext::write`，`' + _PR + ':292`、`:321`）归上下文的各个写方法，内核收下它们的事件不看变体（`AsyncComputationEngine::handle_async_return`，`' + _EN + ':1295`；`apply_computation_output`，`' + _SC + ':1556`）。'
         + _TGT + _MUT + _PA),
 })

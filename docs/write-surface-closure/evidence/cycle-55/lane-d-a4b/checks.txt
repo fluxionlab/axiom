@@ -105,6 +105,7 @@ HX-092	b6663a9	src/async_computations/engine.mbt:475	AsyncComputationEngine::tas
 HX-092	b6663a9	src/async_computations/engine.mbt:484	AsyncComputationEngine::registered_computation_ids	pub fn AsyncComputationEngine::registered_computation_ids(
 HX-092	b6663a9	src/async_computations/engine.mbt:900	AsyncComputationEngine::list_tasks	pub async fn AsyncComputationEngine::list_tasks(
 HX-092	b6663a9	src/async_computations/engine.mbt:929	AsyncComputationEngine::find_task	pub async fn AsyncComputationEngine::find_task(
+HX-092	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
 HX-094	b6663a9	src/async_computations/external_process.mbt:455	ExternalProcessEngine::new	pub fn ExternalProcessEngine::new(
 HX-094	b6663a9	src/async_computations/pkg.generated.mbti:218	ExternalProcessEngine::new	pub fn ExternalProcessEngine::new(@core.Schema, clock? : &@runtime.Clock, outbox_max_retri
 HX-094	b6663a9	src/async_computations/external_process.mbt:443	ExternalProcessEngine	priv schema : EngineSchema
@@ -172,6 +173,8 @@ OV-011	b6663a9	src/async_computations/handle.mbt:353	execute_compute_outcome_in_
 OV-011	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
 OV-011	b6663a9	src/async_computations/handle.mbt:359	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
 OV-011	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+OV-011	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+OV-011	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
 OV-011	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
 OV-011	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
 OV-011	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
@@ -195,6 +198,7 @@ OV-014	b6663a9	src/async_computations/handle.mbt:250	apply_return_result_in_tx	c
 OV-014	b6663a9	src/async_computations/handle.mbt:268	apply_return_result_in_tx	ctx.update_owned_property(
 OV-014	b6663a9	src/async_computations/handle.mbt:283	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
 OV-014	b6663a9	src/async_computations/handle.mbt:353	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+OV-014	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
 OV-014	b6663a9	src/runtime/protocol.mbt:951	ComputationContext::set_owned_global_value	self.authorize_write(GlobalValue(key~))
 OV-014	b6663a9	src/runtime/protocol.mbt:1344	ComputationContext::update_owned_property	self.authorize_write(RecordColumns(record=record_name, columns=[property]))
 OV-014	b6663a9	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
@@ -212,6 +216,7 @@ OV-015	b6663a9	src/async_computations/handle.mbt:222	apply_return_result_in_tx	r
 OV-015	b6663a9	src/async_computations/handle.mbt:139	replace_entity_records_in_tx	let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
 OV-015	b6663a9	src/async_computations/handle.mbt:141	replace_entity_records_in_tx	let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
 OV-015	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+OV-015	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
 OV-015	b6663a9	src/runtime/protocol.mbt:1171	ComputationContext::delete_owned_entity	self.authorize_write(EntityRows(entity=entity_name, columns=[]))
 OV-015	b6663a9	src/runtime/protocol.mbt:979	ComputationContext::create_owned_entity	self.authorize_write(
 OV-015	b6663a9	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
@@ -231,6 +236,7 @@ OV-016	b6663a9	src/async_computations/handle.mbt:153	replace_relation_links_in_t
 OV-016	b6663a9	src/async_computations/handle.mbt:161	replace_relation_links_in_tx	let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
 OV-016	b6663a9	src/async_computations/handle.mbt:168	replace_relation_links_in_tx	let _ = ctx.create_owned_relation(
 OV-016	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+OV-016	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
 OV-016	b6663a9	src/runtime/protocol.mbt:1273	ComputationContext::delete_owned_relation	self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
 OV-016	b6663a9	src/runtime/protocol.mbt:1199	ComputationContext::create_owned_relation	self.authorize_write(
 OV-016	b6663a9	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
@@ -245,6 +251,8 @@ OV-016	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computati
 OV-018	b6663a9	src/async_computations/pkg.generated.mbti:142	AsyncReturnApplyResult	NoOp
 OV-018	b6663a9	src/async_computations/handle.mbt:214	apply_return_result_in_tx	AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
 OV-018	b6663a9	src/async_computations/handle.mbt:359	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+OV-018	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+OV-018	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
 OV-018	b6663a9	src/async_computations/engine.mbt:1295	AsyncComputationEngine::handle_async_return	let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
 OV-018	b6663a9	src/runtime/scheduler.mbt:1556	apply_computation_output	emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
 OV-018	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
@@ -253,4 +261,4 @@ OV-018	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema
 OV-018	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
 OV-018	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
 OV-018	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
-rows 16 positions 247 errors 0
+rows 16 positions 255 errors 0
