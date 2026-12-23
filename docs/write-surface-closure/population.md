@@ -446,12 +446,16 @@
 3. **只是名字或位置变的行。** SC-016、SC-017 符号栏里的 `Scheduler::propagate_with_insert_clock` 在 8adf0d1 并回 `Scheduler::propagate_with_async_hooks`（`src/runtime/scheduler.mbt:1834`），两处定属主位置仍在。TR-100、TR-101、TR-111、HX-085、HX-086 的符号仍在，只是位置变了；新位置在各行依据里，取自 fb0990e，位置栏仍是 `0a81e35` 上的。
 4. **`Cap::mint()` 的非测试调用点。** (iii)-3 的命令在 fb0990e 上得 383 处，分在 39 个文件。从 M-06 开始（`0ce7c06`）到 fb0990e，改产品代码的提交里三个改变这个数（`mint_count.txt` 逐个列出）：286972c 由 370 增为 386，是交给钩子的副本，不是 M-06 的删除；8adf0d1 由 386 减为 382，`src/runtime/business_transaction.mbt` 少 5 处，`src/runtime/controller.mbt` 多 1 处；99ab94f 由 382 增为 383，是传播失败时交出事件的一处，也不是删除。
 5. **没有归并的。** 其余里程碑的删除（例如 M-05 的 `Controller` 与 `ManagedRuntime` 的直写方法）不在这里，由 M-07 第 (2) 步的重新派生比对。
+6. **M-06 返工又改的两个方法（账本 N-180）。** 位置取自 29859a5，命令输出在 `evidence/cycle-55/lane-b-m06-rework/n180.txt`。
+   - TR-123 在提交 91f8dd4 删除。它只转调 TR-122，附录 A、C 里都没有它的条目；
+   - TR-122 仍在，签名在提交 29859a5 加了 `@kernel.Cap`；
+   - 第 4 项的数在 29859a5 上是 385 处，仍分在 39 个文件。fb0990e 之后两个提交改变它：235cec7 由 383 增为 384，是预留序列号改经 `with_transaction`；29859a5 由 384 增为 385，是擦除通知钩子的一处。
 
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
   - 总 **416** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 126，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
-  - 已归类 186 行（第 5 节校准 6 行，第 6 节按组 180 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 230 行**。
+  - 已归类 188 行（第 5 节校准 6 行，第 6 节按组 182 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 228 行**。
   - `unclassified-rows(down)` 的实测初值为 **368**（第 1 步结束时的未归类行数，第 8 圈验收复核后写入状态头）；本文件当前的值即上一项的未归类行数。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
@@ -599,8 +603,8 @@
 | TR-119 | (i) | `ActionWriteContext::delete_relation` | `src/runtime/controller.mbt:704` | 直接含汇点；ERStorage::delete_relation_in_tx×1 | 交互之内的写（属第 2、3 项） | 裁定：第 32 圈，位置取自 de04ad1。（M-03 第 (4) 步 A 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-32/premises.txt`）共用条件（premises.txt 第 (1) 节）：接收者 `ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`；`src/runtime/controller.mbt:469`–`:485`，15 个字段都是 `priv`），全仓唯一的构造点是 `src/runtime/controller.mbt:3422`，在私有的 `execute_dispatch_attempt_in_tx_inner`（`:3209` 起）里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造，交给该处理器（`:3439`）。处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`）按交互名注册（`src/runtime/controller.mbt:1237`）。这个私有函数只经私有的 `execute_dispatch_attempt_in_tx`（`:3172`、`:3190`）调用，后者的非测试调用点有两处：TR-131 的派发路（`:3971`）与 TR-101 业务事务作用域的派发（`src/runtime/business_transaction.mbt:413`），两处传入的都是在 schema 里查到的声明交互。所以本组各方法只由某个声明交互的处理器、在该交互的派发事务 `self.tx` 上调用，与已锁定的 TR-113、TR-115 同一接收者、同一途径。本行（premises.txt 第 (2) 节本行一条）：方法体 `src/runtime/controller.mbt:707`–`:724`，先调 `derived_guard.check_relation_delete`（`:713`），再在派发事务上调 `ERStorage::delete_relation_in_tx`（`:714`），并把派发的事件数组 `self.events` 传给它（`:720`），写出的事件随派发进入传播。写集：附录 F SW-029 `ERStorage::delete_relation_in_tx` 一行「由声明决定」的全部对象。写哪个实体或关系、哪些记录与字段由处理器选定；形态不在本项改动，交互的写集与决策钩子分给第 2、3 项（P-14 (i)，设计说明第 8 节）。TR-114、TR-116–TR-119 五行是孪生行：依据只在符号、`文件:行` 与第 (2) 节同一条命令给出的守卫、写调用及其附录 F 行上不同，合计 1 个判断。不带前提。与暂定类别（规则 C2）相同。 |
 | TR-120 | (i) | `ActionWriteContext::atomic_increment` | `src/runtime/controller.mbt:911` | 直接含汇点；ERStorage::atomic_increment_in_tx×1 | 交互之内的写（属第 2、3 项） | 裁定：第 32 圈，位置取自 de04ad1。（M-03 第 (4) 步 A 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-32/premises.txt`）共用条件（premises.txt 第 (1) 节）：接收者 `ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`；`src/runtime/controller.mbt:469`–`:485`，15 个字段都是 `priv`），全仓唯一的构造点是 `src/runtime/controller.mbt:3422`，在私有的 `execute_dispatch_attempt_in_tx_inner`（`:3209` 起）里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造，交给该处理器（`:3439`）。处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`）按交互名注册（`src/runtime/controller.mbt:1237`）。这个私有函数只经私有的 `execute_dispatch_attempt_in_tx`（`:3172`、`:3190`）调用，后者的非测试调用点有两处：TR-131 的派发路（`:3971`）与 TR-101 业务事务作用域的派发（`src/runtime/business_transaction.mbt:413`），两处传入的都是在 schema 里查到的声明交互。所以本组各方法只由某个声明交互的处理器、在该交互的派发事务 `self.tx` 上调用，与已锁定的 TR-113、TR-115 同一接收者、同一途径。本行（premises.txt 第 (2) 节本行一条：guard=NONE、events=NONE）：方法体 `src/runtime/controller.mbt:915`–`:942` 不调派生字段守卫，也不把事件追加进派发的事件数组：先调 `pre_read_tx_baseline_if_needed`（`:920`），再在派发事务上调 `ERStorage::atomic_increment_in_tx`（`:927`），之后调 `record_tx_baseline_after_atomic`（`:935`）。写集：附录 F SW-010 一行「由声明决定」的全部对象；目标（`RecordField` 的实体、记录 id 与数值列，或 `GlobalKey` 的键）与增量由处理器选定。两处缺陷已在基线复现，按 P-9 在台账记 open、修复归第 2 项：不经派生字段守卫（评审账本 OOS-08，`docs/write-surface-closure/write-surface-closure-review.md` 第 21 行；台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`）；提交后不驱动读取目标的下游计算（OOS-10，同一账本第 31 行；台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`）。缺陷不改变类别：写入口仍是声明交互的处理器，修复的位置在第 2 项。写哪个实体或关系、哪些记录与字段由处理器选定；形态不在本项改动，交互的写集与决策钩子分给第 2、3 项（P-14 (i)，设计说明第 8 节）。不带前提。与暂定类别（规则 C2）相同。 |
 | TR-121 | (i) | `ActionWriteContext::atomic_compare_and_set` | `src/runtime/controller.mbt:937` | 直接含汇点；ERStorage::atomic_compare_and_set_in_tx×1 | 交互之内的写（属第 2、3 项） | 裁定：第 32 圈，位置取自 de04ad1。（M-03 第 (4) 步 A 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-32/premises.txt`）共用条件（premises.txt 第 (1) 节）：接收者 `ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`；`src/runtime/controller.mbt:469`–`:485`，15 个字段都是 `priv`），全仓唯一的构造点是 `src/runtime/controller.mbt:3422`，在私有的 `execute_dispatch_attempt_in_tx_inner`（`:3209` 起）里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造，交给该处理器（`:3439`）。处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`）按交互名注册（`src/runtime/controller.mbt:1237`）。这个私有函数只经私有的 `execute_dispatch_attempt_in_tx`（`:3172`、`:3190`）调用，后者的非测试调用点有两处：TR-131 的派发路（`:3971`）与 TR-101 业务事务作用域的派发（`src/runtime/business_transaction.mbt:413`），两处传入的都是在 schema 里查到的声明交互。所以本组各方法只由某个声明交互的处理器、在该交互的派发事务 `self.tx` 上调用，与已锁定的 TR-113、TR-115 同一接收者、同一途径。本行（premises.txt 第 (2) 节本行一条：guard=NONE、events=NONE）：方法体 `src/runtime/controller.mbt:946`–`:980` 不调派生字段守卫，也不把事件追加进派发的事件数组：先调 `pre_read_tx_baseline_if_needed`（`:953`），再在派发事务上调 `ERStorage::atomic_compare_and_set_in_tx`（`:960`），成功时（`:971`）调 `record_tx_baseline_after_atomic`（`:972`）。写集：附录 F SW-004 一行「由声明决定」的全部对象；目标（`RecordField` 的实体、记录 id 与列，或 `GlobalKey` 的键）、期望值与新值由处理器选定。其中 `RecordField` 一路的列校验只排除 id、判别列与 identity 列，外键放在该实体上的关系的外键列能过，即可经本行改写关系的连接（K4，评审账本 N-25，`docs/write-surface-closure/write-surface-closure-review.md` 第 48 行；附录 F SW-004「除点名记录之外还写的对象」一栏）。两处缺陷已在基线复现，按 P-9 在台账记 open、修复归第 2 项：不经派生字段守卫（评审账本 OOS-08，`docs/write-surface-closure/write-surface-closure-review.md` 第 21 行；台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`）；提交后不驱动读取目标的下游计算（OOS-10，同一账本第 31 行；台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`）。缺陷不改变类别：写入口仍是声明交互的处理器，修复的位置在第 2 项。写哪个实体或关系、哪些记录与字段由处理器选定；形态不在本项改动，交互的写集与决策钩子分给第 2、3 项（P-14 (i)，设计说明第 8 节）。不带前提。与暂定类别（规则 C2）相同。 |
-| TR-122 | (i) | `Controller::notify_pii_erasure_hooks_with_context_in_tx` | `src/runtime/controller.mbt:1427` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
-| TR-123 | (i) | `Controller::notify_pii_erasure_hooks_in_tx` | `src/runtime/controller.mbt:1442` | 经调用；trait dispatch×1 | 未归类 |  |
+| TR-122 | (i) | `Controller::notify_pii_erasure_hooks_with_context_in_tx` | `src/runtime/controller.mbt:1427` | 经 trait 派发；trait dispatch×1 | 本项关闭（处置：加闸） | 裁定：第 55 圈，位置取自 29859a5。（M-06 返工，账本 N-180 与主 agent 对它的更正；命令输出：`evidence/cycle-55/lane-b-m06-rework/n180.txt`）本行（`src/runtime/controller.mbt:1525`–`:1536`）在调用方给的事务里依次调用登记的每个 `PiiErasureHook::on_erase_subject_with_context`（`:1533`，HX-072；缺省实现转调 HX-071），自己不发写语句。它只做主体擦除的后半段：单独调用，会让框架表与应用的钩子按擦除处理，而事实行没有擦，应用没有正当用法，所以按 P-4 关闭。形状与 `Controller::notify_before_commit_in_tx` 相同：公开、在给定的事务里通知钩子；那个方法依 D-04 收 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:428`），本行同理。唯一的非测试调用是 `src/runtime/compliance.mbt:2267`，与它同包；只被同包调用不改变处置（设计契约 1 B 类「取哪一种」），它在模块内有角色，所以不是删除。已落地：提交 29859a5 之后签名的第一个参数收 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:429`），契约 1 B (3) 成立；提交 91f8dd4 曾把它改为不公开，由 29859a5 取代。应用能到达的仍有经擦除入口的一路，写归 TR-112 与 HX-071、HX-072 各行，这里只按编号引用。不带前提。 |
+| TR-123 | (i) | `Controller::notify_pii_erasure_hooks_in_tx` | `src/runtime/controller.mbt:1442` | 经调用；trait dispatch×1 | 本项关闭（处置：删除） | 裁定：第 55 圈，位置取自 29859a5。（M-06 返工，账本 N-180 与主 agent 对它的更正；命令输出：`evidence/cycle-55/lane-b-m06-rework/n180.txt`）本行在 `0a81e35` 上只用给定的主体与方式造一个上下文，再转调 TR-122，是同一件事换一种参数形式，没有自己的写。去掉的是这项能力本身（设计契约 1 B 类「取哪一种」的删除）：产品代码里原来就没有调用方，两个测试已改为经 `Controller::erase_subject` 触发（`test-changes.md`，账本 N-180 一节），现在全仓没有调用。删除已落地：提交 91f8dd4 删去本符号，29859a5 的九份非内部 `.mbti` 中 0 处（`n180.txt` 第 (1) 节），`src/` 中连同测试 0 处（第 (2) 节），契约 1 B (2) 成立。不带前提。 |
 | TR-124 | (i) | `Controller::propagate_mutations_in_tx` | `src/runtime/controller.mbt:1548` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
 | TR-125 | (i) | `Controller::propagate_mutations_with_phase1_in_tx` | `src/runtime/controller.mbt:1590` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
 | TR-126 | (i) | `Controller::notify_before_commit_in_tx` | `src/runtime/controller.mbt:1688` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
@@ -1001,13 +1005,16 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
   - 内核跨包管道：TR-163（1 行）
 - **M-06 末 · M06 组**（3 行，6 个判断）：共用条件见 `evidence/cycle-55/lane-b-m06/premises.txt`（逐行语义裁定，不按共用条件成组）；组外反例：无：逐行裁定；另有 3 行（HX-058、HX-085、HX-086）是已锁定的行就地重裁，仍在各自原组，它们的归类以本批为准。
   - 交互之内的写（属第 2、3 项）：TR-100、TR-101、TR-111（3 行）
+- **M-06 返工 · N180 组**（2 行，2 个判断）：共用条件见 `evidence/cycle-55/lane-b-m06-rework/n180.txt`；组外反例：无：两行逐行裁定。
+  - 本项关闭（处置：加闸）：TR-122（1 行）
+  - 本项关闭（处置：删除）：TR-123（1 行）
 - **M-02 第 5 步的判断数**（设计第 6 节「判断数的计法」）：两组各计共用条件 1 个、组内 3 行各 1 个；组内没有孪生行（同组各行的方法体、调用方与所引决定的款项各不相同，依据不止在符号名与 `文件:行` 上不同），两组合 8 个。另有以 HX-126 为条件锁定的 HX-001、HX-078、HX-080、HX-081 四行的复核（第 12 圈验收记录「下一步要达成的结果」第 4 条），每行 1 个。本步合计 12 个判断、归类 6 行。
 - **M-02 第 6 步的判断数**（设计第 6 节「判断数的计法」与「上限」末条）：存储写方法组按 D-03 整组机械登记，计 1 个判断，不受 30 行上限约束；storage 非 DML 组计共用条件 1 个、组内 7 行各 1 个，组内不计孪生行（`find` 与 `find_page`、`find_in_tx` 与 `find_page_in_tx` 的方法体各调用不同的查询函数、带不同的参数，依据不止在符号名与 `文件:行` 上不同；`find_one`、`find_one_in_tx` 只包一层 `limit=Some(1)`，与它们包的方法依据也不同）。本步合计 9 个判断、归类 51 行，其中受 30 行上限约束的是 storage 非 DML 组的 7 行。
 - **M-02 第 7 步的判断数**（设计第 6 节「判断数的计法」与「上限」）：ComputationContext 属主守卫写方法组计共用条件 1 个、组内 11 行各 1 个（已锁定的 TR-151 不计），组内不计孪生行（各行的守卫、写调用、声明的目标变体与变更种类各不相同，依据不止在符号名与 `文件:行` 上不同）；D-04 点名的交出行组计共用条件 1 个、HX-052 1 个（已锁定的 HX-059 不计）。本步合计 14 个判断、归类 12 行。TR-158 本步不归类（评审账本 N-21）。TR-154 的依据在第 7 步返工与第二次返工中各改写一次写集一句，标签不变，仍在本组；返工的判断另计，见下两条。
 - **M-02 第 7 步返工的判断数**（设计第 6 节「第 7 步返工」）：附录 F 写集表与第 1 节 (xiv) 的定向扫查是派生与确定性核对，不计入；按返工规定改写写集一句的 TR-151、TR-152、TR-153、TR-154、TR-164 各计 1 个，定向扫查重开的 TR-155 计 1 个。合计 6 个判断，改写 6 行，归类标签都不变。TR-158、HX-006 本步不归类。
 - **M-02 第 7 步第二次返工的判断数**（设计第 6 节「第 7 步第二次返工」）：第 1 节 (xiii)-5–7 的穷尽判据、决策表与反向核对（附录 G），附录 F SW-021、SW-025、SW-027 的改动，第 1 节 (xiv)-4 的定向扫查，都是派生与确定性核对，不计入；按「引用的写法」改写写集一句的 TR-154、TR-164 各计 1 个，扫查没有重开别的行。合计 2 个判断，改写 2 行，归类标签都不变。
 
-本节合计 180 行；本文件当前未归类 230 行。
+本节合计 182 行；本文件当前未归类 228 行。
 
 
 ## 附录 A. 汇点调用点逐条登记
@@ -1745,7 +1752,7 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 
 第 3 节 416 行各一行，由 `$D/disposition.py` 的规则从第 3 节与设计的决定原文派生，规则、读法与核对命令见第 1 节 (xv)。本表是计划，不是归类：「暂定类别」不约束任何角色，裁定步上照常独立裁定（设计契约 1 C 类）。已锁定的行照抄归类栏。编号写在反引号里，第 3 节行表的检索式 `^\| [A-Z]{2}-[0-9]+ ` 不会匹配本表。
 
-处置：删除 24，改为私有 1，加闸 69，保留 4，不关闭 103，暂定 214，不适用 1，合计 416。裁定步：不再裁定 175，M-04 末 238，M-06 末 3，合计 416。
+处置：删除 25，改为私有 1，加闸 70，保留 4，不关闭 103，暂定 212，不适用 1，合计 416。裁定步：不再裁定 177，M-04 末 236，M-06 末 3，合计 416。
 
 | 编号 | 锁定（已锁定的照抄归类栏） | 处置 | 处置出处 | 暂定类别 | 裁定步 | 裁定步的规则 |
 |---|---|---|---|---|---|---|
@@ -1870,8 +1877,8 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 | `TR-119` | 交互之内的写（属第 2、3 项） | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
 | `TR-120` | 交互之内的写（属第 2、3 项） | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
 | `TR-121` | 交互之内的写（属第 2、3 项） | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
-| `TR-122` | 未锁定 | 暂定 | 规则 C6 | 内核跨包管道 | M-04 末 | 规则 U4 |
-| `TR-123` | 未锁定 | 暂定 | 规则 C6 | 内核跨包管道 | M-04 末 | 规则 U4 |
+| `TR-122` | 本项关闭（处置：加闸） | 加闸 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
+| `TR-123` | 本项关闭（处置：删除） | 删除 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
 | `TR-124` | 未锁定 | 加闸 | D-04 已知成员 | — | M-04 末 | 规则 U2 |
 | `TR-125` | 未锁定 | 加闸 | D-04 已知成员 | — | M-04 末 | 规则 U2 |
 | `TR-126` | 未锁定 | 加闸 | D-04 已知成员 | — | M-04 末 | 规则 U2 |
