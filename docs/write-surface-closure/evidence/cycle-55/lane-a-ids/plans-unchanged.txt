@@ -1,0 +1,9 @@
+Total tests: 96, passed: 96, failed: 0.
+Total tests: 98, passed: 98, failed: 0.
+Total tests: 440, passed: 440, failed: 0.
+before: plans     7248, distinct     4861
+Total tests: 96, passed: 96, failed: 0.
+Total tests: 98, passed: 98, failed: 0.
+Total tests: 440, passed: 440, failed: 0.
+after: plans     7248, distinct     4861
+the two are the same

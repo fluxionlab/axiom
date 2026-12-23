@@ -1,0 +1,7 @@
+85f3f9ee fix(plan): a node of the plan is told apart by its kind and name, not by the text it is shown as
+$ git merge-tree --write-tree HEAD claude/charming-noyce-71b73c-lane-b   (a4ecbf72)
+e2ccd28fb64739fc0e7d7cf660fe51891bcada53
+exit 0
+$ git merge-tree --write-tree HEAD claude/charming-noyce-71b73c-lane-d   (2a58aec5)
+932cbfce5296bd226107d1d70e84ebfd31099df0
+exit 0

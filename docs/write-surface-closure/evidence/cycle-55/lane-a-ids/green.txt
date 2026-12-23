@@ -1,0 +1,26 @@
+85f3f9ee fix(plan): a node of the plan is told apart by its kind and name, not by the text it is shown as
+$ moon test --target native src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target js src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target wasm-gc src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target native src/runtime
+exit 0
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target js src/runtime
+exit 0
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target native src/migration
+exit 0
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target js src/migration
+exit 0
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target native src/async_computations
+exit 0
+Total tests: 94, passed: 94, failed: 0.
+$ moon test --target js src/async_computations
