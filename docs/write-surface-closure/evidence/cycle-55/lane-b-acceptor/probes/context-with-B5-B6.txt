@@ -1,0 +1,41 @@
+ctx sqlite | replaced value, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | replaced value, replay | LEAK | held="told box-LK1" Some(Replayed)
+ctx sqlite | replaced value, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | replaced value, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | event of a hook, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | event of a hook, replay | LEAK | held="told hook-LK2" Some(Replayed)
+ctx sqlite | event of a hook, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | event of a hook, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | event source | LEAK | held="told hook-LK2"
+ctx sqlite | event source, replay | LEAK | held="told hook-LK2"
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | LEAK | {"held":"told box-LK1"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | LEAK | {"held":"told box-LK1"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | LEAK | {"held":"told hook-LK2"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | LEAK | {"held":"told hook-LK2"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | LEAK | {"held":"told hook-LK2"}
+ctx pg | replaced value, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | replaced value, replay | LEAK | held="told box-LK1" Some(Replayed)
+ctx pg | replaced value, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | replaced value, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | event of a hook, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | event of a hook, replay | LEAK | held="told hook-LK2" Some(Replayed)
+ctx pg | event of a hook, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | event of a hook, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | event source | LEAK | held="told hook-LK2"
+ctx pg | event source, replay | LEAK | held="told hook-LK2"
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | LEAK | {"held":"told box-LK1"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | LEAK | {"held":"told box-LK1"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | LEAK | {"held":"told hook-LK2"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | LEAK | {"held":"told hook-LK2"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | LEAK | {"held":"told hook-LK2"}
+Total tests: 2, passed: 2, failed: 0.

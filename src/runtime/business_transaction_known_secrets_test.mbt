@@ -1,7 +1,8 @@
 ///|
 /// Every secret value the kernel has come to know in a business transaction is redacted from
 /// the errors the transaction and its savepoints hand to their caller, whatever became of the
-/// savepoint or the dispatch it came from. The values are those the scope's read methods
+/// savepoint or the dispatch it came from, and from what the `after_dispatch` and `post_commit`
+/// handlers give back. The values are those the scope's read methods
 /// return, those in the payload of a dispatch, and those a dispatch reads or writes, for its
 /// admission or in its handler.
 
@@ -147,6 +148,21 @@ fn known_secrets_schema() -> @core.Schema raise @core.SchemaError {
     conditions=Some(vault_open),
     visibility=@core.InteractionVisibility::Protected,
   )
+  let once = @core.Interaction::new(
+    name="LabelOnce",
+    action=@core.Action::new("label_once", kind=@core.ActionKind::Update),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "key",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+    idempotency=Some(@core.IdempotencySpec::new("payload.key")),
+  )
   let guarded = @core.Interaction::new(
     name="GuardedStep",
     action=@core.Action::new("guarded_step", kind=@core.ActionKind::Update),
@@ -163,7 +179,16 @@ fn known_secrets_schema() -> @core.Schema raise @core.SchemaError {
         write("PeekToken"),
         write("MintToken"),
         list_readers,
+        once,
         guarded,
+      ],
+      side_effects=[
+        @core.RecordMutationSideEffect::new(
+          name="vault_changed",
+          record_name="ReadVault",
+          handler_name="vault_changed",
+          mutation_types=[@core.MutationEventKind::Update],
+        ),
       ],
     ),
   ])
@@ -191,6 +216,9 @@ priv struct KnownSecrets {
   step_tells : Ref[String?]
   audit_tells : Ref[String?]
   post_commit_tells : Ref[String?]
+  side_effect_tells : Ref[String?]
+  /// What the post-commit handler returns.
+  post_commit_gives : Ref[String?]
 }
 
 ///|
@@ -209,6 +237,8 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   let step_tells : Ref[String?] = Ref(None)
   let audit_tells : Ref[String?] = Ref(None)
   let post_commit_tells : Ref[String?] = Ref(None)
+  let side_effect_tells : Ref[String?] = Ref(None)
+  let post_commit_gives : Ref[String?] = Ref(None)
   let v1 = @storage.MatchExp::Eq("id", @driver.SqlValue::Text("v1"))
   let fail_if_asked = fn(
     ictx : @runtime.InteractionContext,
@@ -264,11 +294,18 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   ctrl.register_after_dispatch("ListReaders", actx => {
     match actx.interaction_ctx.payload.get("token") {
       Some(@driver.SqlValue::Text(token)) =>
-        Map([
-          ("given", Json::string(token)),
-          ("read", Json::string(seen.val)),
-          ("token", Json::string("known by its name")),
-        ])
+        Map(
+          [
+            ("given", Json::string(token)),
+            ("read", Json::string(seen.val)),
+            ("token", Json::string("known by its name")),
+            ..match actx.interaction_ctx.metadata.get("held") {
+              Some(@driver.SqlValue::Text(held)) =>
+                [("held", Json::string(held))]
+              _ => []
+            },
+          ],
+        )
       _ => Map([])
     }
   })
@@ -278,7 +315,25 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   )
   ctrl.register_post_commit("PeekToken", _pctx => {
     raise_told(post_commit_tells.val)
-    None
+    post_commit_gives.val.map(text => Json::string(text))
+  })
+  ctrl.register_side_effect_handler("vault_changed", (_sctx, _ev) => {
+    match side_effect_tells.val {
+      // An error of the application's own, as `fail` raises it
+      Some(text) => fail("leaked " + text)
+      None => None
+    }
+  })
+  // Writes the value the application holds to a column that is not secret, and gives it back
+  ctrl.register_action("LabelOnce", async fn(wctx, _ictx) {
+    let _ = wctx.update_fact(
+      "ReadVault",
+      v1,
+      Map([("label", @driver.SqlValue::Text(seen.val))]),
+    )
+  })
+  ctrl.register_after_dispatch("LabelOnce", _actx => {
+    Map([("held", Json::string(seen.val))])
   })
   ctrl.setup()
   let seed = ctrl.test_writer(@test_support.TestCap::mint())
@@ -313,6 +368,8 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
     step_tells,
     audit_tells,
     post_commit_tells,
+    side_effect_tells,
+    post_commit_gives,
   }
 }
 
@@ -607,6 +664,77 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
   let phase = run(fn(t) { env.post_commit_tells.val = t }).dispatch_results[0].post_commit_phase
   assert_eq(phase.failures.length(), 1)
   check("post_commit handler", phase.failures[0].message)
+  let phase = run(fn(t) { env.side_effect_tells.val = t }).dispatch_results[0].post_commit_phase
+  assert_eq(phase.failures.length(), 1)
+  // `fail` puts its place in the source before the message
+  check(
+    "side effect handler",
+    match phase.failures[0].message.find("leaked") {
+      Some(at) => phase.failures[0].message[at:].to_owned()
+      None => phase.failures[0].message
+    },
+  )
+  let given = run(fn(t) { env.post_commit_gives.val = t }).dispatch_results[0].side_effect_results
+  match given[0].outcome {
+    @runtime.SideEffectExecutionOutcome::Succeeded(Some(String(text))) =>
+      check("what the post_commit handler returns", "leaked " + text)
+    _ => fail("the post_commit handler was expected to give back a text")
+  }
+  // By default a dispatch that fails raises to the body, and the transaction is aborted
+  let raised : Ref[String] = Ref("")
+  try {
+    let _ : @runtime.BusinessTransactionResult[Unit] = env.ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="known_secrets_abort"),
+      async fn(bt) {
+        env.step_tells.val = Some(
+          secret_text(bt.find_relations("VaultGrant")[0], "pass_phrase"),
+        )
+        defer {
+          env.step_tells.val = None
+        }
+        let _ = bt.dispatch("GuardedStep", @runtime.InteractionContext::new()) catch {
+          @runtime.RuntimeError::ActionFailed(message~, ..) as err => {
+            raised.val = message
+            raise err
+          }
+          err => raise err
+        }
+      },
+    )
+    fail("the transaction was expected to fail")
+  } catch {
+    @runtime.RuntimeError::ActionFailed(..) => ()
+    err => raise err
+  }
+  check("a dispatch that aborts the transaction", raised.val)
+  // The same for a dispatch refused before it is attempted, by what the body itself gave it
+  let unknown : Ref[String] = Ref("")
+  try {
+    let _ : @runtime.BusinessTransactionResult[Unit] = env.ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="known_secrets_unknown"),
+      async fn(bt) {
+        let phrase = secret_text(
+          bt.find_relations("VaultGrant")[0],
+          "pass_phrase",
+        )
+        let _ = bt.dispatch(
+          "leaked " + phrase,
+          @runtime.InteractionContext::new(),
+        ) catch {
+          @runtime.RuntimeError::UnknownInteraction(name) as err => {
+            unknown.val = name
+            raise err
+          }
+          err => raise err
+        }
+      },
+    )
+    fail("the transaction was expected to fail")
+  } catch {
+    @runtime.RuntimeError::UnknownInteraction(_) => ()
+    err => raise err
+  }
+  check("a dispatch refused before it is attempted", unknown.val)
   env.clock.advance(10L)
   match run(fn(t) { env.hook.in_retention = t }).entity_retention {
     Some(@runtime.EntityRetentionHookOutcome::Failed(error~, message~)) => {
@@ -648,12 +776,70 @@ async fn check_get_hands_back_no_secret(env : KnownSecrets) -> Unit {
 }
 
 ///|
+/// What a dispatch hands back, and what it keeps for a replay, of a value that only the
+/// transaction knows to be secret: read by its body before the dispatch.
+async fn check_later_dispatch_gives_back_no_secret(
+  env : KnownSecrets,
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let expected = Map([("held", Json::string("[REDACTED]"))])
+  let once = @runtime.InteractionContext::new(
+    payload=Map([("key", @driver.SqlValue::Text("k1"))]),
+  )
+  let given : Array[Map[String, Json]] = []
+  let from_get : Ref[Map[String, Json]] = Ref(Map([]))
+  let _ = env.ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="known_secrets_later"),
+    async fn(bt) {
+      let phrase = secret_text(
+        bt.find_relations("VaultGrant")[0],
+        "pass_phrase",
+      )
+      env.seen.val = phrase
+      let first = bt.dispatch("LabelOnce", once)
+      assert_eq(first.outcome, Some(@runtime.DispatchOutcome::Applied))
+      given.push(first.after_dispatch_context)
+      let replayed = bt.dispatch("LabelOnce", once)
+      assert_eq(replayed.outcome, Some(@runtime.DispatchOutcome::Replayed))
+      given.push(replayed.after_dispatch_context)
+      from_get.val = bt.dispatch(
+          "ListReaders",
+          @runtime.InteractionContext::new(
+            // Not the value itself: the payload would tell the dispatch that it is secret
+            payload=Map([("token", @driver.SqlValue::Text("paid-in-99"))]),
+            metadata=Map([("held", @driver.SqlValue::Text(phrase))]),
+          ),
+        ).after_dispatch_context
+    },
+  )
+  assert_eq(given, [expected, expected])
+  assert_eq(from_get.val.get("held"), Some(Json::string("[REDACTED]")))
+  let kept = driver.query(
+    "SELECT \"result_json\", \"context_json\" FROM \"_DispatchIdempotency_\"",
+    [],
+  )
+  assert_eq(kept.length(), 1)
+  for column in ["result_json", "context_json"] {
+    guard kept[0].get(column) is Some(@driver.SqlValue::Text(text)) else {
+      fail("no " + column)
+    }
+    assert_false(text.contains("phrase-55c0de"))
+    assert_true(text.contains("[REDACTED]"))
+  }
+}
+
+///|
 async fn run_known_secrets_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let env = open_known_secrets(driver)
   let leaks = leaking_cells(env, known_secret_sources(env))
   leaks.append(leaking_callbacks(env))
   assert_eq(leaks, [])
   check_get_hands_back_no_secret(env)
+}
+
+///|
+async fn run_later_dispatch_suite(driver : &@driver.DatabaseDriver) -> Unit {
+  check_later_dispatch_gives_back_no_secret(open_known_secrets(driver), driver)
 }
 
 ///|
@@ -667,5 +853,19 @@ async test "known secret values: no error of a business transaction carries one 
 async test "known secret values: no error of a business transaction carries one (PostgreSQL)" {
   @driver.with_isolated_pg_db("bt_known_secrets", async fn(pg) {
     run_known_secrets_suite(pg)
+  })
+}
+
+///|
+async test "known secret values: a later dispatch gives back and keeps none (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_later_dispatch_suite(db)
+  db.close()
+}
+
+///|
+async test "known secret values: a later dispatch gives back and keeps none (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bt_later_dispatch_secrets", async fn(pg) {
+    run_later_dispatch_suite(pg)
   })
 }

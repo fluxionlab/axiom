@@ -1,0 +1,119 @@
+## impl ComputationHandle, target()
+src/runtime/protocol.mbt:1850 PinnedHandle: self.pinned.owned_copy() impl ComputationHandle for PinnedHandle with fn kind(self) {  self.inner.kind() 
+src/async_computations/handle.mbt:384 AsyncComputationHandle: self.def.target.owned_copy() 
+src/computations/keyed_projection.mbt:2810 KeyedProjectionHandle: self.target_scope 
+src/computations/record_state_machine.mbt:480 RecordStateMachineHandle: self.target_scope 
+src/computations/summation.mbt:805 SummationHandle: self.target_scope pub impl @runtime.ComputationHandle for SummationHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/summation.mbt:1217 WeightedSummationHandle: self.target_scope 
+src/computations/transform.mbt:752 TransformHandle: self.target_scope pub impl @runtime.ComputationHandle for TransformHandle with fn kind(self) {  match self.spec.track { 
+src/computations/lookup.mbt:979 LookupHandle: self.target_scope pub impl @runtime.ComputationHandle for LookupHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/average.mbt:208 AverageHandle: self.target_scope pub impl @runtime.ComputationHandle for AverageHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/custom.mbt:117 CustomHandle: self.target_scope pub impl @runtime.ComputationHandle for CustomHandle with fn kind(self) {  if self.is_event_track { 
+src/computations/bool_agg.mbt:351 EveryHandle: self.target_scope pub impl @runtime.ComputationHandle for EveryHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/bool_agg.mbt:617 AnyHandle: self.target_scope pub impl @runtime.ComputationHandle for AnyHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/real_time.mbt:211 RealTimeHandle: self.target_scope pub impl @runtime.ComputationHandle for RealTimeHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/scoped_sequence.mbt:2464 ScopedSequenceHandle: self.target_scope 
+src/computations/extremum.mbt:2280 MinHandle: self.core.target_scope pub impl @runtime.ComputationHandle for MinHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/extremum.mbt:2427 MaxHandle: self.core.target_scope pub impl @runtime.ComputationHandle for MaxHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/extremum.mbt:2575 LatestByHandle: self.core.target_scope pub impl @runtime.ComputationHandle for LatestByHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/count.mbt:124 CountHandle: self.target_scope pub impl @runtime.ComputationHandle for CountHandle with fn kind(_self) {  @runtime.ComputationKind::DataBased 
+src/computations/state_machine.mbt:266 StateMachineHandle: self.target_scope pub impl @runtime.ComputationHandle for StateMachineHandle with fn kind(_self) {  @runtime.ComputationKind::EventBased 
+src/computations/real_dictionary.mbt:148 RealDictionaryHandle: self.target_scope 
+## the struct ComputationOwner is written out (its constructor form, or both fields in src/runtime)
+src/async_computations/engine.mbt:1060:  let owner = @runtime.ComputationOwner::{
+src/runtime/write_authorization.mbt:32:    target: ComputationTarget::of_binding_target(binding.target),
+src/runtime/write_authorization.mbt:42:  { id: handle.id(), target: handle.target().owned_copy(), }
+src/runtime/write_authorization.mbt:62:  { id: self.id, target: self.target.owned_copy(), }
+## ComputationOwner::of_*, declared_async_computation
+src/runtime/protocol.mbt:193:    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+src/runtime/protocol.mbt:256:    active_owner: owner.map(fn(o) { o.owned_copy() }),
+src/runtime/protocol.mbt:1643:  declared_async_computation(schema, target_key) is Some(_)
+src/runtime/protocol.mbt:1649:pub fn declared_async_computation(
+src/runtime/protocol.mbt:1656:      return Some(ComputationOwner::of_binding(binding))
+src/runtime/protocol.mbt:1761:  let declared = target.owned_copy()
+src/runtime/protocol.mbt:1769:    target.owned_copy(),
+src/runtime/protocol.mbt:1772:  let reported = handle.target().owned_copy()
+src/runtime/protocol.mbt:1851:  self.pinned.owned_copy()
+src/runtime/protocol.mbt:2027:    let reported = h.target().owned_copy()
+src/runtime/protocol.mbt:2030:      guard declared_async_computation(schema, key) is Some(declared) else {
+src/runtime/async_hook.mbt:52:    if ahook.keeps_tasks_of(target.owned_copy()) {
+src/runtime/async_hook.mbt:78:      target.owned_copy(),
+src/runtime/async_hook.mbt:100:      target.owned_copy(),
+src/runtime/write_authorization.mbt:27:pub fn ComputationOwner::of_binding(
+src/runtime/write_authorization.mbt:39:pub fn ComputationOwner::of_handle(
+src/runtime/write_authorization.mbt:42:  { id: handle.id(), target: handle.target().owned_copy(), }
+src/runtime/write_authorization.mbt:47:pub fn ComputationOwner::of_sequence(
+src/runtime/write_authorization.mbt:53:      return Some(ComputationOwner::of_binding(binding))
+src/runtime/write_authorization.mbt:62:  { id: self.id, target: self.target.owned_copy(), }
+src/runtime/scheduler.mbt:1539:          target.owned_copy(),
+src/runtime/scheduler.mbt:1684:      Some(ComputationOwner::of_handle(handle)),
+src/runtime/scheduler.mbt:1904:        Some(ComputationOwner::of_handle(t_handle)),
+src/runtime/scheduler.mbt:2027:        Some(ComputationOwner::of_handle(handle)),
+src/runtime/scheduler.mbt:2188:                      target.owned_copy(),
+src/async_computations/handle.mbt:375:  { def: { ..def, target: def.target.owned_copy(), }, }
+src/async_computations/handle.mbt:387:  self.def.target.owned_copy()
+src/async_computations/engine.mbt:82:  let def = { ..def, target: def.target.owned_copy(), }
+src/computations/scoped_sequence.mbt:2303:  guard @runtime.ComputationOwner::of_sequence(schema, spec) is Some(owner) else {
+src/migration/recompute_executor.mbt:4070:      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
+src/migration/recompute_executor.mbt:4641:            (s, @runtime.ComputationOwner::of_binding(binding))
+src/migration/keyset_batch.mbt:1587:                active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
+src/migration/keyset_batch.mbt:1685:                    @runtime.ComputationOwner::of_handle(handle),
+src/migration/computation_writes.mbt:11:      return @runtime.ComputationOwner::of_binding(binding)
+## target() of a handle is read
+src/runtime/controller.mbt:1398:    match h.target() {
+src/runtime/protocol.mbt:1772:  let reported = handle.target().owned_copy()
+src/runtime/protocol.mbt:2027:    let reported = h.target().owned_copy()
+src/runtime/write_authorization.mbt:42:  { id: handle.id(), target: handle.target().owned_copy(), }
+src/runtime/scheduler.mbt:684:      target: h.target(),
+src/runtime/scheduler.mbt:1309:  match handle.target() {
+src/runtime/scheduler.mbt:1529:  let target = handle.target()
+src/runtime/scheduler.mbt:1682:    let target = handle.target()
+src/runtime/scheduler.mbt:1902:      let t_target = t_handle.target()
+src/runtime/scheduler.mbt:2025:      let target = handle.target()
+src/runtime/scheduler.mbt:2115:                let matches_prev_host = match self.handles[prev_node].target() {
+src/migration/recompute_executor.mbt:2917:    let ctx_key = h.target().source_key()
+src/migration/recompute_executor.mbt:2918:    let manifest_ctx = manifest_data_context_for_target(h.target())
+## where the target of an engine entry (or of the handle made from it) is used
+src/async_computations/engine.mbt:82:  let def = { ..def, target: def.target.owned_copy(), }
+src/async_computations/engine.mbt:91:  let task_table_name = resolve_task_table_name(def.target, def.config)
+src/async_computations/engine.mbt:109:  let target_key = def.target.source_key()
+src/async_computations/engine.mbt:115:  match def.target {
+src/async_computations/engine.mbt:227:  .get(entry.def.target.source_key())
+src/async_computations/engine.mbt:252:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:282:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:488:  match (scope, entry.def.target) {
+src/async_computations/engine.mbt:541:  match entry.def.target {
+src/async_computations/engine.mbt:614:      let ctx_col = scope_context_column_name(entry.def.target)
+src/async_computations/engine.mbt:728:      entry.def.target,
+src/async_computations/engine.mbt:793:      let scope = match entry.def.target {
+src/async_computations/engine.mbt:824:        entry.def.target,
+src/async_computations/engine.mbt:894:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:905:    let task = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:924:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:937:  let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1062:    target: entry.def.target,
+src/async_computations/engine.mbt:1127:        build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:1143:      let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1154:      match entry.def.target {
+src/async_computations/engine.mbt:1276:        entry.def.target,
+src/async_computations/engine.mbt:1467:  let ret_cols = build_select_task_columns(d, entry.def.target)
+src/async_computations/engine.mbt:1515:        let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1533:      let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1553:          old_record=Some(task_record_to_storage_record(entry.def.target, task)),
+src/async_computations/handle.mbt:308:        def.target,
+src/async_computations/handle.mbt:318:        def.target,
+src/async_computations/handle.mbt:338:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+src/async_computations/handle.mbt:349:        def.target,
+src/async_computations/handle.mbt:375:  { def: { ..def, target: def.target.owned_copy(), }, }
+src/async_computations/handle.mbt:387:  self.def.target.owned_copy()
+src/async_computations/handle.mbt:416:  match self.def.target {
+src/async_computations/handle.mbt:482:      match self.def.target {
+## the public declarations of async_computations that name a target, a definition, an owner or a handle
+26:pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+74:pub struct AsyncComputationDef {
+76:  target : @runtime.ComputationTarget
+85:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+98:pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
+102:pub struct AsyncComputationHandle {
+105:pub fn AsyncComputationHandle::new(AsyncComputationDef) -> Self
+106:pub impl @runtime.ComputationHandle for AsyncComputationHandle

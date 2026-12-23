@@ -1,0 +1,89 @@
+{
+ "files": [
+  "src/runtime/business_transaction_known_secrets_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "P1 the rows of a dispatch's computations take the clock at the propagation [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n",
+     "new": "sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      self.clock.now_ms(),\n      events,\n      self.hooks,\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "E2 a false value deletes too [cycle-53/lane-b-acceptor/variants/variants-own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    @driver.SqlValue::Bool(true) => true\n    @driver.SqlValue::Int(n) => n != 0L",
+     "new": "    @driver.SqlValue::Bool(_) => true\n    @driver.SqlValue::Int(n) => n != 0L"
+    }
+   ],
+   "killers": [
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/recompute_write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "P1m NULL deletes [cycle-53/lane-b-m06-acceptor/variants/own-migration.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    @driver.SqlValue::Int(n) => n != 0L\n",
+     "new": "    @driver.SqlValue::Int(n) => n != 0L\n    @driver.SqlValue::Null => true\n"
+    }
+   ],
+   "killers": [
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/recompute_write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "H01 a patch with _isDeleted_ sets the column [cycle-53/lane-b/variants.json]",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "@runtime.is_hard_deletion_truthy(value) {",
+     "new": "@runtime.is_hard_deletion_truthy(value) && false {"
+    }
+   ],
+   "killers": [
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/recompute_write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "W10 a refusal is not that of the computation [cycle-53/lane-b/variants.json]",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "raise MigrationError::Runtime(@runtime.output_write_error(owner.id, err))",
+     "new": "raise MigrationError::Runtime(err)"
+    }
+   ],
+   "killers": [
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/recompute_write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "AV1 an aborted dispatch hands the body its error unredacted",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.aborted = true\n          raise lifted\n",
+     "new": "          self.aborted = true\n          raise lift_runtime_error(interaction_name, err)\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt"
+   ]
+  }
+ ]
+}

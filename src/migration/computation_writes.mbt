@@ -44,15 +44,6 @@ fn authorize_rebuild_write(
 }
 
 ///|
-fn is_hard_deletion_truthy(value : @driver.SqlValue) -> Bool {
-  match value {
-    Bool(true) => true
-    Int(n) => n != 0L
-    _ => false
-  }
-}
-
-///|
 /// Writes `patch` for `owner` into the row `id` of `record`, an entity or a
 /// relation, as the scheduler does with a patch it is given: a patch that sets
 /// `_isDeleted_` deletes the row, any other changes the columns whose value
@@ -86,7 +77,7 @@ async fn write_computation_columns_in_tx(
   }
   guard found is Some(row) else { return }
   if patch.get(@core.hard_deletion_property_name) is Some(value) &&
-    is_hard_deletion_truthy(value) {
+    @runtime.is_hard_deletion_truthy(value) {
     if !is_relation {
       let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
         err => raise MigrationError::Storage(err)

@@ -701,10 +701,16 @@ fn em_hook(
 }
 
 ///|
-async test "engine schema: an engine nobody compared with a controller writes nothing" {
+async test "engine schema: an engine only registered, of the controller's schema, writes what it declares" {
   let a = em_all_ports("own")
   let all = EmWrong::new()
   for engine in em_engines {
+    // The fence of the job, and the topics and trigger keys this engine leaves.
+    let (fence, topics, keys) = match engine {
+      "OutboxEngine" => ("0", ["own.topic"], [])
+      "ScheduledTriggerEngine" => ("0", [], ["spec:own:j1"])
+      _ => ("1", ["proc.topic"], ["extproc:proc:j1:1"])
+    }
     all.both("", async fn(db, wrong) {
       let _ = em_installed(db, a)
       let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -714,20 +720,22 @@ async test "engine schema: an engine nobody compared with a controller writes no
       ctrl.register_hook(em_hook(engine, a, clock))
       em_actions(ctrl)
       let r = { ..em_rig(db, a), ctrl, }.joins()
-      wrong.refused("a job, \{engine}", [engine], async fn() {
-        r.send("make_job", em_queued_job)
-      })
-      wrong.nothing_written(engine, r)
-      wrong.refused("a clock tick, \{engine}", [engine], async fn() {
-        let _ = r.ctrl.recompute_time_dependent()
-      })
+      r.send("make_job", em_queued_job)
+      wrong.rows(r, "Job", ["id", "status", "attempt_fence"], [
+        "j1 queued " + fence,
+      ])
+      wrong.rows(r, "_Outbox_", ["topic"], topics)
+      wrong.rows(r, "_ScheduledTrigger_", ["trigger_key"], keys)
+      let _ = r.ctrl.recompute_time_dependent()
+      wrong.rows(r, "_Outbox_", ["topic"], topics)
+      wrong.rows(r, "_ScheduledTrigger_", ["trigger_key"], keys)
     })
   }
   all.none()
 }
 
 ///|
-async test "engine schema: an erasure hook nobody compared with a controller erases nothing" {
+async test "engine schema: an erasure hook only registered, of the controller's schema, erases what it declares" {
   let a = em_card_schema(true)
   em_both(async fn(db, wrong) {
     let first = em_installed(db, a)
@@ -736,18 +744,27 @@ async test "engine schema: an erasure hook nobody compared with a controller era
       ("owner_id", em_t("p-1")),
       ("holder", em_t("PLAIN-HOLDER")),
     ])
+    let payloads = first.rows("_Outbox_", ["topic", "payload_json"])
+    wrong.unless(
+      payloads.length() == 1 && payloads[0].contains("PLAIN-HOLDER"),
+      "before: _Outbox_ holds " + em_dbg(payloads),
+    )
     // Only the erasure hook, so that no other hook of the engine speaks first.
     let ctrl = @runtime.Controller::new(a, db)
     ctrl.register_pii_erasure_hook(@async_computations.OutboxEngine::new(a))
     let r = { ..first, ctrl, }.joins()
-    wrong.refused("an erasure", ["OutboxEngine"], async fn() {
-      let _ = r.ctrl.erase_subject(
-        "Person",
-        "p-1",
-        @runtime.PiiErasureMode::Erase,
-      )
-    })
-    wrong.rows(r, "Card", ["id", "holder"], ["c1 PLAIN-HOLDER"])
+    let report = r.ctrl.erase_subject(
+      "Person",
+      "p-1",
+      @runtime.PiiErasureMode::Erase,
+    )
+    wrong.rows(r, "Card", ["id", "holder"], [])
+    // The entry with the holder in it goes with the card.
+    wrong.rows(r, "_Outbox_", ["topic", "payload_json"], [])
+    wrong.unless(
+      report.fact_rows_erased == 1 && report.hook_rows_erased == 1,
+      "the report: " + em_dbg(report),
+    )
   })
 }
 

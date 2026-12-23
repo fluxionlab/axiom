@@ -1,0 +1,18 @@
+# On d558cda7 and after.
+## moon check --target native --deny-warn
+Finished. moon: ran 16 tasks, now up to date
+Finished. moon: ran 11 tasks, now up to date
+after moon info --target native, git status: 0 files changed
+## moon check --target js --deny-warn
+Finished. moon: ran 15 tasks, now up to date
+Finished. moon: ran 10 tasks, now up to date
+after moon info --target js, git status: 0 files changed
+Finished. moon: no work to do
+after moon fmt: 0 files changed
+## git diff 4219524b HEAD -- '*.mbti'
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -906,6 +906,7 @@ pub(open) trait ComputationHandle {
++  fn on_registered(Self, @core.Schema) -> Unit = _
+@@ -922,6 +923,7 @@ pub(open) trait RecordReader {
++  fn on_registered(Self, @core.Schema) -> Unit = _

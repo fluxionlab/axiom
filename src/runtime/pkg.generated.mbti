@@ -28,6 +28,8 @@ pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_u
 
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
+pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
+
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub let max_post_commit_dispatch_depth : Int32
@@ -74,6 +76,7 @@ pub(all) suberror RuntimeError {
   Idempotency(code~ : IdempotencyErrorCode, scope_namespace~ : String, idempotency_key~ : String, interaction~ : String, message~ : String)
   NestedDispatch(outer_interaction~ : String, nested_interaction~ : String, message~ : String)
   BusinessTransactionBoundary(code~ : BusinessTransactionBoundaryCode, business_transaction_name~ : String?, message~ : String)
+  InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
   PostCommitRerun(code~ : PostCommitRerunErrorCode, record_name~ : String?, record_id~ : String?, business_transaction_name~ : String?, message~ : String)
 }
 pub fn RuntimeError::action_rejected(interaction~ : String, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Self
@@ -907,6 +910,7 @@ pub(open) trait ComputationHandle {
 }
 
 pub(open) trait PiiErasureHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
   async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
 }
@@ -923,6 +927,7 @@ pub(open) trait RecordReader {
 }
 
 pub(open) trait RuntimeHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
   async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError

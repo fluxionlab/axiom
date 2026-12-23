@@ -1,0 +1,693 @@
+sqlite
+## Good alone
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  phase1 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  before_commit 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  telemetry Ping mutations=4
+  after_commit 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token]..; Update AccBox/b2[token]..
+  = attempts=1 mutations=4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token]..; Update AccBox/b2[token].. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes
+  = pings 2
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## Good in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  phase1 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  before_commit 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  = attempts=1 mutations=2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-. side_effects=0 phase=0 error=none
+  = deferred 1 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  phase1 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  before_commit 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  = attempts=1 mutations=2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  after_commit 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-. side_effects=0 phase=0 error=none
+  = committed attempts=1 mutations=2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings
+  = pings 6
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## Good in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  phase1 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  before_commit 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  = attempts=1 mutations=2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings
+  = pings 8
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## NextRow alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings
+  = pings 8
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## NextRow in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  phase1 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  before_commit 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  = attempts=1 mutations=2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## NextRow in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AfterOwnWrite alone
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AfterOwnWrite in a transaction that goes on, then a good one
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  phase1 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  before_commit 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  = attempts=1 mutations=2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AfterOwnWrite in a savepoint that is caught
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## OutputHook alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## OutputHook in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  phase1 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  before_commit 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  = attempts=1 mutations=2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## OutputHook in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## BatchHook alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## BatchHook in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  phase1 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  before_commit 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  = attempts=1 mutations=2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## BatchHook in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncHook alone
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"async refuses\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncHook in a transaction that goes on, then a good one
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"async refuses\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  phase1 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  before_commit 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  = attempts=1 mutations=2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncHook in a savepoint that is caught
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"async refuses\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"async refuses\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked \")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncAfterWrite alone
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncAfterWrite in a transaction that goes on, then a good one
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  phase1 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  before_commit 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  = attempts=1 mutations=2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## AsyncAfterWrite in a savepoint that is caught
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## EventStep alone
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-8002\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## EventStep in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-8002\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  phase1 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  before_commit 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  = attempts=1 mutations=2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 22
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+sqlite
+## EventStep in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-8002\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-8002\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-8002\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 22
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## Good alone
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  phase1 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  before_commit 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token].T; Update AccBox/b2[token].T
+  telemetry Ping mutations=4
+  after_commit 4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token]..; Update AccBox/b2[token]..
+  = attempts=1 mutations=4: Create AccPing/p1[id]-.; Create AccPing/p2[id]-.; Update AccBox/b1[token]..; Update AccBox/b2[token].. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes
+  = pings 2
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## Good in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  phase1 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  before_commit 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  = attempts=1 mutations=2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-. side_effects=0 phase=0 error=none
+  = deferred 1 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  phase1 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  before_commit 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  = attempts=1 mutations=2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-.
+  after_commit 2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p3[id]-.; Create AccPing/p4[id]-. side_effects=0 phase=0 error=none
+  = committed attempts=1 mutations=2: Create AccPing/p5[id]-.; Create AccPing/p6[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings
+  = pings 6
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## Good in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  phase1 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  before_commit 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  = attempts=1 mutations=2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p7[id]-.; Create AccPing/p8[id]-.
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings
+  = pings 8
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## NextRow alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings
+  = pings 8
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## NextRow in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  phase1 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  before_commit 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  = attempts=1 mutations=2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p13[id]-.; Create AccPing/p14[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## NextRow in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AfterOwnWrite alone
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 10
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AfterOwnWrite in a transaction that goes on, then a good one
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  phase1 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  before_commit 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  = attempts=1 mutations=2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p21[id]-.; Create AccPing/p22[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AfterOwnWrite in a savepoint that is caught
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## OutputHook alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 12
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## OutputHook in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  phase1 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  before_commit 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  = attempts=1 mutations=2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p29[id]-.; Create AccPing/p30[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## OutputHook in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## BatchHook alone
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 14
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## BatchHook in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  phase1 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  before_commit 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  = attempts=1 mutations=2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p37[id]-.; Create AccPing/p38[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## BatchHook in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncHook alone
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"async refuses\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 16
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncHook in a transaction that goes on, then a good one
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"async refuses\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  phase1 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  before_commit 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  = attempts=1 mutations=2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p45[id]-.; Create AccPing/p46[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncHook in a savepoint that is caught
+  hook.on_async_scheduled acc Some("b1")
+  async.scheduled acc Some("b1")
+  hook.on_async_scheduled acc Some("b2")
+  async.scheduled acc Some("b2")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"async refuses\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"async refuses\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked \")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncAfterWrite alone
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 18
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncAfterWrite in a transaction that goes on, then a good one
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  phase1 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  before_commit 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  = attempts=1 mutations=2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p53[id]-.; Create AccPing/p54[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## AsyncAfterWrite in a savepoint that is caught
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-7001\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-7001\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## EventStep alone
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = raised "Unsupported(\"leaked sealed-8002\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 20
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## EventStep in a transaction that goes on, then a good one
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-8002\")"
+  = deferred 0 aborted false
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.propagated 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  phase1 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  before_commit 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  = attempts=1 mutations=2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-. side_effects=0 phase=0 error=none
+  telemetry Ping mutations=2
+  after_commit 2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-.
+  = committed attempts=1 mutations=2: Create AccPing/p61[id]-.; Create AccPing/p62[id]-. side_effects=0 phase=0 error=none
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 22
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+pg
+## EventStep in a savepoint that is caught
+  async.sync_output acc Some("b1")
+  async.sync_output acc Some("b2")
+  async.sync_output acc_ev Some("b1")
+  on_rollback
+  on_rollback
+  = attempts=1 mutations=0:  side_effects=0 phase=0 error="Unsupported(\"leaked sealed-8002\")"
+  on_rollback
+  = savepoint raised "Unsupported(\"leaked sealed-8002\")"
+  on_rollback
+  = raised "Unsupported(\"body leaked sealed-8002\")"
+  = outbox rows boxes,boxes,pings,pings,boxes,boxes,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings,pings
+  = pings 22
+  = boxes (Some(Text("good-b1")), Some(Null)) (Some(Text("good-b2")), Some(Null))
+Total tests: 2, passed: 2, failed: 0.

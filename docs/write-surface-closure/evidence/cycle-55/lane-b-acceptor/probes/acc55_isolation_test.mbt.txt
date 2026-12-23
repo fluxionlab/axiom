@@ -1,0 +1,212 @@
+///|
+/// Acceptance probe, cycle 55 lane B, group 2. Uses the schema and handlers of the worker's
+/// file, compares every table byte by byte. Prints what happens in each cell.
+async fn iso_dump(driver : &@driver.DatabaseDriver) -> String {
+  let out : Array[String] = []
+  for
+    t in [
+      "BtdiLedger", "BtdiNote", "_InteractionEvent_", "_DispatchIdempotency_", "_RealDictionary_",
+    ] {
+    let rows = driver
+      .query("SELECT * FROM \"\{t}\"", [])
+      .map(r => @debug.to_string(r))
+    rows.sort()
+    out.push("\{t}=\{rows.length()}:\{rows.join("|")}")
+  }
+  out.join("\n")
+}
+
+///|
+async fn iso_run(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let h = btdi_harness(driver)
+  let rolled : Ref[Int] = Ref(0)
+  h.ctrl.register_hook(IsoHook::{ rolled, })
+  let say = fn(cell : String, text : String) {
+    println("\{label} | \{cell} | \{text.escape()}")
+  }
+  let opts = fn(iso : @driver.IsolationLevel, on : @runtime.BusinessTransactionOnDispatchError) {
+    @runtime.BusinessTransactionOptions::new(
+      name="btdi",
+      isolation=iso,
+      on_dispatch_error=on,
+    )
+  }
+  let keyed = fn(k : String) {
+    @runtime.InteractionContext::new(
+      payload=Map([("key", @driver.SqlValue::Text(k))]),
+    )
+  }
+  let show = fn(r : @runtime.DispatchResult) {
+    match r.error {
+      Some(e) => "error " + @debug.to_string(e)
+      None =>
+        "ok outcome=\{@debug.to_string(r.outcome)} iso=\{@debug.to_string(r.isolation)} read_only=\{r.read_only} mutations=\{r.mutations.length()} attempts=\{r.attempts}"
+    }
+  }
+  // 1. Two savepoints deep, the refusal is caught by the inner one; then the same key outside
+  let before = iso_dump(driver)
+  rolled.val = 0
+  let _ = h.ctrl.run_in_business_transaction(opts(ReadCommitted, Continue), async fn(bt) {
+    bt.with_savepoint(async fn(a) {
+      a.with_savepoint(async fn(b) {
+        say("two savepoints deep", show(b.dispatch("RecordLedger", keyed("same"))))
+        say(
+          "  deferred, usable",
+          "\{b.deferred_count()} \{b.is_aborted()} \{b.is_active()} rollbacks=\{rolled.val}",
+        )
+      })
+    })
+  })
+  say("  tables unchanged", (before == iso_dump(driver)).to_string())
+  say("  the same key outside", show(h.ctrl.dispatch("RecordLedger", keyed("same"))))
+  // 2. N-163 (3): a key used, dispatched where the isolation is too low, and where it is enough
+  let used = iso_dump(driver)
+  let _ = h.ctrl.run_in_business_transaction(opts(ReadCommitted, Continue), async fn(bt) {
+    say("replay, too low", show(bt.dispatch("RecordLedger", keyed("same"))))
+  })
+  say("  tables unchanged", (used == iso_dump(driver)).to_string())
+  let _ = h.ctrl.run_in_business_transaction(opts(Serializable, Continue), async fn(bt) {
+    say("replay, enough", show(bt.dispatch("RecordLedger", keyed("same"))))
+  })
+  say("  tables unchanged", (used == iso_dump(driver)).to_string())
+  // 3. What comes first: name, visibility, payload, or isolation
+  let _ = h.ctrl.run_in_business_transaction(opts(ReadCommitted, Continue), async fn(bt) {
+    say("unknown name", show(bt.dispatch("Nobody", keyed("x"))))
+    say("internal without a credential", show(bt.dispatch("CloseLedger", keyed("x"))))
+    say(
+      "internal, system credential",
+      show(
+        bt.dispatch_internal(
+          "CloseLedger",
+          keyed("x"),
+          credential=@runtime.InternalDispatchCredential::system("sys"),
+        ),
+      ),
+    )
+    say("payload missing", show(bt.dispatch("RecordLedger", @runtime.InteractionContext::new())))
+    for name in ["ListNotes", "ListAudited", "ListHeard", "PlainNote"] {
+      say("\{name} in ReadCommitted", show(bt.dispatch(name, keyed("r-" + name))))
+    }
+  })
+  // 4. A nested business transaction, from the scope and from the controller
+  try {
+    let _ = h.ctrl.run_in_business_transaction(opts(Serializable, Abort), async fn(bt) {
+      let _ = bt.run_in_business_transaction(opts(ReadCommitted, Abort), async fn(inner) {
+        inner.dispatch("RecordLedger", keyed("n1"))
+      })
+    })
+  } catch {
+    e => say("nested, from the scope", @debug.to_string(e))
+  }
+  // 5. Abort: the error of the transaction, and nothing written
+  let b5 = iso_dump(driver)
+  rolled.val = 0
+  try {
+    let _ = h.ctrl.run_in_business_transaction(opts(ReadCommitted, Abort), async fn(bt) {
+      let _ = bt.dispatch("PlainNote", keyed("goes-with-it"))
+      let _ = bt.dispatch("RecordLedger", keyed("n2")) catch {
+        e => {
+          say("Abort, what the body catches", @debug.to_string(e))
+          say("  aborted", bt.is_aborted().to_string())
+          raise e
+        }
+      }
+    })
+  } catch {
+    e => say("Abort, the error of the transaction", @debug.to_string(e))
+  }
+  say("  tables unchanged, rollbacks", "\{b5 == iso_dump(driver)} \{rolled.val}")
+  // 6. A handler registered between two transactions raises what the same interaction needs
+  h.ctrl.register_action("PlainNote", async fn(_w, _i) { () })
+  let outside = h.ctrl.dispatch("PlainNote", keyed("o"))
+  let _ = h.ctrl.run_in_business_transaction(opts(ReadCommitted, Continue), async fn(bt) {
+    say(
+      "PlainNote with a handler, outside " + @debug.to_string(outside.isolation),
+      show(bt.dispatch("PlainNote", keyed("p"))),
+    )
+  })
+  // 7. An override outside does not reach the rule inside
+  let lower = h.ctrl.dispatch(
+    "RecordLedger",
+    keyed("ov"),
+    options=@runtime.DispatchOptions::new(isolation=ReadCommitted),
+  )
+  say("override outside", show(lower))
+}
+
+///|
+priv struct IsoHook {
+  rolled : Ref[Int]
+}
+
+///|
+impl @runtime.RuntimeHook for IsoHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for IsoHook with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for IsoHook with fn after_commit(_self, _o, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for IsoHook with fn on_rollback(self, _tx) {
+  self.rolled.val += 1
+}
+
+///|
+impl @runtime.RuntimeHook for IsoHook with fn on_async_scheduled(
+  _self,
+  _c,
+  _i,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+/// Where no binding asks for more, a handler does not raise anything.
+async fn iso_plain(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "iso_plain",
+      entities=[@core.Entity::new("IsoNote", properties=[@core.Property::int("n")])],
+      interactions=[
+        @core.Interaction::new(
+          name="Add",
+          action=@core.Action::new("Add", kind=@core.ActionKind::Create),
+          visibility=@core.InteractionVisibility::Public,
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.register_action("Add", async fn(w, _i) {
+    let _ = w.create_fact("IsoNote", Map([("n", @driver.SqlValue::Int(1L))]))
+  })
+  ctrl.setup()
+  let r = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::default(),
+    async fn(bt) { bt.dispatch("Add", @runtime.InteractionContext::new()) },
+  )
+  println(
+    "\{label} | no serializable binding, default options | committed=\{r.dispatch_results.length()} rows=\{ctrl.find_records("IsoNote").length()}",
+  )
+}
+
+///|
+async test "acc55 isolation sqlite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  iso_run(db, "sqlite")
+  db.close()
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  iso_plain(db, "sqlite")
+  db.close()
+}
+
+///|
+async test "acc55 isolation pg" {
+  @driver.with_isolated_pg_db("acc55_iso", async fn(pg) { iso_run(pg, "pg") })
+  @driver.with_isolated_pg_db("acc55_isop", async fn(pg) { iso_plain(pg, "pg") })
+}

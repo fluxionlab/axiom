@@ -6,15 +6,15 @@ tier: full
 mechanism: transaction-boundary
 module: runtime
 lanes: facade-e2e, pg
-status: open
-fix-commit: none
+status: closed
+fix-commit: aecb16ba4741a86d75d7c0ebfbc1e9ad9a6daab4
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-3：「`BusinessTransactionScope::dispatch` 不读计划隔离级」。两格（SQLite、PostgreSQL）都在基线上复现。
 
 修复与跟踪：
 - `BusinessTransactionScope::dispatch` 这个写面保留，依据是该任务设计的决定 D-06（G1 删除清单）。
-- 修复按该任务价值判断 P-7 (a) 交付：被派发交互的计划隔离级高于事务隔离级时，拒绝并报类型化错误。交付安排在该任务里程碑 M-06 第 7 步，在此之前本条保持 `open`。
+- 修复按该任务价值判断 P-7 (a) 交付：被派发交互的计划隔离级高于事务隔离级时，拒绝并报类型化错误。第 55 圈 B 路修复，提交见 `fix-commit`；本条由 `open` 转 `closed`。
 - 按该任务价值判断 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
 
 ## 逐格结论
@@ -24,7 +24,7 @@ fix-commit: none
 | H-3 × SQLite | 复现 | 目标断言 `assert_eq(silent, [])`，得到 `["RecordLedger", "RecordNoteAndLedger"]`。只看 `RecordLedger` 就已复现：计划隔离级为 `Serializable`，派发没有被拒绝，`DispatchResult.isolation` 与处理器内的隔离级都是 `ReadCommitted`。这一格的违约在运行时层面；SQLite 物理上没有隔离不足，见下文「方言差异」 | `docs/write-surface-closure/evidence/cycle-1/h3-native-output.txt`、`h3-js-output.txt` |
 | H-3 × PostgreSQL | 复现 | 同上，只看 `RecordLedger` 就已复现。另外，派发过程中物理事务的隔离级为 `read committed` | 同上 |
 
-两格的结论都只依据 `RecordLedger`，即候选 H-3 原文的情形（计划隔离级高于事务隔离级）。`RecordNoteAndLedger` 是附加发现：它的计划隔离级是 `ReadCommitted`，`Controller::dispatch` 因为它注册了写处理器，在 BEGIN 之前把隔离级提到 `Serializable`，这一提升（台账 `2026-12-20-handler-dispatch-isolation.md`）不经过业务事务这条路径。P-7 (a) 的「计划隔离级」是否包含这一提升，尚待该任务主 agent 或独立评审裁定，已在该任务运行记录中提出。若裁定为只按计划隔离级，探针中 `RecordNoteAndLedger` 一项要从目标断言里拆出，否则修复后它仍为红。
+两格的结论都只依据 `RecordLedger`，即候选 H-3 原文的情形（计划隔离级高于事务隔离级）。`RecordNoteAndLedger` 是附加发现：它的计划隔离级是 `ReadCommitted`，`Controller::dispatch` 因为它注册了写处理器，在 BEGIN 之前把隔离级提到 `Serializable`，这一提升（台账 `2026-12-20-handler-dispatch-isolation.md`）不经过业务事务这条路径。P-7 (a) 的「计划隔离级」包含这一提升（负责人 2026-12-20 的补充结论，见该任务 P-7）：比较的是 `Controller::dispatch` 对该交互实际会采用的隔离级，两项都留在目标断言里。
 
 - 探针源码：`docs/write-surface-closure/evidence/cycle-1/bt_dispatch_planned_isolation_probe_test.mbt.txt`。复现的测试不进入 `src/`，因为它在修复前会使门禁失败。
 - 复跑：在产品代码与 `e225a67` 相同的检出上，从仓库根目录运行。本分支在该任务 M-01 第 4 步（首次改动产品代码）之前的提交都满足这一条；也可以直接用 `e225a67` 的检出，从本分支拷入探针文件，见 `evidence/cycle-1/00-baseline-equivalence.txt`。前两行是前置步骤：工具链路径，以及 js 所需的 `node_modules` 和隔离 PostgreSQL 容器（`127.0.0.1:55439`）。
@@ -55,11 +55,42 @@ fix-commit: none
   - `src/handler_dispatch_isolation_test.mbt`：只经 `Controller::dispatch`。它对应的台账条目 `2026-12-20-handler-dispatch-isolation.md` 的入口普查表，把 `BusinessTransactionScope::dispatch` 记为「不适用：业务事务内写入的隔离级不在范围内」。
   - `src/runtime/v2_properties_and_routing_test.mbt` 的 `Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation`、`src/pg_full_stack_transactions_e2e_test.mbt` 的业务事务段：都在业务事务内派发，但被派发交互要求的隔离级都不高于事务隔离级。
   - 应负责的 lane：facade-e2e + pg。
-- 逃逸证明（escape-proof 命令与结果）：上列测试在基线上全部通过。`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0（wasm-gc 82、native 839、js 806），`1ad923a` 与 `e225a67` 的产品代码相同（`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」。要求可串行化的两种来源都由绑定决定（`requires_serializable=true` 或数据轨 `Transform`）。检索同时出现这两种绑定之一与 `run_in_business_transaction` 的测试文件（`rg -l 'requires_serializable=true|TransformTrack::DataTrack' src -g '*_test.mbt' | xargs rg -l run_in_business_transaction`），只有 `src/runtime/v2_runtime_contracts_test.mbt`。该文件的两段业务事务（`:1078`、`:1477` 起的测试）所在的 schema 都不含这类绑定。用 `scripts/escape-proof.sh` 对修复前后各跑一次的证明属于该任务 M-06 第 7 步。
+- 逃逸证明（escape-proof 命令与结果）：上列测试在基线上全部通过。`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0（wasm-gc 82、native 839、js 806），`1ad923a` 与 `e225a67` 的产品代码相同（`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」。要求可串行化的两种来源都由绑定决定（`requires_serializable=true` 或数据轨 `Transform`）。检索同时出现这两种绑定之一与 `run_in_business_transaction` 的测试文件（`rg -l 'requires_serializable=true|TransformTrack::DataTrack' src -g '*_test.mbt' | xargs rg -l run_in_business_transaction`），只有 `src/runtime/v2_runtime_contracts_test.mbt`。该文件的两段业务事务（`:1078`、`:1477` 起的测试）所在的 schema 都不含这类绑定。修复之前的 `99ab94f` 上，前两份测试用 `scripts/escape-proof.sh` 单独跑过，native 与 js 都是 `ESCAPE-PROOF: green`：`src '*dispatch isolation*'` 6 / 6，`src/runtime 'Pass 6 static transaction isolation direct dispatch*'` 1 / 1（`docs/write-surface-closure/evidence/cycle-55/lane-b/isolation/nearest-*.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：隔离级测试的机制正常，既断言值，也覆盖两个方言。缺的是「派发入口」这一维度：只枚举了 `Controller::dispatch`，没有枚举 `BusinessTransactionScope::dispatch`（及经它转发的 `dispatch_internal`）。上一次修复的普查表明确把它排除在外。
-- 要补的覆盖（层、推导方法、目标文件）：待该任务 M-06 第 7 步。最低要求是把本条探针以回归测试的形式放进 `src/`（facade-e2e + pg，SQLite 与 PostgreSQL × native 与 js），并按 P-7 (a) 断言类型化错误。入口维度从 `execute_dispatch_attempt_in_tx` 的全部调用方派生。
-- 类别普查（修复后；A / B）：待该任务 M-06 第 7 步。
-- red-first 证明（修复后；命令与结果）：待该任务 M-06 第 7 步。探针只使用修复前后都存在的公开符号：`register_action`、处理器内的 `create_fact`、`register_hook`、`run_in_business_transaction`、`bt.dispatch` 与读方法，不经将被删除的直写入口播种数据。它的目标断言接受任何报错，不引用尚不存在的错误变体。因此放进 `src/` 后，`bash scripts/escape-proof.sh src <修复前提交> 'business transaction dispatch below the required isolation*'` 预期得到 `red [test-failure]`。
+- 要补的覆盖（层、推导方法、目标文件）：facade-e2e + pg，`src/business_transaction_dispatch_isolation_test.mbt`，SQLite 与 PostgreSQL × native 与 js。维度与来源：
+  - 交互 7 种，按 `Controller::dispatch` 怎样得出隔离级分：计划值、写处理器的提升、`Internal`（经 `dispatch_internal`）、没有处理器的写、只读 `Get`、落事件的 `Get`、被可串行化绑定订阅的 `Get`。每种的要求值先由 `Controller::dispatch` 的结果核对，不只写在表里；
+  - 事务的隔离级 2 种（`IsolationLevel` 的全部取值）；
+  - 在事务体里或在保存点里；
+  - 失败的派发怎样处理：`Abort`、`Continue`。
+
+  被拒绝的格断言：错误的种类与四个字段；处理器没有运行；业务表、`_InteractionEvent_`、`_DispatchIdempotency_` 的行数不变；`Continue` 之下事务照常往下走并提交。没有被拒绝的格断言派发成功，隔离级等于事务的。
+- 规则与各入口的结论：次序是 `ReadCommitted` < `Serializable`；计划为 `ReadOnly` 的按 `ReadCommitted` 执行，任何事务都满足（`isolation_satisfies`）。
+
+  | 入口或情形 | 结论 |
+  |---|---|
+  | `BusinessTransactionScope::dispatch` | 要求的隔离级高于事务的：报 `RuntimeError::InsufficientIsolation`，在打开保存点、占用幂等键之前。等于或低于：不变 |
+  | `dispatch_internal` | 经 `dispatch`，同一规则 |
+  | 保存点里的派发 | 同一个作用域，同一规则 |
+  | 嵌套的 `run_in_business_transaction` | 不变：一律以 `Reentrant` 拒绝，没有内层的隔离级可比 |
+  | 只读 `Get`（没有订阅者，也不落事件） | 不会被拒绝：顶层也不开事务 |
+  | 落事件或加锁的 `Get` | 按计划值比较；被可串行化的绑定订阅时，在 `ReadCommitted` 的事务里被拒绝 |
+  | 系统交互（`InteractionVisibility::Internal`） | 没有例外，同一规则。框架自己派发它们的地方（定时触发）走 `Controller::dispatch`，自己开事务，不受影响 |
+  | 幂等键已经用过的重放 | 同样拒绝；只读过代码，没有写测试 |
+
+  `Controller::dispatch` 的 `isolation_override` 仍可以由调用方写明取更低的隔离级；事务内派发没有这个选项。
+- 类别普查（修复后）：`Controller::execute_dispatch_attempt_in_tx` 的全部调用方，与其它在已开的事务里执行交互的入口。
+
+  | 调用方 | 状态 |
+  |---|---|
+  | `Controller::dispatch`（经 `dispatch_with_post_commit_depth`） | covered：隔离级在 BEGIN 之前由 `resolve_dispatch_isolation` 决定 |
+  | `BusinessTransactionScope::dispatch` | covered：用同一个函数求要求值，低于它就拒绝 |
+  | 事件源（`dispatch_event_source`） | 不适用：自己开事务，业务事务的作用域没有派发事件源的方法 |
+
+- red-first 证明（修复后；命令与结果）：过滤式 `'business transaction dispatch below the required isolation*'`。
+  - `bash scripts/escape-proof.sh --target native|js src 99ab94f '<过滤式>'` → `Total tests: 2, passed: 0, failed: 2`，`ESCAPE-PROOF: red [test-failure]`。
+  - 同一命令在 `ace75ac` 上 → `Total tests: 2, passed: 2`，`ESCAPE-PROOF: green`。
+  - 输出：`docs/write-surface-closure/evidence/cycle-55/lane-b/isolation/`。测试从错误的文本读出种类与字段，不引用新的错误，所以在修复之前也能编译。
+  - 判别：变体与结果见 `docs/write-surface-closure/evidence/cycle-55/lane-b/variants/group2.json`、`group2.txt`。
 - 最小 schema 复现（下游报告时必填）：不适用。候选来自 issue #23 最后一条评论的读码推断，复现用的是本仓库的最小 schema：两个实体、一个带 `requires_serializable` 的 `Count` 绑定、两个交互。
 - 依赖缺陷（仅 C2）：不适用。

@@ -1059,13 +1059,21 @@ fn build_external_process_timeout_payload_json(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
   self,
   storage,
   driver,
 ) {
-  self.schema.compare(storage.schema)
-  let _ = self.schema.declared()
+  let _ = self.schema.declared_for(storage.schema)
   self.storage_cache = Some(storage)
   setup_outbox_table(storage.schema_dialect, driver)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)

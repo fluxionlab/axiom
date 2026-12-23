@@ -1,0 +1,853 @@
+{
+ "files": [
+  "src/now_ms_default_insert_paths_test.mbt",
+  "src/facade_test.mbt",
+  "src/filtered_views_cascade_test.mbt",
+  "src/runtime/async_hook_test.mbt",
+  "src/runtime/v2_properties_and_routing_test.mbt",
+  "src/runtime/v2_update_policy_pushdown_test.mbt",
+  "src/runtime/external_process_coownership_guard_test.mbt",
+  "src/runtime/v21_transactional_audit_test.mbt",
+  "src/runtime/business_transaction_known_secrets_test.mbt",
+  "src/runtime/dispatch_event_secrets_test.mbt",
+  "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+  "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+  "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+  "src/runtime/v2_runtime_contracts_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "W11 the computation gets the kernel's event (one by one) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        let ev = detached_event(recorded)",
+     "new": "        let ev = recorded"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "W12 the computation gets the kernel's events (batch) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          batch_events.push(detached_event(item.0))",
+     "new": "          batch_events.push(item.0)"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "no-initialization-of-created-rows [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      if initialized_by_node[t_node_idx].contains(rid) {\n",
+     "new": "      if true || initialized_by_node[t_node_idx].contains(rid) {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "P2 the phase 1 wave of a dispatch takes the clock at the wave [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    sched,\n    tx,\n    now_ms,\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n",
+     "new": "    sched,\n    tx,\n    self.clock.now_ms(),\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P5 the async hooks are not told of a dispatch in a business transaction that deletes [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    events.iter().any(ev => ev.kind == @core.MutationEventKind::Delete) &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P6 the writes of a dispatch in a business transaction are not propagated [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P7 a Get in a business transaction leaves an interaction event [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    Some(p) => p.persist_interaction_event\n",
+     "new": "    Some(p) => p.persist_interaction_event || defer_transactional_audit\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "W14 the async hooks are not told of a dispatch of its own when there is no handle [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (!defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "W15 the async hooks are not told of a dispatch in a business transaction when there is no handle [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S6 a dispatch in a business transaction always reads the whole old record [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot)\n",
+     "new": "  let need_audit_full_snapshot = defer_transactional_audit ||\n    (!self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot))\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S11 a Public interaction dispatched in a business transaction counts as Protected [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          interaction_visibility: interaction.visibility,\n",
+     "new": "          interaction_visibility: if defer_transactional_audit { @core.InteractionVisibility::Protected } else { interaction.visibility },\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P3 a failed dispatch under Continue loses the kind of its error [cycle-54/lane-b-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            error: Some(lifted),\n",
+     "new": "            error: Some(\n              RuntimeError::ActionFailed(\n                interaction=interaction_name,\n                message=\"lost\",\n              ),\n            ),\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P4 a Get after a write in a business transaction is persisted [cycle-54/lane-b-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S1 the writes of a dispatch that ends well are rolled back [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S3 W7 the writes of a failed dispatch stay in the business transaction [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          let mut sp_rollback_ok = true\n          self.tx.rollback_to_savepoint(sp_name) catch {\n            _ => sp_rollback_ok = false\n          }\n",
+     "new": "          let sp_rollback_ok = true\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Continue =>\n          {\n",
+     "new": "        BusinessTransactionOnDispatchError::Continue => {\n          self.deferred.push({\n            interaction_name,\n            ctx,\n            event_id: \"\",\n            mutations: [],\n            data: [],\n            after_dispatch_context: Map([]),\n            outcome: None,\n            attempts: 1,\n            isolation: self.isolation,\n            secret_keys,\n            secret_values: [],\n          })\n          {\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n",
+     "new": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n        }\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "U6 a dispatch in a business transaction is propagated twice [cycle-54/lane-b-step4/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE\n",
+     "new": "  if defer_transactional_audit {\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n  }\n  // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "AV4 the rows an admission snapshot locks are not reported [cycle-54/lane-b-step5-acceptor/variants/mine.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  collect_secret_values_from_snapshot(\n    self.schema.plan(),\n    self.storage.table_map,\n    snapshot,\n    secret_values,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "AV9 hooks are not told before a dispatch in a transaction is released [cycle-54/lane-b-step5-acceptor/variants/mine.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)\n  let outcome = match participation {",
+     "new": "  let outcome = match participation {"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "AV10 the phase 1 wave is propagated without the async hooks [cycle-54/lane-b-step5-acceptor/variants/mine.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      phase1_wave,\n      self.hooks,\n      self.async_hooks,\n",
+     "new": "      phase1_wave,\n      self.hooks,\n      [],\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "A7 a dispatch in a business transaction takes the clock of the transaction [cycle-53/lane-b-m06/m06/variants.json] (2)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          sched,\n          now_ms,\n          self.isolation,\n          use_for_update,\n",
+     "new": "          sched,\n          0L,\n          self.isolation,\n          use_for_update,\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json] (2)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Continue =>\n          {\n",
+     "new": "        BusinessTransactionOnDispatchError::Continue => {\n          self.deferred.push({\n            interaction_name,\n            ctx,\n            event_id: \"\",\n            mutations: [],\n            data: [],\n            after_dispatch_context: Map([]),\n            outcome: None,\n            attempts: 1,\n            isolation: self.isolation,\n            secret_keys,\n          })\n          {\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n",
+     "new": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n        }\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "W6 a Get in a business transaction reads outside it [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            ReadExecutor::Tx(self.tx),\n",
+     "new": "            ReadExecutor::Driver(self.controller.driver),\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "W8 the events of the phase 1 hooks are not propagated [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if phase1_wave.length() > 0 {\n",
+     "new": "  if phase1_wave.length() > 0 && self.hooks.length() == 0 {\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "W9 a dispatch in a business transaction returns no mutation [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      interaction_name,\n      mutations: redacted_events,\n      data: final_data,\n",
+     "new": "      interaction_name,\n      mutations: [],\n      data: final_data,\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "K11 top-level: the read-only Get gets an empty list [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          @driver.IsolationLevel::ReadCommitted,\n          secret_keys,\n          secret_values,\n",
+     "new": "          @driver.IsolationLevel::ReadCommitted,\n          secret_keys,\n          [],\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "K12 top-level: the read-only Get gets no secret keys [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          @driver.IsolationLevel::ReadCommitted,\n          secret_keys,\n",
+     "new": "          @driver.IsolationLevel::ReadCommitted,\n          Map([]),\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "K13 in a transaction the read-only Get gets no secret keys [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            self.isolation,\n            secret_keys,\n",
+     "new": "            self.isolation,\n            Map([]),\n"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "D2 hooks are not told of a failed dispatch [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.controller.notify_rollback(self.tx.tx_id())\n          let lifted",
+     "new": "          let lifted"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "D3 hooks are not told of a failed Get [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            self.controller.notify_rollback(self.tx.tx_id())\n            raise lift",
+     "new": "            raise lift"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "D4 a failed dispatch does not abort the transaction [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.aborted = true\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "H4 the phase 1 hooks' context keeps no full old records [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    full_old_record_entities=Some(dyn_full),\n  )\n  let phase1_wave",
+     "new": "    full_old_record_entities=None,\n  )\n  let phase1_wave"
+    }
+   ],
+   "killers": [
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/facade_test.mbt",
+    "src/filtered_views_cascade_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt"
+   ]
+  },
+  {
+   "name": "P1 the propagation starts at rank 0 [cycle-54/lane-b-step5/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "if start_rank < 0 { 0 } else { start_rank }",
+     "new": "{\n    ignore(start_rank)\n    0\n  }"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  }
+ ]
+}
