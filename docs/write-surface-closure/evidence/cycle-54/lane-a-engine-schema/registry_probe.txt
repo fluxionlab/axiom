@@ -1,0 +1,13 @@
+# registry_probe.mbt.txt copied to src/zz_registry_test.mbt, at 2725e66, and removed again: moon test --target <target> src/zz_registry_test.mbt
+## native
+sqlite: registry from A: an entry of 1.25 gives total Some(Int(125))
+sqlite: registry from B: an entry of 1.25 gives total Some(Int(100))
+pg: registry from A: an entry of 1.25 gives total Some(Decimal({ unscaled: 125, scale: 2 }))
+pg: registry from B: an entry of 1.25 gives total Some(Decimal({ unscaled: 100, scale: 2 }))
+Total tests: 1, passed: 1, failed: 0.
+## js
+sqlite: registry from A: an entry of 1.25 gives total Some(Int(125))
+sqlite: registry from B: an entry of 1.25 gives total Some(Int(100))
+pg: registry from A: an entry of 1.25 gives total Some(Decimal({ unscaled: 125, scale: 2 }))
+pg: registry from B: an entry of 1.25 gives total Some(Decimal({ unscaled: 100, scale: 2 }))
+Total tests: 1, passed: 1, failed: 0.

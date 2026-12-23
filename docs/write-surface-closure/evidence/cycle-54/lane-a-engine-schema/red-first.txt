@@ -546,3 +546,33 @@ Total tests: 20, passed: 2, failed: 18.
   pg: the first from then on, ExternalProcessEngine: not refused
   pg: Job holds [j1; j2], not [j1]
 Total tests: 20, passed: 2, failed: 18.
+
+# The cell added by 539c813, on the product code of a51f414
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'engine schema: an engine refused by a controller*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:951 ("engine schema: an engine refused by a controller scrubs no error text either") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: fail_outbox, attached to its own since=false: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: fail_outbox, attached to its own since=true: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: fail_outbox, attached to its own since=false: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: fail_outbox, attached to its own since=true: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'engine schema: an engine refused by a controller*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:951 ("engine schema: an engine refused by a controller scrubs no error text either") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite: fail_outbox, attached to its own since=false: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: fail_outbox, attached to its own since=true: not refused
+  sqlite: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  sqlite: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+  pg: fail_outbox, attached to its own since=false: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: fail_outbox, attached to its own since=true: not refused
+  pg: _Outbox_ holds [1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"w","message":"the service said PLAIN-TOKEN"}], not [0 -]
+  pg: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

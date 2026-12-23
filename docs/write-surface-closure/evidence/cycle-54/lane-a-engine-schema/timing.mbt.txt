@@ -1,0 +1,46 @@
+///|
+fn zz_now() -> Int64 {
+  let clock : &@runtime.Clock = @runtime.SystemClock::new()
+  clock.now_ms()
+}
+
+///|
+test "zz time" {
+  let make = fn(n : Int32) -> @core.Schema raise {
+    let entities = Array::makei(n, i => {
+      @core.Entity::new("E\{i}", properties=Array::makei(20, k => {
+        @core.Property::string("p\{k}")
+      }))
+    })
+    let outboxes = Array::makei(n, i => {
+      @core.OutboxSpec::new(
+        name="o\{i}",
+        topic="t\{i}",
+        source_record="E\{i}",
+        payload_fields=["p1", "p2"],
+      )
+    })
+    @core.Schema::compile([@core.SchemaModule::new("m", entities~, outboxes~)])
+  }
+  for n in [10, 100, 400] {
+    let t0 = zz_now()
+    let a = make(n)
+    let b = make(n)
+    let t1 = zz_now()
+    let same = same_declarations(a, b)
+    let t2 = zz_now()
+    let mut hits = 0
+    for k = 0; k < 100000; k = k + 1 {
+      if same_declarations(a, a) {
+        hits = hits + 1
+      }
+    }
+    let t3 = zz_now()
+    let made = t1 - t0
+    let compared = t2 - t1
+    let short = t3 - t2
+    println(
+      "entities=\{n} chars=\{written_out(a).length()} compile two=\{made}ms compare=\{compared}ms same=\{same}; one and the same value \{hits} times=\{short}ms",
+    )
+  }
+}
