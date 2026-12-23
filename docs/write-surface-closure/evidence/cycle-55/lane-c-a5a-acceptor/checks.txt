@@ -1,0 +1,68 @@
+# Checks of the acceptance of the first part of batch A5. The branch is at 64ee7bfc plus bcba8bf2 (own dispositions); src/ is that of 8efac751. E is docs/write-surface-closure/evidence.
+$ git diff --stat 8efac751 HEAD -- src
+no difference
+$ bash E/cycle-30/regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE; violations 0
+$ python3 -B E/cycle-54/lane-a/population/positions.py
+rows 85 errors 0
+$ python3 -B E/cycle-55/lane-a-acceptor/scripts/changed_rows.py 8f2cb097 HEAD <the 13 rows>
+rows compared 416, not dispatched 0, dispatched but not changed 0
+  the same without SC-005: not dispatched 1
+  the same at 12c372c0 with SC-006 added: dispatched but not changed 1: SC-006
+$ bash E/cycle-55/lane-c-a5a/facts.sh 8efac751 | cmp - E/cycle-55/lane-c-a5a/facts.txt
+identical
+$ every file:line of the 13 grounds printed from 8efac751
+each is the line the ground says it is
+$ twins: the 13 grounds with every file:line replaced by one mark, compared as text
+11 different texts; OV-007 = OV-010 = OV-013
+$ unadjudicated.py, a copy whose mark takes 9b829e7 and 8efac75
+at 8f2cb097: 300; at 12c372c0: 287 (it counts the 7 rows sent back as done; without them 294)
+$ git diff 8f2cb097 12c372c0 -- docs/write-surface-closure/population-additions.md
+no difference
+$ grep of 'Mutations' in every pkg.generated.mbti at 8efac751
+three variants, none with a payload: async_computations :113 SyncMutations, :138 Mutations; runtime :278 Mutations
+$ OV-003 and OV-010 written as 本项关闭（处置：删除，D-13 (iii) (I2)） in the input file of the batch, in the clone, regen.sh, then put back
+appendix H gives both 删除, 照抄归类栏, 不再裁定, rule L1; violations 0
+$ SC-005 written as 本项关闭（处置：保留；前提：SC-026、SC-031 加闸，D-11，M-04）, in the same way
+appendix H gives 保留, M-04 末, rule L2; violations 0
+$ the rows of appendix H of the class 内核跨包管道
+TR-163, HX-052, HX-059: 加闸; SC-005: 不关闭
+$ the numbers of appendix F in OV-001 and OV-004, against population.md
+SW-027 delete_in_tx, SW-029 delete_relation_in_tx, SW-034 set_global_value_in_tx (reached through change_global_value_in_tx, src/storage/global_state.mbt:404),
+SW-036 update_in_tx, SW-039 update_relation_by_id_in_tx, K4 foreign keys in a patch, K5 payloads of a blob store: as the grounds use them
+$ TR-155, TR-156 in population.md, printed
+both '列上规则要求每一列都是该关系的列，并拒绝别的声明所有的列'; no mention of the exception; TR-151 to TR-153 have it
+$ the functions of src/computations (not tests) that return FullRecomputeFallback
+compute_incremental, or helpers (compute_bool_agg_incremental, execute_sum_incremental, ExtremumCore::apply_candidate_transition);
+the callers of the helpers, followed one by one, are the compute_incremental methods; no compute_full
+$ git show 0a81e35 (tree of the population), read only, not run
+src/migration/recompute_executor.mbt:2755 'Properties(..) | Entity(_) | Relation(_) => ()' and :2815 'FullRecomputeFallback(_) => ()';
+src/runtime/scheduler.mbt:1519 'FullRecomputeFallback(_) => ()' and :1669 writes the one column of a Properties target: the same as at 8efac751
+$ probes: probes/out-native.txt, probes/out-js.txt (SQLite and the isolated PostgreSQL on 127.0.0.1:55439)
+lockf -k <variants.lock> moon test --target native src/migration/zz_c55v_wbtest.mbt ; NODE_PATH=<worktree>/node_modules ... --target js ..., in the clone
+both: Total tests: 3, passed: 3, failed: 0 (they print, they do not assert)
+the sorted lines of native and js are the same; the 144 labelled lines of SQLite and those of PostgreSQL are the same but for the name
+$ databases left behind: select count(*) from pg_database where datname like 'axiom_test_%c55v%'
+0
+Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.
+
+# Second acceptance: ba1820fe against a387a3a7
+$ git diff --stat 8efac751 ba1820fe -- src
+(empty)
+$ regen.sh WORKTREE <scratch>/regen4
+population.md: identical to WORKTREE; violations 0; exit 0
+$ positions.py
+rows 87 errors 0
+$ changed_rows.py a387a3a7 ba1820fe <the 13 rows>
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0
+without TR-156: not dispatched 1, exit 1; with OV-001 added: dispatched but not changed 1, exit 1
+$ facts.sh 8efac751
+identical to facts.txt; sections 1 to 8 identical to those at a387a3a7
+$ OV-001, OV-004, OV-007, OV-013 against 12c372c0: identical
+$ OV-008, OV-009, SC-001, SC-003, TR-155, TR-156 against a387a3a7: one insertion each, nothing else
+$ bases of the 12 judged rows without positions: 11 texts, OV-007 = OV-013
+$ every position of the changed sentences printed next to its line: agrees
+$ unadjudicated, ba1820fe: 285
+$ grep of src/migration (not tests) for any run of a handle or any propagation: compute_full at 4 places, no other
+$ grep of src (not tests) for AsyncReturnApplyResult: told apart at handle.mbt:214 and :334, and in settled
+No probe was run for TR-156: the code decides it. Not run: ci.sh, whole-package tests, variants (dispatch).

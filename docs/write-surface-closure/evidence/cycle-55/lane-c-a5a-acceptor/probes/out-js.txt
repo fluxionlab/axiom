@@ -1,0 +1,358 @@
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55x-acceptor/clone/src/migration/zz_c55v_wbtest.mbt:201:15 ]
+     │
+ 201 │       compute=async fn(_ctx, _host) {
+     │               ──┬──  
+     │                 ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55x-acceptor/clone/src/migration/zz_c55v_wbtest.mbt:208:20 ]
+     │
+ 208 │       async_return=async fn(_rctx, _result, _args) {
+     │                    ──┬──  
+     │                      ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55x-acceptor/clone/src/migration/zz_c55v_wbtest.mbt:401:30 ]
+     │
+ 401 │                 async_return=async fn(_r, _v, _a) {
+     │                              ──┬──  
+     │                                ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Sqlite Property(code) Value batch None: installed Out [a/first/-] total []
+Sqlite Property(code) Value batch None: rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Property(code) Value batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Property(code) Value batch None: run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Sqlite batch None: tasks before 0, runs 0
+Sqlite batch None: after one row is created, tasks [pending], runs 1
+Sqlite batch None: migrated, runs of the handle 0, calls of the handler 1, code [from the handler]
+Sqlite SyncEntityRecords allow_manual_value true with none: rows tagged Some(Null) serial Some(Int(1))
+Sqlite SyncEntityRecords allow_manual_value true with none: ok
+Postgres batch None: tasks before 0, runs 0
+Postgres Property(code) Value batch None: installed Out [a/first/-] total []
+Postgres batch None: after one row is created, tasks [pending], runs 1
+Postgres SyncEntityRecords allow_manual_value true with none: rows tagged Some(Null) serial Some(Int(1))
+Postgres SyncEntityRecords allow_manual_value true with none: ok
+Sqlite SyncEntityRecords allow_manual_value true with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+Postgres SyncEntityRecords allow_manual_value true with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+Postgres Property(code) Value batch None: rebuild None, runs 1, Out [a/second/-] total []
+Postgres Property(code) Value batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite SyncEntityRecords allow_manual_value true with serial: rows tagged Some(Null) serial Some(Int(41))
+Sqlite SyncEntityRecords allow_manual_value true with serial: ok
+Postgres Property(code) Value batch None: run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Postgres batch None: migrated, runs of the handle 0, calls of the handler 1, code [from the handler]
+Sqlite Property(code) Value batch Some(1): installed Out [a/first/-] total []
+Sqlite Property(code) Value batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Property(code) Value batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Property(code) Value batch Some(1): run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Sqlite batch Some(1): tasks before 0, runs 0
+Sqlite batch Some(1): after one row is created, tasks [pending], runs 1
+Sqlite batch Some(1): migrated, runs of the handle 0, calls of the handler 1, code [from the handler]
+Postgres SyncEntityRecords allow_manual_value true with serial: rows tagged Some(Null) serial Some(Int(41))
+Postgres SyncEntityRecords allow_manual_value true with serial: ok
+Postgres batch Some(1): tasks before 0, runs 0
+Postgres batch Some(1): after one row is created, tasks [pending], runs 1
+Sqlite SyncEntityRecords allow_manual_value false with none: rows tagged Some(Null) serial Some(Int(1))
+Sqlite SyncEntityRecords allow_manual_value false with none: ok
+Postgres Property(code) Value batch Some(1): installed Out [a/first/-] total []
+Postgres SyncEntityRecords allow_manual_value false with none: rows tagged Some(Null) serial Some(Int(1))
+Postgres SyncEntityRecords allow_manual_value false with none: ok
+Sqlite SyncEntityRecords allow_manual_value false with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+Postgres Property(code) Value batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Postgres Property(code) Value batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Postgres batch Some(1): migrated, runs of the handle 0, calls of the handler 1, code [from the handler]
+Postgres Property(code) Value batch Some(1): run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Postgres SyncEntityRecords allow_manual_value false with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+Sqlite SyncEntityRecords allow_manual_value false with serial: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'serial' on 'Out'",
+)
+Sqlite Property(code) FullRecomputeFallback batch None: installed Out [a/first/-] total []
+Sqlite Property(code) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Property(code) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Property(code) FullRecomputeFallback batch None: run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Postgres SyncEntityRecords allow_manual_value false with serial: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'serial' on 'Out'",
+)
+Postgres Property(code) FullRecomputeFallback batch None: installed Out [a/first/-] total []
+Sqlite SyncRelationLinks allow_manual_value true with none: rows tagged Some(Null) serial Some(Int(1))
+Sqlite SyncRelationLinks allow_manual_value true with none: ok
+Postgres SyncRelationLinks allow_manual_value true with none: rows tagged Some(Null) serial Some(Int(1))
+Postgres SyncRelationLinks allow_manual_value true with none: ok
+Postgres Property(code) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/-] total []
+Postgres Property(code) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Property(code) FullRecomputeFallback batch None: run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Sqlite SyncRelationLinks allow_manual_value true with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Lk'",
+)
+Sqlite Property(code) FullRecomputeFallback batch Some(1): installed Out [a/first/-] total []
+Sqlite Property(code) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Property(code) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Property(code) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Postgres SyncRelationLinks allow_manual_value true with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Lk'",
+)
+Postgres Property(code) FullRecomputeFallback batch Some(1): installed Out [a/first/-] total []
+Sqlite SyncRelationLinks allow_manual_value true with serial: rows tagged Some(Null) serial Some(Int(41))
+Sqlite SyncRelationLinks allow_manual_value true with serial: ok
+Postgres SyncRelationLinks allow_manual_value true with serial: rows tagged Some(Null) serial Some(Int(41))
+Postgres SyncRelationLinks allow_manual_value true with serial: ok
+Sqlite SyncRelationLinks allow_manual_value false with none: rows tagged Some(Null) serial Some(Int(1))
+Sqlite SyncRelationLinks allow_manual_value false with none: ok
+Postgres Property(code) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Postgres Property(code) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Property(code) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Postgres SyncRelationLinks allow_manual_value false with none: rows tagged Some(Null) serial Some(Int(1))
+Postgres SyncRelationLinks allow_manual_value false with none: ok
+Sqlite Property(code) Skip batch None: installed Out [a/first/-] total []
+Sqlite Property(code) Skip batch None: rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Property(code) Skip batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Property(code) Skip batch None: run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Sqlite SyncRelationLinks allow_manual_value false with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Lk'",
+)
+Postgres Property(code) Skip batch None: installed Out [a/first/-] total []
+Postgres SyncRelationLinks allow_manual_value false with tagged: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'tagged' on 'Lk'",
+)
+Sqlite SyncRelationLinks allow_manual_value false with serial: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'serial' on 'Lk'",
+)
+Postgres SyncRelationLinks allow_manual_value false with serial: raised ComputationFailed(
+  computation="w",
+  message="output attempted to write unowned property 'serial' on 'Lk'",
+)
+Postgres Property(code) Skip batch None: rebuild None, runs 1, Out [a/first/-] total []
+Postgres Property(code) Skip batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Property(code) Skip batch None: run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Sqlite Property(code) Skip batch Some(1): installed Out [a/first/-] total []
+Sqlite Property(code) Skip batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Property(code) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Property(code) Skip batch Some(1): run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Postgres Property(code) Skip batch Some(1): installed Out [a/first/-] total []
+Postgres Property(code) Skip batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Postgres Property(code) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Property(code) Skip batch Some(1): run time, dependency ok, runs 2, Out [a/first/- z/-/-] total []
+Sqlite Property(code) RecordPatch batch None: installed Out [a/first/-] total []
+Sqlite Property(code) RecordPatch batch None: rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Property(code) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Property(code) RecordPatch batch None: run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Postgres Property(code) RecordPatch batch None: installed Out [a/first/-] total []
+Postgres Property(code) RecordPatch batch None: rebuild None, runs 1, Out [a/second/-] total []
+Postgres Property(code) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Postgres Property(code) RecordPatch batch None: run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Sqlite Property(code) RecordPatch batch Some(1): installed Out [a/first/-] total []
+Sqlite Property(code) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Property(code) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Property(code) RecordPatch batch Some(1): run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Postgres Property(code) RecordPatch batch Some(1): installed Out [a/first/-] total []
+Postgres Property(code) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Postgres Property(code) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Postgres Property(code) RecordPatch batch Some(1): run time, dependency ok, runs 2, Out [a/second/- z/second/-] total []
+Sqlite Properties(code) Value batch None: installed Out [a/first/-] total []
+Sqlite Properties(code) Value batch None: rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) Value batch None: run time, new row ok, runs 1, Out [a/first/- z/second/-] total []
+Sqlite Properties(code) Value batch None: run time, dependency ok, runs 0, Out [a/first/- z/second/-] total []
+Postgres Properties(code) Value batch None: installed Out [a/first/-] total []
+Postgres Properties(code) Value batch None: rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) Value batch None: run time, new row ok, runs 1, Out [a/first/- z/second/-] total []
+Postgres Properties(code) Value batch None: run time, dependency ok, runs 0, Out [a/first/- z/second/-] total []
+Sqlite Properties(code) Value batch Some(1): installed Out [a/first/-] total []
+Sqlite Properties(code) Value batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) Value batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/second/-] total []
+Sqlite Properties(code) Value batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/second/-] total []
+Postgres Properties(code) Value batch Some(1): installed Out [a/first/-] total []
+Postgres Properties(code) Value batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) Value batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/second/-] total []
+Postgres Properties(code) Value batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/second/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch None: installed Out [a/first/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch None: run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Postgres Properties(code) FullRecomputeFallback batch None: installed Out [a/first/-] total []
+Postgres Properties(code) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Properties(code) FullRecomputeFallback batch None: run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch Some(1): installed Out [a/first/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Postgres Properties(code) FullRecomputeFallback batch Some(1): installed Out [a/first/-] total []
+Postgres Properties(code) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Properties(code) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) Skip batch None: installed Out [a/first/-] total []
+Sqlite Properties(code) Skip batch None: rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) Skip batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) Skip batch None: run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Postgres Properties(code) Skip batch None: installed Out [a/first/-] total []
+Postgres Properties(code) Skip batch None: rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) Skip batch None: run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Properties(code) Skip batch None: run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) Skip batch Some(1): installed Out [a/first/-] total []
+Sqlite Properties(code) Skip batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Sqlite Properties(code) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) Skip batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Postgres Properties(code) Skip batch Some(1): installed Out [a/first/-] total []
+Postgres Properties(code) Skip batch Some(1): rebuild None, runs 1, Out [a/first/-] total []
+Postgres Properties(code) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/- z/-/-] total []
+Postgres Properties(code) Skip batch Some(1): run time, dependency ok, runs 0, Out [a/first/- z/-/-] total []
+Sqlite Properties(code) RecordPatch batch None: installed Out [a/first/-] total []
+Sqlite Properties(code) RecordPatch batch None: rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Properties(code) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Properties(code) RecordPatch batch None: run time, dependency ok, runs 0, Out [a/second/- z/second/-] total []
+Postgres Properties(code) RecordPatch batch None: installed Out [a/first/-] total []
+Postgres Properties(code) RecordPatch batch None: rebuild None, runs 1, Out [a/second/-] total []
+Postgres Properties(code) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Postgres Properties(code) RecordPatch batch None: run time, dependency ok, runs 0, Out [a/second/- z/second/-] total []
+Sqlite Properties(code) RecordPatch batch Some(1): installed Out [a/first/-] total []
+Sqlite Properties(code) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Sqlite Properties(code) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Sqlite Properties(code) RecordPatch batch Some(1): run time, dependency ok, runs 0, Out [a/second/- z/second/-] total []
+Postgres Properties(code) RecordPatch batch Some(1): installed Out [a/first/-] total []
+Postgres Properties(code) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/-] total []
+Postgres Properties(code) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/- z/second/-] total []
+Postgres Properties(code) RecordPatch batch Some(1): run time, dependency ok, runs 0, Out [a/second/- z/second/-] total []
+Sqlite Properties(code,size) Value batch None: installed Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch None: rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch None: run time, new row raised ComputationFailed(
+  computation="w",
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+), runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch None: run time, dependency ok, runs 0, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch None: installed Out [a/first/first] total []
+Postgres Properties(code,size) Value batch None: rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch None: run time, new row raised ComputationFailed(
+  computation="w",
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+), runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch None: run time, dependency ok, runs 0, Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch Some(1): installed Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch Some(1): run time, new row raised ComputationFailed(
+  computation="w",
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+), runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Value batch Some(1): run time, dependency ok, runs 0, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch Some(1): installed Out [a/first/first] total []
+Postgres Properties(code,size) Value batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch Some(1): run time, new row raised ComputationFailed(
+  computation="w",
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+), runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Value batch Some(1): run time, dependency ok, runs 0, Out [a/first/first] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch None: installed Out [a/first/first] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch None: run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) FullRecomputeFallback batch None: installed Out [a/first/first] total []
+Postgres Properties(code,size) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) FullRecomputeFallback batch None: run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) FullRecomputeFallback batch None: run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch Some(1): installed Out [a/first/first] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) FullRecomputeFallback batch Some(1): installed Out [a/first/first] total []
+Postgres Properties(code,size) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) FullRecomputeFallback batch Some(1): run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) Skip batch None: installed Out [a/first/first] total []
+Sqlite Properties(code,size) Skip batch None: rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Skip batch None: run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) Skip batch None: run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) Skip batch None: installed Out [a/first/first] total []
+Postgres Properties(code,size) Skip batch None: rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Skip batch None: run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) Skip batch None: run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) Skip batch Some(1): installed Out [a/first/first] total []
+Sqlite Properties(code,size) Skip batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Sqlite Properties(code,size) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) Skip batch Some(1): run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) Skip batch Some(1): installed Out [a/first/first] total []
+Postgres Properties(code,size) Skip batch Some(1): rebuild None, runs 1, Out [a/first/first] total []
+Postgres Properties(code,size) Skip batch Some(1): run time, new row ok, runs 1, Out [a/first/first z/-/-] total []
+Postgres Properties(code,size) Skip batch Some(1): run time, dependency ok, runs 0, Out [a/first/first z/-/-] total []
+Sqlite Properties(code,size) RecordPatch batch None: installed Out [a/first/first] total []
+Sqlite Properties(code,size) RecordPatch batch None: rebuild None, runs 1, Out [a/second/second] total []
+Sqlite Properties(code,size) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/second z/second/second] total []
+Sqlite Properties(code,size) RecordPatch batch None: run time, dependency ok, runs 0, Out [a/second/second z/second/second] total []
+Postgres Properties(code,size) RecordPatch batch None: installed Out [a/first/first] total []
+Postgres Properties(code,size) RecordPatch batch None: rebuild None, runs 1, Out [a/second/second] total []
+Postgres Properties(code,size) RecordPatch batch None: run time, new row ok, runs 1, Out [a/second/second z/second/second] total []
+Postgres Properties(code,size) RecordPatch batch None: run time, dependency ok, runs 0, Out [a/second/second z/second/second] total []
+Sqlite Properties(code,size) RecordPatch batch Some(1): installed Out [a/first/first] total []
+Sqlite Properties(code,size) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/second] total []
+Sqlite Properties(code,size) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/second z/second/second] total []
+Sqlite Properties(code,size) RecordPatch batch Some(1): run time, dependency ok, runs 0, Out [a/second/second z/second/second] total []
+Postgres Properties(code,size) RecordPatch batch Some(1): installed Out [a/first/first] total []
+Postgres Properties(code,size) RecordPatch batch Some(1): rebuild None, runs 1, Out [a/second/second] total []
+Postgres Properties(code,size) RecordPatch batch Some(1): run time, new row ok, runs 1, Out [a/second/second z/second/second] total []
+Postgres Properties(code,size) RecordPatch batch Some(1): run time, dependency ok, runs 0, Out [a/second/second z/second/second] total []
+Sqlite Global(total) Value batch None: installed Out [a/-/-] total [first]
+Sqlite Global(total) Value batch None: rebuild None, runs 1, Out [a/-/-] total [second]
+Sqlite Global(total) Value batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [second]
+Sqlite Global(total) Value batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [second]
+Postgres Global(total) Value batch None: installed Out [a/-/-] total [first]
+Postgres Global(total) Value batch None: rebuild None, runs 1, Out [a/-/-] total [second]
+Postgres Global(total) Value batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [second]
+Postgres Global(total) Value batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [second]
+Sqlite Global(total) Value batch Some(1): installed Out [a/-/-] total [first]
+Sqlite Global(total) Value batch Some(1): rebuild None, runs 1, Out [a/-/-] total [second]
+Sqlite Global(total) Value batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [second]
+Sqlite Global(total) Value batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [second]
+Postgres Global(total) Value batch Some(1): installed Out [a/-/-] total [first]
+Postgres Global(total) Value batch Some(1): rebuild None, runs 1, Out [a/-/-] total [second]
+Postgres Global(total) Value batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [second]
+Postgres Global(total) Value batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [second]
+Sqlite Global(total) FullRecomputeFallback batch None: installed Out [a/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch None: installed Out [a/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch None: rebuild None, runs 1, Out [a/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch Some(1): installed Out [a/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch Some(1): installed Out [a/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch Some(1): rebuild None, runs 1, Out [a/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) FullRecomputeFallback batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) Skip batch None: installed Out [a/-/-] total [first]
+Sqlite Global(total) Skip batch None: rebuild None, runs 1, Out [a/-/-] total [first]
+Sqlite Global(total) Skip batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) Skip batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) Skip batch None: installed Out [a/-/-] total [first]
+Postgres Global(total) Skip batch None: rebuild None, runs 1, Out [a/-/-] total [first]
+Postgres Global(total) Skip batch None: run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) Skip batch None: run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) Skip batch Some(1): installed Out [a/-/-] total [first]
+Sqlite Global(total) Skip batch Some(1): rebuild None, runs 1, Out [a/-/-] total [first]
+Sqlite Global(total) Skip batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Sqlite Global(total) Skip batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) Skip batch Some(1): installed Out [a/-/-] total [first]
+Postgres Global(total) Skip batch Some(1): rebuild None, runs 1, Out [a/-/-] total [first]
+Postgres Global(total) Skip batch Some(1): run time, new row ok, runs 0, Out [a/-/- z/-/-] total [first]
+Postgres Global(total) Skip batch Some(1): run time, dependency ok, runs 1, Out [a/-/- z/-/-] total [first]
+Total tests: 3, passed: 3, failed: 0.
