@@ -251,3 +251,81 @@ test "a cycle through a view is refused whatever id its computation has" {
   }
   assert_eq(compiled, [])
 }
+
+///|
+/// The views here are over the event record of the interaction itself, which
+/// makes them subscribers of the interaction.
+test "a computation behind a view of the events is reached whatever id another computation has" {
+  let events = (name : String) => {
+    @core.Entity::new(name, properties=[
+      @core.Property::string("interaction_name"),
+      @core.Property::string("user_id", nullable=true),
+      @core.Property::string("payload_json"),
+      @core.Property::int("created_at"),
+    ])
+  }
+  let found = []
+  let expected = []
+  for
+    view in [
+      @core.Entity::filtered(
+        "View",
+        base_entity="Done",
+        match_exp=@core.BoolExp::atom(
+          "interaction_name",
+          @core.MatchOp::Eq(Json::string("Do")),
+        ),
+      ),
+      @core.Entity::new(
+        "View",
+        merged=Some(
+          @core.MergedEntitySpec::new(input_entities=["Done", "Undone"]),
+        ),
+      ),
+    ] {
+    for id in ["apart", "entity:View"] {
+      for first in [true, false] {
+        let behind = @core.ComputationBinding::new(
+          id=Some("behind"),
+          target=Global("behind"),
+          spec=Count(@core.CountSpec::new(record_name="View")),
+          requires_serializable=true,
+        )
+        let schema = @core.Schema::compile([
+          @core.SchemaModule::new(
+            "pni_events",
+            entities=[
+              events("Done"),
+              events("Undone"),
+              @core.Entity::new("Apart", properties=[@core.Property::float("v")]),
+              view,
+            ],
+            interactions=[
+              @core.Interaction::public(
+                name="Do",
+                action=@core.Action::new("do", kind=@core.ActionKind::Create),
+                event_entity_name="Done",
+              ),
+            ],
+            dictionaries=[
+              @core.RealDictionary::new("behind", @core.ScalarType::Int),
+              @core.RealDictionary::new("apart", @core.ScalarType::Float),
+            ],
+            computation_bindings=if first {
+              [pni_apart(id), behind]
+            } else {
+              [behind, pni_apart(id)]
+            },
+          ),
+        ])
+        let place = (view.merged is Some(_), id, first)
+        let plan = schema.plan().find_interaction_plan("Do").unwrap()
+        found.push((place, plan.isolation, plan.reachable_computation_ids))
+        expected.push(
+          (place, @core.ExecutionIsolation::Serializable, ["behind"]),
+        )
+      }
+    }
+  }
+  assert_eq(found, expected)
+}
