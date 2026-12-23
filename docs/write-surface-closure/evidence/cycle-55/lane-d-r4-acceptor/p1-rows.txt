@@ -1,0 +1,31 @@
+# P1 (evidence/cycle-54/lane-a/p1/run.sh) on 87702f60, the lines of the twelve methods of TR-145, TR-146, TR-148 to TR-157.
+# One line of read_sites_at.py was given by hand: try_recompute_abelian_agg_set_sql_in_tx, src/migration/set_backfill.mbt:2712 of 4219524 is :2718, read: only the way the mapping is taken changed.
+# A line stands once for each group of entries that reaches it and once for their union; the number is how often.
+## entries base,async,fence,app
+4x GUARDED	src/runtime/protocol.mbt:1069	ComputationContext::update_owned_entity	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:1117	ComputationContext::upsert_owned_entity_by_key	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:1186	ComputationContext::delete_owned_entity	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:1212	ComputationContext::create_owned_relation	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:1244	ComputationContext::update_owned_relation_by_id	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:1288	ComputationContext::delete_owned_relation	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:591	ComputationContext::schedule_timer	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:876	ComputationContext::lock_internal_state	own_state_key
+4x GUARDED	src/runtime/protocol.mbt:908	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
+4x GUARDED	src/runtime/protocol.mbt:933	ComputationContext::atomic_increment_internal_state	own_state_key
+4x GUARDED	src/runtime/protocol.mbt:968	ComputationContext::set_owned_global_value	authorize_write
+4x GUARDED	src/runtime/protocol.mbt:994	ComputationContext::create_owned_entity	authorize_write
+lines of these methods that are neither ENTRY nor GUARDED: 0
+## entries all
+5x GUARDED	src/runtime/protocol.mbt:1069	ComputationContext::update_owned_entity	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:1117	ComputationContext::upsert_owned_entity_by_key	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:1186	ComputationContext::delete_owned_entity	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:1212	ComputationContext::create_owned_relation	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:1244	ComputationContext::update_owned_relation_by_id	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:1288	ComputationContext::delete_owned_relation	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:591	ComputationContext::schedule_timer	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:876	ComputationContext::lock_internal_state	own_state_key
+5x GUARDED	src/runtime/protocol.mbt:908	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
+5x GUARDED	src/runtime/protocol.mbt:933	ComputationContext::atomic_increment_internal_state	own_state_key
+5x GUARDED	src/runtime/protocol.mbt:968	ComputationContext::set_owned_global_value	authorize_write
+5x GUARDED	src/runtime/protocol.mbt:994	ComputationContext::create_owned_entity	authorize_write
+lines of these methods that are neither ENTRY nor GUARDED: 0
