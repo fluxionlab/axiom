@@ -1,0 +1,15 @@
+# probe.sh, native, SQLite, src/ of 3292a25a
+## probe.mbt.txt
+drain handler defers, callback leaves it: [Rescheduled(9000)] jobs Some(j1):- Some(j2):- | trigger j1 pending 9000 | trigger j2 pending 7000
+drain handler defers, callback clears the map: [Fired] jobs Some(j1):fired Some(j2):- | trigger j1 fired 5000 | trigger j2 pending 7000
+drain handler moves due, callback leaves it: [Rescheduled(8000)] jobs Some(j1):- Some(j2):- | trigger j1 pending 8000 | trigger j2 pending 7000
+drain handler moves due, callback clears mutations: [] jobs Some(j1):- Some(j2):- | trigger j1 pending 8000 | trigger j2 pending 7000
+undeclared name: refused, handler ran 0; handler of a Get: refused; boxes: primary 1 replica 0
+Total tests: 2, passed: 2, failed: 0.
+## lane-b-t2/probe.mbt.txt
+boxes=1
+boxes=2
+boxes=3
+deletes seen by before_commit: before=0 after=2 boxes=1
+event rows of Note: p1=0 p2=1; erasure hook called 1
+Total tests: 3, passed: 3, failed: 0.

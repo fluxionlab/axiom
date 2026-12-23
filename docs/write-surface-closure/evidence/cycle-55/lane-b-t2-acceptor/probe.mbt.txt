@@ -1,0 +1,174 @@
+///|
+fn a2_text(v : String) -> @axiom.SqlValue {
+  @axiom.SqlValue::Text(v)
+}
+
+///|
+/// One interaction `Tick` driven by a due trigger of `Job`, with a patch of the host when it fires.
+/// `defer_` : the handler asks for another time. `move_due` : the handler moves the host's own due time.
+/// `edit` : what a post-commit callback does to the objects it is given.
+async fn a2_drain(
+  label : String,
+  defer_ : Bool,
+  move_due : Bool,
+  edit : (@axiom.PostCommitContext) -> Unit,
+) -> Unit {
+  let d = @axiom.SqliteDriver::open_memory()
+  let job = @axiom.Entity::new("Job", properties=[
+    @axiom.Property::string("status"),
+    @axiom.Property::string("mark", nullable=true),
+    @axiom.Property::new(
+      "due_at_ms",
+      @axiom.PropertyKind::Scalar(@axiom.ScalarType::Timestamp),
+    ),
+  ])
+  let tick = @axiom.Interaction::internal(
+    name="Tick",
+    action=@axiom.Action::new("Tick", kind=@axiom.ActionKind::Update),
+  )
+  let add = @axiom.Interaction::public(
+    name="Add",
+    action=@axiom.Action::new("Add", kind=@axiom.ActionKind::Create),
+  )
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="job_timer",
+    host_entity="Job",
+    due_at_property="due_at_ms",
+    match_exp=Some(
+      @axiom.BoolExp::atom("status", @axiom.MatchOp::Eq(Json::string("open"))),
+    ),
+    target_interaction=Some("Tick"),
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="mark",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("fired")),
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "m",
+      entities=[job],
+      interactions=[add, tick],
+      scheduled_triggers=[trig],
+    ),
+  ])
+  let managed = @axiom.new_managed_controller(
+    schema,
+    d,
+    clock=@axiom.ManualClock::new(initial_ms=1000L),
+  )
+  let ctrl = managed.controller
+  ctrl.setup()
+  ctrl.register_action("Add", async fn(w, _) {
+    for id in ["j1", "j2"] {
+      let _ = w.create_fact(
+        "Job",
+        Map([
+          ("id", a2_text(id)),
+          ("status", a2_text("open")),
+          (
+            "due_at_ms",
+            @axiom.SqlValue::Int(if id == "j1" { 5000L } else { 7000L }),
+          ),
+        ]),
+      )
+    }
+  })
+  let _ = ctrl.dispatch("Add", @axiom.InteractionContext::new())
+  ctrl.register_action("Tick", async fn(w, _) {
+    if move_due {
+      let _ = w.update_fact(
+        "Job",
+        @axiom.MatchExp::Eq("id", a2_text("j1")),
+        Map([("due_at_ms", @axiom.SqlValue::Int(8000L))]),
+      )
+    }
+    if defer_ {
+      w.defer_scheduled_trigger(9000L)
+    }
+  })
+  ctrl.register_post_commit("Tick", async fn(pc) {
+    edit(pc)
+    None
+  })
+  let out = managed.drain_due_triggers(now_ms=Some(5000L))
+  let kinds = out.map(o => match o {
+    @axiom.DrainTriggerOutcome::Fired(..) => "Fired"
+    @axiom.DrainTriggerOutcome::Rescheduled(next_due_at_ms~, ..) =>
+      "Rescheduled(\{next_due_at_ms})"
+    _ => "other"
+  })
+  let line = StringBuilder::new()
+  for r in ctrl.find_records("Job") {
+    line.write_string(" \{r.id()}:\{r.get("mark").unwrap_or(@axiom.SqlValue::Null).as_text().unwrap_or("-")}")
+  }
+  let t = @axiom.DatabaseDriver::query(
+    d, "SELECT record_id, status, due_at_ms FROM \"_ScheduledTrigger_\" ORDER BY record_id",
+    [],
+  )
+  for r in t {
+    line.write_string(
+      " | trigger \{r.get("record_id").unwrap().as_text().unwrap()} \{r.get("status").unwrap().as_text().unwrap()} \{r.get("due_at_ms").unwrap().as_int().unwrap()}",
+    )
+  }
+  println("drain \{label}: \{kinds} jobs\{line}")
+  @axiom.DatabaseDriver::close(d)
+}
+
+///|
+async test "a2 post-commit callback edits what the drain reads" {
+  let nothing = fn(_ : @axiom.PostCommitContext) { () }
+  let clear_after = fn(pc : @axiom.PostCommitContext) {
+    pc.after_dispatch_context.clear()
+  }
+  let clear_mutations = fn(pc : @axiom.PostCommitContext) { pc.mutations.clear() }
+  a2_drain("handler defers, callback leaves it", true, false, nothing)
+  a2_drain("handler defers, callback clears the map", true, false, clear_after)
+  a2_drain("handler moves due, callback leaves it", false, true, nothing)
+  a2_drain("handler moves due, callback clears mutations", false, true, clear_mutations)
+}
+
+///|
+async test "a2 a handler name outside the schema, a Get, and the replica" {
+  let p = @axiom.SqliteDriver::open_memory()
+  let r = @axiom.SqliteDriver::open_memory()
+  let box = @axiom.Entity::new("Box", properties=[@axiom.Property::string("label")])
+  let go = @axiom.Interaction::public(
+    name="Go",
+    action=@axiom.Action::new("Go", kind=@axiom.ActionKind::Create),
+  )
+  let look = @axiom.Interaction::public(
+    name="Look",
+    action=@axiom.Action::new("Look", kind=@axiom.ActionKind::Get),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("m", entities=[box], interactions=[go, look]),
+  ])
+  let other = @axiom.new_managed_controller(schema, r).controller
+  other.setup()
+  let ctrl = @axiom.new_managed_controller(schema, p).controller
+  ctrl.setup()
+  ctrl.set_read_replica_driver(Some(r))
+  let mut stray = 0
+  ctrl.register_action("Nowhere", fn(_, _) { stray += 1 })
+  let refused = try {
+    let _ = ctrl.dispatch("Nowhere", @axiom.InteractionContext::new())
+    "ran"
+  } catch {
+    _ => "refused"
+  }
+  let get = try {
+    ctrl.register_action("Look", fn(_, _) { () })
+    "accepted"
+  } catch {
+    _ => "refused"
+  }
+  ctrl.register_action("Go", async fn(w, _) {
+    let _ = w.create_fact("Box", Map([("label", a2_text("x"))]))
+  })
+  let _ = ctrl.dispatch("Go", @axiom.InteractionContext::new())
+  println(
+    "undeclared name: \{refused}, handler ran \{stray}; handler of a Get: \{get}; boxes: primary \{ctrl.count("Box")} replica \{other.count("Box")}",
+  )
+}
