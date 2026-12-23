@@ -1,0 +1,23 @@
+# owner sites of src/ of 36265844: section C of evidence/cycle-42/lane-a/f15_lists.sh, then the calls and the definition of Controller::rebuild_context, which sets the owner it is given (controller.mbt:1615), and of ComputationContext::lend, which keeps it
+## C. owner sites ((iii)-4)
+36265844:src/computations/scoped_sequence.mbt:2353:        active_owner=Some(owner),
+36265844:src/computations/scoped_sequence.mbt:2415:        active_owner=Some(owner),
+36265844:src/migration/recompute_executor.mbt:4074:        active_owner=Some(handle_owner),
+36265844:src/runtime/controller.mbt:1615:    active_owner=Some(owner),
+36265844:src/runtime/protocol.mbt:169:  priv active_owner : ComputationOwner?
+36265844:src/runtime/protocol.mbt:198:  active_owner~ : ComputationOwner? = None,
+36265844:src/runtime/protocol.mbt:206:    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+36265844:src/runtime/protocol.mbt:232:    active_owner: None,
+36265844:src/runtime/protocol.mbt:257:    active_owner: None,
+36265844:src/runtime/protocol.mbt:270:fn ComputationContext::with_owner_scope(
+36265844:src/runtime/protocol.mbt:276:    active_owner: owner.map(fn(o) { o.owned_copy() }),
+36265844:src/runtime/scheduler.mbt:1701:    let handle_ctx = ctx.with_owner_scope(
+36265844:src/runtime/scheduler.mbt:1934:      let t_ctx = ctx.with_owner_scope(
+36265844:src/runtime/scheduler.mbt:2059:      let handle_ctx = ctx.with_owner_scope(
+count: 14
+36265844:src/async_computations/engine.mbt:1271:      let comp_ctx = controller.rebuild_context(
+36265844:src/migration/keyset_batch.mbt:1582:              let comp_ctx = controller.rebuild_context(
+36265844:src/migration/keyset_batch.mbt:1678:                let comp_ctx = controller.rebuild_context(
+36265844:src/migration/recompute_executor.mbt:4077:      controller.rebuild_context(
+36265844:src/runtime/controller.mbt:1602:pub fn Controller::rebuild_context(
+36265844:src/runtime/protocol.mbt:292:pub async fn[T] ComputationContext::lend(
