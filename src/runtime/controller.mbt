@@ -1409,9 +1409,9 @@ pub fn Controller::register_custom_computation_binding_factory(
 ///|
 /// Registers `hook` and tells it the schema it runs for (`on_registered`).
 ///
-/// It is a hook of the application, whatever it hands its calls on to: while its
-/// `on_schedule_timer` runs, every other use of the context the timer is asked of
-/// is refused.
+/// It is a hook of the application, whatever it hands its calls on to: once its
+/// `on_schedule_timer` has given way to another task, every other use of the context
+/// the timer is asked of is refused until it ends.
 pub fn Controller::register_hook(
   self : Controller,
   hook : &RuntimeHook,

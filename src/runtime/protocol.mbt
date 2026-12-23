@@ -585,8 +585,9 @@ fn ComputationContext::effective_old_record_policy(
 /// timer is for; `authorize_computation_write` says which computations give
 /// one. Two timers of a computation on one row differ by `name`.
 ///
-/// While the hook of an application runs, everything else asked of this context
-/// is refused; an engine that was attached to the controller is waited for.
+/// Once a hook of the application has given way to another task, everything else
+/// asked of this context is refused until the hook ends. A hook that ends without
+/// giving way, and an engine that was attached to the controller, are waited for.
 pub async fn ComputationContext::schedule_timer(
   self : ComputationContext,
   host_id~ : String?,
