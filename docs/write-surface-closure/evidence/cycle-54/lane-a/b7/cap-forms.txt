@@ -1,6 +1,6 @@
 # git grep -n -F 'kernel.Cap' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**
-lines 441
-call argument @kernel.Cap::mint(): 365
+lines 453
+call argument @kernel.Cap::mint(): 377
 parameter declaration (in a function signature): 73
 other: 0
 mint not directly a call argument: 3

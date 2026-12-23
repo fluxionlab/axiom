@@ -1,0 +1,226 @@
+// Acceptor's probe, cycle 55. Copy to src/core/ and run it alone.
+// The plan of a schema whose bindings have the texts of its views for ids is the
+// plan of the same schema with plain ids, renamed.
+
+///|
+fn zp_schema(ids : Array[String]) -> @core.Schema raise @core.SchemaError {
+  let columns = () => {
+    [
+      @core.Property::string("kind", nullable=true),
+      @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
+    ]
+  }
+  let k = @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("k")))
+  let events = (name : String) => {
+    @core.Entity::new(name, properties=[
+      @core.Property::string("interaction_name"),
+      @core.Property::string("user_id", nullable=true),
+      @core.Property::string("payload_json"),
+      @core.Property::int("created_at"),
+    ])
+  }
+  let link = (
+    name : String,
+    filtered : @core.FilteredRelationSpec?,
+    merged : @core.MergedRelationSpec?,
+  ) => {
+    @core.Relation::new(
+      name=Some(name),
+      source="Left",
+      source_property="s" + name,
+      target="Right",
+      target_property="t" + name,
+      cardinality=ManyToMany,
+      filtered~,
+      merged~,
+      properties=if filtered is None && merged is None { columns() } else { [] },
+    )
+  }
+  let count = (i : Int, dictionary : String, record : String, serializable : Bool) => {
+    @core.ComputationBinding::new(
+      id=Some(ids[i]),
+      target=Global(dictionary),
+      spec=Count(@core.CountSpec::new(record_name=record)),
+      requires_serializable=serializable,
+    )
+  }
+  let interaction = (name : String, kind : @core.ActionKind, data : String?, event : String?) => {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new("act" + name, kind~),
+      data=data.map(d => @core.Data::new(d)),
+      event_entity_name?=event,
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zp",
+      entities=[
+        @core.Entity::new("Item", properties=columns()),
+        @core.Entity::new("Other", properties=columns()),
+        @core.Entity::filtered("F", base_entity="Item", match_exp=k),
+        // A view of a view.
+        @core.Entity::filtered("FF", base_entity="F", match_exp=k),
+        @core.Entity::new(
+          "M",
+          merged=Some(@core.MergedEntitySpec::new(input_entities=["Item", "Other"])),
+        ),
+        events("Done"),
+        events("Undone"),
+        @core.Entity::filtered(
+          "E",
+          base_entity="Done",
+          match_exp=@core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("Do")),
+          ),
+        ),
+        @core.Entity::new("Left"),
+        @core.Entity::new("Right"),
+        @core.Entity::new("Apart", properties=[@core.Property::float("v")]),
+      ],
+      relations=[
+        link("L", None, None),
+        link("T", None, None),
+        link(
+          "RF",
+          Some(@core.FilteredRelationSpec::new(base_relation="L", match_exp=k)),
+          None,
+        ),
+        link(
+          "RM",
+          None,
+          Some(@core.MergedRelationSpec::new(input_relations=["L", "T"])),
+        ),
+      ],
+      event_sources=[@core.EventSource::new("arrived", "Other")],
+      interactions=[
+        interaction("OnItem", Create, Some("Item"), None),
+        interaction("OnOther", Create, Some("Other"), None),
+        interaction("OnLink", Create, Some("L"), None),
+        interaction("OnApart", Create, Some("Apart"), None),
+        interaction("Do", Create, None, Some("Done")),
+        interaction("Look", Get, None, None),
+      ],
+      dictionaries=["d0", "d1", "d2", "d3", "d4", "d5"].map(n => {
+        @core.RealDictionary::new(n, @core.ScalarType::Int)
+      }),
+      computation_bindings=[
+        count(0, "d0", "FF", true),
+        count(1, "d1", "M", false),
+        count(2, "d2", "RF", true),
+        count(3, "d3", "E", false),
+        count(4, "d4", "Apart", false),
+        // Reads another entry.
+        @core.ComputationBinding::new(
+          id=Some(ids[5]),
+          target=Global("d5"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="sum", data_deps=[
+              @core.DataDepSpec::new("a", DictionaryDep(dictionary_name="d1")),
+              @core.DataDepSpec::new("b", DictionaryDep(dictionary_name="d4")),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+let zp_views : Array[String] = [
+  "entity:F", "entity:FF", "entity:M", "entity:E", "relation:RF", "relation:RM",
+]
+
+///|
+/// The plan as data, with every id of a binding written as `#i`. The list of
+/// direct subscribers is left out: it is a sorted set of texts.
+fn zp_plan(ids : Array[String]) -> String raise @core.SchemaError {
+  let plan = zp_schema(ids).plan()
+  // The place of a text among the ids; the views of the order are told apart by
+  // counting: a text that is also an id appears twice.
+  let of_binding = (id : String) => {
+    match ids.search(id) {
+      Some(i) => "#\{i}"
+      None => "?" + id
+    }
+  }
+  let out = StringBuilder()
+  for p in plan.interaction_plans {
+    out.write_string(
+      p.interaction_name +
+      " " +
+      zz_text(
+        (
+          p.execution_mode, p.isolation, p.persist_interaction_event, p.emit_telemetry,
+          p.route_to_read_replica, p.skip_scheduler_wakeup, p.retain_payload_after_commit,
+          p.reachable_computation_ids.map(of_binding),
+        ),
+      ) +
+      "\n",
+    )
+  }
+  for p in plan.event_source_plans {
+    out.write_string(
+      p.event_source_name +
+      " " +
+      zz_text(
+        (p.persist_event, p.isolation, p.skip_scheduler_wakeup, p.reachable_computation_ids.map(of_binding)),
+      ) +
+      "\n",
+    )
+  }
+  for r in plan.computation_routes {
+    out.write_string(
+      of_binding(r.binding_id) +
+      " " +
+      zz_text((r.record_watches, r.interaction_names, r.wildcard_interaction)) +
+      "\n",
+    )
+  }
+  out.write_string("nodes \{plan.topological_order.length()}\n")
+  out.write_string(zz_text(plan.max_binding_isolation) + "\n")
+  out.to_string()
+}
+
+///|
+test "zz plan: ids that are the texts of views change nothing" {
+  let plain = ["b0", "b1", "b2", "b3", "b4", "b5"]
+  let expected = zp_plan(plain)
+  println(expected)
+  let order = zp_schema(plain).plan().topological_order
+  println("order " + order.join(", "))
+  let mut tried = 0
+  let wrong = []
+  // Every rotation of the six texts over the six bindings, and one at a time.
+  let ways : Array[Array[String]] = []
+  for shift in 0..<6 {
+    ways.push(Array::makei(6, i => zp_views[(i + shift) % 6]))
+  }
+  for i in 0..<6 {
+    for view in zp_views {
+      let ids = plain.copy()
+      ids[i] = view
+      ways.push(ids)
+    }
+  }
+  for ids in ways {
+    tried = tried + 1
+    if zp_plan(ids) != expected {
+      wrong.push(ids.join(","))
+    }
+    // The order is the same one with the ids put in their places.
+    let renamed = order.map(t => match plain.search(t) {
+      Some(i) => ids[i]
+      None => t
+    })
+    if zp_schema(ids).plan().topological_order != renamed {
+      wrong.push("order of " + ids.join(","))
+    }
+  }
+  println("tried \{tried}, wrong \{wrong.length()}")
+  for w in wrong[0:if wrong.length() < 60 { wrong.length() } else { 60 }] {
+    println("  " + w)
+  }
+  assert_eq(wrong.length(), 0)
+}

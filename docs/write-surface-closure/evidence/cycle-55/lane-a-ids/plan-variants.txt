@@ -1,0 +1,17 @@
+== EntityView(e.name) is Binding("entity:" + e.name)
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 2, passed: 1, failed: 1.
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 2, passed: 1, failed: 1.
+== RelationView(r.name) is Binding("relation:" + r.name)
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 2, passed: 1, failed: 1.
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 2, passed: 1, failed: 1.
+
+== only the two lookups of a view of the event record take the key of a binding
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+("a computation behind a view of the events is reached whatever id another computation has") failed
+Total tests: 3, passed: 2, failed: 1.
+("a computation behind a view of the events is reached whatever id another computation has") failed
+Total tests: 3, passed: 2, failed: 1.

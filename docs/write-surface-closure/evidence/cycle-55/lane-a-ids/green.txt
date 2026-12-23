@@ -1,0 +1,57 @@
+85f3f9ee fix(plan): a node of the plan is told apart by its kind and name, not by the text it is shown as
+$ moon test --target native src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target js src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target wasm-gc src/core
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target native src/runtime
+exit 0
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target js src/runtime
+exit 0
+Total tests: 136, passed: 136, failed: 0.
+$ moon test --target native src/migration
+exit 0
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target js src/migration
+exit 0
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target native src/async_computations
+exit 0
+Total tests: 94, passed: 94, failed: 0.
+$ moon test --target js src/async_computations
+exit 0
+Total tests: 94, passed: 94, failed: 0.
+$ moon test --target native src/storage
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target js src/storage
+exit 0
+Total tests: 98, passed: 98, failed: 0.
+$ moon test --target native src
+exit 0
+Total tests: 440, passed: 440, failed: 0.
+$ moon test --target js src
+exit 0
+Total tests: 440, passed: 440, failed: 0.
+
+81d5a5b3 test(plan): the views of the event record itself, whose lookups had no case
+$ moon test --target native src/core
+exit 0
+Total tests: 99, passed: 99, failed: 0.
+$ moon test --target js src/core
+exit 0
+Total tests: 99, passed: 99, failed: 0.
+$ moon test --target wasm-gc src/core
+exit 0
+Total tests: 99, passed: 99, failed: 0.
+$ moon test --target native src/computations
+exit 0
+Total tests: 181, passed: 181, failed: 0.
+$ moon test --target js src/computations
+exit 0
+Total tests: 181, passed: 181, failed: 0.

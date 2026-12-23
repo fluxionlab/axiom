@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# evidence/cycle-53/lane-a-rework/p1/run.sh, unchanged but for the directory of its output and of read-sites.tsv, which has the sites of M4.
+# evidence/cycle-53/lane-a-rework/p1/run.sh, unchanged but for the directory of its output and of read-sites.tsv, whose lines read_sites_at.py moves to <commit>.
 # One-off evidence tool. usage (repository root): TMPDIR=<scratch dir> bash docs/write-surface-closure/evidence/cycle-54/lane-a/p1/run.sh <commit>
 set -uo pipefail
 export PATH="$HOME/.moon/bin:/Users/camus/.nvm/versions/node/v26.11.1/bin:/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
 V=docs/write-surface-closure/evidence; O=$V/cycle-54/lane-a/p1; Q=$V/cycle-44/lane-b/p1t; SC=$V/cycle-37/review-c36/stale_check.py
-REV=$(git rev-parse --short "$1"); W=${TMPDIR:?}/p1-$REV; rm -rf "$W"; mkdir -p "$W" "$O/chain"
+REV=$(git rev-parse --short=7 "$1"); W=${TMPDIR:?}/p1-$REV; rm -rf "$W"; mkdir -p "$W" "$O/chain"
 RULE="authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write"
 git diff --quiet "$REV" -- src || { echo "src/ of the checkout is not $REV"; exit 2; }
 python3 -I - <<'PY' || exit 2
@@ -21,9 +21,10 @@ assert len(w) == 1 and w[0].count('@runtime.authorize_computation_write(') == 1 
 names = [re.search(r'fn (\w+(?:::\w+)?)', x).group(1) for f, x in A if 'authorize_rebuild_write(' in x and x != w[0]]
 print('authorize_rebuild_write asks the rule; callers:', ', '.join(sorted(names)))
 PY
-CH=$V/cycle-40/lane-b/chain/chain.sh; R="python3 -I $PWD/$V/cycle-52/lane-a2/p1/relabel.py $PWD/$O/read-sites.tsv"
+python3 -I $O/read_sites_at.py $O/read-sites.tsv "$REV" > "$W/read-sites.tsv" || exit 2
+CH=$V/cycle-40/lane-b/chain/chain.sh; R="python3 -I $PWD/$V/cycle-52/lane-a2/p1/relabel.py $W/read-sites.tsv"
 awk -v r="$R" '{print} /derive_sites.py storage-sites > /{print "run \"" r " $O/storage-sites.tsv\""} /derive_sites.py s4 > /{print "run \"" r " $O/sites-s4.tsv\""}' $CH > "$W/chain.sh"
-diff $CH "$W/chain.sh" | sed "s#$PWD/##g" > "$O/chain/chain.diff"
+diff $CH "$W/chain.sh" | sed "s#$PWD/##g; s#$W/#<work dir>/#g" > "$O/chain/chain.diff"
 bash "$W/chain.sh" "$REV" "$W/chain" HEAD; echo "chain exit $?"
 cp "$W/chain/stale-check.txt" "$W/chain/log.txt" "$O/chain/"
 python3 -B $Q/dispatch_probe.py "$REV" "$W/probe" "$W/dispatch" > "$W/probe.out" 2>&1; echo "dispatch probe exit $?"

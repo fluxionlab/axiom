@@ -1,0 +1,32 @@
+TESTS src/core
+Total tests: 96, passed: 96, failed: 0.
+TESTS src/storage
+Total tests: 98, passed: 98, failed: 0.
+TESTS src/runtime
+Total tests: 136, passed: 136, failed: 0.
+TESTS src/computations
+Total tests: 181, passed: 181, failed: 0.
+TESTS src/async_computations
+Total tests: 94, passed: 94, failed: 0.
+TESTS src/migration
+Total tests: 144, passed: 144, failed: 0.
+TESTS src
+Total tests: 440, passed: 440, failed: 0.
+before: plans    11430, distinct     5708
+TESTS src/core
+Total tests: 96, passed: 96, failed: 0.
+TESTS src/storage
+Total tests: 98, passed: 98, failed: 0.
+TESTS src/runtime
+Total tests: 136, passed: 136, failed: 0.
+TESTS src/computations
+Total tests: 181, passed: 181, failed: 0.
+TESTS src/async_computations
+Total tests: 94, passed: 94, failed: 0.
+TESTS src/migration
+Total tests: 144, passed: 144, failed: 0.
+TESTS src
+Total tests: 440, passed: 440, failed: 0.
+after: plans    11430, distinct     5708
+the two are the same, one by one
+distinct only before:        0  only after:        0

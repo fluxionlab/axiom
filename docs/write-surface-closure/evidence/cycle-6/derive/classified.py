@@ -1150,14 +1150,23 @@ ROWS.update({
 })
 
 # One input file per adjudication batch (classified.d/*.py): each appends to GROUPS and ROWS of this module.
+# AGAIN of a batch: rows locked before, adjudicated again in place, id -> (class, text appended to the basis). Such a row
+# keeps its group; its class here is the new one. A row locked in calibration.py is not in ROWS and is changed in apply().
+AGAIN = {}
 import glob as _glob, os as _os
 for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'classified.d', '*.py'))):
-    _b = {'GROUPS': [], 'ROWS': {}}
+    _b = {'GROUPS': [], 'ROWS': {}, 'AGAIN': {}}
     with open(_f, encoding='utf-8') as _h:
         exec(compile(_h.read(), _f, 'exec'), _b)
     assert not (set(ROWS) & set(_b['ROWS'])), (_f, sorted(set(ROWS) & set(_b['ROWS'])))
     GROUPS += _b['GROUPS']
     ROWS.update(_b['ROWS'])
+    assert not (set(AGAIN) & set(_b['AGAIN'])) and not (set(_b['ROWS']) & set(_b['AGAIN'])), _f
+    AGAIN.update(_b['AGAIN'])
+    for _rid, (_c2, _t2) in _b['AGAIN'].items():
+        if _rid in ROWS:
+            _g, _s, _c, _b1 = ROWS[_rid]
+            ROWS[_rid] = (_g, _s, _c2, _b1 + _t2)
 
 
 def ids():
@@ -1173,6 +1182,10 @@ def apply(rows):
         assert r['cls'] == '未归类', (rid, r['cls'])
         assert grp in {g[1] for g in GROUPS}, (rid, grp)
         r['cls'], r['basis'] = cls, basis
+    for rid, (cls, text) in AGAIN.items():
+        if rid not in ROWS:
+            assert by_id[rid]['cls'] != '未归类', rid
+            by_id[rid]['cls'], by_id[rid]['basis'] = cls, by_id[rid]['basis'] + text
 
 
 def summary():

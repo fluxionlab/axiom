@@ -1,0 +1,106 @@
+// Copy to src/<name>_test.mbt at 4219524 and run: moon test --target native|js src/<name>_test.mbt. Output: ids.txt. SQLite only.
+
+///|
+fn aiq_binding(
+  id : String?,
+  target : @core.BindingTarget,
+  name : String,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id~,
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name~, event_deps=[
+        @core.EventDepSpec::new(
+          "cmd",
+          "CtCmd",
+          mutation_type=@core.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+/// Two computations, one on the entity `Made` with the explicit id
+/// `Acct.name`, one on the column `Acct.name` without an id; two controllers,
+/// each able to build one of them.
+async test "probe: timers and state of two computations with one id" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "aiq",
+      entities=[
+        @core.Entity::new("CtCmd", properties=[
+          @core.Property::string("mode"),
+          @core.Property::string("host"),
+        ]),
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name", nullable=true),
+        ]),
+        @core.Entity::new("Made", properties=[
+          @core.Property::string("p", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        aiq_binding(Some("Acct.name"), @core.BindingTarget::Entity("Made"), "a"),
+        aiq_binding(
+          None,
+          @core.BindingTarget::Property(record="Acct", property="name"),
+          "b",
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  @storage.ERStorage::new(schema, driver.dialect()).setup(driver)
+  let controller = async fn(which : String, due : Int64) raise Error {
+    let ctrl = @runtime.Controller::new(schema, driver)
+    let engine = @async_computations.ScheduledTriggerEngine::new(schema)
+    engine_setup(engine, ctrl, driver)
+    engine.attach(ctrl)
+    ctrl.register_custom_computation_binding_factory(which, fn(_id, target, _b) {
+      CtHandle::{
+        target,
+        on_command: async fn(ctx, _mode, host) -> Unit raise @runtime.RuntimeError {
+          ctx.schedule_timer(host_id=Some(host), due_at_ms=due, name=Some("t"))
+          let n = ctx.atomic_increment_internal_state(
+            Application(name="n"),
+            Int(1L),
+          )
+          println(which + " counts " + @debug.to_string(n))
+        },
+        on_timer: fn(_c, _t, _v) { @runtime.ComputationOutput::Skip },
+        other_ticks: Ref(0),
+      }
+    })
+    ctrl
+  }
+  for which in ["a", "b"] {
+    try controller(which, 0L).setup() catch {
+      e => println("setup of " + which + ": " + @debug.to_string(e))
+    } noraise {
+      _ => println("setup of " + which + ": accepted")
+    }
+  }
+  for c in [("a", 1000L), ("b", 2000L)] {
+    let _ = controller(c.0, c.1)
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("CtCmd", Map([("mode", Text("m")), ("host", Text("h"))]))
+    for
+      row in driver.query(
+        "SELECT \"trigger_key\", \"spec_name\", \"host_entity\", \"due_at_ms\" FROM \"_ScheduledTrigger_\"",
+        [],
+      ) {
+      println("  timer " + @debug.to_string(row.values))
+    }
+  }
+}
+
+///|
+async fn engine_setup(
+  engine : @async_computations.ScheduledTriggerEngine,
+  ctrl : @runtime.Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  @runtime.RuntimeHook::on_setup(engine, ctrl.storage(@kernel.Cap::mint()), driver)
+}

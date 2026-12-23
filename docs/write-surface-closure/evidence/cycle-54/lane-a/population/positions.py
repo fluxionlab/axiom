@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Lists every `file:line` written in the basis cell of the rows adjudicated in this step (from the marker on), with the line it names on
+# Lists every `file:line` written in the basis cell of the rows adjudicated in step (8) (from the marker on), with the line it names on
 # the commit the marker names. A bare `:n` continues the last src/ path written before it, population.md's convention.
 # Errors: a line past the end of the file, an empty line, a comment-only line.
 # usage (repository root): python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py
 import re, subprocess, sys
-MARK = re.compile('裁定：第 54 圈，位置取自 ([0-9a-f]{7})')
+MARK = re.compile(r'裁定：第 (?:5[4-9]|[6-9]\d) 圈，位置取自 ([0-9a-f]{7})')   # step (8) began in cycle 54
 files = {}
 def lines(rev, path):
     if (rev, path) not in files:

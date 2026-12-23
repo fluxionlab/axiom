@@ -1,0 +1,24 @@
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c additional edge-case guard matrix*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ bash scripts/escape-proof.sh --target native src/runtime 5edd212c the registry gives out no id twice
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ bash scripts/escape-proof.sh --target native src 5edd212c timers of two computations never meet*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c additional edge-case guard matrix*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ bash scripts/escape-proof.sh --target js src/runtime 5edd212c the registry gives out no id twice
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ bash scripts/escape-proof.sh --target js src 5edd212c timers of two computations never meet*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+

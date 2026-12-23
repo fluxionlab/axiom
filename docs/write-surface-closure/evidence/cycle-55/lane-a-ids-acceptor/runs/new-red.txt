@@ -1,0 +1,843 @@
+$ [red1 5edd212c] moon test --target native src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+] != []`
+diff:
+-[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+]
++[]
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:167 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:208:3-208:29@fluxionlab/axiom FAILED: `[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+] != [
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink true", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink false", Serializable, ["behind"]),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink true", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink false", Serializable, ["behind"]),
+]`
+diff:
+[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+]
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:258 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:330:3-330:29@fluxionlab/axiom FAILED: `[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (false, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (true, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+] != [
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  ((false, "entity:View", true), Serializable, ["behind"]),
+  ((false, "entity:View", false), Serializable, ["behind"]),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  ((true, "entity:View", true), Serializable, ["behind"]),
+  ((true, "entity:View", false), Serializable, ["behind"]),
+]`
+diff:
+[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (false, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (true, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+]
+Total tests: 7, passed: 3, failed: 4.
+$ [red1 5edd212c] moon test --target js src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+] != []`
+diff:
+-[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+]
++[]
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:167 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:208:3-208:29@fluxionlab/axiom FAILED: `[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+] != [
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink true", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink false", Serializable, ["behind"]),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink true", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink false", Serializable, ["behind"]),
+]`
+diff:
+[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+]
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:258 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:330:3-330:29@fluxionlab/axiom FAILED: `[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (false, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (true, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+] != [
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  ((false, "entity:View", true), Serializable, ["behind"]),
+  ((false, "entity:View", false), Serializable, ["behind"]),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  ((true, "entity:View", true), Serializable, ["behind"]),
+  ((true, "entity:View", false), Serializable, ["behind"]),
+]`
+diff:
+[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (false, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (true, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+]
+Total tests: 7, passed: 3, failed: 4.
+$ [red1 5edd212c] moon test --target wasm-gc src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+] != []`
+diff:
+-[
+  "explicit first: global:g",
+  "explicit last: global:g",
+  "inline: global:g",
+  "explicit first: entity:Made",
+  "explicit last: entity:Made",
+  "inline: entity:Made",
+  "explicit first: relation:Rel",
+  "explicit last: relation:Rel",
+  "inline: relation:Rel",
+  "explicit first: property:Made.p",
+  "explicit last: property:Made.p",
+  "inline: property:Made.p",
+  "explicit first: properties:Made.[p,q]",
+  "explicit last: properties:Made.[p,q]",
+  "inline: properties:Made.[p,q]",
+]
++[]
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:167 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:208:3-208:29@fluxionlab/axiom FAILED: `[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    ReadCommitted,
+    ["entity:FilteredItem", "entity:FilteredItem"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    ReadCommitted,
+    ["entity:MergedItem", "entity:MergedItem"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    ReadCommitted,
+    ["relation:FilteredLink", "relation:FilteredLink"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    ReadCommitted,
+    ["relation:MergedLink", "relation:MergedLink"],
+  ),
+] != [
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem true", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("FilteredItem entity:FilteredItem false", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem true", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("MergedItem entity:MergedItem false", Serializable, ["behind"]),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink true", Serializable, ["behind"]),
+  ("FilteredLink relation:FilteredLink false", Serializable, ["behind"]),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink true", Serializable, ["behind"]),
+  ("MergedLink relation:MergedLink false", Serializable, ["behind"]),
+]`
+diff:
+[
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart true", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  ("FilteredItem apart false", Serializable, ["behind"]),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem true",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  (
+    "FilteredItem entity:FilteredItem false",
+    -ReadCommitted +Serializable,
+    -["entity:FilteredItem", "entity:FilteredItem"] +["behind"],
+  ),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart true", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  ("MergedItem apart false", Serializable, ["behind"]),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem true",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  (
+    "MergedItem entity:MergedItem false",
+    -ReadCommitted +Serializable,
+    -["entity:MergedItem", "entity:MergedItem"] +["behind"],
+  ),
+  ("FilteredLink apart true", Serializable, ["behind"]),
+  ("FilteredLink apart false", Serializable, ["behind"]),
+  (
+    "FilteredLink relation:FilteredLink true",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  (
+    "FilteredLink relation:FilteredLink false",
+    -ReadCommitted +Serializable,
+    -["relation:FilteredLink", "relation:FilteredLink"] +["behind"],
+  ),
+  ("MergedLink apart true", Serializable, ["behind"]),
+  ("MergedLink apart false", Serializable, ["behind"]),
+  (
+    "MergedLink relation:MergedLink true",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+  (
+    "MergedLink relation:MergedLink false",
+    -ReadCommitted +Serializable,
+    -["relation:MergedLink", "relation:MergedLink"] +["behind"],
+  ),
+]
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:258 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:330:3-330:29@fluxionlab/axiom FAILED: `[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (false, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+  (
+    (true, "entity:View", false),
+    ReadCommitted,
+    ["entity:View", "entity:View"],
+  ),
+] != [
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  ((false, "entity:View", true), Serializable, ["behind"]),
+  ((false, "entity:View", false), Serializable, ["behind"]),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  ((true, "entity:View", true), Serializable, ["behind"]),
+  ((true, "entity:View", false), Serializable, ["behind"]),
+]`
+diff:
+[
+  ((false, "apart", true), Serializable, ["behind"]),
+  ((false, "apart", false), Serializable, ["behind"]),
+  (
+    (false, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (false, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  ((true, "apart", true), Serializable, ["behind"]),
+  ((true, "apart", false), Serializable, ["behind"]),
+  (
+    (true, "entity:View", true),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+  (
+    (true, "entity:View", false),
+    -ReadCommitted +Serializable,
+    -["entity:View", "entity:View"] +["behind"],
+  ),
+]
+Total tests: 7, passed: 3, failed: 4.
+$ [red1 5edd212c] moon test --target native src/computation_id_shared_test.mbt
+[fluxionlab/axiom] test computation_id_shared_test.mbt:257 ("computations of two controllers share no state and no timer") failed: src/computation_id_shared_test.mbt:267:5-267:64@fluxionlab/axiom FAILED: `Some(([Int(1), Int(2)], [("Acct.name", 2000)])) != None`
+diff:
+-Some(([Int(1), Int(2)], [("Acct.name", 2000)])) +None
+[fluxionlab/axiom] test computation_id_shared_test.mbt:139 ("an asynchronous return reaches no state of another computation, whichever controller takes it") failed: src/computation_id_shared_test.mbt:147:5-147:67@fluxionlab/axiom FAILED: `Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))])) != None`
+diff:
+-Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))]))
++None
+Total tests: 2, passed: 0, failed: 2.
+$ [red1 5edd212c] moon test --target js src/computation_id_shared_test.mbt
+[fluxionlab/axiom] test computation_id_shared_test.mbt:257 ("computations of two controllers share no state and no timer") failed: src/computation_id_shared_test.mbt:267:5-267:64@fluxionlab/axiom FAILED: `Some(([Int(1), Int(2)], [("Acct.name", 2000)])) != None`
+diff:
+-Some(([Int(1), Int(2)], [("Acct.name", 2000)])) +None
+[fluxionlab/axiom] test computation_id_shared_test.mbt:139 ("an asynchronous return reaches no state of another computation, whichever controller takes it") failed: src/computation_id_shared_test.mbt:147:5-147:67@fluxionlab/axiom FAILED: `Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))])) != None`
+diff:
+-Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))]))
++None
+Total tests: 2, passed: 0, failed: 2.
