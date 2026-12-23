@@ -65,3 +65,7 @@ Relation: [host None ok rows +1, host Some("h") ok rows +1]
 Property: [host None refused rows +0, host Some("h") ok rows +1]
 Properties: [host None refused rows +0, host Some("h") ok rows +1]
 Total tests: 6, passed: 6, failed: 0.
+-- zk7 (run on its own)
+zk7 equal to itself: false
+zk7 read back: Some(Null)
+zk7 second change reported: true

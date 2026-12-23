@@ -189,3 +189,18 @@ test "zk6 what an error of a refused output becomes" {
     println(@debug.to_string(@runtime.output_write_error("c", e)))
   }
 }
+///|
+async test "zk7 a NaN given twice" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(@core.Schema::new(), driver.dialect())
+  storage.setup(driver)
+  let cap = @kernel.Cap::mint()
+  let nan : @driver.SqlValue = Float(0.0 / 0.0)
+  println("zk7 equal to itself: \{nan == nan}")
+  @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+    let _ = storage.change_global_value_in_tx(cap, tx, "k", nan)
+    println("zk7 read back: \{@debug.to_string(storage.get_global_value_in_tx(tx, "k"))}")
+    println("zk7 second change reported: \{storage.change_global_value_in_tx(cap, tx, "k", nan) is Some(_)}")
+  })
+  driver.close()
+}

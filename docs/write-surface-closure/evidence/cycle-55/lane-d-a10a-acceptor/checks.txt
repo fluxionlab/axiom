@@ -26,3 +26,10 @@ $ moon test --target native|js src/async_computations/zz_c55ak_wbtest.mbt（自�
 两个 target 各 6 个，通过 6 个，输出的各行相同（次序不同）：probes/
 $ 本步引到的 29 个声明的文字，b6663a91 与 lane-b 81d5163e 比
 没有不同；81d5163e 相对 b6663a91 的非测试改动只有 src/runtime/context_tx.mbt、src/runtime/loan.mbt
+$ closing_rows.py
+退出 0，FAIL 0
+HX-183	ERStorage::clear_internal_state_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:277
+HX-193	ERStorage::change_global_value_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:275
+$ 同样的 29 个声明，与两路此刻的分支顶端比
+lane-a 203c0397：没有不同
+lane-b 88db0b60：没有不同
