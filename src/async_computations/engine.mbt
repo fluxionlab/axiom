@@ -363,14 +363,18 @@ fn admit(
 }
 
 ///|
-/// `admit` for every registered definition, before any statement.
+/// `admit` for every registered definition, before any statement. Gives those it
+/// has admitted, in an array of its own: a definition can be registered while
+/// the caller waits, and that one has not been admitted.
 fn AsyncComputationEngine::admit_all(
   self : AsyncComputationEngine,
   declared : DeclaredTables,
-) -> Unit raise AsyncError {
-  for entry in self.entries {
+) -> Array[AsyncComputationEntry] raise AsyncError {
+  let entries = self.entries.copy()
+  for entry in entries {
     admit(entry, declared)
   }
+  entries
 }
 
 ///|
@@ -1659,6 +1663,8 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
 ///   immediately with `AsyncError::InvalidCleanupStatus` before starting any transaction.
 /// - Skips all terminal rows in any `freshness_key` partition that still contains at
 ///   least one undelivered (`Pending` / `Success`) row (anti-stale-resurrection protection).
+/// - Works on the definitions registered when it is called. One that is registered while it
+///   runs is left for the next call.
 /// - Executes each task table inside its own independent retryable framework transaction
 ///   (supporting `RequireSerializableRetry` automatic upgrade to `SERIALIZABLE`).
 /// - Isolates per-table failures: a failing table rolls back only its own transaction
@@ -1691,12 +1697,12 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   }
 
   let declared = controller_tables(controller)
-  self.admit_all(declared)
+  let entries = self.admit_all(declared)
   let use_for_update = controller.capabilities().supports_for_update
   let reports : Array[AsyncCleanupTableReport] = []
   let failures : Array[AsyncCleanupFailure] = []
 
-  for entry in self.entries {
+  for entry in entries {
     let op_name = "cleanup_async_tasks:" + entry.task_table_name
     try {
       let ((removed, deleted_events), _attempts, _iso) : (
