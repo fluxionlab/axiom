@@ -206,6 +206,60 @@ HX-210	no-declaration	no-declaration	0 methods	-	-	-	-
 HX-211	no-declaration	no-declaration	0 methods	-	-	-	-
 HX-230	no-declaration	no-declaration	0 methods	-	-	-	-
 HX-231	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-232	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-233	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-234	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-235	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-236	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-237	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-238	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-239	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-240	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-241	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-242	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-243	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-244	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-245	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-246	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-247	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-248	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-249	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-250	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-251	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-252	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-253	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-254	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-255	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-256	no-declaration	no-declaration	0 methods	-	-	-	-
+HX-257	none-reached	fn	src/runtime/business_transaction.mbt:888	-	-	-	-
+HX-258	none-reached	fn	src/runtime/business_transaction.mbt:921	-	-	-	-
+HX-259	none-reached	fn	src/runtime/business_transaction.mbt:973	-	-	-	-
+HX-260	none-reached	fn	src/runtime/business_transaction.mbt:1040	-	-	-	-
+HX-261	none-reached	fn	src/runtime/compliance.mbt:312	-	-	-	-
+HX-262	none-reached	fn	src/runtime/controller.mbt:242	-	-	-	-
+HX-263	none-reached	fn	src/runtime/controller.mbt:267	-	-	-	-
+HX-264	none-reached	fn	src/runtime/controller.mbt:294	-	-	-	-
+HX-265	none-reached	fn	src/runtime/controller.mbt:345	-	-	-	-
+HX-266	none-reached	fn	src/runtime/controller.mbt:796	-	-	-	-
+HX-267	none-reached	fn	src/runtime/controller.mbt:829	-	-	-	-
+HX-268	none-reached	fn	src/runtime/controller.mbt:881	-	-	-	-
+HX-269	none-reached	fn	src/runtime/controller.mbt:948	-	-	-	-
+HX-270	none-reached	fn	src/runtime/controller.mbt:1535	-	-	-	-
+HX-271	none-reached	fn	src/runtime/post_commit.mbt:965	-	-	-	-
+HX-272	none-reached	fn	src/runtime/audit.mbt:109	-	-	-	-
+HX-273	none-reached	fn	src/runtime/business_transaction.mbt:1082	-	-	-	-
+HX-274	none-reached	fn	src/runtime/controller.mbt:382	-	-	-	-
+HX-275	none-reached	fn	src/runtime/controller.mbt:990	-	-	-	-
+HX-276	none-reached	fn	src/runtime/controller.mbt:4940	-	-	-	-
+HX-277	none-reached	fn	src/runtime/post_commit.mbt:198	-	-	-	-
+HX-278	none-reached	fn	src/runtime/post_commit.mbt:354	-	-	-	-
+HX-279	none-reached	fn	src/runtime/post_commit.mbt:566	-	-	-	-
+HX-280	none-reached	fn	src/runtime/business_transaction.mbt:956	-	-	-	-
+HX-281	none-reached	fn	src/runtime/controller.mbt:864	-	-	-	-
+HX-282	none-reached	fn	src/runtime/post_commit.mbt:889	-	-	-	-
+HX-283	none-reached	fn	src/async_computations/external_process.mbt:490	-	-	-	-
+HX-284	none-reached	fn	src/async_computations/outbox.mbt:136	-	-	-	-
+HX-285	none-reached	fn	src/async_computations/scheduled_trigger.mbt:216	-	-	-	-
 OV-001	no-declaration	no-declaration	0 methods	-	-	-	-
 OV-002	no-declaration	no-declaration	0 methods	-	-	-	-
 OV-004	no-declaration	no-declaration	0 methods	-	-	-	-
@@ -391,5 +445,5 @@ TR-160	is-a-stop	fn	src/runtime/protocol.mbt:1400	ComputationContext::atomic_del
 TR-161	is-a-stop	fn	src/runtime/protocol.mbt:1431	ComputationContext::compare_and_set_owned	RecordColumns	-	-
 TR-162	is-a-stop	fn	src/runtime/protocol.mbt:1468	ComputationContext::compare_and_set_relation_owned	RecordColumns	-	-
 TR-164	other-writes	fn	src/runtime/retention.mbt:418	ComputationContext::atomic_compare_and_set_internal_state,ComputationContext::atomic_delta_owned,ComputationContext::atomic_increment_internal_state,ComputationContext::compare_and_set_owned,ComputationContext::compare_and_set_relation_owned,ComputationContext::create_owned_entity,ComputationContext::create_owned_relation,ComputationContext::delete_owned_entity,ComputationContext::delete_owned_relation,ComputationContext::ensure_group_host_by_key,ComputationContext::lock_internal_state,ComputationContext::schedule_timer,ComputationContext::set_internal_state,ComputationContext::set_owned_global_value,ComputationContext::update_owned_entity,ComputationContext::update_owned_property,ComputationContext::update_owned_relation_by_id,ComputationContext::upsert_owned_entity_by_key,apply_computation_output	EntityRows,GlobalValue,GroupHost,InternalState,RecordColumns,RelationLinks,Timer	cancel_pending_external_process_timeouts_in_tx,cancel_scheduled_trigger_by_key_in_tx,detach_host_tasks_on_delete_in_tx,impl @driver.DatabaseDriver for FaultInjectingDriver :: execute,impl @driver.DatabaseDriver for FaultInjectingDriver :: query,impl @driver.TransactionConn for FaultInjectingTxConn :: execute,impl @driver.TransactionConn for FaultInjectingTxConn :: query,insert_outbox_entry_in_tx,insert_pending_task_in_tx,invalidate_unapplied_in_tx,refresh_pending_trigger_payload_in_tx,upsert_scheduled_trigger_in_tx	Controller::delete_beyond_cap,Controller::delete_expired_audit_for_interaction,Controller::delete_expired_by_ttl
-# {'none-reached': 97, 'other-writes': 81, 'B3': 109, 'no-declaration': 73, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 25}
+# {'none-reached': 126, 'other-writes': 81, 'B3': 109, 'no-declaration': 98, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 25}
 # B3 109: AD-009 HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-150 TR-016 TR-020 TR-021 TR-043 TR-044 TR-045 TR-046 TR-047 TR-048 TR-049 TR-050 TR-051 TR-052 TR-053 TR-054 TR-055 TR-056 TR-057 TR-058 TR-059 TR-060 TR-061 TR-062 TR-063 TR-064 TR-065 TR-066 TR-067 TR-068 TR-069 TR-070 TR-071 TR-072 TR-073 TR-074 TR-075 TR-076 TR-077 TR-078 TR-079 TR-080 TR-081 TR-082 TR-083 TR-084 TR-085

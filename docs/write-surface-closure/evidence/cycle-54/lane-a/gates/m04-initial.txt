@@ -15,5 +15,4 @@ Scheduler::initialize_all (TR-166): gated
 Scheduler::new (SC-037): gated
 Scheduler::new_with_schema (SC-038): gated
 Scheduler::propagate (TR-168): gated
-Scheduler::propagate_with_async_hooks (TR-167): absent
-distinct symbols 18; ungated 0
+distinct symbols 17; ungated 0
