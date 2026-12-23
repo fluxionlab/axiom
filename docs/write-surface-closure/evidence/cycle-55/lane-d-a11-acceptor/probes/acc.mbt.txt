@@ -1,0 +1,307 @@
+// The acceptor's probes of batch A11 (cycle 55, lane D). Not part of the product; run in a clone only, as
+// src/async_computations/zz_acc_a11_wbtest.mbt.
+
+///|
+fn zp_say(text : String) -> Unit {
+  println(text.split("\n").map(p => p.trim().to_owned()).join(" "))
+}
+
+///|
+async fn zp_dump(d : &@driver.DatabaseDriver, table : String) -> String {
+  let out : Array[String] = []
+  for row in d.query("SELECT * FROM \"" + table + "\" ORDER BY 1", []) {
+    out.push(@debug.to_string(row.values))
+  }
+  out.join(" ; ")
+}
+
+///|
+fn zp_schema(bound~ : Bool) -> @core.Schema raise Error {
+  let asy = (id, target) => @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=id + "_custom", async_config=Some(@core.AsyncConfig::new())),
+    ),
+  )
+  let act = name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zp",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::string("mark", nullable=true),
+          @core.Property::string("mark2", nullable=true),
+          @core.Property::string("plain", nullable=true),
+        ]),
+        @core.Entity::new("Made", properties=[@core.Property::string("v", nullable=true)]),
+        @core.Entity::new("Other", properties=[@core.Property::string("v", nullable=true)]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("Ln"), source="Src", source_property="outs", target="Other", target_property="ins",
+          cardinality=@core.Cardinality::ManyToMany),
+        @core.Relation::new(name=Some("Lp"), source="Src", source_property="outs2", target="Other", target_property="ins2",
+          cardinality=@core.Cardinality::ManyToMany,
+          properties=[@core.Property::string("w", nullable=true), @core.Property::string("x", nullable=true)]),
+      ],
+      dictionaries=[@core.RealDictionary::new("tot", @core.ScalarType::String), @core.RealDictionary::new("free", @core.ScalarType::String)],
+      interactions=[act("zp_make")],
+      computation_bindings=if bound {
+        [
+          asy("c_marks", @core.BindingTarget::Properties(record="Src", properties=["mark", "mark2"])),
+          asy("c_tot", @core.BindingTarget::Global("tot")),
+          asy("c_made", @core.BindingTarget::Entity("Made")),
+          asy("c_ln", @core.BindingTarget::Relation("Ln")),
+          asy("c_w", @core.BindingTarget::Property(record="Lp", property="w")),
+        ]
+      } else {
+        []
+      },
+    ),
+  ])
+}
+
+///|
+/// One link of `Lp` with the id `l1`.
+async fn zp_link(driver : &@driver.DatabaseDriver, schema : @core.Schema) -> Unit {
+  let m = @storage.EntityToTableMap::from_schema(schema).get_relation("Lp").unwrap()
+  guard m.layout is JoinTable(table_name~, source_column~, target_column~) else { fail("Lp has no table") }
+  let _ = driver.execute("INSERT INTO \"" + table_name + "\" (\"id\", \"" + source_column + "\", \"" + target_column + "\") VALUES ('l1', 'a', 'o1')", [])
+}
+
+///|
+fn zp_targets() -> Array[(String, @runtime.ComputationTarget)] {
+  [
+    ("marks", Properties(record="Src", properties=["mark2", "mark"])),
+    ("tot", Global("tot")),
+    ("made", Entity("Made")),
+    ("ln", Relation("Ln")),
+    ("w", Property(entity="Lp", property="w")),
+  ]
+}
+
+///|
+/// Every write method without a capability, on its own target of the schema and on others.
+async fn zp_tries(c : @runtime.ComputationContext, tag : String) -> Unit {
+  let ok : Array[String] = []
+  let no : Array[String] = []
+  let odd : Array[String] = []
+  let one = async fn(what : String, f : async () -> Unit) {
+    try { f(); ok.push(what) } catch {
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(..) => no.push(what)
+      err => odd.push(what + ": " + @debug.to_string(err))
+    }
+  }
+  let t = @driver.SqlValue::Text("w")
+  let all = @storage.MatchExp::All
+  for col in ["mark", "mark2", "plain"] {
+    one("update_owned_property Src." + col, async fn() { c.update_owned_property("Src", "a", col, t, []) })
+    one("compare_and_set_owned Src." + col, async fn() { let _ = c.compare_and_set_owned("Src", "a", Map([(col, t)]), []) })
+  }
+  one("compare_and_set_owned Src.mark+plain", async fn() { let _ = c.compare_and_set_owned("Src", "a", Map([("mark", t), ("plain", t)]), []) })
+  for key in ["tot", "free"] {
+    one("set_owned_global_value " + key, async fn() { c.set_owned_global_value(key, t) })
+  }
+  for e in ["Made", "Other"] {
+    one("create_owned_entity " + e, async fn() { let _ = c.create_owned_entity(e, Map([("v", t)]), []) })
+    one("update_owned_entity " + e, async fn() { let _ = c.update_owned_entity(e, all, Map([("v", t)]), []) })
+    one("upsert_owned_entity_by_key " + e, async fn() { let _ = c.upsert_owned_entity_by_key(e, ["id"], Map([("id", @driver.SqlValue::Text("k")), ("v", t)]), []) })
+    one("delete_owned_entity " + e, async fn() { let _ = c.delete_owned_entity(e, @storage.MatchExp::Eq("id", @driver.SqlValue::Text("none")), []) })
+  }
+  for r in ["Ln", "Lp"] {
+    one("create_owned_relation " + r, async fn() { let _ = c.create_owned_relation(r, "b", "o1", []) })
+    one("delete_owned_relation " + r, async fn() { let _ = c.delete_owned_relation(r, "b", "o1", []) })
+  }
+  for col in ["w", "x"] {
+    one("update_owned_property Lp." + col, async fn() { c.update_owned_property("Lp", "l1", col, t, []) })
+    one("compare_and_set_relation_owned Lp." + col, async fn() { let _ = c.compare_and_set_relation_owned("Lp", "l1", Map([(col, t)]), []) })
+  }
+  one("state Application", async fn() { let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L)) })
+  one("state SequenceCounter", async fn() { let _ = c.atomic_increment_internal_state(SequenceCounter(scope_json="{}"), @driver.SqlValue::Int(1L)) })
+  one("state lock", async fn() { let _ = c.lock_internal_state(Application(name="m")) })
+  one("timer on a", async fn() { c.schedule_timer(host_id=Some("a"), due_at_ms=9000L) })
+  one("timer without a row", async fn() { c.schedule_timer(host_id=None, due_at_ms=9000L) })
+  zp_say("zp \{tag} allowed: \{ok.join(" | ")}")
+  zp_say("zp \{tag} refused: \{no.length()}; other failures: \{odd.join(" | ")}")
+}
+
+///|
+/// A hook of the application that tells of the timers it hears of and tries the context it gets.
+priv struct ZpHook {
+  mut heard : Int
+}
+
+///|
+impl @runtime.RuntimeHook for ZpHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZpHook with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZpHook with fn after_commit(_self, _o, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZpHook with fn on_async_scheduled(_self, _c, _id, _t, _h, _p) { () }
+
+///|
+impl @runtime.RuntimeHook for ZpHook with fn on_schedule_timer(self, tx, c, request) {
+  self.heard = self.heard + 1
+  let r = try { let _ = c.create_owned_entity("Other", Map([]), []); "written" } catch { err => @debug.to_string(err) }
+  // The connection of the transaction, which the open trait gives beside the context (OOS-03).
+  let raw = try { let _ = tx.execute("INSERT INTO \"Other\" (\"id\") VALUES ('raw" + self.heard.to_string() + "')", []); "written" } catch { err => @debug.to_string(err) }
+  zp_say("zp hook on_schedule_timer of \{request.computation_id} \{request.trigger_key}; Other through its context: \{r}; through its connection: \{raw}")
+}
+
+///|
+async test "zp1 handle_async_return: every write method, for each kind of target, through the context lent to async_return" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = zp_schema(bound=true)
+  let ctrl = @runtime.Controller::new(schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let triggers = ScheduledTriggerEngine::new(schema)
+  triggers.attach(ctrl)
+  let hook : ZpHook = { heard: 0 }
+  ctrl.register_hook(hook)
+  let engine = AsyncComputationEngine::new()
+  let kept : Array[@runtime.ComputationContext] = []
+  for one in zp_targets() {
+    let (id, target) = one
+    let def = AsyncComputationDef::new(
+      "def_" + id,
+      target,
+      data_dep_sources=["Src"],
+      skip_setup_init=Some(true),
+      compute=(_c, _h) => Async(args=Json::null(), freshness_key=None),
+      async_return=async fn(rc, _r, _a) {
+        if kept.length() > 0 {
+          let r = try { let _ = kept[kept.length() - 1].atomic_increment_internal_state(Application(name="late"), @driver.SqlValue::Int(1L)); "written" } catch { err => @debug.to_string(err) }
+          zp_say("zp context kept from the callback before: \{r}")
+        }
+        zp_tries(rc.comp_ctx, "async_return of " + id)
+        kept.push(rc.comp_ctx)
+        Mutations
+      },
+    )
+    engine.register(def)
+    // The array of the application grows, and one that a handle made here of the same definition gives out; it is not
+    // the handle the controller holds.
+    match target { Properties(properties~, ..) => properties.push("plain"); _ => () }
+    match (AsyncComputationHandle::new(def) : &@runtime.ComputationHandle).target() { Properties(properties~, ..) => properties.push("plain"); _ => () }
+  }
+  engine.attach(ctrl)
+  ctrl.setup()
+  let _ = driver.execute("INSERT INTO \"Src\" (\"id\") VALUES ('a'), ('b')", [])
+  let _ = driver.execute("INSERT INTO \"Other\" (\"id\") VALUES ('o1')", [])
+  for one in zp_targets() {
+    let (id, target) = one
+    let entry = engine.admitted_entry("def_" + id, controller_tables(ctrl))
+    let col = scope_context_column_name(entry.def.target)
+    let host = match target { Properties(..) => "a"; Property(..) => "l1"; Global(_) => "tot"; Entity(n) => n; Relation(n) => n }
+    let _ = driver.execute("INSERT INTO \"" + entry.task_table_name + "\" (\"status\", \"args\", \"freshness_key\", \"" + col + "\") VALUES ('success', 'null', 'k', '" + host + "')", [])
+    if id == "w" {
+      zp_link(driver, schema)
+    }
+    // The setup has scheduled one task of its own for the targets that have no row to be on.
+    let tasks = engine.list_tasks(driver, "def_" + id)
+    let r = try { @debug.to_string(engine.handle_async_return(ctrl, "def_" + id, tasks[tasks.length() - 1].id)) } catch { err => @debug.to_string(err) }
+    zp_say("zp \{id}: \{r}; status \{zp_dump(driver, entry.task_table_name)}")
+  }
+  zp_say("zp timers \{zp_dump(driver, "_ScheduledTrigger_")}")
+  zp_say("zp state \{zp_dump(driver, "_RealDictionary_")}")
+  zp_say("zp heard \{hook.heard}")
+  driver.close()
+}
+
+///|
+async test "zp2 rebuild_context: an owner no binding declares, links and timers" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = zp_schema(bound=false)
+  let ctrl = @runtime.Controller::new(schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let triggers = ScheduledTriggerEngine::new(schema)
+  triggers.attach(ctrl)
+  ctrl.setup()
+  // The schema declares no timer, so the engine has made no table of its own.
+  let _ = driver.execute("INSERT INTO \"Src\" (\"id\") VALUES ('a'), ('b')", [])
+  let _ = driver.execute("INSERT INTO \"Other\" (\"id\") VALUES ('o1')", [])
+  zp_link(driver, schema)
+  zp_say("zp2 bindings \{schema.resolved_bindings().length()}")
+  for one in zp_targets() {
+    let (id, target) = one
+    @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+      let c = ctrl.rebuild_context(@kernel.Cap::mint(), tx~, now_ms=0L, owner={ id: "nobody", target })
+      zp_tries(c, "rebuild_context, undeclared owner " + id)
+    })
+  }
+  zp_say("zp2 timers \{zp_dump(driver, "_ScheduledTrigger_") catch { err => @debug.to_string(err) }}")
+  driver.close()
+}
+
+///|
+/// The rule itself: what each kind of owner is allowed of each kind of request.
+test "zp3 authorize_computation_write: owners by requests" {
+  let schema = zp_schema(bound=true)
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let requests : Array[(String, @runtime.ComputationWriteRequest)] = [
+    ("rows Made", EntityRows(entity="Made", columns=["v"])),
+    ("rows Src", EntityRows(entity="Src", columns=["name"])),
+    ("links Ln", RelationLinks(relation="Ln", columns=[])),
+    ("links Lp", RelationLinks(relation="Lp", columns=[])),
+    ("columns Src.mark", RecordColumns(record="Src", columns=["mark"])),
+    ("columns Src.mark,mark2", RecordColumns(record="Src", columns=["mark", "mark2"])),
+    ("columns Src.plain", RecordColumns(record="Src", columns=["plain"])),
+    ("columns Lp.w", RecordColumns(record="Lp", columns=["w"])),
+    ("columns Lp.x", RecordColumns(record="Lp", columns=["x"])),
+    ("host Src by name", GroupHost(entity="Src", key_columns=["name"], columns=["name"])),
+    ("host Lp", GroupHost(entity="Lp", key_columns=["w"], columns=["w"])),
+    ("entry tot", GlobalValue(key="tot")),
+    ("entry free", GlobalValue(key="free")),
+    ("state JoinItem", InternalState(family=JoinItem)),
+    ("state Sum", InternalState(family=Sum)),
+    ("state Average", InternalState(family=Average)),
+    ("state BooleanCounters", InternalState(family=BooleanCounters)),
+    ("state Extremum", InternalState(family=Extremum)),
+    ("state StateMachine", InternalState(family=StateMachine)),
+    ("state RealTime", InternalState(family=RealTime)),
+    ("state ProjectionKey", InternalState(family=ProjectionKey)),
+    ("state ProjectionSource", InternalState(family=ProjectionSource)),
+    ("state TransformSource", InternalState(family=TransformSource)),
+    ("state TransformIndex", InternalState(family=TransformIndex)),
+    ("state SequenceCounter", InternalState(family=SequenceCounter)),
+    ("state Application", InternalState(family=Application)),
+    ("timer a", Timer(host_id=Some("a"))),
+    ("timer none", Timer(host_id=None)),
+    ("fence", ProcessFence(process="p", entity="Src", columns=["name"])),
+  ]
+  for one in zp_targets() {
+    let allowed : Array[String] = []
+    for r in requests {
+      let ok = try {
+        @runtime.authorize_computation_write(@kernel.Cap::mint(), schema~, table_map~, owner=Some({ id: "c", target: one.1 }), request=r.1)
+        true
+      } catch { _ => false }
+      if ok { allowed.push(r.0) }
+    }
+    zp_say("zp3 \{one.0}: \{allowed.join(" | ")}")
+  }
+}
+
+///|
+/// Whether an asynchronous binding can ask for group hosts, and whether one target can have two of them.
+test "zp4 Schema::compile: auto_create_host on an asynchronous binding, two on one target" {
+  let asy = (id : String, host : Bool) => @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Property(record="Src", property="mark"),
+    spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id, async_config=Some(@core.AsyncConfig::new()))),
+    auto_create_host=host,
+    join_key=if host { Some(KeyEquiJoin(pairs=[])) } else { None },
+  )
+  for bindings in [[asy("one", true)], [asy("one", false), asy("two", false)]] {
+    let r = try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new("zp", entities=[@core.Entity::new("Src", properties=[@core.Property::string("mark", nullable=true)])], computation_bindings=bindings),
+      ])
+      "compiled"
+    } catch { err => @debug.to_string(err) }
+    zp_say("zp4 \{bindings.length()}: \{r}")
+  }
+}

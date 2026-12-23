@@ -1,0 +1,470 @@
+// Probes of batch A4b (cycle 55, lane D). Not part of the product; run in a clone only. The first part, a driver that
+// keeps every statement, is copied from evidence/cycle-55/lane-d-a2b/probe.mbt.txt.
+
+///|
+/// Forwards to `inner`, keeps every statement.
+priv struct ZgDriver {
+  inner : &@driver.DatabaseDriver
+  statements : Array[String]
+  transactions : Map[Int64, &@driver.TransactionConn]
+}
+
+///|
+priv struct ZgTx {
+  inner : &@driver.TransactionConn
+  owner : ZgDriver
+}
+
+///|
+fn ZgDriver::over(inner : &@driver.DatabaseDriver) -> ZgDriver {
+  {
+    inner,
+    statements: [],
+    transactions: Map([]),
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn query(self, sql, params) {
+  self.owner.statements.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn execute(self, sql, params) {
+  self.owner.statements.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZgTx with fn rollback_to_savepoint(self, name) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn query(self, sql, params) {
+  self.statements.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn execute(self, sql, params) {
+  self.statements.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let tx = self.inner.begin_transaction(isolation)
+  self.transactions.set(tx.tx_id(), tx)
+  ({ inner: tx, owner: self } : ZgTx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn commit(self, tx) {
+  self.inner.commit(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn rollback(self, tx) {
+  self.inner.rollback(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+
+///|
+fn zg_say(text : String) -> Unit {
+  println(text.split("\n").map(p => p.trim().to_owned()).join(" "))
+}
+
+///|
+/// What a statement does and to which table and columns; reads give nothing.
+fn zg_writes(log : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for sql in log {
+    if sql.contains("UPDATE \"") || sql.contains("DELETE FROM") || sql.contains("INSERT INTO") {
+      let line = sql.split("\n").map(p => p.to_owned()).join(" ")
+      if !out.contains(line) {
+        out.push(line)
+      }
+    }
+  }
+  out
+}
+
+///|
+async fn zg_dump(d : &@driver.DatabaseDriver, table : String) -> Array[String] {
+  let out : Array[String] = []
+  for row in d.query("SELECT * FROM \"" + table + "\" ORDER BY 1", []) {
+    out.push(@debug.to_string(row))
+  }
+  out
+}
+
+
+///|
+fn zg_schema() -> @core.Schema raise Error {
+  let asy = (id, target) => @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=id + "_custom", async_config=Some(@core.AsyncConfig::new())),
+    ),
+  )
+  let act = name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zg",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::string("mark", nullable=true),
+          @core.Property::string("plain", nullable=true),
+          @core.Property::boolean("_isDeleted_", nullable=true),
+        ]),
+        @core.Entity::new("Made", properties=[@core.Property::string("v", nullable=true)]),
+        @core.Entity::new("Other", properties=[@core.Property::string("v", nullable=true)]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Ln"),
+          source="Src",
+          source_property="outs",
+          target="Other",
+          target_property="ins",
+          cardinality=@core.Cardinality::ManyToMany,
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("tot", @core.ScalarType::String),
+        @core.RealDictionary::new("free", @core.ScalarType::String),
+        @core.RealDictionary::new("tick", @core.ScalarType::String),
+      ],
+      interactions=[act("zg_make")],
+      computation_bindings=[
+        asy("c_mark", @core.BindingTarget::Property(record="Src", property="mark")),
+        asy("c_del", @core.BindingTarget::Property(record="Src", property="_isDeleted_")),
+        asy("c_tot", @core.BindingTarget::Global("tot")),
+        asy("c_made", @core.BindingTarget::Entity("Made")),
+        asy("c_ln", @core.BindingTarget::Relation("Ln")),
+        asy("c_tick", @core.BindingTarget::Global("tick")),
+      ],
+    ),
+  ])
+}
+
+///|
+/// What a callback can and cannot write through the context it is lent.
+async fn zg_tries(c : @runtime.ComputationContext, tag : String) -> Unit {
+  let one = async fn(what : String, f : async () -> Unit) {
+    let r = try { f(); "written" } catch { err => @debug.to_string(err) }
+    zg_say("zg try \{tag} \{what}: \{r}")
+  }
+  let t = @driver.SqlValue::Text("w")
+  one("Src.mark", async fn() { c.update_owned_property("Src", "by", "mark", t, []) })
+  one("Src.plain", async fn() { c.update_owned_property("Src", "by", "plain", t, []) })
+  one("tot", async fn() { c.set_owned_global_value("tot", t) })
+  one("free", async fn() { c.set_owned_global_value("free", t) })
+  one("Made", async fn() { let _ = c.create_owned_entity("Made", Map([("v", t)]), []) })
+  one("Other", async fn() { let _ = c.create_owned_entity("Other", Map([("v", t)]), []) })
+  one("Ln", async fn() { let _ = c.create_owned_relation("Ln", "by", "o1", []) })
+}
+
+///|
+priv struct ZgHook {
+  mut on : Bool
+}
+
+///|
+impl @runtime.RuntimeHook for ZgHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZgHook with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZgHook with fn after_commit(_self, _o, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZgHook with fn on_async_scheduled(self, c, id, _t, _h, _p) {
+  if self.on {
+    zg_tries(c, "hook on_async_scheduled of " + id) catch { _ => () }
+  }
+}
+
+///|
+fn zg_def(
+  id : String,
+  target : @runtime.ComputationTarget,
+  sources : Array[String],
+  outcome : () -> AsyncComputeOutcome,
+  result : () -> AsyncReturnApplyResult,
+  trying : Ref[Bool],
+) -> AsyncComputationDef {
+  AsyncComputationDef::new(
+    id,
+    target,
+    data_dep_sources=sources,
+    skip_setup_init=Some(true),
+    compute=(_c, _h) => outcome(),
+    async_return=async fn(rc, _r, _a) {
+      if trying.val {
+        zg_tries(rc.comp_ctx, "async_return of " + id)
+      }
+      result()
+    },
+  )
+}
+
+///|
+/// Every definition on its target, `outcome` as what its `compute` gives, and the results by definition.
+async fn zg_world(
+  outcome : () -> AsyncComputeOutcome,
+  result : (String) -> AsyncReturnApplyResult,
+  trying : Ref[Bool],
+  hook : ZgHook,
+) -> (ZgDriver, @runtime.Controller, AsyncComputationEngine) {
+  let log = ZgDriver::over(@driver.SqliteDriver::open_memory())
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(zg_schema(), driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let engine = AsyncComputationEngine::new()
+  let on_src = ["Src"]
+  let add = fn(id : String, target : @runtime.ComputationTarget, s : Array[String]) raise {
+    engine.register(zg_def(id, target, s, outcome, () => result(id), trying))
+  }
+  add("mark", Property(entity="Src", property="mark"), on_src)
+  add("del", Property(entity="Src", property="_isDeleted_"), on_src)
+  add("tot", Global("tot"), on_src)
+  add("made", Entity("Made"), on_src)
+  add("ln", Relation("Ln"), on_src)
+  add("tick", Global("tick"), [@runtime.clock_tick_event_record_name])
+  engine.attach(ctrl)
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  let _ = driver.execute("INSERT INTO \"Src\" (\"id\") VALUES ('by')", [])
+  let _ = driver.execute("INSERT INTO \"Other\" (\"id\") VALUES ('o1')", [])
+  ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  (log, ctrl, engine)
+}
+
+///|
+async fn zg_make(ctrl : @runtime.Controller, id : String) -> Unit {
+  let _ = ctrl.dispatch(
+    "zg_make",
+    @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text(id)), ("name", @driver.SqlValue::Text("n"))])),
+  )
+}
+
+///|
+async fn zg_state(log : ZgDriver, tag : String) -> Unit {
+  for t in ["Src", "Made", "_RealDictionary_"] {
+    zg_say("zg state \{tag} \{t} \{zg_dump(log.inner, t)}")
+  }
+}
+
+///|
+fn zg_natural(id : String) -> AsyncReturnApplyResult {
+  let t = @driver.SqlValue::Text("r")
+  match id {
+    "made" => EntityRecords([Map([("v", t)])])
+    "ln" => RelationLinks([AsyncRelationLink::new("by", "o1")])
+    "del" => Value(@driver.SqlValue::Bool(true))
+    _ => Value(t)
+  }
+}
+
+///|
+async test "zg1 handle_async_return: its statements for each kind of target, and what the lent context may write" {
+  let trying : Ref[Bool] = { val: false }
+  let (log, ctrl, engine) = zg_world(() => Async(args=Json::null(), freshness_key=None), zg_natural, trying, { on: false })
+  let driver : &@driver.DatabaseDriver = log
+  zg_make(ctrl, "a")
+  trying.val = true
+  for id in ["mark", "tot", "made", "ln", "del"] {
+    let tasks = engine.list_tasks(driver, id)
+    let task = tasks[tasks.length() - 1].id
+    let _ = engine.complete_task_as_worker(driver, id, task, Json::null())
+    log.statements.clear()
+    let out = engine.handle_async_return(ctrl, id, task)
+    zg_say("zg1 \{id} \{@debug.to_string(out)}")
+    for w in zg_writes(log.statements) {
+      zg_say("zg1 \{id} write \{w}")
+    }
+    log.statements.clear()
+    let again = engine.handle_async_return(ctrl, id, task)
+    zg_say("zg1 \{id} again \{@debug.to_string(again)} writes \{zg_writes(log.statements)}")
+  }
+  zg_state(log, "zg1")
+  // a task that is not done, one that is stale, one whose host is gone
+  zg_make(ctrl, "b")
+  let of = async fn(host : String) -> Int64 {
+    let l = engine.list_tasks(driver, "mark").filter(t => t.host_record_id == Some(host))
+    l[l.length() - 1].id
+  }
+  let b = of("b")
+  for step in ["not done", "host gone"] {
+    if step == "host gone" {
+      let _ = driver.execute("DELETE FROM \"Src\" WHERE \"id\" = 'b'", [])
+    }
+    log.statements.clear()
+    zg_say("zg1 \{step} \{@debug.to_string(engine.handle_async_return(ctrl, "mark", b))} writes \{zg_writes(log.statements)}")
+  }
+  driver.close()
+}
+
+///|
+async test "zg2 every result of every target, through a task and at once (Resolved)" {
+  let which : Ref[String] = { val: "" }
+  let results = (_id : String) => match which.val {
+    "Value" => Value(@driver.SqlValue::Text("r"))
+    "EntityRecords" => EntityRecords([Map([("v", @driver.SqlValue::Text("r"))])])
+    "RelationLinks" => RelationLinks([AsyncRelationLink::new("by", "o1")])
+    "Mutations" => Mutations
+    _ => NoOp
+  }
+  for at_once in [false, true] {
+    for kind in ["Value", "EntityRecords", "RelationLinks", "Mutations", "NoOp"] {
+      which.val = kind
+      for pick in ["mark", "tot", "made", "ln"] {
+        // Only the definition `pick` gives an outcome.
+        let trying : Ref[Bool] = { val: false }
+        let log = ZgDriver::over(@driver.SqliteDriver::open_memory())
+        let driver : &@driver.DatabaseDriver = log
+        let ctrl = @runtime.Controller::new(zg_schema(), driver)
+        let engine = AsyncComputationEngine::new()
+        let target : @runtime.ComputationTarget = match pick {
+          "mark" => Property(entity="Src", property="mark")
+          "tot" => Global("tot")
+          "made" => Entity("Made")
+          _ => Relation("Ln")
+        }
+        let outcome = () => if at_once {
+          Resolved(result=Json::null(), args=Json::null())
+        } else {
+          Async(args=Json::null(), freshness_key=None)
+        }
+        engine.register(zg_def(pick, target, ["Src"], outcome, () => results(pick), trying))
+        engine.attach(ctrl)
+        ctrl.setup()
+        let _ = driver.execute("INSERT INTO \"Src\" (\"id\") VALUES ('by')", [])
+        let _ = driver.execute("INSERT INTO \"Other\" (\"id\") VALUES ('o1')", [])
+        ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+        let r = try {
+          log.statements.clear()
+          zg_make(ctrl, "a")
+          if !at_once {
+            let l = engine.list_tasks(driver, pick)
+            let _ = engine.complete_task_as_worker(driver, pick, l[0].id, Json::null())
+            log.statements.clear()
+            let _ = engine.handle_async_return(ctrl, pick, l[0].id)
+          }
+          "ok"
+        } catch {
+          err => @debug.to_string(err)
+        }
+        zg_say("zg2 at once \{at_once}, \{kind} on \{pick}: \{r}; writes \{zg_writes(log.statements)}")
+        driver.close()
+      }
+    }
+  }
+}
+
+///|
+async test "zg3 AsyncScheduled: an application's hook, and the writes of the scheduling" {
+  let trying : Ref[Bool] = { val: false }
+  let hook : ZgHook = { on: false }
+  let (log, ctrl, _engine) = zg_world(() => Async(args=Json::null(), freshness_key=None), zg_natural, trying, hook)
+  hook.on = true
+  log.statements.clear()
+  zg_make(ctrl, "a")
+  for w in zg_writes(log.statements) {
+    zg_say("zg3 write \{w}")
+  }
+  zg_state(log, "zg3")
+  (log : &@driver.DatabaseDriver).close()
+}
+
+///|
+async test "zg4 recompute_time_dependent: its writes with a computation of the tick" {
+  let trying : Ref[Bool] = { val: false }
+  let (log, ctrl, _engine) = zg_world(() => SyncValue(@driver.SqlValue::Text("t")), zg_natural, trying, { on: false })
+  log.statements.clear()
+  for _ in 0..<2 {
+    let events = ctrl.recompute_time_dependent()
+    zg_say("zg4 events \{events.map(e => e.record_name + "/" + e.record_id)} writes \{zg_writes(log.statements)}")
+    log.statements.clear()
+  }
+  (log : &@driver.DatabaseDriver).close()
+}
+
+///|
+/// `_isDeleted_` given at once and given as the result of a task.
+async test "zg5 the deletion property, at once and through a task" {
+  for at_once in [true, false] {
+    let log = ZgDriver::over(@driver.SqliteDriver::open_memory())
+    let driver : &@driver.DatabaseDriver = log
+    let ctrl = @runtime.Controller::new(zg_schema(), driver)
+    let engine = AsyncComputationEngine::new()
+    let outcome = () => if at_once {
+      Resolved(result=Json::null(), args=Json::null())
+    } else {
+      Async(args=Json::null(), freshness_key=None)
+    }
+    engine.register(zg_def("del", Property(entity="Src", property="_isDeleted_"), ["Src"], outcome, () => Value(@driver.SqlValue::Bool(true)), { val: false }))
+    engine.attach(ctrl)
+    ctrl.setup()
+    ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+    zg_make(ctrl, "a")
+    if !at_once {
+      let l = engine.list_tasks(driver, "del")
+      let _ = engine.complete_task_as_worker(driver, "del", l[0].id, Json::null())
+      zg_say("zg5 \{@debug.to_string(engine.handle_async_return(ctrl, "del", l[0].id))}")
+    }
+    zg_say("zg5 at once \{at_once}: rows of Src \{zg_dump(log.inner, "Src")}")
+    driver.close()
+  }
+}

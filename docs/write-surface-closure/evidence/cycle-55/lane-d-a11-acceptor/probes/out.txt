@@ -1,0 +1,50 @@
+# acc.mbt.txt as src/async_computations/zz_acc_a11_wbtest.mbt in a clone at b6663a91; moon test --target native <file>; SQLite in memory. The same lines came out with the src/ of d7d14877.
+zp3 marks: columns Src.mark | columns Src.mark,mark2 | state JoinItem | state Sum | state Average | state BooleanCounters | state Extremum | state StateMachine | state RealTime | state ProjectionKey | state ProjectionSource | state TransformSource | state TransformIndex | state Application | timer a
+zp3 tot: entry tot | state JoinItem | state Sum | state Average | state BooleanCounters | state Extremum | state StateMachine | state RealTime | state ProjectionKey | state ProjectionSource | state TransformSource | state TransformIndex | state Application | timer none
+zp3 made: rows Made | state JoinItem | state Sum | state Average | state BooleanCounters | state Extremum | state StateMachine | state RealTime | state ProjectionKey | state ProjectionSource | state TransformSource | state TransformIndex | state Application | timer a | timer none
+zp3 ln: links Ln | state JoinItem | state Sum | state Average | state BooleanCounters | state Extremum | state StateMachine | state RealTime | state ProjectionKey | state ProjectionSource | state TransformSource | state TransformIndex | state Application | timer a | timer none
+zp3 w: columns Lp.w | state JoinItem | state Sum | state Average | state BooleanCounters | state Extremum | state StateMachine | state RealTime | state ProjectionKey | state ProjectionSource | state TransformSource | state TransformIndex | state Application | timer a
+zp4 1: InvalidComputation( owner="Src.mark", detail="auto_create_host is only supported on Keyed GroupBy aggregation operators (Count, Summation, WeightedSummation, Average, Every, Any, Min, Max, LatestBy)", )
+zp4 2: DuplicateDerivedOwner( target="property:Src.mark", first_owner="binding(zp):one", second_owner="binding(zp):two", )
+zp hook on_schedule_timer of c_marks computation_timer:7:c_marks:0:1:a; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp async_return of marks allowed: update_owned_property Src.mark | compare_and_set_owned Src.mark | update_owned_property Src.mark2 | compare_and_set_owned Src.mark2 | state Application | state lock | timer on a
+zp async_return of marks refused: 23; other failures:
+zp marks: Applied; status [Int(1), Text("applied"), Text("null"), Null, Text("k"), Text("a")]
+zp context kept from the callback before: Driver(TransactionCapability("the context of callback 'c_marks.async_return' is closed: the callback has ended"))
+zp hook on_schedule_timer of c_tot computation_timer:5:c_tot:0:0:; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp async_return of tot allowed: set_owned_global_value tot | state Application | state lock | timer without a row
+zp async_return of tot refused: 26; other failures:
+zp tot: Applied; status [ Int(1), Text("pending"), Text("null"), Null, Text("tot"), Text("tot"), ] ; [Int(2), Text("applied"), Text("null"), Null, Text("k"), Text("tot")]
+zp context kept from the callback before: Driver(TransactionCapability("the context of callback 'c_tot.async_return' is closed: the callback has ended"))
+zp hook on_schedule_timer of c_made computation_timer:6:c_made:0:1:a; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp hook on_schedule_timer of c_made computation_timer:6:c_made:0:0:; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp async_return of made allowed: create_owned_entity Made | update_owned_entity Made | upsert_owned_entity_by_key Made | delete_owned_entity Made | state Application | state lock | timer on a | timer without a row
+zp async_return of made refused: 22; other failures:
+zp made: Applied; status [ Int(1), Text("pending"), Text("null"), Null, Text("Made"), Text("Made"), ] ; [Int(2), Text("applied"), Text("null"), Null, Text("k"), Text("Made")]
+zp context kept from the callback before: Driver(TransactionCapability("the context of callback 'c_made.async_return' is closed: the callback has ended"))
+zp hook on_schedule_timer of c_ln computation_timer:4:c_ln:0:1:a; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp hook on_schedule_timer of c_ln computation_timer:4:c_ln:0:0:; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp async_return of ln allowed: create_owned_relation Ln | delete_owned_relation Ln | state Application | state lock | timer on a | timer without a row
+zp async_return of ln refused: 24; other failures:
+zp ln: Applied; status [Int(1), Text("pending"), Text("null"), Null, Text("Ln"), Text("Ln")] ; [Int(2), Text("applied"), Text("null"), Null, Text("k"), Text("Ln")]
+zp context kept from the callback before: Driver(TransactionCapability("the context of callback 'c_ln.async_return' is closed: the callback has ended"))
+zp hook on_schedule_timer of c_w computation_timer:3:c_w:0:1:a; Other through its context: DerivedFieldWriteForbidden(entity="Other", field="*"); through its connection: written
+zp async_return of w allowed: update_owned_property Lp.w | compare_and_set_relation_owned Lp.w | state Application | state lock | timer on a
+zp async_return of w refused: 25; other failures:
+zp w: Applied; status [Int(1), Text("applied"), Text("null"), Null, Text("k"), Text("l1")]
+zp timers [ Int(1), Text("computation_timer:7:c_marks:0:1:a"), Text("realtime"), Text("c_marks"), Text("Src"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(2), Text("computation_timer:5:c_tot:0:0:"), Text("realtime"), Text("c_tot"), Text("tot"), Text("__global__"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(3), Text("computation_timer:6:c_made:0:1:a"), Text("realtime"), Text("c_made"), Text("Made"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(4), Text("computation_timer:6:c_made:0:0:"), Text("realtime"), Text("c_made"), Text("Made"), Text("__global__"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(5), Text("computation_timer:4:c_ln:0:1:a"), Text("realtime"), Text("c_ln"), Text("Ln"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(6), Text("computation_timer:4:c_ln:0:0:"), Text("realtime"), Text("c_ln"), Text("Ln"), Text("__global__"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ] ; [ Int(7), Text("computation_timer:3:c_w:0:1:a"), Text("realtime"), Text("c_w"), Text("Lp"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ]
+zp state [ Text("__axiom_state__:app:3:c_w:1:n"), Text("int"), Int(1), Null, Null, Null, ] ; [ Text("__axiom_state__:app:4:c_ln:1:n"), Text("int"), Int(1), Null, Null, Null, ] ; [ Text("__axiom_state__:app:5:c_tot:1:n"), Text("int"), Int(1), Null, Null, Null, ] ; [ Text("__axiom_state__:app:6:c_made:1:n"), Text("int"), Int(1), Null, Null, Null, ] ; [ Text("__axiom_state__:app:7:c_marks:1:n"), Text("int"), Int(1), Null, Null, Null, ] ; [Text("tot"), Text("text"), Null, Null, Text("w"), Null]
+zp heard 7
+zp2 bindings 0
+zp rebuild_context, undeclared owner marks allowed: update_owned_property Src.mark | compare_and_set_owned Src.mark | update_owned_property Src.mark2 | compare_and_set_owned Src.mark2 | state Application | state lock | timer on a
+zp rebuild_context, undeclared owner marks refused: 23; other failures:
+zp rebuild_context, undeclared owner tot allowed: set_owned_global_value tot | state Application | state lock | timer without a row
+zp rebuild_context, undeclared owner tot refused: 26; other failures:
+zp rebuild_context, undeclared owner made allowed: create_owned_entity Made | update_owned_entity Made | upsert_owned_entity_by_key Made | delete_owned_entity Made | state Application | state lock | timer on a | timer without a row
+zp rebuild_context, undeclared owner made refused: 22; other failures:
+zp rebuild_context, undeclared owner ln allowed: create_owned_relation Ln | delete_owned_relation Ln | state Application | state lock | timer on a | timer without a row
+zp rebuild_context, undeclared owner ln refused: 24; other failures:
+zp rebuild_context, undeclared owner w allowed: update_owned_property Lp.w | compare_and_set_relation_owned Lp.w | state Application | state lock | timer on a
+zp rebuild_context, undeclared owner w refused: 25; other failures:
+zp2 timers [ Int(1), Text("computation_timer:6:nobody:0:1:a"), Text("realtime"), Text("nobody"), Text("Lp"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(0), Int(0), Null, ] ; [ Int(2), Text("computation_timer:6:nobody:0:0:"), Text("realtime"), Text("nobody"), Text("Ln"), Text("__global__"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(0), Int(0), Null, ]
+Total tests: 4, passed: 4, failed: 0.

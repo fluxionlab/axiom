@@ -1,0 +1,17 @@
+# as delivered
+## src/timers_set_in_migration_test.mbt :: a migration tells the hooks of the timers its computations set*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports other columns*
+Total tests: 1, passed: 1, failed: 0.
+# V1: a simulation is given the hooks too (SC-009, the sentence on simulation)
+ src/migration/recompute_executor.mbt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+## src/timers_set_in_migration_test.mbt :: a migration tells the hooks of the timers its computations set*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:376 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:394:7-394:51@fluxionlab/axiom FAILED: `["timer r1 4000", "timer r1 4000", "timer r1 4000"] != [
+Total tests: 1, passed: 0, failed: 1.
+# V2: rebuild_context gives no hooks (SC-007 to SC-009, the sentence on timers)
+ src/runtime/controller.mbt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+## src/timers_set_in_migration_test.mbt :: a migration tells the hooks of the timers its computations set*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:376 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:393:7-393:65@fluxionlab/axiom FAILED: accepted
+Total tests: 1, passed: 0, failed: 1.

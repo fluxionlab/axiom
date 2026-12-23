@@ -1,0 +1,7 @@
+## src/timers_set_in_migration_test.mbt :: a migration tells the hooks of the timers its computations set*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports other columns*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/write_authorization_wbtest.mbt :: *
+Total tests: 9, passed: 9, failed: 0.
+exit 0

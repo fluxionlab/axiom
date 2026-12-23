@@ -1,0 +1,82 @@
+# facts.sh of A5 and A7 at 21e7066f against the facts.txt of 8efac75, line numbers masked
+## lane-c-a5a
+1c1
+< # 8efac751
+---
+> # 21e7066f
+51d50
+< src/async_computations/handle.mbt:    AsyncComputeOutcome::Async(args~, freshness_key~) => {
+142a142
+> src/runtime/protocol.mbt:	pub async fn ComputationContext::schedule_timer	line
+211c211
+< src/async_computations/engine.mbt:      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
+---
+> src/async_computations/engine.mbt:        (entry.def.async_return)(rctx, task.result, task.args)
+216c216
+< src/async_computations/handle.mbt:      let applied = (def.async_return)(rctx, Some(result), args) catch {
+---
+> src/async_computations/handle.mbt:        (def.async_return)(rctx, Some(result), args)
+231,233c231,233
+< src/runtime/protocol.mbt:  let settled = self.take_settled_values(entity_name, patch)
+< src/runtime/protocol.mbt:  let settled = self.take_settled_values(entity_name, fields)
+< src/runtime/protocol.mbt:  let settled = self.take_settled_values(relation_name, patch)
+---
+> src/runtime/protocol.mbt:    let settled = self.take_settled_values(entity_name, patch)
+> src/runtime/protocol.mbt:    let settled = self.take_settled_values(entity_name, fields)
+> src/runtime/protocol.mbt:    let settled = self.take_settled_values(relation_name, patch)
+## lane-c-a7a
+1c1
+< # 8efac751
+---
+> # 21e7066f
+34c34
+< src/runtime/pkg.generated.mbti:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : 
+---
+> src/runtime/pkg.generated.mbti:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : 
+365c365,366
+< src/computations/scoped_sequence.mbt:      @kernel.Cap::mint(),
+---
+> src/computations/scoped_sequence.mbt:    return @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+> src/computations/scoped_sequence.mbt:        @kernel.Cap::mint(),
+385a387
+> src/computations/trace_and_callbacks.mbt:  ctx.lend(@kernel.Cap::mint(), "callback", name, callback)
+
+# the sentences changed in this step, in the other rows of the two population files (row ids)
+钉在绑定上: TR-054 TR-148 OV-002 
+进不到属主里: 
+造上下文的两个公开入口带能力: SC-027 SC-028 SC-036 SC-039 SC-040 
+不给这个上下文钩子: 
+计时器不产生写: SC-009 
+只用来派生: 
+
+# the carry-over of those rows, delivered tree, src/ of 21e7066f
+id	verdict	last adjudicated on
+TR-054	重裁	39cf46a
+TR-148	重裁	39cf46a
+SC-027	重裁	8efac75
+SC-028	重裁	8efac75
+SC-036	重裁	8efac75
+SC-039	重裁	8efac75
+SC-040	重裁	8efac75
+OV-002	重裁	39cf46a
+# 重裁 8: TR-054 TR-148 SC-027 SC-028 SC-036 SC-039 SC-040 OV-002
+# 沿用 0: 
+
+# every use of the connection of a context outside context_tx.mbt
+21e7066f:src/runtime/protocol.mbt:686:  self.tx.conn.tx_id()
+21e7066f:src/runtime/scheduler.mbt:1269:      ctx.storage.get_global_value_in_tx(ctx.tx.conn, key) catch {
+21e7066f:src/runtime/scheduler.mbt:1278:            ctx.storage.find_relation_by_id_in_tx(ctx.tx.conn, entity, rid) catch {
+21e7066f:src/runtime/scheduler.mbt:1283:              ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1348:      ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1365:              ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1379:      ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1390:          ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1451:      ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1470:            ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1483:      ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1502:            ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1565:        ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1575:        ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1583:        ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1612:        ctx.tx.conn,
+21e7066f:src/runtime/scheduler.mbt:1622:            ctx.tx.conn,

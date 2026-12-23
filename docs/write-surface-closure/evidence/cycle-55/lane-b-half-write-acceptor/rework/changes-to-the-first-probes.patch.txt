@@ -1,0 +1,57 @@
+--- /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-b/docs/write-surface-closure/evidence/cycle-55/lane-b-half-write-acceptor/probes/a-driver-and-app_test.mbt.txt	2026-12-24 00:39:15
++++ /private/tmp/claude-501/s/189661908435/scratchpad/c55aj-acceptor/r2/probe/src/acc_a_test.mbt	2026-12-24 02:21:55
+@@ -359,7 +359,8 @@
+       id,
+       @computations.CustomComputationHandlers::new(
+         compute_full=Some((_c, _h, _d) => @runtime.ComputationOutput::Skip),
+-        apply_event=Some(async fn(ctx, _e, _h, _l) raise @runtime.RuntimeError {
++        apply_event=Some(async fn(ctx, e, _h, _l) raise @runtime.RuntimeError {
++          ac_event.val = Some(e)
+           if cmp.get(id) is Some(f) {
+             f(ctx)
+           }
+@@ -490,3 +491,6 @@
+   db.close()
+   @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PG") })
+ }
++
++///|
++let ac_event : Ref[@storage.RecordMutationEvent?] = Ref(None)
+--- /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-b/docs/write-surface-closure/evidence/cycle-55/lane-b-half-write-acceptor/probes/c-conflict-left-wait_test.mbt.txt	2026-12-24 00:39:15
++++ /private/tmp/claude-501/s/189661908435/scratchpad/c55aj-acceptor/r2/probe/src/acc_c_test.mbt	2026-12-24 02:21:55
+@@ -79,7 +79,7 @@
+       app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+         runs.val += 1
+         let f = async fn() raise @runtime.RuntimeError {
+-          ignore(c.create_owned_entity("Made", made("x"), []))
++          ignore(c.create_owned_entity("Made", made("x " + way), []))
+         }
+         let mut met = false
+         (if runs.val == 1 { ac_conflict(app, 2, f) } else { f() }) catch {
+@@ -88,7 +88,7 @@
+         if met {
+           match way {
+             "caught, writes another" =>
+-              ignore(c.create_owned_entity("Made", made("other"), [])) catch { _ => () }
++              ignore(c.create_owned_entity("Made", made("other " + way), [])) catch { _ => () }
+             "caught, raises its own error" =>
+               raise @runtime.RuntimeError::ComputationFailed(
+                 computation="c_made",
+--- /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-b/docs/write-surface-closure/evidence/cycle-55/lane-b-half-write-acceptor/probes/e-left-shipped-drivers_test.mbt.txt	2026-12-24 00:39:15
++++ /private/tmp/claude-501/s/189661908435/scratchpad/c55aj-acceptor/r2/probe/src/acc_e_test.mbt	2026-12-24 02:21:55
+@@ -47,9 +47,14 @@
+       })
+       let rows = app.ctrl.find_records("Made").length() - before
+       let derived = mades() - m0
+-      let key = "schedule_timer: \{outer.val}; dispatch \{r.val[:2]}; rows \{rows}, derived \{derived}"
++      let key = "schedule_timer: \{outer.val}; dispatch \{ac_line(r.val)}; rows \{rows}, derived \{derived}"
+       tally[key] = tally.get_or_default(key, 0) + 1
+     }
+     tally.each((k, v) => println("E \{on} \{v} x \{k}"))
+   })
+ }
++
++///|
++fn ac_line(s : String) -> String {
++  s.split("\n").map(v => v.trim().to_owned()).to_array().join("")
++}

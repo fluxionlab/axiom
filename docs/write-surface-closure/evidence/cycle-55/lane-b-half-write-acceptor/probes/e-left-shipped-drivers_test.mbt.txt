@@ -1,0 +1,55 @@
+///|
+/// As `acc A`, with the drivers as they are: the hook goes `p` turns further and returns.
+async test "acc E: a write a hook leaves running, the drivers as they are" {
+  ac_both("acc_e", async fn(db, on) {
+    let tally : Map[String, Int] = Map([])
+    for p in 0..<60 {
+      let app = AcApp::new(db)
+      let done = @async.Semaphore(1, initial_value=0)
+      let id = "e\{p}"
+      let before = app.ctrl.find_records("Made").length()
+      let mades = async fn() {
+        match app.ctrl.get_global_value("mades") {
+          Some(Int(n)) => n.to_int()
+          _ => 0
+        }
+      }
+      let m0 = mades()
+      let outer = Ref("no error")
+      let r = Ref("")
+      @async.with_task_group(async fn(group) {
+        app.hook.val = async fn(c) raise @runtime.RuntimeError {
+          group.spawn_bg(async fn() {
+            ignore(
+              c.create_owned_entity(
+                "Made",
+                Map([("id", ac_t(id)), ("code", ac_t(id))]),
+                [],
+              ),
+            ) catch { _ => () }
+            done.release()
+          })
+          for _ in 0..<p {
+            // PostgreSQL answers in some tenths of a millisecond
+            if p > 20 { @async.sleep(1) } else { @async.pause() }
+            if p > 20 && p % 3 != 0 { break }
+          }
+        }
+        app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+          c.schedule_timer(host_id=None, due_at_ms=5L) catch {
+            _ => outer.val = "error handled"
+          }
+          done.acquire()
+        }
+        r.val = app.go(async fn(w) {
+          ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+        })
+      })
+      let rows = app.ctrl.find_records("Made").length() - before
+      let derived = mades() - m0
+      let key = "schedule_timer: \{outer.val}; dispatch \{r.val[:2]}; rows \{rows}, derived \{derived}"
+      tally[key] = tally.get_or_default(key, 0) + 1
+    }
+    tally.each((k, v) => println("E \{on} \{v} x \{k}"))
+  })
+}

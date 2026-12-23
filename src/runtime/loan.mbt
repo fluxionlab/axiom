@@ -30,7 +30,7 @@ fn Loan::new(
 ///|
 /// Raises what a driver raises once a transaction has ended, as for the holder it has: an error
 /// the application does not get for a failure of its own.
-fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
+fn Loan::require_open(self : Loan) -> Unit raise RuntimeError {
   if !self.open {
     raise RuntimeError::Driver(
       @driver.DriverError::TransactionCapability(
@@ -38,6 +38,15 @@ fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
       ),
     )
   }
+  if self.within is Some(outer) {
+    outer.require_open()
+  }
+}
+
+///|
+/// An operation begins; raises when the loan is over.
+fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
+  self.require_open()
   if self.within is Some(outer) {
     outer.enter()
   }
@@ -54,9 +63,13 @@ fn Loan::leave(self : Loan) -> Unit {
 
 ///|
 /// Runs `callback`. The loan ends however that does, also by a cancellation. What an operation
-/// still running then writes would be propagated to nothing, so this raises.
+/// still running then writes would be propagated to nothing, so this raises; and so it does where
+/// an operation made through `tx` failed in a way that keeps the transaction from being committed,
+/// whether or not the callback handled the failure. Where the kernel runs the dispatch again for
+/// that failure, it is raised instead of whatever the callback raises.
 async fn[T] Loan::lasts_for(
   self : Loan,
+  tx : ContextTx,
   callback : async () -> T raise RuntimeError,
 ) -> T raise RuntimeError {
   let result = {
@@ -64,16 +77,29 @@ async fn[T] Loan::lasts_for(
       self.open = false
       if self.running > 0 {
         self.left_running.val = true
+        if tx.around is Some(_) {
+          // What it has yet to write is past the savepoint of the write around it, and with that
+          // the events of it are gone. Whoever handles this cannot wait for it.
+          tx.never_commit(self.still_running())
+        }
       }
     }
-    callback()
+    callback() catch {
+      err => raise tx.rerun_for().unwrap_or(err)
+    }
   }
+  tx.require_committable()
   if self.running > 0 {
-    raise RuntimeError::Driver(
-      @driver.DriverError::TransactionCapability(
-        "\{self.what} '\{self.name}' has ended while an operation of its context was still running; the transaction cannot commit",
-      ),
-    )
+    raise self.still_running()
   }
   result
+}
+
+///|
+fn Loan::still_running(self : Loan) -> RuntimeError {
+  RuntimeError::Driver(
+    @driver.DriverError::TransactionCapability(
+      "\{self.what} '\{self.name}' has ended while an operation of its context was still running; the transaction cannot commit",
+    ),
+  )
 }

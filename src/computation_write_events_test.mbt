@@ -1228,43 +1228,43 @@ async test "computation write events: a target resolver cannot change the event 
 
 ///|
 /// A statement of a computation that fails half-way: `a` is renamed, then `b`
-/// violates the unique constraint. SQLite keeps the first change when the
-/// computation handles the error, so its event must be propagated; PostgreSQL
-/// aborts the transaction, so nothing of it is left.
-async test "computation write events: the rows a failed write changed before its error was handled are propagated on SQLite" {
-  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let mut failed = false
-  let shown = cwe_entity_run(
-    driver,
-    cwe_event_handlers(@runtime.ComputationOutput::Skip, async fn(
-      ctx,
-      _ev,
-      reported,
-    ) -> Unit raise @runtime.RuntimeError {
-      let _ = cwe_write_out(ctx, "a", reported)
-      let _ = cwe_write_out(ctx, "b", reported)
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      let _ = ctx.update_owned_entity(
-        "Out",
-        @storage.MatchExp::All,
-        Map([("code", cwe_text("same"))]),
-        emitted,
-        old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-      ) catch {
-        _ => {
-          failed = true
-          []
-        }
-      }
-      for ev in emitted {
-        reported.push(cwe_describe(ev))
-      }
-    }),
-  )
-  driver.close()
-  assert_eq(
-    "failed=" + failed.to_string() + " " + shown,
-    "failed=true rows=[same,b] count=Some(Int(2)) out=create{\"code\":\"a\"} create{\"code\":\"b\"} trig=create{\"note\":\"real\"} propagated=reported(3)",
+/// violates the unique constraint. The computation handles the error and goes
+/// on: nothing of the statement is left, and nothing of it is propagated.
+async test "computation write events: nothing is left of a failed write whose error was handled, and nothing propagated" {
+  cwe_on_both(
+    "failed_write",
+    "failed=true rows=[a,b] count=Some(Int(2)) out=create{\"code\":\"a\"} create{\"code\":\"b\"} trig=create{\"note\":\"real\"} propagated=reported(2)",
+    async fn(driver) {
+      let mut failed = false
+      let shown = cwe_entity_run(
+        driver,
+        cwe_event_handlers(@runtime.ComputationOutput::Skip, async fn(
+          ctx,
+          _ev,
+          reported,
+        ) -> Unit raise @runtime.RuntimeError {
+          let _ = cwe_write_out(ctx, "a", reported)
+          let _ = cwe_write_out(ctx, "b", reported)
+          let emitted : Array[@storage.RecordMutationEvent] = []
+          let _ = ctx.update_owned_entity(
+            "Out",
+            @storage.MatchExp::All,
+            Map([("code", cwe_text("same"))]),
+            emitted,
+            old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
+          ) catch {
+            _ => {
+              failed = true
+              []
+            }
+          }
+          for ev in emitted {
+            reported.push(cwe_describe(ev))
+          }
+        }),
+      )
+      "failed=" + failed.to_string() + " " + shown
+    },
   )
 }
 

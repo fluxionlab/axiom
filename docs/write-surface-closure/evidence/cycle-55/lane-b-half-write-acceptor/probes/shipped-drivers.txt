@@ -1,0 +1,36 @@
+== 909d8a90 native
+E SQLite 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E PG 26 x schedule_timer: error handled; dispatch ER; rows 0, derived 0
+E PG 33 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== 909d8a90 js
+E SQLite 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E PG 30 x schedule_timer: error handled; dispatch ER; rows 0, derived 0
+E PG 29 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== a42cb0d7 native
+E SQLite 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E PG 17 x schedule_timer: error handled; dispatch ok; rows 1, derived 1
+E PG 42 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== 909d8a90 native
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, rejects: runs 1, ActionRejected(interaction="Do",code="NOT_SAVED",message="could not be saved",status_hint=None,retryable=false,params=None,), stock Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
+== 909d8a90 js
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, rejects: runs 1, ActionRejected(interaction="Do",code="NOT_SAVED",message="could not be saved",status_hint=None,retryable=false,params=None,), stock Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
+== a42cb0d7 native
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 1, Storage(Driver(QueryFailed(sqlstate=Some("25P02"),message="current transaction is aborted, commands ignored until end of transaction block",),),), stock Some(Int(1))
+G PG caught, rejects: runs 1, ActionRejected(interaction="Do",code="NOT_SAVED",message="could not be saved",status_hint=None,retryable=false,params=None,), stock Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
