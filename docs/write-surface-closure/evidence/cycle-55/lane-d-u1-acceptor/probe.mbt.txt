@@ -1,0 +1,287 @@
+// Probes za1-za5 of the acceptor of step U1 (cycle 55, lane D). Not part of the product; run in a clone only.
+
+///|
+fn za_t(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+/// A hook of the application: on an asynchronous schedule it writes through the context it is lent.
+struct ZaHook {
+  out : Array[String]
+  entity_id : String
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn on_setup(_self, _storage, _driver) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn before_commit(_self, _tx, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn after_commit(_self, _op, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn on_async_scheduled(
+  self,
+  ctx,
+  id,
+  target,
+  _host,
+  payload,
+) {
+  self.out.push("hook told: \{id} \{target.source_key()} \{payload.stringify()}")
+  match target {
+    Global(key) => ctx.set_owned_global_value(key, za_t("by the hook"))
+    _ => ctx.update_owned_property("Src", self.entity_id, "mark", za_t("by the hook"), [])
+  }
+}
+
+///|
+fn za_schema() -> @core.Schema raise {
+  let dep = @core.DataDepSpec::new(
+    "src",
+    RecordDep(record_name="Src", attribute_query=["name"], match_exp=None),
+  )
+  let text = name => @core.Property::string(name, nullable=true)
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "za",
+      entities=[
+        @core.Entity::new("Src", properties=[text("name"), text("mark"), text("plain")]),
+        @core.Entity::new("Machine", properties=[text("name"), text("state"), text("extra"), text("free")]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new(
+          "tot",
+          @core.ScalarType::String,
+          computation=Some(
+            RealDictionary(
+              @core.DictionaryComputationSpec::new(
+                dictionary_name="tot",
+                callback_name="d",
+                data_deps=[dep],
+              ),
+            ),
+          ),
+        ),
+      ],
+      interactions=["make", "change", "machine"].map(name => {
+        @core.Interaction::public(
+          name~,
+          action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")),
+        )
+      }),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c_mark"),
+          target=Property(record="Src", property="mark"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", data_deps=[dep])),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("m_state"),
+          target=Property(record="Machine", property="state"),
+          spec=RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="state",
+              owned_properties=["extra"],
+              states=[@core.StateNodeSpec::new("open")],
+              initial_state="open",
+              transfers=[],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+struct ZaApp {
+  ctrl : @runtime.Controller
+  driver : &@driver.DatabaseDriver
+  out : Array[String]
+  kept : Array[@runtime.ComputationContext]
+}
+
+///|
+async fn ZaApp::rows(self : ZaApp, table : String) -> Unit {
+  for row in self.driver.query("SELECT * FROM \"\{table}\"", []) {
+    self.out.push("\{table}: \{@debug.to_string(row.values)}")
+  }
+}
+
+///|
+async fn za_app(tag : String, columns : Array[String]) -> ZaApp {
+  let out : Array[String] = []
+  let kept : Array[@runtime.ComputationContext] = []
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(za_schema(), driver)
+  let cbs = @computations.ComputationCallbacks::new()
+  let is_change = (e : @storage.RecordMutationEvent) => e.kind == @core.MutationEventKind::Update
+  cbs.register_custom_handlers(
+    "c",
+    @computations.CustomComputationHandlers::new(
+      plan_incremental=Some(e => if is_change(e) { Async(Json::string("plan of c")) } else { Skip("no") }),
+      resolve_target_ids=Some(async fn(_c, e) raise @runtime.RuntimeError { [e.record_id] }),
+      compute_full=Some(async fn(c, _h, _d) raise @runtime.RuntimeError {
+        out.push("compute_full of c called")
+        kept.push(c)
+        Skip
+      }),
+    ),
+  )
+  cbs.register_dictionary_compute("d", async fn(_c, _d) raise @runtime.RuntimeError {
+    out.push("compute of d called")
+    za_t("full")
+  })
+  cbs.register_dictionary_incremental(
+    "d",
+    async fn(_c, _e, _l, _d) raise @runtime.RuntimeError {
+      out.push("incremental of d called")
+      Skip
+    },
+    plan_fn=Some(e => if is_change(e) { @runtime.IncrementalPlan::Async(Json::string("plan of d")) } else { @runtime.IncrementalPlan::Skip("no") }),
+  )
+  cbs.register_custom_handlers(
+    "m",
+    @computations.CustomComputationHandlers::new(
+      resolve_target_ids=Some(async fn(_c, e) raise @runtime.RuntimeError { [e.record_id] }),
+      compute_full=Some(async fn(_c, _h, _d) raise @runtime.RuntimeError {
+        RecordPatch({ "extra": za_t("by the custom handle") })
+      }),
+    ),
+  )
+  ctrl.register_custom_computation_factory("c", (id, target, spec) => {
+    guard spec is Custom(s) else { abort("spec") }
+    @computations.CustomHandle::new(id, target, s, callbacks=Some(cbs))
+  })
+  ctrl.register_computation_factory("RealDictionary", (id, target, spec) => {
+    guard spec is RealDictionary(s) else { abort("spec") }
+    @computations.RealDictionaryHandle::new(id, target, s, callbacks=Some(cbs))
+  })
+  ctrl.register_computation_factory("RecordStateMachine", (id, target, _spec) => {
+    out.push("declared target given to the factory: \{target.source_key()}")
+    let reported = @runtime.ComputationTarget::Properties(record="Machine", properties=columns)
+    out.push("target of the custom handle: \{reported.source_key()}")
+    @computations.CustomHandle::new(
+      id,
+      reported,
+      @core.CustomComputationSpec::new(name="m", data_deps=[
+        @core.DataDepSpec::new(
+          "m",
+          RecordDep(record_name="Machine", attribute_query=["name"], match_exp=None),
+        ),
+      ]),
+      callbacks=Some(cbs),
+    )
+  })
+  ctrl.register_hook({ out, entity_id: "a" })
+  ctrl.register_action("make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  ctrl.register_action("machine", async fn(a, ic) { let _ = a.create_fact("Machine", ic.payload) })
+  ctrl.register_action("change", async fn(a, ic) {
+    let _ = a.update_fact("Src", @storage.MatchExp::Eq("id", za_t("a")), ic.payload)
+  })
+  ignore(tag)
+  { ctrl, driver, out, kept }
+}
+
+///|
+async fn ZaApp::go(self : ZaApp, name : String, payload : Map[String, @driver.SqlValue]) -> Unit {
+  self.out.push("-- \{name}")
+  let _ = self.ctrl.dispatch(name, @runtime.InteractionContext::new(payload~)) catch {
+    err => {
+      self.out.push(@debug.to_string(err))
+      return
+    }
+  }
+}
+
+///|
+async test "za1 a plan of the application makes the kernel write through hooks, without an output" {
+  let app = za_app("za1", ["state", "extra"])
+  app.ctrl.setup()
+  app.go("make", { "id": za_t("a"), "name": za_t("n") })
+  app.rows("Src")
+  app.rows("_RealDictionary_")
+  app.go("change", { "name": za_t("n2") })
+  app.rows("Src")
+  app.rows("_RealDictionary_")
+  for l in app.out {
+    println("za1 \{l}")
+  }
+  app.driver.close()
+}
+
+///|
+async test "za2 a custom handle a factory gives for a state machine, on another target than the binding declares" {
+  for columns in [["state", "extra"], ["extra"], ["state", "free"]] {
+    let app = za_app("za2", columns)
+    let r = try { app.ctrl.setup(); "set up" } catch { err => @debug.to_string(err) }
+    app.out.push(r)
+    if r == "set up" {
+      app.go("machine", { "id": za_t("m"), "name": za_t("n") })
+      app.rows("Machine")
+    }
+    for l in app.out {
+      println("za2 \{l}")
+    }
+    app.driver.close()
+  }
+}
+
+///|
+async test "za3 a lent context after its callback has ended: what does not read or write the database" {
+  let app = za_app("za3", ["state", "extra"])
+  app.ctrl.setup()
+  app.go("make", { "id": za_t("a"), "name": za_t("n") })
+  for c in app.kept {
+    println("za3 dialect \{@debug.to_string(c.dialect())}; now_ms \{c.now_ms > 0L}; tx_id \{c.tx_id() >= 0L}; entities of the schema \{c.schema().entities.length() > 0}; own_timer \{c.own_timer("x") is None}; declared_sequence \{c.declared_sequence() is None}")
+    let read = try { let _ = c.count("Src"); "read" } catch { err => @debug.to_string(err) }
+    println("za3 count: \{read}")
+    let state = try { let _ = c.get_internal_state(Application(name="n")); "read" } catch { err => @debug.to_string(err) }
+    println("za3 get_internal_state: \{state}")
+  }
+  app.driver.close()
+}
+
+///|
+async test "za4 the graph a controller hands out, changed" {
+  let app = za_app("za4", ["state", "extra"])
+  app.ctrl.setup()
+  let graph = app.ctrl.build_source_map(strict=true)
+  println("za4 nodes \{graph.node_count()} \{graph.topo_order_ids().join(" ")}")
+  graph.topo_order.clear()
+  graph.data_source_subscribers.clear()
+  graph.record_field_data_subscribers.clear()
+  graph.record_wildcard_data_subscribers.clear()
+  graph.record_lifecycle_data_subscribers.clear()
+  graph.nodes.clear()
+  println("za4 a second one: nodes \{app.ctrl.build_source_map().node_count()}")
+  app.go("make", { "id": za_t("a"), "name": za_t("n") })
+  println("za4 woken: \{app.ctrl.last_routed_computation_ids().join(" ")}")
+  let sched = app.ctrl.initialize_scheduler_only()
+  println("za4 the scheduler handed out reads: \{sched.last_routed_computation_ids().join(" ")}")
+  app.driver.close()
+}
+
+///|
+async test "za5 a dictionary handle on a target that is not a dictionary item" {
+  let r = try {
+    let _ = @computations.RealDictionaryHandle::new(
+      "x",
+      Property(entity="Src", property="mark"),
+      @core.DictionaryComputationSpec::new(dictionary_name="tot", callback_name="d"),
+    )
+    "made"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  println("za5 \{r}")
+}
