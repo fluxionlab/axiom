@@ -1,5 +1,5 @@
-# batch A3 on 3292a25, cycle 55, documents of 2fc7e357
-step (7) took 458 s; every part exits 0 but: batches exit 1
+# batch A3 on 3292a25, cycle 55, documents of 91878994
+step (7) took 400 s; every part exits 0 but: batches exit 1
 ok    every part of step (7) but the batches exits 0
 ok    P1 from all entries reports nothing, every exclusion is used once
 ok    every excluded declaration reads as when its reason was read
@@ -33,6 +33,6 @@ ok    the rows that changed are the rows of the groups, and none cites a row
 rows 317 errors 0
 ok    every position in a basis of step (8) names a line of code
 unadjudicated-m04-rows: 177 with these bases in place
-took 471 s
-applied to /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-c
+took 412 s
+applied to /private/tmp/claude-501/s/189661908435/scratchpad/c55bg-worker/gen
 result: every check passed
