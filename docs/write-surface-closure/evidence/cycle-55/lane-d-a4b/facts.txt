@@ -1,0 +1,141 @@
+# b6663a9
+## 1. where a variant of the three outputs is named, and the two functions that apply them
+src/async_computations/engine.mbt:1286:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:206:async fn apply_return_result_in_tx(
+src/async_computations/handle.mbt:214:    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
+src/async_computations/handle.mbt:215:    AsyncReturnApplyResult::EntityRecords(records) =>
+src/async_computations/handle.mbt:223:            "AsyncReturnApplyResult::EntityRecords is only valid for Entity targets",
+src/async_computations/handle.mbt:226:    AsyncReturnApplyResult::RelationLinks(links) =>
+src/async_computations/handle.mbt:234:            "AsyncReturnApplyResult::RelationLinks is only valid for Relation targets",
+src/async_computations/handle.mbt:237:    AsyncReturnApplyResult::Value(new_val) =>
+src/async_computations/handle.mbt:284:            "AsyncReturnApplyResult::Value is only valid for Global or Property targets",
+src/async_computations/handle.mbt:312:async fn execute_compute_outcome_in_tx(
+src/async_computations/handle.mbt:319:    AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
+src/async_computations/handle.mbt:320:    AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
+src/async_computations/handle.mbt:321:    AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
+src/async_computations/handle.mbt:322:    AsyncComputeOutcome::SyncEntityRecords(records) => {
+src/async_computations/handle.mbt:323:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:328:        AsyncReturnApplyResult::EntityRecords(records),
+src/async_computations/handle.mbt:332:    AsyncComputeOutcome::SyncRelationLinks(links) => {
+src/async_computations/handle.mbt:333:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:338:        AsyncReturnApplyResult::RelationLinks(links),
+src/async_computations/handle.mbt:342:    AsyncComputeOutcome::Resolved(result~, args~) => {
+src/async_computations/handle.mbt:353:        AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+src/async_computations/handle.mbt:354:        AsyncReturnApplyResult::EntityRecords(_)
+src/async_computations/handle.mbt:355:        | AsyncReturnApplyResult::RelationLinks(_) => {
+src/async_computations/handle.mbt:356:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+src/async_computations/handle.mbt:359:        AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+src/async_computations/handle.mbt:365:    AsyncComputeOutcome::Async(args~, freshness_key~) => {
+src/async_computations/handle.mbt:374:      @runtime.ComputationOutput::AsyncScheduled(envelope)
+src/async_computations/handle.mbt:537:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+src/async_computations/handle.mbt:551:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+src/computations/custom.mbt:195:            @runtime.IncrementalPlan::Async(payload) =>
+src/computations/custom.mbt:196:              @runtime.IncrementalPlan::Async(payload)
+src/migration/recompute_executor.mbt:2689:    @runtime.ComputationOutput::AsyncScheduled(_) =>
+src/migration/recompute_executor.mbt:2697:          ") returned AsyncScheduled during migration without an approved async-completion-handler",
+src/runtime/async_hook.mbt:65:async fn notify_async_scheduled(
+src/runtime/protocol.mbt:108:  AsyncScheduled(Json)
+src/runtime/protocol.mbt:433:    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+src/runtime/scheduler.mbt:1519:async fn tell_async_scheduled(
+src/runtime/scheduler.mbt:1560:    ComputationOutput::AsyncScheduled(payload) => {
+src/runtime/scheduler.mbt:1561:      tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+src/runtime/scheduler.mbt:1563:      notify_async_scheduled(
+src/runtime/scheduler.mbt:2217:              IncrementalPlan::Async(payload) => {
+src/runtime/scheduler.mbt:2220:                  tell_async_scheduled(
+src/runtime/scheduler.mbt:2226:                  notify_async_scheduled(
+## 2. the public methods and trait implementations of the engines and the worker; SQL = the body itself sends a statement (query or execute), by kind
+engine.mbt:64	AsyncComputationEngine::new	-
+engine.mbt:78	AsyncComputationEngine::register	-
+engine.mbt:152	AsyncComputationEngine::attach	-
+engine.mbt:475	AsyncComputationEngine::task_table_name	-
+engine.mbt:484	AsyncComputationEngine::registered_computation_ids	-
+engine.mbt:900	AsyncComputationEngine::list_tasks	 query:914
+engine.mbt:929	AsyncComputationEngine::find_task	 query:945
+engine.mbt:960	AsyncComputationEngine::complete_task_as_worker	 execute:983
+engine.mbt:996	AsyncComputationEngine::invalidate_unapplied_tasks	-
+engine.mbt:1065	AsyncComputationEngine::handle_async_return	 query:1102 query:1134 query:1148 query:1236
+engine.mbt:1686	AsyncComputationEngine::cleanup_async_tasks	-
+scheduled_trigger.mbt:178	ScheduledTriggerEngine::new	-
+scheduled_trigger.mbt:212	ScheduledTriggerEngine::attach	-
+scheduled_trigger.mbt:954	@runtime.RuntimeHook for ScheduledTriggerEngine :: on_registered	-
+scheduled_trigger.mbt:962	@runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup	-
+scheduled_trigger.mbt:976	@runtime.RuntimeHook for ScheduledTriggerEngine :: requires_full_old_record	-
+scheduled_trigger.mbt:985	@runtime.RuntimeHook for ScheduledTriggerEngine :: on_rollback	-
+scheduled_trigger.mbt:993	@runtime.RuntimeHook for ScheduledTriggerEngine :: after_propagation_before_finalize	-
+scheduled_trigger.mbt:1074	@runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer	-
+scheduled_trigger.mbt:1111	@runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit	 query:1394
+scheduled_trigger.mbt:1473	@runtime.RuntimeHook for ScheduledTriggerEngine :: after_commit	-
+scheduled_trigger.mbt:1482	@runtime.RuntimeHook for ScheduledTriggerEngine :: on_async_scheduled	-
+scheduled_trigger.mbt:4696	ScheduledTriggerEngine::drain_due_triggers	-
+scheduled_trigger.mbt:4854	ScheduledTriggerEngine::find_trigger	 query:4870
+scheduled_trigger.mbt:4885	ScheduledTriggerEngine::find_trigger_by_key	 query:4901
+scheduled_trigger.mbt:4917	ScheduledTriggerEngine::list_triggers	 query:4973
+scheduled_trigger.mbt:4989	ScheduledTriggerEngine::reclaim_expired_leases	 execute:5021
+scheduled_trigger.mbt:5034	ScheduledTriggerEngine::cancel_trigger	 execute:5070
+scheduled_trigger.mbt:5085	ScheduledTriggerEngine::cleanup_terminal_triggers	 execute:5143
+external_process.mbt:455	ExternalProcessEngine::new	-
+external_process.mbt:490	ExternalProcessEngine::attach	-
+external_process.mbt:1063	@runtime.RuntimeHook for ExternalProcessEngine :: on_registered	-
+external_process.mbt:1071	@runtime.RuntimeHook for ExternalProcessEngine :: on_setup	-
+external_process.mbt:1085	@runtime.RuntimeHook for ExternalProcessEngine :: requires_full_old_record	-
+external_process.mbt:1096	@runtime.RuntimeHook for ExternalProcessEngine :: on_rollback	-
+external_process.mbt:1110	@runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	-
+external_process.mbt:1331	@runtime.RuntimeHook for ExternalProcessEngine :: before_commit	-
+external_process.mbt:1600	@runtime.RuntimeHook for ExternalProcessEngine :: after_commit	-
+external_process.mbt:1609	@runtime.RuntimeHook for ExternalProcessEngine :: on_async_scheduled	-
+external_process.mbt:2014	ExternalProcessEngine::settle_external_process	-
+outbox.mbt:109	OutboxEngine::new	-
+outbox.mbt:136	OutboxEngine::attach	-
+outbox.mbt:1971	@runtime.RuntimeHook for OutboxEngine :: on_registered	-
+outbox.mbt:1979	@runtime.RuntimeHook for OutboxEngine :: on_setup	-
+outbox.mbt:1989	@runtime.RuntimeHook for OutboxEngine :: after_propagation_before_finalize	-
+outbox.mbt:2005	@runtime.RuntimeHook for OutboxEngine :: requires_full_old_record	-
+outbox.mbt:2013	@runtime.RuntimeHook for OutboxEngine :: before_commit	-
+outbox.mbt:2386	@runtime.RuntimeHook for OutboxEngine :: after_commit	-
+outbox.mbt:2395	@runtime.RuntimeHook for OutboxEngine :: on_async_scheduled	-
+outbox.mbt:2408	@runtime.PiiErasureHook for OutboxEngine :: on_registered	-
+outbox.mbt:2423	@runtime.PiiErasureHook for OutboxEngine :: on_erase_subject	 query:2480 execute:2574 execute:2609
+outbox.mbt:2704	OutboxEngine::claim_outbox_batch_in_tx	 query:2849 query:3001
+outbox.mbt:3069	OutboxEngine::claim_outbox_batch	-
+outbox.mbt:3126	OutboxEngine::ack_outbox	 execute:3178
+outbox.mbt:3346	OutboxEngine::fail_outbox	 query:3399 execute:3502 execute:3563
+outbox.mbt:3593	OutboxEngine::reclaim_expired_leases	 execute:3646
+outbox.mbt:3654	OutboxEngine::replay_dead_letter	 execute:3732
+outbox.mbt:3741	OutboxEngine::cleanup_terminal_entries	 execute:3804
+outbox.mbt:3812	OutboxEngine::find_entry	 query:3827
+outbox.mbt:3841	OutboxEngine::list_entries	 query:3882
+managed_worker.mbt:156	ManagedWorker::new	-
+managed_worker.mbt:180	ManagedWorker::register_outbox_handler	-
+managed_worker.mbt:206	ManagedWorker::register_external_process_handler	-
+managed_worker.mbt:248	ManagedWorker::ignore_topic	-
+managed_worker.mbt:271	ManagedWorker::unregistered_topics	-
+managed_worker.mbt:305	ManagedWorker::verify_topic_closure	-
+managed_worker.mbt:319	ManagedWorker::registered_topics	-
+managed_worker.mbt:356	ManagedWorker::poll_outbox_once	-
+managed_worker.mbt:538	ManagedWorker::poll_triggers_once	-
+managed_worker.mbt:655	ManagedWorker::tick_once	-
+## 3. the write methods of a context the application of a result calls
+src/async_computations/handle.mbt:139:  let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+src/async_computations/handle.mbt:141:    let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+src/async_computations/handle.mbt:161:          let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
+src/async_computations/handle.mbt:168:    let _ = ctx.create_owned_relation(
+src/async_computations/handle.mbt:240:          ctx.set_owned_global_value(key, new_val)
+src/async_computations/handle.mbt:250:                      ctx.update_owned_property(
+src/async_computations/handle.mbt:268:                      ctx.update_owned_property(
+## 4. the status of a task row, and what recompute_time_dependent hands on
+src/async_computations/ddl.mbt:185:  names.set(@runtime.clock_tick_event_record_name, "the tick of the clock")
+src/async_computations/engine.mbt:1018:async fn mark_task_status_in_tx(
+src/async_computations/engine.mbt:1172:              mark_task_status_in_tx(
+src/async_computations/engine.mbt:1206:                mark_task_status_in_tx(
+src/async_computations/engine.mbt:1250:        mark_task_status_in_tx(
+src/async_computations/engine.mbt:1304:      mark_task_status_in_tx(
+src/async_computations/scheduled_trigger.mbt:4239:        record_name=@runtime.clock_tick_event_record_name,
+src/computations/real_time.mbt:224:  let out : Array[String] = [@runtime.clock_tick_event_record_name]
+src/computations/real_time.mbt:249:  if event.record_name == @runtime.clock_tick_event_record_name {
+src/computations/real_time.mbt:355:      if event.record_name == @runtime.clock_tick_event_record_name {
+src/computations/real_time.mbt:416:  if event.record_name == @runtime.clock_tick_event_record_name {
+src/facade.mbt:348:  clock_tick_event_record_name,
+src/runtime/controller.mbt:4:pub let clock_tick_event_record_name : String = "_ClockTick_"
+src/runtime/controller.mbt:1902:        record_name=clock_tick_event_record_name,
+439:pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+741:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?, left_running? : @ref.Ref[Bool]) -> Unit raise RuntimeError

@@ -1,0 +1,256 @@
+other line changed:   - 已归类 262 行（第 5 节校准 6 行，第 6 节按组 256 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 154 行**。
+other line changed:   - 已归类 278 行（第 5 节校准 6 行，第 6 节按组 272 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 138 行**。
+other line changed:   - 由声明驱动的框架写：HX-089、HX-090、HX-091、HX-092、HX-094、HX-095、HX-096、HX-097、OV-011、OV-012、OV-014、OV-015、OV-016、OV-018、TR-013、TR-127（16 行）
+other line changed: - **M-04 第 (8) 步 A4b：应用异步结果、各引擎的句柄与输出变体 · A4b 组**（16 行，12 个判断）：共用条件见 `evidence/cycle-55/lane-d-a4b/`（逐行语义裁定，位置取自 b6663a91）；组外反例：无：都不改源码。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 173，暂定 138，不适用 1，合计 416。裁定步：不再裁定 245，M-04 末 168，M-06 末 3，合计 416。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 189，暂定 122，不适用 1，合计 416。裁定步：不再裁定 257，M-04 末 156，M-06 末 3，合计 416。
+other line changed: 本节合计 256 行；本文件当前未归类 154 行。
+other line changed: 本节合计 272 行；本文件当前未归类 138 行。
+TR-013	b6663a9	src/async_computations/engine.mbt:1065	AsyncComputationEngine::handle_async_return	pub async fn AsyncComputationEngine::handle_async_return(
+TR-013	b6663a9	src/async_computations/engine.mbt:1323	AsyncComputationEngine::handle_async_return	}
+TR-013	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+TR-013	b6663a9	src/async_computations/engine.mbt:1018	mark_task_status_in_tx	async fn mark_task_status_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:1172	AsyncComputationEngine::handle_async_return	mark_task_status_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:1206	AsyncComputationEngine::handle_async_return	mark_task_status_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:1250	AsyncComputationEngine::handle_async_return	mark_task_status_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:1304	AsyncComputationEngine::handle_async_return	mark_task_status_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:94	AsyncComputationEngine::register	let task_table_name = resolve_task_table_name(def.target, def.config)
+TR-013	b6663a9	src/async_computations/engine.mbt:110	AsyncComputationEngine::register	self.entries.push({ def, task_table_name, })
+TR-013	b6663a9	src/async_computations/engine.mbt:356	admission_refusal	fn admission_refusal(
+TR-013	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+TR-013	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+TR-013	b6663a9	src/async_computations/engine.mbt:252	collision_refusal	match collision_with_tables(declared.others, entry.task_table_name) {
+TR-013	b6663a9	src/async_computations/engine.mbt:263	collision_refusal	match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+TR-013	b6663a9	src/async_computations/engine.mbt:1074	AsyncComputationEngine::handle_async_return	let owner = @runtime.ComputationOwner::{
+TR-013	b6663a9	src/runtime/controller.mbt:1602	Controller::rebuild_context	pub fn Controller::rebuild_context(
+TR-013	b6663a9	src/async_computations/handle.mbt:293	lend_to_definition	async fn[T] lend_to_definition(
+TR-013	b6663a9	src/async_computations/handle.mbt:206	apply_return_result_in_tx	async fn apply_return_result_in_tx(
+TR-013	b6663a9	src/async_computations/handle.mbt:240	apply_return_result_in_tx	ctx.set_owned_global_value(key, new_val)
+TR-013	b6663a9	src/async_computations/handle.mbt:250	apply_return_result_in_tx	ctx.update_owned_property(
+TR-013	b6663a9	src/async_computations/handle.mbt:268	apply_return_result_in_tx	ctx.update_owned_property(
+TR-013	b6663a9	src/async_computations/handle.mbt:139	replace_entity_records_in_tx	let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+TR-013	b6663a9	src/async_computations/handle.mbt:141	replace_entity_records_in_tx	let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+TR-013	b6663a9	src/async_computations/handle.mbt:161	replace_relation_links_in_tx	let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
+TR-013	b6663a9	src/async_computations/handle.mbt:168	replace_relation_links_in_tx	let _ = ctx.create_owned_relation(
+TR-013	b6663a9	src/async_computations/handle.mbt:222	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+TR-013	b6663a9	src/async_computations/handle.mbt:233	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+TR-013	b6663a9	src/async_computations/handle.mbt:283	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+TR-013	b6663a9	src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	fn ComputationContext::authorize_write(
+TR-013	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+TR-013	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-013	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
+TR-013	b6663a9	src/runtime/write_authorization.mbt:222	authorize_computation_write	if mapping.is_foreign_key || owned_by_other(entity, column) {
+TR-013	b6663a9	src/async_computations/engine.mbt:1296	AsyncComputationEngine::handle_async_return	controller.propagate_mutations_in_tx(
+TR-013	b6663a9	src/async_computations/engine.mbt:1310	AsyncComputationEngine::handle_async_return	controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
+TR-127	b6663a9	src/runtime/controller.mbt:1890	Controller::recompute_time_dependent	pub async fn Controller::recompute_time_dependent(
+TR-127	b6663a9	src/runtime/controller.mbt:1933	Controller::recompute_time_dependent	}
+TR-127	b6663a9	src/runtime/controller.mbt:1900	Controller::recompute_time_dependent	let tick_event = @storage.RecordMutationEvent::new(
+TR-127	b6663a9	src/runtime/controller.mbt:1894	Controller::recompute_time_dependent	let now_ms = self.clock.now_ms()
+TR-127	b6663a9	src/runtime/controller.mbt:1909	Controller::recompute_time_dependent	sched.propagate_with_async_hooks(
+TR-127	b6663a9	src/runtime/controller.mbt:1922	Controller::recompute_time_dependent	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+TR-127	b6663a9	src/runtime/controller.mbt:1919	Controller::recompute_time_dependent	for i = 1; i < tx_events.length(); i = i + 1 {
+TR-127	b6663a9	src/runtime/pkg.generated.mbti:741	Scheduler::propagate_with_async_hooks	pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, 
+TR-127	b6663a9	src/runtime/controller.mbt:1952	Controller::ensure_scheduler	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+HX-089	b6663a9	src/facade.mbt:637	ManagedRuntime	triggers : ScheduledTriggerEngine?
+HX-089	b6663a9	src/pkg.generated.mbti:224	ManagedRuntime	triggers : @async_computations.ScheduledTriggerEngine?
+HX-089	b6663a9	src/facade.mbt:682	new_managed_controller	let eng = ScheduledTriggerEngine::new(schema, clock~)
+HX-089	b6663a9	src/facade.mbt:669	new_managed_controller	let need_triggers = schema.scheduled_triggers.length() > 0 ||
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:167	ScheduledTriggerEngine	priv schema : EngineSchema
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:172	ScheduledTriggerEngine	priv tx_timestamps : Map[Int64, Int64]
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:217	ScheduledTriggerEngine::attach	controller.register_hook(bound)
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:4854	ScheduledTriggerEngine::find_trigger	pub async fn ScheduledTriggerEngine::find_trigger(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:4885	ScheduledTriggerEngine::find_trigger_by_key	pub async fn ScheduledTriggerEngine::find_trigger_by_key(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:4917	ScheduledTriggerEngine::list_triggers	pub async fn ScheduledTriggerEngine::list_triggers(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:954	on_registered	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:976	requires_full_old_record	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn requires_full_old_record(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:985	on_rollback	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_rollback(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:993	after_propagation_before_finalize	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagation_before_
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:1473	after_commit	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+HX-089	b6663a9	src/async_computations/scheduled_trigger.mbt:1482	on_async_scheduled	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled(
+HX-090	b6663a9	src/facade.mbt:638	ManagedRuntime	external_processes : ExternalProcessEngine?
+HX-090	b6663a9	src/pkg.generated.mbti:225	ManagedRuntime	external_processes : @async_computations.ExternalProcessEngine?
+HX-090	b6663a9	src/facade.mbt:689	new_managed_controller	let eng = ExternalProcessEngine::new(schema, clock~)
+HX-090	b6663a9	src/facade.mbt:672	new_managed_controller	let need_external_processes = schema.external_processes.length() > 0
+HX-090	b6663a9	src/async_computations/external_process.mbt:443	ExternalProcessEngine	priv schema : EngineSchema
+HX-090	b6663a9	src/async_computations/external_process.mbt:450	ExternalProcessEngine	priv mut storage_cache : @storage.ERStorage?
+HX-090	b6663a9	src/async_computations/external_process.mbt:495	ExternalProcessEngine::attach	controller.register_hook(bound)
+HX-090	b6663a9	src/async_computations/external_process.mbt:1063	on_registered	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+HX-090	b6663a9	src/async_computations/external_process.mbt:1085	requires_full_old_record	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_old_record(
+HX-090	b6663a9	src/async_computations/external_process.mbt:1096	on_rollback	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
+HX-090	b6663a9	src/async_computations/external_process.mbt:1600	after_commit	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+HX-090	b6663a9	src/async_computations/external_process.mbt:1609	on_async_scheduled	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled(
+HX-090	b6663a9	src/runtime/protocol.mbt:2310	on_schedule_timer	impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+HX-091	b6663a9	src/facade.mbt:1047	ManagedRuntime::new_worker	pub fn ManagedRuntime::new_worker(
+HX-091	b6663a9	src/facade.mbt:1058	ManagedRuntime::new_worker	}
+HX-091	b6663a9	src/pkg.generated.mbti:242	ManagedRuntime::new_worker	pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig)
+HX-091	b6663a9	src/facade.mbt:1051	ManagedRuntime::new_worker	ManagedWorker::new(
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:137	ManagedWorker	priv controller : @runtime.Controller
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:148	ManagedWorker	priv ignored_topics : Map[String, Bool]
+HX-091	b6663a9	src/async_computations/pkg.generated.mbti:249	ManagedWorkerConfig	pub(all) struct ManagedWorkerConfig {
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:198	ManagedWorker::register_outbox_handler	self.outbox_handlers.set(topic, handler)
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:238	ManagedWorker::register_external_process_handler	self.ep_handlers.set(process_name, handler)
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:264	ManagedWorker::ignore_topic	self.ignored_topics.set(topic, true)
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:271	ManagedWorker::unregistered_topics	pub fn ManagedWorker::unregistered_topics(
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:305	ManagedWorker::verify_topic_closure	pub fn ManagedWorker::verify_topic_closure(
+HX-091	b6663a9	src/async_computations/managed_worker.mbt:319	ManagedWorker::registered_topics	pub fn ManagedWorker::registered_topics(self : ManagedWorker) -> Array[String] {
+HX-091	b6663a9	src/async_computations/pkg.generated.mbti:241	ManagedWorker::register_external_process_handler	pub fn ManagedWorker::register_external_process_handler(Self, String, async (ExternalProce
+HX-091	b6663a9	src/async_computations/pkg.generated.mbti:242	ManagedWorker::register_outbox_handler	pub fn ManagedWorker::register_outbox_handler(Self, String, async (OutboxEntry) -> Unit) -
+HX-092	b6663a9	src/async_computations/engine.mbt:64	AsyncComputationEngine::new	pub fn AsyncComputationEngine::new() -> AsyncComputationEngine {
+HX-092	b6663a9	src/async_computations/engine.mbt:73	AsyncComputationEngine::new	}
+HX-092	b6663a9	src/async_computations/pkg.generated.mbti:100	AsyncComputationEngine::new	pub fn AsyncComputationEngine::new() -> Self
+HX-092	b6663a9	src/async_computations/engine.mbt:51	AsyncComputationEngine	priv entries : Array[AsyncComputationEntry]
+HX-092	b6663a9	src/async_computations/engine.mbt:59	AsyncComputationEngine	priv bound : Array[DeclaredTables]
+HX-092	b6663a9	src/async_computations/engine.mbt:78	AsyncComputationEngine::register	pub fn AsyncComputationEngine::register(
+HX-092	b6663a9	src/async_computations/engine.mbt:475	AsyncComputationEngine::task_table_name	pub fn AsyncComputationEngine::task_table_name(
+HX-092	b6663a9	src/async_computations/engine.mbt:484	AsyncComputationEngine::registered_computation_ids	pub fn AsyncComputationEngine::registered_computation_ids(
+HX-092	b6663a9	src/async_computations/engine.mbt:900	AsyncComputationEngine::list_tasks	pub async fn AsyncComputationEngine::list_tasks(
+HX-092	b6663a9	src/async_computations/engine.mbt:929	AsyncComputationEngine::find_task	pub async fn AsyncComputationEngine::find_task(
+HX-094	b6663a9	src/async_computations/external_process.mbt:455	ExternalProcessEngine::new	pub fn ExternalProcessEngine::new(
+HX-094	b6663a9	src/async_computations/pkg.generated.mbti:218	ExternalProcessEngine::new	pub fn ExternalProcessEngine::new(@core.Schema, clock? : &@runtime.Clock, outbox_max_retri
+HX-094	b6663a9	src/async_computations/external_process.mbt:443	ExternalProcessEngine	priv schema : EngineSchema
+HX-094	b6663a9	src/async_computations/external_process.mbt:450	ExternalProcessEngine	priv mut storage_cache : @storage.ERStorage?
+HX-094	b6663a9	src/async_computations/external_process.mbt:495	ExternalProcessEngine::attach	controller.register_hook(bound)
+HX-094	b6663a9	src/async_computations/external_process.mbt:1063	on_registered	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+HX-094	b6663a9	src/async_computations/external_process.mbt:1085	requires_full_old_record	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_old_record(
+HX-094	b6663a9	src/async_computations/external_process.mbt:1096	on_rollback	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
+HX-094	b6663a9	src/async_computations/external_process.mbt:1600	after_commit	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+HX-094	b6663a9	src/async_computations/external_process.mbt:1609	on_async_scheduled	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled(
+HX-094	b6663a9	src/runtime/protocol.mbt:2310	on_schedule_timer	impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:156	ManagedWorker::new	pub fn ManagedWorker::new(
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:176	ManagedWorker::new	}
+HX-095	b6663a9	src/async_computations/pkg.generated.mbti:238	ManagedWorker::new	pub fn ManagedWorker::new(@runtime.Controller, outbox? : OutboxEngine?, triggers? : Schedu
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:166	ManagedWorker::new	.unwrap_or_else(() => OutboxEngine::new(controller.schema))
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:137	ManagedWorker	priv controller : @runtime.Controller
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:148	ManagedWorker	priv ignored_topics : Map[String, Bool]
+HX-095	b6663a9	src/async_computations/pkg.generated.mbti:249	ManagedWorkerConfig	pub(all) struct ManagedWorkerConfig {
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:198	ManagedWorker::register_outbox_handler	self.outbox_handlers.set(topic, handler)
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:238	ManagedWorker::register_external_process_handler	self.ep_handlers.set(process_name, handler)
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:264	ManagedWorker::ignore_topic	self.ignored_topics.set(topic, true)
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:271	ManagedWorker::unregistered_topics	pub fn ManagedWorker::unregistered_topics(
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:305	ManagedWorker::verify_topic_closure	pub fn ManagedWorker::verify_topic_closure(
+HX-095	b6663a9	src/async_computations/managed_worker.mbt:319	ManagedWorker::registered_topics	pub fn ManagedWorker::registered_topics(self : ManagedWorker) -> Array[String] {
+HX-095	b6663a9	src/async_computations/pkg.generated.mbti:241	ManagedWorker::register_external_process_handler	pub fn ManagedWorker::register_external_process_handler(Self, String, async (ExternalProce
+HX-095	b6663a9	src/async_computations/pkg.generated.mbti:242	ManagedWorker::register_outbox_handler	pub fn ManagedWorker::register_outbox_handler(Self, String, async (OutboxEntry) -> Unit) -
+HX-096	b6663a9	src/async_computations/outbox.mbt:109	OutboxEngine::new	pub fn OutboxEngine::new(
+HX-096	b6663a9	src/async_computations/pkg.generated.mbti:288	OutboxEngine::new	pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
+HX-096	b6663a9	src/async_computations/outbox.mbt:101	OutboxEngine	priv schema : EngineSchema
+HX-096	b6663a9	src/async_computations/outbox.mbt:104	OutboxEngine	priv tx_erasure_guards : Map[Int64, Array[OutboxTxErasureGuard]]
+HX-096	b6663a9	src/runtime/protocol.mbt:2419	on_erase_subject_with_context	impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+HX-096	b6663a9	src/async_computations/outbox.mbt:141	OutboxEngine::attach	controller.register_hook(bound)
+HX-096	b6663a9	src/async_computations/outbox.mbt:142	OutboxEngine::attach	controller.register_pii_erasure_hook(bound)
+HX-096	b6663a9	src/async_computations/outbox.mbt:3812	OutboxEngine::find_entry	pub async fn OutboxEngine::find_entry(
+HX-096	b6663a9	src/async_computations/outbox.mbt:3841	OutboxEngine::list_entries	pub async fn OutboxEngine::list_entries(
+HX-096	b6663a9	src/async_computations/outbox.mbt:1971	on_registered	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+HX-096	b6663a9	src/async_computations/outbox.mbt:1989	after_propagation_before_finalize	pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_finalize(
+HX-096	b6663a9	src/async_computations/outbox.mbt:2005	requires_full_old_record	pub impl @runtime.RuntimeHook for OutboxEngine with fn requires_full_old_record(
+HX-096	b6663a9	src/async_computations/outbox.mbt:2386	after_commit	pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+HX-096	b6663a9	src/async_computations/outbox.mbt:2395	on_async_scheduled	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+HX-096	b6663a9	src/async_computations/outbox.mbt:2408	on_registered	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+HX-096	b6663a9	src/runtime/protocol.mbt:2310	on_schedule_timer	impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+HX-096	b6663a9	src/runtime/protocol.mbt:2317	on_rollback	impl RuntimeHook with fn on_rollback(_self, _tx_id) {
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:178	ScheduledTriggerEngine::new	pub fn ScheduledTriggerEngine::new(
+HX-097	b6663a9	src/async_computations/pkg.generated.mbti:355	ScheduledTriggerEngine::new	pub fn ScheduledTriggerEngine::new(@core.Schema, clock? : &@runtime.Clock, lease_timeout_m
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:167	ScheduledTriggerEngine	priv schema : EngineSchema
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:172	ScheduledTriggerEngine	priv tx_timestamps : Map[Int64, Int64]
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:217	ScheduledTriggerEngine::attach	controller.register_hook(bound)
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:4854	ScheduledTriggerEngine::find_trigger	pub async fn ScheduledTriggerEngine::find_trigger(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:4885	ScheduledTriggerEngine::find_trigger_by_key	pub async fn ScheduledTriggerEngine::find_trigger_by_key(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:4917	ScheduledTriggerEngine::list_triggers	pub async fn ScheduledTriggerEngine::list_triggers(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:954	on_registered	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:976	requires_full_old_record	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn requires_full_old_record(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:985	on_rollback	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_rollback(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:993	after_propagation_before_finalize	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagation_before_
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:1473	after_commit	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+HX-097	b6663a9	src/async_computations/scheduled_trigger.mbt:1482	on_async_scheduled	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled(
+OV-011	b6663a9	src/async_computations/pkg.generated.mbti:117	AsyncComputeOutcome	Resolved(result~ : @json.Json, args~ : @json.Json)
+OV-011	b6663a9	src/async_computations/handle.mbt:342	execute_compute_outcome_in_tx	AsyncComputeOutcome::Resolved(result~, args~) => {
+OV-011	b6663a9	src/async_computations/handle.mbt:537	compute_full	execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+OV-011	b6663a9	src/async_computations/handle.mbt:551	compute_incremental	execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+OV-011	b6663a9	src/async_computations/handle.mbt:343	execute_compute_outcome_in_tx	let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+OV-011	b6663a9	src/async_computations/handle.mbt:350	execute_compute_outcome_in_tx	(def.async_return)(rctx, Some(result), args)
+OV-011	b6663a9	src/async_computations/handle.mbt:353	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+OV-011	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+OV-011	b6663a9	src/async_computations/handle.mbt:359	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+OV-011	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+OV-011	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-011	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-011	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-011	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-012	b6663a9	src/async_computations/pkg.generated.mbti:118	AsyncComputeOutcome	Async(args~ : @json.Json, freshness_key~ : String?)
+OV-012	b6663a9	src/async_computations/handle.mbt:365	execute_compute_outcome_in_tx	AsyncComputeOutcome::Async(args~, freshness_key~) => {
+OV-012	b6663a9	src/async_computations/handle.mbt:537	compute_full	execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+OV-012	b6663a9	src/async_computations/handle.mbt:551	compute_incremental	execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+OV-012	b6663a9	src/async_computations/handle.mbt:366	execute_compute_outcome_in_tx	let resolved_fk = resolve_freshness_key(
+OV-012	b6663a9	src/async_computations/handle.mbt:373	execute_compute_outcome_in_tx	let envelope = encode_async_schedule_envelope(args, resolved_fk)
+OV-012	b6663a9	src/async_computations/handle.mbt:374	execute_compute_outcome_in_tx	@runtime.ComputationOutput::AsyncScheduled(envelope)
+OV-012	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-012	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-012	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-012	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-014	b6663a9	src/async_computations/pkg.generated.mbti:138	AsyncReturnApplyResult	Value(@driver.SqlValue)
+OV-014	b6663a9	src/async_computations/handle.mbt:237	apply_return_result_in_tx	AsyncReturnApplyResult::Value(new_val) =>
+OV-014	b6663a9	src/async_computations/engine.mbt:1286	AsyncComputationEngine::handle_async_return	apply_return_result_in_tx(
+OV-014	b6663a9	src/async_computations/handle.mbt:240	apply_return_result_in_tx	ctx.set_owned_global_value(key, new_val)
+OV-014	b6663a9	src/async_computations/handle.mbt:250	apply_return_result_in_tx	ctx.update_owned_property(
+OV-014	b6663a9	src/async_computations/handle.mbt:268	apply_return_result_in_tx	ctx.update_owned_property(
+OV-014	b6663a9	src/async_computations/handle.mbt:283	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+OV-014	b6663a9	src/async_computations/handle.mbt:353	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+OV-014	b6663a9	src/runtime/protocol.mbt:951	ComputationContext::set_owned_global_value	self.authorize_write(GlobalValue(key~))
+OV-014	b6663a9	src/runtime/protocol.mbt:1344	ComputationContext::update_owned_property	self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+OV-014	b6663a9	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+OV-014	b6663a9	src/runtime/write_authorization.mbt:251	authorize_computation_write	if !owned.contains(column) {
+OV-014	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+OV-014	b6663a9	src/async_computations/engine.mbt:1074	AsyncComputationEngine::handle_async_return	let owner = @runtime.ComputationOwner::{
+OV-014	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-014	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-014	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-014	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-015	b6663a9	src/async_computations/pkg.generated.mbti:139	AsyncReturnApplyResult	EntityRecords(Array[Map[String, @driver.SqlValue]])
+OV-015	b6663a9	src/async_computations/handle.mbt:215	apply_return_result_in_tx	AsyncReturnApplyResult::EntityRecords(records) =>
+OV-015	b6663a9	src/async_computations/handle.mbt:218	apply_return_result_in_tx	replace_entity_records_in_tx(ctx, entity_name, records) catch {
+OV-015	b6663a9	src/async_computations/handle.mbt:222	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+OV-015	b6663a9	src/async_computations/handle.mbt:139	replace_entity_records_in_tx	let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+OV-015	b6663a9	src/async_computations/handle.mbt:141	replace_entity_records_in_tx	let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+OV-015	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+OV-015	b6663a9	src/runtime/protocol.mbt:1171	ComputationContext::delete_owned_entity	self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+OV-015	b6663a9	src/runtime/protocol.mbt:979	ComputationContext::create_owned_entity	self.authorize_write(
+OV-015	b6663a9	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+OV-015	b6663a9	src/runtime/write_authorization.mbt:222	authorize_computation_write	if mapping.is_foreign_key || owned_by_other(entity, column) {
+OV-015	b6663a9	src/runtime/write_authorization.mbt:181	authorize_computation_write	let owned_by_other = fn(record : String, column : String) -> Bool {
+OV-015	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+OV-015	b6663a9	src/async_computations/engine.mbt:1074	AsyncComputationEngine::handle_async_return	let owner = @runtime.ComputationOwner::{
+OV-015	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-015	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-015	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-015	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-016	b6663a9	src/async_computations/pkg.generated.mbti:140	AsyncReturnApplyResult	RelationLinks(Array[AsyncRelationLink])
+OV-016	b6663a9	src/async_computations/handle.mbt:226	apply_return_result_in_tx	AsyncReturnApplyResult::RelationLinks(links) =>
+OV-016	b6663a9	src/async_computations/handle.mbt:229	apply_return_result_in_tx	replace_relation_links_in_tx(ctx, rel_name, links) catch {
+OV-016	b6663a9	src/async_computations/handle.mbt:233	apply_return_result_in_tx	raise @runtime.RuntimeError::Unsupported(
+OV-016	b6663a9	src/async_computations/handle.mbt:153	replace_relation_links_in_tx	let existing = ctx.find_relations(relation_name)
+OV-016	b6663a9	src/async_computations/handle.mbt:161	replace_relation_links_in_tx	let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
+OV-016	b6663a9	src/async_computations/handle.mbt:168	replace_relation_links_in_tx	let _ = ctx.create_owned_relation(
+OV-016	b6663a9	src/async_computations/handle.mbt:356	execute_compute_outcome_in_tx	apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+OV-016	b6663a9	src/runtime/protocol.mbt:1273	ComputationContext::delete_owned_relation	self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+OV-016	b6663a9	src/runtime/protocol.mbt:1199	ComputationContext::create_owned_relation	self.authorize_write(
+OV-016	b6663a9	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+OV-016	b6663a9	src/runtime/write_authorization.mbt:235	authorize_computation_write	if owned_by_other(relation, column) {
+OV-016	b6663a9	src/runtime/write_authorization.mbt:181	authorize_computation_write	let owned_by_other = fn(record : String, column : String) -> Bool {
+OV-016	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+OV-016	b6663a9	src/async_computations/engine.mbt:1074	AsyncComputationEngine::handle_async_return	let owner = @runtime.ComputationOwner::{
+OV-016	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-016	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-016	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-016	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-018	b6663a9	src/async_computations/pkg.generated.mbti:142	AsyncReturnApplyResult	NoOp
+OV-018	b6663a9	src/async_computations/handle.mbt:214	apply_return_result_in_tx	AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
+OV-018	b6663a9	src/async_computations/handle.mbt:359	execute_compute_outcome_in_tx	AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+OV-018	b6663a9	src/async_computations/engine.mbt:1295	AsyncComputationEngine::handle_async_return	let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
+OV-018	b6663a9	src/runtime/scheduler.mbt:1556	apply_computation_output	emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+OV-018	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+OV-018	b6663a9	src/async_computations/engine.mbt:1074	AsyncComputationEngine::handle_async_return	let owner = @runtime.ComputationOwner::{
+OV-018	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-018	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-018	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-018	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+rows 16 positions 247 errors 0
