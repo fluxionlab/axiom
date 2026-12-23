@@ -16,3 +16,12 @@ ESCAPE-PROOF: red [test-failure]
 $ bash scripts/escape-proof.sh --target wasm-gc src/core 3f899534 'a cycle through a view*'
 Total tests: 1, passed: 1, failed: 0.
 ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/core 3f899534 'a computation behind a view of the events*'
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src/core 3f899534 'a computation behind a view of the events*'
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 3f899534 'a computation behind a view of the events*'
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

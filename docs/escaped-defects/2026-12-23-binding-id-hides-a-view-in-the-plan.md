@@ -7,7 +7,7 @@ mechanism: plan-inference
 module: core
 lanes: compile
 status: closed
-fix-commit: 85f3f9ee
+fix-commit: 85f3f9ee7375cb84c1c1d1514b5f8bee25cafef1
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）第 55 圈的执行结论，由 `2026-12-23-two-bindings-go-by-one-computation-id.md` 的类别普查查出。按该任务价值判断 P-13，不开 issue、不在 issue 上评论。
@@ -29,7 +29,7 @@ fix-commit: 85f3f9ee
 - 逃逸证明：两者在 `3f899534` 上都是 `ESCAPE-PROOF: green`，native 与 js（`E/plan-nearest.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：视图与显式 id 分别有测试，没有「显式 id 等于视图的文本」这一格。
-- 要补的覆盖：`src/core/plan_node_identity_test.mbt`（native、js、wasm-gc）：四种视图 × id 无关或等于视图的文本 × 绑定的先后，看隔离级、可达的计算与无环检查的结论。
+- 要补的覆盖：`src/core/plan_node_identity_test.mbt`（native、js、wasm-gc）：四种视图 × id 无关或等于视图的文本 × 绑定的先后，看隔离级、可达的计算与无环检查的结论；另有一个测试把过滤与合并视图建在交互自己的事件实体上，那是另外两处查找（顾问工具指出原来没有走到，`81d5a5b3` 补上）。
 - 类别普查：计划里以文本区分的其它地方。
 
   | 地方 | 结论 |
@@ -39,8 +39,8 @@ fix-commit: 85f3f9ee
   | `topological_order`（公开，文本） | 只有显示用；文本相同时出现两次 |
   | 派生列的属主表 | 键是目标，不是 id |
 
-- red-first 证明：`bash scripts/escape-proof.sh src/core 3f899534 'a computation behind a view is reached*'` → `red [test-failure]`，native、js、wasm-gc（`E/plan-red-first.txt`）；`85f3f9ee` 上通过（`E/green.txt`）。无环的一个测试修复前后都通过，是对照。
+- red-first 证明：`bash scripts/escape-proof.sh src/core 3f899534 'a computation behind a view is reached*'` 与同一命令的 `'a computation behind a view of the events*'` → `red [test-failure]`，native、js、wasm-gc（`E/plan-red-first.txt`）；`85f3f9ee` 上通过（`E/green.txt`）。无环的一个测试修复前后都通过，是对照。
 - 合法 schema 的计划不变：`src/core`、`src/storage` 与根包的测试编译出的 7,248 份计划，修复前后逐字相同（`E/plans-unchanged.txt`）。
-- 变体（`E/plan-variants.txt`）：让实体视图或关系视图重新用绑定的标识，各自变红，native 与 js。
+- 变体（`E/plan-variants.txt`）：让实体视图或关系视图重新用绑定的标识，各自变红；只让事件实体上的两处查找用绑定的标识，新补的测试变红。都是 native 与 js。
 - 最小 schema 复现（下游报告时必填）：不适用（普查查出）。
 - 依赖缺陷（仅 C2）：不适用。

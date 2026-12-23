@@ -7,7 +7,7 @@ mechanism: compile-validation
 module: core, runtime
 lanes: compile, facade-e2e, pg
 status: closed
-fix-commit: 3f899534
+fix-commit: 3f89953474b4caad4c4b2341c1ee65f59ee37c27
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的执行结论：评审账本 N-161，判据见设计 D-19「内部状态键的命名空间」。按该任务价值判断 P-13，跟踪去向是该任务的设计与评审账本，不开 issue、不在 issue 上评论。
@@ -20,6 +20,7 @@ fix-commit: 3f899534
 - 证据（测试输出）：`E/red-first.txt`；验收者的探针在 `docs/write-surface-closure/evidence/cycle-55/lane-a-acceptor/probes/`。
 - 层：core（编译漏拒），换算原来在 runtime。
 - 根因：查重与使用不是同一个 id。编译查绑定的 `b.id`；内核用换算过的 id，换算写在 `src/runtime`，把单列的缺省 id 由 `property:Acct.name` 换成 `Acct.name`。同一换算另在 `resolve_schema_handles` 与迁移清单各有一段走不到的副本。
+- 机制的对应：验收卡片按任务文件的词表写「多副本漂移、跨模块」；本台账的封闭词表里与之对应的是 `compile-validation`。同一机制已有四条（事件折叠实体的保留期、一列两个属主、保留的字典名、序列名）。其中序列名那条的普查表把「绑定 id」记为已拒，那时查的是写出来的 id，漏的就是本条。
 - 修法：换算只留 `ComputationBinding::computation_id`（`src/core/open_schema.mbt`）。编译对它查重，内核经同一个函数取 id；对 `b.id` 的查重保留，计划以它认绑定。两段副本删去。已存的键与 id 的写法不变。
 - 最近的现有测试（路径）：`src/core/open_schema_compile_test.mbt` 的 `additional edge-case guard matrix…`（两条绑定写同一个 id 被拒）、`src/runtime/computation_taken_id_test.mbt`、`src/computation_state_scope_test.mbt`。
 - 逃逸证明：三个文件各取一个测试，在 `5edd212c` 上都是 `ESCAPE-PROOF: green`，native 与 js（`E/nearest.txt`）。
@@ -38,7 +39,11 @@ fix-commit: 3f899534
 
 | 标识 | 查重用 | 使用时用 | 结论 |
 |---|---|---|---|
-| 计算 id：状态、计时器、handle、迁移清单、迁移取 handle 与清状态 | 换算之后的 id | 同一个函数 | covered：本条 |
+| 计算 id：状态、计时器、handle、迁移清单 | 换算之后的 id | 同一个函数 | covered：本条 |
+| 迁移按 id 取 handle（`src/migration/recompute_executor.mbt:2919`） | 换算之后的 id | handle 的 id，由声明取定 | covered：本条。查重之后两条绑定的 id 不同，取不到别人的 |
+| 迁移按 id 清状态（`src/migration/computation_succession.mbt:77`） | 换算之后的 id | 清单里的 id 对应的绑定的 id | covered：同上 |
+| 以写出来的 id 为键的公开查找：计划的 `binding_id` 与 `reachable_computation_ids`、`Schema::find_computation_binding`、托管索引的 `binding_id` | `b.id` | `b.id` | 相同。`src/core` 之外没有代码用它们查找；索引的 `binding_id` 只写进迁移清单，它的目标只有实体与关系，两种 id 相同 |
+| 另外拼出 `记录.列` 的三处 | 不适用 | `src/migration/manifest.mbt` 的 `data_context` 与 `src/async_computations/ddl.mbt:440` 的新鲜度键都指目标；`src/core/compile.mbt:13` 只供显示 | 不是计算 id，不与它比较；例外是下面的 `rank_by_ctx` |
 | 执行计划的节点 | 绑定之间的 `b.id` | 绑定与视图合用的文本 | 成立，另一条台账 `2026-12-23-binding-id-hides-a-view-in-the-plan.md` |
 | 直接登记的 handle，目标上没有绑定 | 声明的 id 与其它 handle 的 id | 同一个 id | covered：`src/runtime/computation_taken_id_test.mbt` |
 | 序列名 | `seq.name` | `seq.name` | 相同 |
