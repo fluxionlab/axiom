@@ -1,0 +1,19 @@
+variants.py on 69ce3fb, own.json, native
+   16.9  unchanged source: PASSES, 0 failing of 2 in the 1 selected files
+   19.4  2 trees ready, 5 variants
+   33.6  caught T2 AsyncTaskLifecycleHook.on_async_scheduled: 2 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   33.9  caught T1 keeps_tasks_of: 2 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   47.6  caught T4 RuntimeHook.on_async_scheduled, after computing: 2 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   47.6  caught T3 on_sync_output_produced: 2 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   61.5  caught T5 RuntimeHook.on_async_scheduled, on the plan: 1 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+   61.5  done: 5 caught
+
