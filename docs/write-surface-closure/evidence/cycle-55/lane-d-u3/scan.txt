@@ -1,0 +1,33 @@
+# lane-d-u2-acceptor/scan.py with H set to this commit
+rows 557
+no appendix F, speaks of a context handed on: TR-016 HX-172 HX-249
+no appendix F, other: 
+ERStorage consumers: HX-001 参数收 `ERStorage`、不带能力而会写的公开函数有 TR-071 `ScopedSequenceHandle::reserve_sequenc
+ERStorage consumers: HX-062 参数收 `ERStorage`、不带能力而会写的有 TR-071（`evidence/cycle-55/lane-c-a6a/consumers.tx
+ERStorage consumers: HX-073 参数收 `ERStorage`、不带能力而会写的有 TR-071（`evidence/cycle-55/lane-c-a6a/consumers.tx
+ERStorage consumers: HX-078 参数收 `ERStorage`、不带能力而会写的公开函数有 TR-071 `ScopedSequenceHandle::reserve_sequenc
+ERStorage consumers: HX-079 参数收 `ERStorage`、不带能力而会写的有 TR-071（`evidence/cycle-55/lane-c-a6a/consumers.tx
+ERStorage consumers: HX-080 参数收 `ERStorage`、不带能力而会写的公开函数有 TR-071 `ScopedSequenceHandle::reserve_sequenc
+ERStorage consumers: HX-081 参数收 `ERStorage`、不带能力而会写的公开函数有 TR-071 `ScopedSequenceHandle::reserve_sequenc
+
+# scan.py W
+both 107 TR-001 TR-013 TR-014 TR-018 TR-019 TR-036 TR-038 TR-054 TR-071 TR-072 TR-086 TR-087 TR-093 TR-096 TR-112 TR-127 TR-128 TR-129 TR-132 TR-143 TR-145 TR-146 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162 TR-164 HX-005 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-084 HX-121 HX-122 HX-123 SC-001 SC-002 SC-003 SC-004 SC-006 SC-007 SC-008 SC-009 SC-013 SC-014 SC-015 SC-016 SC-017 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-027 SC-028 SC-029 SC-030 SC-032 SC-033 SC-034 SC-035 SC-036 SC-039 SC-040 SC-041 SC-042 OV-001 OV-002 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 AD-008 AD-009 AD-010 AD-011 HX-140 HX-141 HX-145 HX-167 HX-174 HX-230 HX-231
+neither norule 52 TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-017 TR-022 TR-023 TR-024 TR-026 TR-028 TR-029 TR-037 TR-039 TR-041 TR-092 TR-094 TR-095 TR-097 TR-144 HX-001 HX-080 HX-081 HX-088 HX-089 HX-090 HX-091 HX-092 HX-094 HX-095 HX-096 HX-097 HX-114 HX-115 OV-018 AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 SN-007 HX-131 HX-186 HX-187 HX-189 HX-190 HX-196 HX-197
+P2 only norule 13 TR-015 TR-025 TR-027 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-040 TR-042 SC-011 SC-012
+neither rule 2 TR-016 HX-172
+F only rule 98 TR-020 TR-021 TR-043 TR-044 TR-045 TR-046 TR-047 TR-048 TR-049 TR-050 TR-051 TR-052 TR-053 TR-055 TR-056 TR-057 TR-058 TR-059 TR-060 TR-061 TR-062 TR-063 TR-064 TR-065 TR-066 TR-067 TR-068 TR-069 TR-070 TR-073 TR-074 TR-075 TR-076 TR-077 TR-078 TR-079 TR-080 TR-081 TR-082 TR-083 TR-084 TR-085 HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-150
+neither norule NOTHERE 53 HX-232 HX-233 HX-234 HX-235 HX-236 HX-237 HX-238 HX-239 HX-240 HX-241 HX-242 HX-243 HX-244 HX-245 HX-246 HX-247 HX-248 HX-250 HX-251 HX-252 HX-253 HX-254 HX-255 HX-256 HX-257 HX-258 HX-259 HX-260 HX-261 HX-262 HX-263 HX-264 HX-265 HX-266 HX-267 HX-268 HX-269 HX-270 HX-271 HX-272 HX-273 HX-274 HX-275 HX-276 HX-277 HX-278 HX-279 HX-280 HX-281 HX-282 HX-283 HX-284 HX-285
+neither rule NOTHERE 1 HX-249
+
+# reached.py
+HX-172 is-a-stop `ComputationContext::get_internal_state` | -
+HX-186 is-a-stop `ComputationContext::schedule_timer` | -
+HX-187 is-a-stop `ComputationContext::lock_internal_state` | -
+HX-189 is-a-stop `ComputationContext::atomic_compare_and_set_internal_state` | -
+HX-190 is-a-stop `ComputationContext::atomic_increment_internal_state` | -
+TR-006 other-writes `ManagedRuntime::drain_due_triggers` | Controller::delete_beyond_cap,Controller::delete_expired_audit_for_interaction,Controller::delete_expired_by_ttl,Control
+TR-016 B3 `impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before | -
+TR-022 other-writes `ManagedWorker::poll_outbox_once` | OutboxEngine::ack_outbox,OutboxEngine::claim_outbox_batch_in_tx,OutboxEngine::fail_outbox,OutboxEngine::reclaim_expired_
+TR-023 other-writes `ManagedWorker::poll_triggers_once` | Controller::delete_beyond_cap,Controller::delete_expired_audit_for_interaction,Controller::delete_expired_by_ttl,Control
+TR-024 other-writes `ManagedWorker::tick_once` | Controller::delete_beyond_cap,Controller::delete_expired_audit_for_interaction,Controller::delete_expired_by_ttl,Control
+TR-039 other-writes `drain_due_triggers` | Controller::delete_beyond_cap,Controller::delete_expired_audit_for_interaction,Controller::delete_expired_by_ttl,Control

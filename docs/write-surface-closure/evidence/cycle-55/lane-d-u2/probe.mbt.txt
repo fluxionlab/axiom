@@ -1,0 +1,519 @@
+// Probes vu1-vu7 of step U2 (cycle 55, lane D). Not part of the product; run in a clone only.
+
+///|
+fn vu_t(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+async fn vu_try(tag : String, what : String, f : async () -> Unit) -> Unit noraise {
+  let r = try { f(); "done" } catch { err => @debug.to_string(err) }
+  println("\{tag} \{what}: \{r.split("\n").map(l => l.trim().to_owned()).join(" ")}")
+}
+
+///|
+/// Every method of a context that writes and takes no capability.
+async fn vu_writes(tag : String, c : @runtime.ComputationContext) -> Unit noraise {
+  let t = vu_t("w")
+  vu_try(tag, "create Other", async fn() { ignore(c.create_owned_entity("Other", { "text": t }, [])) })
+  vu_try(tag, "update Src rows", async fn() { ignore(c.update_owned_entity("Src", @storage.MatchExp::Eq("id", vu_t("a")), { "plain": t }, [])) })
+  vu_try(tag, "upsert Other", async fn() { ignore(c.upsert_owned_entity_by_key("Other", ["text"], { "text": t }, [])) })
+  vu_try(tag, "delete Src", async fn() { ignore(c.delete_owned_entity("Src", @storage.MatchExp::Eq("id", vu_t("a")), [])) })
+  vu_try(tag, "link", async fn() { ignore(c.create_owned_relation("SrcOther", "a", "o", [])) })
+  vu_try(tag, "change link", async fn() { ignore(c.update_owned_relation_by_id("SrcOther", "l", {  }, [])) })
+  vu_try(tag, "unlink", async fn() { ignore(c.delete_owned_relation("SrcOther", "a", "o", [])) })
+  vu_try(tag, "Src.mark", async fn() { c.update_owned_property("Src", "a", "mark", t, []) })
+  vu_try(tag, "Src.plain", async fn() { c.update_owned_property("Src", "a", "plain", t, []) })
+  vu_try(tag, "delta Src.plain", async fn() { ignore(c.atomic_delta_owned("Src", "a", { "plain": @driver.SqlValue::Int(1L) }, [])) })
+  vu_try(tag, "cas Src.plain", async fn() { ignore(c.compare_and_set_owned("Src", "a", { "plain": t }, [])) })
+  vu_try(tag, "cas link", async fn() { ignore(c.compare_and_set_relation_owned("SrcOther", "l", { "x": t }, [])) })
+  vu_try(tag, "dictionary item n_src", async fn() { c.set_owned_global_value("n_src", @driver.SqlValue::Int(9L)) })
+  vu_try(tag, "state +1", async fn() { ignore(c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L))) })
+  vu_try(tag, "state cas", async fn() { ignore(c.atomic_compare_and_set_internal_state(Application(name="n"), @driver.SqlValue::Null, t)) })
+  vu_try(tag, "state lock", async fn() { ignore(c.lock_internal_state(Application(name="n"))) })
+}
+
+///|
+struct VuHook {
+  mode : String
+  mut first : Bool
+  kept : Array[@runtime.ComputationContext]
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn on_setup(_self, _storage, _driver) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn before_commit(self, _tx, events) {
+  if self.mode == "phase1" {
+    println("vu1 before_commit is given: \{events.map(e => "\{@debug.to_string(e.kind)} \{e.record_name} \{e.record_id}").join("; ")}")
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn after_commit(_self, _op, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn on_async_scheduled(_self, _ctx, _id, _target, _host, _payload) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn after_propagation_before_finalize(self, ctx, _events) {
+  if self.mode != "phase1" || !self.first {
+    return []
+  }
+  self.first = false
+  self.kept.push(ctx)
+  vu_writes("vu1 in the hook,", ctx)
+  vu_try("vu1 in the hook,", "timer", async fn() { ctx.schedule_timer(host_id=Some("a"), due_at_ms=9L) })
+  let record = @storage.Record::new(fields={ "id": vu_t("ghost"), "name": vu_t("g") })
+  [
+    @storage.RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Create,
+      record_name="Src",
+      record_id="ghost",
+      record=Some(record),
+      old_record=None,
+      changed_keys=["name"],
+    ),
+  ]
+}
+
+///|
+impl @runtime.RuntimeHook for VuHook with fn on_schedule_timer(self, tx, ctx, request) {
+  if self.mode != "timer" || !self.first {
+    return
+  }
+  self.first = false
+  self.kept.push(ctx)
+  println("vu2 told of the timer of \{request.computation_id} on \{request.record_name} \{request.record_id}")
+  vu_writes("vu2 through the context,", ctx)
+  vu_try("vu2 through the connection,", "INSERT INTO Other", async fn() {
+    ignore(tx.execute("INSERT INTO \"Other\" (\"id\", \"text\") VALUES ('raw', 'by the hook')", []))
+  })
+}
+
+///|
+fn vu_schema() -> @core.Schema raise {
+  let text = name => @core.Property::string(name, nullable=true)
+  let dep = @core.DataDepSpec::new("src", RecordDep(record_name="Src", attribute_query=["name"], match_exp=None))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vu",
+      entities=[
+        @core.Entity::new("Src", properties=[text("name"), text("mark"), text("plain")]),
+        @core.Entity::new("Other", properties=[text("text")]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("SrcOther"), source="Src", target="Other", source_property="others", target_property="srcs", cardinality=@core.Cardinality::ManyToMany, properties=[text("x")]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("n_src", @core.ScalarType::Int, computation=Some(Count(@core.CountSpec::new(record_name="Src")))),
+      ],
+      interactions=[@core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c_mark"),
+          target=Property(record="Src", property="mark"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", data_deps=[dep])),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn vu_app(
+  mode : String,
+  kept : Array[@runtime.ComputationContext],
+  compute : async (@runtime.ComputationContext, String?) -> @runtime.ComputationOutput raise @runtime.RuntimeError,
+) -> (@runtime.Controller, &@driver.DatabaseDriver) {
+  let schema = vu_schema()
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "c",
+    @computations.CustomComputationHandlers::new(
+      resolve_target_ids=Some(async fn(_c, e) raise @runtime.RuntimeError { [e.record_id] }),
+      compute_full=Some(async fn(c, h, _d) raise @runtime.RuntimeError { compute(c, h) }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.register_hook({ mode, first: true, kept })
+  ctrl.register_action("make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  ctrl.setup()
+  (ctrl, driver)
+}
+
+///|
+async fn vu_rows(tag : String, driver : &@driver.DatabaseDriver, table : String) -> Unit {
+  let rows = driver.query("SELECT * FROM \"\{table}\"", [])
+  println("\{tag} \{table}: \{rows.map(r => r.values.map(v => @debug.to_string(v)).join(",")).join(" | ")}")
+}
+
+///|
+async test "vu1 the first-phase hook: what it may write through its context, and what the events it returns do" {
+  let kept = []
+  let (ctrl, driver) = vu_app("phase1", kept, async fn(_c, _h) raise @runtime.RuntimeError { Skip })
+  ignore(ctrl.dispatch("make", @runtime.InteractionContext::new(payload={ "id": vu_t("a"), "name": vu_t("n") })))
+  for c in kept {
+    vu_try("vu1 after the hook,", "Src.mark", async fn() { c.update_owned_property("Src", "a", "mark", vu_t("late"), []) })
+  }
+  for table in ["Src", "Other", "_RealDictionary_"] {
+    vu_rows("vu1", driver, table)
+  }
+  driver.close()
+}
+
+///|
+async test "vu2 the timer hook: what it may write through its context, and through the connection" {
+  let kept = []
+  let (ctrl, driver) = vu_app("timer", kept, async fn(c, h) raise @runtime.RuntimeError {
+    c.schedule_timer(host_id=h, due_at_ms=9000L)
+    Skip
+  })
+  ignore(ctrl.dispatch("make", @runtime.InteractionContext::new(payload={ "id": vu_t("a"), "name": vu_t("n") })))
+  for c in kept {
+    vu_try("vu2 after the hook,", "Src.mark", async fn() { c.update_owned_property("Src", "a", "mark", vu_t("late"), []) })
+  }
+  for table in ["Src", "Other", "_RealDictionary_"] {
+    vu_rows("vu2", driver, table)
+  }
+  driver.close()
+}
+
+///|
+async test "vu3 a handle of an asynchronous definition that a factory gives for a binding that is not asynchronous" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = vu_schema()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let def = @async_computations.AsyncComputationDef::new(
+    "my_name",
+    Property(entity="Src", property="mark"),
+    data_dep_sources=["Src.name"],
+    skip_setup_init=Some(true),
+    resolve_target_ids=Some((_c, e) => [e.record_id]),
+    compute=(_c, _h) => Resolved(result=Json::null(), args=Json::null()),
+    async_return=async fn(rc, _r, _a) {
+      vu_writes("vu3 in async_return,", rc.comp_ctx)
+      Value(vu_t("by async_return"))
+    },
+  )
+  ctrl.register_custom_computation_factory("c", (_id, _target, _spec) => @async_computations.AsyncComputationHandle::new(def))
+  ctrl.register_action("make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  vu_try("vu3", "setup by a factory, the binding is not asynchronous", async fn() { ctrl.setup() })
+  vu_try("vu3", "make", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new(payload={ "id": vu_t("a"), "name": vu_t("n") }))) })
+  vu_rows("vu3", driver, "Src")
+  vu_rows("vu3", driver, "_RealDictionary_")
+  driver.close()
+}
+
+///|
+fn vu_sequence(name : String) -> @core.ScopedSequenceSpec {
+  @core.ScopedSequenceSpec::new(name~, scope=[ScalarScope(name="text", scalar_type=@core.ScalarType::String, path="text")])
+}
+
+///|
+fn vu_sequence_schema(name : String) -> @core.Schema raise {
+  let text = name => @core.Property::string(name, nullable=true)
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vu4",
+      entities=[
+        @core.Entity::new("Host", properties=[
+          text("text"),
+          text("answer"),
+          @core.Property::int("no", nullable=true, computation=Some(ScopedSequence(vu_sequence(name)))),
+        ]),
+      ],
+      interactions=[@core.Interaction::public(name="host", action=@core.Action::new("host", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("answer"),
+          target=Property(record="Host", property="answer"),
+          spec=Custom(@core.CustomComputationSpec::new(name="answer", async_config=Some(@core.AsyncConfig::new()))),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn vu_reserve(tag : String, what : String, storage : @storage.ERStorage, driver : &@driver.DatabaseDriver, name : String) -> Unit {
+  vu_try(tag, what, async fn() {
+    let spec = vu_sequence(name)
+    let scope = @computations.encode_scoped_sequence_key(spec, { "text": vu_t("h") })
+    let handle = @computations.ScopedSequenceHandle::new("x", Property(entity="Host", property="no"), spec)
+    println("\{tag} \{what}: got \{@debug.to_string(handle.reserve_sequence_range(storage, driver, scope, 2).values())}")
+  })
+}
+
+///|
+async test "vu4 the storage a cleanup gives, kept, and storages the application makes" {
+  let schema = vu_sequence_schema("s")
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "answer",
+    Property(entity="Host", property="answer"),
+    data_dep_sources=["Host.text"],
+    skip_setup_init=Some(true),
+    compute=(_c, _h) => Async(args=Json::object({  }), freshness_key=None),
+    async_return=(_c, _r, _a) => Value(vu_t("done")),
+  ))
+  engine.attach(ctrl)
+  ctrl.register_action("host", async fn(a, _ic) { ignore(a.create_fact("Host", { "text": vu_t("h") })) })
+  ctrl.setup()
+  ignore(ctrl.dispatch("host", @runtime.InteractionContext::new()))
+  for task in engine.list_tasks(driver, "answer") {
+    ignore(engine.complete_task_as_worker(driver, "answer", task.id, Json::string("x")))
+    ignore(engine.handle_async_return(ctrl, "answer", task.id))
+  }
+  let kept : Array[@storage.ERStorage] = []
+  ignore(engine.cleanup_async_tasks(ctrl, statuses=[Applied], on_tasks_deleted=Some(c => kept.push(c.storage))))
+  println("vu4 storages kept: \{kept.length()}")
+  let own : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  vu_try("vu4", "setup of the storage kept, on a driver of the application", async fn() { kept[0].setup(own) })
+  vu_reserve("vu4", "storage kept, declared sequence, own driver", kept[0], own, "s")
+  vu_reserve("vu4", "storage kept, declared sequence, driver given to the controller", kept[0], driver, "s")
+  vu_reserve("vu4", "storage kept, sequence not declared", kept[0], driver, "other")
+  let other = vu_sequence_schema("other")
+  let made = @storage.ERStorage::new(other, driver.dialect())
+  let with_store = @storage.ERStorage::with_blob_store(other, driver.dialect(), @storage.InMemoryBlobStore::new())
+  vu_reserve("vu4", "storage made by new, a sequence of its schema", made, driver, "other")
+  vu_reserve("vu4", "storage made by with_blob_store, a sequence of its schema", with_store, driver, "other")
+  vu_reserve("vu4", "storage made by new, a sequence its schema does not declare", made, driver, "s")
+  vu_rows("vu4 own", own, "_RealDictionary_")
+  vu_rows("vu4 controller", driver, "_RealDictionary_")
+  own.close()
+  driver.close()
+}
+
+///|
+/// Host.answer is computed by "c"; `declared` is the async_config of its binding.
+fn vu5_schema(declared : @core.AsyncConfig?) -> @core.Schema raise {
+  let text = name => @core.Property::string(name, nullable=true)
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vu5",
+      entities=[@core.Entity::new("Host", properties=[text("text"), text("answer")])],
+      interactions=[@core.Interaction::public(name="host", action=@core.Action::new("host", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("declared_id"),
+          target=Property(record="Host", property="answer"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", async_config=declared)),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn vu5_def(id : String, table : String) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    Property(entity="Host", property="answer"),
+    config=@core.AsyncConfig::new(task_record_name=table),
+    data_dep_sources=["Host.text"],
+    skip_setup_init=Some(true),
+    compute=(_c, _h) => Async(args=Json::string("by \{id}"), freshness_key=None),
+    async_return=(_c, _r, _a) => Value(vu_t("applied by \{id}")),
+  )
+}
+
+///|
+/// `order`: when the engine is given its definition ("none", "before" or "after" attaching it).
+async fn vu5_run(tag : String, declared : String?, order : String, engine_table : String) -> Unit {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = vu5_schema(declared.map(t => @core.AsyncConfig::new(task_record_name=t)))
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_custom_computation_factory("c", (_id, _target, _spec) => {
+    println("\{tag} the factory is asked")
+    @async_computations.AsyncComputationHandle::new(vu5_def("factory_id", "TasksOfFactory"))
+  })
+  ctrl.register_action("host", async fn(a, _ic) { ignore(a.create_fact("Host", { "text": vu_t("h") })) })
+  let engine = @async_computations.AsyncComputationEngine::new()
+  let def = vu5_def("engine_id", engine_table)
+  if order == "before" { vu_try(tag, "engine.register", async fn() { engine.register(def) }) }
+  vu_try(tag, "engine.attach", async fn() { engine.attach(ctrl) })
+  if order == "after" { vu_try(tag, "engine.register", async fn() { engine.register(def) }) }
+  vu_try(tag, "setup", async fn() { ctrl.setup() })
+  vu_try(tag, "dispatch", async fn() { ignore(ctrl.dispatch("host", @runtime.InteractionContext::new())) })
+  let tables = driver.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%Tasks%' ORDER BY name", [])
+  println("\{tag} task tables: \{tables.map(r => @debug.to_string(r.get("name"))).join(", ")}")
+  for t in ["TasksOfFactory", "TasksOfEngine", "TasksDeclared"] {
+    vu_try(tag, "rows of \{t}", async fn() {
+      println("\{tag} \{t}: \{@debug.to_string(driver.query("SELECT id, status, args, host_record_id FROM \"\{t}\"", []))}")
+    })
+  }
+  vu_try(tag, "complete task 1", async fn() { ignore(engine.complete_task_as_worker(driver, "engine_id", 1L, Json::string("x"))) })
+  vu_try(tag, "handle_async_return of engine_id", async fn() { println("\{tag} \{@debug.to_string(engine.handle_async_return(ctrl, "engine_id", 1L))}") })
+  vu_try(tag, "handle_async_return of factory_id", async fn() { println("\{tag} \{@debug.to_string(engine.handle_async_return(ctrl, "factory_id", 1L))}") })
+  vu_rows(tag, driver, "Host")
+  driver.close()
+}
+
+///|
+async test "vu5 the task of a handle of an asynchronous definition that a factory gives" {
+  vu5_run("vu5a not async, engine without definition:", None, "none", "TasksOfEngine")
+  vu5_run("vu5b not async, definition registered after attach:", None, "after", "TasksOfEngine")
+  vu5_run("vu5c not async, definition registered before attach:", None, "before", "TasksOfEngine")
+  vu5_run("vu5d async, engine without definition:", Some("TasksDeclared"), "none", "TasksOfEngine")
+  vu5_run("vu5e async, definition as declared, after attach:", Some("TasksDeclared"), "after", "TasksDeclared")
+  vu5_run("vu5f async, definition of another table, after attach:", Some("TasksDeclared"), "after", "TasksOfEngine")
+  vu5_run("vu5g async, definition as declared, before attach:", Some("TasksDeclared"), "before", "TasksDeclared")
+}
+
+///|
+/// A hook of an application that hands what it is given to the engine of external processes, with an event it made up.
+struct VuForwards {
+  engine : @async_computations.ExternalProcessEngine
+  mut first : Bool
+}
+
+///|
+impl @runtime.RuntimeHook for VuForwards with fn on_setup(_self, _storage, _driver) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuForwards with fn before_commit(_self, _tx, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuForwards with fn after_commit(_self, _op, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuForwards with fn on_async_scheduled(_self, _ctx, _id, _target, _host, _payload) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for VuForwards with fn after_propagation_before_finalize(self, ctx, _events) {
+  if self.first {
+    self.first = false
+    let made_up = @storage.RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Create,
+      record_name="Job",
+      record_id="a",
+      record=Some(@storage.Record::new(fields={ "id": vu_t("a"), "status": vu_t("go"), "fence": @driver.SqlValue::Int(40L) })),
+      old_record=None,
+      changed_keys=["status"],
+    )
+    vu_try("vu6 the engine is given the context and an event made up,", "its hook", async fn() {
+      println("vu6 events it returned: \{@runtime.RuntimeHook::after_propagation_before_finalize(self.engine, ctx, [made_up]).length()}")
+    })
+  }
+  []
+}
+
+///|
+async test "vu6 the first-phase hook hands its context to the engine of external processes" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vu6",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("status", nullable=true),
+          @core.Property::string("plain", nullable=true),
+          @core.Property::int("fence", nullable=true),
+        ]),
+      ],
+      interactions=[@core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")))],
+      external_processes=[
+        @core.ExternalProcessSpec::new(name="p", host_entity="Job", attempt_fence_property="fence", outbox_topic="t", state_property=Some("status"), trigger_state=Some("go")),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let engine = @async_computations.ExternalProcessEngine::new(schema)
+  engine.attach(ctrl)
+  ctrl.register_hook(VuForwards::{ engine, first: true })
+  ctrl.register_action("make", async fn(a, _ic) { ignore(a.create_fact("Job", { "id": vu_t("a"), "plain": vu_t("p") })) })
+  vu_try("vu6", "setup", async fn() { ctrl.setup() })
+  vu_try("vu6", "make a Job without a status", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  let rows = driver.query("SELECT id, status, fence FROM \"Job\"", [])
+  println("vu6 Job: \{rows.map(r => r.values.map(v => @debug.to_string(v)).join(",")).join(" | ")}")
+  let boxes = driver.query("SELECT count(*) AS n FROM \"_Outbox_\"", [])
+  println("vu6 rows of _Outbox_: \{boxes.map(r => @debug.to_string(r.get("n"))).join(",")}")
+  driver.close()
+}
+
+///|
+/// `Host.total` counts `Src`; the factory gives an asynchronous definition one callback of which hands its
+/// context to the built-in handle, built from a binding that asks for missing hosts.
+async fn vu7_run(tag : String, declared : Bool, by_return : Bool) -> Unit {
+  let binding = fn(auto_create_host : Bool) {
+    @core.ComputationBinding::new(
+      id=Some("total"),
+      target=Property(record="Host", property="total"),
+      spec=Count(@core.CountSpec::new(record_name="Src")),
+      join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+      auto_create_host~,
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vu7",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("k", nullable=true), @core.Property::int("total", nullable=true)], constraints=[@core.UniqueConstraint::new("host_k", ["k"])]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+      ],
+      interactions=[@core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[binding(declared)],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_computation_binding_factory("Count", (id, target, _b) => {
+    let inner = @computations.build_computation_handle_from_binding(id, target, binding(true), schema=Some(schema))
+    let seen : Array[@storage.RecordMutationEvent] = []
+    @async_computations.AsyncComputationHandle::new(
+      @async_computations.AsyncComputationDef::new(
+        id,
+        target,
+        data_dep_sources=["Src"],
+        skip_setup_init=Some(true),
+        resolve_target_ids=Some(async fn(c, e) {
+          if by_return {
+            seen.push(e)
+            return ["none"]
+          }
+          inner.resolve_target_ids(c, e)
+        }),
+        compute=(_c, _h) => Resolved(result=Json::null(), args=Json::null()),
+        async_return=async fn(rc, _r, _a) {
+          for e in seen {
+            ignore(inner.resolve_target_ids(rc.comp_ctx, e))
+          }
+          NoOp
+        },
+      ),
+    )
+  })
+  ctrl.register_action("make", async fn(a, _ic) { ignore(a.create_fact("Src", { "hk": vu_t("h1") })) })
+  vu_try(tag, "setup", async fn() { ctrl.setup() })
+  vu_try(tag, "make a Src", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  let hosts = driver.query("SELECT k FROM \"Host\"", [])
+  println("\{tag} hosts: \{hosts.map(r => @debug.to_string(r.get("k"))).join(",")}")
+  driver.close()
+}
+
+///|
+async test "vu7 a callback of an asynchronous definition hands its context to a built-in handle" {
+  vu7_run("vu7a declared, resolve_target_ids:", true, false)
+  vu7_run("vu7b not declared, resolve_target_ids:", false, false)
+  vu7_run("vu7c declared, async_return:", true, true)
+  vu7_run("vu7d not declared, async_return:", false, true)
+}
