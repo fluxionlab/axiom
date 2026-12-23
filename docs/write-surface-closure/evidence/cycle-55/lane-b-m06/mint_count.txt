@@ -1,0 +1,12 @@
+1c2326a	370 -> 370	refactor(runtime): delete the storage transaction scope, migrate its tests to dispatches
+29a0dd0	370 -> 370	feat(runtime)!: a transactional audit callback only reads
+8adf0d1	386 -> 382	refactor(runtime): a business transaction writes base facts only through the interactions it dispatches
+ace75ac	383 -> 383	refactor(migration): one rule for the values of _isDeleted_ that delete a row
+aecb16b	383 -> 383	fix(runtime): a business transaction refuses a dispatch that needs a stricter isolation
+a5ecbc5	382 -> 382	fix(runtime): register the secret values of a dispatch's events in one place, whatever stage fails
+fb0990e	383, in 39 files
+8adf0d1^:src/runtime/business_transaction.mbt:5
+8adf0d1^:src/runtime/controller.mbt:30
+8adf0d1^:src/runtime/scheduler.mbt:14
+8adf0d1:src/runtime/controller.mbt:31
+8adf0d1:src/runtime/scheduler.mbt:14

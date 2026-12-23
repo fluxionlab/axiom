@@ -63,3 +63,14 @@ AGAIN = {
         '本行（`src/runtime/business_transaction.mbt:631`–`:676`）先核对作用域仍可用（`:635`），开一个保存点（`:643`），把接收者自己交给回调（`:647`），失败时回滚到保存点、去掉这段里推迟的各项，再抛出；方法体没有写汇点的调用（第 (5) 节）。'
         '交出的就是调用方已持有的作用域，剩下的写是交互派发。归类不变，不再带前提。'),
 }
+
+# The rows M-06 deleted. Not adjudicated again: contract 1 B (2) decides a deletion by the interface files. Columns 1 to 5 stay those of 0a81e35.
+_GONE = {
+    '29a0dd0': ('TR-098', 'TR-099'),
+    '8adf0d1': ('TR-102', 'TR-103', 'TR-104', 'TR-105', 'TR-106', 'TR-107', 'TR-108'),
+    '1c2326a': ('TR-109', 'TR-110', 'HX-060', 'HX-061'),
+}
+for _c, _ids in _GONE.items():
+    for _i in _ids:
+        AGAIN[_i] = ('本项关闭（处置：删除）',
+            '删除已落地（第 55 圈归并）：提交 ' + _c + ' 删去本符号，fb0990e 的九份非内部 `.mbti` 中 0 处（`evidence/cycle-55/lane-b-m06/premises.txt` 第 (1) 节），契约 1 B (2) 成立。随之失效的调用点见第 1 节 (xvii)；本行的位置仍是 `0a81e35` 上的。')

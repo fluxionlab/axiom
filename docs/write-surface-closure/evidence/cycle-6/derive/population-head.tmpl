@@ -431,6 +431,21 @@
    - **第 9 步的写声明清单**是并集的停止点加报出，共 44 个声明，即输出最后一段的 `GUARDED` 与 `REPORT` 行。
 5. **边界**：边取自 `$D/all-edges2.tsv`，它是从每个含写汇点的声明向上求的闭包，所以经静态调用到达写汇点的声明都是它的节点；app 组 33 个入口里 14 个不是节点（读方法、`new` 等），输出标为 `not-a-node`，它们不经调用边到达任何写汇点。边表里没有从 trait 方法的调用点到各实现的边（实现只作为种子），所以入口只沿静态调用向下：例如 `ComputationContext::schedule_timer` 是节点，但它经 `RuntimeHook::on_schedule_timer` 的派发到达定时触发引擎的写，这一段不在 P1 的边上，属第 10 步 R-10 的读清（续答 c20 Q3「两点边界」）。
 
+### (xvii) M-06 的删除归并（第 55 圈）
+
+本文件描述 `0a81e35`，下面各行与调用点的位置、编号与计数都不改；这里写明 M-06 各步之后哪些已不存在。命令输出在 `evidence/cycle-55/lane-b-m06/premises.txt` 第 (1) 节与 `mint_count.txt`，位置取自 fb0990e。
+
+1. **已删除的符号，13 行。** 各行依据的末尾写有「删除已落地」与提交号。
+   - 提交 1c2326a：TR-109、TR-110、HX-060、HX-061，连同类型 `StorageTransactionScope`；
+   - 提交 29a0dd0：TR-098、TR-099；
+   - 提交 8adf0d1：TR-102 至 TR-108。
+2. **随之失效的调用点。** 所在声明是上述符号的，全部失效：
+   - 附录 A.1 的 11 条：`src/runtime/audit.mbt:184`、`:218`；`src/runtime/business_transaction.mbt:701`、`:775`、`:856`、`:922`、`:992`、`:1059`、`:1119`、`:1445`、`:1478`。`fb0990e` 的这两个文件里没有写汇点的调用（`premises.txt` 第 (5) 节）；
+   - 附录 C 的 11 行：TR-098、TR-099、TR-102 至 TR-110。
+3. **只是名字变的行。** SC-016、SC-017 符号栏里的 `Scheduler::propagate_with_insert_clock` 在 8adf0d1 并回 `Scheduler::propagate_with_async_hooks`（`src/runtime/scheduler.mbt:1834`），两处定属主位置仍在。
+4. **`Cap::mint()` 的非测试调用点。** (iii)-3 的命令在 fb0990e 上得 383 处，分在 39 个文件。M-06 各提交里只有 8adf0d1 改变这个数，由 386 减为 382：`src/runtime/business_transaction.mbt` 少 5 处，`src/runtime/controller.mbt` 多 1 处。
+5. **没有归并的。** 其余里程碑的删除（例如 M-05 的 `Controller` 与 `ManagedRuntime` 的直写方法）不在这里，由 M-07 第 (2) 步的重新派生比对。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
