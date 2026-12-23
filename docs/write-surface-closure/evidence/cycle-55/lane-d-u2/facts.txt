@@ -129,6 +129,36 @@ src/runtime/pkg.generated.mbti:205:pub fn BusinessTransactionScope::rerun_create
 src/runtime/pkg.generated.mbti:206:pub fn BusinessTransactionScope::rerun_post_commit
 src/runtime/pkg.generated.mbti:207:pub fn[T] BusinessTransactionScope::run_in_business_transaction
 src/runtime/pkg.generated.mbti:208:pub async fn[T] BusinessTransactionScope::with_savepoint
+-- what that file calls on the controller or its storage, by the declaration that calls it
+   1 BusinessTransactionScope::aggregate	self.controller.storage.aggregate_in_tx(
+   1 BusinessTransactionScope::count	self.controller.storage.count_in_tx(
+   1 BusinessTransactionScope::dispatch	ReadExecutor::Tx(
+   1 BusinessTransactionScope::dispatch	self.controller.clock.now_ms(
+   1 BusinessTransactionScope::dispatch	self.controller.driver.capabilities(
+   1 BusinessTransactionScope::dispatch	self.controller.ensure_scheduler(
+   1 BusinessTransactionScope::dispatch	self.controller.execute_dispatch_attempt_in_tx(
+   1 BusinessTransactionScope::dispatch	self.controller.execute_readonly_get_dispatch(
+   1 BusinessTransactionScope::dispatch	self.controller.redact_mutation_events(
+   1 BusinessTransactionScope::dispatch	self.controller.resolve_dispatch_isolation(
+   1 BusinessTransactionScope::dispatch	self.controller.schema.find_interaction(
+   2 BusinessTransactionScope::dispatch	self.controller.serialize_interaction_payload_json(
+   1 BusinessTransactionScope::dispatch	self.controller.transactional_audit_callbacks.is_empty(
+   1 BusinessTransactionScope::find_one	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_one	self.controller.storage.find_one_in_tx(
+   1 BusinessTransactionScope::find_one	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_page	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_page	self.controller.storage.find_page_in_tx(
+   1 BusinessTransactionScope::find_page	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_records	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_records	self.controller.storage.find_in_tx(
+   1 BusinessTransactionScope::find_records	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_relations	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_relations	self.controller.storage.find_relations_in_tx(
+   1 BusinessTransactionScope::find_relations	self.controller.storage.table_map(
+   1 BusinessTransactionScope::get_global_value	self.controller.storage.get_global_value_in_tx(
+   1 BusinessTransactionScope::hydrate_lookups	ReadExecutor::Tx(self.tx).hydrate_lookups(
+   1 BusinessTransactionScope::now_ms	self.controller.now_ms(
+   1 BusinessTransactionScope::undo_savepoint	self.controller.notify_rollback(
 -- raw statements or write methods of the storage in business_transaction.mbt
 
 == 7. Section 1 (viii) on M4
@@ -237,3 +267,25 @@ SN-004 范围外并已登记 (viii)-8
 SN-005 范围外并已登记 (viii)-8
 SN-006 范围外并已登记 (viii)-8
 SN-007 由声明驱动的框架写 (viii)-8
+-- the same on lane B (8a62466c)
+TR-111 交互之内的写（属第 2、3 项） (viii)
+TR-150 由声明驱动的框架写 (viii)-9
+TR-152 由声明驱动的框架写 (viii)-9
+TR-153 由声明驱动的框架写 (viii)-9
+TR-154 由声明驱动的框架写 (viii)-9
+TR-155 由声明驱动的框架写 (viii)-9
+TR-156 由声明驱动的框架写 (viii)-9
+TR-157 由声明驱动的框架写 (viii)-9
+TR-159 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-160 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-161 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-162 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+HX-052 内核跨包管道 (viii)-10 (viii)-9
+HX-085 交互之内的写（属第 2、3 项） (viii) (viii)-3
+HX-086 交互之内的写（属第 2、3 项） (viii) (viii)-3
+SN-001 范围外并已登记 (viii)-8
+SN-002 范围外并已登记 (viii)-8
+SN-003 范围外并已登记 (viii)-8
+SN-004 范围外并已登记 (viii)-8
+SN-005 范围外并已登记 (viii)-8
+SN-006 范围外并已登记 (viii)-8

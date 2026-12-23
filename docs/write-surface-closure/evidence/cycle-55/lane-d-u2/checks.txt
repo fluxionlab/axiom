@@ -8,16 +8,16 @@ other line changed:   - 由声明驱动的框架写：HX-084（1 行）
 other line changed:   - 由声明驱动的框架写：TR-150、TR-152、TR-153、TR-154、TR-155、TR-156、TR-157、TR-159、TR-160、TR-161、TR-162（11 行）
 other line changed:   - 由声明驱动的框架写：TR-150、TR-152、TR-153、TR-154、TR-155、TR-156、TR-157（7 行）
 other line changed:   - 范围外并已登记：HX-074、HX-077（2 行）
-other line changed: **下列条件取自哪个提交，现在怎样用（第 55 圈补，账本 N-260）。** (viii)-1 至 (viii)-10 的命令、位置与数目都取自 `0a81e35`（M-02 归类时的 `src/`），正文照原样留着，作当时归类的记录。在 `3292a25a`（M4）上重核，位置全部变了；另外，下列各句不再成立（命令
+other line changed: **下列条件取自哪个提交，现在怎样用（第 55 圈补，账本 N-260）。** (viii)-1 至 (viii)-10 的命令、位置与数目都取自 `0a81e35`（M-02 归类时的 `src/`），正文照原样留着，作当时归类的记录。在 `3292a25a`（M4）上重核，位置大多变了；另外，下列各句不再成立（命令
 other line changed: - (viii)-10：(a) 仍是 HX-052 与 HX-059；(b) 的 8 行，现在是 6 行，HX-052 带 `@kernel.Cap`。
-other line changed: - (viii)-1：(a) 的 27 行，现在是 14 行，`ActionWriteContext` 与 `TestWriter` 各 7 行；(b) 的 9 行，现在是 8 行，`StorageTransactionScope` 已删；(c) 的 20 个定义与第 4 条所列的 20 行，这些方法已不在公开面上。
+other line changed: - (viii)-1：(a) 的 27 行，现在是 14 行，`ActionWriteContext` 与 `TestWriter` 各 7 行；(b) 的 9 行，现在是 8 行，其中一行是带能力的 `ComputationContext::lend`，不交出这几个类型，`StorageTransactionScop
 other line changed: - (viii)-2：(b)「只导入」两个包，现在另导入 `fluxionlab/axiom/internal/kernel`；第 3 条「都不来自内核持有的对象」，对 `begin_transaction` 不成立，它的接收者可以是建库钩子收到的内核 driver。
 other line changed: - (viii)-3：(a) 的 7 行，现在是 5 行（HX-085、HX-086、HX-056、HX-058、TR-111）；(b) 的四个类型，现在是三个，`TransactionalAuditContext` 的两个写方法与 TR-102 至 TR-110 也已删。
 other line changed: - (viii)-4：(a) 里 HX-053 的公开字段已不在，另有带能力的取用方法交出句柄；(b) 的字段清单，`table_map` 现在是私有的，另多一个 `no_older_state`；写方法不只 SW-001 至 SW-044，另有带能力的 HX-183、HX-193。
 other line changed: - (viii)-5：条件成立；三个方法现在都带 `@kernel.Cap`。
-other line changed: - (viii)-6：(b) 的 4 处改绑点与 1 条边，两个 `set_blob_store` 已删，HX-125、HX-126 不再存在；HX-124 一处仍在。
-other line changed: - (viii)-7：(a) 仍是 44 行，(b) 的 0 处仍成立；(b)「只导入」四个包，现在另导入 `fluxionlab/axiom/internal/kernel` 与 `moonbitlang/core/json`；(c) 的命令要在 `Self` 之后加上 `@kernel.Cap` 才配得上，配上之后
-other line changed: - (viii)-8：条件成立，差集仍恰是 SN-001 至 SN-007。
+other line changed: - (viii)-6：(b) 的 4 处改绑点与 1 条边，两个 `set_blob_store`（HX-125、HX-126 的符号）已删；HX-124 一处仍在。
+other line changed: - (viii)-7：(a) 仍是 44 行，(b) 的 0 处仍成立；(b)「只导入」四个包，现在另导入 `fluxionlab/axiom/internal/kernel`；(c) 的命令要在 `Self` 之后加上 `@kernel.Cap` 才配得上，配上之后 5 种与各数不变；第 4 条「写方法名单」不含 H
+other line changed: - (viii)-8：条件成立，差集仍恰是 SN-001 至 SN-007；(b) 的 13 行取自附录 A，没有按 M4 重数。
 other line changed: - (viii)-9：五个守卫都已删去，由一条规则 `authorize_computation_write` 取代，条件不再成立。
 other line changed: - **M-04 第 (8) 步 U2：还没有裁过的行（第二部分） · U2 组**（3 行，3 个判断）：共用条件见 `evidence/cycle-55/lane-d-u2/`（逐行语义裁定，位置取自 3292a25a）；组外反例：无：都不改源码。
 other line changed: 处置不是「本项关闭」的行不再靠这些条件，各自直接写 M4 上的事实；只有 SN-001 至 SN-006 仍引 (viii)-8，它在 M4 上成立。
@@ -254,6 +254,11 @@ TR-159	3292a25	src/runtime/write_authorization.mbt:247	authorize_computation_wri
 TR-159	3292a25	src/runtime/protocol.mbt:1948	ComputationTarget::owned_copy	pub fn ComputationTarget::owned_copy(
 TR-159	3292a25	src/runtime/protocol.mbt:1980	state_machine_target	columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
 TR-159	3292a25	src/core/compile.mbt:66	find_declared_property_on_record	fn find_declared_property_on_record(
+TR-159	3292a25	src/core/compile.mbt:694	validate_all_computation_bindings	if find_declared_property_on_record(record, property, idx) is None {
+TR-159	3292a25	src/core/compile.mbt:728	validate_all_computation_bindings	if find_declared_property_on_record(record, pname, idx) is None {
+TR-159	3292a25	src/core/compile.mbt:1096	validate_all_computation_bindings	if find_declared_property_on_record(host, rsm.state_property, idx)
+TR-159	3292a25	src/core/compile.mbt:1106	validate_all_computation_bindings	if find_declared_property_on_record(host, op, idx) is None {
+TR-159	3292a25	src/core/compile.mbt:1142	validate_all_computation_bindings	match find_declared_property_on_record(host, vp, idx) {
 TR-159	3292a25	src/runtime/protocol.mbt:453	ComputationContext::report_write	fn ComputationContext::report_write(
 TR-160	3292a25	src/runtime/protocol.mbt:169	ComputationContext	priv active_owner : ComputationOwner?
 TR-160	3292a25	src/runtime/protocol.mbt:192	ComputationContext::new	pub fn ComputationContext::new(
@@ -284,6 +289,11 @@ TR-160	3292a25	src/runtime/write_authorization.mbt:247	authorize_computation_wri
 TR-160	3292a25	src/runtime/protocol.mbt:1948	ComputationTarget::owned_copy	pub fn ComputationTarget::owned_copy(
 TR-160	3292a25	src/runtime/protocol.mbt:1980	state_machine_target	columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
 TR-160	3292a25	src/core/compile.mbt:66	find_declared_property_on_record	fn find_declared_property_on_record(
+TR-160	3292a25	src/core/compile.mbt:694	validate_all_computation_bindings	if find_declared_property_on_record(record, property, idx) is None {
+TR-160	3292a25	src/core/compile.mbt:728	validate_all_computation_bindings	if find_declared_property_on_record(record, pname, idx) is None {
+TR-160	3292a25	src/core/compile.mbt:1096	validate_all_computation_bindings	if find_declared_property_on_record(host, rsm.state_property, idx)
+TR-160	3292a25	src/core/compile.mbt:1106	validate_all_computation_bindings	if find_declared_property_on_record(host, op, idx) is None {
+TR-160	3292a25	src/core/compile.mbt:1142	validate_all_computation_bindings	match find_declared_property_on_record(host, vp, idx) {
 TR-160	3292a25	src/runtime/protocol.mbt:453	ComputationContext::report_write	fn ComputationContext::report_write(
 TR-161	3292a25	src/runtime/protocol.mbt:169	ComputationContext	priv active_owner : ComputationOwner?
 TR-161	3292a25	src/runtime/protocol.mbt:192	ComputationContext::new	pub fn ComputationContext::new(
@@ -314,6 +324,11 @@ TR-161	3292a25	src/runtime/write_authorization.mbt:247	authorize_computation_wri
 TR-161	3292a25	src/runtime/protocol.mbt:1948	ComputationTarget::owned_copy	pub fn ComputationTarget::owned_copy(
 TR-161	3292a25	src/runtime/protocol.mbt:1980	state_machine_target	columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
 TR-161	3292a25	src/core/compile.mbt:66	find_declared_property_on_record	fn find_declared_property_on_record(
+TR-161	3292a25	src/core/compile.mbt:694	validate_all_computation_bindings	if find_declared_property_on_record(record, property, idx) is None {
+TR-161	3292a25	src/core/compile.mbt:728	validate_all_computation_bindings	if find_declared_property_on_record(record, pname, idx) is None {
+TR-161	3292a25	src/core/compile.mbt:1096	validate_all_computation_bindings	if find_declared_property_on_record(host, rsm.state_property, idx)
+TR-161	3292a25	src/core/compile.mbt:1106	validate_all_computation_bindings	if find_declared_property_on_record(host, op, idx) is None {
+TR-161	3292a25	src/core/compile.mbt:1142	validate_all_computation_bindings	match find_declared_property_on_record(host, vp, idx) {
 TR-161	3292a25	src/runtime/protocol.mbt:453	ComputationContext::report_write	fn ComputationContext::report_write(
 TR-162	3292a25	src/runtime/protocol.mbt:169	ComputationContext	priv active_owner : ComputationOwner?
 TR-162	3292a25	src/runtime/protocol.mbt:192	ComputationContext::new	pub fn ComputationContext::new(
@@ -344,6 +359,11 @@ TR-162	3292a25	src/runtime/write_authorization.mbt:247	authorize_computation_wri
 TR-162	3292a25	src/runtime/protocol.mbt:1948	ComputationTarget::owned_copy	pub fn ComputationTarget::owned_copy(
 TR-162	3292a25	src/runtime/protocol.mbt:1980	state_machine_target	columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
 TR-162	3292a25	src/core/compile.mbt:66	find_declared_property_on_record	fn find_declared_property_on_record(
+TR-162	3292a25	src/core/compile.mbt:694	validate_all_computation_bindings	if find_declared_property_on_record(record, property, idx) is None {
+TR-162	3292a25	src/core/compile.mbt:728	validate_all_computation_bindings	if find_declared_property_on_record(record, pname, idx) is None {
+TR-162	3292a25	src/core/compile.mbt:1096	validate_all_computation_bindings	if find_declared_property_on_record(host, rsm.state_property, idx)
+TR-162	3292a25	src/core/compile.mbt:1106	validate_all_computation_bindings	if find_declared_property_on_record(host, op, idx) is None {
+TR-162	3292a25	src/core/compile.mbt:1142	validate_all_computation_bindings	match find_declared_property_on_record(host, vp, idx) {
 TR-162	3292a25	src/runtime/protocol.mbt:453	ComputationContext::report_write	fn ComputationContext::report_write(
 HX-001	3292a25	src/async_computations/pkg.generated.mbti:61	AsyncCleanupHookContext	storage : @storage.ERStorage
 HX-001	3292a25	src/async_computations/engine.mbt:1575	cleanup_single_task_table_in_tx	storage: controller.storage(@kernel.Cap::mint()),
@@ -433,4 +453,58 @@ HX-086	3292a25	src/runtime/business_transaction.mbt:841	BusinessTransactionScope
 HX-086	3292a25	src/runtime/business_transaction.mbt:857	BusinessTransactionScope::with_savepoint	inner.closed = true
 HX-086	3292a25	src/runtime/pkg.generated.mbti:193	BusinessTransactionScope::dispatch	pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retr
 HX-086	3292a25	src/runtime/pkg.generated.mbti:194	BusinessTransactionScope::dispatch_internal	pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext,
-rows 22 positions 408 errors 0
+HX-121	3292a25	src/computations/custom.mbt:51	CustomHandle::new	pub fn CustomHandle::new(
+HX-121	3292a25	src/computations/custom.mbt:70	CustomHandle::new	}
+HX-121	3292a25	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	fn ComputationCallbacks::get_custom_handlers(
+HX-121	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
+HX-121	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-121	3292a25	src/runtime/scheduler.mbt:1409	authorize_output_write	fn authorize_output_write(
+HX-121	3292a25	src/runtime/scheduler.mbt:1536	tell_async_scheduled	lent,
+HX-121	3292a25	src/runtime/scheduler.mbt:2220	Scheduler::propagate_with_async_hooks	IncrementalPlan::Async(payload) => {
+HX-121	3292a25	src/runtime/scheduler.mbt:2223	Scheduler::propagate_with_async_hooks	tell_async_scheduled(
+HX-121	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-121	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
+HX-121	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+HX-121	3292a25	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+HX-121	3292a25	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+HX-121	3292a25	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+HX-121	3292a25	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+HX-121	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+HX-121	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+HX-121	3292a25	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+HX-121	3292a25	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-121	3292a25	src/runtime/protocol.mbt:1928	ComputationRegistry::build_handle_from_binding	Some(declared)
+HX-121	3292a25	src/runtime/protocol.mbt:1943	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+HX-121	3292a25	src/runtime/protocol.mbt:1930	ComputationRegistry::build_handle_from_binding	state_machine_target(reported, declared, state_machine_owned)
+HX-121	3292a25	src/runtime/protocol.mbt:1980	state_machine_target	columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
+HX-121	3292a25	src/runtime/protocol.mbt:1933	ComputationRegistry::build_handle_from_binding	raise RuntimeError::Unsupported(
+HX-121	3292a25	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-121	3292a25	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+HX-121	3292a25	src/runtime/pkg.generated.mbti:302	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-121	3292a25	src/runtime/pkg.generated.mbti:441	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-123	3292a25	src/computations/real_dictionary.mbt:45	RealDictionaryHandle::new	pub fn RealDictionaryHandle::new(
+HX-123	3292a25	src/computations/real_dictionary.mbt:64	RealDictionaryHandle::new	}
+HX-123	3292a25	src/computations/real_dictionary.mbt:39	RealDictionaryHandle::from_table_map	message="RealDictionary computation only supports Global target scope",
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks::get_dictionary_compute	fn ComputationCallbacks::get_dictionary_compute(
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	fn ComputationCallbacks::get_dictionary_incremental(
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
+HX-123	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-123	3292a25	src/runtime/scheduler.mbt:1409	authorize_output_write	fn authorize_output_write(
+HX-123	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-123	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
+HX-123	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+HX-123	3292a25	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+HX-123	3292a25	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+HX-123	3292a25	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+HX-123	3292a25	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+HX-123	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+HX-123	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+HX-123	3292a25	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+HX-123	3292a25	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-123	3292a25	src/runtime/protocol.mbt:1933	ComputationRegistry::build_handle_from_binding	raise RuntimeError::Unsupported(
+HX-123	3292a25	src/runtime/protocol.mbt:1943	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+HX-123	3292a25	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-123	3292a25	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+HX-123	3292a25	src/runtime/pkg.generated.mbti:302	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-123	3292a25	src/runtime/pkg.generated.mbti:441	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+rows 24 positions 482 errors 0

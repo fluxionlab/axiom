@@ -178,4 +178,22 @@ vu5g async, definition as declared, before attach: Applied
 vu5g async, definition as declared, before attach: handle_async_return of engine_id: done
 vu5g async, definition as declared, before attach: handle_async_return of factory_id: UnknownComputation("factory_id")
 vu5g async, definition as declared, before attach: Host: Text("rec_2"),Text("h"),Text("applied by engine_id")
-Total tests: 5, passed: 5, failed: 0.
+vu6 setup: done
+vu6 events it returned: 1
+vu6 the engine is given the context and an event made up, its hook: done
+vu6 make a Job without a status: done
+vu6 Job: Text("a"),Null,Int(41)
+vu6 rows of _Outbox_: Some(Int(0))
+vu7a declared, resolve_target_ids: setup: done
+vu7a declared, resolve_target_ids: make a Src: done
+vu7a declared, resolve_target_ids: hosts: Some(Text("h1"))
+vu7b not declared, resolve_target_ids: setup: done
+vu7b not declared, resolve_target_ids: make a Src: DerivedFieldWriteForbidden(entity="Host", field="*")
+vu7b not declared, resolve_target_ids: hosts: 
+vu7c declared, async_return: setup: done
+vu7c declared, async_return: make a Src: done
+vu7c declared, async_return: hosts: Some(Text("h1"))
+vu7d not declared, async_return: setup: done
+vu7d not declared, async_return: make a Src: DerivedFieldWriteForbidden(entity="Host", field="*")
+vu7d not declared, async_return: hosts: 
+Total tests: 7, passed: 7, failed: 0.

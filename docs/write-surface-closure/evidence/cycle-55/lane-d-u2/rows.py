@@ -3,9 +3,12 @@
 import re
 D = 'docs/write-surface-closure/evidence/cycle-55/lane-d-u2/'
 J = {'HX-074': '1', 'HX-077': '2', 'HX-084': '3', 'HX-005': '3', 'HX-001': '4', 'HX-080': '4', 'HX-081': '4', 'HX-078': '5', **dict.fromkeys(('TR-159', 'TR-160', 'TR-161', 'TR-162'), '6'),
-     **dict.fromkeys(('TR-150', 'TR-152', 'TR-153', 'TR-154', 'TR-155', 'TR-156', 'TR-157'), '7'), 'HX-052': '8', 'HX-085': '9', 'HX-086': '9'}
+     'HX-121': '10', 'HX-123': '10', **dict.fromkeys(('TR-150', 'TR-152', 'TR-153', 'TR-154', 'TR-155', 'TR-156', 'TR-157'), '7'), 'HX-052': '8', 'HX-085': '9', 'HX-086': '9'}
 BY = {'HX-074': 'OOS-23；D-13 (iii)', 'HX-077': 'P-4 (c)，OOS-03', 'HX-084': 'P-1 口径 (a)，D-11', 'HX-005': 'P-1 口径 (a)，D-11；主 agent 准改', **dict.fromkeys(('HX-001', 'HX-080', 'HX-081'), 'D-03，D-18；契约 1 C 类「只交出句柄」'),
       'HX-078': 'P-4 (c)，OOS-03', **{r: 'D-19，P-1 口径 (a)' for r in J if r.startswith('TR-')}, 'HX-052': 'D-04', 'HX-085': '契约 1 C 类「只交出句柄」', 'HX-086': '契约 1 C 类「只交出句柄」'}
+J.update(dict.fromkeys(('HX-082', 'HX-083', 'HX-154', 'HX-155', 'HX-185', 'HX-186', 'HX-187', 'HX-188', 'HX-189', 'HX-190', 'HX-205'), '不计（返工，归类没有变）'))
+BY.update({'HX-121': 'P-1 口径 (a)，D-11；主 agent 准改', 'HX-123': 'P-1 口径 (a)，D-11；主 agent 准改'})
+J['HX-005'] = '3、10'
 cites = {}
 for l in open(D + 'checks.txt', encoding='utf-8'):
     c = l.rstrip('\n').split('\t')
@@ -23,4 +26,4 @@ def disp(c, basis):
     return '不适用' if c == '非人口成员' else '不关闭'
 print('| 行 | 归类 | 处置 | 判断 | 所依的决定 | 引到的声明 |\n|---|---|---|---|---|---|')
 for r in J:
-    print(f'| {r} | {cls[r]} | {disp(cls[r], basis[r])} | {J[r]} | {BY[r]} | ' + '；'.join(f'`{p[4:]}`：' + '、'.join(f'`{x}`' for x in n) for p, n in cites.get(r, {}).items()) + ' |')
+    print(f'| {r} | {cls[r]} | {disp(cls[r], basis[r])} | {J[r]} | {BY.get(r, '同原裁定；N-261')} | ' + '；'.join(f'`{p[4:]}`：' + '、'.join(f'`{x}`' for x in n) for p, n in cites.get(r, {}).items()) + ' |')

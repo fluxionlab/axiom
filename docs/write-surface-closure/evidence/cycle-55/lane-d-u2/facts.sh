@@ -23,6 +23,8 @@ h '5. ComputationContext::new outside tests'
 g 'ComputationContext::new\(' 'src/*.mbt' "${NT[@]}"
 h '6. Public methods of BusinessTransactionScope; what its file issues itself'
 g '^pub (async )?fn(\[[^]]*\])? BusinessTransactionScope::' $M | sed -E 's/\(Self.*//'
+echo '-- what that file calls on the controller or its storage, by the declaration that calls it'
+git grep -n -E 'self\.controller\.[a-z_]+(\.[a-z_]+)*\(|ReadExecutor::Tx' HEAD -- src/runtime/business_transaction.mbt | grep -v ':///' | while IFS=: read -r _ f n t; do printf '%s:%s\n' "$f" "$n" | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' -v t="$(echo "$t" | grep -oE 'self\.controller\.[a-z_.]+\(|ReadExecutor::Tx.*\(' | head -1)" '{print $2"\t"t}'; done | sort | uniq -c
 echo '-- raw statements or write methods of the storage in business_transaction.mbt'; g '\.(execute|query)\(|storage\.(create|update|delete|upsert|atomic|compare|set)_' src/runtime/business_transaction.mbt || true
 h '7. Section 1 (viii) on M4'
 echo '(viii)-1 (a)'; g '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, (@kernel.Cap, )?String' src/pkg.generated.mbti 'src/*/pkg.generated.mbti' | sed -E 's/^[^:]*:[0-9]+:pub async fn ([A-Za-z]+)::.*/\1/' | sort | uniq -c
@@ -41,11 +43,16 @@ echo '(viii)-9 guards'; g 'require_(entity|relation|global|property)_owner|requi
 echo '(viii)-9 callers of the owned writes, by package'; g '\.(set_owned_global_value|(create|update|delete)_owned_[a-z_]+|upsert_owned_entity_by_key|atomic_delta_owned|compare_and_set(_relation)?_owned)\(' 'src/*.mbt' "${NT[@]}" | cut -d/ -f2 | sort | uniq -c
 echo '(viii)-10 (a); (b) is section 5'; grep -E '^\| HX-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -E '`(Controller::(run_in_retryable_framework_transaction|propagate_mutations_in_tx|propagate_mutations_with_phase1_in_tx|claim_idempotency_in_tx|finish_idempotency_in_tx|notify_before_commit_in_tx)|Scheduler::(propagate|propagate_with_async_hooks|initialize_all|initialize_all_with_async_hooks)|ComputationContext::(new|set_internal_state))`'
 h '8. Rows that name a condition of (viii) and whose class is not 本项关闭, on this branch'
-python3 -I - <<'P'
-import re
-for f in ('population.md', 'population-additions.md'):
-    for l in open('docs/write-surface-closure/' + f, encoding='utf-8'):
+rows() { python3 -I -c "$FILTER"; }
+FILTER=$(cat <<'P'
+import re, sys
+for f in (1,):
+    for l in sys.stdin:
         c = l[2:].split(' | ')
         if re.match(r'(TR|HX|SC|OV|AD|SW|SN)-\d+$', c[0]) and len(c) == 7 and '(viii)' in c[6] and not c[5].startswith('本项关闭'):
             print(c[0], c[5], ' '.join(sorted(set(re.findall(r'\(viii\)(?:-\d+)?', c[6])))))
 P
+)
+cat docs/write-surface-closure/population.md docs/write-surface-closure/population-additions.md | rows
+B=8a62466c; echo "-- the same on lane B ($B)"
+for f in population.md population-additions.md; do git show $B:docs/write-surface-closure/$f; done | rows
