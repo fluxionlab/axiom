@@ -1,0 +1,26 @@
+# the first group
+$ bash scripts/escape-proof.sh --target native src bd16e61e 'a timer for a row that is not there*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/migration bd16e61e 'a computation that moves to another target leaves behind*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src bd16e61e 'a timer for a row that is not there*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/migration bd16e61e 'a computation that moves to another target leaves behind*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# the second and the third group
+$ bash scripts/escape-proof.sh --target native src/computations 00f55279 'RealTimeHandle schedule_timer lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/migration f5ac7d6f 'online default backfill*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/computations 00f55279 'RealTimeHandle schedule_timer lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/migration f5ac7d6f 'online default backfill*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

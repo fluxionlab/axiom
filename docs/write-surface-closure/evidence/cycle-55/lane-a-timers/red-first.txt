@@ -1,0 +1,169 @@
+$ bash scripts/escape-proof.sh --target native src bd16e61e '<name>'   (each test of computation_timer_migration_test.mbt)
+# after a migration a timer that waits*
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a computation made anew on its target keeps*
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:370 ("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed: src/computation_timer_migration_test.mbt:412:9-412:49@fluxionlab/axiom FAILE
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a migration that fails leaves the timers*
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:450 ("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed: src/computation_timer_migration_test.mbt:518:7-518:50@fluxionlab/axiom 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src bd16e61e '<name>'   (each test of computation_timer_migration_test.mbt)
+# after a migration a timer that waits*
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a computation made anew on its target keeps*
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:370 ("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed: src/computation_timer_migration_test.mbt:412:9-412:49@fluxionlab/axiom FAILE
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a migration that fails leaves the timers*
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:450 ("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed: src/computation_timer_migration_test.mbt:518:7-518:50@fluxionlab/axiom 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# the first cells of the first test, native
+  "renamed, the same row id in another record, batches true, a version between false, pg: received [\n  \"u on property:Host.c -\",\n  \"t on property:Other.a -\",\n  \"u on property:Host.c late\",\n  \"t on property:Other.a late\",\n]",
+  "renamed, the same row id in another record, batches true, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, the same row id in another record, batches true, a version between true, sqlite: received [\n  \"u on property:Host.c -\",\n  \"t on property:Other.a -\",\n  \"u on property:Host.c late\",\n  \"t on property:Other.a late\",\n]",
+  "renamed, the same row id in another record, batches true, a version between true, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, the same row id in another record, batches true, a version between true, pg: received [\n  \"u on property:Host.c -\",\n  \"t on property:Other.a -\",\n  \"u on property:Host.c late\",\n  \"t on property:Other.a late\",\n]",
+  "renamed, an entry, batches false, a version between false, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches false, a version between false, sqlite: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches false, a version between false, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches false, a version between false, pg: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches false, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches false, a version between true, sqlite: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches false, a version between true, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches false, a version between true, pg: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches true, a version between false, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches true, a version between false, sqlite: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches true, a version between false, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches true, a version between false, pg: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches true, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches true, a version between true, sqlite: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "renamed, an entry, batches true, a version between true, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, an entry, batches true, a version between true, pg: received [\n  \"t on global:g -\",\n  \"t on global:g late\",\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n]",
+  "one column more, batches false, a version between false, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches false, a version between false, sqlite: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches false, a version between false, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches false, a version between false, pg: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches false, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches false, a version between true, sqlite: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches false, a version between true, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches false, a version between true, pg: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches true, a version between false, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches true, a version between false, sqlite: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches true, a version between false, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches true, a version between false, pg: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches true, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches true, a version between true, sqlite: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "one column more, batches true, a version between true, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "one column more, batches true, a version between true, pg: received [\n  \"u on property:Host.c -\",\n  \"u on property:Host.c late\",\n  \"t on properties:Host.[a,b] -\",\n  \"t on properties:Host.[a,b] late\",\n]",
+  "renamed, no other, batches false, a version between false, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, no other, batches false, a version between false, pg: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+  "renamed, no other, batches false, a version between true, sqlite: waiting [\n  \"t - r1 1000\",\n  \"u - r1 1000\",\n  \"rt - r1 3000\",\n  \"t late r1 2000\",\n  \"u late r1 2000\",\n]",
+
+# the second group: src/timers_set_in_migration_test.mbt
+$ bash scripts/escape-proof.sh --target native src 00f55279 '<name>'   (each test of timers_set_in_migration_test.mbt)
+# a RealTime computation that a migration makes anew ticks*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:209 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:282:3-282:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a migration tells the hooks of the timers*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:357 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:374:7-374:65@fluxionlab/axiom FAILED: accepted
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a timer set in a migration that fails*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:399 ("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed: src/timers_set_in_migration_test.mbt:451:7-454:8@fluxionlab/axiom FAILED: `(0
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 00f55279 '<name>'   (each test of timers_set_in_migration_test.mbt)
+# a RealTime computation that a migration makes anew ticks*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:209 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:282:3-282:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a migration tells the hooks of the timers*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:357 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:374:7-374:65@fluxionlab/axiom FAILED: accepted
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# a timer set in a migration that fails*
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:399 ("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed: src/timers_set_in_migration_test.mbt:451:7-454:8@fluxionlab/axiom FAILED: `(0
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# cells of the first test, native
+  "another column, batches false, pg: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another column, batches false, pg: waiting []",
+  "another column, batches false, sqlite: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another column, batches false, sqlite: waiting []",
+  "another column, batches true, pg: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another column, batches true, pg: waiting []",
+  "another column, batches true, sqlite: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another column, batches true, sqlite: waiting []",
+  "another id, batches false, pg: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another id, batches false, pg: waiting []",
+  "another id, batches false, sqlite: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another id, batches false, sqlite: waiting []",
+  "another id, batches true, pg: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another id, batches true, pg: waiting []",
+  "another id, batches true, sqlite: did not tick [Some(Int(100)), Some(Int(100))]",
+  "another id, batches true, sqlite: waiting []",
+  "another version, batches false, pg: did not tick [Some(Int(100)), Some(Int(5000))]",
+  "another version, batches false, pg: waiting [\n  \"rt - Host r1 due 3200 fence 2 {}\",\n  \"rt - Host r2 due 3500 fence 1 {}\",\n]",
+  "another version, batches false, sqlite: did not tick [Some(Int(100)), Some(Int(5000))]",
+  "another version, batches false, sqlite: waiting [\n  \"rt - Host r1 due 3200 fence 2 {}\",\n  \"rt - Host r2 due 3500 fence 1 {}\",\n]",
+  "another version, batches true, pg: did not tick [Some(Int(100)), Some(Int(5000))]",
+  "another version, batches true, pg: waiting [\n  \"rt - Host r1 due 3200 fence 2 {}\",\n  \"rt - Host r2 due 3500 fence 1 {}\",\n]",
+  "another version, batches true, sqlite: did not tick [Some(Int(100)), Some(Int(5000))]",
+  "another version, batches true, sqlite: waiting [\n  \"rt - Host r1 due 3200 fence 2 {}\",\n  \"rt - Host r2 due 3500 fence 1 {}\",\n]",
+  "new, an entry, batches false, pg: waiting [\"no table\"]",
+  "new, an entry, batches false, sqlite: waiting [\"no table\"]",
+  "new, an entry, batches true, pg: waiting [\"no table\"]",
+  "new, an entry, batches true, sqlite: waiting [\"no table\"]",
+  "new, batches false, pg: waiting [\"no table\"]",
+  "new, batches false, sqlite: waiting [\"no table\"]",
+  "new, batches true, pg: waiting [\"no table\"]",
+  "new, batches true, sqlite: waiting [\"no table\"]",
+  "new, on links, batches false, pg: waiting [\"no table\"]",
+  "new, on links, batches false, sqlite: waiting [\"no table\"]",
+  "new, on links, batches true, pg: waiting [\"no table\"]",
+  "new, on links, batches true, sqlite: waiting [\"no table\"]",
+
+# the third group: src/async_tasks_after_migration_test.mbt
+$ bash scripts/escape-proof.sh --target native src f5ac7d6f 'after a migration an answer goes*'
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:195:3-195:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src f5ac7d6f 'after a migration an answer goes*'
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:195:3-195:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# its cells, native
+  "another id, an entry, batches false, pg: tasks [\"skipped\", \"applied\"]",
+  "another id, an entry, batches false, pg: w has [Some(Text(\"asked by t, given to w\"))]",
+  "another id, an entry, batches false, sqlite: tasks [\"skipped\", \"applied\"]",
+  "another id, an entry, batches false, sqlite: w has [Some(Text(\"asked by t, given to w\"))]",
+  "another id, an entry, batches true, pg: tasks [\"skipped\", \"applied\"]",
+  "another id, an entry, batches true, pg: w has [Some(Text(\"asked by t, given to w\"))]",
+  "another id, an entry, batches true, sqlite: tasks [\"skipped\", \"applied\"]",
+  "another id, an entry, batches true, sqlite: w has [Some(Text(\"asked by t, given to w\"))]",
+  "another id, batches false, pg: tasks [\"applied\", \"applied\"]",
+  "another id, batches false, pg: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "another id, batches false, sqlite: tasks [\"applied\", \"applied\"]",
+  "another id, batches false, sqlite: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "another id, batches true, pg: tasks [\"applied\", \"applied\"]",
+  "another id, batches true, pg: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "another id, batches true, sqlite: tasks [\"applied\", \"applied\"]",
+  "another id, batches true, sqlite: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "two that change places, batches false, pg: t has [\n  Some(Text(\"asked by w, given to t\")),\n  Some(Text(\"asked by w, given to t\")),\n]",
+  "two that change places, batches false, pg: tasks [\"applied\", \"applied\"]",
+  "two that change places, batches false, pg: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "two that change places, batches false, sqlite: t has [\n  Some(Text(\"asked by w, given to t\")),\n  Some(Text(\"asked by w, given to t\")),\n]",
+  "two that change places, batches false, sqlite: tasks [\"applied\", \"applied\"]",
+  "two that change places, batches false, sqlite: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "two that change places, batches true, pg: t has [\n  Some(Text(\"asked by w, given to t\")),\n  Some(Text(\"asked by w, given to t\")),\n]",
+  "two that change places, batches true, pg: tasks [\"applied\", \"applied\"]",
+  "two that change places, batches true, pg: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",
+  "two that change places, batches true, sqlite: t has [\n  Some(Text(\"asked by w, given to t\")),\n  Some(Text(\"asked by w, given to t\")),\n]",
+  "two that change places, batches true, sqlite: tasks [\"applied\", \"applied\"]",
+  "two that change places, batches true, sqlite: w has [\n  Some(Text(\"asked by t, given to w\")),\n  Some(Text(\"asked by t, given to w\")),\n]",

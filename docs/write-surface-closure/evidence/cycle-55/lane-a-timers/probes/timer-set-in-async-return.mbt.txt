@@ -1,0 +1,47 @@
+///|
+/// Copy to src/ as zz_probe_test.mbt. A timer that `async_return` asks for.
+async test "probe: a timer set in async_return" {
+  css_on_both("zz", async fn(driver) {
+    let schema = atm_schema([("t", "a")])
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    let engine = @axiom.AsyncComputationEngine::new()
+    engine.register(
+      @axiom.AsyncComputationDef::new(
+        "t",
+        Property(entity="Host", property="a"),
+        config=atm_config(),
+        data_dep_sources=["Host.x"],
+        watched_properties=Map([("Host", ["x"])]),
+        skip_setup_init=Some(true),
+        compute=async fn(ctx, host) {
+          ctx.schedule_timer(host_id=host, due_at_ms=1L, name=Some("in compute"))
+          @axiom.AsyncComputeOutcome::Async(
+            args=Json::object(Map([])),
+            freshness_key=None,
+          )
+        },
+        async_return=async fn(ctx, _result, _args) {
+          ctx.comp_ctx.schedule_timer(
+            host_id=ctx.host_id,
+            due_at_ms=2L,
+            name=Some("in async_return"),
+          )
+          @axiom.AsyncReturnApplyResult::Value(css_text("v"))
+        },
+      ),
+    )
+    engine.attach(ctrl)
+    let _ = tsm_engine(ctrl)
+    ctrl.setup()
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Host", Map([("id", css_text("r")), ("x", css_text("1"))]))
+    let _ = engine.complete_task_as_worker(driver, "t", 1L, Json::string("x"))
+    let out = engine.handle_async_return(ctrl, "t", 1L)
+    println("\{@debug.to_string(out)}, timers \{@debug.to_string(tsm_waiting(driver))}")
+  })
+}
