@@ -41,3 +41,8 @@
 两行「保留」的前提：
 
 - HX-117 的前提四行与 HX-082、HX-083 的前提 24 行，`closing_rows.py` 都报已关闭（`facts.txt` 第 1 节）。
+
+附录 H 里这五行的裁定步仍是「M-04 末」，来自 `disposition.py` 的规则：
+
+- HX-082、HX-083 由显式清单定；HX-117 归类栏带前提（L2）；HX-087 取 `ManagedRuntime` 各写方法最晚的一步（L5）。
+- HX-005 的 `.mbti` 行含 `AsyncReturnContext`，照 L4 取存储消费者最晚的一步。L4 的理由「经它不剩写」与 HX-005 的依据不是一回事，请 C 路看要不要把这一行除外。

@@ -41,7 +41,7 @@
 - **HX-198**：派发说「另外两处」。在 M4 上 `RuntimeHook::on_registered` 的调用处是两个：`Controller::register_hook`（`src/runtime/controller.mbt:1419`）与 `Controller::register_engine_hook`（`:1431`）。第三处（`:1576`，`Controller::register_pii_erasure_hook`）调用的是另一个 trait 的同名方法，归 HX-199。行里只写前两个。
 - **附录 H 与 `disposition.py`**（C 路改，本步没有动）：
   - TR-167 原由规则按 D-04 列为加闸，行里照账本 N-253 (2) 写，重新生成后附录照抄行里的写法。
-  - HX-005、HX-082、HX-083、HX-087、HX-117 裁过之后，附录的裁定步仍写「M-04 末」。这是规则的结果，不是没有更新：HX-082、HX-083 由显式清单定，HX-117 归类栏带前提（L2），HX-087 取 `ManagedRuntime` 各写方法最晚的一步（L5），HX-005 的 `.mbti` 行含 `AsyncReturnContext`，照 L4 取存储消费者最晚的一步。L4 的理由「经它不剩写」与 HX-005 的依据不是一回事，请 C 路看要不要把这一行除外。
+  - HX-005、HX-082、HX-083、HX-087、HX-117 裁过之后，附录的裁定步仍写「M-04 末」。这是 `disposition.py` 的规则得出的，不是没有更新；各行走的哪条规则、HX-005 一行要请 C 路看的事，写在 `rows.md` 末尾。
   - `STEP_OVERRIDE` 里 HX-082 的说明仍写「还没有裁定的是 SC-032 至 SC-036、TR-122、TR-123、TR-127、HX-117、HX-140、HX-197」，在本步的树上这些行都已归类（`facts.txt` 第 7 节；TR-122、TR-123 见第 1 节的前提核对）。HX-087 的说明写它在等 HX-082，也已不成立。
 
 ## 5. 查出的问题
