@@ -1,4 +1,4 @@
-# lane-b 8b34ac0b lane-c 00293eaf lane-d edb193c4
+# lane-b fa1b88a4 lane-c 00293eaf lane-d edb193c4 (before the step of lane D that closes the gap)
 # rows 557 ; * = batch A3
 # names the rule, cites appendix F, no P2: 106, of A3 98
 TR-013 TR-093 OV-001 OV-014 OV-015 OV-016 HX-230 HX-231
@@ -6,3 +6,12 @@ TR-013 TR-093 OV-001 OV-014 OV-015 OV-016 HX-230 HX-231
 TR-016 TR-036 SC-001 SC-003 SC-004 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-027 SC-028 SC-029 SC-030 SC-036 SC-039 SC-040 SC-041 SC-042 OV-004 OV-011 AD-010 AD-011 HX-141 HX-167 HX-172 HX-174 HX-249
 # cites appendix F only, no P2: 10, of A3 0
 TR-001 TR-018 TR-019 TR-038 TR-112 TR-128 TR-129 TR-132 TR-143 TR-164
+
+# lane-b fa1b88a4 lane-c 00293eaf lane-d 4a18cadd
+# rows 557 ; * = batch A3
+# names the rule, cites appendix F, no P2: 98, of A3 98
+
+# names the rule, neither: 3, of A3 0
+TR-016 HX-172 HX-249
+# cites appendix F only, no P2: 4, of A3 0
+TR-001 TR-128 TR-129 TR-164

@@ -16,7 +16,7 @@ for f in ('population.md', 'population-additions.md'):
 out = {'names the rule, cites appendix F, no P2': [], 'names the rule, neither': [], 'cites appendix F only, no P2': []}
 for k, l in res.items():
     t = l[l.rfind('裁定：第'):] if '裁定：第' in l else l
-    if '| 由声明驱动的框架写 |' not in l or re.search(r'\bP2\b', t): continue
+    if '| 由声明驱动的框架写 |' not in l or re.search(r'\bP2\b|p2-probes', t): continue
     rule, f = 'authorize_computation_write' in t, '附录 F' in t
     if rule or f:
         out['names the rule, cites appendix F, no P2' if rule and f else 'names the rule, neither' if rule else 'cites appendix F only, no P2'].append(k + ('*' if '步 A3；' in t else ''))
