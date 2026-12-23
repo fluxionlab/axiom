@@ -128,6 +128,11 @@ pub fn OutboxEngine::new(
 /// `setup`, every commit and every erasure of `controller` fail with an error
 /// that names the engine, and nothing is written. Attached to several
 /// controllers, it works for those of its own schema.
+///
+/// `attach` gives each controller an engine value of its own. The engine itself
+/// can be registered too, with `register_hook` and `register_pii_erasure_hook`:
+/// it is then one hook of all these controllers, and once one of them declares
+/// something else it refuses at all of them.
 pub fn OutboxEngine::attach(
   self : OutboxEngine,
   controller : @runtime.Controller,
@@ -1962,12 +1967,21 @@ fn encode_structured_outbox_error(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
   self,
   storage,
   driver,
 ) {
-  self.schema.compare(storage.schema)
+  self.schema.registered_at(storage.schema)
   let _ = self.schema.declared()
   setup_outbox_table(storage.schema_dialect, driver)
 }
@@ -2388,6 +2402,15 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
   _payload,
 ) {
   ()
+}
+
+///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
 }
 
 ///|

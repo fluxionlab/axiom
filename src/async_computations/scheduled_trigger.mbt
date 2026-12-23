@@ -950,12 +950,21 @@ fn normalize_json_text_or_empty_obj(raw : String?) -> String {
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
   self,
   storage,
   driver,
 ) {
-  self.schema.compare(storage.schema)
+  self.schema.registered_at(storage.schema)
   let _ = self.schema.declared()
   self.storage_cache = Some(storage)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)
