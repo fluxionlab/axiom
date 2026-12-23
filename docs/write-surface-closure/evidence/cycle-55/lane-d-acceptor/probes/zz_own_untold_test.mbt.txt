@@ -8,20 +8,22 @@ async test "zu untold" {
   er_on_both(async fn(d) {
     for name in er_engines {
       for known in ["nowhere", "attach"] {
-        for asked in [false, true] {
+        for asked in ["nothing", "on_setup", "on_registered"] {
           let op = "a commit without phase 1"
           let engine = ErEngine::new(name, d.own)
           if known == "attach" {
             engine.given_to(er_controller(d.db, d.own), known)
           }
           let hook = engine.hook()
-          let set_up = if asked {
-            er_error(async fn() {
-              hook.on_setup(@storage.ERStorage::new(d.own, d.db.dialect()), d.db)
-            })
-          } else {
-            None
-          }
+          // What the application itself calls first, with the engine's own schema.
+          let called = er_error(async fn() {
+            match asked {
+              "on_setup" =>
+                hook.on_setup(@storage.ERStorage::new(d.own, d.db.dialect()), d.db)
+              "on_registered" => hook.on_registered(d.own)
+              _ => ()
+            }
+          })
           let ctrl = er_controller(d.db, d.other)
           ctrl.register_hook({ ..zo_plain(), inner: Some(hook) })
           d.ready(true, op)
@@ -29,7 +31,7 @@ async test "zu untold" {
           let before = d.rows()
           let error = er_error(async fn() { er_operate(ctrl, op) })
           println(
-            "ZU | \{d.name} | \{name} known at own by \{known} | on_setup of own called \{asked}, \{set_up is None} | \{zo_say(error, before, d.rows(), before)}",
+            "ZU | \{d.name} | \{name} known at own by \{known} | the application called \{asked}, accepted \{called is None} | \{zo_say(error, before, d.rows(), before)}",
           )
         }
       }

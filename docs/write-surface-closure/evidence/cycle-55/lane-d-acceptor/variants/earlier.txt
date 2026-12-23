@@ -41,3 +41,4 @@ c54 own: the refusal does not name the engine	native	caught	Total tests: 6, pass
 	engine registration: the triggers, given to two controllers in every way and order
 c54 own: the refusal does not name the engine	js	caught	Total tests: 6, passed: 2, failed: 4
 # 8 variants on native and js, not caught or not compiled: 0
+# earlier-make.py (every cycle, 4219524b..2a58aec5): 0 variants of the JSON manifests change a declaration changed this time.
