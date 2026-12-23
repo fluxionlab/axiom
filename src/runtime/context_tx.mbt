@@ -4,7 +4,9 @@
 /// the loan is asked, one operation runs at a time, and a write takes effect whole or leaves
 /// nothing.
 ///
-/// Shared by the contexts made from one another, which take their turns together.
+/// Shared by the contexts made from one another, which take their turns together. Code of the
+/// application that runs inside a write is lent one of its own (`run_inside`); until it ends, the
+/// one around it is refused.
 priv struct ContextTx {
   conn : &@driver.TransactionConn
   /// The name of the savepoint of a write. Never are two of one name open at a time: writes take
@@ -15,20 +17,49 @@ priv struct ContextTx {
   /// own between those of a write would be taken back with it, and would see half of it.
   turn : @async.Mutex
   /// Why the transaction must not commit, whether or not the application handled it: what a write
-  /// left, or its savepoint, could not be taken away; or an operation met an error for which the
-  /// kernel runs the dispatch again.
+  /// left, or its savepoint, could not be taken away; an operation met an error for which the
+  /// kernel runs the dispatch again; or one was left running inside a write.
   mut failure : RuntimeError?
+  /// The one around it, of the write this one is used inside of.
+  around : ContextTx?
+  /// A write of this one runs code of the application, which has one inside of it.
+  mut lent_inside : Bool
 }
 
 ///|
 fn ContextTx::new(conn : &@driver.TransactionConn) -> ContextTx {
-  { conn, savepoint: "axiom_write", turn: @async.Mutex(), failure: None, }
+  {
+    conn,
+    savepoint: "axiom_write",
+    turn: @async.Mutex(),
+    failure: None,
+    around: None,
+    lent_inside: false,
+  }
 }
 
 ///|
-/// For what is done inside a write of this one, which holds the turn until it ends.
-fn ContextTx::inside(self : ContextTx) -> ContextTx {
-  { ..ContextTx::new(self.conn), savepoint: self.savepoint + "_inside", }
+/// Runs `code`, which is code of the application, inside a write of this one. It is given one for
+/// what it does there. This one is refused meanwhile, to that code, which would wait for itself, and
+/// to every other task, since it cannot be told who asks: at once, and also to those that have been
+/// waiting for their turn, whom that code may be waiting for.
+async fn[T] ContextTx::run_inside(
+  self : ContextTx,
+  code : async (ContextTx) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.lent_inside = true
+  // Those that wait get the turn one after another, are refused, and give it back; the write has it
+  // again after the last of them.
+  self.turn.release()
+  defer {
+    ignore(to_the_end(() => self.turn.acquire()))
+    self.lent_inside = false
+  }
+  code({
+    ..ContextTx::new(self.conn),
+    savepoint: self.savepoint + "_inside",
+    around: Some(self),
+  })
 }
 
 ///|
@@ -37,6 +68,48 @@ fn ContextTx::require_committable(self : ContextTx) -> Unit raise RuntimeError {
   if self.failure is Some(err) {
     raise err
   }
+}
+
+///|
+/// The error for which the kernel runs the dispatch again, if an operation has met one.
+fn ContextTx::rerun_for(self : ContextTx) -> RuntimeError? {
+  self.failure.filter(reruns_dispatch)
+}
+
+///|
+/// Raises where no operation may begin now.
+fn ContextTx::require_free(self : ContextTx) -> Unit raise RuntimeError {
+  self.require_committable()
+  if self.lent_inside {
+    raise RuntimeError::Driver(
+      @driver.DriverError::TransactionCapability(
+        "a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used",
+      ),
+    )
+  }
+}
+
+///|
+/// The transaction must not commit because of `err`. An error for which the kernel runs the
+/// dispatch again goes before any other.
+fn ContextTx::keep(self : ContextTx, err : RuntimeError) -> Unit {
+  if self.failure is None || reruns_dispatch(err) {
+    self.failure = Some(err)
+  }
+}
+
+///|
+/// As `keep`, where also a rollback of the writes this one is used inside of changes nothing.
+fn ContextTx::never_commit(self : ContextTx, err : RuntimeError) -> Unit {
+  self.keep(err)
+  if self.around is Some(around) {
+    around.never_commit(err)
+  }
+}
+
+///|
+fn reruns_dispatch(err : RuntimeError) -> Bool {
+  is_retryable_runtime_error(err) || is_require_serializable_retry(err)
 }
 
 ///|
@@ -54,14 +127,14 @@ async fn[T] ContextTx::in_turn(
   defer (if loan is Some(loan) { loan.leave() })
   self.turn.acquire()
   defer self.turn.release()
-  // Both may have changed while it waited.
+  // All of it may have changed while it waited.
   if loan is Some(loan) {
     loan.require_open()
   }
-  self.require_committable()
+  self.require_free()
   operation() catch {
-    err if is_retryable_runtime_error(err) || is_require_serializable_retry(err) => {
-      self.failure = Some(err)
+    err if reruns_dispatch(err) => {
+      self.never_commit(err)
       raise err
     }
     err => raise err
@@ -99,15 +172,16 @@ async fn[T] ContextTx::write(
 ) -> T raise RuntimeError {
   self.in_turn(loan, async fn() raise RuntimeError {
     let written : Array[@storage.RecordMutationEvent] = []
-    // Not to be cancelled either: it would not be known whether there is a savepoint.
-    let failure = to_the_end(() => self.conn.savepoint(self.savepoint))
-    if failure is Some(err) {
-      raise RuntimeError::Driver(err)
-    }
     let result = {
+      // Also where it is the savepoint that fails: it may be there for all that.
       errdefer {
         undone(written)
         self.take_back()
+      }
+      // Not to be cancelled either: it would not be known whether there is a savepoint.
+      let failure = to_the_end(() => self.conn.savepoint(self.savepoint))
+      if failure is Some(err) {
+        raise RuntimeError::Driver(err)
       }
       if @async.is_being_cancelled() {
         // Here, and not in the first statement: one that is cut off on its way may take the
@@ -134,7 +208,7 @@ async fn ContextTx::take_back(self : ContextTx) -> Unit noraise + nocancel {
     self.conn.release_savepoint(self.savepoint)
   })
   if failure is Some(_) {
-    self.failure = Some(
+    self.keep(
       RuntimeError::Driver(
         @driver.DriverError::TransactionCapability(
           "a write that failed could not be taken back; the transaction cannot commit",

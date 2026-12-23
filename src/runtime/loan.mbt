@@ -65,7 +65,8 @@ fn Loan::leave(self : Loan) -> Unit {
 /// Runs `callback`. The loan ends however that does, also by a cancellation. What an operation
 /// still running then writes would be propagated to nothing, so this raises; and so it does where
 /// an operation made through `tx` failed in a way that keeps the transaction from being committed,
-/// whether or not the callback handled the failure.
+/// whether or not the callback handled the failure. Where the kernel runs the dispatch again for
+/// that failure, it is raised instead of whatever the callback raises.
 async fn[T] Loan::lasts_for(
   self : Loan,
   tx : ContextTx,
@@ -76,17 +77,29 @@ async fn[T] Loan::lasts_for(
       self.open = false
       if self.running > 0 {
         self.left_running.val = true
+        if tx.around is Some(_) {
+          // What it has yet to write is past the savepoint of the write around it, and with that
+          // the events of it are gone. Whoever handles this cannot wait for it.
+          tx.never_commit(self.still_running())
+        }
       }
     }
-    callback()
-  }
-  if self.running > 0 {
-    raise RuntimeError::Driver(
-      @driver.DriverError::TransactionCapability(
-        "\{self.what} '\{self.name}' has ended while an operation of its context was still running; the transaction cannot commit",
-      ),
-    )
+    callback() catch {
+      err => raise tx.rerun_for().unwrap_or(err)
+    }
   }
   tx.require_committable()
+  if self.running > 0 {
+    raise self.still_running()
+  }
   result
+}
+
+///|
+fn Loan::still_running(self : Loan) -> RuntimeError {
+  RuntimeError::Driver(
+    @driver.DriverError::TransactionCapability(
+      "\{self.what} '\{self.name}' has ended while an operation of its context was still running; the transaction cannot commit",
+    ),
+  )
 }
