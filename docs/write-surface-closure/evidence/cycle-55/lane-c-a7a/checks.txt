@@ -1,0 +1,16 @@
+# Checks of the first part of batch A7: 20 rows, 3 skipped. src/ is that of 8efac751.
+$ git diff --stat 8efac751 -- src
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+$ positions.py (last line)
+rows 107 errors 0
+$ changed_rows.py dfa32b9e 2a94fd6b SC-018,SC-019,SC-020,SC-021,SC-022,SC-023,SC-024,SC-025,SC-027,SC-028,SC-032,SC-033,SC-034,SC-035,SC-036,SC-039,SC-040,SC-041,SC-042,HX-088 (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ facts.sh 8efac751: run again, byte-identical to facts.txt
+$ unadjudicated.py, a copy whose mark takes 4219524, 9b829e7 and 8efac75 in place of the content of m4.txt
+WORKTREE: unadjudicated-m04-rows: 265
+dfa32b9e: unadjudicated-m04-rows: 285
+$ the bases of the 20 rows with every `file:line` replaced by one mark: 12 different texts; equal: SC-022, SC-023, SC-024, SC-025; SC-032, SC-033, SC-034, SC-035; SC-039, SC-040; SC-041, SC-042
