@@ -1149,6 +1149,17 @@ ROWS.update({
         '前提：TR-142、TR-143、TR-144 的裁定（条件 3 陈述了它们的状态）；裁定步取三行中最晚的一个，三行在附录 H 都是「不再裁定」，本行同（附录 H 规则 L5）。'),
 })
 
+# One input file per adjudication batch (classified.d/*.py): each appends to GROUPS and ROWS of this module.
+import glob as _glob, os as _os
+for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'classified.d', '*.py'))):
+    _b = {'GROUPS': [], 'ROWS': {}}
+    with open(_f, encoding='utf-8') as _h:
+        exec(compile(_h.read(), _f, 'exec'), _b)
+    assert not (set(ROWS) & set(_b['ROWS'])), (_f, sorted(set(ROWS) & set(_b['ROWS'])))
+    GROUPS += _b['GROUPS']
+    ROWS.update(_b['ROWS'])
+
+
 def ids():
     return set(ROWS)
 

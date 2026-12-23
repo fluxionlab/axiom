@@ -1,0 +1,228 @@
+{
+ "files": [
+  "src/facade_test.mbt",
+  "src/insert_time_rsm_initial_state_write_api_test.mbt",
+  "src/now_ms_default_insert_paths_test.mbt",
+  "src/runtime/async_hook_test.mbt",
+  "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+  "src/runtime/v21_transactional_audit_test.mbt",
+  "src/runtime/v2_properties_and_routing_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "O1 in a business transaction the callback reads outside it",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "    reader: ReadExecutor::Tx(tx),\n    storage: self.storage,\n    interaction_name,\n",
+     "new": "    reader: if business_transaction_name is Some(_) {\n      ReadExecutor::Driver(self.driver)\n    } else {\n      ReadExecutor::Tx(tx)\n    },\n    storage: self.storage,\n    interaction_name,\n"
+    }
+   ]
+  },
+  {
+   "name": "O2 the callback of a dispatch reads outside its transaction",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "    reader: ReadExecutor::Tx(tx),\n    storage: self.storage,\n    interaction_name,\n",
+     "new": "    reader: if business_transaction_name is None {\n      ReadExecutor::Driver(self.driver)\n    } else {\n      ReadExecutor::Tx(tx)\n    },\n    storage: self.storage,\n    interaction_name,\n"
+    }
+   ]
+  },
+  {
+   "name": "O3 a dispatch in a business transaction is audited by itself too",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          defer_transactional_audit=true,\n",
+     "new": "          defer_transactional_audit=false,\n"
+    }
+   ]
+  },
+  {
+   "name": "O4 a savepoint rolled back leaves its events to the audit",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      truncate_array(self.audit_events, saved_audit_events_len)\n",
+     "new": "      ignore(saved_audit_events_len)\n"
+    }
+   ]
+  },
+  {
+   "name": "O5 the callback takes its error for one of the last callback only",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "    (entry.handler)(audit_ctx) catch {\n      err => {\n",
+     "new": "    (entry.handler)(audit_ctx) catch {\n      _ if business_transaction_name is Some(_) => ()\n      err => {\n"
+    }
+   ]
+  },
+  {
+   "name": "A7 a dispatch in a business transaction takes the clock of the transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          sched,\n          now_ms,\n          self.isolation,\n          use_for_update,\n",
+     "new": "          sched,\n          self.tx_started_at_ms,\n          self.isolation,\n          use_for_update,\n"
+    }
+   ]
+  },
+  {
+   "name": "W1 rows computations insert take a clock of their own",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    auto_created_host_events=Some(auto_created_events),\n    insert_clock_ms~,\n",
+     "new": "    auto_created_host_events=Some(auto_created_events),\n    insert_clock_ms=Some(insert_clock_ms.unwrap_or(now_ms) + 1L),\n"
+    }
+   ]
+  },
+  {
+   "name": "W2 a link a handler inserts takes another clock",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    target_id,\n    properties,\n    self.events,\n    self.current_ms,\n",
+     "new": "    target_id,\n    properties,\n    self.events,\n    self.current_ms + 1L,\n"
+    }
+   ]
+  },
+  {
+   "name": "W3 a link gets neither its initial state nor its defaults",
+   "edits": [
+    {
+     "file": "src/runtime/row_insert.mbt",
+     "old": "    events,\n    properties=resolved,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n}\n\n///|\n/// Upserts",
+     "new": "    events,\n    properties={\n      ignore(resolved)\n      properties\n    },\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n}\n\n///|\n/// Upserts"
+    }
+   ]
+  },
+  {
+   "name": "W4 the async hooks are told nothing when there is no handle",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_mutations_propagated(tx, events)\n",
+     "new": "  for ahook in async_hooks {\n    if n == 0 {\n      continue\n    }\n    ahook.on_mutations_propagated(tx, events)\n"
+    }
+   ]
+  },
+  {
+   "name": "W5 a handler may update a computed column",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W6 a Get in a business transaction reads outside it",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            ReadExecutor::Tx(self.tx),\n",
+     "new": "            ReadExecutor::Driver(self.controller.driver),\n"
+    }
+   ]
+  },
+  {
+   "name": "W7 the writes of a failed dispatch stay in the business transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          let mut sp_rollback_ok = true\n          self.tx.rollback_to_savepoint(sp_name) catch {\n            _ => sp_rollback_ok = false\n          }\n",
+     "new": "          let sp_rollback_ok = true\n"
+    }
+   ]
+  },
+  {
+   "name": "W8 the events of the phase 1 hooks are not propagated",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if phase1_wave.length() > 0 {\n",
+     "new": "  if phase1_wave.length() > 0 && self.hooks.length() == 0 {\n"
+    }
+   ]
+  },
+  {
+   "name": "W9 a dispatch in a business transaction returns no mutation",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      interaction_name,\n      mutations: redacted_events,\n      data: final_data,\n",
+     "new": "      interaction_name,\n      mutations: [],\n      data: final_data,\n"
+    }
+   ]
+  },
+  {
+   "name": "W10 a failed dispatch leaves its stage P behind",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Continue =>\n          {\n",
+     "new": "        BusinessTransactionOnDispatchError::Continue => {\n          self.deferred.push({\n            interaction_name,\n            ctx,\n            event_id: \"\",\n            mutations: [],\n            data: [],\n            after_dispatch_context: Map([]),\n            outcome: None,\n            attempts: 1,\n            isolation: self.isolation,\n            secret_keys,\n            secret_values: [],\n          })\n          {\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n",
+     "new": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n        }\n"
+    }
+   ]
+  },
+  {
+   "name": "W11 a savepoint that ends well is rolled back",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let value = f(self)\n    self.tx.release_savepoint(sp_name) catch {\n",
+     "new": "    let value = f(self)\n    self.tx.rollback_to_savepoint(sp_name) catch {\n"
+    }
+   ]
+  },
+  {
+   "name": "W12 the scope's own create_fact reads the clock at the write",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      entity_name,\n      data,\n      events,\n      self.tx_started_at_ms,\n    )\n    sched.propagate_with_insert_clock(\n",
+     "new": "      entity_name,\n      data,\n      events,\n      now_ms,\n    )\n    sched.propagate_with_insert_clock(\n"
+    }
+   ]
+  },
+  {
+   "name": "W13 the phase 1 wave at the commit of the scope's own writes reads the clock then",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        insert_clock_ms=Some(bt.tx_started_at_ms),\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W14 the async hooks are not told of a dispatch of its own when there is no handle",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (!defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  },
+  {
+   "name": "W15 the async hooks are not told of a dispatch in a business transaction when there is no handle",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  }
+ ]
+}

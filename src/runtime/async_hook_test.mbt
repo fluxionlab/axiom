@@ -57,7 +57,7 @@ impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_mutations
 }
 
 ///|
-async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths" {
+async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths" {
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let log_entity = @core.Entity::new(
@@ -73,10 +73,55 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
       ),
     ),
   )
-  let schema = @core.Schema::new(entities=[log_entity])
+  let write_log = @core.Interaction::new(
+    name="WriteLog",
+    action=@core.Action::new("writeLog", kind=@core.ActionKind::Create),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "msg",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let drop_log = @core.Interaction::new(
+    name="DropLog",
+    action=@core.Action::new("dropLog", kind=@core.ActionKind::Delete),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "log_id",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let schema = @core.Schema::new(entities=[log_entity], interactions=[
+    write_log, drop_log,
+  ])
   let controller = @runtime.Controller::new(schema, driver, clock~)
   let hook : RecordingAsyncHook = { setup_calls: 0, propagated_events: [], }
   controller.register_async_hook(hook)
+  let last_written : Ref[String] = Ref("")
+  controller.register_action("WriteLog", async fn(wctx, ictx) {
+    let rec = wctx.create_fact(
+      "AuditLog",
+      Map([
+        ("msg", ictx.payload.get("msg").unwrap()),
+        ("ts", @driver.SqlValue::Int(1000L)),
+      ]),
+    )
+    last_written.val = rec.id().unwrap()
+  })
+  controller.register_action("DropLog", async fn(wctx, ictx) {
+    let _ = wctx.delete_fact(
+      "AuditLog",
+      @storage.MatchExp::Eq("id", ictx.payload.get("log_id").unwrap()),
+    )
+  })
   controller.setup()
   assert_eq(hook.setup_calls, 1)
 
@@ -95,30 +140,35 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
     )
 
-  // 2. StorageTransactionScope::create_fact with 0 computation handles
-  let r2_id : String = controller.run_in_storage_transaction(async fn(stx) {
-    let f2 : Map[String, @driver.SqlValue] = Map([])
-    f2.set("msg", @driver.SqlValue::Text("b"))
-    f2.set("ts", @driver.SqlValue::Int(1000L))
-    let rec = stx.create_fact("AuditLog", f2)
-    rec.id().unwrap()
-  })
+  // 2. A dispatch of its own with 0 computation handles
+  let _ = controller.dispatch(
+    "WriteLog",
+    @runtime.InteractionContext::new(
+      payload=Map([("msg", @driver.SqlValue::Text("b"))]),
+    ),
+  )
+  let r2_id = last_written.val
 
-  // 3. BusinessTransactionScope::create_fact + delete_fact
+  // 3. Dispatches inside a business transaction: create + delete
   let _ = controller.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_empty_handles"),
     async fn(bt) {
-      let f3 : Map[String, @driver.SqlValue] = Map([])
-      f3.set("msg", @driver.SqlValue::Text("c"))
-      f3.set("ts", @driver.SqlValue::Int(1000L))
-      let r3 = bt.create_fact("AuditLog", f3)
-      let _ = bt.delete_fact(
-        "AuditLog",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r3.id().unwrap())),
+      let _ = bt.dispatch(
+        "WriteLog",
+        @runtime.InteractionContext::new(
+          payload=Map([("msg", @driver.SqlValue::Text("c"))]),
+        ),
+      )
+      let _ = bt.dispatch(
+        "DropLog",
+        @runtime.InteractionContext::new(
+          payload=Map([("log_id", @driver.SqlValue::Text(last_written.val))]),
+        ),
       )
       ()
     },
   )
+  let r3_id = last_written.val
 
   // 4. Entity retention TTL delete expires r2
   clock.advance(1000L)
@@ -129,6 +179,8 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
   let mut saw_r1_del = false
   let mut saw_r2_create = false
   let mut saw_r2_del = false
+  let mut saw_r3_create = false
+  let mut saw_r3_del = false
   for item in hook.propagated_events {
     if item.0 == "AuditLog" &&
       item.1 == @core.MutationEventKind::Delete &&
@@ -145,9 +197,21 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
       item.2 == r2_id {
       saw_r2_del = true
     }
+    if item.0 == "AuditLog" &&
+      item.1 == @core.MutationEventKind::Create &&
+      item.2 == r3_id {
+      saw_r3_create = true
+    }
+    if item.0 == "AuditLog" &&
+      item.1 == @core.MutationEventKind::Delete &&
+      item.2 == r3_id {
+      saw_r3_del = true
+    }
   }
   assert_true(saw_r1_del)
   assert_true(saw_r2_create)
   assert_true(saw_r2_del)
+  assert_true(saw_r3_create)
+  assert_true(saw_r3_del)
   @driver.DatabaseDriver::close(driver)
 }

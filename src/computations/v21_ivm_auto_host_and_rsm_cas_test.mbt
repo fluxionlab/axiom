@@ -631,10 +631,19 @@ async fn run_v21_auto_create_host_matrix(
           auto_create_host=true,
         ),
       ],
+      interactions=[
+        @core.Interaction::public(
+          name="add_ac_mat_event",
+          action=@core.Action::new("add_ac_mat_event"),
+        ),
+      ],
     ),
   ])
   let ctrl = @runtime.Controller::new(schema, drv)
   @computations.register_builtin_computations_on_controller(ctrl)
+  ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
+  })
   ctrl.setup()
 
   // 1. Source with partial NULL join key ("acme", NULL) must NOT create any host row
@@ -795,35 +804,39 @@ async fn run_v21_auto_create_host_matrix(
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="batch_b3"),
     async fn(bt) {
-      let _ = bt.create_fact(
-        "AcMatEvent",
-        Map([
-          ("org", @driver.SqlValue::Text("acme")),
-          ("bucket", @driver.SqlValue::Text("b3")),
-          ("pk_group", @driver.SqlValue::Null),
-          ("req_group", @driver.SqlValue::Null),
-          ("amount", @driver.SqlValue::Int(12L)),
-          ("weight", @driver.SqlValue::Int(1L)),
-          ("score", @driver.SqlValue::Int(30L)),
-          ("seq", @driver.SqlValue::Int(1L)),
-          ("tag", @driver.SqlValue::Text("b3_a")),
-          ("ok", @driver.SqlValue::Bool(true)),
-        ]),
+      let _ = bt.dispatch(
+        "add_ac_mat_event",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("org", @driver.SqlValue::Text("acme")),
+            ("bucket", @driver.SqlValue::Text("b3")),
+            ("pk_group", @driver.SqlValue::Null),
+            ("req_group", @driver.SqlValue::Null),
+            ("amount", @driver.SqlValue::Int(12L)),
+            ("weight", @driver.SqlValue::Int(1L)),
+            ("score", @driver.SqlValue::Int(30L)),
+            ("seq", @driver.SqlValue::Int(1L)),
+            ("tag", @driver.SqlValue::Text("b3_a")),
+            ("ok", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
-      let _ = bt.create_fact(
-        "AcMatEvent",
-        Map([
-          ("org", @driver.SqlValue::Text("acme")),
-          ("bucket", @driver.SqlValue::Text("b3")),
-          ("pk_group", @driver.SqlValue::Null),
-          ("req_group", @driver.SqlValue::Null),
-          ("amount", @driver.SqlValue::Int(18L)),
-          ("weight", @driver.SqlValue::Int(2L)),
-          ("score", @driver.SqlValue::Int(90L)),
-          ("seq", @driver.SqlValue::Int(2L)),
-          ("tag", @driver.SqlValue::Text("b3_b")),
-          ("ok", @driver.SqlValue::Bool(true)),
-        ]),
+      let _ = bt.dispatch(
+        "add_ac_mat_event",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("org", @driver.SqlValue::Text("acme")),
+            ("bucket", @driver.SqlValue::Text("b3")),
+            ("pk_group", @driver.SqlValue::Null),
+            ("req_group", @driver.SqlValue::Null),
+            ("amount", @driver.SqlValue::Int(18L)),
+            ("weight", @driver.SqlValue::Int(2L)),
+            ("score", @driver.SqlValue::Int(90L)),
+            ("seq", @driver.SqlValue::Int(2L)),
+            ("tag", @driver.SqlValue::Text("b3_b")),
+            ("ok", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
       ()
     },

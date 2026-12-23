@@ -1,0 +1,53 @@
+# 函数（正则）	参数（正则）	结论	声明里必须有的文本（* 指本行命中的每个函数）	依据
+runtime BusinessTransactionScope::dispatch(_internal)?	query\? : GetQueryOptions\?	副本	Controller::execute_get_query_with_audit_ids = order_by: m.order_by.copy()	排序：核对「不得按机密向量列排距离」的与执行的是同一份；Controller 与 PostCommitContext 的派发把查询放在 DispatchOptions 里，同走这一处。查询的其余部分不问规则，改了只影响读到什么（OOS-38）
+.*	(\w+\? : )?(@runtime\.)?(InteractionContext|DispatchOptions)	派发	-	派发请求与派发选项：OOS-38；其中 Get 查询的排序取副本，见上一行。三个收机密的入口见 README 的登记表
+runtime ActionWriteContext::create_fact	Map.*	副本	* = let data = data.copy()	第一条语句与写规则之前
+runtime ActionWriteContext::create_facts_batch	Array.*	副本	* = rows.map(row => row.copy())	第一条语句与写规则之前，数组与每行的 Map
+runtime ActionWriteContext::update_fact	Map.*	副本	* = let patch = patch.copy()	第一条语句与写规则之前
+runtime ActionWriteContext::(update_fact|delete_fact)	@storage.MatchExp	副本	* = let match_exp = detached_match(match_exp)	第一条语句与写规则之前，规则与写读同一份
+runtime ActionWriteContext::(create|update)_relation	.*Map.*	副本	* = let properties = properties.copy()	第一条语句与写规则之前
+runtime ActionWriteContext::reject	params.*	当场	-	同步函数，值放进抛出的错误；事务随拒绝回滚
+runtime ComputationContext::(create_owned_entity|upsert_owned_entity_by_key)	Map.*	副本	* = let fields = fields.copy()	第一条语句与写规则之前（原有）
+runtime ComputationContext::upsert_owned_entity_by_key	Array\[String\]	副本	* = let key_properties = key_properties.copy()	第一条语句与写规则之前（原有）
+runtime ComputationContext::(update_owned_entity|update_owned_relation_by_id|compare_and_set_owned|compare_and_set_relation_owned)	Map.*	副本	* = let patch = patch.copy()	第一条语句与写规则之前（原有）
+runtime ComputationContext::create_owned_relation	.*Map.*	副本	* = let properties = properties.copy()	第一条语句与写规则之前（原有）
+runtime ComputationContext::atomic_delta_owned	Map.*	副本	* = let deltas = deltas.copy()	第一条语句与写规则之前（原有）
+runtime ComputationContext::(update_owned_entity|delete_owned_entity)	@storage.MatchExp	副本	* = let match_exp = detached_match(match_exp)	第一条语句与写规则之前，规则与写读同一份
+runtime ComputationContext::.*	Array\[@storage\.RecordMutationEvent\]	只写入	-	出参：框架往里追加本次写出的事件，不从里面读
+runtime BusinessTransactionScope::(create_fact|create_facts_batch|create_relation|update_fact|update_relation|delete_fact)	.*	删除	-	没有取副本，规则之后还读调用方的值（验收者的探针 za write methods 的 business tx 各行）；由 M-06 末批删除这些方法来关闭（N-126）
+runtime StorageTransactionScope::(create_fact|create_facts_batch)	.*	删除	-	没有取副本，规则之后还读调用方的值（同一探针的 storage tx 各行）；已在 B 路删除（N-126）
+runtime TestWriter::.*	.*	测试	-	只有测试能造出 TestWriter（要 TestCap），不经写规则
+(async_computations (ExternalProcessEngine::)?|\. (ManagedRuntime::)?)settle_external_process	.*ExternalProcessOutcome	副本	settle_external_process_impl = let outcome = outcome.handed_over()	四个入口都到 settle_external_process_impl，它的第一行复制 Completed 与 Failed 的字段，嵌套的 Json 逐层复制
+async_computations OutboxEngine::fail_outbox	secret_values.*	副本	* = let all_secrets = secret_values.copy()	第一条语句之前
+async_computations OutboxEngine::claim_outbox_batch	topics.*	登记	-	begin 之前改则领取改后的主题；只影响本次选中哪些行，存下的各份一致。没有修
+async_computations OutboxEngine::(claim_outbox_batch_in_tx|reclaim_expired_leases|replay_dead_letter|cleanup_terminal_entries)	.*Array.*	无间隔	-	参数同步读完并拼进第一条语句；读码，没有用探针试
+async_computations ScheduledTriggerEngine::cleanup_terminal_triggers	.*Array.*	无间隔	-	参数同步读完并拼进唯一一条语句；读码，没有用探针试
+async_computations AsyncComputationEngine::cleanup_async_tasks	statuses.*	副本	* = let dedup_statuses	第一条语句之前逐个核对并放进自己的数组，之后只读它
+async_computations AsyncComputationEngine::complete_task_as_worker	@json.Json	无间隔	* = Text(result.stringify())	函数只有一条语句，参数在它之前序列化；读码，没有用探针试
+async_computations AsyncComputation(Engine::register|Handle::new)	AsyncComputationDef	声明	AsyncComputationEngine::register = target: def.target.owned_copy()	登记时复制目标（写到哪里）；data_dep_sources、watched_properties 仍是应用的，只决定何时运行，与 OOS-09 的声明值同类。没有用探针试
+(\.|computations) (reserve_sequence_range|ScopedSequenceHandle::reserve_sequence_range(_in_tx)?)	@core.ScopedSequenceSpec	副本	allocate_steps_in_tx_for_spec = guard declared is Some(spec) && declared == Some(given)	与声明的那一份比较之后只读声明的那一份
+computations \w+Handle::(new|from_table_map)	.*	声明	-	声明里的计算与目标，应用在编译前就持有（OOS-09）；写到哪里由 PinnedHandle 定，不由处理对象报的目标定（D-11）。没有用探针试
+computations ScopedSequenceHandle::encode_scope_key	.*	当场	-	同步函数，返回字符串
+computations ResolvedDataDeps::.*	.*	当场	-	同步造出只读的依赖值，框架只把自己造的交给计算，不收应用造的
+core Schema::(compile|new)	.*	声明	-	编译之后声明值仍可变：OOS-09
+migration MigrationEngine::migrate	options.*	副本	* = approved_diff: options.approved_diff.map(d => d.handed_over()) ; * = event_rebuild: options.handlers.event_rebuild.copy() ; * = async_completion: options.handlers.async_completion.copy() ; * = default_generators: options.handlers.default_generators.copy() ; * = state_values: options.handlers.state_values.copy()	第一条语句之前：整个 diff 与四个处理函数的 Map
+migration MigrationEngine::validate_approved_diff	.*MigrationDiff.*	副本	* = let approved_diff = approved_diff.map(d => d.handed_over())	第一条语句之前；直接调用时自己取
+migration MigrationEngine::(validate_approved_diff|generate_migration_diff)	handlers.*	只读	-	只产出 diff 或核对结果，其中的试算在回滚的事务里；经 migrate 调用时收到的已是副本。没有用探针试
+migration MigrationEngine::new	function_versions.*	副本	* = function_versions: function_versions.copy()	造出时复制
+migration MigrationEngine::(as_setup_hook|setup)	options.*	副本	resolve_setup_acceptance = accept_model_hashes: options.accept_model_hashes.copy()	接受名单在每次运行的第一条语句之前核对并复制，之后只读那一份；其余字段不可变。钩子在两次运行之间留着应用的数组，与再传一次相同。没有用探针试
+(migration|\.) save_migration_manifest	.*MigrationManifest	副本	save_migration_manifest = let json_str = manifest.to_canonical_json_string()	第一条语句之前序列化，哈希与内容来自同一时刻
+runtime AdmissionSnapshotView::put	@storage.Record	副本	* = record.clone()	放进快照时复制（原有）
+runtime ComputationRegistry::build_handle_from_binding	ComputationTarget	副本	* = target.owned_copy()	同步函数，复制目标之后才调工厂（原有）
+runtime ComputationRegistry::(build_handle(_from_binding)?|has_factory)	.*	声明	-	声明里的计算（OOS-09）；build_handle 把目标原样交给工厂，内核自己只走 build_handle_from_binding，由 PinnedHandle 定目标
+runtime Controller::register_record_mutation_side_effect	.*	声明	-	登记时留着应用的值；只决定提交之后跑哪些处理函数（OOS-09 同类）。没有用探针试
+storage PropertyTypeRegistry::register	.*	声明	-	登记时留着应用的值；自定义类型的编码由应用的函数定（OOS-09 同类）。没有用探针试
+runtime Controller::rerun_post_commit	.*(RecordMutationEvent|Json).*	副本	* = let redacted_mutations = self.redact_mutation_events(mutations)	第一条语句之前经脱敏函数复制，处理函数收到的是那一份
+runtime BusinessTransactionScope::rerun_post_commit	.*	当场	-	同步函数，一律抛错，不读这些参数
+runtime Controller::(notify_after_commit|notify_pii_erasure_hooks_with_context_in_tx)	.*	传递	-	应用自己交来的事件或主体，在这一次调用里交给它自己登记的钩子；框架不从里面读、不写。没有用探针试
+runtime Controller::maintain_entity_retention	entity_names.*	副本	* = set.set(name, true)	第一条语句之前逐个核对并放进自己的 Map，之后只读它（原有）
+runtime (ActionWriteContext|BusinessTransactionScope)::lock_records	Array.*	副本	lock_records_in_tx = deduped	第一条语句之前整理成自己的数组；只决定锁哪些行，不写
+runtime Controller::(decode_\w+|encode_record_json|handler_closure_violations|verify_handler_closure|redact_mutation_events)	.*	当场	-	同步函数，返回新值或抛错，控制器不留参数
+runtime DerivedFieldGuard::.*	.*	当场	-	同步核对，不留参数
+(runtime \w+|\. ManagedRuntime)::hydrate_lookups	Array\[@storage\.EquiJoinLookupSpec\]	副本	ReadExecutor::hydrate_lookups = let lookups = lookups.copy()	第一条语句之前；读与去掉机密列用同一份。十个方法都到这一处
+(runtime \w+|storage ERStorage|\. ManagedRuntime)::(aggregate|count|find\w*|hydrate\w*|lock_records)(_in_tx)?	.*	只读	-	不问规则：只发查询、不写；去掉或登记机密只看实体名（String）与读回的行，lookups 除外，见上一行。改了参数只影响自己读到什么（OOS-45）。没有用探针试
+storage ERStorage::(compile_find_sql|eval_local_match_exp_bool|match_foreign_key_hosts)	.*	当场	-	同步函数，不发语句

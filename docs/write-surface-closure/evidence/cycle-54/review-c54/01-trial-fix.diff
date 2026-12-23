@@ -1,0 +1,27 @@
+diff --git a/src/runtime/read_query.mbt b/src/runtime/read_query.mbt
+index cac02b3..db20276 100644
+--- a/src/runtime/read_query.mbt
++++ b/src/runtime/read_query.mbt
+@@ -284,6 +284,7 @@ async fn ReadExecutor::hydrate_lookups(
+   records : Array[@storage.Record],
+   lookups : Array[@storage.EquiJoinLookupSpec],
+ ) -> Array[@storage.Record] raise RuntimeError {
++  let lookups = lookups.copy()
+   let hydrated = match self {
+     ReadExecutor::Driver(driver) =>
+       storage.hydrate_equi_joins(driver, records, lookups) catch {
+@@ -923,7 +924,13 @@ async fn Controller::execute_get_query_with_audit_ids(
+     policy_attrs,
+     caller_attr,
+   )
+-  let effective_modifier = merge_get_modifier(policy_mod, caller_mod)
++  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {
++    @storage.Modifier::new(
++      order_by=m.order_by.copy(),
++      limit=m.limit,
++      offset=m.offset,
++    )
++  })
+   // Protect @secret / @secretPii vector columns from distance ordering/projection leakage.
+   match effective_modifier {
+     Some(m) =>

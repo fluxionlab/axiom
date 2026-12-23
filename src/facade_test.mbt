@@ -1802,6 +1802,15 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
       "lockAndBatch",
       kind=@axiom.ActionKind::Custom("lockAndBatch"),
     ),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "code",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
   )
   let outbox_spec = @axiom.OutboxSpec::new(
     name="ob_fac_v21_item",
@@ -1924,9 +1933,9 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   assert_false(ensured_pair.1)
   @axiom.close_driver(st_drv)
 
-  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true), ManagedRuntime::create_facts_batch,
-  //    MigrationEngine::new(ignore_unsupported_index_methods=true), StorageTransactionScope::create_facts_batch,
-  //    ActionWriteContext & BusinessTransactionScope locking / with_savepoint / batch,
+  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true),
+  //    MigrationEngine::new(ignore_unsupported_index_methods=true),
+  //    ActionWriteContext locking / batch, BusinessTransactionScope locking / with_savepoint / dispatch,
   //    OutboxEngine::fail_outbox(secret_values~), and PiiErasureHook::on_erase_subject_with_context
   let drv = @axiom.SqliteDriver::open_memory()
   let blob_store = @axiom.InMemoryBlobStore::new()
@@ -1976,19 +1985,8 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     ])
   let it1_id = seeded[0].id().unwrap()
 
-  // StorageTransactionScope::create_facts_batch
-  let _ = rt.controller.run_in_storage_transaction(async fn(st_scope) {
-    let created = st_scope.create_facts_batch("FacadeV21Item", [
-      Map([
-        ("code", @axiom.SqlValue::Text("IT-ST")),
-        ("owner_id", @axiom.SqlValue::Text(u1_id)),
-      ]),
-    ])
-    assert_eq(created.length(), 1)
-  })
-
   // ActionWriteContext: find_one(for_update=true), find_records(lock_mode=...), lock_records, create_facts_batch
-  rt.controller.register_action("lockAndBatch", async fn(wctx, _ictx) {
+  rt.controller.register_action("lockAndBatch", async fn(wctx, ictx) {
     let found_one = wctx.find_one(
       "FacadeV21Item",
       @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(it1_id)),
@@ -2011,14 +2009,19 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     assert_eq(locked.length(), 2)
     let _ = wctx.create_facts_batch("FacadeV21Item", [
       Map([
-        ("code", @axiom.SqlValue::Text("IT-ACT")),
+        ("code", ictx.payload.get("code").unwrap()),
         ("owner_id", @axiom.SqlValue::Text(u1_id)),
       ]),
     ])
   })
-  let _ = rt.dispatch("lockAndBatch", @axiom.InteractionContext::new())
+  let _ = rt.dispatch(
+    "lockAndBatch",
+    @axiom.InteractionContext::new(
+      payload=Map([("code", @axiom.SqlValue::Text("IT-ACT"))]),
+    ),
+  )
 
-  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, create_facts_batch
+  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, dispatch
   let bt_out = rt.controller.run_in_business_transaction(
     @axiom.BusinessTransactionOptions::new(name="bt_facade_v21"),
     async fn(bt) {
@@ -2043,12 +2046,16 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
       )
       assert_eq(locked.length(), 2)
       bt.with_savepoint(async fn(sp) {
-        let rows = sp.create_facts_batch("FacadeV21Item", [
-          Map([
-            ("code", @axiom.SqlValue::Text("IT-BT")),
-            ("owner_id", @axiom.SqlValue::Text(u1_id)),
-          ]),
-        ])
+        let res = sp.dispatch(
+          "lockAndBatch",
+          @axiom.InteractionContext::new(
+            payload=Map([("code", @axiom.SqlValue::Text("IT-BT"))]),
+          ),
+        )
+        let rows = res.mutations.filter(fn(ev) {
+          ev.record_name == "FacadeV21Item" &&
+          ev.kind == @axiom.MutationEventKind::Create
+        })
         rows.length()
       })
     },

@@ -1,0 +1,105 @@
+# src/ of 5f3fc84 with 'let patch = patch.copy()' as the first statement of write_computation_columns_in_tx (scratch copy)
+== native
+ZZ sqlite column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+Total tests: 1, passed: 1, failed: 0.
+== js
+ZZ sqlite column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+Total tests: 1, passed: 1, failed: 0.
+== js
+ZZ sqlite column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+Total tests: 1, passed: 1, failed: 0.
+== js
+ZZ sqlite column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=fact added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property 'fact' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=fact added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=no batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=None ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ pg column=_isDeleted_ added=before batch=Some(1) ERR Runtime(  ComputationFailed(    computation="w",    message="output attempted to write unowned property '_isDeleted_' on 'Out'",  ),) | a:given:first x1:given:first y1:given:first
+ZZ sqlite column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=None ok | a:given:second x1:given:second y1:given:second
+ZZ sqlite column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+ZZ pg column=_isDeleted_ added=after batch=Some(1) ok | a:given:second x1:given:second y1:given:second
+Total tests: 1, passed: 1, failed: 0.

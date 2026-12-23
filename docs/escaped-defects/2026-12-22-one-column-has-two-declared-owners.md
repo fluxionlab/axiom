@@ -33,7 +33,7 @@ fix-commit: d296914db07083dbb398b68afb86097499714bcf
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：既有测试只让两条声明用同一个记录名，缺「不同的记录名指同一个物理列」这一维。症状 4：第一次补的测试有「属性对属性」与「关系对关系」，没有「外键对属性」；`bash scripts/escape-proof.sh --target native src e4c7f07 'declared column owner*'` → `ESCAPE-PROOF: green`（`R/red/nearest-foreign-key-owner-native.txt`）。
 - 要补的覆盖：`src/declared_column_owner_test.mbt`，四个测试块。维度是两个名字的关系（合并与输入、嵌套合并、视图与基、嵌套视图、重叠或不相交的两个视图）× 声明的种类（计算、状态机、关系、外部过程、定时触发）× 声明的次序，加外键列与键列各种情形；接受的情形经派发核对值。第二次修复加一块（键写在 `Min`、`Max`、`LatestBy` 的规格里，关系带自己的列），以及 `src/foreign_key_column_owner_test.mbt` 两块：同一张表的每两个记录上各放一条关系与一个属性，乘以两方由谁拥有、基数、声明次序；写入的一块两库核对属性的值没有变。
-- 类别普查（修复后）：下面每一种都登记进 `enforce_theorem_1_unique_owners` 的同一张表 `columns`，键是物理列；两方能不能共用只由 `check_column_owners` 一处回答。
+- 类别普查（修复后）：下面每一种都登记进 `enforce_theorem_1_unique_owners` 的同一张表 `columns`，键是记录名加逻辑列名，它与物理列一一对应以该任务账本的 OOS-24 为前提；两方能不能共用只由 `check_column_owners` 一处回答。
 
   | 有一列的声明 | 核对时怎样展开 |
   |---|---|

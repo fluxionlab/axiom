@@ -1,0 +1,102 @@
+{
+ "files": [
+  "src/async_computations/async_freshness_and_orphan_test.mbt",
+  "src/computations/agg_differential_oracle_test.mbt",
+  "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt",
+  "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt",
+  "src/merged_and_downstream_freeze_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "U3a S1 the writes of a dispatch that ends well are rolled back (async_freshness_and_orphan_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt"
+   ]
+  },
+  {
+   "name": "U3b S1 the writes of a dispatch that ends well are rolled back (agg_differential_oracle_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/computations/agg_differential_oracle_test.mbt"
+   ]
+  },
+  {
+   "name": "U3c S1 the writes of a dispatch that ends well are rolled back (v21_ivm_auto_host_and_rsm_cas_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt"
+   ]
+  },
+  {
+   "name": "U3d S1 the writes of a dispatch that ends well are rolled back (v21_mealy_rsm_and_atomic_init_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt"
+   ]
+  },
+  {
+   "name": "U3e S1 the writes of a dispatch that ends well are rolled back (merged_and_downstream_freeze_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": [
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "U4a find_one of a business transaction reads outside it (async_freshness_and_orphan_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  let rec_opt = self.controller.storage.find_one_in_tx(\n    self.tx,\n    entity_name,\n    match_exp,\n    query~,\n    for_update~,\n    lock_mode~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n",
+     "new": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  ignore(for_update)\n  ignore(lock_mode)\n  let rec_opt = self.controller.storage.find_one(\n    self.controller.driver,\n    entity_name,\n    match_exp,\n    query~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt"
+   ]
+  },
+  {
+   "name": "U4d find_one of a business transaction reads outside it (v21_mealy_rsm_and_atomic_init_test.mbt alone)",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  let rec_opt = self.controller.storage.find_one_in_tx(\n    self.tx,\n    entity_name,\n    match_exp,\n    query~,\n    for_update~,\n    lock_mode~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n",
+     "new": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  ignore(for_update)\n  ignore(lock_mode)\n  let rec_opt = self.controller.storage.find_one(\n    self.controller.driver,\n    entity_name,\n    match_exp,\n    query~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt"
+   ]
+  }
+ ]
+}

@@ -628,6 +628,8 @@ pub fn GenerateMigrationDiffOptions::new(
 
 ///|
 /// Transient context passed to migration event-rebuild and async-completion handlers.
+/// `MigrationHandlerContext::new` gives it a copy of the row: the migration goes on
+/// from the row it read, whatever the handler does to `record`.
 pub(all) struct MigrationHandlerContext {
   controller : @runtime.Controller
   data_context : String
@@ -642,7 +644,12 @@ pub fn MigrationHandlerContext::new(
   record~ : @storage.Record? = None,
   persisted_state~ : String? = None,
 ) -> MigrationHandlerContext {
-  { controller, data_context, record, persisted_state, }
+  {
+    controller,
+    data_context,
+    record: record.map(fn(row) { row.clone() }),
+    persisted_state,
+  }
 }
 
 ///|

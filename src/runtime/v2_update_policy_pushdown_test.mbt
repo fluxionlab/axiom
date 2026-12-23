@@ -394,7 +394,7 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // 1. Clean Controller (no dynamic hooks/SE/handles):
   //    effective_update_old_record_policy == PlanDriven across update_fact,
-  //    ActionWriteContext::update_fact, and BusinessTransactionScope::update_fact (0 pre-SELECTs!)
+  //    ActionWriteContext::update_fact, on its own and in a business transaction (0 pre-SELECTs!)
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.setup()
   assert_eq(
@@ -452,15 +452,19 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(log.select_sqls().length(), 0)
   assert_eq(log.update_sqls().length(), 1)
 
-  // 1c. BusinessTransactionScope::update_fact -> 0 SELECTs!
+  // 1c. ActionWriteContext::update_fact in a business transaction -> 0 SELECTs!
   log.clear()
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(),
     async fn(scope) {
-      let _ = scope.update_fact(
-        "DocItem",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-        Map([("note", @driver.SqlValue::Text("n3"))]),
+      let _ = scope.dispatch(
+        "update_doc_note",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("doc_id", @driver.SqlValue::Text("d1")),
+            ("note", @driver.SqlValue::Text("n3")),
+          ]),
+        ),
       )
     },
   )

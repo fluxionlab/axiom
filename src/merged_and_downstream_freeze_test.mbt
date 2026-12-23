@@ -632,6 +632,10 @@ async fn verify_d1_downstream_freeze_suite(
           ]),
         ),
       ),
+      @core.Interaction::new(
+        name="ApprovalFlow:overrideScore",
+        action=@core.Action::new("override_score"),
+      ),
     ],
   )
 
@@ -711,6 +715,14 @@ async fn verify_d1_downstream_freeze_suite(
     let raw = ictx.payload.get("rawScore").unwrap()
     let _ = wctx.update_relation("Membership", lid, Map([("rawScore", raw)]))
   })
+  ctrl.register_action("ApprovalFlow:overrideScore", async fn(wctx, ictx) {
+    let lid = ictx.payload.get("linkId").unwrap().as_text().unwrap()
+    let _ = wctx.update_relation(
+      "Membership",
+      lid,
+      Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
+    )
+  })
 
   // 3. Controller::setup() runs Scheduler::initialize_all on Relation Property target (Path 1)!
   ctrl.setup()
@@ -777,30 +789,39 @@ async fn verify_d1_downstream_freeze_suite(
   // Verify read_target_current_value actually read previous effectiveScore=50 before updating to 150!
   assert_true(rel_score_handle.read_last_values.contains(50L))
 
-  // 6. BusinessTransactionScope::update_relation + DerivedFieldGuard on Relation derived property
+  // 6. ActionWriteContext::update_relation in a business transaction + DerivedFieldGuard on Relation derived property
   let bt_res = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="demote_link"),
+    @runtime.BusinessTransactionOptions::new(
+      name="demote_link",
+      on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
+    ),
     async fn(bt) {
-      let guard_hit = try {
-        let _ = bt.update_relation(
-          "Membership",
-          link2_id,
-          Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
-        )
-        false
-      } catch {
-        @runtime.RuntimeError::DerivedFieldWriteForbidden(
-          entity="Membership",
-          field="effectiveScore",
+      let refused = bt.dispatch(
+        "ApprovalFlow:overrideScore",
+        @runtime.InteractionContext::new(
+          payload=Map([("linkId", @driver.SqlValue::Text(link2_id))]),
+        ),
+      )
+      let guard_hit = match refused.error {
+        Some(
+          @runtime.RuntimeError::DerivedFieldWriteForbidden(
+            entity="Membership",
+            field="effectiveScore",
+          ),
         ) => true
         _ => false
       }
       assert_true(guard_hit)
-      let _ = bt.update_relation(
-        "Membership",
-        link2_id,
-        Map([("rawScore", @driver.SqlValue::Int(3L))]),
+      let demoted = bt.dispatch(
+        "ApprovalFlow:approve",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("linkId", @driver.SqlValue::Text(link2_id)),
+            ("rawScore", @driver.SqlValue::Int(3L)),
+          ]),
+        ),
       )
+      assert_true(demoted.error is None)
       "ok"
     },
   )

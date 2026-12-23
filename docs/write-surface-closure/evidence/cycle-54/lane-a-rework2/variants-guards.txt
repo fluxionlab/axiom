@@ -1,0 +1,28 @@
+# variants.py on eeb855a with variants.json, --only "no guard in"; killers first, the whole native suite where they pass
+   18.6  unchanged source: PASSES, 0 failing of 46 in the 7 selected files
+   21.4  2 trees ready, 7 variants
+   36.0  caught no guard in delete_fact: 1 failing of 1 (killers, 15s)
+            action_derived_guard_test.mbt:128 ("an action that writes to what belongs to a computation is refused")
+   36.0  caught no guard in create_facts_batch: 1 failing of 1 (killers, 15s)
+            action_derived_guard_test.mbt:128 ("an action that writes to what belongs to a computation is refused")
+   49.7  caught no guard in create_relation: 1 failing of 1 (killers, 14s)
+            action_derived_guard_test.mbt:128 ("an action that writes to what belongs to a computation is refused")
+   49.8  caught no guard in update_relation: 1 failing of 1 (killers, 14s)
+            action_derived_guard_test.mbt:128 ("an action that writes to what belongs to a computation is refused")
+   63.4  caught no guard in delete_relation: 1 failing of 1 (killers, 14s)
+            action_derived_guard_test.mbt:128 ("an action that writes to what belongs to a computation is refused")
+   64.3  caught no guard in create_fact: 3 failing of 45 (killers, 14s)
+            runtime/runtime_test.mbt:1787 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations")
+            runtime/external_process_coownership_guard_test.mbt:801 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:808 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+   78.7  caught no guard in update_fact: 6 failing of 45 (killers, 15s)
+            runtime/runtime_test.mbt:951 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions")
+            runtime/runtime_test.mbt:1787 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations")
+            runtime/external_process_coownership_guard_test.mbt:801 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+   78.7  done: 7 caught
+# what each of the five cells of action_derived_guard_test.mbt shows without its guard (the other four cells are as wanted):
+create_facts_batch: written | n/- p/- n/forged | c/- | made made made | 3
+delete_fact: written | p/- | c/- |  | 1
+create_relation: written | p/- | c/- n/forged | made | 1
+update_relation: written | p/- | n/forged | made | 1
+delete_relation: written | p/- | c/- | made | 0

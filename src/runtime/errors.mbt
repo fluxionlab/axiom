@@ -7,16 +7,13 @@ pub(all) enum IdempotencyErrorCode {
 }
 
 ///|
-/// Boundary error codes for `run_in_business_transaction` ownership and
-/// transaction path uniqueness.
+/// Boundary error codes for `run_in_business_transaction` ownership.
 #derive(Eq, Debug)
 pub(all) enum BusinessTransactionBoundaryCode {
-  NestedStorageTransaction
   Reentrant
   SavepointUnsupported
   Aborted
   TransactionsUnsupported
-  DispatchInNonBtTransaction
 }
 
 ///|

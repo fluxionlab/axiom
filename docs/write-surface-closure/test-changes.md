@@ -689,27 +689,27 @@
 | 筛选行（第二类编号） | 文件 | 单元 | 基线行 | 还原后行 | 与基线逐字节相同 | 与 `d2fef42` 还原后的同一单元相同 | 裁定在 |
 |---|---|---|---|---|---|---|---|
 | 筛 C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 是 | 是 | M-06 |
+| 筛 C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 是 | 是 | M-06 第 (4) 步（第 54 圈） |
 | 筛 C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | 是 | 是 | M-06 |
 | 筛 C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | 否 | 是 | M-06 |
-| 筛 C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | 是 | 是 | M-06 |
+| 筛 C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | 是 | 是 | M-06 第 (4) 步（第 54 圈） |
 | 筛 C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 是 | 是 | M-06 |
+| 筛 C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 是 | 是 | M-06 第 (4) 步（第 54 圈） |
 | 筛 C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1128 | 是 | 是 | M-06 |
+| 筛 C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1128 | 是 | 是 | M-06 第 (4) 步（第 54 圈） |
 | 筛 C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1326–1589 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–607 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 491–3957 | 491–3957 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
 | 筛 C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1698–2057 | 是 | 是 | M-06 |
-| 筛 C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | 是 | 是 | M-06 |
-| 筛 C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | 是 | 是 | M-06（审计一组在第 (1) 步裁定，第 53 圈；其余各组未裁定） |
+| 筛 C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1698–2057 | 是 | 是 | M-06 第 (2) 步（第 54 圈） |
+| 筛 C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
+| 筛 C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | 是 | 是 | M-06 第 (1) 步（审计一组，第 53 圈）与第 (2) 步（其余各组，第 54 圈） |
 | 筛 C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–885 | 是 | 是 | M-06 |
+| 筛 C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–885 | 是 | 是 | M-06 第 (4) 步（第 54 圈） |
 | 筛 C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 901–1164 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1296–1813 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2942 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
@@ -725,9 +725,9 @@
 | 筛 C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
-| 筛 C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | 是 | 是 | M-06 |
-| 筛 C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | 是 | 是 | M-06 |
-| 筛 C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | 是 | 是 | M-06 |
+| 筛 C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
+| 筛 C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | 是 | 是 | M-06 第 (2) 步（第 54 圈；测试名随之改动，`rev_compare.py` 按名字找不到，报 `UNKNOWN`） |
+| 筛 C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
 | 筛 C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 806–1099 | 806–1099 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
 | 筛 C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
@@ -738,13 +738,13 @@
 | 筛 C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1125 | 是 | 是 | M-04 第 (5) 步 |
 | 筛 C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
 | 筛 C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
-| 筛 C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | 是 | 是 | M-06 |
+| 筛 C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
 | 筛 C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–313 | 是 | 是 | M-06 |
 | 筛 C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 327–459 | 327–459 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈；本步改写，两栏是 `652d219` 上的结果，改写后见该节「反向还原」） |
 | 筛 C2-60 | `src/v21_batch_create_and_facade_test.mbt` | `top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config` | 473–538 | 473–538 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
-| 筛 C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | 是 | 是 | M-06 |
-| 筛 C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | 是 | 是 | M-06 |
-| 筛 C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | 是 | 是 | M-06 |
+| 筛 C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
+| 筛 C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
+| 筛 C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | 是 | 是 | M-06 第 (3) 步（第 54 圈） |
 | 筛 C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
 | 筛 C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | 是 | 是 | M-04 第 (3) 步 |
 | 筛 C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
@@ -995,38 +995,38 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 
 | # | 文件 | 单元 | 基线行 | `0ce7c06` 行 | 调用 | 直写 | 命中的条目 | M-05 编号 | 裁定在 |
 |---|---|---|---|---|---|---|---|---|---|
-| M6-01 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1220–2211 | 1 / 0 / 0 | 24 | R3 | C2-08 |  |
-| M6-02 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–506 | 11 / 0 / 0 | 1 | R2 在 `try` 之内（第 464,472 行）；R3 | C2-10 |  |
-| M6-03 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 899–1218 | 7 / 0 / 0 | 2 | R2 在 `try` 之内（第 1070,1077,1092 行）；R3 | C2-11 |  |
-| M6-04 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baseline_snapshots (SQLite + PostgreSQL)` | 1422–1433 | 1220–1231 | 0 / 0 / 0 | 0 | R1 单元名含 "direct write"；R4 D-14 | — |  |
-| M6-05 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 2000–2908 | 3 / 0 / 0 | 6 | R3 | C2-12 |  |
-| M6-06 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 365–905 | 2 / 0 / 0 | 7 | R3 | C2-17 |  |
-| M6-07 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 699–1181 | 2 / 0 / 0 | 10 | R3 | C2-19 |  |
-| M6-08 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1728–2094 | 1 / 2 / 0 | 3 | R3 | C2-24 |  |
-| M6-09 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–924 | 1 / 0 / 0 | 13 | R3 | C2-25 |  |
-| M6-10 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–232 | 1 / 3 / 2 | 4 | R3 | C2-26 | （审计一组：第 (1) 步） |
-| M6-11 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 498–906 | 2 / 0 / 0 | 5 | R2 在 `try` 之内（第 785 行）；R3 | C2-28 |  |
+| M6-01 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1220–2211 | 1 / 0 / 0 | 24 | R3 | C2-08 | 第 (4) 步 |
+| M6-02 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–506 | 11 / 0 / 0 | 1 | R2 在 `try` 之内（第 464,472 行）；R3 | C2-10 | 第 (5) 步 |
+| M6-03 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 899–1218 | 7 / 0 / 0 | 2 | R2 在 `try` 之内（第 1070,1077,1092 行）；R3 | C2-11 | 第 (5) 步 |
+| M6-04 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baseline_snapshots (SQLite + PostgreSQL)` | 1422–1433 | 1220–1231 | 0 / 0 / 0 | 0 | R1 单元名含 "direct write"；R4 D-14 | — | 第 (5) 步 |
+| M6-05 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 2000–2908 | 3 / 0 / 0 | 6 | R3 | C2-12 | 第 (4) 步 |
+| M6-06 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 365–905 | 2 / 0 / 0 | 7 | R3 | C2-17 | 第 (4) 步 |
+| M6-07 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 699–1181 | 2 / 0 / 0 | 10 | R3 | C2-19 | 第 (4) 步 |
+| M6-08 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1728–2094 | 1 / 2 / 0 | 3 | R3 | C2-24 | 第 (2) 步 |
+| M6-09 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–924 | 1 / 0 / 0 | 13 | R3 | C2-25 | 第 (3) 步 |
+| M6-10 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–232 | 1 / 3 / 2 | 4 | R3 | C2-26 | 第 (2) 步；审计一组在第 (1) 步 |
+| M6-11 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 498–906 | 2 / 0 / 0 | 5 | R2 在 `try` 之内（第 785 行）；R3 | C2-28 | 第 (4) 步 |
 | M6-12 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_write_api_controller` | 228–291 | 228–291 | 0 / 0 / 4 | 0 | R1 文件名含 "insert path"；R3 | — | 第 (1) 步 |
-| M6-13 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_business_tx_run` | 367–412 | 378–423 | 6 / 0 / 0 | 0 | R1 文件名含 "insert path"；R3 | — |  |
-| M6-14 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_storage_tx_run` | 424–444 | 435–455 | 0 / 5 / 0 | 0 | R1 文件名含 "insert path"；R3 | — |  |
-| M6-15 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_tx_computation_run` | 758–808 | 773–823 | 3 / 3 / 0 | 0 | R1 文件名含 "insert path"；R3 | — |  |
-| M6-16 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run` | 945–1015 | 960–1030 | 1 / 0 / 0 | 0 | R1 文件名含 "insert path"；R3 | — |  |
+| M6-13 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_business_tx_run` | 367–412 | 378–423 | 6 / 0 / 0 | 0 | R1 文件名含 "insert path"；R3 | — | 第 (2) 步 |
+| M6-14 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_storage_tx_run` | 424–444 | 435–455 | 0 / 5 / 0 | 0 | R1 文件名含 "insert path"；R3 | — | 第 (2) 步 |
+| M6-15 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_tx_computation_run` | 758–808 | 773–823 | 3 / 3 / 0 | 0 | R1 文件名含 "insert path"；R3 | — | 第 (2) 步 |
+| M6-16 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run` | 945–1015 | 960–1030 | 1 / 0 / 0 | 0 | R1 文件名含 "insert path"；R3 | — | 第 (2) 步 |
 | M6-17 | `src/perceus_stress_test.mbt` | `run_perceus_managed_worker_iteration` | 878–985 | 885–992 | 0 / 0 / 1 | 0 | R3 | — | 第 (1) 步 |
-| M6-18 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–522 | 2 / 0 / 0 | 1 | R3 | C2-44 |  |
-| M6-19 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–153 | 2 / 2 / 0 | 2 | R3 | C2-45 |  |
-| M6-20 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–798 | 1 / 0 / 0 | 4 | R2 在 `try` 之内（第 609 行）；R3 | C2-46 |  |
-| M6-21 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` | `run_q02_c3_r4_suite` | 256–1052 | 256–1052 | 2 / 1 / 0 | 0 | R3 | — |  |
-| M6-22 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `run_row_locking_parity_suite` | 58–262 | 58–262 | 4 / 0 / 0 | 0 | R3 | — |  |
-| M6-23 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock` | 280–586 | 280–588 | 8 / 0 / 0 | 0 | R3 | — |  |
+| M6-18 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–522 | 2 / 0 / 0 | 1 | R3 | C2-44 | 第 (3) 步 |
+| M6-19 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–153 | 2 / 2 / 0 | 2 | R3 | C2-45 | 第 (2) 步 |
+| M6-20 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–798 | 1 / 0 / 0 | 4 | R2 在 `try` 之内（第 609 行）；R3 | C2-46 | 第 (3) 步 |
+| M6-21 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` | `run_q02_c3_r4_suite` | 256–1052 | 256–1052 | 2 / 1 / 0 | 0 | R3 | — | 第 (2) 步 |
+| M6-22 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `run_row_locking_parity_suite` | 58–262 | 58–262 | 4 / 0 / 0 | 0 | R3 | — | 第 (3) 步 |
+| M6-23 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock` | 280–586 | 280–588 | 8 / 0 / 0 | 0 | R3 | — | 第 (3) 步 |
 | M6-24 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–581 | 0 / 0 / 2 | 4 | R3 | C2-50 | 第 (1) 步 |
 | M6-25 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 583–871 | 1 / 0 / 1 | 1 | R3 | C2-51 | 第 (1) 步 |
-| M6-26 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation` | 1470–1610 | 1497–1637 | 2 / 0 / 0 | 0 | R2 在 `try` 之内（第 1593 行）；R3 | — |  |
-| M6-27 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–834 | 1 / 0 / 0 | 13 | R3 | C2-57 |  |
-| M6-28 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–321 | 2 / 0 / 0 | 4 | R1 单元名含 "batch create"；R1 文件名含 "batch create"；R2 在 `try` 之内（第 242 行）；R3 | C2-58 |  |
+| M6-26 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation` | 1470–1610 | 1497–1637 | 2 / 0 / 0 | 0 | R2 在 `try` 之内（第 1593 行）；R3 | — | 第 (2) 步 |
+| M6-27 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–834 | 1 / 0 / 0 | 13 | R3 | C2-57 | 第 (3) 步 |
+| M6-28 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–321 | 2 / 0 / 0 | 4 | R1 单元名含 "batch create"；R1 文件名含 "batch create"；R2 在 `try` 之内（第 242 行）；R3 | C2-58 | 第 (5) 步 |
 | M6-29 | `src/v21_managed_worker_and_audit_facade_test.mbt` | `run_facade_mw_audit_e2e` | 111–268 | 111–268 | 0 / 0 / 1 | 0 | R3 | — | 第 (1) 步 |
-| M6-30 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–572 | 1 / 0 / 0 | 4 | R3 | C2-61 |  |
-| M6-31 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 574–1651 | 2 / 0 / 0 | 1 | R2 在 `try` 之内（第 1453 行）；R3 | C2-62 |  |
-| M6-32 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 793–1315 | 2 / 0 / 0 | 7 | R3 | C2-63 |  |
+| M6-30 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–572 | 1 / 0 / 0 | 4 | R3 | C2-61 | 第 (3) 步 |
+| M6-31 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 574–1651 | 2 / 0 / 0 | 1 | R2 在 `try` 之内（第 1453 行）；R3 | C2-62 | 第 (3) 步 |
+| M6-32 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 793–1315 | 2 / 0 / 0 | 7 | R3 | C2-63 | 第 (3) 步 |
 
 ### M-06 第 (1) 步：审计回调一组（第 53 圈 B 路，兼作校准）
 
@@ -1086,6 +1086,298 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 - **判断数。** 按设计第 6 节「契约 3 C 类的判断数」：M6-10 计 1，M6-12 计 1（两组处置与理由相同），M6-17 计 1，M6-24 计 2，M6-25 计 3，M6-29 计 1，合计 9。
 - **随写面删除的状态（D-14）。** `TransactionalAuditContext` 的私有字段 `tx`、`derived_guard`、`touched_secret_values`、`insert_clock_ms`，以及 `Controller::run_transactional_audit_callbacks_in_tx` 的参数 `insert_clock_ms`，只供两个写方法使用，同一提交删除；类型与 `BusinessTransactionScope.tx_started_at_ms` 的说明随之改写。
 - **测试数。** 删除 2 个测试块：`NowMs default on insert paths: transactional audit create_fact and batch` 的 sqlite 与 pg 两块，native 与 js 各减 2，对应上表 M6-12 的「单次派发」一行。没有别的减少。
+- **直写方法还在期间的缺口。** 第 (4) 步补登记（账本 N-130 (4)）。M6-25 的「事务内的直接写」一组迁到交互派发之后，下表两条规则失去测试；原来抓到它们的是 `0ce7c06` 上 `src/runtime/v21_transactional_audit_test.mbt` 的 825、828 行。去掉它们的变体在 `0ce7c06` 上被抓到，在本步的提交 `29a0dd0` 与 `ce96a67` 上都没有。照账本 N-130 (3) 处理，不补测试。
+
+  | 方法 | 规则 | 变体 | 原来断言它的单元 |
+  |---|---|---|---|
+  | `update_fact` | 它的写入报给审计 | DU4 | M6-25 |
+  | `update_fact` | 登记了审计回调时，取完整的旧记录 | DU7 | M6-25 |
+
+  变体在 `evidence/cycle-54/lane-b-step4/m06/methods.json`，结果见第 (4) 步的「缺口」。DU7 在 `0ce7c06` 上不是断言失败，是测试在 825 行取旧记录时中止。
+
+### M-06 第 (2) 步：存储事务一组，另加只涉及业务事务作用域的 3 个单元（第 54 圈 B 路）
+
+被删除的符号：`StorageTransactionScope`（类型与它的全部方法）、`Controller::run_in_storage_transaction`、根门面对该类型的重导出（D-06）。删除与裁定在同一提交 `1c2326a`；它的父提交 `d1545aa` 是派发提交。
+
+- **本步的 9 个单元。** 涉及存储事务的 6 个：M6-08、M6-10、M6-14、M6-15、M6-19、M6-21。只涉及业务事务作用域、补进来的 3 个：M6-13、M6-16、M6-26。都整单元裁定完毕，M6-10 至此也裁定完。前两个补进来的与 M6-14、M6-15 在同一文件里讲同一条规则（一次事务取一个时刻），放在一起读一遍。
+- **读的版本。** 原文读基线 `e225a67`，「基线行」是基线行号；「现在的位置」是本节所在提交的行号。
+- **共用的依据。** (a)、(e) 沿用「M-05 第 (6) 步第二批」一节的定义。
+- **事务内派发与直接写的不同。** 改成派发的各组都受下面三条影响，表里不再重复：派发里建的行取派发的时刻，直接写的行取事务开始的时刻；派发留下交互事件行；派发的 `post_commit` 与变更副作用在外层提交之后运行，直接写没有这一段。
+- **对照与变体。** `evidence/cycle-54/lane-b/m06/variants.json`：O1–O5 取自第 (1) 步的验收者，A7 取自第 (1) 步，W1–W15 是本步的。结果 `variants.txt`，下表所说「使某行失败」取自各变体的输出。
+
+| 单元 | 文件 | 名字 | 基线行 |
+|---|---|---|---|
+| M6-08（C2-24） | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 |
+| M6-10（C2-26） | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 |
+| M6-13 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_business_tx_run` | 367–412 |
+| M6-14 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_storage_tx_run` | 424–444 |
+| M6-15 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_tx_computation_run` | 758–808 |
+| M6-16 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run` | 945–1015 |
+| M6-19（C2-45） | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 |
+| M6-21 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` | `run_q02_c3_r4_suite` | 256–1052 |
+| M6-26 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation` | 1470–1610 |
+
+裁定（「现在的位置」空着的，断言已经删除）：
+
+| 单元 | 组 | 基线行 | 涉及的写面 | 原断言表达的行为 | 处置 | 现在的位置 | 理由 |
+|---|---|---|---|---|---|---|---|
+| M6-08 | 存储事务的批量写 | 1942–1951；断言 1950 | `StorageTransactionScope::create_facts_batch` | 经根门面能调用它，写一行返回一行 | 随写面删除 | — | 类型不再存在。它写的 `IT-ST` 没有别的断言点名；后面 `many.length() >= 2` 仍由 `IT-1` 与 `IT-ACT` 两行满足 |
+| M6-08 | 业务事务保存点里的批量写 | 2008–2017；断言 2019 | `BusinessTransactionScope::create_facts_batch` | 经根门面，在 `with_savepoint` 里写一行，值经保存点与事务两层传出 | 迁到交互派发 | 2048–2061；断言 2063 | 在保存点里派发已有的 `lockAndBatch`，行的代码改由载荷给；传出的值改为该派发建的 `FacadeV21Item` 行数，断言行没有改。W9（派发不返回变更）使 2063 失败 |
+| M6-08 | 另一个库上的批量写 | 1915–1920；断言 1921 | `ManagedRuntime::create_facts_batch`（M-05 已改经测试支撑入口） | 降级建索引之后库可写 | 留在测试支撑入口 | 1958–1965；断言 1966 | (a)：断言看的是写入交回的行数，测试支撑入口把建出的记录原样交回；被测对象是降级建索引之后库可写 |
+| M6-08 | 播种一个用户、一行 `IT-1` | 1924–1940 | `ManagedRuntime::create_fact`、`create_facts_batch`（M-05 已改经测试支撑入口） | 加锁读、出箱、擦除三段的初始数据 | 留在测试支撑入口 | 1969–1986 | (e) |
+| M6-10 | 业务事务里建关系 | 188–199；断言 200–203 | `BusinessTransactionScope::create_relation` | 关系带有状态机的初始状态 `open` 与版本 0 | 迁到交互派发 | 141–158；断言 159–162 | 在业务事务里派发已有的 `PinWa`，断言行没有改。W3（关系不取初始状态与缺省值）使建关系的派发报错，停在更早的一次派发（现 114），159 没有单独的变体 |
+| M6-10 | 存储事务的单行与批量写 | 205–212；断言 213–216 | `StorageTransactionScope::create_fact`、`create_facts_batch` | 三行带有初始状态与版本，命中 `initial_state_rules` 的一行为 `escalated` | 随写面删除 | — | 类型不再存在。交互内的单行与批量、命中与不命中、版本 0，由 `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` 的 `run_atomic_init_rules_case` C 段断言，两库 |
+| M6-10 | 播种四行 | 142–157 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 关系的两端 | 留在测试支撑入口 | 92–111 | (e) |
+| M6-13 | 整个单元 | 367–412 | `BusinessTransactionScope::create_fact`、`create_facts_batch`、`create_relation` | 事务自己写的行，`NowMs` 列取事务开始的时刻，不随中途的时钟变；明确给出的值与 `Null` 照旧 | 随写面删除 | — | 事务自己不再写行，「取事务开始的时刻」没有对象了。事务内派发的行取派发的时刻，单行、批量、明确给值、`Null` 由 `nmd_tx_dispatch_run` 断言（现 722–725）；关系一种原来在那里没有断言，本步补上（现 726–729）。A7 使 722 失败，W2 使 726 失败 |
+| M6-14 | 整个单元 | 424–444 | `StorageTransactionScope::create_fact`、`create_facts_batch` | 同上，存储事务 | 随写面删除 | — | 类型不再存在。交互内同样的规则由 `nmd_handler_run` 断言（现 265–272） |
+| M6-15 | 业务事务一段 | 760–786；断言 787–790 | `BusinessTransactionScope::create_fact`、`create_facts_batch`、`update_fact` | 事务的写触发计算，计算建的行取一个时刻，不随中途的时钟变；改键之后建的行也是 | 迁到交互派发 | 668–688；断言 689–692 | 两次派发：一次单行加批量建源行，一次改键。处理器运行中时钟继续走，断言改为每次派发一个时刻，18100 与 18700。A7、W1 使它失败 |
+| M6-15 | 存储事务一段 | 791–803；断言 804–807 | `StorageTransactionScope::create_fact`、`create_facts_batch` | 同上，存储事务 | 随写面删除 | — | 类型不再存在。交互内计算建的行取派发的时刻，由上一行与 `nmd_keyed_run` 断言 |
+| M6-16 | 整个单元 | 1005–1013；断言 1014 | `BusinessTransactionScope::create_fact` | 钩子在 `after_propagation_before_finalize` 返回的事件继续传播，计算由此建的行取事务的时刻 | 迁到交互派发 | 891–908；断言 909 | 事务里派发一个建 `NmdPlain` 的交互，钩子在该派发的第 1 阶段运行。行取派发的时刻，断言由 22000 改为 22100。W1、W8（钩子的事件不传播）、A7 使它失败 |
+| M6-19 | 存储事务的写 | 94–101；断言 146、147 | `StorageTransactionScope::create_fact` | 没有计算时，异步钩子仍收到这一行的建立；保留期删除它时也收到 | 迁到交互派发 | 143–150；断言 212、213 | 改为派发 `WriteLog`。W14（没有另行登记的计算时，单独的派发跳过传播）使 212 失败 |
+| M6-19 | 业务事务的建与删 | 103–116；原来没有断言 | `BusinessTransactionScope::create_fact`、`delete_fact` | 测试名说业务事务一路也通知钩子，断言里却没有这一行 | 迁到交互派发 | 152–171；断言 214、215 | 事务里派发 `WriteLog` 与 `DropLog`；补两条断言，使测试名说的成立。W15（同样，只限事务内的派发）使 214 失败 |
+| M6-19 | 直接建与删 | 83–92；断言 145 | `Controller::create_fact`、`delete_fact`（M-05 已改经测试支撑入口） | 没有计算时，直接写也通知钩子 | 留在测试支撑入口 | 128–139；断言 211 | (a)。W4（没有计算就不通知钩子）使 211 失败 |
+| M6-21 | 业务事务自己的两行 | 400–404、623–627；断言 695–701，另有四处合计 470、532、726、853 | `BusinessTransactionScope::create_fact` | 与派发在同一事务里的直接写一起提交、计入全局计数，不产生提交后的阶段 | 随写面删除 | — | 事务自己不再写行。派发的行一起提交、计入计数，由同几处合计断言（现 465、527、709、836，去掉这两行后为 2、2、4、7）；早先写的行在其后的保存点回滚之后仍在，由 `cont_ok_1` 断言（现 682–688） |
+| M6-21 | 存储事务里的两个错误 | 905–938 | `Controller::run_in_storage_transaction`、`StorageTransactionScope::dispatch`、`run_in_business_transaction` | 存储事务里派发报 `DispatchInNonBtTransaction`，开业务事务报 `NestedStorageTransaction` | 随写面删除 | — | 两种误用在类型上不再写得出来；两个错误码只有这里抛出，一并删除。同一枚举余下四个码的断言没有改 |
+| M6-26 | 建一行与读 | 1559–1562、1584–1600；断言 1589–1597、1601、1605、1607 | `BusinessTransactionScope::create_fact` | 事务里建的行触发 `Properties` 计算；同一事务里的 `Get` 读得到未提交的行；`Get` 不写交互事件 | 迁到交互派发 | 1611–1618、1634–1650；断言 1639–1647、1651、1655、1657 | 建行改为派发 `write_note`。最后一条由「没有交互事件」改为「只有 `write_note` 一条」，仍然排除两次 `Get`，另外排除被回滚的 `tamper_notes`。W7（失败的派发不回滚）使最后一条失败。W6（事务里的 `Get` 在事务之外读）在这里抓不到，因为 SQLite 上是同一个连接，与基线相同；它由 `src/runtime/v2_runtime_contracts_test.mbt` 1088 抓到 |
+| M6-26 | 拒绝写计算列 | 1563–1582 | `BusinessTransactionScope::update_fact` | 事务里直接写 `summary` 报 `DerivedFieldWriteForbidden`，带实体与字段名 | 迁到交互派发 | 1619–1632 | 派发 `tamper_notes`，由处理器写 `summary`；事务取 `Continue`，错误在结果的 `error` 里，实体与字段名照旧断言。W5（处理器可以写计算列）使派发没有错误，测试停在 `fail("expected DerivedFieldWriteForbidden in BT")` 一支 |
+
+单元之外改动的声明与注释：
+
+| 文件 | 声明 | 基线行 | 改动 |
+|---|---|---|---|
+| `src/insert_time_rsm_initial_state_write_api_test.mbt` | 文件头注释 | 1–15 | 只剩 `ActionWriteContext::create_relation` 一条路径 |
+| `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_schema` | 17–84 | 去掉只供存储事务一组使用的实体 `WaDoc`、它的状态机与交互 `CloseWaDoc` |
+| `src/insert_time_rsm_initial_state_write_api_test.mbt` | 两个测试块（sqlite、pg） | 230–238 | 名字去掉「storage transaction inserts」 |
+| `src/now_ms_default_insert_paths_test.mbt` | 文件头注释 | 1–13 | 规则改写为每次派发、每次写入一个时刻 |
+| `src/now_ms_default_insert_paths_test.mbt` | 小节注释 | 175–178 | 去掉业务事务与存储事务 |
+| `src/now_ms_default_insert_paths_test.mbt` | M6-13 的两个测试块 | 414–422 | 删除，见「测试数」 |
+| `src/now_ms_default_insert_paths_test.mbt` | M6-14 的两个测试块 | 446–454 | 删除，见「测试数」 |
+| `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_controller` | 636–692 | 加两个交互与它们的处理器，供 M6-15。`nmd_keyed_run` 也用这个函数，它不派发这两个交互 |
+| `src/now_ms_default_insert_paths_test.mbt` | 小节注释 | 752–756 | 只剩事务内的派发 |
+| `src/now_ms_default_insert_paths_test.mbt` | M6-15 的两个测试块 | 810–818 | 改名 |
+| `src/now_ms_default_insert_paths_test.mbt` | `nmd_tx_dispatch_run`（基线名 `nmd_tx_audit_run`） | 820–851 | 补关系一条断言，承接 M6-13 |
+| `src/now_ms_default_insert_paths_test.mbt` | 小节注释 | 863–867 | 第 1 阶段一波改属事务内的派发 |
+| `src/now_ms_default_insert_paths_test.mbt` | M6-16 的两个测试块 | 1017–1025 | 改名 |
+| `src/runtime/pg_business_tx_and_post_commit_test.mbt` | M6-21 的测试块 | 1700–1717 | 名字里的「all 6 boundary errors」改为 4：删去了两个错误码 |
+| `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite`（M6-25，第 (1) 步已裁定） | 575–861 | 补一条断言：审计回调经上下文读到同一事务里 `AuditedStepB` 写的 `v4` 与 40（现 641、649–652、772–776）。原有断言没有改 |
+
+- **O1。** 变体 O1 让业务事务里的审计回调在事务之外读。补上的断言在 PostgreSQL 一块里抓到它；SQLite 一块抓不到，因为那里事务与驱动是同一个连接，事务之外读到的也是未提交的行。
+- **直写方法还在期间的缺口。** 本步的裁定使业务事务直写方法的下列规则失去测试。去掉对应规则的变体在本步之后全量跑都没有失败；这些规则随方法一起消失，接受到删除它们的那一步为止（账本 N-117 (1)、N-120 (1)）。原来只登记了时刻一条，这张表在第 (3) 步补全。
+
+  | 方法 | 规则 | 变体 | 原来断言它的单元 |
+  |---|---|---|---|
+  | `create_fact` | 建的行取事务开始的时刻 | W12 | M6-13 |
+  | `create_facts_batch` | 同上 | C1 | M6-13 |
+  | `create_relation` | 同上 | C2 | M6-13 |
+  | `create_fact` | 它引起的计算行取事务开始的时刻 | G2 | M6-15 |
+  | `update_fact` | 同上 | C3 | M6-15 |
+  | `create_facts_batch` | 同上 | C4 | M6-15 |
+  | 提交时的第 1 阶段一波 | 取事务开始的时刻 | W13 | M6-16 |
+  | `create_relation` | 建的关系有状态机的初始状态与缺省值 | G1 | M6-10（初始状态）、M6-13（缺省值） |
+
+  W12、W13 在 `evidence/cycle-54/lane-b/m06/variants.json`，其余在 `evidence/cycle-54/lane-b-acceptor/variants/own.json`。
+- **处置合计。** 19 组：随写面删除 7，迁到交互派发 8，留在测试支撑入口 4。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」：M6-08 计 4，M6-10 计 3，M6-13 计 1，M6-14 计 1，M6-15 计 2，M6-16 计 1，M6-19 计 3，M6-21 计 2，M6-26 计 2，合计 19。
+- **随写面删除的状态（D-14）。** `BusinessTransactionBoundaryCode` 的 `NestedStorageTransaction` 与 `DispatchInNonBtTransaction`：只由被删类型抛出，设计没有点名。注释三处：该枚举、`ComputationContext.insert_clock_ms`、`Scheduler::propagate_with_insert_clock`。
+- **测试数。** 删除 4 个测试块：`NowMs default on insert paths` 的 business transaction 与 storage transaction 两组，各有 sqlite 与 pg 两块，native 与 js 各减 4，对应 M6-13 与 M6-14。没有别的减少。
+- **反向还原（契约 3 B 类）。** `evidence/cycle-54/lane-b/m06/class_b.py` 把还原后的 7 个文件与基线逐段比，差异都落在第 (1) 步与本步各表的行范围里，只有 5 段例外，它们在 `d1545aa` 上已经存在，由前面的里程碑登记：`src/facade_test.mbt` 1125（`TimerScheduleRequest::new` 多 `computation_id`），`src/runtime/v2_properties_and_routing_test.mbt` 874、897、928（C2-54）与 1359（handle 的 id）。输出 `class-b.txt`。单元之内的每一段都读过，没有与被删写面无关的改动；`src/facade_test.mbt` 的小节注释另去掉了 M-05 已删除的 `ManagedRuntime::create_facts_batch`。
+
+### M-06 第 (3) 步：业务事务作用域的第一批（第 54 圈 B 路）
+
+本步不删除符号，产品代码不改；`BusinessTransactionScope` 的七个直写方法在最后一批删除。
+
+- **本步的 9 个单元。** M6-09、M6-18、M6-20、M6-22、M6-23、M6-27、M6-30、M6-31、M6-32，都整单元裁定完毕。
+- **读的版本。** 原文读基线 `e225a67`，「基线行」是基线行号；「现在的位置」是本节所在提交的行号。
+- **共用的依据。** (a)、(b)、(e) 沿用「M-05 第 (6) 步第二批」一节的定义。
+- **事务内派发与直接写的不同。** 见第 (2) 步同名一条，表里不再重复。
+- **变体。** `evidence/cycle-54/lane-b-step3/m06/variants.json` 的 S1–S11 证明改写后的断言仍有判别力，结果 `variants.txt`；下表所说「使某行失败」的行号取自各变体的输出。
+
+| 单元 | 文件 | 名字 | 基线行 |
+|---|---|---|---|
+| M6-09（C2-25） | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 |
+| M6-18（C2-44） | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 |
+| M6-20（C2-46） | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 |
+| M6-22 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `run_row_locking_parity_suite` | 58–262 |
+| M6-23 | `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock` | 280–586 |
+| M6-27（C2-57） | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 |
+| M6-30（C2-61） | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 |
+| M6-31（C2-62） | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 |
+| M6-32（C2-63） | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 |
+
+裁定：
+
+| 单元 | 组 | 基线行 | 涉及的写面 | 原断言表达的行为 | 处置 | 现在的位置 | 理由 |
+|---|---|---|---|---|---|---|---|
+| M6-09 | 业务事务里改关系的属性 | 806–817；断言 818–834 | `BusinessTransactionScope::update_relation` | 事务里把 `isActive` 改回真，提交后两个关系视图的计数与 `User.activeAssignmentCount` 各增 1 | 迁到交互派发 | 824–839；断言 840–856 | 在事务里派发已有的 `toggle_assignment_active`，断言行没有改。S2（事务内派发的写不传播）、S1（派发成功后它的写被回滚）使 841 失败 |
+| M6-09 | 播种，与驱动视图进出的直接写 | 539–581、686–707、736–787、837–850 | `Controller::create_fact`、`update_fact`、`create_relation`、`update_relation`（M-05 已改经测试支撑入口） | 改一行或一条关系，它进出视图，计数随之变化 | 留在测试支撑入口 | 539–592、696–721、750–796、859–873 | (e)：被测对象是视图计数的级联与次序，写入只给出那一次变化 |
+| M6-09 | 三次被拒的直接写 | 852–897 | `Controller::update_relation`、`create_fact`（M-05 已改经测试支撑入口） | 写视图、写视图关系、写关系的计算列，报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | 875–927 | (b) |
+| M6-18 | 业务事务里同一身份建两次 | 386–395；断言 440–447 | `BusinessTransactionScope::create_fact` | 两次建 `IdemObserver`，自然键相同，收敛为一行；与同一事务里成功和失败的派发互不影响 | 迁到交互派发 | 409–417；断言 463–471 | 新交互 `observe_ref`，派发两次，每次断言没有错误；行数仍为 1。`dispatch_results` 因此由 1 条变为 3 条，`place_order` 那条由下标 0 变为 2，其余断言没有改。S8（同一身份的第二行算冲突）使第二次派发报错，测试停在 416 之前，与原来第二次直接写报错相同；S9（失败的派发留下提交后的阶段）使 465 失败 |
+| M6-18 | 播种账户 | 239–245 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 各情形的初始余额 | 留在测试支撑入口 | 259–267 | (e) |
+| M6-20 | 业务事务里带版本条件改共有列 | 598–619 | `BusinessTransactionScope::update_fact` | 不经受保护的交互改共有列 `result_url`，带了版本条件也被拒，报 `DerivedFieldWriteForbidden(result_url)` | 迁到交互派发 | 604–623 | 在事务里派发已有的公开交互 `PubUpdateWithFence`，它的处理器带同样的版本条件；错误类别与字段的断言没有改，说明文字改了。S11（事务内派发的公开交互当作受保护的）只改事务内派发一侧，使这一处失败。S7（处理器可以写计算列）也使它失败，但第 6 节单独派发同一交互的一组同样会抓到 S7 |
+| M6-20 | 三次被拒的直接写 | 550–596 | `Controller::create_fact`、`create_facts_batch`、`update_fact`（M-05 已改经测试支撑入口） | 直接写共有列被拒，单行、批量、带版本条件的更新 | 留在测试支撑入口 | 550–602 | (b) |
+| M6-20 | 播种 `BareFenceJob` | 747–753 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 没有状态机的宿主一行 | 留在测试支撑入口 | 751–759 | (e) |
+| M6-22 | 播种四行 | 153–192 | `BusinessTransactionScope::create_fact` | 加锁次序与加锁读的初始数据 | 留在测试支撑入口 | 163–197 | (e)。四行原来在一个事务里建，现在各自提交；断言在四行都建好之后才读，建行时没有别的写者 |
+| M6-23 | 两个并发事务各自加锁后把四行加一 | 445–527；断言 573、583 | `BusinessTransactionScope::update_fact` | 次序相反的 `lock_records` 不死锁、不需要重试、不丢更新，合计 20 | 迁到交互派发 | 476–511；断言 557、568 | 加锁仍由事务的 `lock_records` 做；锁住之后派发新交互 `BumpUnlocked`，它读出再加一，自己不加锁。被测的仍是事务持有的锁：S4（事务的 `lock_records` 不加锁）使 557 失败，合计为 14 |
+| M6-23 | 播种四行 | 344–383 | `BusinessTransactionScope::create_fact` | 同 M6-22 | 留在测试支撑入口 | 380–414 | (e)，同 M6-22 |
+| M6-27 | 业务事务里改一行 | 451–464 | `BusinessTransactionScope::update_fact` | 计划驱动的更新不先读旧记录：0 条 SELECT，1 条 UPDATE | 迁到交互派发 | 455–472 | 在事务里派发已有的 `update_doc_note`，断言行没有改。这个交互不持久化事件，所以派发没有多出语句。S6（事务内的派发总取完整旧记录）使 471 失败 |
+| M6-27 | 观察旧记录策略的直接更新 | 416–423、474–480、490–496、566–572、631–649、698–718、778–785 | `Controller::update_fact`（M-05 已改经测试支撑入口） | 各种钩子、副作用、计算登记之下，更新先读还是不先读旧记录，以及它们由此收到的旧记录、变更列与重算 | 留在测试支撑入口 | 418–427、482–490、500–508、578–586、647–669、720–744、806–815 | (a)：测试支撑入口是被删除的入口搬移的方法体，取同一个策略 |
+| M6-27 | 播种 | 404–412、613–627、686–694、767–774 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 上一组各段的初始行 | 留在测试支撑入口 | 404–414、627–643、706–716、793–802 | (e) |
+| M6-30 | 业务事务里建一行 | 512–519；断言 531–558 | `BusinessTransactionScope::create_fact` | 事务里读得到自己未提交的行与随之更新的全局计数，提交后别的读取器也读到 | 迁到交互派发 | 536；断言 548–575 | 新交互 `open_account` 建同一行，期望的记录没有改。派发在提交后多跑一次副作用 `account_created_se`，它改写的摘要在此之前已经断言过。S2 使 559 失败（全局计数停在 3），S1 也使它失败（少一行） |
+| M6-30 | 播种 | 380–403 | `ManagedRuntime::create_fact`、`Controller::create_relation`（M-05 已改经测试支撑入口） | 八种读取器共用的初始数据 | 留在测试支撑入口 | 396–427 | (e) |
+| M6-31 | 失败的派发之前事务自己写的一行，`Abort` 与 `Continue` 各一次 | 1443–1449、1487–1493；断言 1477、1554–1559 | `BusinessTransactionScope::create_fact` | 派发失败时，`Abort` 连同先写的一行一起回滚，`Continue` 保留先写的一行 | 迁到交互派发 | 1491–1499、1537–1546；断言 1527、1607–1612 | 先写的一行改由新交互 `log_transfer` 写，断言行没有改；`Continue` 一处另断言这次派发没有错误。两组处置相同、理由除断言位置外相同，计 1 个判断。S10（中止的事务所写的被提交）使 1527 失败，S1、S3（失败的派发不回滚）使 1607 失败 |
+| M6-31 | 播种钱包 | 1033–1042 | `ManagedRuntime::create_fact`（M-05 已改经测试支撑入口） | 各段的初始行 | 留在测试支撑入口 | 1079–1090 | (e) |
+| M6-32 | A 段先加锁的事务把两行加一 | 925–948；断言 969–992、1087、1097 | `BusinessTransactionScope::update_fact` | 持有父行锁的事务先写完，等锁的派发随后读到 1，两行最后为 2 | 迁到交互派发 | 967–985；断言 1006–1029、1124、1134 | 新交互 `SetCounters` 不加锁、没有条件，写入载荷给的值；值仍由事务在加锁读之后算出。断言行没有改。S1 使 1008 失败；S5（事务的 `find_one` 不加锁）使等锁的派发报 `TransactionRetryExhausted` |
+| M6-32 | 播种，与 C 段在另一个连接上改、删子行 | 792–817、1135–1146、1185–1208、1255–1262 | `Controller::create_fact`、`update_fact`、`delete_fact`（M-05 已改经测试支撑入口） | 初始数据；在预读与加锁之间改外键或删行，使被测的派发发现漂移 | 留在测试支撑入口 | 816–847、1172–1185、1224–1250、1299–1306 | (e)，这一条的定义同时包括播种与驱动，计 1 个判断：被测对象是派发发现漂移之后的重试，另一个连接只给出那一次变化 |
+
+单元之外改动的声明与注释：
+
+| 文件 | 声明 | 基线行 | 改动 |
+|---|---|---|---|
+| `src/pg_full_stack_transactions_e2e_test.mbt` | `build_full_stack_tx_schema` | 1–114 | 加交互 `observe_ref` |
+| `src/runtime/external_process_coownership_guard_test.mbt` | 文件头注释 | 1–7 | 业务事务一项改写为「公开交互，单独与在业务事务里」 |
+| `src/runtime/v21_row_lock_and_lock_records_test.mbt` | `build_row_locking_test_schema` | 1–56 | 加交互 `BumpUnlocked`。M6-22 也用这个 schema，它不派发这个交互 |
+| `src/v21_related_record_lock_test.mbt` | `build_related_lock_test_schema` | 180–430 | 加交互 `SetCounters`。同一文件别的测试也用这个 schema，它们不派发这个交互 |
+
+- **直写方法还在期间的缺口。** 本步的裁定使下表的规则失去测试。做法：把 `create_fact`、`update_fact`、`update_relation` 三个方法体里的规则逐条去掉（`evidence/cycle-54/lane-b-step3/m06/methods.json`，20 个变体），这 9 个单元在作用域上只调用过这三个直写方法。先在本步改写之后的测试上全量跑（`methods-end.txt`），没有测试失败的再在起点 `e84e3c0` 上跑（`methods-start.txt`）；起点上被抓到、本步之后没有的，就是本步失去的。
+
+  | 方法 | 规则 | 变体 | 原来断言它的单元 |
+  |---|---|---|---|
+  | `update_fact` | 不能写计算、状态机与外部过程拥有的列，带了版本条件也不能 | DU1 | M6-20 |
+  | `update_fact` | 计划驱动，不先读完整的旧记录 | DU7 | M6-27 |
+
+  - 其余 18 个：7 个本步之后仍被抓到（DC2、DC3、DU2、DU3、DR1、DR2、DR3），靠的是还没有裁定的 M6-02、M6-03、M6-05、M6-06、M6-11；11 个在起点上就没有测试，与本步无关：`create_fact` 的派生列守卫（DC1），`update_fact` 对先前原子写的旧值合并（DU8），三个方法各自的写入报给审计（DC4、DU4、DR4）、记住密值（DC5、DU5、DR5）、报错时清洗密值（DC6、DU6、DR6）。
+  - 不属于某个方法的两条没有列：`create_fact` 按自然键收敛（M6-18）在共用的 `insert_entity_row_in_tx` 里，S8 仍抓到它；事务提交或中止带走直写的行（M6-31）是事务的规则，S10 仍抓到它。
+- **处置合计。** 20 组：迁到交互派发 8，留在测试支撑入口 12。没有随写面删除的。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」（「同一单元里处置相同、理由除断言位置外逐字相同的组，合计 1 个判断」），每行 1：M6-09 计 3，M6-18 计 2，M6-20 计 3，M6-22 计 1，M6-23 计 2，M6-27 计 3，M6-30 计 2，M6-31 计 2，M6-32 计 2，合计 20。
+- **随写面删除的状态（D-14）。** 没有：本步不删符号。
+- **测试数。** 没有增减测试块。
+- **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 7 个文件与基线逐段比，44 段差异都落在上面两张表的行范围里，输出 `evidence/cycle-54/lane-b-step3/m06/class-b.txt`。每一段都读过，没有与被删写面无关的改动。其中 10 段在单元之内、不在任何一组的行范围里，都是上表所说改写带来的：新交互的声明、登记与处理器（`src/pg_full_stack_transactions_e2e_test.mbt` 179，`src/v21_record_reader_and_policy_test.mbt` 243、258、325、745、775、952，`src/v21_related_record_lock_test.mbt` 890），与两处提到直写方法的注释（`src/filtered_views_cascade_test.mbt` 735，`src/runtime/v2_update_policy_pushdown_test.mbt` 397）。M6-23 的处理器在播种一组之前，与它落在同一批差异段里。
+
+### M-06 第 (4) 步：业务事务作用域的第二批（第 54 圈 B 路）
+
+本步不删除符号，产品代码不改；`BusinessTransactionScope` 的七个直写方法在第 (5) 步删除。
+
+- **本步的 5 个单元。** M6-01、M6-05、M6-06、M6-07、M6-11，都整单元裁定完毕。
+- **读的版本。** 原文读基线 `e225a67`，「基线行」是基线行号；「现在的位置」是 `ce96a67` 的行号，其后 `src/` 没有改动。
+- **共用的依据。** (a)、(b)、(c)、(e) 沿用「M-05 第 (6) 步第二批」一节的定义。
+- **事务内派发与直接写的不同。** 见第 (2) 步同名一条，表里不再重复。
+- **变体。** `evidence/cycle-54/lane-b-step4/m06/variants.json` 的 U1–U7，结果 `variants.txt`；U3、U4 使 `src/computations` 的测试进程中止，盖住了别的结果，所以在 `variants-split.json` 里按文件再跑一次，结果 `variants-split.txt`。下表所说「使某行失败」的行号取自各变体的输出。
+
+| 单元 | 文件 | 名字 | 基线行 |
+|---|---|---|---|
+| M6-01（C2-08） | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 |
+| M6-05（C2-12） | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 |
+| M6-06（C2-17） | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 |
+| M6-07（C2-19） | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 |
+| M6-11（C2-28） | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 |
+
+裁定：
+
+| 单元 | 组 | 基线行 | 涉及的写面 | 原断言表达的行为 | 处置 | 现在的位置 | 理由 |
+|---|---|---|---|---|---|---|---|
+| M6-01 | 外层事务中止，连同它删宿主一事一起回滚 | 1972–1994；断言 1995–1999 | `BusinessTransactionScope::delete_fact` | 事务里删了宿主，事务中止之后，异步任务仍挂在宿主上 | 迁到交互派发 | 2059–2091；断言 2092–2097 | 在事务里派发已有的 `delete_job`，原断言没有改。`catch _` 会把派发自己的失败也当成中止，所以另加断言 `bt_deleted`：中止之前事务里已读不到这一行。U1（中止的事务所写的被提交）使 2094 失败，U4（事务的 `find_one` 读事务之外）使 2092 失败 |
+| M6-01 | 经直接写删宿主、删关系 | 1683–1715、1725–1744、1786–1805、2035–2068 | `Controller::delete_relation`、`delete_fact`（M-05 已改经测试支撑入口） | 删关系、删端点实体带走的关系、删宿主之后，任务断开或被删掉，迟到的交付被跳过 | 留在测试支撑入口 | 1750–1784、1795–1816、1862–1883、2139–2173 | (a)：被测对象是异步引擎对宿主删除的反应，入口只须把删除交给同一组异步钩子 |
+| M6-01 | 播种，与驱动任务产生、换代、改挂的直接写 | 1486–1502、1579–1583、1618–1652、1718–1723、1750、1783、1808–1812、1869–1873、1973、2005–2025、2073 | `Controller::create_fact`、`update_fact`、`create_relation`、`update_relation`（M-05 已改经测试支撑入口） | 各段的宿主行，与使任务过期或改挂的那一次变化 | 留在测试支撑入口 | 1546–1566、1643–1649、1684–1719、1787–1794、1823–1825、1858–1860、1887–1895、1952–1960、2060–2062、2103–2129、2179–2181 | (e) |
+| M6-05 | 一个事务里改关系、端点实体、另一个实体（第 14 种操作） | 2781–2800；断言在 `verify_step`，2844 | `BusinessTransactionScope::update_relation`、`update_fact` | 同一事务里三次写各自传播，提交后每个增量值都等于从头重算 | 迁到交互派发 | 2846–2866；断言 2910 | 三个新交互各写一次，在一个事务里依次派发，仍是每次写传播一次；重算一侧重放的操作没有改。U2（事务内派发的写不传播）、U3（派发成功后它的写被回滚）、U6（传播两次）都使对账失败，报错的步名就是这种操作 |
+| M6-05 | 播种，与随机序列里的其余写 | 2186–2245 | `Controller` 的六个单行写方法（M-05 已改经测试支撑入口） | 随机一步写之后，每个增量值都等于从头重算 | 留在测试支撑入口 | 2243–2310 | (e) |
+| M6-06 | 同一事务里为新分组建两行 | 777–812；断言 813–827 | `BusinessTransactionScope::create_fact` | 只建一个宿主，计数为 2，没有重复计 | 迁到交互派发 | 804–843；断言 844–858 | 新交互 `add_ac_mat_event` 照载荷建一行，在一个事务里派发两次，断言行没有改。U2、U3 使 851 失败（没有宿主），U6 使 852 失败（计数为 3） |
+| M6-06 | 驱动宿主建立、复用、改组与不重建的直接写 | 631–645、658–672、714–728、744–748、830–840 | `Controller::create_fact`、`update_fact`、`delete_fact`（M-05 已改经测试支撑入口） | 连接键为空不建宿主；首行建宿主；同组复用；改组另建；宿主删后删来源行不重建 | 留在测试支撑入口 | 650–666、679–695、737–753、769–775、861–875 | (e) |
+| M6-06 | 宿主缺必填列 | 855–880 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 自动建宿主违反非空约束时，写入报存储错误，不吞掉 | 留在测试支撑入口 | 890–917 | (c) |
+| M6-07 | 事务里单行与批量建行 | 998–1041；断言 1042–1047 | `BusinessTransactionScope::create_fact`、`create_facts_batch` | 行一建好，事务里就读得到初始状态与版本 0，单行与批量一样 | 迁到交互派发 | 1045–1072；断言 1073–1078 | 在事务里派发 C 段已有的 `CreateInitOrdersViaAction`，它单行建一行、批量建两行；建了哪些行由派发返回的变更给出，状态与版本仍由事务自己读。三条规则都还在，期望的次序随这个交互的行改为 `vip_review`、`manual_review`、`auto_approved`。U3、U4 使测试在 1057 行取这些行时中止（原生后端 SIGABRT；行号由 js 上单独跑一次得出） |
+| M6-07 | 直接写单行与批量建行 | 898–957 | `Controller::create_fact`、`create_facts_batch`（M-05 已改经测试支撑入口） | 写入返回的行已带初始状态与版本 0，`fence` 仍为空 | 留在测试支撑入口 | 939–1004 | (a)：初始状态由建实体行的共用助手给出，入口只把行交回 |
+| M6-07 | 直接写状态列、版本列被拒 | 1050–1087 | `Controller::create_fact`、`create_facts_batch`（M-05 已改经测试支撑入口） | 报 `DerivedFieldWriteForbidden`，单行与批量 | 留在测试支撑入口 | 1081–1122 | (b) |
+| M6-07 | 自定义 `compute_value_name` 的宿主行，与 G 段的两个端点 | 1090–1109、1112–1119 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 建行时不写状态，由全量计算给出；端点行只供建关系 | 留在测试支撑入口 | 1125–1146、1149–1154 | (e) |
+| M6-07 | 直接建状态机所在的关系 | 1120–1127 | `Controller::create_relation`（M-05 已改经测试支撑入口） | 返回的关系已带初始状态与版本 0 | 留在测试支撑入口 | 1155–1164 | (a)：初始状态由建关系的共用助手 `insert_relation_link_in_tx` 给出，与建实体行的不是同一个 |
+| M6-11 | 事务里改关系的 `rawScore` | 787–791；断言 795–807 | `BusinessTransactionScope::update_relation` | 关系的计算列与过滤关系上的全局计数随之更新，计算读得到上一个值 | 迁到交互派发 | 815–824；断言 828–841 | 在事务里派发已有的 `ApprovalFlow:approve`，断言行没有改，另断言派发没有错误。U2、U3 使 833 失败，U6 使 837 失败 |
+| M6-11 | 事务里改关系的计算列被拒 | 768–786 | `BusinessTransactionScope::update_relation` | 报 `DerivedFieldWriteForbidden(Membership, effectiveScore)`，事务继续 | 迁到交互派发 | 792–814 | 新交互 `ApprovalFlow:overrideScore` 写这一列；事务改为 `Continue`，错误由派发结果给出，类别与字段的断言没有改。U5（处理器可以写关系的计算列）、U7（失败的派发丢掉错误的类别）使 814 的断言不成立；它在事务里，变体的输出只有事务包成的 `ActionFailed`，行号由在 814 放探针得出 |
+| M6-11 | 直接改关系的计算列被拒 | 810–824 | `Controller::update_relation`（M-05 已改经测试支撑入口） | 同一错误 | 留在测试支撑入口 | 844–860 | (b) |
+| M6-11 | 播种，与驱动关系计算和按时重算的行 | 722–731、827–840 | `Controller::create_fact`、`create_relation`（M-05 已改经测试支撑入口） | 新关系得到计算列的初值；时钟推进后任务过期 | 留在测试支撑入口 | 743–753、863–880 | (e) |
+
+单元之外改动的声明与注释：
+
+| 文件 | 声明 | 基线行 | 改动 |
+|---|---|---|---|
+| `src/computations/agg_differential_oracle_test.mbt` | `build_m01_differential_oracle_schema` | 920–1973 | 加交互 `DiffSetLinkWeight`、`DiffSetTagPrice`、`DiffSetCustActive`。只有 M6-05 用这个 schema |
+| `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | 文件头注释 | 1–17 | `BusinessTransactionScope` 一项改写为「单独与在业务事务里」 |
+
+- **直写方法还在期间的缺口。** 做法：七个直写方法的方法体逐条去掉一条规则，60 个变体（`evidence/cycle-54/lane-b-step4/m06/methods.json`），在 `ce96a67` 与 M-06 开始之前的 `0ce7c06` 上各跑一次（`methods-end.txt`、`methods-0ce7c06.txt`），只跑调用这七个方法的测试文件：方法体只有它们执行得到（`run_methods.py`；文件由编译器的调用点给出）。`0ce7c06` 上被抓到、现在没有的有 11 个，下表 6 个是本步失去的，在本步起点 `a816f3d` 上还被抓到（`methods-a816f3d.txt`）；DU4、DU7 在第 (1) 步失去，DK8 在第 (2) 步，DU1、DU8 在第 (3) 步，都列在那一步的「缺口」。这些缺口照账本 N-130 (3) 处理，不补测试。
+
+  | 方法 | 规则 | 变体 | 原来断言它的单元 |
+  |---|---|---|---|
+  | `create_fact` | 它的写引起计算 | DC2 | M6-06 |
+  | `create_fact` | 建的行有状态机的初始状态 | DC8 | M6-07 |
+  | `create_facts_batch` | 同上 | DB8 | M6-07 |
+  | `update_fact` | 它的写引起计算 | DU2 | M6-05 |
+  | `update_relation` | 同上 | DR2 | M6-05、M6-11 |
+  | `update_relation` | 不能写归声明所有的列 | DR1 | M6-11 |
+  | `create_fact` | 返回所建的行 | Cr | M6-07 |
+  | `create_facts_batch` | 返回所建的各行 | Br | M6-07 |
+
+  - 末两行由验收者找出（`evidence/cycle-54/lane-b-step4-acceptor/variants/methods-own.json`），第 (5) 步补登；本步的 60 个变体没有返回值这一类。第 (5) 步删除了这些方法，表中各行随之不再有对象。
+  - 本步的编号与第 (3) 步的 `methods.json` 不同：那里的 DU7、DU8 是这里的 DU8、DU9。
+  - 现在仍被抓到的 8 个：`create_facts_batch` 的写引起计算（DB2，靠 M6-28），与七个方法各自的写交给第 1 阶段与提交后的通知（DC3、DB3、DU3、DD3、DK3、DR3、DX3，靠 M6-02、M6-03、M6-28）。
+  - 其余 41 个在 `0ce7c06` 上就没有测试抓到，与 M-06 的裁定无关。其中有派生列守卫五条（`create_fact`、`create_facts_batch`、`delete_fact`、`create_relation`、`delete_relation`）；连同 DU1、DR1，七条守卫现在都没有测试。
+- **处置合计。** 17 组：迁到交互派发 6，留在测试支撑入口 11。没有随写面删除的。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」，照字面计，每行 1：M6-01 计 3，M6-05 计 2，M6-06 计 3，M6-07 计 5，M6-11 计 4，合计 17。
+- **随写面删除的状态（D-14）。** 没有：本步不删符号。
+- **测试数。** 没有增减测试块。
+- **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 5 个文件与基线逐段比，29 段差异都落在上面两张表的行范围里，输出 `evidence/cycle-54/lane-b-step4/m06/class-b.txt`。每一段都读过，没有与被删写面无关的改动。其中 5 段在单元之内、不在任何一组的行范围里，都是新交互的声明与处理器：`src/computations/agg_differential_oracle_test.mbt` 2010，`src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` 623、627，`src/merged_and_downstream_freeze_test.mbt` 628、704。
+
+### M-06 第 (5) 步：业务事务作用域的末批，与七个直写方法的删除（第 54 圈 B 路）
+
+- **本步的 4 个单元。** M6-02、M6-03、M6-04、M6-28，都整单元裁定完毕；32 个单元至此全部裁定。
+- **读的版本。** 原文读基线 `e225a67`，「基线行」是基线行号；「现在的位置」是 `31b49d1` 的行号。测试的改写与删除在同一个提交 `8adf0d1`。
+- **共用的依据。** (a)、(d)、(e) 沿用「M-05 第 (6) 步第二批」一节的定义。
+- **事务内派发与直接写的不同。** 见第 (2) 步同名一条，表里不再重复。
+- **变体。** `evidence/cycle-54/lane-b-step5/variants/own.json` 与 `again.json`，结果 `own*.txt`、`again*.txt`。表里的行号出自它们的日志；S-1、S1、W8 三个另只对这两个文件在 js 上各跑一次得出行号（`evidence/cycle-54/lane-b-step5/variants/lines.txt`）。
+
+| 单元 | 文件 | 名字 | 基线行 |
+|---|---|---|---|
+| M6-02（C2-10） | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 |
+| M6-03（C2-11） | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 |
+| M6-04 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | 测试块 `BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, …` | 1422–1433 |
+| M6-28（C2-58） | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 |
+
+裁定：
+
+| 单元 | 组 | 基线行 | 涉及的写面 | 原断言表达的行为 | 处置 | 现在的位置 | 理由 |
+|---|---|---|---|---|---|---|---|
+| M6-02 | 事务里的写触发 outbox、外部过程、定时器，与脱敏后的提交后通知 | 249–303；断言 305–364、368–377 | `BusinessTransactionScope::create_fact`、`update_fact`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation` | 每种写各留下应有的 outbox、外部过程命令、超时与定时器各行，密值不出现在 outbox 与通知里 | 迁到交互派发 | 344–399；断言 401–460、468–486 | 四个新交互在一个事务里派发五次，每次写仍由同一组钩子处理，断言行没有改。另加两条：提交之前没有通知（397），通知里确有 `j_ep` 的行（468–476），否则密值一条对空的通知也成立。W8（第 1 阶段钩子返回的事件不再传播）使 411 失败 |
+| M6-02 | 提交后通知的操作号等于事务名 | 366–367 | 同上六个 | 事务自己的写，提交后以事务名为操作号通知一次 | 随写面删除 | — | 只有直写的变更这样通知，它们没有了，事务名不再是任何通知的操作号。派发的通知用各自的事件号，改为断言这一点：462–467，五次派发、次序相同。T9（提交后的处理改用事务名作操作号）使 464 失败 |
+| M6-02 | 与失败的派发混用 | 379–416；断言 418–447 | `BusinessTransactionScope::create_fact` | 失败的派发不留任何行，也不带走事务里已写下的 | 迁到交互派发 | 488–528；断言 530–559 | 先写下的那一行改为先派发一次，断言行没有改，另断言这次派发没有错误。S3（失败的派发写下的行留在事务里）使 530 失败 |
+| M6-02 | 外层回滚 | 449–492；断言 493–503 | `BusinessTransactionScope::create_fact` | 事务报错之后，outbox、外部过程、定时器、通知都不多出一行 | 迁到交互派发 | 561–616；断言 617–628 | 两行改由派发建，断言行没有改。派发若自己失败，原断言也会成立，所以另断言报错之前事务里数得到这两行（618）。S10（中止的事务仍提交）使 619 失败 |
+| M6-02 | 播种 `j_to_delete` | 235–243 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 事务里要删的那一行 | 留在测试支撑入口 | 328–338 | (e) |
+| M6-03 | 保存点之外与成功的保存点里的写 | 1233–1240、1312–1321；断言 1338–1340、1367–1368、1376–1378 | `BusinessTransactionScope::create_fact` | 两行与它们的外部过程命令都留下 | 迁到交互派发 | 1240–1241、1273–1276；断言 1285–1289、1316–1317、1325–1327 | 派发已有的 `CreateSpJob`。留下的写现在有派发结果与提交后处理，所以 1339–1340 的「0 条」改为恰好没有回滚的那几次：结果四条，处理器两次。S-2（回滚的保存点留下提交后处理）使 1286 失败，W11（成功的保存点被回滚）使 1317 失败 |
+| M6-03 | 回滚的保存点里的写 | 1250–1274、1284–1288、1297–1310；断言 1338–1363、1369–1371、1384 | `BusinessTransactionScope::create_fact`、`update_fact` | 两行、一次派发都不留下，也没有 outbox、命令、定时器、提交后处理 | 迁到交互派发 | 1243–1271；断言 1285–1312、1318–1320、1333 | `CreateSpJob` 加可选的 `due_at`，带它就建有定时器的一行；改 `sp_a1` 由新交互 `SetSpNote` 做。断言行没有改。S-1（保存点失败时不回滚）使 1292 失败 |
+| M6-03 | 回滚之后的更新取到的旧值与变更列 | 1323–1334；断言 1386–1419 | `BusinessTransactionScope::update_fact` | 回滚之后再更新两行，旧值是事务之前的，变更列只有 `note` | 迁到交互派发 | 1278–1281；断言 1335–1366 | 两次更新改由 `SetSpNote` 派发。注释里「restored baseline」的说法随基线快照删去；关于原子写的断言在 M-01 第 4 步已处置（那里的 B1–B3）。S-1 先停在 1292；把 1291–1333 的断言临时去掉之后，它使 1340 失败（多出一条旧更新的 outbox） |
+| M6-03 | 播种两个账户 | 1210–1227 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 要更新的两行 | 留在测试支撑入口 | 1213–1234 | (e) |
+| M6-04 | 名字 | 1423 | — | 名字说「截去直写」「恢复基线快照」 | 改名（D-14） | 1370 | 现名 `BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint (SQLite + PostgreSQL)`，说的是现在断言的内容 |
+| M6-28 | 空批 | 154–156 | `Controller::create_facts_batch`（M-05 已改经测试支撑入口） | 空数组不报错，返回空数组 | 留在测试支撑入口 | 164–168 | (a)：入口对空数组与原方法一样直接返回 |
+| M6-28 | 批量建两行 | 158–199 | 同上 | 返回两行，计数、合计、outbox、围栏、定时器一次到位 | 留在测试支撑入口 | 170–213 | (a)：被测对象是批量写引起的传播，入口与处理器用同一个批量助手 |
+| M6-28 | 事务里批量建行 | 220–231；断言 262–276 | `BusinessTransactionScope::create_facts_batch` | 提交之后计数、合计、outbox、定时器都含这一行 | 迁到交互派发 | 234–248；断言 282–296 | 新交互 `ImportTaskRow` 的处理器用 `ActionWriteContext::create_facts_batch` 写一行，仍是批量写。断言行没有改。S1（成功的派发被回滚）使 288 失败 |
+| M6-28 | 回滚的保存点里批量建行 | 232–258；断言 262–276 | 同上 | 回滚的那一批不留行、不改计数、不留 outbox 与定时器 | 迁到交互派发 | 249–278；断言 282–296 | 在保存点里派发同一个交互，之后报错。断言行没有改：多出一行时计数、合计与 8、3 两个总数都会变。S-1 使 288 失败（计数是 3，不是 2） |
+| M6-28 | 违反 `CheckConstraint` 的一批 | 278–312 | `Controller::create_facts_batch`（M-05 已改经测试支撑入口） | 报 `CheckConstraintViolation`，整批不留 | 留在测试支撑入口 | 298–334 | (d) |
+| M6-28 | 播种两个桶 | 143–152 | 同上 | 计数与合计的宿主行 | 留在测试支撑入口 | 151–162 | (e) |
+
+单元之外改动的声明与注释：
+
+| 文件 | 声明 | 基线行 | 改动 |
+|---|---|---|---|
+| `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `build_bt_direct_hooks_schema` | 70–192 | 加交互 `BtCreateJob`、`BtRelabelJob`、`BtDeleteJob`、`BtTagAndUntagJob`。只有 M6-02 用这个 schema |
+| `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | 测试块 `BusinessTransactionScope direct writes trigger …` | 1435–1448 | M6-02 的外壳，改名为 `BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)` |
+| `src/v21_batch_create_and_facade_test.mbt` | 文件头注释 | 1–6 | `BusinessTransactionScope` 一项改写为「单独与在业务事务里派发」 |
+| `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run`（M6-16，第 (2) 步已裁定） | 1014–1014 | 只加一条断言：第 1 阶段一波里计算写下的行，也在派发的结果里。原有断言没有动，裁定不变 |
+
+- 另加两个辅助函数 `sp_job_ctx`、`sp_note_ctx`，只供 M6-03 造派发的载荷。
+- 夹具里的 `direct` 字样（`run_bt_direct_hooks_suite`、`BtDirectJob`、`bt_direct_all` 等）没有改：它们是标识，不出现在测试名里，改了会使每一行都与基线不同。
+- **处置合计。** 16 组：迁到交互派发 8，留在测试支撑入口 6，随写面删除 1，改名 1。
+- **判断数。** 照字面计，每行 1：M6-02 计 5，M6-03 计 4，M6-04 计 1，M6-28 计 6，合计 16。比第 (4) 步提案的 15 多 1：M6-28 的空批与批量建行，理由各有一句只属于自己，分开计。
+- **随写面删除的状态（D-14）。** 作用域的私有字段 `direct_events`、`tx_baseline_snapshots`、`tx_started_at_ms`；`clone_tx_baseline_snapshots`、`restore_tx_baseline_snapshots`；`Scheduler::propagate_with_insert_clock`；`ComputationContext` 的私有字段 `insert_clock_ms` 与 `Controller::run_phase1_hooks_and_propagate_once` 的同名参数。随之不再有的规则：提交时为直写再走一次第 1 阶段；直写的行与它们引起的行，`NowMs` 取事务开始的时刻。后一条的测试在第 (2) 步随 M6-13 删除。
+- **随写面删除的测试。** 断言一条，即表中 M6-02 第二行。测试块没有减少。
+- **直写方法失去测试的规则。** 各步「缺口」里的行随方法一起没有了，不再是缺口。
+- **测试数。** 裁定与删除不增减测试块；两个新文件各加 2 块（见「新增测试文件」），native 与 js 各增 4。没有减少。
+- **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 3 个文件与基线逐段比，共 100 段。本步裁定的两个文件 61 段，其中 46 段落在本步各表的行范围里，输出 `evidence/cycle-54/lane-b-step5/class-b.txt`、`rev-compare.txt`。另 15 段由前面的里程碑登记：`run_atomic_baseline_suite` 4 段（基线 890–1076，M-01 第 4 步 W2-A），`run_batch_260_benchmark` 11 段（基线 347–445，C2-59，M-05 第 (6) 步首批）。第三个文件 `src/now_ms_default_insert_paths_test.mbt` 39 段，本步只加了基线 1014 处的一条断言；其余由第 (1)、(2) 步与 M-05 登记，基线 365 一段在第 (2) 步验收的 `evidence/cycle-54/lane-b-acceptor/class-b/class-b.txt` 里已经同样列为不在表中，不是本步带来的。本步的 46 段都读过，没有与被删写面无关的改动。其中 8 段在单元之内或 schema 里、不在任何一组的行范围里，都是新交互的声明、登记与处理器：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 230、1113、1117、1168、1191，`src/v21_batch_create_and_facade_test.mbt` 103、108、140。M6-03 的差异里还含 M-01 第 4 步 B1–B3 已删的原子写（1241、1276、1289、1394、1402）。
+
 
 ## 可执行文档
 
@@ -1168,9 +1460,15 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/migration/recompute_write_authorization_wbtest.mbt` | 设计 D-19、D-13 (i)，账本 N-62 (7)、N-63 (2)(3)、N-66 (1)–(3)；台账 `docs/escaped-defects/2026-12-22-migration-writes-what-a-computation-does-not-own.md`（`tier: full`） | 包内白盒，九个测试块，各两库，整体与分批：交回的补丁、状态机映射、没有 handle 的重建、逐个写声明的拒绝，与各自的对照。在 `afe1f0c` 上失败两块，对照通过，native 与 js；逐个写声明的一块随修复 `5791194` 写成；handle 报出别的列的一块（`e13b432`）与运行时才要删的一块（`78f75ad`）因变体 W11、W12、H05 补写，没有先红 |
 | `src/migration/hard_delete_output_wbtest.mbt` | 账本 N-105 (2)；台账 `docs/escaped-defects/2026-12-22-migration-sets-is-deleted-without-deleting.md`（`tier: full`） | 包内白盒，两个测试块，各两库，整体与分批：目标带 `_isDeleted_` 时删行，列给审批的与真正删的一致。在 `7c46de1` 上都失败，native 与 js |
 | `src/migration/computation_replaced_wbtest.mbt` | 账本 N-105 (1)、N-106；台账 `docs/escaped-defects/2026-12-22-migration-hands-on-state-of-an-earlier-target.md`、`…-migration-makes-rows-of-a-replaced-computation-again.md`（都是 `tier: full`） | 包内白盒，十一个测试块，各两库：换目标的计算从空状态开始；换 id、换来源的 `Transform` 不重复产出行；没有记下的行失败关闭与两步的走法；对照。在 `248dadb` 上失败七块，在 `c8616c4` 上失败两块，native 与 js |
-| `src/foreign_key_column_owner_test.mbt` | 设计 D-11 (iv)，账本 N-108；台账 `docs/escaped-defects/2026-12-22-one-column-has-two-declared-owners.md`（`tier: full`） | 根包黑盒，两个测试块。只编译的一块：同一张表的每两个记录上各放一条以外键存储的关系与一个属性，乘以两方由谁拥有、基数、声明次序，三种结果（接受、两个属主、同一记录重名）逐格核对。写入的一块两库：属性的值不因建连接而变，或编译拒绝并点名那一列。在 `e4c7f07` 上都失败，native 与 js；`same_merged` 一行的期望列名在修复提交 `d296914` 里由输入的名字改为合并实体的名字（报错点的是先撞上的那个名字） |
-| `src/foreign_key_host_rows_test.mbt` | 账本 N-110、N-111；台账 `docs/escaped-defects/2026-12-23-foreign-key-hosts-taken-from-other-inputs.md`（`tier: full`） | 根包黑盒，三个测试块，各两库：删连接、删记录、换连接时别的输入的行不变，自己的行照旧处置。在 `24fd530` 上都失败，native 与 js；「离开视图」的几行是修复提交 `42549df` 里补的 |
+| `src/foreign_key_column_owner_test.mbt` | 设计 D-11 (iv)，账本 N-108；台账 `docs/escaped-defects/2026-12-22-one-column-has-two-declared-owners.md`（`tier: full`） | 根包黑盒，两个测试块。只编译的一块：同一张表的每两个记录上各放一条以外键存储的关系与一个属性，乘以两方由谁拥有、基数、声明次序，三种结果（接受、两个属主、同一记录重名）逐格核对。写入的一块两库：属性的值不因建连接而变，或编译拒绝并点名那一列。在 `e4c7f07` 上都失败，native 与 js；`same_merged` 一行的期望列名在修复提交 `d296914` 里由输入的名字改为合并实体的名字（报错点的是先撞上的那个名字）。第 54 圈（账本 N-118 (4)，w14）：第一块的属主多一种 `fence`，即外部过程以这个属性为围栏；984 格变为 1148 格，原有的格不变 |
+| `src/foreign_key_host_rows_test.mbt` | 账本 N-110、N-111；台账 `docs/escaped-defects/2026-12-23-foreign-key-hosts-taken-from-other-inputs.md`（`tier: full`） | 根包黑盒，三个测试块，各两库：删连接、删记录、换连接时别的输入的行不变，自己的行照旧处置。在 `24fd530` 上都失败，native 与 js；「离开视图」的几行是修复提交 `42549df` 里补的。第 54 圈（账本 N-118 (4)，w01）：多两种情形，`Lk` 声明在视图的视图上，外键由事实占列与依赖级联 |
 | `src/migration/takeover_merged_input_wbtest.mbt` | 账本 N-111；台账同上 | 包内白盒，一个测试块，两库：计算接手实体或关系时，列给审批的行等于迁移真正改动的行。在 `001696e` 上失败，native 与 js |
+| `src/migration/takeover_nested_merged_entity_wbtest.mbt` | 账本 N-118 (4)，w19 | 包内白盒，一个测试块，两库，外键在来源与在目标各一次：计算接手声明在两层合并的实体上的关系时，列给审批的行是每个输入里有连接的行，等于迁移真正改动的行。写成时就通过；判别由变体证明（`evidence/cycle-54/lane-b-step3/gaps/`），下同 |
+| `src/link_target_membership_test.mbt` | 账本 N-118 (4)，w05 | 根包黑盒，一个测试块，两库：关系的一端声明为视图或合并实体的一个输入时，连到视图之外、别的输入的行被拒，报错点名那一行、那一端与声明的实体，不留连接；三种基数 × 两端，各有接受的对照 |
+| `src/runtime/business_transaction_known_secrets_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-secret-values-known-in-a-business-transaction.md`（`tier: full`） | runtime 包黑盒，两个测试块，SQLite 与 PostgreSQL 各一：机密值的 16 种来历 × 4 种错误出口，加准入条件自己、审计回调、`after_commit`、`post_commit`、保留清理的报错，都已脱敏；另核对只读 `Get` 的 `after_dispatch` 返回值。在 `dfa9e17` 上都失败，native 与 js。它取代 `dfa9e17` 里的 `business_transaction_read_secrets_test.mbt`，那个文件只在这两个提交之间存在 |
+| `src/runtime/business_transaction_scope_lifecycle_test.mbt` | M-06 第 (5) 步：删除直写时改过的 `run_in_business_transaction` 与 `with_savepoint` 里，原来没有测试的规则 | runtime 包黑盒，两个测试块，SQLite 与 PostgreSQL 各一：回滚的保存点不留下遥测、并通知钩子回滚；派发失败与只读 `Get` 被拒同样通知；提交或失败之后作用域拒绝派发、开保存点与读；离开保存点与事务的错误按机密列名去掉参数 |
+
+第 54 圈另在 `src/core/external_process_coownership_and_settle_match_test.mbt` 末尾加一个测试块（账本 N-118 (4)，w07；native、js 与 wasm-gc）：外部过程在结果里把记录状态机的状态改成没有声明的状态，编译拒绝，不论过程有没有把它写成 `state_property`；`on_completed`、`on_failed` 各一次，改成声明过的状态作对照。该文件原有的块不变。
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

@@ -1,0 +1,108 @@
+///|
+async fn zz_dispatch(part : String, by : String, inner : &@driver.DatabaseDriver) -> String raise Error {
+  let later : RclLater = { change: None }
+  let driver : RclDriver = { inner, later }
+  let cond = Some(@core.Conditions::single(@core.Condition::new("small", handler_name=Some("small"))))
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zz", entities=[@core.Entity::new("Pay", properties=[@core.Property::int("amount"), @core.Property::string("note", nullable=true)])],
+    interactions=[
+      @core.Interaction::public(name="PayIt", action=@core.Action::new("PayIt", kind=Custom("PayIt")), conditions=cond, persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None)),
+      @core.Interaction::public(name="See", action=@core.Action::new("See", kind=Get), conditions=cond, data=Some(@core.Data::new("Pay"))),
+    ])])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let own : Map[String, @driver.SqlValue] = Map([("amount", Int(1L))])
+  let ids : Array[@driver.SqlValue] = [Text("a")]
+  let of = fn(c : @runtime.InteractionContext) { if part == "metadata" { c.metadata } else { c.payload } }
+  let admit = fn(c : @runtime.ConditionCheckContext) -> Bool {
+    let seen = if part == "options" { true } else { of(c.interaction_ctx).get("amount") is Some(Int(n)) && n <= 10L }
+    let m = if by == "caller" { own } else { of(c.interaction_ctx) }
+    if part == "options" {
+      // Neither handler is given the options: only the caller can change them.
+      if by == "caller" { ids.push(Text("b")) }
+    } else if by != "none" {
+      later.change = Some(() => m["amount"] = Int(1000L))
+    }
+    seen
+  }
+  if by == "policy" {
+    ctrl.register_policy_condition("small", fn(c) { if admit(c) { Allow } else { @runtime.PolicyDecision::deny(code="no", reason="no") } })
+  } else {
+    ctrl.register_condition("small", fn(c) { admit(c) })
+  }
+  ctrl.register_action("PayIt", async fn(w, c) {
+    let _ = w.find_records("Pay")
+    let _ = w.create_fact("Pay", Map([("amount", of(c).get("amount").unwrap_or(Null))]))
+  })
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  if part == "options" {
+    for id in ["a", "b"] { let _ = tw.create_fact("Pay", Map([("id", rcl_text(id)), ("amount", Int(5L))])) }
+  }
+  later.change = None
+  let ctx = if part == "metadata" { @runtime.InteractionContext::new(user_id=Some("u"), metadata=own) } else { @runtime.InteractionContext::new(user_id=Some("u"), payload=own) }
+  if part == "options" {
+    let options = @runtime.DispatchOptions::new(query=Some(@runtime.GetQueryOptions::new(match_exp=Some(In("id", ids)))))
+    let res = ctrl.dispatch("See", ctx, options~)
+    return "changed=\{ids.length() == 2} returned=" + res.data.map(r => r.id().unwrap_or("?")).join(",")
+  }
+  let _ = ctrl.dispatch("PayIt", ctx)
+  let ev = inner.query("SELECT * FROM \"_InteractionEvent_\"", [])[0]
+  "changed=\{by != "none" && later.change is None} pay=" + ctrl.find_records("Pay").map(r => @debug.to_string(r.get("amount"))).join(",") + " audit: " + @debug.to_string(ev.get("payload_json"))
+}
+
+///|
+async test "zz dispatch parts" {
+  for part in ["payload", "metadata", "options"] {
+    for by in ["none", "caller", "condition", "policy"] {
+      let got = rcl_on_both("zz_d", driver => zz_dispatch(part, by, driver))
+      println("ZZD \{part} \{by}: \{got}")
+    }
+  }
+}
+
+///|
+/// What an action and an after_dispatch handler were given or handed over.
+async test "zz inside an interaction" {
+  for how in ["none", "patch", "create", "returned", "mutations"] {
+    let got = rcl_on_both("zz_i", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let base = rcl_schema(EventTrack, false, @core.AsyncConfig::new())
+      ignore(base)
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zz", entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("peer"), @core.Property::string("own", nullable=true), @core.Property::string("note", nullable=true)])],
+        computation_bindings=[@core.ComputationBinding::new(id=Some("own"), target=Property(record="Src", property="own"), spec=Transform(@core.TransformSpec::new(track=DataTrack(record_name="Src", attribute_query=["peer"]), callback_name="own")))],
+        interactions=[@core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")))])])
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_transform_property("own", fn(_c, r) { r.bind(x => x.get("peer")) })
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("id", rcl_text("s")), ("peer", rcl_text("p"))]))
+      ctrl.register_action("Act", async fn(w, _c) {
+        let patch : Map[String, @driver.SqlValue] = Map([(if how == "patch" { "note" } else { "peer" }, rcl_text("q"))])
+        if how == "patch" { later.change = Some(() => patch["own"] = rcl_text("forged")) }
+        if how == "create" {
+          let given : Map[String, @driver.SqlValue] = Map([("id", rcl_text("s0")), ("peer", rcl_text("new"))])
+          later.change = Some(() => given["own"] = rcl_text("forged"))
+          let made = w.create_fact("Src", given)
+          made.fields["peer"] = rcl_text("tampered")
+          return
+        }
+        let rows = w.update_fact("Src", Eq("id", rcl_text("s")), patch)
+        if how == "returned" { for r in rows { r.fields["peer"] = rcl_text("tampered") } }
+      })
+      ctrl.register_after_dispatch("Act", c => {
+        if how == "mutations" { for m in c.mutations { zz_t(m) } }
+        Map([])
+      })
+      let r = ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u")))
+      let row = ctrl.find_records("Src")[if how == "create" { 1 } else { 0 }]
+      "peer=" + @debug.to_string(row.get("peer")) + " own=" + @debug.to_string(row.get("own")) + " reported=" + r.mutations.map(m => @debug.to_string(m.record.bind(x => x.get("peer")))).join(",")
+    }) catch { e => @debug.to_string(e) }
+    println("ZZI " + how + ": " + got)
+  }
+}
+
+///|
+fn zz_t(m : @storage.RecordMutationEvent) -> Unit {
+  if m.record is Some(r) { r.fields["peer"] = rcl_text("tampered") }
+}

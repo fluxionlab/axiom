@@ -1,0 +1,103 @@
+# the failing assertion of each variant, from the raw logs; long lists: only the lines that differ, cut
+## gaps
+== w01_only_one_view_is_taken_off_a_host
+   foreign_key_host_rows_test.mbt:450 -> src/foreign_key_host_rows_test.mbt:383:3-383:52@fluxionlab/axiom FAILED: `"reliance, relation, delete the peer, sqlite: own gone, other nothing, 0 peer\nreliance, relation, delete the peer, postgres: own gone, other nothing, 0 peer\nreliance, fact, delete the
+      -reliance on a view of a view, fact, delete the peer, sqlite: own gone, other gone, 0 peer
+      -reliance on a view of a view, fact, delete the peer, postgres: own gone, other gone, 0 peer
+      +reliance on a view of a view, fact, delete the peer, sqlite: own gone, other the peer, 0 peer
+      +reliance on a view of a view, fact, delete the peer, postgres: own gone, other the peer, 0 peer
+   foreign_key_host_rows_test.mbt:401 -> src/foreign_key_host_rows_test.mbt:383:3-383:52@fluxionlab/axiom FAILED: `"computed links, fact, unlink the other row, sqlite: own the peer, other the peer, 1 peer\ncomputed links, fact, unlink the other row, postgres: own the peer, other the peer, 1 peer\ncom
+      -on a view of a view, fact, unlink the other row, sqlite: own the peer, other nothing, 1 peer
+      -on a view of a view, fact, unlink the other row, postgres: own the peer, other nothing, 1 peer
+      -on a view of a view, fact, unlink all, sqlite: own nothing, other nothing, 1 peer
+      -on a view of a view, fact, unlink all, postgres: own nothing, other nothing, 1 peer
+      +on a view of a view, fact, unlink the other row, sqlite: own the peer, other the peer, 1 peer
+      +on a view of a view, fact, unlink the other row, postgres: own the peer, other the peer, 1 peer
+      +on a view of a view, fact, unlink all, sqlite: own nothing, other the peer, 1 peer
+      +on a view of a view, fact, unlink all, postgres: own nothing, other the peer, 1 peer
+== w05_the_target_of_a_new_link_is_not_checked
+   link_target_membership_test.mbt:99 -> src/link_target_membership_test.mbt:141:3-141:28@fluxionlab/axiom FAILED: `[ ("n:1, at source false, on In1, In1 in, sqlite", ("linked", 1)), ("n:1, at source false, on In1, In1 in, pg", ("linked", 1)), ("n:1, at source false, on In1, In2 in, sqlite", ("linked
+== w07_a_state_machine_and_the_patches_of_a_process_need_not_agree
+   core/external_process_coownership_and_settle_match_test.mbt:967 -> src/core/external_process_coownership_and_settle_match_test.mbt:1028:7-1031:8@fluxionlab/axiom FAILED: `"accepted" != "proc: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine"` diff: -"accepted" +"proc:
+      -"accepted"
+      +"proc: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine"
+== w14_a_fence_may_be_the_foreign_key_of_a_relation
+   foreign_key_column_owner_test.mbt:214 -> src/foreign_key_column_owner_test.mbt:272:3-272:23@fluxionlab/axiom FAILED: `[ "relation on Base, property on V, owner fence, computed false, at target false: accepted, not two owners", "relation on Base, property on V, owner fence, computed false, at target t
+      -[
+      +[]
+== w19_the_inputs_of_an_inner_merged_entity_are_not_opened
+   migration/takeover_nested_merged_entity_wbtest.mbt:80 -> src/migration/takeover_nested_merged_entity_wbtest.mbt:134:3-134:28@fluxionlab/axiom FAILED: `[ ( false, [["rec_7"]], [], "DestructiveComputedOutput(\n data_context=\"relation:Lk\",\n record_name=Some(\"Lk\"),\n unexpected_ids=[\"rec_3\", \"rec_5\"],\n missing
+## step
+== E1_a_business_transaction_counts_what_is_committed_only
+   v21_record_reader_and_policy_test.mbt:1697 -> src/v21_record_reader_and_policy_test.mbt:559:3-562:4@fluxionlab/axiom FAILED: `Some( { one_name: Some("Alice"), records_count: 4, page_count: 2, page_total: Some(4), relations_count: 1, total_count: 3, agg_sum: 1000, global_val: Some(4), now_ms: 1700000128456
+== S10_what_an_aborted_business_transaction_wrote_is_committed
+   v21_record_reader_and_policy_test.mbt:1709 -> src/v21_record_reader_and_policy_test.mbt:1527:3-1527:41@fluxionlab/axiom FAILED: `1 != 0` diff: -1 +0
+      -1 +0
+      +
+== S11_a_Public_interaction_dispatched_in_a_business_transaction_counts_as_Protected
+   runtime/external_process_coownership_guard_test.mbt:799 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(result_url) for Public interaction update_fact with guard, in a business transaction, got Ok(())
+   runtime/external_process_coownership_guard_test.mbt:806 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(result_url) for Public interaction update_fact with guard, in a business transaction, got Ok(())
+== S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back
+   filtered_views_cascade_test.mbt:931 -> src/filtered_views_cascade_test.mbt:841:3-844:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))` diff: Some(Int(-0 +1))
+   filtered_views_cascade_test.mbt:938 -> src/filtered_views_cascade_test.mbt:841:3-844:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))` diff: Some(Int(-0 +1))
+   pg_full_stack_transactions_e2e_test.mbt:547 -> fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+   v21_record_reader_and_policy_test.mbt:1697 -> src/v21_record_reader_and_policy_test.mbt:559:3-562:4@fluxionlab/axiom FAILED: `Some( { one_name: Some("Alice"), records_count: 3, page_count: 2, page_total: Some(3), relations_count: 1, total_count: 3, agg_sum: 600, global_val: Some(3), now_ms: 1700000128456,
+   v21_record_reader_and_policy_test.mbt:1709 -> src/v21_record_reader_and_policy_test.mbt:1607:3-1607:41@fluxionlab/axiom FAILED: `0 != 1` diff: -0 +1
+      -0 +1
+      +
+   v21_related_record_lock_test.mbt:802 -> src/v21_related_record_lock_test.mbt:1008:5-1008:43@fluxionlab/axiom FAILED: `0 != 1` diff: -0 +1
+      -0 +1
+      +
+   runtime/v21_row_lock_and_lock_records_test.mbt:286 -> src/runtime/v21_row_lock_and_lock_records_test.mbt:557:7-557:68@fluxionlab/axiom FAILED: `Some(Int(8)) != Some(Int(20))` diff: Some(Int(-8 +20))
+== S2_P6_the_writes_of_a_dispatch_in_a_business_transaction_are_not_propagated
+   filtered_views_cascade_test.mbt:931 -> src/filtered_views_cascade_test.mbt:841:3-844:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))` diff: Some(Int(-0 +1))
+   filtered_views_cascade_test.mbt:938 -> src/filtered_views_cascade_test.mbt:841:3-844:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))` diff: Some(Int(-0 +1))
+   pg_full_stack_transactions_e2e_test.mbt:547 -> src/pg_full_stack_transactions_e2e_test.mbt:479:3-479:77@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(3))` diff: Some(Int(-2 +3))
+   v21_record_reader_and_policy_test.mbt:1697 -> src/v21_record_reader_and_policy_test.mbt:559:3-562:4@fluxionlab/axiom FAILED: `Some( { one_name: Some("Alice"), records_count: 4, page_count: 2, page_total: Some(4), relations_count: 1, total_count: 4, agg_sum: 1000, global_val: Some(3), now_ms: 1700000128456
+== S3_W7_the_writes_of_a_failed_dispatch_stay_in_the_business_transaction
+   pg_full_stack_transactions_e2e_test.mbt:547 -> src/pg_full_stack_transactions_e2e_test.mbt:478:3-478:74@fluxionlab/axiom FAILED: `Some(Int(25)) != Some(Int(35))` diff: Some(Int(-25 +35))
+   v21_record_reader_and_policy_test.mbt:1709 -> src/v21_record_reader_and_policy_test.mbt:1607:3-1607:41@fluxionlab/axiom FAILED: `2 != 1` diff: -2 +1
+      -2 +1
+      +
+== S4_lock_records_of_a_business_transaction_locks_nothing
+   runtime/v21_row_lock_and_lock_records_test.mbt:286 -> src/runtime/v21_row_lock_and_lock_records_test.mbt:557:7-557:68@fluxionlab/axiom FAILED: `Some(Int(14)) != Some(Int(20))` diff: Some(Int(-14 +20))
+== S5_find_one_of_a_business_transaction_locks_nothing
+   v21_related_record_lock_test.mbt:802 -> fluxionlab/axiom/runtime.RuntimeError.TransactionRetryExhausted
+   runtime/v21_row_lock_and_lock_records_test.mbt:286 -> src/runtime/v21_row_lock_and_lock_records_test.mbt:466:5-466:35@fluxionlab/axiom FAILED: `["p1", "p2"] != ["p2"]` diff: -["p1", "p2"] +["p2"]
+      -["p1", "p2"] +["p2"]
+      +
+== S6_a_dispatch_in_a_business_transaction_always_reads_the_whole_old_record
+   runtime/v2_update_policy_pushdown_test.mbt:1117 -> src/runtime/v2_update_policy_pushdown_test.mbt:471:3-471:43@fluxionlab/axiom FAILED: `1 != 0` diff: -1 +0
+      -1 +0
+      +
+== S7_W5_a_handler_may_update_a_computed_column
+   runtime/external_process_coownership_guard_test.mbt:799 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(result_url) for Public interaction update_fact with guard, in a business transaction, got Ok(())
+   runtime/external_process_coownership_guard_test.mbt:1110 -> src/runtime/external_process_coownership_guard_test.mbt:1063:3-1066:4@fluxionlab/axiom FAILED: SQLite: unguarded Protected update on concrete member must fail
+   runtime/external_process_coownership_guard_test.mbt:1117 -> src/runtime/external_process_coownership_guard_test.mbt:1063:3-1066:4@fluxionlab/axiom FAILED: PostgreSQL: unguarded Protected update on concrete member must fail
+   runtime/external_process_coownership_guard_test.mbt:806 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(result_url) for Public interaction update_fact with guard, in a business transaction, got Ok(())
+== S8_a_second_row_with_the_same_identity_is_a_conflict
+   pg_full_stack_transactions_e2e_test.mbt:547 -> fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+== S9_W10_a_failed_dispatch_leaves_its_stage_P_behind
+   pg_full_stack_transactions_e2e_test.mbt:547 -> src/pg_full_stack_transactions_e2e_test.mbt:465:3-465:49@fluxionlab/axiom FAILED: `5 != 3` diff: -5 +3
+      -5 +3
+      +
+== T1_the_test_writer_s_create_fact_asks_no_guard
+   filtered_views_cascade_test.mbt:931 -> src/filtered_views_cascade_test.mbt:925:10-925:77@fluxionlab/axiom FAILED: expected DerivedFieldWriteForbidden on ApprovedUsers create
+   filtered_views_cascade_test.mbt:938 -> src/filtered_views_cascade_test.mbt:925:10-925:77@fluxionlab/axiom FAILED: expected DerivedFieldWriteForbidden on ApprovedUsers create
+   runtime/external_process_coownership_guard_test.mbt:799 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(result_url) for Controller::create_fact, got Ok(())
+   runtime/external_process_coownership_guard_test.mbt:806 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(result_url) for Controller::create_fact, got Ok(())
+== T2_the_test_writer_s_create_facts_batch_asks_no_guard
+   runtime/external_process_coownership_guard_test.mbt:799 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(review_note) for Controller::create_facts_batch, got Ok(())
+   runtime/external_process_coownership_guard_test.mbt:806 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(review_note) for Controller::create_facts_batch, got Ok(())
+== T3_the_test_writer_s_update_fact_asks_no_guard
+   runtime/external_process_coownership_guard_test.mbt:799 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(result_url) for Controller::update_fact even with version predicate, got Ok(())
+   runtime/external_process_coownership_guard_test.mbt:1110 -> src/runtime/external_process_coownership_guard_test.mbt:1103:3-1106:4@fluxionlab/axiom FAILED: SQLite: bare Controller update on concrete member must fail
+   runtime/external_process_coownership_guard_test.mbt:1117 -> src/runtime/external_process_coownership_guard_test.mbt:1103:3-1106:4@fluxionlab/axiom FAILED: PostgreSQL: bare Controller update on concrete member must fail
+   runtime/external_process_coownership_guard_test.mbt:806 -> src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(result_url) for Controller::update_fact even with version predicate, got Ok(())
+== T6_the_test_writer_s_update_relation_asks_no_guard
+   filtered_views_cascade_test.mbt:931 -> src/filtered_views_cascade_test.mbt:890:3-890:38@fluxionlab/axiom FAILED: `false` is not true
+   filtered_views_cascade_test.mbt:938 -> src/filtered_views_cascade_test.mbt:890:3-890:38@fluxionlab/axiom FAILED: `false` is not true
+## methods-before
+== DU4_update_fact_is_not_told_to_the_audit
+   runtime/v21_transactional_audit_test.mbt:881 -> src/runtime/v21_transactional_audit_test.mbt:828:3-828:69@fluxionlab/axiom FAILED: `Some(Int(20)) != Some(Int(15))` diff: Some(Int(-20 +15))
+   runtime/v21_transactional_audit_test.mbt:888 -> src/runtime/v21_transactional_audit_test.mbt:828:3-828:69@fluxionlab/axiom FAILED: `Some(Int(20)) != Some(Int(15))` diff: Some(Int(-20 +15))

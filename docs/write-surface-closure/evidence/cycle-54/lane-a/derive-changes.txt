@@ -1,0 +1,40 @@
+The change to the generator inputs in this step, other than the new input file classified.d/c54-calibration.py.
+Clause: design section 6, 「派发的补充」 (2), the re-evaluation of cycle 51: from the calibration batch of step (8) on, two adjudication batches
+may run in parallel, each with an input file of its own. The loader reads every file of classified.d/ into GROUPS and ROWS and stops when two
+files name the same row. disposition.py is not changed.
+Check: before c54-calibration.py was added, population.md came out byte-identical with the loader in place (regen.sh WORKTREE, see below).
+
+diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+index 4095216..588f24e 100644
+--- a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
++++ b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+@@ -1149,6 +1149,17 @@ ROWS.update({
+         '前提：TR-142、TR-143、TR-144 的裁定（条件 3 陈述了它们的状态）；裁定步取三行中最晚的一个，三行在附录 H 都是「不再裁定」，本行同（附录 H 规则 L5）。'),
+ })
+ 
++# One input file per adjudication batch (classified.d/*.py): each appends to GROUPS and ROWS of this module.
++import glob as _glob, os as _os
++for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'classified.d', '*.py'))):
++    _b = {'GROUPS': [], 'ROWS': {}}
++    with open(_f, encoding='utf-8') as _h:
++        exec(compile(_h.read(), _f, 'exec'), _b)
++    assert not (set(ROWS) & set(_b['ROWS'])), (_f, sorted(set(ROWS) & set(_b['ROWS'])))
++    GROUPS += _b['GROUPS']
++    ROWS.update(_b['ROWS'])
++
++
+ def ids():
+     return set(ROWS)
+ 
+
+$ with the loader, without an input file: bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+
+$ with c54-calibration.py
+population.md: identical to WORKTREE
+violations 0
+
+storage-consumers.tsv, the input of rules L4 and U8, is not changed. evidence/cycle-32/consumers.py on 39cf46a (population/consumers.txt) finds one
+consumer left, the others having got a capability parameter in M-04. The table says at which milestone a row waits for its consumers; taking the new
+one would move rows that wait for M-04 back to M-03, which is over. Its output is evidence for the batches that adjudicate those rows.

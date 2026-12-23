@@ -565,8 +565,16 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
       }
       if barrier_round.val == round_no.to_int() && barrier_arrived.val < 2 {
         barrier_arrived.val = barrier_arrived.val + 1
+        // Neither writes before both have read, however long the other takes on a
+        // busy machine. If it does not come at all, that is the failure reported.
         let mut spins = 0
-        while barrier_arrived.val < 2 && spins < 200 {
+        while barrier_arrived.val < 2 {
+          if spins >= 30_000 {
+            raise @runtime.RuntimeError::ActionFailed(
+              interaction="leave_on_call",
+              message="the other dispatch did not come to read, so there is no race to judge",
+            )
+          }
           @async.sleep(1)
           spins = spins + 1
         }
@@ -639,6 +647,8 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
         } catch {
           @runtime.RuntimeError::AdmissionDenied(..) =>
             denied_count = denied_count + 1
+          @runtime.RuntimeError::ActionFailed(message~, ..) =>
+            unexpected_err = Some(doc_name + ": " + message)
           other => unexpected_err = Some(doc_name + ": " + rt_err_str(other))
         }
       }

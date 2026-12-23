@@ -1,0 +1,24 @@
+   17.1  unchanged source: PASSES, 0 failing of 71 in the 12 selected files
+   19.5  2 trees ready, 13 variants
+   35.8  caught r guard create_fact: 3 failing of 45 (killers, 16s)
+            runtime/runtime_test.mbt:1787 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations")
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+  131.5  PASSES r secrets create_fact: 0 failing of 1200 (whole native suite, 105s)
+  222.8  PASSES r guard create_facts_batch: 0 failing of 1200 (whole native suite, 168s)
+  241.9  caught r guard update_fact: 7 failing of 45 (killers, 19s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+            runtime/runtime_test.mbt:951 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions")
+            runtime/runtime_test.mbt:1787 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations")
+  319.5  UNUSABLE r secrets create_facts_batch: 0 failing of 0 (whole native suite, 180s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  410.6  PASSES r secrets update_fact: 0 failing of 1200 (whole native suite, 162s)
+  506.3  PASSES r guard delete_fact: 0 failing of 1200 (whole native suite, 168s)
+  597.2  PASSES r guard create_relation: 0 failing of 1200 (whole native suite, 168s)
+  702.2  PASSES r secrets create_relation: 0 failing of 1200 (whole native suite, 188s)
+  795.4  PASSES r guard update_relation: 0 failing of 1200 (whole native suite, 181s)
+  818.0  caught r sequence: another than the declared one: 1 failing of 24 (killers, 23s)
+            computation_state_scope_test.mbt:743 ("a handle an application builds for a sequence numbers by the declaration or not at all")
+  891.4  PASSES r secrets update_relation: 0 failing of 1200 (whole native suite, 181s)
+  981.4  PASSES r setup: the accepted hashes: 0 failing of 1200 (whole native suite, 150s)
+  981.4  done: 9 PASSES, 1 UNUSABLE, 3 caught

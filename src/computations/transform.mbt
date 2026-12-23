@@ -271,13 +271,36 @@ async fn write_tf_relation_entries(
 }
 
 ///|
+/// The rows as a callback returned them. Each is written by statements of its
+/// own; the callback can keep the array and the maps, but from here on it cannot
+/// change what is asked about and written.
+fn settled_transform_rows(
+  rows : Array[TransformRowOutput],
+) -> Array[TransformRowOutput] {
+  rows.map(fn(row) {
+    match row {
+      EntityRow(fields) => TransformRowOutput::EntityRow(fields.copy())
+      RelationLink(source_id~, target_id~, properties~) =>
+        TransformRowOutput::RelationLink(
+          source_id~,
+          target_id~,
+          properties=properties.copy(),
+        )
+    }
+  })
+}
+
+///|
 fn TransformHandle::require_data_fn(
   self : TransformHandle,
 ) -> TransformDataFn raise @runtime.RuntimeError {
   match self.callbacks {
     Some(cbs) =>
       match cbs.get_transform_data(self.spec.callback_name) {
-        Some(f) => f
+        Some(f) =>
+          async fn(ctx, record) raise @runtime.RuntimeError {
+            settled_transform_rows(f(ctx, record))
+          }
         None =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=self.handle_id,
@@ -325,7 +348,10 @@ fn TransformHandle::require_event_fn(
   match self.callbacks {
     Some(cbs) =>
       match cbs.get_transform_event(self.spec.callback_name) {
-        Some(f) => f
+        Some(f) =>
+          async fn(ctx, event) raise @runtime.RuntimeError {
+            settled_transform_rows(f(ctx, event))
+          }
         None =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=self.handle_id,

@@ -1,0 +1,38 @@
+# Earlier variants whose edit lies in a declaration changed between 39cf46a and a71651b: selected by lane-a-fix-acceptor/variants/make.py with these two
+# commits, run with process-review-3/variants.py on a71651b, one tree. The last one is the acceptor's, with the test that catches it as its killer.
+   29.8  unchanged source: PASSES, 0 failing of 187 in the 15 selected files
+   31.0  1 trees ready, 10 variants
+   45.6  caught M update_owned_entity is not authorized: 6 failing of 59 (killers, 15s)
+            computation_write_authorization_test.mbt:616 ("computation write authorization: updating an owned row with the foreign key of a relation another computation owns is refused")
+            computation_write_authorization_test.mbt:598 ("computation write authorization: updating an owned row with the foreign key of a relation no computation owns is refused")
+            computation_write_authorization_test.mbt:636 ("computation write authorization: updating a column of an owned row another computation owns is refused")
+   59.6  caught M delete_owned_entity is not authorized: 2 failing of 59 (killers, 14s)
+            computation_write_authorization_test.mbt:858 ("computation write authorization: deleting rows of an entity the computation does not own is refused")
+            runtime/write_authorization_wbtest.mbt:688 ("write authorization: every write method changes only what the table of its owner allows")
+   71.7  caught A update_owned_entity does not record: 3 failing of 31 (killers, 12s)
+            computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+            computation_write_events_test.mbt:1234 ("computation write events: the rows a
+            computation_write_events_test.mbt:1698 ("computation write events: scheduled triggers and external process timeouts follow rows a computation writes before Skip")
+   83.8  caught A delete_owned_entity does not record: 4 failing of 31 (killers, 12s)
+            computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+            computation_write_events_test.mbt:1544 ("computation write events: a compute that writes before replacing the rows of its entity is propagated in write order")
+            computation_write_events_test.mbt:1551 ("computation write events: a delivered result whose callback writes before the rows are replaced is propagated in write order")
+   96.6  caught n02 an update changes the number unseen: 3 failing of 62 (killers, 13s)
+            computation_write_authorization_test.mbt:712 ("computation write authorization: updating an owned row with another number is refused")
+            settled_sequence_value_test.mbt:358 ("settled sequence value: a computation gives the number of its row when it creates the row and never changes it")
+            runtime/write_authorization_wbtest.mbt:688 ("write authorization: every write method changes only what the table of its owner allows")
+  110.4  caught n03 an update does not look at rows that came to match: 1 failing of 62 (killers, 14s)
+            runtime/write_authorization_wbtest.mbt:1313 ("write authorization: a row that appears after the numbers were compared keeps its number")
+  132.4  caught S12 rows without an account are refused only in the run: 2 failing of 44 (killers, 22s)
+            migration/computation_replaced_wbtest.mbt:856 ("rows of an earlier computation that kept no account of them are for an operator to decide on")
+            migration/computation_replaced_wbtest.mbt:1031 ("a Transform that follows events from now on takes no notice of the account it kept")
+  145.4  caught A2 a dispatch that is not audited runs the callbacks: 3 failing of 43 (killers, 13s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+  158.5  caught A8 a replay runs the callbacks: 2 failing of 43 (killers, 13s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+  172.2  caught x context update_owned_entity: patch: 1 failing of 16 (killers, 14s)
+            runtime/write_authorization_wbtest.mbt:1078 ("write authorization: columns added to a request after it was authorized are not written")
+  172.2  done: 10 caught

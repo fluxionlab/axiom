@@ -329,7 +329,6 @@ pub using @runtime {
   type SideEffectContext,
   type SideEffectExecutionOutcome,
   type SideEffectResultEntry,
-  type StorageTransactionScope,
   type SubjectErasureRecordReport,
   type SubjectErasureReport,
   type SystemClock,

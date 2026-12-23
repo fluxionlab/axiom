@@ -8,8 +8,8 @@
 ///   multi-source self-loop row lock zero lost updates.
 /// - `RecordStateMachineSpec.initial_state_rules` with literal
 ///   `default_value` overlay + atomic insert-time materialization of `NOT NULL`
-///   `state_property` and `version_property = 0` across `Controller`,
-///   `ActionWriteContext`, and `BusinessTransactionScope` (single & batch),
+///   `state_property` and `version_property = 0` across `Controller` and
+///   `ActionWriteContext`, on its own and in a business transaction (single & batch),
 ///   same-transaction visibility before scheduler propagation, `fence_property`
 ///   protection, `DerivedFieldGuard` preservation, `compute_full` idempotency,
 ///   custom `compute_value_name` fallback, and relation-hosted `NOT NULL` RSM.
@@ -1042,55 +1042,39 @@ async fn run_atomic_init_rules_case(
       ": compute_full must not execute full recompute for already-materialized InitOrder rows",
   )
 
-  // D. BusinessTransactionScope::create_fact & create_facts_batch
+  // D. The same dispatch in a business transaction: the transaction reads the rows before its commit
   let btx_seen : Array[(String, Int64)] = []
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::default(),
     async fn(btx) {
-      let r1 = btx.create_fact(
-        "InitOrder",
-        Map([("amount", @driver.SqlValue::Int(300L))]),
+      let res = btx.dispatch(
+        "CreateInitOrdersViaAction",
+        @runtime.InteractionContext::new(),
       )
-      let r1_read = btx
-        .find_one(
-          "InitOrder",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1.id().unwrap())),
-        )
-        .unwrap()
-      btx_seen.push(
-        (
-          r1_read.get("status").bind(@driver.SqlValue::as_text).unwrap(),
-          r1_read.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
-        ),
-      )
-      let rb = btx.create_facts_batch("InitOrder", [
-        Map([
-          ("amount", @driver.SqlValue::Int(10L)),
-          ("is_vip", @driver.SqlValue::Bool(true)),
-        ]),
-        Map([("amount", @driver.SqlValue::Int(10L))]),
-      ])
-      for r in rb {
-        let rr = btx
-          .find_one(
-            "InitOrder",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r.id().unwrap())),
+      for ev in res.mutations {
+        if ev.record_name == "InitOrder" &&
+          ev.kind == @core.MutationEventKind::Create {
+          let rr = btx
+            .find_one(
+              "InitOrder",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev.record_id)),
+            )
+            .unwrap()
+          btx_seen.push(
+            (
+              rr.get("status").bind(@driver.SqlValue::as_text).unwrap(),
+              rr.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
+            ),
           )
-          .unwrap()
-        btx_seen.push(
-          (
-            rr.get("status").bind(@driver.SqlValue::as_text).unwrap(),
-            rr.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
-          ),
-        )
+        }
       }
     },
   )
   assert_eq(
     btx_seen,
-    [("manual_review", 0L), ("vip_review", 0L), ("auto_approved", 0L)],
+    [("vip_review", 0L), ("manual_review", 0L), ("auto_approved", 0L)],
     msg=label +
-      ": BusinessTransactionScope single & batch must materialize and expose initial state immediately",
+      ": single & batch rows of a dispatch in a business transaction must have their initial state there",
   )
 
   // E. Negative control: DerivedFieldGuard STILL rejects direct user write to status or ver

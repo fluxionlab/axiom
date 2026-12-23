@@ -1,0 +1,9 @@
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+TR-032	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
+TR-054	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
+TR-071	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/computations{fn allocate_steps_in_tx_for_spec}
+TR-148	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
+SC-015	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
+OV-002	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
+# 重裁 1: TR-071
+# 沿用 5: TR-032 TR-054 TR-148 SC-015 OV-002

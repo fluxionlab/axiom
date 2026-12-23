@@ -1213,7 +1213,11 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
               fn_name,
           )
       }
-      let extra_patch = patch_fn(ctx, host_rec, event_for_callback(event))
+      let extra_patch = patch_fn(
+        ctx,
+        host_rec.clone(),
+        event_for_callback(event),
+      )
       let extra_keys : Array[String] = []
       extra_patch.each(fn(k, _v) { extra_keys.push(k) })
       for k in extra_keys {

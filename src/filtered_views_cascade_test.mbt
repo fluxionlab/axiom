@@ -746,7 +746,7 @@ async fn verify_f3_filtered_views_reactive_cascade(
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation, BusinessTransactionScope::update_relation
+  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation on its own and in a business transaction
   let link1 = ctrl
     .test_writer(@test_support.TestCap::mint())
     .create_relation(
@@ -821,14 +821,18 @@ async fn verify_f3_filtered_views_reactive_cascade(
     Some(@driver.SqlValue::Int(0L)),
   )
 
-  // 5c. BusinessTransactionScope::update_relation inside run_in_business_transaction: isActive false -> true
+  // 5c. ActionWriteContext::update_relation inside run_in_business_transaction: isActive false -> true
   let bt_res = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="reactivate_assignment"),
     async fn(scope) {
-      let _ = scope.update_relation(
-        "Assignments",
-        link1_id,
-        Map([("isActive", @driver.SqlValue::Bool(true))]),
+      let _ = scope.dispatch(
+        "toggle_assignment_active",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("link_id", @driver.SqlValue::Text(link1_id)),
+            ("is_active", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
       true
     },

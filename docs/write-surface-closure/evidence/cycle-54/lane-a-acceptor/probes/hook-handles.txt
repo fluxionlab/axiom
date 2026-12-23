@@ -1,0 +1,3 @@
+# probes/hook-handles_test.mbt.txt as src/acc_hook_handles_test.mbt on d67ace4 (src/ = 39cf46a), SQLite; it uses the helpers of src/computation_state_scope_test.mbt
+native Total tests: 1, passed: 1, failed: 0.
+js Total tests: 1, passed: 1, failed: 0.

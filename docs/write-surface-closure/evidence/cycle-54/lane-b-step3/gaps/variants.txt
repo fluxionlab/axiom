@@ -1,0 +1,14 @@
+   17.4  unchanged source: PASSES, 0 failing of 11 in the 5 selected files
+   19.7  2 trees ready, 5 variants
+   32.9  caught w01 only one view is taken off a host: 2 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+   33.5  caught w05 the target of a new link is not checked: 1 failing of 1 (killers, 14s)
+            link_target_membership_test.mbt:99 ("link target membership: a link to a row the declared end does not have is refused, on SQLite and PostgreSQL")
+   34.3  caught w07 a state machine and the patches of a process need not agree: 1 failing of 4 (killers, 1s)
+            core/external_process_coownership_and_settle_match_test.mbt:967 ("a process sets the state of a record state machine only to a state the machine declares, whether or not it names it as its s
+   46.0  caught w19 the inputs of an inner merged entity are not opened: 1 failing of 1 (killers, 12s)
+            migration/takeover_nested_merged_entity_wbtest.mbt:80 ("a computation that takes over the links of a merged entity of merged entities is to delete those of every input")
+   47.0  caught w14 a fence may be the foreign key of a relation: 1 failing of 2 (killers, 14s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+   47.0  done: 5 caught

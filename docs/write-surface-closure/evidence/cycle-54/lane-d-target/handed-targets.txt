@@ -1,0 +1,22 @@
+open traits and function types that take a ComputationTarget
+  runtime  callback of ComputationRegistry::register_binding_factory
+  runtime  callback of ComputationRegistry::register_custom_binding_factory
+  runtime  callback of ComputationRegistry::register_custom_factory
+  runtime  callback of ComputationRegistry::register_factory
+  runtime  callback of Controller::register_computation_binding_factory
+  runtime  callback of Controller::register_computation_factory
+  runtime  callback of Controller::register_custom_computation_binding_factory
+  runtime  callback of Controller::register_custom_computation_factory
+  runtime  AsyncTaskLifecycleHook::should_skip_setup_init
+  runtime  AsyncTaskLifecycleHook::on_sync_output_produced
+  runtime  AsyncTaskLifecycleHook::on_async_scheduled
+  runtime  AsyncTaskLifecycleHook::keeps_tasks_of
+  runtime  RuntimeHook::on_async_scheduled
+calls of the trait methods
+  runtime/async_hook.mbt:52  keeps_tasks_of  copy  (target.owned_copy())
+  runtime/async_hook.mbt:75  on_async_scheduled  copy  (tx, computation_id, target.owned_copy(), host_id, detached_json(payload),)
+  runtime/async_hook.mbt:97  on_sync_output_produced  copy  (tx, computation_id, target.owned_copy(), host_id,)
+  runtime/scheduler.mbt:1536  on_async_scheduled  copy  (ctx, handle.id(), target.owned_copy(), host_id, detached_json(payload),)
+  runtime/scheduler.mbt:1654  should_skip_setup_init  single names only  (computation_id, target)
+  runtime/scheduler.mbt:2185  on_async_scheduled  copy  (handle_ctx, handle.id(), target.owned_copy(), host_id, detached_json(payload),)
+handed over as they are: 0

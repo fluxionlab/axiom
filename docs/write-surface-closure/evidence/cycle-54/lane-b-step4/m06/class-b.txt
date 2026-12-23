@@ -1,0 +1,31 @@
+# class_b.py on the tree rev_compare.py leaves at ce96a67
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1972-1972 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1975-1975 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1980-1982 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1983-1983 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1986-1986 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/async_computations/async_freshness_and_orphan_test.mbt baseline 1994-1994 in 1160-2112 async fn run_c1_s5_orphan_parking_and_displacement(
+listed 第 (4) 步: src/computations/agg_differential_oracle_test.mbt baseline 1961-1961 in 920-1973 fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
+listed 第 (4) 步: src/computations/agg_differential_oracle_test.mbt baseline 1962-1962 in 920-1973 fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
+listed 第 (4) 步: src/computations/agg_differential_oracle_test.mbt baseline 1971-1971 in 920-1973 fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
+listed 第 (4) 步: src/computations/agg_differential_oracle_test.mbt baseline 2010-2010 in 1975-2879 async fn run_m01_agg_diff_oracle_seed(
+listed 第 (4) 步: src/computations/agg_differential_oracle_test.mbt baseline 2784-2798 in 1975-2879 async fn run_m01_agg_diff_oracle_seed(
+listed 第 (4) 步: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt baseline 623-623 in 355-881 async fn run_v21_auto_create_host_matrix(
+listed 第 (4) 步: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt baseline 627-627 in 355-881 async fn run_v21_auto_create_host_matrix(
+listed 第 (4) 步: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt baseline 780-793 in 355-881 async fn run_v21_auto_create_host_matrix(
+listed 第 (4) 步: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt baseline 795-808 in 355-881 async fn run_v21_auto_create_host_matrix(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 11-12 in 1-17 
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 998-998 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 1003-1017 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 1019-1030 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 1032-1038 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 1044-1044 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt baseline 1046-1046 in 659-1128 async fn run_atomic_init_rules_case(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 628-628 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 704-704 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 768-768 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 770-770 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 772-782 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 787-790 in 493-885 async fn verify_d1_downstream_freeze_suite(
+listed 第 (4) 步: src/merged_and_downstream_freeze_test.mbt baseline 791-791 in 493-885 async fn verify_d1_downstream_freeze_suite(
+29 part(s), not listed: 0

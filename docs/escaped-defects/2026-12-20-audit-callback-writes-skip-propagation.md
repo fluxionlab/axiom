@@ -76,7 +76,8 @@ fix-commit: 29a0dd0d59ba9ba289e468d469ec5906f24c02c7
   |---|---|---|
   | `TransactionalAuditContext` | 没有写方法了；余下的公开方法只读，`dispatch` 报 `NestedDispatch` | covered（本条，删除） |
   | `ActionWriteContext` | 进派发的事件，由调度器传播，并入 `DispatchResult.mutations`；两个原子写方法例外，不传播 | debt → `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（`open`） |
-  | `BusinessTransactionScope`、`StorageTransactionScope`、`TestWriter` | 每次写入之后就地传播 | 不属本条；前两个的写方法由该任务 M-06 的后续步删除 |
+  | `BusinessTransactionScope`、`TestWriter` | 每次写入之后就地传播 | 不属本条；前一个的写方法由该任务 M-06 的后续步删除 |
+  | `StorageTransactionScope` | 类型已删除（同一任务 M-06 第 (2) 步，`1c2326a`） | 不适用 |
   | `ComputationContext` | 进计算的输出事件，或由调度器收集 | 不属本条 |
   | `ERStorage` | 交给调用者给的数组；调用要持有内核的能力 | 不属本条 |
 - red-first 证明（修复后；命令与结果）：删除型形态（见上）。修复提交 `29a0dd0d59ba9ba289e468d469ec5906f24c02c7` 删除这两个方法；`src/runtime/pkg.generated.mbti` 的差异是删除这两行（父提交 `5264e96` 上第 888、889 行），没有新增行，其余 `.mbti` 没有变化（`docs/write-surface-closure/evidence/cycle-53/lane-b-m06/m06/h4-deletion.txt`）。基线上的复现是本文件「逐格结论」所列的探针与输出（`evidence/cycle-1/`）。在修复提交上，探针编译失败，错误只有对这两个方法的 2 处 `[4015]`，native 与 js 相同，另有 1 处警告是包住它们的 `async fn` 不再挂起；这是删除型证明的预期形态，不是 `red [test-failure]`。受删除影响的既有测试的逐单元裁定见 `docs/write-surface-closure/test-changes.md`「M-06 第 (1) 步」。

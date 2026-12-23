@@ -1,0 +1,63 @@
+# escape-proof.sh against 5f3fc84, run by the acceptor from d67ace4; lines cut at 420 characters
+## native src returned*
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1052 ("returned output: a host row changed by the callback of a state machine is not what the machine goes on from") failed: src/returned_output_changed_later_test.mbt:1126:3-1126:39@fluxionlab/axiom FAILED: `"done/patched +71" != "done/patched +1"`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:743 ("returned output: arguments changed after a definition scheduled a task are stored as returned") failed: src/returned_output_changed_later_test.mbt:796:3-796:61@fluxionlab/axiom FAILED: `"{\"list\":[{\"value\":\"later\"},\"later\"],\"more\":\"later\"}" != "{\"list\":[{\"value\":\"returned\"}]}"`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1367 ("returned output: a payload changed after a plan returned it is announced as returned") failed: src/returned_output_changed_later_test.mbt:1410:3-1410:47@fluxionlab/axiom FAILED: `"{\"nested\":{\"value\":\"returned\"}} {\"nested\":{\"value\":\"later\"},\"changed\":true}" != "{\"nested\":{\"value\":\"returned\"}} {\"nested\":{\"value\":\"returned\"}}
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:845 ("returned output: an event changed after a hook returned it is propagated as returned") failed: src/returned_output_changed_later_test.mbt:853:3-853:34@fluxionlab/axiom FAILED: `"settlement false: {\"peer\":\"p\"} {\"peer\":\"later\"}\nsettlement true: {\"peer\":\"p\"} {\"peer\":\"later\"}" != ""`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:651 ("returned output: a patch changed after it was returned is written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"Patch: later/-/-\nPatch link: later/-/-\nPatchStep: later/-/-\nPatchStep link: later/-/-\nPatchEvent: later/-/-\nPatchEvent link: later/-/-" != "Patch: one/-/-\nPatch link: one/-/-
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:663 ("returned output: rows and links changed after a transform or a projection returned them are written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"DataTrack: later/later/- later/later/-\nDataTrack link: later/later/- later/later/-\nEventTrack: one/-/- later/later/-\nEventTrack link: one/-/- l
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:675 ("returned output: rows and links changed after an asynchronous definition returned them are written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"AsyncAtOnce: pushed/-/- later/later/- later/later/-\nAsyncAtOnce link: pushed/-/- later/later/- later/later/-\nAsyncResolved: pushed/-/- later/late
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1312 ("returned output: what the application is told of without a transaction is not what the framework goes on from") failed: src/returned_output_changed_later_test.mbt:1326:3-1326:34@fluxionlab/axiom FAILED: `"AfterPropagation, Action: {\"peer\":\"changed\"} {\"value\":\"given\"}\nAfterPropagation, Source: {\"peer\":\"changed\"} {\"value\":\"given\"}\nA
+Total tests: 9, passed: 1, failed: 8.
+ESCAPE-PROOF: red [test-failure]
+## native src/migration a?state?mapped*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:257 ("a state mapped otherwise after the mapping was approved is migrated as approved") failed: src/migration/returned_output_changed_later_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, other\nPostgres, batch None: migrated, other\nSqlite, batch Some(1): migrated, other\nPostgres, batch Some(1): migrated, oth
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## native src/migration columns?added*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:173 ("columns added to a patch after a rebuilt computation returned it are not written") failed: src/migration/returned_output_changed_later_wbtest.mbt:193:3-193:34@fluxionlab/axiom FAILED: `"Sqlite, fact, batch None: migrated: a/later/returned x1/later/returned y1/later/returned\nPostgres, fact, batch None: migrated: a/later/returned x1/later
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## native src/migration a?deletion?added*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:200 ("a deletion added to the approved ones after they were checked is refused") failed: src/migration/returned_output_changed_later_wbtest.mbt:251:3-251:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, left a\nPostgres, batch None: migrated, left a\nSqlite, batch Some(1): migrated, left a\nPostgres, batch Some(1): migrated, left a"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## native src/migration a?value*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:345 ("a value changed in a patch after a rebuilt computation returned it is written as returned") failed: src/migration/returned_output_changed_later_wbtest.mbt:363:3-363:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated: a/given/later x1/given/later y1/given/later\nPostgres, batch None: migrated: a/given/later x1/given/later y1/given
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## native src/migration a?row*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:494 ("a row changed by the callback it was given to is not what the migration goes on from") failed: src/migration/returned_output_changed_later_wbtest.mbt:508:3-508:34@fluxionlab/axiom FAILED: `"Sqlite, generated true, batch Some(1): migrated: a - - - -\nPostgres, generated true, batch Some(1): migrated: a - - - -\nSqlite, generated true, bat
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## js src returned*
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1052 ("returned output: a host row changed by the callback of a state machine is not what the machine goes on from") failed: src/returned_output_changed_later_test.mbt:1126:3-1126:39@fluxionlab/axiom FAILED: `"done/patched +71" != "done/patched +1"`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1367 ("returned output: a payload changed after a plan returned it is announced as returned") failed: src/returned_output_changed_later_test.mbt:1410:3-1410:47@fluxionlab/axiom FAILED: `"{\"nested\":{\"value\":\"returned\"}} {\"nested\":{\"value\":\"later\"},\"changed\":true}" != "{\"nested\":{\"value\":\"returned\"}} {\"nested\":{\"value\":\"returned\"}}
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:743 ("returned output: arguments changed after a definition scheduled a task are stored as returned") failed: src/returned_output_changed_later_test.mbt:796:3-796:61@fluxionlab/axiom FAILED: `"{\"list\":[{\"value\":\"later\"},\"later\"],\"more\":\"later\"}" != "{\"list\":[{\"value\":\"returned\"}]}"`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:845 ("returned output: an event changed after a hook returned it is propagated as returned") failed: src/returned_output_changed_later_test.mbt:853:3-853:34@fluxionlab/axiom FAILED: `"settlement false: {\"peer\":\"p\"} {\"peer\":\"later\"}\nsettlement true: {\"peer\":\"p\"} {\"peer\":\"later\"}" != ""`
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:651 ("returned output: a patch changed after it was returned is written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"Patch: later/-/-\nPatch link: later/-/-\nPatchStep: later/-/-\nPatchStep link: later/-/-\nPatchEvent: later/-/-\nPatchEvent link: later/-/-" != "Patch: one/-/-\nPatch link: one/-/-
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:663 ("returned output: rows and links changed after a transform or a projection returned them are written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"DataTrack: later/later/- later/later/-\nDataTrack link: later/later/- later/later/-\nEventTrack: one/-/- later/later/-\nEventTrack link: one/-/- l
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:675 ("returned output: rows and links changed after an asynchronous definition returned them are written as returned") failed: src/returned_output_changed_later_test.mbt:647:3-647:50@fluxionlab/axiom FAILED: `"AsyncAtOnce: pushed/-/- later/later/- later/later/-\nAsyncAtOnce link: pushed/-/- later/later/- later/later/-\nAsyncResolved: pushed/-/- later/late
+[fluxionlab/axiom] test returned_output_changed_later_test.mbt:1312 ("returned output: what the application is told of without a transaction is not what the framework goes on from") failed: src/returned_output_changed_later_test.mbt:1326:3-1326:34@fluxionlab/axiom FAILED: `"AfterPropagation, Action: {\"peer\":\"changed\"} {\"value\":\"given\"}\nAfterPropagation, Source: {\"peer\":\"changed\"} {\"value\":\"given\"}\nA
+Total tests: 9, passed: 1, failed: 8.
+ESCAPE-PROOF: red [test-failure]
+## js src/migration a?state?mapped*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:257 ("a state mapped otherwise after the mapping was approved is migrated as approved") failed: src/migration/returned_output_changed_later_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, other\nPostgres, batch None: migrated, other\nSqlite, batch Some(1): migrated, other\nPostgres, batch Some(1): migrated, oth
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## js src/migration columns?added*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:173 ("columns added to a patch after a rebuilt computation returned it are not written") failed: src/migration/returned_output_changed_later_wbtest.mbt:193:3-193:34@fluxionlab/axiom FAILED: `"Sqlite, fact, batch None: migrated: a/later/returned x1/later/returned y1/later/returned\nPostgres, fact, batch None: migrated: a/later/returned x1/later
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## js src/migration a?deletion?added*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:200 ("a deletion added to the approved ones after they were checked is refused") failed: src/migration/returned_output_changed_later_wbtest.mbt:251:3-251:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, left a\nPostgres, batch None: migrated, left a\nSqlite, batch Some(1): migrated, left a\nPostgres, batch Some(1): migrated, left a"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## js src/migration a?value*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:345 ("a value changed in a patch after a rebuilt computation returned it is written as returned") failed: src/migration/returned_output_changed_later_wbtest.mbt:363:3-363:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated: a/given/later x1/given/later y1/given/later\nPostgres, batch None: migrated: a/given/later x1/given/later y1/given
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## js src/migration a?row*
+[fluxionlab/axiom] test migration/returned_output_changed_later_wbtest.mbt:494 ("a row changed by the callback it was given to is not what the migration goes on from") failed: src/migration/returned_output_changed_later_wbtest.mbt:508:3-508:34@fluxionlab/axiom FAILED: `"Sqlite, generated true, batch Some(1): migrated: a - - - -\nPostgres, generated true, batch Some(1): migrated: a - - - -\nSqlite, generated true, bat
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

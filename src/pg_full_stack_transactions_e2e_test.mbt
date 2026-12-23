@@ -98,6 +98,19 @@ fn build_full_stack_tx_schema() -> @core.Schema raise @core.SchemaError {
       ),
     ),
   )
+  let observe_ref = @core.Interaction::new(
+    name="observe_ref",
+    action=@core.Action::new("observe_ref", kind=@core.ActionKind::Create),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "external_ref",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
+  )
   let notify_order_created = @core.RecordMutationSideEffect::new(
     name="notify_order_created",
     record_name="LedgerOrder",
@@ -108,7 +121,7 @@ fn build_full_stack_tx_schema() -> @core.Schema raise @core.SchemaError {
     entities=[account, order, observer, event_entity],
     relations=[order_account_rel],
     dictionaries=[total_orders],
-    interactions=[place_order],
+    interactions=[place_order, observe_ref],
     side_effects=[notify_order_created],
   )
 }
@@ -175,6 +188,13 @@ async fn run_full_stack_tx_e2e(
     row.set("created_at", @driver.SqlValue::Int(write_ctx.now_ms()))
     row.set("account", @driver.SqlValue::Text(acc_id))
     let _ = write_ctx.create_fact("LedgerOrder", row)
+  })
+
+  ctrl.register_action("observe_ref", async fn(write_ctx, ictx) {
+    let _ = write_ctx.create_fact(
+      "IdemObserver",
+      Map([("external_ref", ictx.payload.get("external_ref").unwrap())]),
+    )
   })
 
   ctrl.register_after_dispatch("place_order", async fn(after_ctx) {
@@ -386,14 +406,15 @@ async fn run_full_stack_tx_e2e(
       on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
     ),
     async fn(bt) {
-      let _ = bt.create_fact(
-        "IdemObserver",
-        Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
-      )
-      let _ = bt.create_fact(
-        "IdemObserver",
-        Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
-      )
+      for _ in 0..<2 {
+        let r_obs = bt.dispatch(
+          "observe_ref",
+          @runtime.InteractionContext::new(
+            payload=Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
+          ),
+        )
+        assert_eq(r_obs.error, None)
+      }
       // Good dispatch: deducts 15 (balance 50 -> 35)
       let p_ok = Map([
         ("account_id", @driver.SqlValue::Text(acc_id)),
@@ -440,9 +461,10 @@ async fn run_full_stack_tx_e2e(
     },
   )
   assert_eq(bt_res.value, "committed")
-  assert_eq(bt_res.dispatch_results.length(), 1)
+  // The two of the observer and the good one.
+  assert_eq(bt_res.dispatch_results.length(), 3)
   assert_true(
-    @runtime.is_post_commit_phase_complete(bt_res.dispatch_results[0]),
+    @runtime.is_post_commit_phase_complete(bt_res.dispatch_results[2]),
   )
   assert_eq(pc_log, ["ord-bt-ok"])
   assert_eq(se_log, ["ord-bt-ok"])

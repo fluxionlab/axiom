@@ -1,0 +1,236 @@
+# python3 -I evidence/process-review-3/variants.py <clone> <rev> <scratch> <manifest> --trees 2, each through the lock
+# manifests: gaps = lane-b-step3/gaps/variants.json; step = lane-b-step3/m06/variants.json (S..) and own.json (T.., E1); guards.json; h3.json; older.json;
+# methods-before = DC4-6, DU4-6, DU8, DR4-6 of lane-b-step3/m06/methods.json, first on the 36 files of 0ce7c06 that open a business transaction
+
+# variants.py 70ce422 gaps
+   17.1  unchanged source: PASSES, 0 failing of 11 in the 5 selected files
+   19.5  2 trees ready, 5 variants
+   32.8  caught w01 only one view is taken off a host: 2 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+   33.2  caught w05 the target of a new link is not checked: 1 failing of 1 (killers, 14s)
+            link_target_membership_test.mbt:99 ("link target membership: a link to a row the declared end does not have is refused, on SQLite and PostgreSQL")
+   34.1  caught w07 a state machine and the patches of a process need not agree: 1 failing of 4 (killers, 1s)
+            core/external_process_coownership_and_settle_match_test.mbt:967 ("a process sets the state of a record state machine only to a state the machine declares, whether or not it names
+   45.3  caught w19 the inputs of an inner merged entity are not opened: 1 failing of 1 (killers, 11s)
+            migration/takeover_nested_merged_entity_wbtest.mbt:80 ("a computation that takes over the links of a merged entity of merged entities is to delete those of every input")
+   46.7  caught w14 a fence may be the foreign key of a relation: 1 failing of 2 (killers, 13s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+   46.7  done: 5 caught
+exit 0
+
+# variants.py 70ce422 step
+   15.9  unchanged source: PASSES, 0 failing of 17 in the 7 selected files
+   18.3  2 trees ready, 16 variants
+   31.5  caught S2 P6 the writes of a dispatch in a business transaction are not propagated: 4 failing of 17 (files, 13s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commi
+   31.7  caught S1 the writes of a dispatch that ends well are rolled back: 7 failing of 17 (files, 13s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commi
+   44.3  caught S3 W7 the writes of a failed dispatch stay in the business transaction: 2 failing of 17 (files, 13s)
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commi
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL"
+   44.5  caught S4 lock_records of a business transaction locks nothing: 1 failing of 17 (files, 13s)
+            runtime/v21_row_lock_and_lock_records_test.mbt:286 ("pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock")
+   57.5  caught S6 a dispatch in a business transaction always reads the whole old record: 1 failing of 17 (files, 13s)
+            runtime/v2_update_policy_pushdown_test.mbt:1117 ("Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL")
+   58.3  caught S5 find_one of a business transaction locks nothing: 2 failing of 17 (files, 14s)
+            v21_related_record_lock_test.mbt:802 ("PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence")
+            runtime/v21_row_lock_and_lock_records_test.mbt:286 ("pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock")
+   70.8  caught S7 W5 a handler may update a computed column: 4 failing of 17 (files, 13s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1110 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1117 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL")
+   71.9  caught S8 a second row with the same identity is a conflict: 1 failing of 17 (files, 14s)
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commi
+   84.4  caught S9 W10 a failed dispatch leaves its stage P behind: 1 failing of 17 (files, 14s)
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commi
+   85.2  caught S11 a Public interaction dispatched in a business transaction counts as Protected: 2 failing of 17 (files, 13s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+   97.8  caught S10 what an aborted business transaction wrote is committed: 1 failing of 17 (files, 13s)
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL"
+   98.4  caught T1 the test writer's create_fact asks no guard: 4 failing of 17 (files, 13s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+  110.8  caught T2 the test writer's create_facts_batch asks no guard: 2 failing of 17 (files, 13s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+  111.4  caught T3 the test writer's update_fact asks no guard: 4 failing of 17 (files, 13s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1110 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1117 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL")
+  123.9  caught T6 the test writer's update_relation asks no guard: 2 failing of 17 (files, 13s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+  124.4  caught E1 a business transaction counts what is committed only: 1 failing of 17 (files, 13s)
+            v21_record_reader_and_policy_test.mbt:1697 ("RecordReader unified trait across all 8 types (generic + trait object) on SQLite and PostgreSQL")
+  124.4  done: 16 caught
+exit 0
+
+# variants.py 70ce422 h3
+   30.3  unchanged source: PASSES, 0 failing of 169 in the 36 selected files
+   31.5  1 trees ready, 1 variants
+  161.5  PASSES F1 a business transaction refuses a dispatch that is to run at a stricter isolation: 0 failing of 1174 (whole native suite, 102s)
+  161.5  done: 1 PASSES
+exit 0
+
+# variants.py 70ce422 guards
+   30.0  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   32.4  2 trees ready, 8 variants
+  168.3  PASSES G2 the scope's own create_facts_batch asks no guard: 0 failing of 1174 (whole native suite, 105s)
+  262.8  PASSES G1 the scope's own create_fact asks no guard: 0 failing of 1174 (whole native suite, 198s)
+  364.1  PASSES G3 the scope's own update_fact asks no guard: 0 failing of 1174 (whole native suite, 152s)
+  464.2  PASSES G4 the scope's own delete_fact asks no guard: 0 failing of 1174 (whole native suite, 162s)
+  513.0  caught G6 the scope's own update_relation asks no guard: 2 failing of 53 (files, 49s)
+            merged_and_downstream_freeze_test.mbt:909 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) o
+            merged_and_downstream_freeze_test.mbt:916 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) o
+  563.4  PASSES G5 the scope's own create_relation asks no guard: 0 failing of 1174 (whole native suite, 149s)
+  669.3  PASSES G7 the scope's own delete_relation asks no guard: 0 failing of 1174 (whole native suite, 109s)
+  757.1  PASSES DU7 update_fact always reads the whole old record: 0 failing of 1174 (whole native suite, 149s)
+  757.1  done: 7 PASSES, 1 caught
+exit 0
+
+# variants.py 0ce7c06 guards --only G1|G2|G4|G5|G7
+   32.3  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   34.7  2 trees ready, 5 variants
+  190.0  PASSES G1 the scope's own create_fact asks no guard: 0 failing of 1172 (whole native suite, 120s)
+  306.1  PASSES G2 the scope's own create_facts_batch asks no guard: 0 failing of 1172 (whole native suite, 235s)
+  423.9  PASSES G4 the scope's own delete_fact asks no guard: 0 failing of 1172 (whole native suite, 176s)
+  550.6  UNUSABLE G5 the scope's own create_relation asks no guard: 0 failing of 0 (whole native suite, 190s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  658.5  PASSES G7 the scope's own delete_relation asks no guard: 0 failing of 1172 (whole native suite, 172s)
+  658.5  done: 4 PASSES, 1 UNUSABLE
+exit 1
+
+# variants.py 0ce7c06 guards --only G5, again, 1 tree
+   32.1  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   33.4  1 trees ready, 1 variants
+  172.8  PASSES G5 the scope's own create_relation asks no guard: 0 failing of 1172 (whole native suite, 110s)
+  172.8  done: 1 PASSES
+exit 0
+
+# variants.py 0ce7c06 methods-before
+   31.6  unchanged source: PASSES, 0 failing of 175 in the 36 selected files
+   34.0  2 trees ready, 10 variants
+  173.4  PASSES DC4 create_fact is not told to the audit: 0 failing of 1172 (whole native suite, 105s)
+  281.1  UNUSABLE DC5 create_fact forgets its secrets: 0 failing of 0 (whole native suite, 213s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  326.3  caught DU4 update_fact is not told to the audit: 2 failing of 175 (files, 45s)
+            runtime/v21_transactional_audit_test.mbt:881 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:888 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+  401.3  UNUSABLE DC6 create_fact raises with its secrets: 0 failing of 0 (whole native suite, 177s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  507.7  PASSES DU5 update_fact forgets its secrets: 0 failing of 1172 (whole native suite, 131s)
+  610.5  PASSES DU6 update_fact raises with its secrets: 0 failing of 1172 (whole native suite, 158s)
+  720.9  PASSES DR4 update_relation is not told to the audit: 0 failing of 1172 (whole native suite, 164s)
+  833.7  PASSES DR5 update_relation forgets its secrets: 0 failing of 1172 (whole native suite, 165s)
+  946.3  PASSES DR6 update_relation raises with its secrets: 0 failing of 1172 (whole native suite, 174s)
+ 1045.5  PASSES DU8 update_fact does not take the old values of an atomic write before it: 0 failing of 1172 (whole native suite, 165s)
+ 1045.5  done: 7 PASSES, 2 UNUSABLE, 1 caught
+exit 1
+
+# variants.py 0ce7c06 methods-before, the UNUSABLE ones again, 1 tree
+# --only DC5|DC6
+   33.5  unchanged source: PASSES, 0 failing of 175 in the 36 selected files
+   34.7  1 trees ready, 2 variants
+  179.5  PASSES DC5 create_fact forgets its secrets: 0 failing of 1172 (whole native suite, 114s)
+  321.9  PASSES DC6 create_fact raises with its secrets: 0 failing of 1172 (whole native suite, 112s)
+  321.9  done: 2 PASSES
+exit 0
+
+# variants.py 70ce422 older
+   18.6  unchanged source: PASSES, 0 failing of 21 in the 6 selected files
+   21.1  2 trees ready, 30 variants
+   36.1  caught k02 a foreign key on a view is of the view only: 3 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+            declared_column_owner_test.mbt:540 ("declared column owner: the foreign key of a computed relation has no second owner")
+   36.3  caught k01 a foreign key is not compared with a property: 2 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+   50.8  caught k03 a foreign key on a merged entity is of that entity only: 3 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+            declared_column_owner_test.mbt:540 ("declared column owner: the foreign key of a computed relation has no second owner")
+   51.3  caught c02 a column of a computation is one record's only: 4 failing of 9 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            declared_column_owner_test.mbt:382 ("declared column owner: relations, external processes and scheduled triggers are held to one owner of a column too")
+            declared_column_owner_test.mbt:215 ("declared column owner: a column that two computations own through different records is refused")
+   66.0  caught c05 the results of a process are one record's only: 2 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            declared_column_owner_test.mbt:382 ("declared column owner: relations, external processes and scheduled triggers are held to one owner of a column too")
+   66.2  caught c06 the columns of a trigger are one record's only: 2 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            declared_column_owner_test.mbt:382 ("declared column owner: relations, external processes and scheduled triggers are held to one owner of a column too")
+   81.3  caught c18 a computed relation may have a property of applications: 2 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+   81.5  caught c19 a relation may have a property of rows a computation makes: 1 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+   96.7  caught c21 a relation may have the column of an external process or trigger: 1 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+   96.8  caught c20 a relation may have the column of a computation: 2 failing of 7 (killers, 16s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+  111.4  caught c23 a declared property is one record's only: 2 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+  111.6  caught c22 plain relations and properties may not share: 1 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+  125.2  caught h01 deleting a link takes any row of the table: 1 failing of 3 (killers, 14s)
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  125.5  caught c24 the rows of a computation count as those of applications: 1 failing of 7 (killers, 14s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+  138.0  caught h02 a relying host is any row of the table: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+  138.5  caught h03 the target a deleted row relies on is read from any row: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+  151.2  caught h04 clearing the key of a deleted peer takes any row: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+  151.8  caught h05 clearing uses the name of a column there may not be: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+  164.7  caught h06 taking a target from another source takes any row: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:529 ("foreign key host rows: replacing the links of a record leaves the rows of the other inputs")
+  164.9  caught h07 dropping the links of an owner takes any row: 1 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:529 ("foreign key host rows: replacing the links of a record leaves the rows of the other inputs")
+  178.7  caught h08 the host of a relation on a view is the view: 2 failing of 3 (killers, 14s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  178.9  caught h09 the host of a relation is always its source: 3 failing of 3 (killers, 14s)
+            foreign_key_host_rows_test.mbt:529 ("foreign key host rows: replacing the links of a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  193.2  caught h10 the rows of a merged host are those of its first input: 1 failing of 4 (killers, 15s)
+            migration/takeover_merged_input_wbtest.mbt:160 ("a computation that takes over an input of a merged record is to delete the rows it asks for, and no other")
+  193.9  caught k06 a foreign key is of its own record only: 3 failing of 7 (killers, 15s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+            declared_column_owner_test.mbt:540 ("declared column owner: the foreign key of a computed relation has no second owner")
+  206.8  caught w02 a host that is one input is any row: 3 failing of 3 (killers, 14s)
+            foreign_key_host_rows_test.mbt:529 ("foreign key host rows: replacing the links of a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  207.5  caught w03 the hosts of a merged entity are any row: 2 failing of 3 (killers, 14s)
+            foreign_key_host_rows_test.mbt:450 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:401 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  221.3  caught w17 a computed relation is compared as an ordinary one: 3 failing of 15 (killers, 14s)
+            foreign_key_column_owner_test.mbt:214 ("foreign key column owner: a relation and a property that are one column are refused when a declaration owns either")
+            foreign_key_column_owner_test.mbt:416 ("foreign key column owner: a link leaves the property of another declaration as it was")
+            declared_column_owner_test.mbt:540 ("declared column owner: the foreign key of a computed relation has no second owner")
+  335.6  PASSES w18 only the first owner of a column is compared: 0 failing of 1174 (whole native suite, 114s)
+  438.2  caught w09 any computation may share a co-owned column: 2 failing of 1174 (whole native suite, 199s)
+            core/external_process_coownership_and_settle_match_test.mbt:124 ("ExternalProcessSpec co_owned_properties and settle_host_match negative controls")
+            core/external_process_coownership_and_settle_match_test.mbt:507 ("ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership")
+  538.5  caught w12 the fence of a process may be shared with the patch of another: 3 failing of 1174 (whole native suite, 175s)
+            core/external_process_coownership_and_settle_match_test.mbt:124 ("ExternalProcessSpec co_owned_properties and settle_host_match negative controls")
+            core/external_process_coownership_and_settle_match_test.mbt:507 ("ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership")
+            runtime/pg_transaction_protocol_test.mbt:520 ("Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real
+  538.5  done: 1 PASSES, 29 caught
+exit 0
+
+# older, w12: pg_transaction_protocol_test.mbt:659 failed too; its barrier waits 200 x 1 ms at most. Alone, 6 runs of 6 pass on the trial merge.

@@ -1,0 +1,47 @@
+# 工作者的 step5/trial.patch 用 git apply -3 -p2 加到试合并 3672efd 上之后，moon check --target native（js 相同）
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:257:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:266:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:275:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:280:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:284:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:291:21
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:298:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:303:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:389:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:464:20
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:472:20
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1058:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1070:22
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1077:22
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1092:22
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1114:20
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1125:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1130:18
+src/v21_batch_create_and_facade_test.mbt:230:18
+src/v21_batch_create_and_facade_test.mbt:242:25
+
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:256:5  警告 unused_async
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:463:7  警告 unused_async
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1113:40  警告 unused_async
+src/v21_batch_create_and_facade_test.mbt:241:42  警告 unused_async
+Failed with 4 warnings, 20 errors.
+Error: failed when checking project
+
+# 再去掉用到直写的三个套件（run_bt_direct_hooks_suite、run_bt_with_savepoint_suite、run_batch_create_full_stack，连同三个测试块）之后的全量
+start 10:10:58
+native exit 0
+js exit 0
+end 10:14:37
+Total tests: 1197, passed: 1197, failed: 0.
+Total tests: 1164, passed: 1164, failed: 0.
+
+# 下一圈预期 2 的检索，在照清单删过的树上（src/ 下 .mbt 与 .mbti 的行数）
+direct_events: 0
+tx_started_at_ms: 0
+insert_clock_ms: 0
+propagate_with_insert_clock: 0
+(clone|restore)_tx_baseline_snapshots: 0
+fn BusinessTransactionScope::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation): 0
+tx_baseline_snapshots 在 business_transaction.mbt: 1（with_savepoint 的文档注释，待改）
+tx_baseline_snapshots 在 controller.mbt: 10（ActionWriteContext 自己的字段，留下）
+pkg.generated.mbti：0	7	src/runtime/pkg.generated.mbti

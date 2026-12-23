@@ -1,0 +1,29 @@
+# run_methods.py . a816f3d <scratch> methods.json --only DC2,DU2,DR1,DR2,DC8,DB8
+files with a call:
+  src/async_computations/async_freshness_and_orphan_test.mbt
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  src/computations/agg_differential_oracle_test.mbt
+  src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+  src/merged_and_downstream_freeze_test.mbt
+  src/v21_batch_create_and_facade_test.mbt
+unchanged source: PASSES
+   47.0  caught DU2 update_fact is not propagated
+            computations/agg_differential_oracle_test.mbt:2911 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/
+            computations/agg_differential_oracle_test.mbt:2925 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/
+   60.3  caught DC2 create_fact is not propagated
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:908 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+   76.5  caught DR2 update_relation is not propagated
+            merged_and_downstream_freeze_test.mbt:909 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, ge
+            merged_and_downstream_freeze_test.mbt:916 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, ge
+            computations/agg_differential_oracle_test.mbt:2911 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/
+            computations/agg_differential_oracle_test.mbt:2925 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/
+   76.8  caught DR1 update_relation asks no guard
+            merged_and_downstream_freeze_test.mbt:909 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, ge
+            merged_and_downstream_freeze_test.mbt:916 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, ge
+  106.9  caught DC8 a row create_fact makes gets neither its initial state nor its defaults of the runtime
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1184 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+  106.9  caught DB8 rows create_facts_batch makes get neither their initial state nor their defaults of the runtime
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1184 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+survive: 
+not caught nor surviving: []

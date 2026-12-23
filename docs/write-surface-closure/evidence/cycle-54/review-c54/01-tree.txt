@@ -1,0 +1,56 @@
+## native
+RV tree | at once | start
+PanicError
+RV tree | at once | ERR Storage(InvalidQuery("RelationQuery child index 7 out of bounds (sub_nodes length 1)"))
+RV tree | later | start
+    at @moonbitlang/core/array.Array::at[@fluxionlab/axiom/storage.NestedRelationQueryNode] (/Users/camus/.moon/lib/core/builtin/array.mbt:1062)
+    at @fluxionlab/axiom/storage.ERStorage::collect_child_fk_props (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:1467)
+    at @fluxionlab/axiom/storage.ERStorage::hydrate_relation (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2304)
+    at @fluxionlab/axiom/storage.ERStorage::find_with_query_fn.inner.*async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2490)
+    at @fluxionlab/axiom/storage.ERStorage::find_with_query_fn.inner (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2369)
+    at @fluxionlab/axiom/storage.ERStorage::find_with_query_fn (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2528)
+    at @fluxionlab/axiom/storage.ERStorage::find.inner.*async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5107)
+    at @fluxionlab/axiom/storage.ERStorage::find.inner (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5090)
+    at @fluxionlab/axiom/storage.ERStorage::find (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5084)
+    at @fluxionlab/axiom/runtime.Controller::find_records.inner (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/runtime/controller.mbt:4703)
+    at @fluxionlab/axiom/runtime.Controller::find_records (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/runtime/controller.mbt:4698)
+    at @fluxionlab/axiom_blackbox_test.__test_7a7a5f72763534625f746573742e6d6274_0.*async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/zz_rv54b_test.mbt:16)
+    at @fluxionlab/axiom_blackbox_test.__test_7a7a5f72763534625f746573742e6d6274_0 (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/zz_rv54b_test.mbt:4)
+    at ??? (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/__generated_driver_for_blackbox_test.mbt:0)
+    at impl @fluxionlab/axiom_blackbox_test.MoonBit_Test_Driver for @fluxionlab/axiom_blackbox_test.MoonBit_Test_Driver_Internal_Async_No_Args with run_test.anon(l1176) (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/__generated_driver_for_blackbox_test.mbt:1178)
+    ...
+Error: failed to run test for target Native
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/_build/native/debug/test/axiom.blackbox_test.exe
+    The test executable exited with signal: 6 (SIGABRT)
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/zz_rv54b_test.mbt:3 "rv tree"
+## js
+RV tree | at once | start
+RV tree | at once | ERR Storage(InvalidQuery("RelationQuery child index 7 out of bounds (sub_nodes length 1)"))
+RV tree | later | start
+/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/_build/js/debug/test/axiom.blackbox_test.js:136
+  throw new $PanicError(message);
+  ^
+
+$PanicError
+    at $panic (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/_build/js/debug/test/axiom.blackbox_test.js:136:9)
+    at Array::at (/Users/camus/.moon/lib/core/builtin/array.mbt:1062:3)
+    at @fluxionlab/axiom/storage.ERStorage::collect_child_fk_props (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:1467:16)
+    at @fluxionlab/axiom/storage.ERStorage::hydrate_relation (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2304:24)
+    at *bind (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2490:5)
+    at *bind (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2369:3)
+    at *bind (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:2369:3)
+    at _async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5107:7)
+    at _M0MP310fluxionlab5axiom7storage9ERStorage12find_2einner (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5103:9)
+    at _M0MP310fluxionlab5axiom7storage9ERStorage4find (/private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/storage/er_storage.mbt:5103:9)
+
+Node.js v26.11.1
+Error: failed to run test for target Js
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/_build/js/debug/test/axiom.blackbox_test.js
+    The test executable exited with exit status: 1
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54h-review/clone/src/zz_rv54b_test.mbt:3 "rv tree"

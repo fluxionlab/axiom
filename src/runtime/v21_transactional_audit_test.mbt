@@ -637,6 +637,8 @@ async fn run_tx_audit_business_tx_suite(
   let bt_inter_names : Array[String] = []
   let bt_name_seen : Ref[String?] = Ref(None)
   let bt_user_seen : Ref[String?] = Ref(None)
+  // What the callback reads through its context, before the outer COMMIT.
+  let bt_row_read : Ref[@storage.Record?] = Ref(None)
   let fail_bt_audit : Ref[Bool] = Ref(false)
 
   ctrl.register_transactional_audit_callback(
@@ -644,6 +646,10 @@ async fn run_tx_audit_business_tx_suite(
       bt_audit_calls.val = bt_audit_calls.val + 1
       bt_name_seen.val = actx.business_transaction_name
       bt_user_seen.val = actx.user_id
+      bt_row_read.val = actx.find_one(
+        "AuditAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
+      )
       bt_deltas.clear()
       for d in actx.deltas {
         bt_deltas.push(d)
@@ -763,6 +769,11 @@ async fn run_tx_audit_business_tx_suite(
   assert_eq(bt_name_seen.val, Some("bt_full_batch"))
   assert_eq(bt_user_seen.val, Some("bt_actor"))
   assert_eq(bt_inter_names, ["AuditedStepA", "AuditedStepB"])
+  // The callback reads inside the transaction: it sees what AuditedStepB wrote,
+  // which another connection cannot see before COMMIT (it reads the name v1).
+  let row_read = bt_row_read.val.unwrap()
+  assert_eq(row_read.get("name"), Some(@driver.SqlValue::Text("v4")))
+  assert_eq(row_read.get("balance"), Some(@driver.SqlValue::Int(40L)))
   // Only bt_x survives in deltas! bt_temp eliminated, bt_sp_ghost & bt_continue_ghost excluded!
   assert_eq(bt_deltas.length(), 1)
   let dx = bt_deltas[0]

@@ -1,0 +1,440 @@
+// Probe (not part of the test suite): what the kernel puts out when a hook of
+// the application changes the events it was given (OOS-37).
+//
+// `Vault.token` is secret. An action creates v2 with TOKEN-1 and gives v1,
+// which had TOKEN-0, the token TOKEN-1. A hook then changes the events, at
+// once or right before one of the statements that follow.
+// - values: every token in the events becomes TOKEN-2;
+// - events: every event becomes a new one for the same row, with TOKEN-3 and
+//   the code "swapped".
+// Shown per output are the plaintexts (TOKEN-n) in it.
+
+///|
+fn zz_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("Vault", properties=[
+          @core.Property::string("code"),
+          @core.Property::string("note", nullable=true),
+          @core.Property::int("due_at", nullable=true),
+          @core.Property::string("state", nullable=true),
+          @core.Property::string(
+            "token",
+            sensitivity=@core.FieldSensitivity::Secret,
+          ),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Act",
+          action=@core.Action::new("Act", kind=Custom("Act")),
+          idempotency=Some(@core.IdempotencySpec::new("key")),
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="vault_all",
+          topic="vault.all",
+          source_record="Vault",
+          mutation_types=[Create, Update],
+          include_old_record=true,
+        ),
+        @core.OutboxSpec::new(
+          name="vault_named",
+          topic="vault.named",
+          source_record="Vault",
+          mutation_types=[Create, Update],
+          payload_fields=["code", "note"],
+          include_old_record=true,
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="vault_due",
+          host_entity="Vault",
+          due_at_property="due_at",
+          payload_fields=["code", "note"],
+          on_due_patches=[
+            @core.FieldPatchSpec::new(
+              property="state",
+              expr=@core.FieldPatchExpr::Literal(Json::string("due")),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+#derive(Eq, Debug)
+priv enum ZzAt {
+  Nowhere
+  Propagated
+  BeforeEngines
+  AfterEngines
+}
+
+///|
+priv struct ZzHook {
+  at : ZzAt
+  now : Ref[ZzAt]
+  statement : Int32
+  later : SclLater
+  change : (Array[@storage.RecordMutationEvent]) -> Unit
+  told : Array[@storage.RecordMutationEvent]
+}
+
+///|
+fn ZzHook::meddle(
+  self : ZzHook,
+  events : Array[@storage.RecordMutationEvent],
+) -> Unit {
+  if self.at != self.now.val {
+    return
+  }
+  if self.statement < 0 {
+    (self.change)(events)
+  } else {
+    let change = self.change
+    self.later.left = self.statement
+    self.later.change = Some(() => change(events))
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn before_commit(self, _tx, events) {
+  self.meddle(events)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn after_commit(self, _id, events) {
+  self.told.append(events)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_setup(
+  _self,
+  _s,
+  _d,
+) {
+  ()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn should_skip_setup_init(
+  _self,
+  _id,
+  _target,
+) {
+  false
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_sync_output_produced(
+  _self,
+  _tx,
+  _id,
+  _target,
+  _host,
+) {
+  ()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_async_scheduled(
+  _self,
+  _tx,
+  _id,
+  _target,
+  _host,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_mutations_propagated(
+  self,
+  _tx,
+  events,
+) {
+  self.meddle(events)
+}
+
+///|
+fn zz_values(events : Array[@storage.RecordMutationEvent]) -> Unit {
+  for event in events {
+    for record in [event.record, event.old_record] {
+      if record is Some(r) && r.fields.contains("token") {
+        r.fields["token"] = rcl_text("TOKEN-2")
+      }
+    }
+  }
+}
+
+///|
+fn zz_events(
+  events : Array[@storage.RecordMutationEvent],
+  with_note : Bool,
+) -> Unit {
+  for i, event in events {
+    if event.record_name != "Vault" {
+      continue
+    }
+    let row = fn(token : String) {
+      Some(
+        @storage.Record::new(
+          fields=Map([
+            ("id", rcl_text(event.record_id)),
+            ("code", rcl_text("swapped")),
+            ("note", rcl_text(if with_note { "memo " + token } else { "memo" })),
+            ("due_at", @driver.SqlValue::Int(9000L)),
+            ("token", rcl_text(token)),
+          ]),
+        ),
+      )
+    }
+    events[i] = @storage.RecordMutationEvent::new(
+      kind=event.kind,
+      record_name="Vault",
+      record_id=event.record_id,
+      record=row("TOKEN-3"),
+      old_record=if event.old_record is Some(_) {
+        row("TOKEN-3")
+      } else {
+        None
+      },
+      changed_keys=["code", "note", "due_at", "token"],
+    )
+  }
+}
+
+///|
+/// The plaintexts in `text`.
+fn zz_plain(text : String) -> String {
+  let found : Array[String] = []
+  for n in ["0", "1", "2", "3"] {
+    if text.contains("TOKEN-" + n) {
+      found.push(n)
+    }
+  }
+  if found.is_empty() {
+    "-"
+  } else {
+    found.join("")
+  }
+}
+
+///|
+/// The records of the events as text, a secret column that is there marked.
+fn zz_events_text(events : Array[@storage.RecordMutationEvent]) -> String {
+  let out : Array[String] = []
+  for event in events {
+    for record in [event.record, event.old_record] {
+      if record is Some(r) {
+        out.push(@debug.to_string(r))
+        if r.fields.contains("token") {
+          out.push("token\":")
+        }
+      }
+    }
+  }
+  out.join(" ")
+}
+
+///|
+async fn zz_run(
+  inner : &@driver.DatabaseDriver,
+  with_note : Bool,
+  at : ZzAt,
+  statement : Int32,
+  change : (Array[@storage.RecordMutationEvent]) -> Unit,
+) -> (String, Bool) raise Error {
+  let later : SclLater = { left: 0, change: None, }
+  let driver : SclDriver = { inner, later, }
+  let schema = zz_schema()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let hook = fn(own : ZzAt) -> ZzHook {
+    {
+      at: own,
+      now: { val: Nowhere, },
+      statement,
+      later,
+      change,
+      told: [],
+    }
+  }
+  let propagated = hook(Propagated)
+  let before = hook(BeforeEngines)
+  let after = hook(AfterEngines)
+  ctrl.register_async_hook(propagated)
+  ctrl.register_hook(before)
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  outbox.attach(ctrl)
+  let triggers = @async_computations.ScheduledTriggerEngine::new(schema)
+  triggers.attach(ctrl)
+  ctrl.register_hook(after)
+  let posted : Array[String] = []
+  ctrl.register_post_commit("Act", ctx => {
+    posted.push(zz_events_text(ctx.mutations))
+    None
+  })
+  let note = fn(token : String) {
+    rcl_text(if with_note { "memo " + token } else { "memo" })
+  }
+  ctrl.register_action("Act", async fn(w, _ctx) {
+    let _ = w.create_fact(
+      "Vault",
+      Map([
+        ("id", rcl_text("v2")),
+        ("code", rcl_text("c2")),
+        ("note", note("TOKEN-1")),
+        ("due_at", @driver.SqlValue::Int(5000L)),
+        ("token", rcl_text("TOKEN-1")),
+      ]),
+    )
+    let _ = w.update_fact(
+      "Vault",
+      @storage.MatchExp::Eq("id", rcl_text("v1")),
+      Map([
+        ("code", rcl_text("c1b")),
+        ("note", note("TOKEN-1")),
+        ("due_at", @driver.SqlValue::Int(6000L)),
+        ("token", rcl_text("TOKEN-1")),
+      ]),
+    )
+  })
+  ctrl.setup()
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Vault",
+      Map([
+        ("id", rcl_text("v1")),
+        ("code", rcl_text("c1")),
+        ("note", note("TOKEN-0")),
+        ("token", rcl_text("TOKEN-0")),
+      ]),
+    )
+  let _ = inner.execute(
+    "DELETE FROM \"" + @async_computations.outbox_table_name + "\"",
+    [],
+  )
+  after.told.clear()
+  for h in [propagated, before, after] {
+    h.now.val = at
+  }
+  let result = ctrl.dispatch(
+    "Act",
+    @runtime.InteractionContext::new(payload=Map([("key", rcl_text("k"))])),
+  )
+  let reached = later.change is None
+  later.change = None
+  let entries = outbox.list_entries(inner)
+  let payloads = entries.map(e => e.payload.stringify())
+  let olds = entries.map(e => {
+    match e.old_record {
+      Some(j) => j.stringify()
+      None => "none"
+    }
+  })
+  let timers = triggers.list_triggers(inner).map(t => t.payload.stringify())
+  let kept = inner
+    .query(
+      "SELECT * FROM \"" + @storage.dispatch_idempotency_table_name + "\"",
+      [],
+    )
+    .map(r => @debug.to_string(r))
+  let swapped = payloads.filter(p => p.contains("swapped")).length()
+  let texts = [
+    ("outbox payload", payloads.join(" ")),
+    ("outbox old record", olds.join(" ")),
+    ("trigger payload", timers.join(" ")),
+    ("after_commit", zz_events_text(after.told)),
+    ("post_commit", posted.join(" ")),
+    ("result", zz_events_text(result.mutations)),
+    ("idempotency", kept.join(" ")),
+  ]
+  if statement < 0 && !(at is Propagated) {
+    for t in texts[:3] {
+      println("RAW   \{t.0}: \{t.1}")
+    }
+  }
+  let columns = texts
+    .filter(t => t.1.replace_all(old="\\", new="").contains("token\":"))
+    .map(t => t.0)
+  (
+    texts.map(t => t.0 + " " + zz_plain(t.1)).join(", ") +
+    ", column token in " +
+    (if columns.is_empty() { "none" } else { columns.join("+") }) +
+    ", swapped " +
+    swapped.to_string() +
+    "/" +
+    payloads.length().to_string(),
+    reached,
+  )
+}
+
+///|
+async test "zz hooks that change the events" {
+  for with_note in [false, true] {
+    println(
+      "HK == " +
+      (if with_note { "note holds the token too" } else { "note without the token" }),
+    )
+    let run = async fn(at, statement, change) {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let out = zz_run(db, with_note, at, statement, change)
+      db.close()
+      out
+    }
+    println("HK unchanged: " + run(Nowhere, -1, _events => ()).0)
+    for change in [
+        ("values", zz_values),
+        ("events", events => zz_events(events, with_note)),
+      ] {
+      for at in [Propagated, BeforeEngines, AfterEngines] {
+        let name = change.0 + " " + @debug.to_string(at)
+        println("HK \{name}, at once: " + run(at, -1, change.1).0)
+        let mut statement = 0
+        let groups : Array[(String, Array[String])] = []
+        while statement < 60 {
+          let (out, reached) = run(at, statement, change.1)
+          if !reached {
+            break
+          }
+          match groups.search_by(g => g.0 == out) {
+            Some(i) => groups[i].1.push(statement.to_string())
+            None => groups.push((out, [statement.to_string()]))
+          }
+          statement = statement + 1
+        }
+        for g in groups {
+          println(
+            "HK \{name}, before statement \{g.1.join(",")} after it: \{g.0}",
+          )
+        }
+      }
+    }
+  }
+}

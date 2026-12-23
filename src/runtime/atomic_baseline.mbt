@@ -11,30 +11,6 @@ fn[T] truncate_array(arr : Array[T], target_len : Int32) -> Unit {
 }
 
 ///|
-fn clone_tx_baseline_snapshots(
-  baselines : Map[String, (@storage.Record, Array[String])],
-) -> Map[String, (@storage.Record, Array[String])] {
-  let out : Map[String, (@storage.Record, Array[String])] = Map([])
-  baselines.each(fn(k, entry) {
-    let (rec, fields) = entry
-    out.set(k, (rec.clone(), fields.copy()))
-  })
-  out
-}
-
-///|
-fn restore_tx_baseline_snapshots(
-  target : Map[String, (@storage.Record, Array[String])],
-  saved : Map[String, (@storage.Record, Array[String])],
-) -> Unit {
-  target.clear()
-  saved.each(fn(k, entry) {
-    let (rec, fields) = entry
-    target.set(k, (rec.clone(), fields.copy()))
-  })
-}
-
-///|
 /// Reads the full pre-mutation baseline row for `AtomicTarget::RecordField` on the first
 /// `atomic_*` write to that `(base_entity, record_id)` within a transaction.
 /// Acquires `FOR UPDATE` on PostgreSQL so the captured baseline cannot drift from the row

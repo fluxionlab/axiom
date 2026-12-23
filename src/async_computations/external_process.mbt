@@ -25,6 +25,38 @@ pub fn ExternalProcessOutcome::to_kind_string(
 }
 
 ///|
+/// A copy of `json` that shares no object and no array with it, at any depth.
+fn detached_json(json : Json) -> Json {
+  match json {
+    Object(fields) => {
+      let copied : Map[String, Json] = Map([])
+      fields.each((key, value) => copied.set(key, detached_json(value)))
+      Json::object(copied)
+    }
+    Array(items) => Json::array(items.map(detached_json))
+    _ => json
+  }
+}
+
+///|
+/// What the outcome is when it is handed over to be settled. The application
+/// can keep the fields it gave; from here on it cannot change what is settled.
+fn ExternalProcessOutcome::handed_over(
+  self : ExternalProcessOutcome,
+) -> ExternalProcessOutcome {
+  let own = fn(fields : Map[String, Json]) -> Map[String, Json] {
+    let copied : Map[String, Json] = Map([])
+    fields.each((key, value) => copied.set(key, detached_json(value)))
+    copied
+  }
+  match self {
+    Completed(fields) => Completed(own(fields))
+    Failed(fields) => Failed(own(fields))
+    Started | Cancelled | Expired => self
+  }
+}
+
+///|
 /// Returns `true` when this outcome terminally settles the current attempt fence.
 /// `Started` is non-terminal (allows subsequent terminal settlement while blocking
 /// duplicate `Started` calls).
@@ -1581,6 +1613,7 @@ async fn settle_external_process_impl(
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
 ) -> SettleOutcome raise AsyncError {
+  let outcome = outcome.handed_over()
   let proc = match find_external_process_spec(controller.schema, process_name) {
     Some(p) => p
     None =>

@@ -1,0 +1,6 @@
+   30.6  unchanged source: PASSES, 0 failing of 172 in the 37 selected files
+   33.2  2 trees ready, 3 variants
+  172.8  PASSES H3 the phase 1 wave keeps no full old records: 0 failing of 1207 (whole native suite, 107s)
+  273.3  PASSES H4 the phase 1 hooks' context keeps no full old records: 0 failing of 1207 (whole native suite, 207s)
+  366.1  PASSES P1 the propagation starts at rank 0: 0 failing of 1207 (whole native suite, 151s)
+  366.1  done: 3 PASSES
