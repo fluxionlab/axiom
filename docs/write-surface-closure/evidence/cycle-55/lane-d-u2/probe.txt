@@ -1,0 +1,181 @@
+# In a clone of this repository at 3292a25a: probe.mbt.txt as src/zz_u2_probe_test.mbt; moon test --target native src/zz_u2_probe_test.mbt (SQLite in memory). Lines of the build are left out.
+vu1 in the hook, create Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu1 in the hook, update Src rows: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu1 in the hook, upsert Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu1 in the hook, delete Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu1 in the hook, link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu1 in the hook, change link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu1 in the hook, unlink: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu1 in the hook, Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+vu1 in the hook, Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu1 in the hook, delta Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu1 in the hook, cas Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu1 in the hook, cas link: DerivedFieldWriteForbidden(entity="SrcOther", field="x")
+vu1 in the hook, dictionary item n_src: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="n_src")
+vu1 in the hook, state +1: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:app:0::", )
+vu1 in the hook, state cas: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:app:0::", )
+vu1 in the hook, state lock: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:app:0::", )
+vu1 in the hook, timer: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="*")
+vu1 before_commit is given: Create _InteractionEvent_ rec_1; Create Src a; Update _RealDictionary_ n_src; Create Src ghost; Update _RealDictionary_ n_src
+vu1 after the hook, Src.mark: Driver(TransactionCapability("the context of hook 'after_propagation_before_finalize' is closed: the hook has ended"))
+vu1 Src: Text("a"),Text("n"),Null,Null
+vu1 Other: 
+vu1 _RealDictionary_: Text("n_src"),Text("int"),Int(2),Null,Null,Null
+vu2 told of the timer of c_mark on Src a
+vu2 through the context, create Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu2 through the context, update Src rows: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu2 through the context, upsert Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu2 through the context, delete Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu2 through the context, link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu2 through the context, change link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu2 through the context, unlink: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu2 through the context, Src.mark: done
+vu2 through the context, Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu2 through the context, delta Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu2 through the context, cas Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu2 through the context, cas link: DerivedFieldWriteForbidden(entity="SrcOther", field="x")
+vu2 through the context, dictionary item n_src: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="n_src")
+vu2 through the context, state +1: done
+vu2 through the context, state cas: done
+vu2 through the context, state lock: done
+vu2 through the connection, INSERT INTO Other: done
+vu2 after the hook, Src.mark: Driver(TransactionCapability("the context of hook 'on_schedule_timer' is closed: the hook has ended"))
+vu2 Src: Text("a"),Text("n"),Text("w"),Null
+vu2 Other: Text("raw"),Text("by the hook")
+vu2 _RealDictionary_: Text("n_src"),Text("int"),Int(1),Null,Null,Null | Text("__axiom_state__:app:6:c_mark:1:n"),Text("int"),Int(1),Null,Null,Null
+vu3 setup by a factory, the binding is not asynchronous: done
+vu3 in async_return, create Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu3 in async_return, update Src rows: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu3 in async_return, upsert Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vu3 in async_return, delete Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+vu3 in async_return, link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu3 in async_return, change link: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu3 in async_return, unlink: DerivedFieldWriteForbidden(entity="SrcOther", field="*")
+vu3 in async_return, Src.mark: done
+vu3 in async_return, Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu3 in async_return, delta Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu3 in async_return, cas Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+vu3 in async_return, cas link: DerivedFieldWriteForbidden(entity="SrcOther", field="x")
+vu3 in async_return, dictionary item n_src: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="n_src")
+vu3 in async_return, state +1: done
+vu3 in async_return, state cas: done
+vu3 in async_return, state lock: done
+vu3 make: done
+vu3 Src: Text("a"),Text("n"),Text("by async_return"),Null
+vu3 _RealDictionary_: Text("n_src"),Text("int"),Int(1),Null,Null,Null | Text("__axiom_state__:app:6:c_mark:1:n"),Text("int"),Int(1),Null,Null,Null
+vu4 storages kept: 1
+vu4 setup of the storage kept, on a driver of the application: done
+vu4 storage kept, declared sequence, own driver: got [1, 2]
+vu4 storage kept, declared sequence, own driver: done
+vu4 storage kept, declared sequence, driver given to the controller: got [2, 3]
+vu4 storage kept, declared sequence, driver given to the controller: done
+vu4 storage kept, sequence not declared: ComputationFailed( computation="x", message="ScopedSequence 'other' is not declared with this specification in the schema", )
+vu4 storage made by new, a sequence of its schema: got [1, 2]
+vu4 storage made by new, a sequence of its schema: done
+vu4 storage made by with_blob_store, a sequence of its schema: got [3, 4]
+vu4 storage made by with_blob_store, a sequence of its schema: done
+vu4 storage made by new, a sequence its schema does not declare: ComputationFailed( computation="x", message="ScopedSequence 's' is not declared with this specification in the schema", )
+vu4 own _RealDictionary_: Text("__axiom_state__:seq:1:s:1:[[\"text\",\"string\",\"h\"]]"),Text("int"),Int(2),Null,Null,Null
+vu4 controller _RealDictionary_: Text("__axiom_state__:seq:1:s:1:[[\"text\",\"string\",\"h\"]]"),Text("int"),Int(3),Null,Null,Null | Text("__axiom_state__:seq:5:other:1:[[\"text\",\"string\",\"h\"]]"),Text("int"),Int(4),Null,Null,Null
+vu5a not async, engine without definition: engine.attach: done
+vu5a not async, engine without definition: the factory is asked
+vu5a not async, engine without definition: setup: done
+vu5a not async, engine without definition: dispatch: done
+vu5a not async, engine without definition: task tables: 
+vu5a not async, engine without definition: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5a not async, engine without definition: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5a not async, engine without definition: rows of TasksDeclared: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksDeclared", )
+vu5a not async, engine without definition: complete task 1: UnknownComputation("engine_id")
+vu5a not async, engine without definition: handle_async_return of engine_id: UnknownComputation("engine_id")
+vu5a not async, engine without definition: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5a not async, engine without definition: Host: Text("rec_2"),Text("h"),Null
+vu5b not async, definition registered after attach: engine.attach: done
+vu5b not async, definition registered after attach: engine.register: done
+vu5b not async, definition registered after attach: setup: Unsupported("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5b not async, definition registered after attach: the factory is asked
+vu5b not async, definition registered after attach: dispatch: Unsupported("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5b not async, definition registered after attach: task tables: 
+vu5b not async, definition registered after attach: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5b not async, definition registered after attach: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5b not async, definition registered after attach: rows of TasksDeclared: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksDeclared", )
+vu5b not async, definition registered after attach: complete task 1: InvalidConfiguration("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5b not async, definition registered after attach: handle_async_return of engine_id: InvalidConfiguration("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5b not async, definition registered after attach: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5b not async, definition registered after attach: Host: 
+vu5c not async, definition registered before attach: engine.register: done
+vu5c not async, definition registered before attach: engine.attach: done
+vu5c not async, definition registered before attach: setup: Unsupported("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5c not async, definition registered before attach: dispatch: Unsupported("asynchronous computation 'engine_id' reports target 'property:Host.answer' but the schema declares no asynchronous computation binding on it")
+vu5c not async, definition registered before attach: task tables: 
+vu5c not async, definition registered before attach: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5c not async, definition registered before attach: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5c not async, definition registered before attach: rows of TasksDeclared: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksDeclared", )
+vu5c not async, definition registered before attach: complete task 1: InvalidConfiguration("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5c not async, definition registered before attach: handle_async_return of engine_id: InvalidConfiguration("asynchronous computation 'engine_id' is not used: the schema declares no asynchronous computation binding on its target 'property:Host.answer'")
+vu5c not async, definition registered before attach: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5c not async, definition registered before attach: Host: 
+vu5d async, engine without definition: engine.attach: done
+vu5d async, engine without definition: the factory is asked
+vu5d async, engine without definition: setup: done
+vu5d async, engine without definition: dispatch: done
+vu5d async, engine without definition: task tables: 
+vu5d async, engine without definition: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5d async, engine without definition: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5d async, engine without definition: rows of TasksDeclared: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksDeclared", )
+vu5d async, engine without definition: complete task 1: UnknownComputation("engine_id")
+vu5d async, engine without definition: handle_async_return of engine_id: UnknownComputation("engine_id")
+vu5d async, engine without definition: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5d async, engine without definition: Host: Text("rec_2"),Text("h"),Null
+vu5e async, definition as declared, after attach: engine.attach: done
+vu5e async, definition as declared, after attach: engine.register: done
+vu5e async, definition as declared, after attach: the factory is asked
+vu5e async, definition as declared, after attach: setup: done
+vu5e async, definition as declared, after attach: dispatch: done
+vu5e async, definition as declared, after attach: task tables: Some(Text("TasksDeclared"))
+vu5e async, definition as declared, after attach: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5e async, definition as declared, after attach: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5e async, definition as declared, after attach: TasksDeclared: [
+  {
+    columns: ["id", "status", "args", "host_record_id"],
+    values: [Int(1), Text("pending"), Text("\"by factory_id\""), Text("rec_2")],
+  },
+]
+vu5e async, definition as declared, after attach: rows of TasksDeclared: done
+vu5e async, definition as declared, after attach: complete task 1: done
+vu5e async, definition as declared, after attach: Applied
+vu5e async, definition as declared, after attach: handle_async_return of engine_id: done
+vu5e async, definition as declared, after attach: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5e async, definition as declared, after attach: Host: Text("rec_2"),Text("h"),Text("applied by engine_id")
+vu5f async, definition of another table, after attach: engine.attach: done
+vu5f async, definition of another table, after attach: engine.register: done
+vu5f async, definition of another table, after attach: setup: Unsupported("asynchronous computation 'engine_id' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Host.answer' (task_record_name)")
+vu5f async, definition of another table, after attach: the factory is asked
+vu5f async, definition of another table, after attach: dispatch: Unsupported("asynchronous computation 'engine_id' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Host.answer' (task_record_name)")
+vu5f async, definition of another table, after attach: task tables: 
+vu5f async, definition of another table, after attach: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5f async, definition of another table, after attach: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5f async, definition of another table, after attach: rows of TasksDeclared: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksDeclared", )
+vu5f async, definition of another table, after attach: complete task 1: InvalidConfiguration("asynchronous computation 'engine_id' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Host.answer' (task_record_name)")
+vu5f async, definition of another table, after attach: handle_async_return of engine_id: InvalidConfiguration("asynchronous computation 'engine_id' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Host.answer' (task_record_name)")
+vu5f async, definition of another table, after attach: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5f async, definition of another table, after attach: Host: 
+vu5g async, definition as declared, before attach: engine.register: done
+vu5g async, definition as declared, before attach: engine.attach: done
+vu5g async, definition as declared, before attach: setup: done
+vu5g async, definition as declared, before attach: dispatch: done
+vu5g async, definition as declared, before attach: task tables: Some(Text("TasksDeclared"))
+vu5g async, definition as declared, before attach: rows of TasksOfFactory: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfFactory", )
+vu5g async, definition as declared, before attach: rows of TasksOfEngine: QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: TasksOfEngine", )
+vu5g async, definition as declared, before attach: TasksDeclared: [
+  {
+    columns: ["id", "status", "args", "host_record_id"],
+    values: [Int(1), Text("pending"), Text("\"by engine_id\""), Text("rec_2")],
+  },
+]
+vu5g async, definition as declared, before attach: rows of TasksDeclared: done
+vu5g async, definition as declared, before attach: complete task 1: done
+vu5g async, definition as declared, before attach: Applied
+vu5g async, definition as declared, before attach: handle_async_return of engine_id: done
+vu5g async, definition as declared, before attach: handle_async_return of factory_id: UnknownComputation("factory_id")
+vu5g async, definition as declared, before attach: Host: Text("rec_2"),Text("h"),Text("applied by engine_id")
+Total tests: 5, passed: 5, failed: 0.

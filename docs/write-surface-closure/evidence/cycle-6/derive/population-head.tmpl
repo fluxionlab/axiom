@@ -201,6 +201,20 @@
 
 每组的共用条件由下列命令给出，组内每一行都满足；各组的行、判断数与组外反例在第 6 节，各行的归类与依据仍各自写在第 3 节。
 
+**下列条件取自哪个提交，现在怎样用（第 55 圈补，账本 N-260）。** (viii)-1 至 (viii)-10 的命令、位置与数目都取自 `0a81e35`（M-02 归类时的 `src/`），正文照原样留着，作当时归类的记录。在 `3292a25a`（M4）上重核，位置全部变了；另外，下列各句不再成立（命令与输出见 `evidence/cycle-55/lane-d-u2/facts.txt` 第 7 节）：
+- (viii)-1：(a) 的 27 行，现在是 14 行，`ActionWriteContext` 与 `TestWriter` 各 7 行；(b) 的 9 行，现在是 8 行，`StorageTransactionScope` 已删；(c) 的 20 个定义与第 4 条所列的 20 行，这些方法已不在公开面上。
+- (viii)-2：(b)「只导入」两个包，现在另导入 `fluxionlab/axiom/internal/kernel`；第 3 条「都不来自内核持有的对象」，对 `begin_transaction` 不成立，它的接收者可以是建库钩子收到的内核 driver。
+- (viii)-3：(a) 的 7 行，现在是 5 行（HX-085、HX-086、HX-056、HX-058、TR-111）；(b) 的四个类型，现在是三个，`TransactionalAuditContext` 的两个写方法与 TR-102 至 TR-110 也已删。
+- (viii)-4：(a) 里 HX-053 的公开字段已不在，另有带能力的取用方法交出句柄；(b) 的字段清单，`table_map` 现在是私有的，另多一个 `no_older_state`；写方法不只 SW-001 至 SW-044，另有带能力的 HX-183、HX-193。
+- (viii)-5：条件成立；三个方法现在都带 `@kernel.Cap`。
+- (viii)-6：(b) 的 4 处改绑点与 1 条边，两个 `set_blob_store` 已删，HX-125、HX-126 不再存在；HX-124 一处仍在。
+- (viii)-7：(a) 仍是 44 行，(b) 的 0 处仍成立；(b)「只导入」四个包，现在另导入 `fluxionlab/axiom/internal/kernel` 与 `moonbitlang/core/json`；(c) 的命令要在 `Self` 之后加上 `@kernel.Cap` 才配得上，配上之后 5 种与各数不变；第 4 条「写方法名单」不含 HX-183、HX-193。
+- (viii)-8：条件成立，差集仍恰是 SN-001 至 SN-007。
+- (viii)-9：五个守卫都已删去，由一条规则 `authorize_computation_write` 取代，条件不再成立。
+- (viii)-10：(a) 仍是 HX-052 与 HX-059；(b) 的 8 行，现在是 6 行，HX-052 带 `@kernel.Cap`。
+
+处置不是「本项关闭」的行不再靠这些条件，各自直接写 M4 上的事实；只有 SN-001 至 SN-006 仍引 (viii)-8，它在 M4 上成立。
+
 **(viii)-1 G1 组。**
 1. (a) 方法签名：`grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行：`Controller`、`BusinessTransactionScope`、`ActionWriteContext` 各 7 行，`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime` 各 2 行。第一个参数是调用方给的实体名或关系名。`ERStorage` 的同名写方法第一个参数是 driver，不在输出里（它们是 3.6 的行）。
 2. (b) 接收者的取得途径：`grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **9** 行。
