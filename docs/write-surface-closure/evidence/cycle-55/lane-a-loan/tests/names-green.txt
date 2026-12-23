@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src e0e917a9 '*task table*named as a*'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src e0e917a9 '*task table*named as a*'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green

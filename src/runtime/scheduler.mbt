@@ -1515,6 +1515,30 @@ async fn apply_record_patch_in_tx(
 }
 
 ///|
+/// Calls every `RuntimeHook::on_async_scheduled`.
+async fn tell_async_scheduled(
+  handle : &ComputationHandle,
+  ctx : ComputationContext,
+  host_id : String?,
+  payload : Json,
+  hooks : Array[&RuntimeHook],
+) -> Unit raise RuntimeError {
+  for hook in hooks {
+    ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
+      lent,
+    ) raise RuntimeError {
+      hook.on_async_scheduled(
+        lent,
+        handle.id(),
+        handle.target().owned_copy(),
+        host_id,
+        detached_json(payload),
+      )
+    })
+  }
+}
+
+///|
 /// Writes what `output` leaves to the scheduler and collects into
 /// `emitted_out` the events to propagate: first those of the writes the
 /// computation made through `ctx`, whatever the variant is, then those of the
@@ -1534,15 +1558,7 @@ async fn apply_computation_output(
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
-      for hook in hooks {
-        hook.on_async_scheduled(
-          ctx,
-          handle.id(),
-          target.owned_copy(),
-          host_id,
-          detached_json(payload),
-        )
-      }
+      tell_async_scheduled(handle, ctx, host_id, payload, hooks)
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       notify_async_scheduled(
         async_hooks,
@@ -1831,6 +1847,7 @@ pub async fn Scheduler::initialize_all(
 /// When it raises, `events` holds everything written until then, what the step that failed
 /// wrote included. It then tells the caller what the application has seen, not what to go on
 /// with: the events of that step come last, in no particular order, and some of them twice.
+/// `left_running` then tells whether a callback has left an operation of its context running.
 pub async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
   _cap : @kernel.Cap,
@@ -1842,6 +1859,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   start_rank~ : Int32 = 0,
   full_old_record_entities~ : Map[String, Bool]? = None,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> Unit raise RuntimeError {
   let auto_created_events : Array[@storage.RecordMutationEvent] = []
   let ctx = ComputationContext::with_full_old_record_entities(
@@ -1851,6 +1869,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
     hooks~,
     full_old_record_entities,
     auto_created_host_events=Some(auto_created_events),
+    left_running~,
   )
   errdefer {
     events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
@@ -2196,15 +2215,9 @@ pub async fn Scheduler::propagate_with_async_hooks(
               IncrementalPlan::Async(payload) => {
                 let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
-                  for hook in hooks {
-                    hook.on_async_scheduled(
-                      handle_ctx,
-                      handle.id(),
-                      target.owned_copy(),
-                      host_id,
-                      detached_json(payload),
-                    )
-                  }
+                  tell_async_scheduled(
+                    handle, handle_ctx, host_id, payload, hooks,
+                  )
                   emitted.append(
                     handle_ctx.take_recorded_events(@kernel.Cap::mint()),
                   )

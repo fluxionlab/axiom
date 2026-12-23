@@ -1,0 +1,76 @@
+== none | native | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | native | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | native | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | js | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | js | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | js | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B5 | native | after_dispatch_context_secrets_test.mbt
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:198 ("known secret values: the after_dispatch context of an event source keeps none of its events (SQLite)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:179:3-179:59@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:205 ("known secret values: the after_dispatch context of an event source keeps none of its events (PostgreSQL)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:179:3-179:59@fluxionlab/axiom FAILED: `[
+Total tests: 4, passed: 2, failed: 2.
+== B5 | native | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B5 | native | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B5 | js | after_dispatch_context_secrets_test.mbt
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:198 ("known secret values: the after_dispatch context of an event source keeps none of its events (SQLite)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:179:3-179:59@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:205 ("known secret values: the after_dispatch context of an event source keeps none of its events (PostgreSQL)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:179:3-179:59@fluxionlab/axiom FAILED: `[
+Total tests: 4, passed: 2, failed: 2.
+== B5 | js | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B5 | js | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B6 | native | after_dispatch_context_secrets_test.mbt
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:184 ("known secret values: the after_dispatch context of a dispatch keeps none of its events (SQLite)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:162:3-162:23@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:191 ("known secret values: the after_dispatch context of a dispatch keeps none of its events (PostgreSQL)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:162:3-162:23@fluxionlab/axiom FAILED: `[
+Total tests: 4, passed: 2, failed: 2.
+== B6 | native | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B6 | native | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B6 | js | after_dispatch_context_secrets_test.mbt
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:184 ("known secret values: the after_dispatch context of a dispatch keeps none of its events (SQLite)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:162:3-162:23@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/after_dispatch_context_secrets_test.mbt:191 ("known secret values: the after_dispatch context of a dispatch keeps none of its events (PostgreSQL)") failed: src/runtime/after_dispatch_context_secrets_test.mbt:162:3-162:23@fluxionlab/axiom FAILED: `[
+Total tests: 4, passed: 2, failed: 2.
+== B6 | js | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== B6 | js | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== J5 | native | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== J5 | native | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== J5 | native | business_transaction_dispatch_isolation_test.mbt
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:347:5-352:6@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:347:5-352:6@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 4, passed: 2, failed: 2.
+== J5 | js | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== J5 | js | computation_step_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== J5 | js | business_transaction_dispatch_isolation_test.mbt
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:347:5-352:6@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:347:5-352:6@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 4, passed: 2, failed: 2.
+== G8 | native | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== G8 | native | computation_step_secrets_test.mbt
+[fluxionlab/axiom] test runtime/computation_step_secrets_test.mbt:594 ("known secret values: the host created for a group in the step that failed (SQLite)") failed: src/runtime/computation_step_secrets_test.mbt:590:3-590:66@fluxionlab/axiom FAILED: `["leaked group-c41d08", "leaked group-c41d08"] != ["leaked [REDACTED]", "leaked [REDACTED]"]`
+[fluxionlab/axiom] test runtime/computation_step_secrets_test.mbt:601 ("known secret values: the host created for a group in the step that failed (PostgreSQL)") failed: src/runtime/computation_step_secrets_test.mbt:590:3-590:66@fluxionlab/axiom FAILED: `["leaked group-c41d08", "leaked group-c41d08"] != ["leaked [REDACTED]", "leaked [REDACTED]"]`
+Total tests: 4, passed: 2, failed: 2.
+== G8 | native | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== G8 | js | after_dispatch_context_secrets_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== G8 | js | computation_step_secrets_test.mbt
+[fluxionlab/axiom] test runtime/computation_step_secrets_test.mbt:594 ("known secret values: the host created for a group in the step that failed (SQLite)") failed: src/runtime/computation_step_secrets_test.mbt:590:3-590:66@fluxionlab/axiom FAILED: `["leaked group-c41d08", "leaked group-c41d08"] != ["leaked [REDACTED]", "leaked [REDACTED]"]`
+[fluxionlab/axiom] test runtime/computation_step_secrets_test.mbt:601 ("known secret values: the host created for a group in the step that failed (PostgreSQL)") failed: src/runtime/computation_step_secrets_test.mbt:590:3-590:66@fluxionlab/axiom FAILED: `["leaked group-c41d08", "leaked group-c41d08"] != ["leaked [REDACTED]", "leaked [REDACTED]"]`
+Total tests: 4, passed: 2, failed: 2.
+== G8 | js | business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.

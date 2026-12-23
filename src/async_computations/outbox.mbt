@@ -3337,11 +3337,12 @@ async fn collect_target_record_secrets_in_tx(
 ///   or moves to `DeadLetter` when `attempts > max_retries` (including `max_retries = 0`).
 ///
 /// Which columns are secret is in the engine's schema, so the engine must have
-/// been attached (`attach`) to a controller, and every controller it was
-/// attached to must be of its schema. Otherwise this raises
-/// `AsyncError::InvalidConfiguration` before it reads or writes anything: the
-/// entry, its attempts and the claim stay as they are, and the holder of the
-/// claim can report the failure once the engine is attached.
+/// been given to a controller, attached to it (`attach`) or registered there as
+/// a hook itself, and every controller it was given to must be of its schema.
+/// Otherwise this raises `AsyncError::InvalidConfiguration` before it reads or
+/// writes anything: the entry, its attempts and the claim stay as they are. If
+/// the engine was given to no controller yet, the holder of the claim can report
+/// the failure once it has been.
 pub async fn OutboxEngine::fail_outbox(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,

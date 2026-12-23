@@ -55,7 +55,8 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   - 逃逸类别：仍是 B1 缺维度。缺的两维是「值只在事件里」与「派发失败在哪一段」。证明：把「处理器报错时登记事件」去掉，第一次修复之后的全量测试没有一个失败（验收者的变体 AV5）。
 - 要补的覆盖（层、推导方法、目标文件）：runtime 包黑盒 `src/runtime/business_transaction_known_secrets_test.mbt`，SQLite 与 PostgreSQL 各一个测试块。第一次修复时，来历由 `BusinessTransactionScope` 在 `src/runtime/pkg.generated.mbti` 里的方法与派发的各阶段列出，16 种；出口 4 种；逐格核对。这样列只看得到应用经手过的值，看不到只在事件里的，也看不到从来不登记的读；现在按「值从哪里进来」列，见下面的普查表。另有由内核回调报错的出口：派发自己的准入条件、审计回调、`after_commit`、`post_commit`、保留清理。准入条件一格与只读 `Get` 返回值一项在修复之后加（`c55b5f8`、`ae42a46`），它们守的规则在修复之前就成立。第二次修复加三项，都是两库 × native 与 js：
   - `src/runtime/dispatch_event_secrets_test.mbt`：值怎样进到事件里（更新返回的行、删除返回的行、被替换的旧值、第 1 阶段钩子返回的事件、尾段擦除删除的行）× 派发失败在哪一段（处理器至 `before_commit` 12 段，加不失败），去掉不可能的组合；另有事件源的派发。看派发自己的错误与事务后来的错误。
-  - `src/runtime/computation_step_secrets_test.mbt`：计算写下的值 × 这一步里之后失败的是什么。
+  - `src/runtime/computation_step_secrets_test.mbt`：计算写下的值 × 这一步里之后失败的是什么；第 55 圈验收之后加一格：在失败的那一步里为分组自动建的宿主。
+  - `src/runtime/after_dispatch_context_secrets_test.mbt`（第 55 圈验收之后加）：成功的派发与事件源的派发，`after_dispatch` 处理函数交出的内容里带有事件中的机密值；看存下的 `context_json`、返回值与重放。新加的各格去掉它守的规则就失败，而且只有它失败（变体 B5、B6、G8，`docs/write-surface-closure/evidence/cycle-55/lane-b-m06/tests/`）。
   - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back and keeps none`：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误，分尝试之中与尝试之前两格。
 - 类别普查（修复后）：机密值从哪里进到事务里。「covered」都有测试；只读过代码的写明。
 
@@ -66,7 +67,7 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   | 派发的准入快照锁住的行，准入条件与处理器的读 | covered |
   | 派发的处理器写入时给出的值 | covered |
   | 派发的变更事件：处理器、传播、第 1 阶段的钩子与传播、尾段的擦除 | covered：失败时在 `with_attempt_events` 一处登记，成功时在 `after_dispatch` 之后登记一次 |
-  | 为分组自动建的宿主的事件（`auto_created_events`） | 失败时与上一行一起交出；只读过代码：建宿主的写入口只有内置的分组聚合用，分组键取自来源行，那一行的事件一般已带着同一个值；没有写出能单独看见它的测试 |
+  | 为分组自动建的宿主的事件（`auto_created_events`） | covered：失败时与上一行一起交出，测试在 `src/runtime/computation_step_secrets_test.mbt`。去掉这一处不等价：宿主的列标了机密、来源的列没有标时，错误里是明文（验收者的探针，两库，`docs/write-surface-closure/evidence/cycle-55/lane-b-acceptor/probes/` 的 `host-fixed.txt`、`host-g8.txt`）。应用现在走不到：测试里的计算由测试登记，读码所得 |
   | 计算给出、但写入本身失败的值 | 不登记：没有事件。只读过代码 |
   | 尾段擦除删去的交互事件行，`result_ids_json` 的更新 | 不登记：这些事件应用看不到。只读过代码 |
   | 作用域的 `hydrate_lookups`、`count` | 不适用：返回之前去掉机密列；只返回行数 |

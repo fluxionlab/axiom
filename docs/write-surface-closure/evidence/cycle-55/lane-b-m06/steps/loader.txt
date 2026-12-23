@@ -1,0 +1,9 @@
+# the loader of classified.d, with a file that names SC-007 in AGAIN; SC-007 is defined by c55-a1.py
+== as it is
+loads; 161 rows, class of SC-007: 由声明驱动的框架写
+== named in c55-z0.py, which sorts after c55-a1.py: applied
+loads; 161 rows, class of SC-007: 范围外并已登记
+== named in c55-a0.py, which sorts before c55-a1.py: stops
+STOPS: ('named in AGAIN of a file that sorts before the one that defines the row; name that file later', 'classified.d/c55-a1.py', ['SC-007'])
+== the same with the loader of fb0990e: loads, and what AGAIN says is lost
+loads; 161 rows, class of SC-007: 由声明驱动的框架写

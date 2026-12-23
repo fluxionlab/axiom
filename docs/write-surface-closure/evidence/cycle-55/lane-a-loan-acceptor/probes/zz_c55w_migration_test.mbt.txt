@@ -1,0 +1,123 @@
+// Acceptance probe, cycle 55 lane A, group 1: an operation left running by a callback that a
+// migration asks. The migration fails; run again without that, it ends as one that never failed.
+
+///|
+async fn zwm_state(inner : &@driver.DatabaseDriver, ctrl : @runtime.Controller) -> String {
+  let out = []
+  for r in ctrl.find_records("Item") {
+    let f = (n : String) => @debug.to_string(r.get(n).unwrap_or(Null))
+    out.push("\{f("name")} \{f("column")} \{f("custom")} \{f("app")}")
+  }
+  out.sort()
+  let rows = ctrl.find_records("Row").length()
+  let total = @debug.to_string(ctrl.get_global_value("total"))
+  let timers = inner
+    .query("SELECT 1 FROM \"_ScheduledTrigger_\" WHERE \"status\" = 'pending'", [])
+    .length() catch { _ => -1 }
+  "items \{out.join(", ")}; rows \{rows}; total \{total}; timers \{timers}"
+}
+
+///|
+async fn zwm_run(
+  inner : &@driver.DatabaseDriver,
+  batch_size : Int32?,
+  place : String?,
+  end : AkcEnd,
+) -> (String, String, String, String) {
+  let engine = (ctrl : @runtime.Controller) => { let _ = tsm_engine(ctrl) }
+  let first = cck_controller(inner, cck_schema(whole=false), CckNotes::new())
+  engine(first)
+  let _ = @migration.MigrationEngine::new().setup(
+    first,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let writer = first.test_writer(@test_support.TestCap::mint())
+  for name in ["a", "b", "c"] {
+    let _ = writer.create_fact("Item", Map([("name", akc_text(name))]))
+    let _ = writer.create_fact("Trig", Map([("mode", akc_text(name))]))
+  }
+  let before = zwm_state(inner, first)
+  let notes = CckNotes::new()
+  let db = CckDriver::new(inner)
+  let outcome = Ref("not run")
+  let calls = Ref(0)
+  let next = () => {
+    let ctrl = cck_controller(db, cck_schema(whole=false, version="2"), notes)
+    engine(ctrl)
+    ctrl
+  }
+  @async.with_task_group(async fn(group) {
+    if place is Some(place) {
+      // Each time it is called: a migration asks first in a transaction of a simulation that is
+      // always rolled back, and passes to a rough scope of deletion when that one fails.
+      let leaves = cck_leaves_running(db, group, place, end)
+      notes.acts = Some(
+        (
+          place,
+          async fn(ctx) {
+            calls.val += 1
+            db.slow.waiting = false
+            leaves(ctx)
+          },
+        ),
+      )
+    }
+    outcome.val = try {
+      ctm_migrate(next(), batch_size)
+      "migrated"
+    } catch {
+      e => {
+        let t = @debug.to_string(e)
+        if t.contains("still running") {
+          "refused"
+        } else if t.contains("the callback fails") {
+          "failed"
+        } else {
+          t
+        }
+      }
+    }
+    @async.sleep(200)
+  })
+  let after = zwm_state(inner, first)
+  notes.acts = None
+  let again = if outcome.val == "migrated" {
+    "-"
+  } else {
+    try {
+      ctm_migrate(next(), batch_size)
+      "migrated"
+    } catch {
+      e => @debug.to_string(e)
+    }
+  }
+  println("CALLS \{@debug.to_string(place)} \{calls.val}")
+  (outcome.val, if before == after { "unchanged" } else { after }, again, zwm_state(inner, first))
+}
+
+///|
+async test "c55w migration: an operation left running" {
+  let bad = []
+  for batch_size in ctm_batch_sizes {
+    let clean : Map[String, String] = Map([])
+    akc_on_both("zwm0", async fn(inner, on) {
+      let r = zwm_run(inner, batch_size, None, Returns)
+      println("MIGRATION \{on} | batch \{@debug.to_string(batch_size)} | clean | \{r.0} | \{r.3}")
+      clean[on] = r.3
+    })
+    for end in [AkcEnd::Returns, Fails] {
+      for place in ["custom full", "dictionary compute", "transform data", "transform property", "realtime value", "realtime next", "handle full", "hook timer"] {
+        akc_on_both("zwm", async fn(inner, on) {
+          let r = zwm_run(inner, batch_size, Some(place), end)
+          let same = clean.get(on) == Some(r.3)
+          println("MIGRATION \{on} | batch \{@debug.to_string(batch_size)} | \{place} \{end.text()} | \{r.0} | \{r.1} | again \{r.2}, as the clean one \{same}")
+          let ok = r.0 == (if end is Returns { "refused" } else { "failed" }) && r.2 == "migrated" && same && !r.1.contains("late")
+          if !ok {
+            bad.push("\{on} \{place}: \{r.0} | \{r.1} | \{r.2} | \{r.3}")
+          }
+        })
+      }
+    }
+  }
+  assert_eq(bad, [])
+}

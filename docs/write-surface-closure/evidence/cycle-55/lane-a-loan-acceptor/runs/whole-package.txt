@@ -1,0 +1,93 @@
+# moon test, whole, by turns native and js, under the lock of full runs; other sessions worked on the machine and on the same PostgreSQL
+
+## b1ed87fe
+== run 1 native: Total tests: 1312, passed: 1311, failed: 1.   load 6.61 5.04 4.70
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+== run 1 js: Total tests: 1279, passed: 1279, failed: 0.   load 7.60 5.97 5.10
+== run 2 native: Total tests: 1312, passed: 1311, failed: 1.   load 8.08 7.03 5.64
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+== run 2 js: Total tests: 1279, passed: 1277, failed: 2.   load 7.59 7.40 5.95
+     [fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stays") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+== run 3 native: Total tests: 1312, passed: 1311, failed: 1.   load 8.23 7.99 6.36
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+== run 3 js: Total tests: 1279, passed: 1279, failed: 0.   load 6.24 8.09 7.08
+== run 4 native: Total tests: 1312, passed: 1312, failed: 0.   load 7.98 8.61 7.59
+== run 4 js: Total tests: 1279, passed: 1279, failed: 0.   load 9.86 9.52 8.23
+== run 5 native: Total tests: 1312, passed: 1295, failed: 17.   load 7.03 8.88 8.33
+     [fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: fluxionlab/axiom/migration.MigrationError.Driver
+     [fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_name_key_test.mbt:332 ("async task table name key control: a task table name of 63 bytes that is no other table is used on every path, on SQLite and PostgreSQL, and no entity row changes") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_name_key_test.mbt:564 ("async task table name key: two asynchronous computations whose task table names may be one table are refused before any statement, on SQLite and PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_name_key_test.mbt:582 ("async task table name key control: two asynchronous computations with different task tables are used, on SQLite and PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_late_registration_test.mbt:486 ("async task table late registration: a late definition the schema does not declare is refused on SQLite and PostgreSQL though its task table is no other table, and no row changes") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_late_registration_test.mbt:572 ("async task table late registration: list_tasks, find_task and complete_task_as_worker refuse a late definition whose task table is an entity's, on SQLite and PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED
+     [fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler") failed: src/migration/hard_delete_output_wbtest.mbt:262:3-262:23@fluxionlab/axiom FAILED: `["_isDeleted_+code, Int(1): Some(Driver(ConnectionFailed(\"connection to server at \\\"1
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:687 ("a Transform declared in place of another deletes no row that was not approved") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:543 ("a Transform that moves to another record makes there what it makes in an empty database") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:856 ("rows of an earlier computation that kept no account of them are for an operator to decide on") failed: src/migration/computation_replaced_wbtest.mbt:918:9-918:73@fluxionlab/axiom FAILED: `"Driver(ConnectionFailed(\"connection to server at \\\"127.0.0.1\\\", 
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:770 ("a Transform declared in place of another deletes no row that a third one has an account of") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:257 ("a computation that moves to another target leaves behind all state kept under its id") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:936 ("a Transform declared in place of a computation that made no row asks for nothing") failed: src/migration/computation_replaced_wbtest.mbt:953:9-953:63@fluxionlab/axiom FAILED: `"Driver(ConnectionFailed(\"connection to server at \\\"127.0.0.1\\\", port 55439 f
+== run 5 js: Total tests: 1279, passed: 1271, failed: 8.   load 6.49 7.94 8.06
+     [fluxionlab/axiom] test computation_write_events_test.mbt:1318 ("computation write events: an asynchronous compute that writes and skips is propagated") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:856 ("rows of an earlier computation that kept no account of them are for an operator to decide on") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:936 ("a Transform declared in place of a computation that made no row asks for nothing") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:257 ("a computation that moves to another target leaves behind all state kept under its id") failed: src/migration/computation_replaced_wbtest.mbt:345:3-345:23@fluxionlab/axiom FAILED: `["column of one record, absent between true: Driver(ConnectionFailed(\"connect
+     [fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3645 ("migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and rea
+     [fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:1473 ("migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL") failed: fluxionlab/axiom/driver.DriverError.Connect
+
+## b1ed87fe with deadlines-made-longer.patch, first time (stopped by me after round 2: the connections failed)
+== run 1 native: Total tests: 1312, passed: 1312, failed: 0.   load 6.64 8.11 7.26
+== run 1 js: Total tests: 1279, passed: 1279, failed: 0.   load 8.61 8.96 7.88
+== run 2 native: Total tests: 1312, passed: 1299, failed: 13.   load 7.09 9.15 8.30
+     [fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: fluxionlab/axiom/migration.MigrationError.Driver
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_invalidation_scope_test.mbt:246 ("async invalidation scope: invalidating one row deletes its tasks only, and is refused where tasks belong to no row") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test action_context_kept_test.mbt:476 ("kept action context: closed for what runs after the action in its transaction") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED
+     [fluxionlab/axiom] test migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:257 ("a computation that moves to another target leaves behind all state kept under its id") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:856 ("rows of an earlier computation that kept no account of them are for an operator to decide on") failed: src/migration/computation_replaced_wbtest.mbt:920:9-924:10@fluxionlab/axiom FAILED: `false` is not true
+     [fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3645 ("migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and rea
+     [fluxionlab/axiom] test migration/async_task_table_between_migration_wbtest.mbt:251 ("async task table between control: migrating to two asynchronous computations with different task tables is accepted on SQLite and PostgreSQL and touches no entity row") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/async_task_table_between_migration_wbtest.mbt:345 ("async task table between: migrating to a schema that gives the previous manifest's task table to the computation on another target is refused on SQLite and PostgreSQL and the table's rows stay") failed: fluxionlab/axiom/driver.DriverError.Conne
+== run 2 js: Total tests: 1279, passed: 1276, failed: 3.   load 6.64 8.25 8.16
+     [fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+== run 3 native: Total tests: 1312, passed: 1300, failed: 12.   load 7.25 8.23 8.19
+     [fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_record_name_test.mbt:302 ("a migration makes no task table named as a record, and leaves one that has such a name") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL, and its task table stays") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/kill_resume_contract_wbtest.mbt:2145 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL") failed: src/migration/kill_resume_contract_wbtest.mbt:2156:14-2156:63@fluxionlab/axiom FAILED
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:962 ("a computation that keeps no account of its rows stops no migration that need not know them") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_replaced_wbtest.mbt:856 ("rows of an earlier computation that kept no account of them are for an operator to decide on") failed: src/migration/computation_replaced_wbtest.mbt:926:9-926:49@fluxionlab/axiom FAILED: `"Driver(ConnectionFailed(\"connection to server at \\\"127.0.0.1\\\", 
+     [fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:192 ("computation output window migration: each change of a dictionary entry is one event, and no change is none") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:258 ("computation output window migration: what reads a rebuilt dictionary entry is computed once") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+     [fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:281 ("computation output window migration: a value the row has already is not reported") failed: fluxionlab/axiom/driver.DriverError.ConnectionFailed
+
+## the same, second time
+== run 1 native: Total tests: 1312, passed: 1312, failed: 0.   load 6.78 5.49 6.44
+== run 1 js: Total tests: 1279, passed: 1279, failed: 0.   load 6.03 5.87 6.49
+== run 2 native: Total tests: 1312, passed: 1312, failed: 0.   load 7.57 7.11 6.93
+== run 2 js: Total tests: 1279, passed: 1279, failed: 0.   load 10.62 8.36 7.44
+== run 3 native: Total tests: 1312, passed: 1311, failed: 1.   load 8.07 8.69 7.73
+     [fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: src/runtime/business_transaction_cancelled_test.mbt:519:9-528:10@fluxionlab/axiom FAILED: `[
+== run 3 js: Total tests: 1279, passed: 1279, failed: 0.   load 6.27 8.30 7.72
+
+## the same, bash scripts/ci.sh
+Total tests: 103, passed: 103, failed: 0.
+Total tests: 1312, passed: 1312, failed: 0.
+Total tests: 1279, passed: 1279, failed: 0.
+exit 0

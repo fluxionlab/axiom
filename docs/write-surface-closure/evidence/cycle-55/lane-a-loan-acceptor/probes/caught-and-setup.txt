@@ -1,0 +1,171 @@
+$ native 'c55w caught*'
+CAUGHT SQLite | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | alone | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, abort | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, continue | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ native 'c55w setup*'
+SETUP SQLite | custom full returns | calls 0 | done | again set up
+SETUP PostgreSQL | custom full returns | calls 0 | done | again set up
+SETUP SQLite | dictionary compute returns | calls 1 | refused | again set up
+SETUP PostgreSQL | dictionary compute returns | calls 1 | refused | again set up
+SETUP SQLite | handle full returns | calls 0 | done | again set up
+SETUP PostgreSQL | handle full returns | calls 0 | done | again set up
+SETUP SQLite | realtime value returns | calls 0 | done | again set up
+SETUP PostgreSQL | realtime value returns | calls 0 | done | again set up
+SETUP SQLite | custom full fails | calls 0 | done | again set up
+SETUP PostgreSQL | custom full fails | calls 0 | done | again set up
+SETUP SQLite | dictionary compute fails | calls 1 | failed | again set up
+SETUP PostgreSQL | dictionary compute fails | calls 1 | failed | again set up
+SETUP SQLite | handle full fails | calls 0 | done | again set up
+SETUP PostgreSQL | handle full fails | calls 0 | done | again set up
+SETUP SQLite | realtime value fails | calls 0 | done | again set up
+SETUP PostgreSQL | realtime value fails | calls 0 | done | again set up
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ js 'c55w caught*'
+CAUGHT SQLite | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook fails | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook fails | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | alone | left true | done | told , caught, told late | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | business, abort | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, waits; hook cancelled | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, waits; hook cancelled | business, continue | left true | done | told , caught, told late, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("late"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook fails | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook fails | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | alone | left true | refused | told , caught | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | business, abort | left true | refused | told , caught, the dispatch failed | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | caught, returns; hook cancelled | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT PostgreSQL | caught, returns; hook cancelled | business, continue | left true | BusinessTransactionBoundary(
+  code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+) | told , caught, the dispatch ended | unchanged true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Null)]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | alone | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, abort | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+CAUGHT SQLite | together | business, continue | left false | done | told , together 4, told t0, told t1, told t2, told t3, told saw Job, together 4, told t0, told t1, told t2, told t3, told saw Job, the dispatch ended | unchanged false | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("saw Job"))]; tasks 1; own timers [Some(Int(5000))]
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ js 'c55w setup*'
+SETUP SQLite | custom full returns | calls 0 | done | again set up
+SETUP PostgreSQL | custom full returns | calls 0 | done | again set up
+SETUP SQLite | dictionary compute returns | calls 1 | refused | again set up
+SETUP PostgreSQL | dictionary compute returns | calls 1 | refused | again set up
+SETUP SQLite | handle full returns | calls 0 | done | again set up
+SETUP PostgreSQL | handle full returns | calls 0 | done | again set up
+SETUP SQLite | realtime value returns | calls 0 | done | again set up
+SETUP PostgreSQL | realtime value returns | calls 0 | done | again set up
+SETUP SQLite | custom full fails | calls 0 | done | again set up
+SETUP PostgreSQL | custom full fails | calls 0 | done | again set up
+SETUP SQLite | dictionary compute fails | calls 1 | failed | again set up
+SETUP PostgreSQL | dictionary compute fails | calls 1 | failed | again set up
+SETUP SQLite | handle full fails | calls 0 | done | again set up
+SETUP PostgreSQL | handle full fails | calls 0 | done | again set up
+SETUP SQLite | realtime value fails | calls 0 | done | again set up
+SETUP PostgreSQL | realtime value fails | calls 0 | done | again set up
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+

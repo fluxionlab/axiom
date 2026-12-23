@@ -323,6 +323,7 @@ extern "js" fn js_pg_client_query(
   #|       const rc = BigInt(typeof res.rowCount === "number" ? res.rowCount : 0);
   #|       return {
   #|         ok: true,
+  #|         command: res.command,
   #|         cols,
   #|         oids,
   #|         rows: res.rows || [],
@@ -380,6 +381,11 @@ extern "js" fn js_pg_res_sqlstate(r : JsPgQueryResult) -> String =
 ///|
 extern "js" fn js_pg_res_constraint(r : JsPgQueryResult) -> String =
   #| (r) => String(r?.constraint || "")
+
+///|
+/// The command tag, without its row count.
+extern "js" fn js_pg_res_command(r : JsPgQueryResult) -> String =
+  #| (r) => String(r?.command || "")
 
 ///|
 extern "js" fn js_pg_res_column(r : JsPgQueryResult) -> String =
@@ -519,6 +525,8 @@ fn pg_realpath_cwd() -> String {
 priv struct PgJsConnSlot {
   client : JsPgClient
   mut broken : Bool
+  /// The first error of the transaction that is open that no savepoint took back
+  mut failure : DriverError?
 }
 
 ///|
@@ -604,7 +612,13 @@ async fn run_pg_raw_js(
   if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
     slot.broken = true
   }
-  raise classify_postgres_error(sqlstate_opt, constraint_opt, column_opt, msg)
+  let err = classify_postgres_error(
+    sqlstate_opt, constraint_opt, column_opt, msg,
+  )
+  if slot.failure is None {
+    slot.failure = Some(err)
+  }
+  raise err
 }
 
 ///|
@@ -677,6 +691,7 @@ pub async fn PostgresDriver::open(
   let slot : PgJsConnSlot = {
     client: js_pg_conn_res_client(conn_res),
     broken: false,
+    failure: None,
   }
   let _ = run_pg_raw_js(slot, "SELECT 1", []) catch {
     err => {
@@ -761,7 +776,7 @@ async fn PostgresDriver::acquire_conn(
     raise DriverError::Closed
   }
   self.in_flight_conns = self.in_flight_conns + 1
-  { client, broken: false, }
+  { client, broken: false, failure: None, }
 }
 
 ///|
@@ -787,7 +802,7 @@ async fn PostgresDriver::connect_dedicated_conn(
     }
     raise DriverError::Closed
   }
-  { client, broken: false, }
+  { client, broken: false, failure: None, }
 }
 
 ///|
@@ -897,6 +912,7 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
     "ROLLBACK TO SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
     [],
   )
+  slot.failure = None
 }
 
 ///|
@@ -942,6 +958,7 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   let slot = self.acquire_conn()
   errdefer self.release_conn(slot, true)
   let _ = run_pg_raw_js(slot, isolation_begin_sql(isolation), [])
+  slot.failure = None
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
   PostgresTxConn::{ driver: self, tx_id: tid, }
@@ -959,9 +976,13 @@ pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
       )
   }
   self.active_txs.remove(tid)
-  errdefer self.release_conn(slot, true)
-  let _ = run_pg_raw_js(slot, "COMMIT", [])
+  let answer = {
+    errdefer self.release_conn(slot, true)
+    js_pg_res_command(run_pg_raw_js(slot, "COMMIT", []))
+  }
+  // Whatever the answer, the transaction is over and the connection is good
   self.release_conn(slot, false)
+  check_commit_answer(answer, slot.failure)
 }
 
 ///|

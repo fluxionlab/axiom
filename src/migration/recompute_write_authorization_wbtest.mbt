@@ -842,7 +842,7 @@ async test "every write a rebuild makes itself is refused to a computation that 
   let schema = rwa_writers_schema()
   let owner = fn(id : String) -> @runtime.ComputationOwner {
     for binding in schema.resolved_bindings() {
-      if @runtime.declared_computation_id(binding) == id {
+      if binding.computation_id() == id {
         return @runtime.ComputationOwner::of_binding(binding)
       }
     }

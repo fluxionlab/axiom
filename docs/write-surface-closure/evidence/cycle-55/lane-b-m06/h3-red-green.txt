@@ -1,0 +1,189 @@
+# scripts/escape-proof.sh --target <t> src <rev> 'business transaction dispatch below the required isolation*', the tests of 5ff5045d
+== 99ab94f native
+escape-proof: package src, target native, pre-fix ref 99ab94f (99ab94f2), filter 'business transaction dispatch below the required isolation*'
+escape-proof: overlaid 76 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxionlab/axiom FAILED: `[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+] != []`
+diff:
+-[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+]
++[]
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:345:3-345:79@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:345:3-345:79@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxionlab/axiom FAILED: `[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+] != []`
+diff:
+-[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+]
++[]
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+== 99ab94f js
+escape-proof: package src, target js, pre-fix ref 99ab94f (99ab94f2), filter 'business transaction dispatch below the required isolation*'
+escape-proof: overlaid 76 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxionlab/axiom FAILED: `[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+] != []`
+diff:
+-[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+]
++[]
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:358 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (SQLite)") failed: src/business_transaction_dispatch_isolation_test.mbt:345:3-345:79@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:365 ("business transaction dispatch below the required isolation ends the transaction though the body catches it (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:345:3-345:79@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)") failed: src/business_transaction_dispatch_isolation_test.mbt:293:3-293:23@fluxionlab/axiom FAILED: `[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+] != []`
+diff:
+-[
+  "RecordLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "RecordNoteAndLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "CloseLedger in ReadCommitted, savepoint=true, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=false, Continue: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Abort: was not refused: None",
+  "ListHeard in ReadCommitted, savepoint=true, Continue: was not refused: None",
+]
++[]
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+== HEAD native
+escape-proof: package src, target native, pre-fix ref HEAD (5ff5045d), filter 'business transaction dispatch below the required isolation*'
+escape-proof: overlaid 76 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+== HEAD js
+escape-proof: package src, target js, pre-fix ref HEAD (5ff5045d), filter 'business transaction dispatch below the required isolation*'
+escape-proof: overlaid 76 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

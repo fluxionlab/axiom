@@ -1,0 +1,240 @@
+// What the context of a cleanup callback, and the transaction in it, can still do once the callback has returned.
+// Put in src/async_computations/; uses helpers of async_cleanup_test.mbt, whose schema and engine it takes over.
+
+///|
+priv struct ZcHook {
+  mut kept : @async_computations.AsyncCleanupHookContext?
+  told : Array[String]
+}
+
+///|
+/// A plain statement through the transaction of the kept context.
+async fn ZcHook::writes(self : ZcHook, at : String) -> Unit noraise {
+  guard self.kept is Some(c) else { return }
+  let row = "zc-" + at.split(" ").map(x => x.to_owned()).to_array().join("-")
+  let got = try {
+    let _ = c.tx.execute(
+      "INSERT INTO \"CleanCanary\" (\"id\", \"marker\") VALUES ('\{row}', '\{at}')",
+      [],
+    )
+    "written"
+  } catch {
+    err => "refused: " + Error::to_string(err)
+  }
+  self.told.push("\{at}: \{got}")
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn on_setup(_self, _storage, _db) { () }
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn after_propagation_before_finalize(_self, _ctx, _events) { [] }
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn before_commit(self, _tx, _events) { self.writes("before_commit") }
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn after_commit(self, _id, _events) { self.writes("after_commit") }
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn on_async_scheduled(_self, _ctx, _c, _t, _r, _a) { () }
+
+///|
+async fn zc_run(
+  name : String,
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = build_c2_r2_isolation_schema()
+  let clock = @runtime.ManualClock::new(initial_ms=40_000L)
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let audit_hook = CleanupAuditHook::new()
+  controller.register_hook(audit_hook)
+
+  let engine = @async_computations.AsyncComputationEngine::new()
+
+  // Table 1: Property scope
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "prop:CleanItem.summary",
+      @runtime.ComputationTarget::Property(
+        entity="CleanItem",
+        property="summary",
+      ),
+      data_dep_sources=["CleanItem.title"],
+      watched_properties=Map([("CleanItem", ["title"])]),
+      compute=async fn(ctx, host_id) {
+        match host_id {
+          None => @async_computations.AsyncComputeOutcome::Skip
+          Some(rid) => {
+            let row = ctx.find_one(
+              "CleanItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            )
+            match row {
+              None => @async_computations.AsyncComputeOutcome::Skip
+              Some(r) => {
+                let t = match r.get("title") {
+                  Some(@driver.SqlValue::Text(s)) => s
+                  _ => ""
+                }
+                @async_computations.AsyncComputeOutcome::Async(
+                  args=json_obj([("title", Json::string(t))]),
+                  freshness_key=None,
+                )
+              }
+            }
+          }
+        }
+      },
+      async_return=fn(_rctx, result, _args) {
+        let s = match result {
+          Some(String(v)) => "ok:" + v
+          _ => "ok"
+        }
+        @async_computations.AsyncReturnApplyResult::Value(
+          @driver.SqlValue::Text(s),
+        )
+      },
+    ),
+  )
+
+  // Table 2: Global scope
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "global:clean_glob",
+      @runtime.ComputationTarget::Global("clean_glob"),
+      data_dep_sources=["CleanSeed"],
+      compute=async fn(ctx, _host_id) {
+        let seeds = ctx.find_records("CleanSeed")
+        if seeds.length() == 0 {
+          return @async_computations.AsyncComputeOutcome::Skip
+        }
+        @async_computations.AsyncComputeOutcome::Async(
+          args=json_obj([("n", Json::number(seeds.length().to_double()))]),
+          freshness_key=None,
+        )
+      },
+      async_return=fn(_rctx, result, _args) {
+        let s = match result {
+          Some(String(v)) => "g:" + v
+          _ => "g"
+        }
+        @async_computations.AsyncReturnApplyResult::Value(
+          @driver.SqlValue::Text(s),
+        )
+      },
+    ),
+  )
+
+  // Table 3: Entity scope
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "entity:CleanDerived",
+      @runtime.ComputationTarget::Entity("CleanDerived"),
+      data_dep_sources=["CleanSeed"],
+      compute=async fn(ctx, _host_id) {
+        let seeds = ctx.find_records("CleanSeed")
+        if seeds.length() == 0 {
+          return @async_computations.AsyncComputeOutcome::Skip
+        }
+        @async_computations.AsyncComputeOutcome::Async(
+          args=json_obj([("n", Json::number(seeds.length().to_double()))]),
+          freshness_key=None,
+        )
+      },
+      async_return=fn(_rctx, result, _args) {
+        let s = match result {
+          Some(String(v)) => "e:" + v
+          _ => "e"
+        }
+        let rec : Map[String, @driver.SqlValue] = Map([])
+        rec.set("label", @driver.SqlValue::Text(s))
+        @async_computations.AsyncReturnApplyResult::EntityRecords([rec])
+      },
+    ),
+  )
+
+  let tbl1 = engine.task_table_name("prop:CleanItem.summary")
+  let tbl2 = engine.task_table_name("global:clean_glob")
+  let tbl3 = engine.task_table_name("entity:CleanDerived")
+
+  // Downstream computation subscribing to Table 1's Delete events (simulating Transform
+  // traversing the task link that requires SERIALIZABLE isolation).
+  let observer = CleanupTaskLinkObserverHandle::new(
+    "downstream:clean_link_observer", "clean_link_observer", tbl1,
+  )
+  controller.register_computation(@kernel.Cap::mint(), observer)
+
+  engine.attach(controller)
+  let at : ZcHook = { kept: None, told: [], }
+  controller.register_hook(at)
+  controller.setup()
+
+  let populate_all_three_tables = async fn(tag : String) -> Unit {
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "CleanItem",
+        Map([("title", @driver.SqlValue::Text("item_" + tag))]),
+      )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "CleanSeed",
+        Map([("tag", @driver.SqlValue::Text("seed_" + tag))]),
+      )
+    for
+      comp_id in [
+        "prop:CleanItem.summary", "global:clean_glob", "entity:CleanDerived",
+      ] {
+      let tasks = engine.list_tasks(driver, comp_id)
+      for t in tasks {
+        if !t.status.is_terminal() {
+          let _ = engine.complete_task_as_worker(
+            driver,
+            comp_id,
+            t.id,
+            Json::string(tag),
+          )
+          assert_eq(
+            engine.handle_async_return(controller, comp_id, t.id),
+            @async_computations.AsyncReturnOutcome::Applied,
+          )
+        }
+      }
+    }
+  }
+
+  populate_all_three_tables("s1")
+  at.kept = None
+  at.told.clear()
+  let _ = engine.cleanup_async_tasks(
+    controller,
+    on_tasks_deleted=Some(async fn(hctx) {
+      if hctx.task_table_name == tbl1 {
+        at.kept = Some(hctx)
+        at.writes("in the callback")
+      } else {
+        at.writes("in the callback for the next table")
+      }
+    }),
+  )
+  at.writes("after the cleanup")
+  let _ = (tbl2, tbl3)
+  for line in at.told {
+    println("ZC | \{name} | \{line}")
+  }
+  let rows = controller.find_records("CleanCanary").map(r => match r.get("marker") {
+    Some(Text(t)) => t
+    _ => "?"
+  })
+  println("ZC | \{name} | committed: \{rows.join(", ")}")
+}
+
+///|
+async test "zc cleanup context" {
+  let lite = @driver.SqliteDriver::open_memory()
+  zc_run("SQLite", lite)
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("zc_cleanup", async fn(pg) { zc_run("PostgreSQL", pg) })
+}

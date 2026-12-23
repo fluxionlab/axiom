@@ -1,0 +1,115 @@
+// Is a scope kept by the application closed once the body has returned? The audit callbacks run after
+// the body and before COMMIT. `use_`: what the callback does with the kept scope.
+
+///|
+async fn kept_scope_run(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  use_ : String,
+) -> Unit {
+  let interaction = fn(name : String, audited : Bool) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=Create),
+      persistence=if audited {
+        TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None)
+      } else {
+        Auto
+      },
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "kept_scope",
+      entities=[
+        @core.Entity::new("KeptBox", properties=[@core.Property::string("name")]),
+      ],
+      interactions=[
+        interaction("PutBox", true),
+        interaction("PutLate", true),
+        interaction("FailLate", true),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  for pair in [("PutBox", "in body"), ("PutLate", "late")] {
+    let (name, value) = pair
+    ctrl.register_action(name, async fn(write, _ctx) {
+      let _ = write.create_fact(
+        "KeptBox",
+        Map([("name", @driver.SqlValue::Text(value))]),
+      )
+    })
+  }
+  ctrl.register_action("FailLate", async fn(write, _ctx) {
+    let _ = write.create_fact(
+      "KeptBox",
+      Map([("name", @driver.SqlValue::Text("failed"))]),
+    )
+    raise @runtime.RuntimeError::ActionFailed(
+      interaction="FailLate",
+      message="fails",
+    )
+  })
+  let kept : Ref[@runtime.BusinessTransactionScope?] = Ref(None)
+  let told : Array[String] = []
+  let use_scope = async fn(name : String) {
+    let bt = kept.val.unwrap()
+    let said = try {
+      let r = bt.dispatch(name, @runtime.InteractionContext::new())
+      "dispatched \{r.interaction_name}"
+    } catch {
+      BusinessTransactionBoundary(code~, ..) => "boundary \{code == Aborted}"
+      ActionFailed(..) => "action failed"
+      err => (err : Error).to_string()
+    }
+    told.push("active \{bt.is_active()} aborted \{bt.is_aborted()}: \{said}")
+  }
+  ctrl.register_transactional_audit_callback(async fn(audit) {
+    told.push("audit of \{audit.interaction_names.join(",")} deltas \{audit.deltas.length()}")
+    if use_ != "none" {
+      use_scope(use_)
+    }
+  })
+  let outcome = try {
+    let r = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="kept"),
+      async fn(bt) {
+        kept.val = Some(bt)
+        let _ = bt.dispatch("PutBox", @runtime.InteractionContext::new())
+      },
+    )
+    "committed, results \{r.dispatch_results.map(d => d.interaction_name).join(",")}"
+  } catch {
+    err => "raised " + (err : Error).to_string()
+  }
+  told.push("then")
+  use_scope("PutLate")
+  let events = ctrl.find_records(@core.interaction_event_entity_name).map(r => {
+    match r.get("interaction_name") {
+      Some(Text(s)) => s
+      _ => "?"
+    }
+  })
+  let rows = ctrl.find_records("KeptBox").map(r => {
+    r.get("name").unwrap().as_text().unwrap()
+  })
+  println(
+    "KEPT \{label} use=\{use_} | \{outcome} | " +
+    told.join(" ; ") +
+    " | rows \{rows.join(",")} | event rows \{events.join(",")}",
+  )
+}
+
+///|
+async test "kept scope" {
+  for use_ in ["none", "PutLate", "FailLate"] {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    kept_scope_run(db, "SQLite", use_)
+    db.close()
+    let _ : Unit = @driver.with_isolated_pg_db("acc_kept", async fn(pg) {
+      kept_scope_run(pg, "PostgreSQL", use_)
+    })
+  }
+}

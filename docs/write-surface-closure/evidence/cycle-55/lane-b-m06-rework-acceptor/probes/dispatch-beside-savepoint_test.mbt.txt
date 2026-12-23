@@ -1,0 +1,62 @@
+// Acceptor's probe: a dispatch through the scope while another task has a savepoint open.
+// Needs zz_m06_sweep_test.mbt beside it.
+
+///|
+async test "zz mixed: one task dispatches, another has a savepoint open" {
+  let none = @runtime.InteractionContext::new()
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for during in ["the dispatch ends inside the savepoint", "the savepoint ends inside the dispatch"] {
+      for savepoint_fails in [true, false] {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let log : ZzLog = { announced: [], audited: [], }
+        let ctrl = zz_controller(db, log)
+        ctrl.register_action("Edit", async fn(w, _ctx) {
+          let _ = w.create_fact("Box", zz_box("Edit1"))
+          if during == "the savepoint ends inside the dispatch" {
+            @async.sleep(80)
+          }
+          let _ = w.create_fact("Box", zz_box("Edit2"))
+        })
+        let a_got = Ref("-")
+        let b_got = Ref("-")
+        let ended = try {
+          let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(bt) {
+            @async.with_task_group(async fn(group) {
+              group.spawn_bg(async fn() {
+                @async.sleep(20)
+                a_got.val = try {
+                  let _ = bt.dispatch("Edit", none)
+                  "A ok"
+                } catch {
+                  e => "A " + zz_short(e)
+                }
+              })
+              group.spawn_bg(async fn() {
+                b_got.val = try {
+                  bt.with_savepoint(async fn(_sp) {
+                    @async.sleep(60)
+                    if savepoint_fails {
+                      fail("B fails")
+                    }
+                    "B ok"
+                  })
+                } catch {
+                  e => "B " + zz_short(e)
+                }
+              })
+            })
+          })
+          "committed [" +
+          done.dispatch_results.map(r => r.interaction_name).join(",") +
+          "]"
+        } catch {
+          _ => "refused"
+        }
+        println(
+          "ZZ mixed \{zz_mode(mode)}, \{during}, it fails \{savepoint_fails}: \{a_got.val} | \{b_got.val} | \{ended} | \{zz_state(ctrl, log)}",
+        )
+        db.close()
+      }
+    }
+  }
+}

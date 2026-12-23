@@ -1,0 +1,67 @@
+# probe_m06_context_retry_test.mbt.txt on c643ddf5 (the product code of 352f6a62), with probe_m06_audit_handout_test.mbt.txt beside it (RetryHook is its own)
+== native
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55i-worker/probe/src/runtime/probe_m06_audit_handout_test.mbt:110:46 ]
+     │
+ 110 │   ctrl.register_transactional_audit_callback(async fn(audit) {
+     │                                              ──┬──  
+     │                                                ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+SQLite site=audit change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+SQLite secret site=audit change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL secret site=audit change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+SQLite secret site=audit change=same attempt | 1 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=audit change=value deny=true | AdmissionDenied, conditions run 2 | 
+PostgreSQL secret site=audit change=same attempt | 1 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=value deny=true | AdmissionDenied, conditions run 2 | 
+SQLite secret site=audit change=next attempt | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=audit change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+PostgreSQL secret site=audit change=next attempt | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+SQLite secret site=after_dispatch change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=after_dispatch change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+PostgreSQL secret site=after_dispatch change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=after_dispatch change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+SQLite secret site=after_dispatch change=same attempt | 1 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+SQLite site=after_dispatch change=value deny=true | AdmissionDenied, conditions run 2 | 
+PostgreSQL secret site=after_dispatch change=same attempt | 1 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+PostgreSQL site=after_dispatch change=value deny=true | AdmissionDenied, conditions run 2 | 
+SQLite secret site=after_dispatch change=next attempt | 2 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+SQLite site=after_dispatch change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+PostgreSQL secret site=after_dispatch change=next attempt | 2 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+PostgreSQL site=after_dispatch change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+Total tests: 2, passed: 2, failed: 0.
+== js
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55i-worker/probe/src/runtime/probe_m06_audit_handout_test.mbt:110:46 ]
+     │
+ 110 │   ctrl.register_transactional_audit_callback(async fn(audit) {
+     │                                              ──┬──  
+     │                                                ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+SQLite site=audit change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+SQLite secret site=audit change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+PostgreSQL secret site=audit change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite secret site=audit change=same attempt | 1 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=audit change=value deny=true | AdmissionDenied, conditions run 2 | 
+PostgreSQL secret site=audit change=same attempt | 1 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=value deny=true | AdmissionDenied, conditions run 2 | 
+SQLite secret site=audit change=next attempt | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=audit change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+PostgreSQL secret site=audit change=next attempt | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=audit change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+SQLite secret site=after_dispatch change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+SQLite site=after_dispatch change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+PostgreSQL secret site=after_dispatch change=never | 2 attempts | returned clean | event clean | result_json clean | context_json clean
+PostgreSQL site=after_dispatch change=value deny=false | 2 attempts, conditions run 0 | row CHANGED | event {"name":"CHANGED"} | idempotency result_json changed=true | idempotency context_json changed=false
+SQLite secret site=after_dispatch change=same attempt | 1 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+SQLite site=after_dispatch change=value deny=true | AdmissionDenied, conditions run 2 | 
+PostgreSQL secret site=after_dispatch change=same attempt | 1 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+PostgreSQL site=after_dispatch change=value deny=true | AdmissionDenied, conditions run 2 | 
+SQLite secret site=after_dispatch change=next attempt | 2 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+SQLite site=after_dispatch change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+PostgreSQL secret site=after_dispatch change=next attempt | 2 attempts | returned PLAIN later value | event clean | result_json clean | context_json PLAIN later value
+PostgreSQL site=after_dispatch change=drop deny=false | 2 attempts, conditions run 0 | row (absent) | event {} | idempotency result_json changed=false | idempotency context_json changed=false
+Total tests: 2, passed: 2, failed: 0.

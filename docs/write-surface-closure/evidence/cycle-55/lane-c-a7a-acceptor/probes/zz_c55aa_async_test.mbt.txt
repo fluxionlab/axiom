@@ -1,0 +1,135 @@
+// Probe of the second acceptance of the first part of batch A7 (cycle 55, lane C). Not part of the product; run in a clone only.
+// It prints, it does not assert.
+//
+// `w` is declared `Custom(name="quiet", async_config)`. Its factory makes the built-in handle from the declared spec or from one that
+// names another callback. The asynchronous engine is attached, and the definition registered before or after that.
+
+///|
+fn za_controller(
+  driver : &@driver.DatabaseDriver,
+  name : String,
+  attach_first : Bool,
+) -> (@runtime.Controller, @async_computations.AsyncComputationEngine) raise Error {
+  let config = @core.AsyncConfig::new(task_record_name="ZaTasks")
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "za",
+      entities=[
+        @core.Entity::new("Out", properties=[
+          @core.Property::string("fact", nullable=true),
+          @core.Property::string("code", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("w"),
+          target=Property(record="Out", property="code"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="quiet",
+              async_config=Some(config),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  let handlers = fn(output : @runtime.ComputationOutput) {
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => output),
+    )
+  }
+  cbs.register_custom_handlers("quiet", handlers(Skip))
+  cbs.register_custom_handlers("value", handlers(Value(Text("by-callback"))))
+  cbs.register_custom_handlers(
+    "asks",
+    handlers(AsyncScheduled(Json::string("chosen-by-callback"))),
+  )
+  let registry = @computations.builtin_computation_registry(
+    schema,
+    callbacks=Some(cbs),
+  )
+  registry.register_binding_factory("Custom", (id, target, binding) => {
+    let spec = match binding.spec {
+      Custom(c) => @core.ComputationSpec::Custom({ ..c, name, })
+      other => other
+    }
+    @computations.build_computation_handle_from_binding(
+      id,
+      target,
+      { ..binding, spec, },
+      schema=Some(schema),
+      callbacks=Some(cbs),
+    )
+  })
+  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  let def = @async_computations.AsyncComputationDef::new(
+    "w",
+    @runtime.ComputationTarget::Property(entity="Out", property="code"),
+    config~,
+    compute=async fn(_ctx, _host) {
+      @async_computations.AsyncComputeOutcome::Async(
+        args=Json::string("by the definition"),
+        freshness_key=None,
+      )
+    },
+    async_return=async fn(_rctx, _result, _args) {
+      @async_computations.AsyncReturnApplyResult::NoOp
+    },
+  )
+  if attach_first {
+    engine.attach(ctrl)
+    engine.register(def)
+  } else {
+    engine.register(def)
+    engine.attach(ctrl)
+  }
+  (ctrl, engine)
+}
+
+///|
+async fn za_run(
+  db : String,
+  driver : &@driver.DatabaseDriver,
+  name : String,
+  attach_first : Bool,
+) -> Unit raise Error {
+  let when = if attach_first { "after attach" } else { "before attach" }
+  let label = "\{db} callback \{name}, definition registered \{when}"
+  let (ctrl, engine) = za_controller(driver, name, attach_first)
+  let outcome = try {
+    ctrl.setup()
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Out", Map([("fact", Text("f"))]))
+    "written"
+  } catch {
+    err => "raised " + @debug.to_string(err)
+  }
+  let code = driver
+    .query("SELECT \"code\" FROM \"Out\"", [])
+    .map(r => r.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-"))
+  let tasks = engine
+    .list_tasks(driver, "w")
+    .map(t => "\{@debug.to_string(t.status)} \{t.args.stringify()}")
+  println(
+    "\{label}: \{outcome}; Out.code [\{code.join(",")}]; task table [\{tasks.join(",")}]",
+  )
+}
+
+///|
+async test "za1 a callback of a built-in handle that asks for an asynchronous run" {
+  for attach_first in [true, false] {
+    for name in ["quiet", "value", "asks"] {
+      let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      za_run("sqlite", sqlite, name, attach_first)
+      sqlite.close()
+      @driver.with_isolated_pg_db("c55aa", async fn(pg) {
+        let db : &@driver.DatabaseDriver = pg
+        za_run("postgres", db, name, attach_first)
+      })
+    }
+  }
+}

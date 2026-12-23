@@ -1,0 +1,8 @@
+ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 304 faults
+ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3465 faults
+ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+Total tests: 2, passed: 2, failed: 0.
+exit 0

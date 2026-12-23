@@ -41,6 +41,29 @@ fn is_connection_fatal_sqlstate(sqlstate : String?) -> Bool {
 }
 
 ///|
+/// Raises unless `answer`, the command tag of a `COMMIT`, says that it committed. Once a statement
+/// has failed, PostgreSQL answers `COMMIT` by rolling back, and reports no error. `failure` is the
+/// first error of the transaction that no savepoint took back. A conflict stays one, so that the
+/// transaction can be run again; anything else would fail again. No text of that error is
+/// repeated here: it may hold a value the application redacts from its own errors.
+fn check_commit_answer(
+  answer : String,
+  failure : DriverError?,
+) -> Unit raise DriverError {
+  if answer == "COMMIT" {
+    return
+  }
+  let message = "PostgreSQL answered COMMIT with '" +
+    answer +
+    "': a statement of the transaction had failed, and nothing of it was committed"
+  match failure {
+    Some(RetryableConflict(sqlstate~, ..)) =>
+      raise DriverError::RetryableConflict(sqlstate~, message~)
+    _ => raise DriverError::QueryFailed(sqlstate=Some("25P02"), message~)
+  }
+}
+
+///|
 fn isolation_begin_sql(isolation : IsolationLevel) -> String {
   match isolation {
     IsolationLevel::ReadCommitted => "BEGIN ISOLATION LEVEL READ COMMITTED"

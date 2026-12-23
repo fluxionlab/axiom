@@ -1,0 +1,4 @@
+$ grep -rn 'begin_transaction(' src --include='*.mbt' | grep -v 'test.mbt:\|fn '
+src/driver/traits.mbt:51:  let tx = driver.begin_transaction(isolation)
+src/migration/fault_injector.mbt:585:  let inner_tx = self.inner.begin_transaction(isolation)
+# traits.mbt is with_transaction; fault_injector.mbt hands the call on to the driver it wraps.

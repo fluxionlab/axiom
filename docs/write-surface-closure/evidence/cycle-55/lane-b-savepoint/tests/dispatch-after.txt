@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src/runtime dce6fa90 'running dispatch: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/runtime dce6fa90 'running dispatch: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green

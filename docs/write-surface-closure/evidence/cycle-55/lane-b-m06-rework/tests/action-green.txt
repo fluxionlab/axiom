@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src 1ac06b14 'kept action context: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 1ac06b14 'kept action context: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green

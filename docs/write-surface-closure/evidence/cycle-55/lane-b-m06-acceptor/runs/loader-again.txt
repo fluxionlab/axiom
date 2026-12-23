@@ -1,0 +1,6 @@
+loader of f394d1c0, SC-007 named in AGAIN of none: loads 161 由声明驱动的框架写 AGAIN 25
+loader of f394d1c0, SC-007 named in AGAIN of c55-a0.py: STOPS ('named in AGAIN of a file that sorts before the one that defines the row; name that file later', '/private/tmp/claude-501/s/189661908435/scratchpad/c55j-acceptor/ld/classified.d/c55-a1.py', ['SC-007'
+loader of f394d1c0, SC-007 named in AGAIN of c55-z0.py: loads 161 范围外并已登记 AGAIN 26
+loader of fb0990e9, SC-007 named in AGAIN of none: loads 158 由声明驱动的框架写 AGAIN 9
+loader of fb0990e9, SC-007 named in AGAIN of c55-a0.py: loads 158 由声明驱动的框架写 AGAIN 10
+loader of fb0990e9, SC-007 named in AGAIN of c55-z0.py: loads 158 范围外并已登记 AGAIN 10

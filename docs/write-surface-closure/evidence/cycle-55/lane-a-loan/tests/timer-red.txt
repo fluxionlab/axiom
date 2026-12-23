@@ -1,0 +1,8 @@
+$ bash scripts/escape-proof.sh --target native src 0631731a '*async_return*dispatch'
+[fluxionlab/axiom] test timer_set_in_async_return_test.mbt:176 ("a timer set in async_return waits and fires as one set in a dispatch") failed: src/timer_set_in_async_return_test.mbt:209:9-218:10@fluxionlab/axiom FAILED: `("Host h, at once false", []) != (
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 0631731a '*async_return*dispatch'
+[fluxionlab/axiom] test timer_set_in_async_return_test.mbt:176 ("a timer set in async_return waits and fires as one set in a dispatch") failed: src/timer_set_in_async_return_test.mbt:209:9-218:10@fluxionlab/axiom FAILED: `("Host h, at once false", []) != (
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

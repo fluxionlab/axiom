@@ -1,0 +1,16 @@
+== sqlstate native
+ZZ 40001 caught, COMMIT: conflict 40001
+ZZ 40P01 caught, COMMIT: conflict 40P01
+ZZ 55P03 caught, COMMIT: conflict 55P03
+ZZ 40002 caught, COMMIT: failed 25P02
+ZZ 23505 caught, COMMIT: failed 25P02
+ZZ 57014 caught, COMMIT: failed 25P02
+Total tests: 1, passed: 1, failed: 0.
+== sqlstate js
+ZZ 40001 caught, COMMIT: conflict 40001
+ZZ 40P01 caught, COMMIT: conflict 40P01
+ZZ 55P03 caught, COMMIT: conflict 55P03
+ZZ 40002 caught, COMMIT: failed 25P02
+ZZ 23505 caught, COMMIT: failed 25P02
+ZZ 57014 caught, COMMIT: failed 25P02
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,42 @@
+$ [dce6fa90] moon test --target native src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; committed [Put]; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 2 are
+$ [dce6fa90] moon test --target js src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; committed [Put]; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 1 are
+$ [1a72a1b9] moon test --target native src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; committed [Put]; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 2 are
+$ [1a72a1b9] moon test --target js src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; committed [Put]; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 1 are
+$ [b7c9f6ca] moon test --target native src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; refused; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 2 are
+$ [b7c9f6ca] moon test --target js src/zz_beside_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+ZZ1 PostgreSQL: the read failed; refused; rows 0
+ZZ1 SQLite: the read ok; committed [Put]; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ3 PostgreSQL: told 2 rows are locked; 2 are

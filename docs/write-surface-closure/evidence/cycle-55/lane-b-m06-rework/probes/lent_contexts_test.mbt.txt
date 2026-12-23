@@ -1,0 +1,355 @@
+// What is lent to a callback, used after that callback has returned; with the built-in computations.
+
+///|
+priv struct ZHook {
+  mut run : (async (String) -> Unit)?
+}
+
+///|
+impl @runtime.RuntimeHook for ZHook with fn on_setup(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZHook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  _events,
+) {
+  if self.run is Some(f) {
+    f("phase 1") catch { _ => abort("no") }
+  }
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for ZHook with fn before_commit(self, _tx, _events) {
+  if self.run is Some(f) {
+    f("before_commit") catch { _ => abort("no") }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZHook with fn after_commit(self, _, _) {
+  if self.run is Some(f) {
+    f("after_commit") catch { _ => abort("no") }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZHook with fn on_async_scheduled(_, _, _, _, _, _) {
+  ()
+}
+
+///|
+fn z_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn z_schema() -> @core.Schema raise @core.SchemaError {
+  let interaction = fn(name : String) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=Create),
+      persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None),
+    )
+  }
+  let same_code = Some(
+    @core.JoinKeySpec::equi_join([
+      @core.KeyEquiJoinPair::new(host_property="code", source_property="code"),
+    ]),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zlent",
+      entities=[
+        @core.Entity::new("Box", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("code"),
+        ]),
+        @core.Entity::new("Host", properties=[
+          @core.Property::string("code"),
+          @core.Property::int("boxes", nullable=true),
+          @core.Property::string("echo", nullable=true),
+        ]),
+        @core.Entity::new("Top", properties=[
+          @core.Property::string("echo"),
+          @core.Property::int("hosts", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("boxes"),
+          target=@core.BindingTarget::Property(record="Host", property="boxes"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Box")),
+          join_key=same_code,
+        ),
+        @core.ComputationBinding::new(
+          id=Some("hosts"),
+          target=@core.BindingTarget::Property(record="Top", property="hosts"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Host")),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(host_property="echo", source_property="echo"),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("echo"),
+          target=@core.BindingTarget::Property(record="Host", property="echo"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="echo", data_deps=[
+              @core.DataDepSpec::new(
+                "box",
+                @core.DataDepKind::RecordDep(
+                  record_name="Box",
+                  attribute_query=["name"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ],
+      interactions=[interaction("PutBox"), interaction("PutLate"), interaction("PutHost"), interaction("PutTop")],
+    ),
+  ])
+}
+
+///|
+async fn z_said(f : async () -> String) -> String {
+  f() catch {
+    @runtime.RuntimeError::BusinessTransactionBoundary(..) => "closed"
+    @runtime.RuntimeError::ActionFailed(message~, ..) => "action failed: " + message
+    err => {
+      let text = err.to_string()
+      if text.length() > 200 { text.unsafe_substring(start=0, end=200) } else { text }
+    }
+  }
+}
+
+///|
+fn z_show(v : @driver.SqlValue?) -> String {
+  match v {
+    Some(Int(n)) => n.to_string()
+    Some(Text(t)) => t
+    _ => "-"
+  }
+}
+
+///|
+async fn z_state(ctrl : @runtime.Controller) -> String {
+  let rows = ctrl.find_records("Box").map(r => r.get("name").unwrap().as_text().unwrap())
+  rows.sort()
+  let host = ctrl.find_records("Host").map(r => "boxes=\{z_show(r.get("boxes"))} echo=\{z_show(r.get("echo"))}").join(",")
+  let top = ctrl.find_records("Top").map(r => "hosts=\{z_show(r.get("hosts"))}").join(",")
+  "rows \{rows.join(",")} | host \{host} | top(echo=late) \{top}"
+}
+
+///|
+async fn z_cell(driver : &@driver.DatabaseDriver, label : String, what : String, site : String) -> Unit {
+  let schema = z_schema()
+  let cbs = @computations.ComputationCallbacks::new()
+  let mut comp : @runtime.ComputationContext? = None
+  let mut write : @runtime.ActionWriteContext? = None
+  let mut host_id = ""
+  let told : Array[String] = []
+  let ids = async fn(ctx : @runtime.ComputationContext, _ev : @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError {
+    ctx.find_records("Host").map(r => r.id().unwrap())
+  }
+  cbs.register_custom_handlers(
+    "echo",
+    @computations.CustomComputationHandlers::new(
+      plan_incremental=Some(_ev => @runtime.IncrementalPlan::Incremental([], false)),
+      resolve_target_ids=Some(ids),
+      compute_full=Some(fn(_ctx, _hid, _deps) { @runtime.ComputationOutput::Skip }),
+      compute_incremental=Some(fn(ctx, _ev, hid, _last, _deps) {
+        comp = Some(ctx)
+        host_id = hid.unwrap_or("")
+        @runtime.ComputationOutput::Value(z_text("now"))
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let hook : ZHook = { run: None }
+  ctrl.register_hook(hook)
+  let mut done = false
+  let at = async fn(here : String) {
+    if here == site && !done && comp is Some(ctx) && write is Some(w) {
+      done = true
+      told.push(
+        z_said(async fn() {
+          if what == "computation" {
+            ctx.update_owned_property("Host", host_id, "echo", z_text("late"), [])
+          } else {
+            let _ = w.create_fact("Box", Map([("name", z_text("kept")), ("code", z_text("h"))]))
+          }
+          "written"
+        }),
+      )
+    }
+  }
+  hook.run = Some(at)
+  ctrl.register_action("PutHost", async fn(w, _c) {
+    let _ = w.create_fact("Host", Map([("code", z_text("h"))]))
+  })
+  ctrl.register_action("PutTop", async fn(w, _c) {
+    let _ = w.create_fact("Top", Map([("echo", z_text("late"))]))
+  })
+  ctrl.register_action("PutBox", async fn(w, _c) {
+    write = Some(w)
+    let _ = w.create_fact("Box", Map([("name", z_text("box")), ("code", z_text("h"))]))
+  })
+  ctrl.register_after_dispatch("PutBox", async fn(_a) { at("after_dispatch"); Map([]) })
+  ctrl.register_transactional_audit_callback(async fn(_a) { at("audit") })
+  ctrl.setup()
+  let ictx = @runtime.InteractionContext::new()
+  let _ = ctrl.dispatch("PutHost", ictx)
+  let _ = ctrl.dispatch("PutTop", ictx)
+  let outcome = z_said(async fn() {
+    if site == "body" {
+      let r = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="z", isolation=ReadCommitted),
+        async fn(bt) {
+          let _ = bt.dispatch("PutBox", ictx)
+          at("body")
+        },
+      )
+      "committed, \{r.dispatch_results[0].mutations.length()} mutations"
+    } else {
+      let r = ctrl.dispatch("PutBox", ictx)
+      if site == "after" { at("after") }
+      "dispatched, \{r.mutations.length()} mutations"
+    }
+  })
+  println("LENT \{label} \{what} at=\{site} | \{outcome} | \{told.join(";")} | \{z_state(ctrl)}")
+}
+
+///|
+async fn z_nested(driver : &@driver.DatabaseDriver, label : String, site : String) -> Unit {
+  let schema = z_schema()
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "echo",
+    @computations.CustomComputationHandlers::new(
+      plan_incremental=Some(_ev => @runtime.IncrementalPlan::Incremental([], false)),
+      compute_full=Some(fn(_ctx, _hid, _deps) { @runtime.ComputationOutput::Skip }),
+      resolve_target_ids=Some(fn(_c, _e) { [] }),
+      compute_incremental=Some(fn(_ctx, _ev, _hid, _last, _deps) { @runtime.ComputationOutput::Skip }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let mut scope : @runtime.BusinessTransactionScope? = None
+  let hook : ZHook = { run: None }
+  ctrl.register_hook(hook)
+  let mut busy = false
+  let told : Array[String] = []
+  let ictx = @runtime.InteractionContext::new()
+  hook.run = Some(async fn(here) {
+    if here == site && !busy && scope is Some(bt) {
+      busy = true
+      told.push(z_said(async fn() { "nested \{bt.dispatch("PutLate", ictx).error is None}" }))
+    }
+  })
+  ctrl.register_action("PutLate", async fn(w, _c) {
+    let _ = w.create_fact("Box", Map([("name", z_text("late")), ("code", z_text("h"))]))
+  })
+  ctrl.register_action("PutBox", async fn(w, _c) {
+    let _ = w.create_fact("Box", Map([("name", z_text("box")), ("code", z_text("h"))]))
+  })
+  ctrl.register_after_dispatch("PutBox", async fn(_a) {
+    if site == "phase 1" { raise @runtime.RuntimeError::ActionFailed(interaction="x", message="outer fails") }
+    Map([])
+  })
+  ctrl.register_transactional_audit_callback(async fn(a) { told.push("audit of \{a.interaction_names.join(",")}") })
+  ctrl.register_post_commit("PutLate", async fn(_c) { told.push("post_commit of PutLate"); None })
+  ctrl.setup()
+  let r = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="z", on_dispatch_error=Continue),
+    async fn(bt) {
+      scope = Some(bt)
+      "outer \{bt.dispatch("PutBox", ictx).error is None}"
+    },
+  )
+  println("NESTED \{label} at=\{site} | \{r.value} | results \{r.dispatch_results.map(d => d.interaction_name).join(",")} | \{told.join(";")} | \{z_state(ctrl)} | events \{ctrl.find_records(@core.interaction_event_entity_name).length()}")
+}
+
+///|
+async fn z_other(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let schema = z_schema()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let ictx = @runtime.InteractionContext::new()
+  ctrl.register_action("PutBox", async fn(w, _c) {
+    let _ = w.create_fact("Box", Map([("name", z_text("box")), ("code", z_text("h"))]))
+    @async.sleep(200)
+  })
+  ctrl.register_action("PutLate", async fn(w, _c) {
+    let _ = w.create_fact("Box", Map([("name", z_text("late")), ("code", z_text("h"))]))
+  })
+  ctrl.setup()
+  let neg = z_said(async fn() {
+    let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="z"),
+      async fn(bt) {
+        let _ = bt.dispatch("PutLate", ictx)
+        let _ = try { bt.dispatch("PutLate", ictx, max_retries=Some(-1)) |> ignore } catch { _ => told_ignore() }
+      },
+    )
+    "committed"
+  })
+  println("OTHER \{label} negative max_retries, caught, Abort | \{neg} | \{z_state(ctrl)}")
+  let t = z_said(async fn() {
+    let r = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="z", on_dispatch_error=Continue),
+      async fn(bt) {
+        let seen = Ref("")
+        try {
+          @async.with_timeout(60, async fn() {
+            seen.val = "returned error=\{bt.dispatch("PutBox", ictx).error is Some(_)}"
+          })
+        } catch { _ => seen.val = seen.val + " timed out" }
+        let again = z_said(async fn() { "again \{bt.dispatch("PutLate", ictx).error is None}" })
+        seen.val + "; " + again
+      },
+    )
+    "committed: " + r.value + " results " + r.dispatch_results.map(d => d.interaction_name).join(",")
+  })
+  println("OTHER \{label} timeout around a dispatch, Continue | \{t} | \{z_state(ctrl)}")
+}
+
+///|
+fn told_ignore() -> Unit {
+  ()
+}
+
+///|
+async fn z_both(name : String, f : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(db, "SQLite")
+  db.close()
+  let _ : Unit = @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PostgreSQL") })
+}
+
+///|
+async test "zz lent" {
+  for what in ["computation", "action"] {
+    for site in ["phase 1", "after_dispatch", "before_commit", "audit", "after_commit", "after", "body"] {
+      z_both("zz_lent", async fn(d, l) { z_cell(d, l, what, site) })
+    }
+  }
+}
+
+///|
+async test "zz nested" {
+  z_both("zz_lent", async fn(d, l) { z_nested(d, l, "phase 1") })
+}
+
+///|
+async test "zz other" {
+  z_both("zz_lent", async fn(d, l) { z_other(d, l) })
+}

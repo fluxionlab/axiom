@@ -1,0 +1,320 @@
+# variants.sh; what each one takes away is said in the script. The commit each ran at stands before it.
+# D1 does not compile: the rollback must be shielded from a cancellation, and the compiler asks for it.
+
+# at d88b944b
+== none | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== none | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== none | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== none | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== none | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== none | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== S1 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:369 ("kept scope: closed for an audit callback and after the commit") failed: src/runtime/business_transaction_scope_kept_test.mbt:375:11-378:12@fluxionlab/axiom FAILED: `"SQLite, audit, dispatch, Abort: dispatched; committed [PutBox,PutLate]; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutBox] announced [PutBox,PutLate]" != "SQLite, audit, dis
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:458 ("kept scope: a task the body left behind") failed: src/runtime/business_transaction_scope_kept_test.mbt:518:9-523:10@fluxionlab/axiom FAILED: `"SQLite, a dispatch started after the return, Abort: dispatched; committed; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutBox] announced [PutBox,PutLate]" != "SQLite, a dispatch started after the r
+Total tests: 5, passed: 3, failed: 2.
+== S1 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S1 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S1 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:369 ("kept scope: closed for an audit callback and after the commit") failed: src/runtime/business_transaction_scope_kept_test.mbt:375:11-378:12@fluxionlab/axiom FAILED: `"SQLite, audit, dispatch, Abort: dispatched; committed [PutBox,PutLate]; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutBox] announced [PutBox,PutLate]" != "SQLite, audit, dis
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:458 ("kept scope: a task the body left behind") failed: src/runtime/business_transaction_scope_kept_test.mbt:518:9-523:10@fluxionlab/axiom FAILED: `"SQLite, a dispatch started after the return, Abort: dispatched; committed; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutBox] announced [PutBox,PutLate]" != "SQLite, a dispatch started after the r
+Total tests: 5, passed: 3, failed: 2.
+== S1 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S1 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== S2 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:458 ("kept scope: a task the body left behind") failed: src/runtime/business_transaction_scope_kept_test.mbt:518:9-523:10@fluxionlab/axiom FAILED: `"SQLite, a running dispatch of PutSlow, Abort: ; committed; rows [PutBox,PutSlow] events [PutBox,PutSlow] audited [PutBox] announced [PutBox,PutSlow]" != "SQLite, a running dispatch of PutSlow, Abort: ; closed
+Total tests: 5, passed: 4, failed: 1.
+== S2 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S2 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S2 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:458 ("kept scope: a task the body left behind") failed: src/runtime/business_transaction_scope_kept_test.mbt:518:9-523:10@fluxionlab/axiom FAILED: `"SQLite, a running dispatch of PutSlow, Abort: ; committed; rows [PutBox,PutSlow] events [PutBox,PutSlow] audited [PutBox] announced [PutBox,PutSlow]" != "SQLite, a running dispatch of PutSlow, Abort: ; closed
+Total tests: 5, passed: 4, failed: 1.
+== S2 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S2 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== S3 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action, dispatch, Abort: dispatched; committed [PutLate,PutBox]; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutLate,PutBox] announced [PutLate,PutBox]" != "SQLite, a
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:412 ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed: src/runtime/business_transaction_scope_kept_test.mbt:435:5-435:70@fluxionlab/axiom FAILED: `["PutLate"] != []`
+Total tests: 5, passed: 3, failed: 2.
+== S3 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S3 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S3 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action, dispatch, Abort: dispatched; committed [PutLate,PutBox]; rows [PutBox,PutLate] events [PutBox,PutLate] audited [PutLate,PutBox] announced [PutLate,PutBox]" != "SQLite, a
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:412 ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed: src/runtime/business_transaction_scope_kept_test.mbt:435:5-435:70@fluxionlab/axiom FAILED: `["PutLate"] != []`
+Total tests: 5, passed: 3, failed: 2.
+== S3 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S3 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== S4 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action, dispatch, Abort: re-entered; committed [PutBox]; rows [PutBox] events [PutBox] audited [PutBox] announced [PutBox]" != "SQLite, action, dispatch, Abort: re-entered; clos
+Total tests: 5, passed: 4, failed: 1.
+== S4 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S4 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S4 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action, dispatch, Abort: re-entered; committed [PutBox]; rows [PutBox] events [PutBox] audited [PutBox] announced [PutBox]" != "SQLite, action, dispatch, Abort: re-entered; clos
+Total tests: 5, passed: 4, failed: 1.
+== S4 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S4 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== S5 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:530 ("kept scope: a dispatch refused for its options fails as any other") failed: src/runtime/business_transaction_scope_kept_test.mbt:549:5-552:6@fluxionlab/axiom FAILED: `"SQLite: unsupported; committed; rows [PutBox] events [PutBox] audited [PutBox] announced [PutBox]" != "SQLite: unsupported; closed; rows [] events [] audited [] announced []"`
+Total tests: 5, passed: 4, failed: 1.
+== S5 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S5 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S5 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:530 ("kept scope: a dispatch refused for its options fails as any other") failed: src/runtime/business_transaction_scope_kept_test.mbt:549:5-552:6@fluxionlab/axiom FAILED: `"SQLite: unsupported; committed; rows [PutBox] events [PutBox] audited [PutBox] announced [PutBox]" != "SQLite: unsupported; closed; rows [] events [] audited [] announced []"`
+Total tests: 5, passed: 4, failed: 1.
+== S5 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S5 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at 7ede67cd
+== D1 | native | business_transaction_scope_kept_test.mbt
+Error: [4227]
+== D1 | native | business_transaction_cancelled_test.mbt
+Error: [4227]
+== D1 | native | action_context_kept_test.mbt
+Error: [4227]
+== D1 | js | business_transaction_scope_kept_test.mbt
+Error: [4227]
+== D1 | js | business_transaction_cancelled_test.mbt
+Error: [4227]
+== D1 | js | action_context_kept_test.mbt
+Error: [4227]
+
+# at d88b944b
+== D2 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D2 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore,PutAfter]; rows [PutSlow,PutAfter,PutBefore] events [PutSlow,PutAfter,PutBefore] announced [PutBefore,PutAfter]" != "SQL
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:387:7-387:29@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 5, passed: 2, failed: 3.
+== D2 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: closed; rows [box,other] counted 1 events [PutBox,PutOther,PutShelf]" != "SQLite, the action is cancelled: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== D2 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D2 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore,PutAfter]; rows [PutSlow,PutAfter,PutBefore] events [PutSlow,PutAfter,PutBefore] announced [PutBefore,PutAfter]" != "SQL
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:387:7-387:29@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 5, passed: 3, failed: 2.
+== D2 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: closed; rows [box,other] counted 1 events [PutBox,PutOther,PutShelf]" != "SQLite, the action is cancelled: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+
+# at d88b944b
+== D3 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D3 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:387:7-387:29@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 5, passed: 4, failed: 1.
+== D3 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D3 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D3 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:387:7-387:29@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 5, passed: 4, failed: 1.
+== D3 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at 4bdc03a1
+== D4 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D4 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:433:7-433:29@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: a savepoint with PutSlow: committed [PutBefore,PutAfter]; rows [PutAfter,PutAfter,PutBefore] events [PutAfter,PutAfter,PutBefore] announced [PutBefore
+Total tests: 5, passed: 3, failed: 2.
+== D4 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D4 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D4 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:433:7-433:29@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: a savepoint with PutSlow: committed [PutBefore,PutAfter]; rows [PutAfter,PutAfter,PutBefore] events [PutAfter,PutAfter,PutBefore] announced [PutBefore
+Total tests: 5, passed: 3, failed: 2.
+== D4 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== D5 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D5 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:434:7-434:55@fluxionlab/axiom FAILED: `("SQLite", false, false) != ("SQLite", false, true)`
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:388:7-391:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore]; rows [PutSlow,PutBefore] events [PutSlow,PutBefore] announced [PutBefore]" != "SQLite: PutSlow: refused; rows [] events [] announced []
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 5, passed: 2, failed: 3.
+== D5 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D5 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D5 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:434:7-434:55@fluxionlab/axiom FAILED: `("SQLite", false, false) != ("SQLite", false, true)`
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:388:7-391:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore]; rows [PutSlow,PutBefore] events [PutSlow,PutBefore] announced [PutBefore]" != "SQLite: PutSlow: refused; rows [] events [] announced []
+Total tests: 5, passed: 3, failed: 2.
+== D5 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== D6 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D6 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:354 ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed: src/runtime/business_transaction_cancelled_test.mbt:363:7-368:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore]; rows [PutBefore] events [PutBefore] announced [PutBefore]" != "SQLite: PutSlow: refused; rows [] events [] announced []"`
+Total tests: 5, passed: 4, failed: 1.
+== D6 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D6 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D6 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:354 ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed: src/runtime/business_transaction_cancelled_test.mbt:363:7-368:8@fluxionlab/axiom FAILED: `"SQLite: PutSlow: committed [PutBefore]; rows [PutBefore] events [PutBefore] announced [PutBefore]" != "SQLite: PutSlow: refused; rows [] events [] announced []"`
+Total tests: 5, passed: 4, failed: 1.
+== D6 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at d88b944b
+== D7 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D7 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: a savepoint with PutSlow: committed [PutBefore,PutAfter,PutAfter]; rows [PutAfter,PutBefore] events [PutAfter,PutBefore] announced [PutBefore,PutAfter
+Total tests: 5, passed: 4, failed: 1.
+== D7 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D7 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D7 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"SQLite: a savepoint with PutSlow: committed [PutBefore,PutAfter,PutAfter]; rows [PutAfter,PutBefore] events [PutAfter,PutBefore] announced [PutBefore,PutAfter
+Total tests: 5, passed: 4, failed: 1.
+== D7 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+# at 4bdc03a1
+== E1 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E1 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E1 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:476 ("kept action context: closed for what runs after the action in its transaction") failed: src/action_context_kept_test.mbt:488:9-488:80@fluxionlab/axiom FAILED: `"SQLite, phase 1, in a business transaction false: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, phase 1, in a business transaction false: closed; rows [box] counted 1 events [PutBox,PutS
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_fact: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, create_fact: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action fails: done; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action fails: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 1, failed: 3.
+== E1 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E1 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E1 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:476 ("kept action context: closed for what runs after the action in its transaction") failed: src/action_context_kept_test.mbt:488:9-488:80@fluxionlab/axiom FAILED: `"SQLite, phase 1, in a business transaction false: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, phase 1, in a business transaction false: closed; rows [box] counted 1 events [PutBox,PutS
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_fact: done; rows [box,late] counted 1 events [PutBox,PutShelf]" != "SQLite, create_fact: closed; rows [box] counted 1 events [PutBox,PutShelf]"`
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action fails: done; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action fails: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 1, failed: 3.
+
+# at d88b944b
+== E2 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: done; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action is cancelled: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+== E2 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: done; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action is cancelled: closed; rows [other] counted 1 events [PutOther,PutShelf]"`
+Total tests: 4, passed: 3, failed: 1.
+
+# at d88b944b
+== E3 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E3 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E3 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:529 ("kept action context: a write is running when the action ends") failed: src/action_context_kept_test.mbt:587:9-590:10@fluxionlab/axiom FAILED: `"SQLite, the action returns, in a business transaction false: committed; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, the action returns, in a business transaction false: failed; rows [] counted 0 events [PutShelf]
+Total tests: 4, passed: 3, failed: 1.
+== E3 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E3 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E3 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:529 ("kept action context: a write is running when the action ends") failed: src/action_context_kept_test.mbt:587:9-590:10@fluxionlab/axiom FAILED: `"SQLite, the action returns, in a business transaction false: committed; rows [box] counted 1 events [PutBox,PutShelf]" != "SQLite, the action returns, in a business transaction false: failed; rows [] counted 0 events [PutShelf]
+Total tests: 4, passed: 3, failed: 1.
+
+# at d88b944b
+== E4 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E4 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E4 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:529 ("kept action context: a write is running when the action ends") failed: src/action_context_kept_test.mbt:587:9-590:10@fluxionlab/axiom FAILED: `"SQLite, the action returns, in a business transaction true: committed; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action returns, in a business transaction true: failed; rows [] counted 0 events [Pu
+Total tests: 4, passed: 3, failed: 1.
+== E4 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E4 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E4 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:529 ("kept action context: a write is running when the action ends") failed: src/action_context_kept_test.mbt:587:9-590:10@fluxionlab/axiom FAILED: `"SQLite, the action returns, in a business transaction true: committed; rows [late,other] counted 1 events [PutOther,PutShelf]" != "SQLite, the action returns, in a business transaction true: failed; rows [] counted 0 events [Pu
+Total tests: 4, passed: 3, failed: 1.
+
+# at 7ede67cd
+== R1 | native | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== R1 | js | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+
+# at 4bdc03a1
+== R2 | native | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== R2 | js | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+
+# at 4bdc03a1
+== R3 | native | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== R3 | js | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+
+# at 4bdc03a1
+== R4 | native | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== R4 | js | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
