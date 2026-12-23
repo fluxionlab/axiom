@@ -1,0 +1,65 @@
+///|
+#cfg(target="js")
+async test "acc js: a round of the scheduler inside the hook" {
+  wtw_on_both("acc_js", async fn(db, on) {
+    let during : Ref[(@async.Task[Unit], Array[@async.Task[Unit]])?] = Ref(None)
+    let told : Array[String] = []
+    let once = Ref(true)
+    let code : WtwCode = async fn(_) noraise {
+      if once.val {
+        once.val = false
+        ignore(@js_async.Promise::from_async(async fn() noraise { () }))
+      }
+    }
+    println("\{on} | from_async | \{acc_cell(db, ctrl => ctrl.register_hook(acc_hook(code)), during, told)}")
+  })
+}
+
+///|
+/// N-226 (2), (5) and N-235 (1), a cell each, by a hook that does not give way.
+async test "acc before: what was accepted still holds beside the new rule" {
+  wtw_on_both("acc_before", async fn(db, on) {
+    for case in ["leaves a write running", "writes, then raises", "meets a conflict, raises its own error, caught"] {
+      let app = WtwApp::new(db)
+      ignore(db.execute("DELETE FROM \"Out\"", []))
+      let outs = app.number("outs")
+      let told : Array[String] = []
+      let runs = Ref(0)
+      let ended = @async.with_timeout_opt(20000, () => {
+        @async.with_task_group(async fn(group) {
+          app.timer.val = async fn(inner) raise @runtime.RuntimeError {
+            match case {
+              "leaves a write running" => {
+                app.stop.hold = "INSERT"
+                app.stop.hold_after = true
+                group.spawn_bg(() => told.push(wtw_use(inner, "left")))
+                app.stop.waiting.acquire() catch { _ => () }
+              }
+              "writes, then raises" => {
+                wtw_out(inner, "gone")
+                raise @runtime.RuntimeError::Unsupported("own")
+              }
+              _ => {
+                if runs.val == 1 {
+                  app.stop.set(2, Refused)
+                  app.stop.conflict = true
+                }
+                wtw_out(inner, "again \{runs.val}") catch {
+                  _ => raise @runtime.RuntimeError::Unsupported("own")
+                }
+              }
+            }
+          }
+          app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+            runs.val += 1
+            ctx.schedule_timer(host_id=None, due_at_ms=5L) catch { _ => told.push("caught") }
+            if case == "leaves a write running" { app.stop.go_on.release() }
+          }
+          let failure = app.failure(async fn(w) { ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))]))) })
+          told.push("dispatch: \{failure.replace_all(old="\n", new="")}")
+        })
+      })
+      println("\{on} | \{case} | runs \{runs.val}, \{told.join(", ")}; rows \{app.ctrl.find_records("Out").length()} counted \{app.number("outs") - outs} ended \{ended is Some(_)}")
+    }
+  })
+}
