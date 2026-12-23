@@ -1,0 +1,20 @@
+# class_b.py <tree of rev_compare.py> on the 7 changed test files; lines cut at 120 characters
+## d1545aa
+MISSING: src/facade_test.mbt baseline 1125-1125 in 926-1184 async test "@axiom root facade re-exports complete v2 Open S
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 in 1127-1360 async test "ComputationRegistry
+44 part(s), not listed: 5
+## 7940308
+MISSING: src/facade_test.mbt baseline 1125-1125 in 926-1184 async test "@axiom root facade re-exports complete v2 Open S
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 in 865-1125 async test "RecordPatch unowned-col
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 in 1127-1360 async test "ComputationRegistry
+121 part(s), not listed: 5
+## control at 7940308, now_ms_default_insert_paths_test.mbt only: h-batch-1=5000 -> 5001 in nmd_handler_run, which no table of M-06 lists
+MISSING: src/now_ms_default_insert_paths_test.mbt baseline 300-300 in 293-306 async fn nmd_handler_run(drv : &@driver.Da
+MISSING: src/now_ms_default_insert_paths_test.mbt baseline 365-365 in 362-365 async test "NowMs default on insert paths:
+41 part(s), not listed: 2
+# the second line of the control is the closing brace of the next declaration: difflib aligns it otherwise once the line differs. Unchanged file: 39 parts, not listed: 0

@@ -1,0 +1,42 @@
+# The worker's async-target/variants.py (4), then o_async.py (3), on 2a58aec5.
+# WRONG: attach not copying alone changes nothing that can be seen, a handle still copies what it gives out.
+the fix	native	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+the fix	js	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+nothing is copied when a handle is made	native	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is made	js	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is asked	native	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is asked	js	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+neither (the code before the fix)	native	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+neither (the code before the fix)	js	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+the engine keeps the array of the definition it is given	native	caught	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 3, failed: 1.
+	the engine keeps its own copy of a definition's target
+the engine keeps the array of the definition it is given	js	caught	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 3, failed: 1.
+	the engine keeps its own copy of a definition's target
+# 4 variants on native and js, not caught or not compiled: 0
+the fix	native	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+the fix	js	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+own: a copy of a target is the target itself	native	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 3, failed: 1.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+	the engine keeps its own copy of a definition's target
+own: a copy of a target is the target itself	js	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 3, failed: 1.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+	the engine keeps its own copy of a definition's target
+own: attach hands the entry over without a copy, and a handle gives out its array	native	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+own: attach hands the entry over without a copy, and a handle gives out its array	js	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+own: attach hands the entry over without a copy	native	WRONG	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+own: attach hands the entry over without a copy	js	WRONG	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+# 3 variants on native and js, not caught or not compiled: 2

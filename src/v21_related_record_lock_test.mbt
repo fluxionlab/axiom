@@ -379,6 +379,14 @@ fn build_related_lock_test_schema() -> @axiom.Schema raise {
     ),
   )
 
+  // Takes no lock and has no condition: sets both counters to what the caller,
+  // that has the rows locked, read there.
+  let set_counters = @axiom.Interaction::new(
+    name="SetCounters",
+    action=@axiom.Action::new("set_counters", kind=@axiom.ActionKind::Update),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
+
   // 7. PolicyBinding-attached dual RelatedRecordLocks (reverse ID order)
   let dual_related_policy = @axiom.Interaction::new(
     name="DualRelatedPolicyLock",
@@ -392,7 +400,7 @@ fn build_related_lock_test_schema() -> @axiom.Schema raise {
       relations=[child_parent_rel],
       interactions=[
         update_projected, update_filtered_scalar, mixed_locks, secret_guard, bump_via_related,
-        bump_via_record_locks, dual_related_policy,
+        bump_via_record_locks, set_counters, dual_related_policy,
       ],
       policy_bindings=[
         @axiom.PolicyBinding::new(
@@ -910,6 +918,18 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
       }
     })
 
+    ctrl_plain.register_action("SetCounters", async fn(wctx, ictx) {
+      let _ = wctx.update_fact(
+        "ZParent",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+        Map([("counter", ictx.payload.get("parent_counter").unwrap())]),
+      )
+      let _ = wctx.update_fact(
+        "AChild",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+        Map([("counter", ictx.payload.get("child_counter").unwrap())]),
+      )
+    })
     let mut tx1_skip_locked_saw_child = false
     @async.with_task_group(async fn(group) {
       let t1 = group.spawn(async fn() {
@@ -944,29 +964,24 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
               for_update=true,
             )
             .unwrap()
-          let _ = bt.update_fact(
-            "ZParent",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
-            Map([
-              (
-                "counter",
-                @driver.SqlValue::Int(
-                  p.get("counter").unwrap().as_int().unwrap() + 1L,
+          let _ = bt.dispatch(
+            "SetCounters",
+            @axiom.InteractionContext::new(
+              payload=Map([
+                (
+                  "parent_counter",
+                  @driver.SqlValue::Int(
+                    p.get("counter").unwrap().as_int().unwrap() + 1L,
+                  ),
                 ),
-              ),
-            ]),
-          )
-          let _ = bt.update_fact(
-            "AChild",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
-            Map([
-              (
-                "counter",
-                @driver.SqlValue::Int(
-                  c.get("counter").unwrap().as_int().unwrap() + 1L,
+                (
+                  "child_counter",
+                  @driver.SqlValue::Int(
+                    c.get("counter").unwrap().as_int().unwrap() + 1L,
+                  ),
                 ),
-              ),
-            ]),
+              ]),
+            ),
           )
           ()
         })

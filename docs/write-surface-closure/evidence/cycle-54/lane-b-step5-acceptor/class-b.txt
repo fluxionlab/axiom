@@ -1,0 +1,19 @@
+# class_b.py and rev_compare.py on 57e0032 (three changed test files); identical to lane-b-step5/class-b.txt; rev-compare differs from the worker's only in the revision's name
+100 part(s), not listed: 16
+screened: 60; byte-identical to the baseline: 35; differ: 24; unknown: 1; identical to the reversed unit at aefaae5: 35, not: 24
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 890-890 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 892-914 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 916-962 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 964-1076 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 347-347 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 349-357 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 359-363 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 365-370 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 373-373 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 374-374 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 386-386 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 400-400 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 403-403 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 436-436 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 439-445 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/now_ms_default_insert_paths_test.mbt baseline 365-365 in 362-365 async test "NowMs default on insert paths: Controller create_fact, batch and relation (pg)" {

@@ -1,0 +1,88 @@
+///|
+/// Probe: the controller has schema A; the registry of the built-in
+/// computations was built from schema B, whose total has no decimal places.
+async test "zz registry" {
+  let make = fn(scale : Int32) -> @core.Schema raise {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zz",
+        entities=[
+          @core.Entity::new("Group", properties=[
+            @core.Property::string("code"),
+            @core.Property::decimal("total", scale~),
+          ]),
+          @core.Entity::new("Entry", properties=[
+            @core.Property::string("code"),
+            @core.Property::decimal("amount", scale=2),
+          ]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("total"),
+            target=@core.BindingTarget::Property(
+              record="Group",
+              property="total",
+            ),
+            join_key=Some(
+              @core.JoinKeySpec::KeyEquiJoin(pairs=[
+                @core.KeyEquiJoinPair::new(
+                  host_property="code",
+                  source_property="code",
+                ),
+              ]),
+            ),
+            spec=@core.ComputationSpec::Summation(
+              @core.SummationSpec::new(
+                record_name="Entry",
+                value_field="amount",
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  }
+  let a = make(2)
+  let b = make(0)
+  let one = async fn(name : String, db : &@driver.DatabaseDriver) {
+    for pair in [("A", a), ("B", b)] {
+      let ctrl = @runtime.Controller::new(
+        a,
+        db,
+        registry=@computations.builtin_computation_registry(pair.1),
+      )
+      ctrl.setup()
+      let w = ctrl.test_writer(@test_support.TestCap::mint())
+      let id = "g" + pair.0
+      let _ = w.create_fact(
+        "Group",
+        Map([
+          ("id", @driver.SqlValue::Text(id)),
+          ("code", @driver.SqlValue::Text(id)),
+        ]),
+      )
+      let _ = w.create_fact(
+        "Entry",
+        Map([
+          ("code", @driver.SqlValue::Text(id)),
+          (
+            "amount",
+            @driver.SqlValue::Decimal(@core.DecimalValue::from_string("1.25")),
+          ),
+        ]),
+      )
+      let rows = db.query(
+        "SELECT \"total\" FROM \"Group\" WHERE \"id\" = '\{id}'",
+        [],
+      )
+      println(
+        "\{name}: registry from \{pair.0}: an entry of 1.25 gives total " +
+        @debug.to_string(rows[0].get("total")),
+      )
+    }
+  }
+  let lite = @driver.SqliteDriver::open_memory()
+  one("sqlite", lite)
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("zz_registry", async fn(pg) { one("pg", pg) })
+}

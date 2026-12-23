@@ -1,0 +1,11 @@
+   30.3  unchanged source: PASSES, 0 failing of 176 in the 39 selected files
+   32.8  2 trees ready, 2 variants
+   65.7  caught S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json]: 5 failing of 176 (files, 33s)
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commit isolation,
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQ
+            runtime/v2_compliance_secret_pii_test.mbt:2240 ("@sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (SQLite)")
+   65.7  caught A7 a dispatch in a business transaction takes the clock of the transaction [cycle-53/lane-b-m06/m06/variants.json]: 6 failing of 176 (files, 33s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+   65.7  done: 2 caught

@@ -1,0 +1,22 @@
+# variants.py in a clone of d558cda7.
+the fix	native	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+the fix	js	green	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 4, failed: 0.
+nothing is copied when a handle is made	native	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is made	js	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is asked	native	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+nothing is copied when a handle is asked	js	caught	Total tests: 2, passed: 1, failed: 1. | Total tests: 4, passed: 4, failed: 0.
+	async target: a handle keeps its target to itself
+neither (the code before the fix)	native	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+neither (the code before the fix)	js	caught	Total tests: 2, passed: 0, failed: 2. | Total tests: 4, passed: 4, failed: 0.
+	async target: a column added to the target the engine's handle gave out is not the computation's
+	async target: a handle keeps its target to itself
+the engine keeps the array of the definition it is given	native	caught	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 3, failed: 1.
+	the engine keeps its own copy of a definition's target
+the engine keeps the array of the definition it is given	js	caught	Total tests: 2, passed: 2, failed: 0. | Total tests: 4, passed: 3, failed: 1.
+	the engine keeps its own copy of a definition's target
+# 4 variants on native and js, not caught or not compiled: 0

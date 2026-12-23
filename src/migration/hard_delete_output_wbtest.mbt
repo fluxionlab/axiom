@@ -226,6 +226,8 @@ async test "a rebuild takes the same values of _isDeleted_ for a deletion as the
   let values : Array[(@driver.SqlValue, Bool)] = [
     (Bool(true), true),
     (Int(1L), true),
+    (Int(2L), true),
+    (Int(-1L), true),
     (Bool(false), false),
     (Int(0L), false),
     (Null, false),

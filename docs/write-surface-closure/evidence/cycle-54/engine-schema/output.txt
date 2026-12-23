@@ -1,0 +1,1002 @@
+== 1 | sqlite | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: spec_name=a_out topic=a.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=new due_at=null other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null
+== 1 | sqlite | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: spec_name=a_out topic=a.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"status":"new"} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=b_only_out topic=b.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"amount":7,"status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=new due_at=null other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null
+== 1 | pg | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: spec_name=a_out topic=a.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=new due_at=null other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null
+== 1 | pg | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: spec_name=a_out topic=a.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"status":"new"} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=b_only_out topic=b.topic source_record=Job record_id=j1 mutation_kind=create payload_json={"amount":7,"status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=new due_at=null other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null
+== 2 engine drains | sqlite | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (engine) at 2500: Fired spec:a_due:j1 mutations=1
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (engine) at 1002500: nothing due
+drain (engine) at 2002500: nothing due
+drain (engine) at 3002500: nothing due
+drain (engine) at 4002500: nothing due
+drain (engine) at 5002500: nothing due
+drain (engine) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 engine drains | sqlite | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (engine) at 2500: Fired spec:a_due:j1 mutations=1
+drain (engine) at 2500: FailedRetry spec:b_only_due:j1 attempts=1: {"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=3500 payload_json={} status=pending attempts=1 last_error={"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (engine) at 1002500: FailedRetry spec:b_only_due:j1 attempts=2: {"attempt":2,"failed_at_ms":1002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 2002500: FailedRetry spec:b_only_due:j1 attempts=3: {"attempt":3,"failed_at_ms":2002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 3002500: FailedRetry spec:b_only_due:j1 attempts=4: {"attempt":4,"failed_at_ms":3002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 4002500: FailedRetry spec:b_only_due:j1 attempts=5: {"attempt":5,"failed_at_ms":4002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 5002500: MovedToDeadLetter spec:b_only_due:j1 attempts=6: {"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=4018500 payload_json={} status=dead_letter attempts=6 last_error={"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 engine drains | pg | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (engine) at 2500: Fired spec:a_due:j1 mutations=1
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (engine) at 1002500: nothing due
+drain (engine) at 2002500: nothing due
+drain (engine) at 3002500: nothing due
+drain (engine) at 4002500: nothing due
+drain (engine) at 5002500: nothing due
+drain (engine) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 engine drains | pg | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (engine) at 2500: Fired spec:a_due:j1 mutations=1
+drain (engine) at 2500: FailedRetry spec:b_only_due:j1 attempts=1: {"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=3500 payload_json={} status=pending attempts=1 last_error={"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (engine) at 1002500: FailedRetry spec:b_only_due:j1 attempts=2: {"attempt":2,"failed_at_ms":1002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 2002500: FailedRetry spec:b_only_due:j1 attempts=3: {"attempt":3,"failed_at_ms":2002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 3002500: FailedRetry spec:b_only_due:j1 attempts=4: {"attempt":4,"failed_at_ms":3002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 4002500: FailedRetry spec:b_only_due:j1 attempts=5: {"attempt":5,"failed_at_ms":4002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 5002500: MovedToDeadLetter spec:b_only_due:j1 attempts=6: {"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (engine) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=4018500 payload_json={} status=dead_letter attempts=6 last_error={"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 function drains | sqlite | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 2500: Fired spec:a_due:j1 mutations=1
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (free function) at 1002500: nothing due
+drain (free function) at 2002500: nothing due
+drain (free function) at 3002500: nothing due
+drain (free function) at 4002500: nothing due
+drain (free function) at 5002500: nothing due
+drain (free function) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 function drains | sqlite | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 2500: Fired spec:a_due:j1 mutations=1
+drain (free function) at 2500: FailedRetry spec:b_only_due:j1 attempts=1: {"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=3500 payload_json={} status=pending attempts=1 last_error={"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (free function) at 1002500: FailedRetry spec:b_only_due:j1 attempts=2: {"attempt":2,"failed_at_ms":1002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 2002500: FailedRetry spec:b_only_due:j1 attempts=3: {"attempt":3,"failed_at_ms":2002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 3002500: FailedRetry spec:b_only_due:j1 attempts=4: {"attempt":4,"failed_at_ms":3002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 4002500: FailedRetry spec:b_only_due:j1 attempts=5: {"attempt":5,"failed_at_ms":4002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 5002500: MovedToDeadLetter spec:b_only_due:j1 attempts=6: {"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=4018500 payload_json={} status=dead_letter attempts=6 last_error={"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 function drains | pg | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 2500: Fired spec:a_due:j1 mutations=1
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (free function) at 1002500: nothing due
+drain (free function) at 2002500: nothing due
+drain (free function) at 3002500: nothing due
+drain (free function) at 4002500: nothing due
+drain (free function) at 5002500: nothing due
+drain (free function) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 2 function drains | pg | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 2500: Fired spec:a_due:j1 mutations=1
+drain (free function) at 2500: FailedRetry spec:b_only_due:j1 attempts=1: {"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+[after the first drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=3500 payload_json={} status=pending attempts=1 last_error={"attempt":1,"failed_at_ms":2500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+drain (free function) at 1002500: FailedRetry spec:b_only_due:j1 attempts=2: {"attempt":2,"failed_at_ms":1002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 2002500: FailedRetry spec:b_only_due:j1 attempts=3: {"attempt":3,"failed_at_ms":2002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 3002500: FailedRetry spec:b_only_due:j1 attempts=4: {"attempt":4,"failed_at_ms":3002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 4002500: FailedRetry spec:b_only_due:j1 attempts=5: {"attempt":5,"failed_at_ms":4002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 5002500: MovedToDeadLetter spec:b_only_due:j1 attempts=6: {"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+drain (free function) at 6002500: nothing due
+[after six more drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:a_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:b_only_due:j1 trigger_kind=spec generation_fence=0 due_at_ms=4018500 payload_json={} status=dead_letter attempts=6 last_error={"attempt":6,"failed_at_ms":5002500,"lease_owner":"default-timer-worker","message":"InvalidConfiguration(unknown ScheduledTriggerSpec 'b_only_due')"}
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a_due result_b=null
+== 3 | sqlite | engine A
+dispatch make_job j1: ok
+[after a create that meets the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+dispatch make_job j2: ok
+[after a create that does not]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+[after an update that enters the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=3 taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+  _InteractionEvent_: interaction_name=make_job
+  _InteractionEvent_: interaction_name=change_job
+== 3 | sqlite | engine B
+dispatch make_job j1: ERROR DerivedFieldWriteForbidden( entity="b_only_proc", field="attempt_fence", )
+[after a create that meets the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: no rows
+  _InteractionEvent_: no rows
+dispatch make_job j2: ok
+[after a create that does not]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ERROR DerivedFieldWriteForbidden( entity="b_only_proc", field="attempt_fence", )
+[after an update that enters the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+== 3 | pg | engine A
+dispatch make_job j1: ok
+[after a create that meets the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+dispatch make_job j2: ok
+[after a create that does not]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+[after an update that enters the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=3 taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+  _InteractionEvent_: interaction_name=make_job
+  _InteractionEvent_: interaction_name=change_job
+== 3 | pg | engine B
+dispatch make_job j1: ERROR DerivedFieldWriteForbidden( entity="b_only_proc", field="attempt_fence", )
+[after a create that meets the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: no rows
+  _InteractionEvent_: no rows
+dispatch make_job j2: ok
+[after a create that does not]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ERROR DerivedFieldWriteForbidden( entity="b_only_proc", field="attempt_fence", )
+[after an update that enters the condition]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j2 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  _InteractionEvent_: interaction_name=make_job
+== 4 process | sqlite | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+dispatch make_job j3: ok
+[after the dispatches]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j1 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+settle (engine) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+drain (engine) at 7000: Fired extproc:proc:j3:1 mutations=1
+[after two settlements and the timeout of j3]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j1 result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 4 process | sqlite | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+dispatch make_job j3: ok
+[after the dispatches]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j1 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+settle (engine) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+drain (engine) at 7000: Fired extproc:proc:j3:1 mutations=1
+[after two settlements and the timeout of j3]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j1 result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 4 process | pg | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+dispatch make_job j3: ok
+[after the dispatches]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j1 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+settle (engine) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+drain (engine) at 7000: Fired extproc:proc:j3:1 mutations=1
+[after two settlements and the timeout of j3]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j1 result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 4 process | pg | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+dispatch make_job j3: ok
+[after the dispatches]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j1 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j1", attempt_fence=1, mutation_count=1, )
+settle (engine) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+drain (engine) at 7000: Fired extproc:proc:j3:1 mutations=1
+[after two settlements and the timeout of j3]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j3 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j3","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j3:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j3","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j1 result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+  Job: id=j3 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 4 trigger | sqlite | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the dispatches]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+drain (engine) at 5000: Fired spec:due:j2 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 4 trigger | sqlite | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the dispatches]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+drain (engine) at 5000: Fired spec:due:j2 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 4 trigger | pg | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the dispatches]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+drain (engine) at 5000: Fired spec:due:j2 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 4 trigger | pg | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the dispatches]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+drain (engine) at 5000: Fired spec:due:j2 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=fired attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=spec:due:j2 trigger_kind=spec generation_fence=0 due_at_ms=4000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+  Job: id=j2 status=null due_at=4000 other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 5 payload=all mode=Erase | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=all mode=Erase | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=all mode=Erase | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=all mode=Erase | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=all mode=Pseudonymize | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"tok","id":"c1","memo":null,"owner_id":"tok","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=all mode=Pseudonymize | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"tok","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=all mode=Pseudonymize | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"tok","id":"c1","memo":null,"owner_id":"tok","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=all mode=Pseudonymize | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"p-1","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":null,"holder":"PLAIN-HOLDER","id":"c1","memo":null,"owner_id":"tok","status":"new","token":null} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=holder+status mode=Erase | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=holder+status mode=Erase | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 0
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=holder+status mode=Erase | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=holder+status mode=Erase | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 1, hook rows 0
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: no rows
+== 5 payload=holder+status mode=Pseudonymize | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"tok","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=holder+status mode=Pseudonymize | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 0
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=holder+status mode=Pseudonymize | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"tok","status":"new"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5 payload=holder+status mode=Pseudonymize | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+erase_subject: fact rows 0, hook rows 0
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"holder":"PLAIN-HOLDER","status":"new"} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: no rows
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5x secret | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"attempt_fence":1,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"status":null} status=pending attempts=0 last_error=null
+== 5x secret | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null,"token":"PLAIN-TOKEN"} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"attempt_fence":1,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null,"token":"PLAIN-TOKEN"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"status":null,"token":"PLAIN-TOKEN"} status=pending attempts=0 last_error=null
+== 5x secret | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"attempt_fence":1,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"status":null} status=pending attempts=0 last_error=null
+== 5x secret | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=card_out topic=card.topic source_record=Card record_id=c1 mutation_kind=create payload_json={"attempt_fence":0,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null,"token":"PLAIN-TOKEN"} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"attempt_fence":1,"due_at":9000,"holder":null,"id":"c1","memo":null,"owner_id":null,"status":null,"token":"PLAIN-TOKEN"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"status":null,"token":"PLAIN-TOKEN"} status=pending attempts=0 last_error=null
+== 5y process and trigger payload mode=Erase | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=cancelled attempts=0 last_error=null
+  Card: no rows
+== 5y process and trigger payload mode=Erase | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 1, hook rows 0
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=cancelled attempts=0 last_error=null
+  Card: no rows
+== 5y process and trigger payload mode=Erase | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 1, hook rows 1
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=cancelled attempts=0 last_error=null
+  Card: no rows
+== 5y process and trigger payload mode=Erase | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 1, hook rows 0
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=cancelled attempts=0 last_error=null
+  Card: no rows
+== 5y process and trigger payload mode=Pseudonymize | sqlite | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"attempt_fence":1,"host_entity":"Card","input":{"holder":"tok","status":"new"},"process_name":"card_proc","record_id":"c1"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"tok","status":"new"} status=pending attempts=0 last_error=null
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5y process and trigger payload mode=Pseudonymize | sqlite | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 0, hook rows 0
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"tok","status":"new"} status=pending attempts=0 last_error=null
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5y process and trigger payload mode=Pseudonymize | pg | engine A
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[{"record_name":"Card","subject_id":"p-1","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 0, hook rows 1
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"attempt_fence":1,"host_entity":"Card","input":{"holder":"tok","status":"new"},"process_name":"card_proc","record_id":"c1"} subject_refs_json=[{"record_name":"Card","subject_id":"tok","subject_kind":"Person"}] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"tok","status":"new"} status=pending attempts=0 last_error=null
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 5y process and trigger payload mode=Pseudonymize | pg | engine B
+dispatch make_card c1: ok
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"PLAIN-HOLDER","status":"new"} status=pending attempts=0 last_error=null
+erase_subject: fact rows 0, hook rows 0
+  _Outbox_: spec_name=external_process:card_proc topic=card.proc source_record=Card record_id=c1 mutation_kind=external_process_dispatch payload_json={"process_name":"card_proc","host_entity":"Card","record_id":"c1","attempt_fence":1,"input":{"holder":"PLAIN-HOLDER","status":"new"}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=spec:card_due:c1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={"holder":"tok","status":"new"} status=pending attempts=0 last_error=null
+  Card: id=c1 owner_id=p-1 holder=tok status=new
+== 6a | sqlite | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the first attempts]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+dispatch change_job j2: ok
+[after a second attempt of j2]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"input":{"amount":null,"attempt_fence":2,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:2 trigger_kind=external_process_timeout generation_fence=2 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j2 fence=1: StaleAttemptIgnored( process_name="proc", host_entity="Job", record_id="j2", expected_fence=1, actual_fence=Some(2), )
+[after the first attempt of j2 reports]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"input":{"amount":null,"attempt_fence":2,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:2 trigger_kind=external_process_timeout generation_fence=2 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+dispatch change_job j1: ok
+[after a second attempt of j1, other_count back at 0]
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6a | sqlite | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the first attempts]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+dispatch change_job j2: ok
+[after a second attempt of j2]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+[after the first attempt of j2 reports]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+dispatch change_job j1: ok
+dispatch change_job j1: ok
+[after a second attempt of j1, other_count back at 0]
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+== 6a | pg | engine A
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the first attempts]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+dispatch change_job j2: ok
+[after a second attempt of j2]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"input":{"amount":null,"attempt_fence":2,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:2 trigger_kind=external_process_timeout generation_fence=2 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j2 fence=1: StaleAttemptIgnored( process_name="proc", host_entity="Job", record_id="j2", expected_fence=1, actual_fence=Some(2), )
+[after the first attempt of j2 reports]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":40,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j2 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"input":{"amount":null,"attempt_fence":2,"due_at":null,"id":"j2","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  _ScheduledTrigger_: trigger_key=extproc:proc:j2:2 trigger_kind=external_process_timeout generation_fence=2 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j2","attempt_fence":2,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+dispatch change_job j1: ok
+[after a second attempt of j1, other_count back at 0]
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=2 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6a | pg | engine B
+dispatch make_job j1: ok
+dispatch make_job j2: ok
+[after the first attempts]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j2: ok
+dispatch change_job j2: ok
+[after a second attempt of j2]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+settle (free function) j2 fence=1: Applied( process_name="proc", host_entity="Job", record_id="j2", attempt_fence=1, mutation_count=1, )
+[after the first attempt of j2 reports]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=41 other_count=40 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+dispatch change_job j1: ok
+dispatch change_job j1: ok
+[after a second attempt of j1, other_count back at 0]
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Job: id=j2 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=out-j2 result_b=null
+== 6b | sqlite | engine A
+dispatch make_job j1: ok
+[after the create in the state A names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+[after the update to the state B names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  Job: id=j1 status=paused due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6b | sqlite | engine B
+dispatch make_job j1: ok
+[after the create in the state A names]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+[after the update to the state B names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"paused","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=paused due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6b | pg | engine A
+dispatch make_job j1: ok
+[after the create in the state A names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+[after the update to the state B names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=cancelled attempts=0 last_error=null
+  Job: id=j1 status=paused due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6b | pg | engine B
+dispatch make_job j1: ok
+[after the create in the state A names]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+dispatch change_job j1: ok
+[after the update to the state B names]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"paused","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=paused due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6c | sqlite | engine A
+dispatch make_job x1: ok
+dispatch make_peer x1: ok
+[after a Peer with the id of the Job]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=x1 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Peer: id=x1 status=queued attempt_fence=0 result_b=null
+== 6c | sqlite | engine B
+dispatch make_job x1: ok
+dispatch make_peer x1: ok
+[after a Peer with the id of the Job]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=x1 status=idle due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Peer: id=x1 status=queued attempt_fence=0 result_b=null
+== 6c | pg | engine A
+dispatch make_job x1: ok
+dispatch make_peer x1: ok
+[after a Peer with the id of the Job]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=x1 status=idle due_at=null other_due=null attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+  Peer: id=x1 status=queued attempt_fence=0 result_b=null
+== 6c | pg | engine B
+dispatch make_job x1: ok
+dispatch make_peer x1: ok
+[after a Peer with the id of the Job]
+  _Outbox_: no rows
+  _ScheduledTrigger_: no rows
+  Job: id=x1 status=idle due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+  Peer: id=x1 status=queued attempt_fence=0 result_b=null
+== 6d | sqlite | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: nothing due
+drain (free function) at 10000: Fired spec:due:j1 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 6d | sqlite | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: StaleFenceSkipped spec:due:j1: deadline rescheduled to future
+drain (free function) at 10000: nothing due
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=stale_fence_skipped attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6d | pg | engine A
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: nothing due
+drain (free function) at 10000: Fired spec:due:j1 mutations=1
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=9000 payload_json={} status=fired attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=by a result_b=null
+== 6d | pg | engine B
+dispatch make_job j1: ok
+[after the dispatch]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=pending attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 3000: StaleFenceSkipped spec:due:j1: deadline rescheduled to future
+drain (free function) at 10000: nothing due
+[after both drains]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={} status=stale_fence_skipped attempts=0 last_error=null
+  Job: id=j1 status=null due_at=9000 other_due=2000 attempt_fence=0 other_count=0 amount=null taken=null result_a=null result_b=null
+== 6e | sqlite | engine A
+dispatch make_job j1: ok
+drain (free function) at 2500: nothing due
+[at 2500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 6500: Fired extproc:proc:j1:1 mutations=1
+[at 6500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 6e | sqlite | engine B
+dispatch make_job j1: ok
+drain (free function) at 2500: Fired extproc:proc:j1:1 mutations=1
+[at 2500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=2000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":1000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+drain (free function) at 6500: nothing due
+[at 6500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=2000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":1000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 6e | pg | engine A
+dispatch make_job j1: ok
+drain (free function) at 2500: nothing due
+[at 2500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=pending attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=null result_b=null
+drain (free function) at 6500: Fired extproc:proc:j1:1 mutations=1
+[at 6500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=6000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":5000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 6e | pg | engine B
+dispatch make_job j1: ok
+drain (free function) at 2500: Fired extproc:proc:j1:1 mutations=1
+[at 2500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=2000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":1000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+drain (free function) at 6500: nothing due
+[at 6500]
+  _Outbox_: spec_name=external_process:proc topic=proc.topic source_record=Job record_id=j1 mutation_kind=external_process_dispatch payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"input":{"amount":null,"attempt_fence":1,"due_at":null,"id":"j1","other_count":0,"other_due":null,"result_a":null,"result_b":null,"status":"queued","taken":null}} subject_refs_json=[] status=pending
+  _ScheduledTrigger_: trigger_key=extproc:proc:j1:1 trigger_kind=external_process_timeout generation_fence=1 due_at_ms=2000 payload_json={"process_name":"proc","host_entity":"Job","record_id":"j1","attempt_fence":1,"timeout_ms":1000} status=fired attempts=0 last_error=null
+  Job: id=j1 status=queued due_at=null other_due=null attempt_fence=1 other_count=0 amount=null taken=null result_a=expired by a result_b=null
+== 6f | sqlite | engine A
+dispatch make_job j1: ok
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+[after the drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={"amount":7} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=7 taken=7 result_a=null result_b=null
+== 6f | sqlite | engine B
+dispatch make_job j1: ok
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+[after the drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={"status":"new"} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null
+== 6f | pg | engine A
+dispatch make_job j1: ok
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+[after the drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={"amount":7} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=7 taken=7 result_a=null result_b=null
+== 6f | pg | engine B
+dispatch make_job j1: ok
+drain (free function) at 3000: Fired spec:due:j1 mutations=1
+[after the drain]
+  _Outbox_: no rows
+  _ScheduledTrigger_: trigger_key=spec:due:j1 trigger_kind=spec generation_fence=0 due_at_ms=2000 payload_json={"status":"new"} status=fired attempts=0 last_error=null
+  Job: id=j1 status=new due_at=2000 other_due=null attempt_fence=0 other_count=0 amount=7 taken=null result_a=null result_b=null

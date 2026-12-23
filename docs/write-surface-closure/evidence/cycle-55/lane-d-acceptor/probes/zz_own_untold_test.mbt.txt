@@ -1,0 +1,41 @@
+// Put next to zz_own_registration_test.mbt in src/ (uses its helpers and those of engine_registration_test.mbt).
+
+///|
+/// A hook of the application at `other` hands its transaction to an engine of
+/// `own` and does not hand on `on_registered`. No controller has the engine as
+/// its hook.
+async test "zu untold" {
+  er_on_both(async fn(d) {
+    for name in er_engines {
+      for known in ["nowhere", "attach"] {
+        for asked in ["nothing", "on_setup", "on_registered"] {
+          let op = "a commit without phase 1"
+          let engine = ErEngine::new(name, d.own)
+          if known == "attach" {
+            engine.given_to(er_controller(d.db, d.own), known)
+          }
+          let hook = engine.hook()
+          // What the application itself calls first, with the engine's own schema.
+          let called = er_error(async fn() {
+            match asked {
+              "on_setup" =>
+                hook.on_setup(@storage.ERStorage::new(d.own, d.db.dialect()), d.db)
+              "on_registered" => hook.on_registered(d.own)
+              _ => ()
+            }
+          })
+          let ctrl = er_controller(d.db, d.other)
+          ctrl.register_hook({ ..zo_plain(), inner: Some(hook) })
+          d.ready(true, op)
+          ctrl.setup_with_mode(@runtime.SetupMode::Attach) catch { _ => () }
+          let before = d.rows()
+          let error = er_error(async fn() { er_operate(ctrl, op) })
+          println(
+            "ZU | \{d.name} | \{name} known at own by \{known} | the application called \{asked}, accepted \{called is None} | \{zo_say(error, before, d.rows(), before)}",
+          )
+        }
+      }
+    }
+    0
+  })
+}

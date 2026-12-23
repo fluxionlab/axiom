@@ -1,0 +1,185 @@
+///|
+/// Acceptance probe: a secret value that only the events of the dispatch itself hold, given
+/// back by its `after_dispatch` handler: the context returned, kept, and replayed.
+priv struct CtxHook {
+  value : Ref[String]
+}
+
+///|
+impl @runtime.RuntimeHook for CtxHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for CtxHook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  _events,
+) {
+  if self.value.val == "" {
+    return []
+  }
+  [
+    @storage.RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Update,
+      record_name="CtxBox",
+      record_id="made-up",
+      record=Some(
+        @storage.Record::new(
+          fields=Map([
+            ("id", @driver.SqlValue::Text("made-up")),
+            ("token", @driver.SqlValue::Text(self.value.val)),
+          ]),
+        ),
+      ),
+      changed_keys=["token"],
+    ),
+  ]
+}
+
+///|
+impl @runtime.RuntimeHook for CtxHook with fn before_commit(_self, _tx, _events) { () }
+
+///|
+impl @runtime.RuntimeHook for CtxHook with fn after_commit(_self, _op, _events) { () }
+
+///|
+impl @runtime.RuntimeHook for CtxHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+async fn ctx_run(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let key = Some(@core.IdempotencySpec::new("payload.key"))
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ctx_mod",
+      entities=[
+        @core.Entity::new("CtxBox", properties=[
+          @core.Property::string("label", nullable=true),
+          @core.Property::string(
+            "token",
+            nullable=true,
+            sensitivity=@core.FieldSensitivity::Secret,
+          ),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::new(
+          name="Touch",
+          action=@core.Action::new("Touch", kind=@core.ActionKind::Update),
+          visibility=@core.InteractionVisibility::Public,
+          payload=Some(@core.Payload::new([
+            @core.PayloadItem::new("key", @core.PayloadItemType::Scalar(@core.ScalarType::String), required=true),
+          ])),
+          idempotency=key,
+        ),
+      ],
+      event_sources=[@core.EventSource::new("CtxSource", "CtxBox", idempotency=key)],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let hook = CtxHook::{ value: Ref("") }
+  ctrl.register_hook(hook)
+  let txt = fn(s : String) { @driver.SqlValue::Text(s) }
+  ctrl.register_action("Touch", async fn(w, _i) {
+    if hook.value.val == "" {
+      // The replaced value: the write returns the new row only
+      let _ = w.update_fact(
+        "CtxBox",
+        @storage.MatchExp::Eq("id", txt("b1")),
+        Map([("token", @driver.SqlValue::Null)]),
+      )
+    }
+  })
+  for name in ["Touch", "CtxSource"] {
+    ctrl.register_after_dispatch(name, async fn(a) {
+      let seen : Array[String] = []
+      for ev in a.mutations {
+        for side in [ev.record, ev.old_record] {
+          if side is Some(r) && r.get("token") is Some(@driver.SqlValue::Text(t)) {
+            seen.push(t)
+          }
+        }
+      }
+      Map([("held", Json::string("told " + seen.join(",")))])
+    })
+  }
+  ctrl.setup()
+  let seed = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = seed.create_fact(
+    "CtxBox",
+    Map([("id", txt("b1")), ("token", txt("box-LK1"))]),
+  )
+  let say = fn(cell : String, text : String) {
+    println(
+      "ctx \{label} | \{cell} | \{if text.contains("LK") { "LEAK" } else { "ok" }} | \{text}",
+    )
+  }
+  let input = fn(k : String) {
+    @runtime.InteractionContext::new(payload=Map([("key", txt(k))]))
+  }
+  let show = fn(r : @runtime.DispatchResult) {
+    let parts : Array[String] = []
+    r.after_dispatch_context.each((k, v) => parts.push(k + "=" + v.stringify()))
+    parts.join(" ") + " " + @debug.to_string(r.outcome)
+  }
+  let put_back = async fn() {
+    let _ = seed.update_fact(
+      "CtxBox",
+      @storage.MatchExp::Eq("id", txt("b1")),
+      Map([("token", txt("box-LK1"))]),
+    )
+  }
+  for way in ["", "hook-LK2"] {
+    hook.value.val = way
+    let from = if way == "" { "replaced value" } else { "event of a hook" }
+    say(from + ", top level", show(ctrl.dispatch("Touch", input("t" + way))))
+    say(from + ", replay", show(ctrl.dispatch("Touch", input("t" + way))))
+    put_back()
+    let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="ctx"),
+      async fn(bt) {
+        say(from + ", in a transaction", show(bt.dispatch("Touch", input("b" + way))))
+        say(from + ", replay in it", show(bt.dispatch("Touch", input("b" + way))))
+      },
+    )
+    put_back()
+  }
+  let es = ctrl.dispatch_event_source("CtxSource", input("es"))
+  let parts : Array[String] = []
+  es.after_dispatch_context.each((k, v) => parts.push(k + "=" + v.stringify()))
+  say("event source", parts.join(" "))
+  let es = ctrl.dispatch_event_source("CtxSource", input("es"))
+  let parts : Array[String] = []
+  es.after_dispatch_context.each((k, v) => parts.push(k + "=" + v.stringify()))
+  say("event source, replay", parts.join(" "))
+  for
+    row in driver.query(
+      "SELECT \"result_json\", \"context_json\" FROM \"_DispatchIdempotency_\"",
+      [],
+    ) {
+    for c in ["result_json", "context_json"] {
+      if row.get(c) is Some(@driver.SqlValue::Text(t)) {
+        say("kept " + c, if c == "result_json" && !t.contains("LK") { "..." } else { t })
+      }
+    }
+  }
+}
+
+///|
+async test "acc55 context sqlite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ctx_run(db, "sqlite")
+  db.close()
+}
+
+///|
+async test "acc55 context pg" {
+  @driver.with_isolated_pg_db("acc55_ctx", async fn(pg) { ctx_run(pg, "pg") })
+}

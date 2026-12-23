@@ -1,0 +1,10 @@
+native
+entities=10 chars=73443 compile two=1ms compare=12ms same=true; one and the same value 100000 times=0ms
+entities=100 chars=726663 compile two=6ms compare=117ms same=true; one and the same value 100000 times=0ms
+entities=400 chars=2906163 compile two=26ms compare=469ms same=true; one and the same value 100000 times=0ms
+Total tests: 1, passed: 1, failed: 0.
+js
+entities=10 chars=73443 compile two=14ms compare=23ms same=true; one and the same value 100000 times=1ms
+entities=100 chars=726663 compile two=10ms compare=86ms same=true; one and the same value 100000 times=0ms
+entities=400 chars=2906163 compile two=27ms compare=310ms same=true; one and the same value 100000 times=0ms
+Total tests: 1, passed: 1, failed: 0.

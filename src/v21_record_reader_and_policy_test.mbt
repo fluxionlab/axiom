@@ -242,6 +242,11 @@ async fn run_record_reader_all_8_types_suite(
       ),
     ),
   )
+  let open_account = @axiom.Interaction::new(
+    name="open_account",
+    action=@axiom.Action::new("open_account", kind=@axiom.ActionKind::Create),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
   let side_effect = @axiom.RecordMutationSideEffect::new(
     name="account_created_se",
     record_name="LedgerAccount",
@@ -255,7 +260,7 @@ async fn run_record_reader_all_8_types_suite(
       entities=[account, tag],
       relations=[rel],
       dictionaries=[total_accounts_dict],
-      interactions=[probe_interaction],
+      interactions=[probe_interaction, open_account],
       side_effects=[side_effect],
     ),
   ])
@@ -321,6 +326,17 @@ async fn run_record_reader_all_8_types_suite(
       @axiom.RuntimeError::NestedDispatch(..) => saw_nested_in_action = true
       err => raise err
     }
+  })
+
+  ctrl.register_action("open_account", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "LedgerAccount",
+      Map([
+        ("id", @axiom.SqlValue::Text("acc_4")),
+        ("name", @axiom.SqlValue::Text("Dave")),
+        ("balance", @axiom.SqlValue::Int(400L)),
+      ]),
+    )
   })
 
   ctrl.register_after_dispatch("probe_readers", async fn(actx) {
@@ -517,14 +533,7 @@ async fn run_record_reader_all_8_types_suite(
     @axiom.BusinessTransactionOptions::new(name="bt_reader_probe"),
     async fn(bt) -> Unit {
       assert_eq(bt.now_ms(), 1700000128456L)
-      let _ = bt.create_fact(
-        "LedgerAccount",
-        Map([
-          ("id", @axiom.SqlValue::Text("acc_4")),
-          ("name", @axiom.SqlValue::Text("Dave")),
-          ("balance", @axiom.SqlValue::Int(400L)),
-        ]),
-      )
+      let _ = bt.dispatch("open_account", @axiom.InteractionContext::new())
       summaries_generic.set(
         "BusinessTransactionScope",
         probe_record_reader_generic(bt, "acc_1"),
@@ -751,6 +760,24 @@ async fn run_policy_decision_and_action_rejected_suite(
     ),
   )
 
+  let log_transfer_inter = @axiom.Interaction::new(
+    name="log_transfer",
+    action=@axiom.Action::new("log_transfer"),
+    visibility=@axiom.InteractionVisibility::Public,
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "wallet_id",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "amount",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int),
+        ),
+      ]),
+    ),
+  )
+
   let snapshot_policy_inter = @axiom.Interaction::new(
     name="snapshot_policy_check",
     action=@axiom.Action::new("snapshot_policy_check"),
@@ -781,6 +808,7 @@ async fn run_policy_decision_and_action_rejected_suite(
       interactions=[
         pred_coded_inter, legacy_bool_inter, policy_write_inter, policy_get_inter,
         combo_and_inter, combo_or_inter, combo_not_inter, action_reject_inter, snapshot_policy_inter,
+        log_transfer_inter,
       ],
     ),
   ])
@@ -956,6 +984,16 @@ async fn run_policy_decision_and_action_rejected_suite(
         params=None,
       )
     }
+  })
+
+  ctrl.register_action("log_transfer", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "TransferLog",
+      Map([
+        ("wallet_id", ictx.payload.get("wallet_id").unwrap()),
+        ("amount", ictx.payload.get("amount").unwrap()),
+      ]),
+    )
   })
 
   ctrl.register_action("debit_with_reject", async fn(wctx, ictx) {
@@ -1450,12 +1488,14 @@ async fn run_policy_decision_and_action_rejected_suite(
         on_dispatch_error=@axiom.BusinessTransactionOnDispatchError::Abort,
       ),
       async fn(bt) -> Unit {
-        let _ = bt.create_fact(
-          "TransferLog",
-          Map([
-            ("wallet_id", @axiom.SqlValue::Text("outer_before")),
-            ("amount", @axiom.SqlValue::Int(10L)),
-          ]),
+        let _ = bt.dispatch(
+          "log_transfer",
+          @axiom.InteractionContext::new(
+            payload=Map([
+              ("wallet_id", @axiom.SqlValue::Text("outer_before")),
+              ("amount", @axiom.SqlValue::Int(10L)),
+            ]),
+          ),
         )
         let _ = bt.dispatch(
           "debit_with_reject",
@@ -1494,13 +1534,16 @@ async fn run_policy_decision_and_action_rejected_suite(
       on_dispatch_error=@axiom.BusinessTransactionOnDispatchError::Continue,
     ),
     async fn(bt) -> (Bool, Bool) {
-      let _ = bt.create_fact(
-        "TransferLog",
-        Map([
-          ("wallet_id", @axiom.SqlValue::Text("outer_kept")),
-          ("amount", @axiom.SqlValue::Int(15L)),
-        ]),
+      let r_log = bt.dispatch(
+        "log_transfer",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            ("wallet_id", @axiom.SqlValue::Text("outer_kept")),
+            ("amount", @axiom.SqlValue::Int(15L)),
+          ]),
+        ),
       )
+      assert_true(r_log.error is None)
       let r_reject = bt.dispatch(
         "debit_with_reject",
         @axiom.InteractionContext::new(

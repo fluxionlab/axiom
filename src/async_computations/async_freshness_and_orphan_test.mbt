@@ -2056,23 +2056,31 @@ async fn run_c1_s5_orphan_parking_and_displacement(
     ),
   )
 
-  // Outer BT abort rolls back bt.delete_fact AND task detachment
+  // Outer BT abort rolls back the delete of a dispatch that ended well AND task detachment
   let j_bt_abort = controller
     .test_writer(@test_support.TestCap::mint())
     .create_fact("Job", mk_job(16L, 1950L, None))
   let j_bt_abort_id = j_bt_abort.id().unwrap()
   let tbt_abort_id = latest_task_id("prop:Job.output")
+  let mut bt_deleted = false
   let mut bt_aborted = false
   let _ = controller.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_outer_abort_test"),
     async fn(bt) {
-      let _ = bt.delete_fact(
-        "Job",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
+      let _ = bt.dispatch(
+        "delete_job",
+        @runtime.InteractionContext::new(
+          payload=Map([("job_id", @driver.SqlValue::Text(j_bt_abort_id))]),
+        ),
       )
+      bt_deleted = bt.find_one(
+          "Job",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
+        )
+        is None
       raise @runtime.RuntimeError::ActionFailed(
         interaction="bt_outer_abort_test",
-        message="abort outer BT after delete_fact",
+        message="abort outer BT after the delete",
       )
     },
   ) catch {
@@ -2081,6 +2089,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
       { value: (), dispatch_results: [], entity_retention: None, }
     }
   }
+  assert_true(bt_deleted)
   assert_true(bt_aborted)
   assert_eq(
     engine.find_task(driver, "prop:Job.output", tbt_abort_id).unwrap().host_record_id,

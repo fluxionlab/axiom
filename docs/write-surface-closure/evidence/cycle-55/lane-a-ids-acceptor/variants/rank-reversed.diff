@@ -1,0 +1,37 @@
+diff --git a/src/migration/recompute_executor.mbt b/src/migration/recompute_executor.mbt
+index 46ae6a9b..0b25dd33 100644
+--- a/src/migration/recompute_executor.mbt
++++ b/src/migration/recompute_executor.mbt
+@@ -2967,9 +2967,31 @@ fn prepare_recompute_plan_metadata(
+     }
+   }
+ 
++  let zz_flipped : Map[String, Int32] = Map([])
++  rank_by_ctx.each(fn(k, v) { zz_flipped.set(k, 0 - v) })
+   let sorted_plan = sort_rebuild_plan_topologically(
+-    rebuild_plan, next_manifest, comp_by_id, rank_by_ctx,
++    rebuild_plan, next_manifest, comp_by_id, zz_flipped,
+   )
++  for i in 0..<sorted_plan.length() {
++    for j in (i + 1)..<sorted_plan.length() {
++      match
++        (
++          source_map.node_index.get(sorted_plan[i].computation_id),
++          source_map.node_index.get(sorted_plan[j].computation_id),
++        ) {
++        (Some(earlier), Some(later)) =>
++          if source_map.edges[later].contains(earlier) {
++            let consumer = comp_by_id.get(sorted_plan[i].computation_id).unwrap()
++            let producer = comp_by_id.get(sorted_plan[j].computation_id).unwrap()
++            println(
++              "ZZINV consumer \{consumer.computation_type} event=\{consumer.is_event_based} async=\{consumer.is_async} \{consumer.data_context} before producer \{producer.computation_type} \{producer.data_context}",
++            )
++          }
++        _ => ()
++      }
++    }
++  }
++  println("ZZPLAN \{sorted_plan.length()}")
+ 
+   let identity_changed_entities = entities_of_new_identity(
+     controller.storage(@kernel.Cap::mint()).table_map,

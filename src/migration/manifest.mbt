@@ -3305,12 +3305,10 @@ pub fn build_migration_manifest(
   // Build computations from `schema.resolved_bindings()` (authoritative desugared + external source)
   let computations : Array[ComputationManifest] = []
   let sequences : Array[ScopedSequenceManifest] = []
-  let covered_contexts : Map[String, Bool] = Map([])
   for binding in schema.resolved_bindings() {
     let (id, dc, tkind, trec, tprop, tprops) = normalize_binding_target_identity(
       binding,
     )
-    covered_contexts.set(dc, true)
     computations.push(
       build_computation_manifest(
         id,
@@ -3328,142 +3326,6 @@ pub fn build_migration_manifest(
         auto_create_host=binding.auto_create_host,
       ),
     )
-  }
-  // Defensive fallback for any manually constructed Schema without desugared bindings
-  for e in schema.entities {
-    match e.computation {
-      Some(spec) => {
-        let dc = "entity:" + e.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "entity",
-              e.name,
-              None,
-              [],
-              spec,
-              None,
-              e.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(spec) => {
-          let dc = e.name + "." + p.name
-          if !covered_contexts.contains(dc) {
-            covered_contexts.set(dc, true)
-            computations.push(
-              build_computation_manifest(
-                dc,
-                dc,
-                "property",
-                e.name,
-                Some(p.name),
-                [],
-                spec,
-                p.join_key,
-                p.computation_version,
-                false,
-                function_versions,
-                sequences,
-              ),
-            )
-          }
-        }
-        None => ()
-      }
-    }
-  }
-  for r in schema.relations {
-    match r.computation {
-      Some(spec) => {
-        let dc = "relation:" + r.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "relation",
-              r.name,
-              None,
-              [],
-              spec,
-              None,
-              r.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(spec) => {
-          let dc = r.name + "." + p.name
-          if !covered_contexts.contains(dc) {
-            covered_contexts.set(dc, true)
-            computations.push(
-              build_computation_manifest(
-                dc,
-                dc,
-                "property",
-                r.name,
-                Some(p.name),
-                [],
-                spec,
-                p.join_key,
-                p.computation_version,
-                false,
-                function_versions,
-                sequences,
-              ),
-            )
-          }
-        }
-        None => ()
-      }
-    }
-  }
-  for d in schema.dictionaries {
-    match d.computation {
-      Some(spec) => {
-        let dc = "global:" + d.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "global",
-              d.name,
-              None,
-              [],
-              spec,
-              None,
-              d.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
   }
   computations.sort_by(fn(a, b) { a.id.compare(b.id) })
   sequences.sort_by(fn(a, b) { a.data_context.compare(b.data_context) })

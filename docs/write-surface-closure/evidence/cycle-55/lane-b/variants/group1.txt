@@ -1,0 +1,74 @@
+   15.5  unchanged source: PASSES, 0 failing of 10 in the 4 selected files
+   16.8  2 trees ready, 25 variants
+   23.0  caught G1 a failed attempt does not register the values of its events: 4 failing of 10 (files, 6s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+   30.1  caught G3 what the phase 1 hooks returned is recorded only when all ends well: 2 failing of 10 (files, 7s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   36.1  caught G4 the events of the erasure are recorded only when it ends well: 2 failing of 10 (files, 6s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   42.1  caught G5 the events of the erasure are not recorded: 2 failing of 10 (files, 6s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   49.7  caught G6 an event source registers its events only when it ends well: 2 failing of 10 (files, 8s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   57.1  caught G7 what a computation wrote through its context is lost when it fails: 2 failing of 10 (files, 7s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+  138.7  PASSES G2 the error of an attempt is not redacted where its events are registered: 0 failing of 1219 (whole native suite, 116s)
+  145.6  caught G9 the step that initializes one column of a new row keeps its events when it fails: 2 failing of 10 (files, 7s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+  156.4  caught G10 the step that initializes several columns of a new row keeps its events when it fails: 2 failing of 10 (files, 11s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+  169.4  caught G11 the step for one event keeps its events when it fails: 2 failing of 10 (files, 13s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+  176.2  caught G12 the step for a batch keeps its events when it fails: 2 failing of 10 (files, 7s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+  182.9  caught G13 an attempt that ends well does not register the values of its events: 2 failing of 10 (files, 7s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  190.0  caught G14 what is kept for a replay is not redacted by values: 2 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:832 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:839 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+  197.1  caught G15 the after_dispatch context of a dispatch in a transaction is redacted twice by names only: 2 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:832 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:839 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+  204.0  caught K1 the values of a dispatch do not reach the transaction: 6 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  210.7  caught K4 a dispatch redacts by its own values only: 4 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:832 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:839 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+  218.1  caught K5 the payload of a dispatch in a transaction is not registered: 2 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  225.0  caught AV2 only a dispatch that ends well reports its values: 6 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  231.9  caught H1 the events the phase 1 hooks return are not recorded: 2 failing of 10 (files, 7s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  238.3  caught H2 what the phase 1 wave writes is not recorded: 2 failing of 10 (files, 6s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  245.6  PASSES G8 the hosts created for a group are lost when the step fails: 0 failing of 1219 (whole native suite, 182s)
+  353.0  PASSES H3 the phase 1 wave keeps no full old records: 0 failing of 1219 (whole native suite, 109s)
+  359.9  caught AV6 a side effect handler's error is not redacted: 2 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  366.8  caught AV7 what a post_commit handler returns is redacted by names only: 2 failing of 10 (files, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  449.8  PASSES AV1 an aborted dispatch hands the body its error unredacted: 0 failing of 1219 (whole native suite, 198s)
+  449.8  done: 4 PASSES, 21 caught

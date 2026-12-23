@@ -1,0 +1,28 @@
+///|
+/// A hook that keeps every target it is given and empties them all, each time
+/// it is called again. Runs in `src/` on 849bcf5, beside
+/// `hook_target_changed_test.mbt`, whose helpers it uses. Output, native and js:
+///   ZK engine_first=false given 32 same true
+///   ZK engine_first=true given 32 same true
+async test "zz kept targets" {
+  for engine_first in [false, true] {
+    let plain = rcl_on_both("zz_kept0", db => {
+      htc_with_engine(db, htc_changing("none", []), engine_first~)
+    })
+    let kept : Array[Array[String]] = []
+    let hook : HtcHook = {
+      given: (_m, target) => {
+        if target is Properties(properties~, ..) {
+          kept.push(properties)
+        }
+        for k in kept {
+          k.clear()
+        }
+      },
+    }
+    let changed = rcl_on_both("zz_kept1", db => {
+      htc_with_engine(db, hook, engine_first~)
+    })
+    println("ZK engine_first=\{engine_first} given \{kept.length()} same \{plain == changed}")
+  }
+}

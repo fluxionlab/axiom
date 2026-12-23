@@ -1,0 +1,12 @@
+escape-proof: package src, target native, pre-fix ref 4d05ffc (4d05ffc), filter 'a secret a hook masks*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+escape-proof: package src, target native, pre-fix ref 4d05ffc (4d05ffc), filter 'what a hook does to the events it was given*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+escape-proof: package src, target js, pre-fix ref 4d05ffc (4d05ffc), filter 'a secret a hook masks*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+escape-proof: package src, target js, pre-fix ref 4d05ffc (4d05ffc), filter 'what a hook does to the events it was given*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

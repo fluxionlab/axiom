@@ -1,0 +1,68 @@
+///|
+/// Pairs that behave differently; is each told apart by the text?
+test "zz text" {
+  let base = fn(j : Json) -> @core.Schema raise {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "t",
+        entities=[
+          @core.Entity::new("Job", properties=[
+            @core.Property::json(
+              "x",
+              default_value=Some(@core.DefaultValueSpec::Literal(j)),
+            ),
+          ]),
+        ],
+      ),
+    ])
+  }
+  let w = fn(x : Double, r : String) { Json::number(x, repr=r) }
+  let n = fn(x : Double) { Json::number(x) }
+  let s = Json::string
+  let o = fn(xs : Array[(String, Json)]) { Json::object(Map(xs)) }
+  let pairs : Array[(String, Json, Json)] = [
+    ("1 / \"1\"", n(1.0), s("1")),
+    ("null / \"null\"", Json::null(), s("Null")),
+    ("true / \"True\"", Json::boolean(true), s("True")),
+    ("0 / -0", n(0.0), n(-0.0)),
+    ("0.1 / nearest other", n(0.1), n(0.10000000000000002)),
+    ("2^53 / 2^53 with digits of 2^53+1", n(9007199254740992.0), w(9007199254740992.0, "9007199254740993")),
+    ("1 / 1 written 1.0", n(1.0), w(1.0, "1.0")),
+    ("1e21 / other", n(1.0e21), n(1.0000000000000001e21)),
+    ("[] / {}", Json::array([]), o([])),
+    ("[null] / []", Json::array([Json::null()]), Json::array([])),
+    ("[1,2] / [[1,2]]", Json::array([n(1.0), n(2.0)]), Json::array([
+      Json::array([n(1.0), n(2.0)]),
+    ])),
+    ("key order", o([("a", n(1.0)), ("b", n(2.0))]), o([
+      ("b", n(2.0)),
+      ("a", n(1.0)),
+    ])),
+    ("quote", s("a\", \"b"), s("a, b")),
+    (
+      "an array of two strings / one string that looks like it",
+      Json::array([s("a"), s("b")]),
+      Json::array([s("a\"), String(\"b")]),
+    ),
+    ("newline / backslash n", s("a\nb"), s("a\\nb")),
+    ("tab / spaces", s("a\tb"), s("a    b")),
+    ("nbsp / space", s("a\u{a0}b"), s("a b")),
+    ("zero width", s("ab"), s("a\u{200b}b")),
+    ("nul / \\u{0}", s("\u{0}"), s("\\u{0}")),
+    ("composed / decomposed", s("\u{e9}"), s("e\u{301}")),
+    ("nan / nan", n(0.0 / 0.0), n(0.0 / 0.0)),
+    ("nan / inf", n(0.0 / 0.0), n(1.0 / 0.0)),
+    ("long strings differing at the end", s("x".repeat(100000) + "a"), s(
+      "x".repeat(100000) + "b",
+    )),
+  ]
+  for p in pairs {
+    let a = base(p.1)
+    let b = base(p.2)
+    println(
+      "ZT \{p.0}: told apart \{!same_declarations(a, b)}, `==` tells apart \{a != b}",
+    )
+  }
+  let a = base(n(1.0))
+  println("ZT compiled twice: same \{same_declarations(a, base(n(1.0)))}")
+}

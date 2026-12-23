@@ -1,0 +1,22 @@
+# own-handle-probe.mbt.txt put into src/ of d558cda7; it uses the clock of src/async_target_handed_out_test.mbt. SQLite. native; js prints the same lines.
+# A handle that reports its target from an array the application keeps:
+#   factory   the application's own, made by a factory; declared  the application's own, offered with register_declared_computation;
+#   built-in  a CustomHandle made by the application's factory from the target the factory is given, whose array it keeps.
+# All of them write Acct.note, which is not their computation's. 'moment' is when the application adds note to the array.
+# 'refused note' is DerivedFieldWriteForbidden on Acct.note, so compute ran in each such line; 'rows' is what is left of Acct.
+ZZ factory, never: refused note; rows 0; reported properties:Acct.[name]
+ZZ factory, after setup: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ factory, after setup, resolved again: Unsupported("computation handle for binding 'own' reports target 'properties:Acct.[name,note]' but the schema declares 'properties:Acct.[name]'"); rows 0; reported properties:Acct.[name,note]
+ZZ factory, in compute: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ factory, in the clock: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ declared, never: refused note; rows 0; reported properties:Acct.[name]
+ZZ declared, after setup: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ declared, after setup, resolved again: Unsupported("asynchronous computation 'own' reports target 'properties:Acct.[name,note]' but the schema declares no asynchronous computation binding on it"); rows 0; reported properties:Acct.[name,note]
+ZZ declared, in compute: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ declared, in the clock: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ built-in, never: refused note; rows 0; reported properties:Acct.[name]
+ZZ built-in, after setup: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ built-in, after setup, resolved again: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ built-in, in compute: refused note; rows 0; reported properties:Acct.[name,note]
+ZZ built-in, in the clock: refused note; rows 0; reported properties:Acct.[name,note]
+Total tests: 1, passed: 1, failed: 0.

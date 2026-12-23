@@ -25,8 +25,9 @@ fn fko_tables(record : String) -> Array[String] {
 /// `relation_on`, and the property `p` of `property_on`.
 ///
 /// `owner` is what writes the property: `none`; `computation`, `machine`,
-/// `process` or `trigger`, declared on `property_on`; or `rows`, a computation
-/// that makes the rows of the first record of `fko_tables(property_on)`.
+/// `process` or `trigger`, declared on `property_on`; `fence`, a process on it
+/// whose attempt fence the property is; or `rows`, a computation that makes the
+/// rows of the first record of `fko_tables(property_on)`.
 /// `computed` says that a computation makes the links.
 fn fko_schema(
   relation_on : String,
@@ -42,7 +43,13 @@ fn fko_schema(
       @core.Property::timestamp("due", nullable=true),
     ]
     if record == property_on {
-      out.push(@core.Property::string("p", nullable=true))
+      out.push(
+        if owner == "fence" {
+          @core.Property::int("p", nullable=true)
+        } else {
+          @core.Property::string("p", nullable=true)
+        },
+      )
     }
     out
   }
@@ -169,6 +176,15 @@ fn fko_schema(
             on_completed=patch,
           ),
         ]
+      } else if owner == "fence" {
+        [
+          @core.ExternalProcessSpec::new(
+            name="proc",
+            host_entity=property_on,
+            attempt_fence_property="p",
+            outbox_topic="proc",
+          ),
+        ]
       } else {
         []
       },
@@ -203,7 +219,7 @@ test "foreign key column owner: a relation and a property that are one column ar
       for property_on in group {
         for
           owner in [
-            "none", "computation", "machine", "process", "trigger", "rows",
+            "none", "computation", "machine", "process", "fence", "trigger", "rows",
           ] {
           for computed in [false, true] {
             for at_target in [false, true] {
@@ -256,7 +272,7 @@ test "foreign key column owner: a relation and a property that are one column ar
   assert_eq(wrong, [])
   assert_eq(
     counts,
-    Map([("accepted", 250), ("two owners", 566), ("one record", 168)]),
+    Map([("accepted", 282), ("two owners", 670), ("one record", 196)]),
   )
 }
 

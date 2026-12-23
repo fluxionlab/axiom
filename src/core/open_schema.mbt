@@ -112,6 +112,23 @@ pub fn ComputationBinding::new(
 }
 
 ///|
+/// The id the computation of this binding goes by: its state, its timers, its
+/// handle and its entry in the migration manifest are found under it. It is
+/// `id`, unless that is the canonical key of the target, as it is when no id was
+/// given; then it is the default name of the target. The two differ on one
+/// column, whose default name is `Record.column`.
+///
+/// `Schema::compile` accepts no two bindings that give the same one. This is
+/// the only place it is derived.
+pub fn ComputationBinding::computation_id(self : ComputationBinding) -> String {
+  match self.target {
+    Property(record~, property~) if self.id == self.target.canonical_key() =>
+      record + "." + property
+    _ => self.id
+  }
+}
+
+///|
 /// Declarative external admission policy binding attached to an `Interaction`.
 /// Multiple `PolicyBinding`s on the same interaction compose monotonically via logical `AND`.
 #derive(Eq, Debug)

@@ -1,0 +1,38 @@
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c *default*
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 10, passed: 8, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c *default*
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 10, passed: 8, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 5edd212c *default*
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:93 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:120:3-120:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:128:3-128:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 10, passed: 8, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target native src 5edd212c *whichever controller takes it
+[fluxionlab/axiom] test computation_id_shared_test.mbt:139 ("an asynchronous return reaches no state of another computation, whichever controller takes it") failed: src/computation_id_shared_test.mbt:147:5-147:67@fluxionlab/axiom FAILED: `Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))])) != None`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target native src 5edd212c computations of two controllers share*
+[fluxionlab/axiom] test computation_id_shared_test.mbt:257 ("computations of two controllers share no state and no timer") failed: src/computation_id_shared_test.mbt:267:5-267:64@fluxionlab/axiom FAILED: `Some(([Int(1), Int(2)], [("Acct.name", 2000)])) != None`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target js src 5edd212c *whichever controller takes it
+[fluxionlab/axiom] test computation_id_shared_test.mbt:139 ("an asynchronous return reaches no state of another computation, whichever controller takes it") failed: src/computation_id_shared_test.mbt:147:5-147:67@fluxionlab/axiom FAILED: `Some((Some(Float(503)), [Some(Text("{\"sum\":4,\"count\":1}"))])) != None`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ bash scripts/escape-proof.sh --target js src 5edd212c computations of two controllers share*
+[fluxionlab/axiom] test computation_id_shared_test.mbt:257 ("computations of two controllers share no state and no timer") failed: src/computation_id_shared_test.mbt:267:5-267:64@fluxionlab/axiom FAILED: `Some(([Int(1), Int(2)], [("Acct.name", 2000)])) != None`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+

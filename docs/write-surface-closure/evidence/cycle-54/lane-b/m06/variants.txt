@@ -1,0 +1,102 @@
+# evidence/process-review-3/variants.py <worktree> 1c2326a <scratch> m06/variants.json --trees 2, in five runs (--only)
+   15.1  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   17.1  2 trees ready, 6 variants
+   30.5  caught O1 in a business transaction the callback reads outside it: 1 failing of 57 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   30.5  caught O2 the callback of a dispatch reads outside its transaction: 1 failing of 57 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   43.4  caught O3 a dispatch in a business transaction is audited by itself too: 2 failing of 57 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   43.4  caught O4 a savepoint rolled back leaves its events to the audit: 2 failing of 57 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   56.2  caught O5 the callback takes its error for one of the last callback only: 2 failing of 57 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   56.2  caught A7 a dispatch in a business transaction takes the clock of the transaction: 6 failing of 57 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:913 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+   56.2  done: 6 caught
+   15.8  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   17.9  2 trees ready, 6 variants
+   31.7  caught W2 a link a handler inserts takes another clock: 4 failing of 57 (files, 14s)
+            now_ms_default_insert_paths_test.mbt:276 ("NowMs default on insert paths: action handler create_fact, batch and relation (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:738 ("NowMs default on insert paths: dispatch rows of a business transaction (pg)")
+   31.7  caught W1 rows computations insert take a clock of their own: 14 failing of 57 (files, 14s)
+            now_ms_default_insert_paths_test.mbt:491 ("NowMs default on insert paths: EventTrack Transform rows (sqlite)")
+            now_ms_default_insert_paths_test.mbt:652 ("NowMs default on insert paths: KeyedProjection rows (sqlite)")
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+   44.7  caught W3 a link gets neither its initial state nor its defaults: 12 failing of 57 (files, 13s)
+            insert_time_rsm_initial_state_write_api_test.mbt:166 ("insert-time RSM initial state write APIs: relation links (sqlite)")
+            insert_time_rsm_initial_state_write_api_test.mbt:171 ("insert-time RSM initial state write APIs: relation links (pg)")
+            now_ms_default_insert_paths_test.mbt:276 ("NowMs default on insert paths: action handler create_fact, batch and relation (sqlite)")
+   44.7  caught W4 the async hooks are told nothing when there is no handle: 1 failing of 57 (files, 13s)
+            runtime/async_hook_test.mbt:60 ("AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths")
+   57.8  caught W5 a handler may update a computed column: 1 failing of 57 (files, 13s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+  157.1  caught W6 a Get in a business transaction reads outside it: 1 failing of 1171 (whole native suite, 99s)
+            runtime/v2_runtime_contracts_test.mbt:1088 ("ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL")
+  157.1  done: 6 caught
+   15.9  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   18.1  2 trees ready, 5 variants
+   31.3  caught W8 the events of the phase 1 hooks are not propagated: 4 failing of 57 (files, 13s)
+            facade_test.mbt:5 ("top-level @axiom facade exercises all 7 subpackages end-to-end")
+            facade_test.mbt:1358 ("top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics")
+            now_ms_default_insert_paths_test.mbt:913 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+   31.4  caught W7 the writes of a failed dispatch stay in the business transaction: 2 failing of 57 (files, 13s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQ
+   44.2  caught W9 a dispatch in a business transaction returns no mutation: 2 failing of 57 (files, 13s)
+            facade_test.mbt:1729 ("facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation")
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQ
+   44.2  caught W10 a failed dispatch leaves its stage P behind: 1 failing of 57 (files, 13s)
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQ
+  153.1  caught W11 a savepoint that ends well is rolled back: 1 failing of 1171 (whole native suite, 97s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1221 ("BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baselin
+  153.1  done: 5 caught
+   16.3  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   18.8  2 trees ready, 2 variants
+  138.5  PASSES W13 the phase 1 wave at the commit of the scope's own writes reads the clock then: 0 failing of 1171 (whole native suite, 106s)
+  224.2  PASSES W12 the scope's own create_fact reads the clock at the write: 0 failing of 1171 (whole native suite, 192s)
+  224.2  done: 2 PASSES
+   16.0  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   18.2  2 trees ready, 2 variants
+   31.0  caught W14 the async hooks are not told of a dispatch of its own when there is no handle: 7 failing of 57 (files, 13s)
+            facade_test.mbt:1358 ("top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics")
+            facade_test.mbt:2108 ("top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest")
+            now_ms_default_insert_paths_test.mbt:491 ("NowMs default on insert paths: EventTrack Transform rows (sqlite)")
+   31.4  caught W15 the async hooks are not told of a dispatch in a business transaction when there is no handle: 3 failing of 57 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:701 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)")
+            runtime/async_hook_test.mbt:60 ("AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths")
+   31.4  done: 2 caught
+
+# the assertion each variant fails, from the raw output of every run
+A7_a_dispatch_in_a_business_transaction_takes_the_clock_of_the_transaction: src/now_ms_default_insert_paths_test.mbt:689:3-692:4, src/now_ms_default_insert_paths_test.mbt:722:3-725:4, src/now_ms_default_insert_paths_test.mbt:909:3-909:61
+O1_in_a_business_transaction_the_callback_reads_outside_it: src/runtime/v21_transactional_audit_test.mbt:775:3-775:70
+O2_the_callback_of_a_dispatch_reads_outside_its_transaction: none
+O3_a_dispatch_in_a_business_transaction_is_audited_by_itself_too: src/runtime/v21_transactional_audit_test.mbt:706:3-706:35
+O4_a_savepoint_rolled_back_leaves_its_events_to_the_audit: src/runtime/v21_transactional_audit_test.mbt:778:3-778:35
+O5_the_callback_takes_its_error_for_one_of_the_last_callback_only: src/runtime/v21_transactional_audit_test.mbt:812:3-812:25
+W10_a_failed_dispatch_leaves_its_stage_P_behind: src/runtime/pg_business_tx_and_post_commit_test.mbt:1655:7-1655:70, src/runtime/pg_business_tx_and_post_commit_test.mbt:673:7-673:40
+W11_a_savepoint_that_ends_well_is_rolled_back-full: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1176:3-1176:36
+W11_a_savepoint_that_ends_well_is_rolled_back: none
+W12_the_scope_s_own_create_fact_reads_the_clock_at_the_write-full: none
+W12_the_scope_s_own_create_fact_reads_the_clock_at_the_write: none
+W13_the_phase_1_wave_at_the_commit_of_the_scope_s_own_writes_reads_the_clock_then-full: none
+W13_the_phase_1_wave_at_the_commit_of_the_scope_s_own_writes_reads_the_clock_then: none
+W14_the_async_hooks_are_not_told_of_a_dispatch_of_its_own_when_there_is_no_handle: src/facade_test.mbt:1537:3-1537:31, src/facade_test.mbt:2471:3-2471:32, src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4, src/now_ms_default_insert_paths_test.mbt:484:3-487:4, src/runtime/async_hook_test.mbt:212:3-212:29
+W15_the_async_hooks_are_not_told_of_a_dispatch_in_a_business_transaction_when_there_is_no_: src/now_ms_default_insert_paths_test.mbt:689:3-692:4, src/runtime/async_hook_test.mbt:214:3-214:29
+W1_rows_computations_insert_take_a_clock_of_their_own: src/now_ms_default_insert_paths_test.mbt:1059:3-1059:69, src/now_ms_default_insert_paths_test.mbt:1130:3-1133:4, src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4, src/now_ms_default_insert_paths_test.mbt:484:3-487:4, src/now_ms_default_insert_paths_test.mbt:632:3-635:4, src/now_ms_default_insert_paths_test.mbt:689:3-692:4, src/now_ms_default_insert_paths_test.mbt:909:3-909:61
+W2_a_link_a_handler_inserts_takes_another_clock: src/now_ms_default_insert_paths_test.mbt:269:3-272:4, src/now_ms_default_insert_paths_test.mbt:726:3-729:4
+W3_a_link_gets_neither_its_initial_state_nor_its_defaults: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77, src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4, src/now_ms_default_insert_paths_test.mbt:1648:3-1648:70, src/now_ms_default_insert_paths_test.mbt:269:3-272:4, src/now_ms_default_insert_paths_test.mbt:329:3-332:4, src/now_ms_default_insert_paths_test.mbt:726:3-729:4
+W4_the_async_hooks_are_told_nothing_when_there_is_no_handle: src/runtime/async_hook_test.mbt:211:3-211:26
+W5_a_handler_may_update_a_computed_column: none
+W6_a_Get_in_a_business_transaction_reads_outside_it-full: none
+W6_a_Get_in_a_business_transaction_reads_outside_it: none
+W7_the_writes_of_a_failed_dispatch_stay_in_the_business_transaction: src/runtime/pg_business_tx_and_post_commit_test.mbt:1655:7-1655:70, src/runtime/pg_business_tx_and_post_commit_test.mbt:644:7-653:8, src/runtime/v2_properties_and_routing_test.mbt:1657:3-1659:5
+W8_the_events_of_the_phase_1_hooks_are_not_propagated: src/facade_test.mbt:1537:3-1537:31, src/facade_test.mbt:722:3-722:38, src/now_ms_default_insert_paths_test.mbt:909:3-909:61
+W9_a_dispatch_in_a_business_transaction_returns_no_mutation: src/facade_test.mbt:2063:3-2063:29, src/runtime/pg_business_tx_and_post_commit_test.mbt:1655:7-1655:70, src/runtime/pg_business_tx_and_post_commit_test.mbt:736:7-736:46

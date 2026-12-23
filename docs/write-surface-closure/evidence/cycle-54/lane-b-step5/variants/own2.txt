@@ -1,0 +1,10 @@
+   30.6  unchanged source: PASSES, 0 failing of 176 in the 39 selected files
+   33.1  2 trees ready, 2 variants
+   48.0  caught H2 what the phase 1 wave writes is not recorded: 2 failing of 30 (killers, 15s)
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:920 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)")
+   61.5  caught S-1 the writes of a failed savepoint stay: 7 failing of 176 (files, 28s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1370 ("BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoi
+            v21_batch_create_and_facade_test.mbt:338 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)")
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+   61.5  done: 2 caught

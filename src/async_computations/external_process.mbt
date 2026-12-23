@@ -440,8 +440,7 @@ fn clear_active_started_settlement_tx(tx_id : Int64) -> Unit {
 /// Declarative `ExternalProcess` runtime engine.
 /// Strictly Perceus cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct ExternalProcessEngine {
-  priv schema : @core.Schema
-  priv table_map : @storage.EntityToTableMap
+  priv schema : EngineSchema
   priv clock : &@runtime.Clock
   priv outbox_max_retries : Int32
   priv outbox_retry_backoff_ms : Int64
@@ -461,8 +460,7 @@ pub fn ExternalProcessEngine::new(
   outbox_lease_timeout_ms~ : Int64 = 30000L,
 ) -> ExternalProcessEngine {
   {
-    schema,
-    table_map: @storage.EntityToTableMap::from_schema(schema),
+    schema: EngineSchema::new("ExternalProcessEngine", schema),
     clock,
     outbox_max_retries: if outbox_max_retries >= 0 {
       outbox_max_retries
@@ -487,21 +485,34 @@ pub fn ExternalProcessEngine::new(
 
 ///|
 /// Attaches this `ExternalProcessEngine` to `controller` as a `@runtime.RuntimeHook`.
+/// An engine whose schema does not say the same as `controller.schema` is
+/// registered to refuse, as described at `OutboxEngine::attach`.
 pub fn ExternalProcessEngine::attach(
   self : ExternalProcessEngine,
   controller : @runtime.Controller,
 ) -> Unit {
-  controller.register_hook(self)
+  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.register_hook(bound)
+}
+
+///|
+/// This engine as it works for `controller` alone.
+fn ExternalProcessEngine::bound_to(
+  self : ExternalProcessEngine,
+  controller : @runtime.Controller,
+) -> ExternalProcessEngine {
+  { ..self, schema: self.schema.bound_to(controller.schema), }
 }
 
 ///|
 fn ExternalProcessEngine::resolve_storage_for_tx(
   self : ExternalProcessEngine,
   tx : &@driver.TransactionConn,
+  schema : @core.Schema,
 ) -> @storage.ERStorage {
   match self.storage_cache {
     Some(s) if s.dialect == tx.dialect() => s
-    _ => @storage.ERStorage::new(self.schema, tx.dialect())
+    _ => @storage.ERStorage::new(schema, tx.dialect())
   }
 }
 
@@ -1048,11 +1059,21 @@ fn build_external_process_timeout_payload_json(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
   self,
   storage,
   driver,
 ) {
+  let _ = self.schema.declared_for(storage.schema)
   self.storage_cache = Some(storage)
   setup_outbox_table(storage.schema_dialect, driver)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)
@@ -1091,17 +1112,17 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
   ctx,
   snapshot_events,
 ) {
+  let (schema, table_map) = self.schema.declared_for(ctx.schema())
   let tx_id = ctx.tx_id()
   self.tx_timestamps.set(tx_id, ctx.now_ms)
 
-  let procs = self.schema.external_processes
+  let procs = schema.external_processes
   if procs.length() == 0 || snapshot_events.length() == 0 {
     return []
   }
 
   let tx_interaction_names = collect_tx_interaction_names(
-    self.schema,
-    snapshot_events,
+    schema, snapshot_events,
   )
   let coalesced = coalesce_host_events(snapshot_events)
   if coalesced.length() == 0 {
@@ -1148,7 +1169,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       // Fast-path preserving `PlanDriven` blind updates: on an Update with no Create,
       // no trigger interaction hit, and no control column changed, never re-trigger or query DB.
       let control_changed = any_external_process_control_key_changed(
-        self.table_map,
+        table_map,
         proc,
         entry.changed_keys,
       )
@@ -1184,8 +1205,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       } else {
         // Update without explicit retry interaction: must have newly entered trigger condition.
         let is_non_local = external_process_has_non_local_trigger_match(
-          self.table_map,
-          proc,
+          table_map, proc,
         )
         match entry.first_old_record {
           Some(old_rec) => {
@@ -1216,7 +1236,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
                       any_diff = true
                       break
                     }
-                    match self.table_map.get_entity(proc.host_entity) {
+                    match table_map.get_entity(proc.host_entity) {
                       Some(mapping) =>
                         match mapping.column_by_property.get(r) {
                           Some(cm) =>
@@ -1313,6 +1333,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
   tx,
   events,
 ) {
+  let (schema, table_map) = self.schema.declared()
   let tx_id = tx.tx_id()
   let now_ms = match self.tx_timestamps.get(tx_id) {
     Some(ts) => {
@@ -1330,7 +1351,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
     None => []
   }
 
-  let procs = self.schema.external_processes
+  let procs = schema.external_processes
   if procs.length() == 0 {
     clear_active_started_settlement_tx(tx_id)
     return
@@ -1341,12 +1362,12 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
   for c in coalesced {
     coalesced_map.set(c.host_entity + "\u0000" + c.record_id, c)
   }
-  let tx_records_fallback = build_tx_records_fallback(self.table_map, events)
+  let tx_records_fallback = build_tx_records_fallback(table_map, events)
   let triggered_keys : Map[String, Bool] = Map([])
 
   // 1. Emit staged Phase 1 commands & manage per-attempt timeout rows
   for cmd in staged {
-    let proc = match find_external_process_spec(self.schema, cmd.process_name) {
+    let proc = match find_external_process_spec(schema, cmd.process_name) {
       Some(p) => p
       None => continue
     }
@@ -1385,8 +1406,8 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
 
     triggered_keys.set(proc.name + "\u0000" + cmd.record_id, true)
     let payload_json = build_external_process_command_payload_json(
-      self.schema,
-      self.table_map,
+      schema,
+      table_map,
       proc,
       cmd.record_id,
       cmd.attempt_fence,
@@ -1402,11 +1423,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
       changed_keys: [proc.attempt_fence_property],
     }
     let subject_refs = extract_subject_refs_in_tx(
-      self.schema,
-      self.table_map,
-      tx,
-      synthetic_ev,
-      tx_records_fallback,
+      schema, table_map, tx, synthetic_ev, tx_records_fallback,
     )
     let subject_refs_json = encode_subject_refs_json(subject_refs)
 
@@ -1493,7 +1510,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
         None => continue
       }
       let control_changed = any_external_process_control_key_changed(
-        self.table_map,
+        table_map,
         proc,
         entry.changed_keys,
       )
@@ -1520,7 +1537,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
             let storage = match storage_opt {
               Some(s) => s
               None => {
-                let s = self.resolve_storage_for_tx(tx)
+                let s = self.resolve_storage_for_tx(tx, schema)
                 storage_opt = Some(s)
                 s
               }
@@ -1548,7 +1565,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
         let storage = match storage_opt {
           Some(s) => s
           None => {
-            let s = self.resolve_storage_for_tx(tx)
+            let s = self.resolve_storage_for_tx(tx, schema)
             storage_opt = Some(s)
             s
           }
@@ -1991,6 +2008,9 @@ async fn settle_external_process_impl(
 ///|
 /// Settles an active `ExternalProcess` attempt under generation-fence protection.
 /// Delegates to the single authoritative transactional implementation.
+///
+/// Raises `AsyncError::InvalidConfiguration`, before anything is read, when the
+/// engine's schema does not say the same as `controller.schema`.
 pub async fn ExternalProcessEngine::settle_external_process(
   self : ExternalProcessEngine,
   controller : @runtime.Controller,
@@ -2002,7 +2022,7 @@ pub async fn ExternalProcessEngine::settle_external_process(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
   max_chain_depth~ : Int32 = 8,
 ) -> SettleOutcome raise AsyncError {
-  let _ = self
+  let _ = self.schema.bound_to(controller.schema).require()
   settle_external_process_impl(
     controller, process_name, record_id, attempt_fence, outcome, now_ms, options,
     max_chain_depth,

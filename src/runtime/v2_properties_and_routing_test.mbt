@@ -1506,10 +1506,18 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
     action=@core.Action::new("list_notes", kind=@core.ActionKind::Get),
     data=Some(@core.Data::new("Note")),
   )
+  let write_note = @core.Interaction::public(
+    name="write_note",
+    action=@core.Action::new("write_note", kind=@core.ActionKind::Create),
+  )
+  let tamper_notes = @core.Interaction::public(
+    name="tamper_notes",
+    action=@core.Action::new("tamper_notes", kind=@core.ActionKind::Update),
+  )
   let mod = @core.SchemaModule::new(
     "bt_props",
     entities=[note],
-    interactions=[list_notes],
+    interactions=[list_notes, write_note, tamper_notes],
     computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("Note.summary_props"),
@@ -1576,30 +1584,45 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
     invokes: 0,
   }
   ctrl.register_computation(@kernel.Cap::mint(), summary_handle)
+  let written_id : Ref[String] = Ref("")
+  ctrl.register_action("write_note", async fn(wctx, _ictx) {
+    let created = wctx.create_fact(
+      "Note",
+      Map([("body", @driver.SqlValue::Text("hello"))]),
+    )
+    written_id.val = created.id().unwrap()
+  })
+  ctrl.register_action("tamper_notes", async fn(wctx, _ictx) {
+    let _ = wctx.update_fact(
+      "Note",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(written_id.val)),
+      Map([("summary", @driver.SqlValue::Text("illegal"))]),
+    )
+  })
   ctrl.setup()
 
-  // Inside BusinessTransactionScope: create_fact triggers Properties Phase A RecordPatch,
-  // and `scope.dispatch("list_notes", ...)` reuses the outer transaction to see the uncommitted row!
+  // Inside BusinessTransactionScope: a dispatch that creates a Note triggers Properties Phase A
+  // RecordPatch, and `scope.dispatch("list_notes", ...)` reuses the outer transaction to see the
+  // uncommitted row!
   let bt_res = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="create_and_read_note"),
+    @runtime.BusinessTransactionOptions::new(
+      name="create_and_read_note",
+      on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
+    ),
     async fn(scope) {
-      let created = scope.create_fact(
-        "Note",
-        Map([("body", @driver.SqlValue::Text("hello"))]),
+      let created = scope.dispatch(
+        "write_note",
+        @runtime.InteractionContext::new(),
       )
-      // Direct write to derived Properties column inside BT must be rejected
+      assert_true(created.error is None)
+      // A handler writing a derived Properties column inside BT must be rejected
+      let tampered = scope.dispatch(
+        "tamper_notes",
+        @runtime.InteractionContext::new(),
+      )
       let mut guard_hit = false
-      try {
-        let _ = scope.update_fact(
-          "Note",
-          @storage.MatchExp::Eq(
-            "id",
-            @driver.SqlValue::Text(created.id().unwrap()),
-          ),
-          Map([("summary", @driver.SqlValue::Text("illegal"))]),
-        )
-      } catch {
-        @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      match tampered.error {
+        Some(@runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)) => {
           assert_eq(entity, "Note")
           assert_eq(field, "summary")
           guard_hit = true
@@ -1622,16 +1645,18 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
         read_res.data[0].get("char_len"),
         Some(@driver.SqlValue::Int(5L)),
       )
-      created.id().unwrap()
+      read_res.data[0].id().unwrap()
     },
   )
   assert_true(bt_res.value.length() > 0)
-  // Top-level Get runs zero-write ReadOnlyQuery (0 _InteractionEvent_ rows!)
+  // Top-level Get runs zero-write ReadOnlyQuery: the only _InteractionEvent_ row is write_note's
   let top_get = ctrl.dispatch("list_notes", @runtime.InteractionContext::new())
   assert_true(top_get.read_only)
   assert_eq(top_get.data.length(), 1)
   let ev_rows = ctrl.find_records(@core.interaction_event_entity_name)
-  assert_eq(ev_rows.length(), 0)
+  assert_eq(ev_rows.map(fn(r) { r.get("interaction_name") }), [
+    Some(@driver.SqlValue::Text("write_note")),
+  ])
 
   @driver.DatabaseDriver::close(driver)
 }

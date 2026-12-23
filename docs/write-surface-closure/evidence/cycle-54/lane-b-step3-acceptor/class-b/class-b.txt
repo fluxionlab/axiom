@@ -1,0 +1,49 @@
+# python3 -I class_b.py <tree of rev_compare.py at 70ce422> on the 7 changed test files; lines cut at 120 characters
+listed 第 (3) 步: src/filtered_views_cascade_test.mbt baseline 735-735 in 420-898 async fn verify_f3_filtered_views_re
+listed 第 (3) 步: src/filtered_views_cascade_test.mbt baseline 806-806 in 420-898 async fn verify_f3_filtered_views_re
+listed 第 (3) 步: src/filtered_views_cascade_test.mbt baseline 810-813 in 420-898 async fn verify_f3_filtered_views_re
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 100-100 in 1-114 fn build_full_stack_tx_schema(
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 111-111 in 1-114 fn build_full_stack_tx_schema(
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 179-179 in 116-520 async fn run_full_stack_tx_e
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 387-394 in 116-520 async fn run_full_stack_tx_e
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 441-441 in 116-520 async fn run_full_stack_tx_e
+listed 第 (3) 步: src/pg_full_stack_transactions_e2e_test.mbt baseline 443-443 in 116-520 async fn run_full_stack_tx_e
+listed 第 (3) 步: src/runtime/external_process_coownership_guard_test.mbt baseline 4-4 in 1-7 
+listed 第 (3) 步: src/runtime/external_process_coownership_guard_test.mbt baseline 598-598 in 27-790 async fn run_ep_c
+listed 第 (3) 步: src/runtime/external_process_coownership_guard_test.mbt baseline 603-607 in 27-790 async fn run_ep_c
+listed 第 (3) 步: src/runtime/external_process_coownership_guard_test.mbt baseline 609-609 in 27-790 async fn run_ep_c
+listed 第 (3) 步: src/runtime/external_process_coownership_guard_test.mbt baseline 618-618 in 27-790 async fn run_ep_c
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 47-47 in 1-56 fn build_row_locking_test_
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 53-53 in 1-56 fn build_row_locking_test_
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 153-191 in 58-262 async fn run_row_locki
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 192-192 in 58-262 async fn run_row_locki
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 342-347 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 349-353 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 355-372 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 374-379 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 381-382 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 383-383 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 455-482 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v21_row_lock_and_lock_records_test.mbt baseline 496-523 in 280-586 async test "pg concur
+listed 第 (3) 步: src/runtime/v2_update_policy_pushdown_test.mbt baseline 397-397 in 364-808 async fn run_runtime_upda
+listed 第 (3) 步: src/runtime/v2_update_policy_pushdown_test.mbt baseline 451-451 in 364-808 async fn run_runtime_upda
+listed 第 (3) 步: src/runtime/v2_update_policy_pushdown_test.mbt baseline 456-459 in 364-808 async fn run_runtime_upda
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 243-243 in 203-564 async fn run_record_reader_all
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 258-258 in 203-564 async fn run_record_reader_all
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 325-325 in 203-564 async fn run_record_reader_all
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 512-519 in 203-564 async fn run_record_reader_all
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 745-745 in 566-1641 async fn run_policy_decision_
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 775-775 in 566-1641 async fn run_policy_decision_
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 952-952 in 566-1641 async fn run_policy_decision_
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 1443-1448 in 566-1641 async fn run_policy_decisio
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 1487-1492 in 566-1641 async fn run_policy_decisio
+listed 第 (3) 步: src/v21_record_reader_and_policy_test.mbt baseline 1493-1493 in 566-1641 async fn run_policy_decisio
+listed 第 (3) 步: src/v21_related_record_lock_test.mbt baseline 379-379 in 180-430 fn build_related_lock_test_schema()
+listed 第 (3) 步: src/v21_related_record_lock_test.mbt baseline 395-395 in 180-430 fn build_related_lock_test_schema()
+listed 第 (3) 步: src/v21_related_record_lock_test.mbt baseline 890-890 in 779-1284 async test "PostgreSQL RelatedReco
+listed 第 (3) 步: src/v21_related_record_lock_test.mbt baseline 925-944 in 779-1284 async test "PostgreSQL RelatedReco
+listed 第 (3) 步: src/v21_related_record_lock_test.mbt baseline 946-947 in 779-1284 async test "PostgreSQL RelatedReco
+44 part(s), not listed: 0
+## control: line 21 of the reversed src/runtime/v2_update_policy_pushdown_test.mbt, "SELECT" -> "SELECTX", in RtSqlLog::select_sqls, which no table of M-06 lists (that file only)
+MISSING: src/runtime/v2_update_policy_pushdown_test.mbt baseline 21-21 in 16-26 fn RtSqlLog::select_sqls(self : RtSqlLog) -> Array[String] {
+4 part(s), not listed: 1

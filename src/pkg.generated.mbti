@@ -1052,8 +1052,6 @@ pub using @migration {type StorageRecordManifest}
 
 pub using @migration {type StorageTableManifest}
 
-pub using @runtime {type StorageTransactionScope}
-
 pub using @runtime {type SubjectErasureRecordReport}
 
 pub using @runtime {type SubjectErasureReport}

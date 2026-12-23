@@ -1,0 +1,128 @@
+{
+ "files": [
+  "src/filtered_views_cascade_test.mbt",
+  "src/pg_full_stack_transactions_e2e_test.mbt",
+  "src/runtime/external_process_coownership_guard_test.mbt",
+  "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+  "src/runtime/v2_update_policy_pushdown_test.mbt",
+  "src/v21_record_reader_and_policy_test.mbt",
+  "src/v21_related_record_lock_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "S1 the writes of a dispatch that ends well are rolled back",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ]
+  },
+  {
+   "name": "S2 P6 the writes of a dispatch in a business transaction are not propagated",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  },
+  {
+   "name": "S3 W7 the writes of a failed dispatch stay in the business transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          let mut sp_rollback_ok = true\n          self.tx.rollback_to_savepoint(sp_name) catch {\n            _ => sp_rollback_ok = false\n          }\n",
+     "new": "          let sp_rollback_ok = true\n"
+    }
+   ]
+  },
+  {
+   "name": "S4 lock_records of a business transaction locks nothing",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::lock_records(\n  self : BusinessTransactionScope,\n  targets : Array[LockRecordTarget],\n  lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  lock_records_in_tx(\n    self.controller.storage,\n    self.tx,\n    targets,\n    lock_mode,\n    secret_values_out=Some(self.direct_secret_values),\n  )\n}\n",
+     "new": "pub async fn BusinessTransactionScope::lock_records(\n  self : BusinessTransactionScope,\n  targets : Array[LockRecordTarget],\n  lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  lock_records_in_tx(\n    self.controller.storage,\n    self.tx,\n    targets,\n    {\n      ignore(lock_mode)\n      @storage.RowLockMode::None\n    },\n    secret_values_out=Some(self.direct_secret_values),\n  )\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "S5 find_one of a business transaction locks nothing",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  let rec_opt = self.controller.storage.find_one_in_tx(\n    self.tx,\n    entity_name,\n    match_exp,\n    query~,\n    for_update~,\n    lock_mode~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n",
+     "new": "pub async fn BusinessTransactionScope::find_one(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,\n  for_update~ : Bool = false,\n  lock_mode~ : @storage.RowLockMode? = None,\n) -> @storage.Record? raise RuntimeError {\n  self.assert_usable()\n  let rec_opt = self.controller.storage.find_one_in_tx(\n    self.tx,\n    entity_name,\n    match_exp,\n    query~,\n    for_update=for_update && false,\n    lock_mode~,\n  ) catch {\n    err => raise RuntimeError::Storage(err)\n  }\n  match rec_opt {\n    Some(rec) =>\n      append_record_secret_values(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        rec,\n        self.direct_secret_values,\n      )\n    None => ()\n  }\n  rec_opt\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "S6 a dispatch in a business transaction always reads the whole old record",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot)\n",
+     "new": "  let need_audit_full_snapshot = defer_transactional_audit ||\n    (!self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot))\n"
+    }
+   ]
+  },
+  {
+   "name": "S7 W5 a handler may update a computed column",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "S8 a second row with the same identity is a conflict",
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "        \") ON CONFLICT (\" +\n        qident_cols.join(\", \") +\n        \") DO NOTHING\"\n      let exec_res",
+     "new": "        \")\"\n      ignore(qident_cols)\n      let exec_res"
+    }
+   ]
+  },
+  {
+   "name": "S9 W10 a failed dispatch leaves its stage P behind",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Continue =>\n          {\n",
+     "new": "        BusinessTransactionOnDispatchError::Continue => {\n          self.deferred.push({\n            interaction_name,\n            ctx,\n            event_id: \"\",\n            mutations: [],\n            data: [],\n            after_dispatch_context: Map([]),\n            outcome: None,\n            attempts: 1,\n            isolation: self.isolation,\n            secret_keys,\n            secret_values: [],\n          })\n          {\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n",
+     "new": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n        }\n"
+    }
+   ]
+  },
+  {
+   "name": "S11 a Public interaction dispatched in a business transaction counts as Protected",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          interaction_visibility: interaction.visibility,\n",
+     "new": "          interaction_visibility: if defer_transactional_audit { @core.InteractionVisibility::Protected } else { interaction.visibility },\n"
+    }
+   ]
+  },
+  {
+   "name": "S10 what an aborted business transaction wrote is committed",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let res = f(bt)\n",
+     "new": "    let res = f(bt) catch {\n      err => {\n        self.driver.commit(tx) catch {\n          _ => ()\n        }\n        raise err\n      }\n    }\n"
+    }
+   ]
+  }
+ ]
+}

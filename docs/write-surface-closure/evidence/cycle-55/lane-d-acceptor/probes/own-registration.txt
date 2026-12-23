@@ -1,0 +1,171 @@
+# zz_own_registration_test.mbt.txt on 2a58aec5, native; js: the same lines.
+ZO erasure handed on at other, on_registered not | pg | known at own by attach | refused: Unsupported; nothing changed; NOT as sound
+ZO erasure handed on at other, on_registered not | pg | known at own by erasure | went through; changed; NOT as sound
+ZO erasure handed on at other, on_registered not | pg | known at own by hook | went through; changed; NOT as sound
+ZO erasure handed on at other, on_registered not | pg | known at own by nowhere | refused: Unsupported; nothing changed; NOT as sound
+ZO erasure handed on at other, on_registered not | sqlite | known at own by attach | refused: Unsupported; nothing changed; NOT as sound
+ZO erasure handed on at other, on_registered not | sqlite | known at own by erasure | went through; changed; NOT as sound
+ZO erasure handed on at other, on_registered not | sqlite | known at own by hook | went through; changed; NOT as sound
+ZO erasure handed on at other, on_registered not | sqlite | known at own by nowhere | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ExternalProcessEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ExternalProcessEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ExternalProcessEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ExternalProcessEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | OutboxEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | OutboxEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | OutboxEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | OutboxEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | pg | ScheduledTriggerEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ExternalProcessEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | OutboxEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | OutboxEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | OutboxEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | OutboxEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, hook other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, hook other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine attach own, hook other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, attach other in before_commit | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, attach other in phase 1 after | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, attach other in phase 1 before | done true | went through; changed; as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, hook other in before_commit | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, hook other in phase 1 after | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO mid | sqlite | ScheduledTriggerEngine hook own, hook other in phase 1 before | done true | refused: Unsupported; nothing changed; NOT as sound
+ZO told | pg | the controller's own value true | a hook registered from on_registered, order inner,outer
+ZO told | sqlite | the controller's own value true | a hook registered from on_registered, order inner,outer
+ZO two | ExternalProcessEngine | set up none | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up none | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up pg then sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up pg then sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up sqlite then pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up sqlite then pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ExternalProcessEngine | set up sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up none | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up none | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up none | an erasure of a row that is gone | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up none | an erasure | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg then sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg then sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg then sqlite | an erasure of a row that is gone | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg then sqlite | an erasure | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg | an erasure of a row that is gone | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up pg | an erasure | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite then pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite then pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite then pg | an erasure of a row that is gone | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite then pg | an erasure | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite | an erasure of a row that is gone | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | OutboxEngine | set up sqlite | an erasure | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up none | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up none | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up pg then sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up pg then sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up sqlite then pg | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up sqlite then pg | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up sqlite | a commit without phase 1 | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO two | ScheduledTriggerEngine | set up sqlite | a commit | ran inside true | sqlite went through; changed; as sound | pg went through; changed; as sound
+ZO wrapped | pg | ExternalProcessEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ExternalProcessEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ExternalProcessEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | ExternalProcessEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | pg | ExternalProcessEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ExternalProcessEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ExternalProcessEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | ExternalProcessEngine known nowhere, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | pg | OutboxEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | OutboxEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | OutboxEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | OutboxEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | pg | OutboxEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | OutboxEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | OutboxEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | OutboxEngine known nowhere, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | pg | ScheduledTriggerEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ScheduledTriggerEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ScheduledTriggerEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | ScheduledTriggerEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | pg | ScheduledTriggerEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ScheduledTriggerEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | pg | ScheduledTriggerEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | pg | ScheduledTriggerEngine known nowhere, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | ExternalProcessEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ExternalProcessEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ExternalProcessEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | ExternalProcessEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | ExternalProcessEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ExternalProcessEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ExternalProcessEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | ExternalProcessEngine known nowhere, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | OutboxEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | OutboxEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | OutboxEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | OutboxEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | OutboxEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | OutboxEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | OutboxEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | OutboxEngine known nowhere, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known hook own, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known hook own, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known hook own, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known hook own, handed everything at own | a commit | went through; changed; as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known nowhere, handed everything at other | a commit without phase 1 | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known nowhere, handed everything at other | a commit | refused: Unsupported; nothing changed; NOT as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known nowhere, handed everything at own | a commit without phase 1 | went through; changed; as sound
+ZO wrapped | sqlite | ScheduledTriggerEngine known nowhere, handed everything at own | a commit | went through; changed; as sound

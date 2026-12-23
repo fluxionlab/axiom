@@ -1,0 +1,34 @@
+   30.2  unchanged source: PASSES, 0 failing of 176 in the 39 selected files
+   32.8  2 trees ready, 9 variants
+   65.8  CRASHED A4 a dispatch that is not audited keeps no full old record for the audit [cycle-53/lane-b-m06/m06/variants.json]: 0 failing of 0 (files, 33s)
+            nVisibility::Internal Fail-Closed gate, credentialed dispatch, optional conditions, and co_owned guard on SQLite and PostgreSQL"
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54
+   65.8  caught O4 a savepoint rolled back leaves its events to the audit [cycle-53/lane-b-m06-acceptor/variants/own-m06.json]: 2 failing of 176 (files, 33s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   97.6  caught P4 a Get after a write in a business transaction is persisted [cycle-54/lane-b-acceptor/variants/own.json]: 3 failing of 176 (files, 32s)
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+            runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)")
+            runtime/v2_runtime_contracts_test.mbt:1088 ("ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL")
+   97.6  caught A7 a dispatch in a business transaction takes the clock of the transaction [cycle-53/lane-b-m06/m06/variants.json]: 6 failing of 176 (files, 32s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+  129.4  caught S3 W7 the writes of a failed dispatch stay in the business transaction [cycle-54/lane-b-step3/m06/variants.json]: 11 failing of 176 (files, 32s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+            async_computations/external_process_test.mbt:2503 ("ExternalProcess mid-flight rollback atomicity and BusinessTransactionScope SAVEPOINT anti-leakage on SQLite and real PostgreSQL")
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1383 ("BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + Pos
+  129.4  caught S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json]: 5 failing of 176 (files, 32s)
+            pg_full_stack_transactions_e2e_test.mbt:547 ("Full-stack E2E: SQLite and PostgreSQL retryable dispatch, AdmissionSnapshot, idempotency, business transaction SAVEPOINT, post-commit isolation,
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQ
+            runtime/v2_compliance_secret_pii_test.mbt:2240 ("@sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (SQLite)")
+  161.9  caught S10 what an aborted business transaction wrote is committed [cycle-54/lane-b-step3/m06/variants.json]: 6 failing of 176 (files, 33s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1383 ("BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + Pos
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL")
+  162.0  CRASHED W8 the events of the phase 1 hooks are not propagated [cycle-54/lane-b/m06/variants.json]: 0 failing of 0 (files, 33s)
+            again/t1/src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:388 "Atomic writes followed by updates in an interaction dispatched inside a business transaction ca
+  190.0  caught W11 a savepoint that ends well is rolled back [cycle-54/lane-b/m06/variants.json]: 1 failing of 176 (files, 28s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1370 ("BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoi
+  190.0  done: 2 CRASHED, 7 caught
+exit 1

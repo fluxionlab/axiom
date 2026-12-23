@@ -1,0 +1,19 @@
+# The nearest tests there were, on 4219524b: they ran and could not see it.
+## bash scripts/escape-proof.sh --target native src/async_computations 4219524b 'the engine keeps its own copy of a definition's target'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations 4219524b 'the engine keeps its own copy of a definition's target'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/runtime 4219524b 'computation owner pinning: the owner the kernel keeps*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/runtime 4219524b 'computation owner pinning: the owner the kernel keeps*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src 4219524b 'what a hook does to the target it was given*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src 4219524b 'what a hook does to the target it was given*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

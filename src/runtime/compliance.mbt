@@ -575,6 +575,18 @@ fn sanitize_runtime_error_with_keys(
         business_transaction_name~,
         message=s(message),
       )
+    RuntimeError::InsufficientIsolation(
+      interaction~,
+      required~,
+      actual~,
+      business_transaction_name~,
+    ) =>
+      RuntimeError::InsufficientIsolation(
+        interaction~,
+        required~,
+        actual~,
+        business_transaction_name~,
+      )
     RuntimeError::PostCommitRerun(
       code~,
       record_name~,
@@ -1302,6 +1314,8 @@ async fn Controller::reclaim_committed_external_blobs(
 ///   dedicated event entity) and `_DispatchIdempotency_` row,
 ///   and `run_before_commit=false` so all erasure mutations merge into the dispatch's single
 ///   `before_commit` hook invocation.
+/// `fact_events` is an empty array the caller gives: whether the erasure ends well or not, it
+/// then holds the mutations the erasure made.
 async fn Controller::erase_subject_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -1310,15 +1324,12 @@ async fn Controller::erase_subject_in_tx(
   subject_kind : String,
   subject_id : String,
   mode : PiiErasureMode,
+  fact_events : Array[@storage.RecordMutationEvent],
   skip_event~ : (String, String)? = None,
   skip_idempotency_key~ : (String, String)? = None,
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
-) -> (
-  SubjectErasureReport,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.ExternalBlobDescriptor],
-) raise RuntimeError {
+) -> (SubjectErasureReport, Array[@storage.ExternalBlobDescriptor]) raise RuntimeError {
   if subject_kind.trim().length() == 0 {
     raise RuntimeError::InvalidPayload(
       interaction="erase_subject",
@@ -1807,7 +1818,6 @@ async fn Controller::erase_subject_in_tx(
   }
 
   // Phase B: Execute Erase or Pseudonymize on relation links (first) and entity rows.
-  let fact_events : Array[@storage.RecordMutationEvent] = []
   let record_reports : Array[SubjectErasureRecordReport] = []
   let mut fact_rows_erased = 0
   let mut fact_rows_pseudonymized = 0
@@ -2274,7 +2284,7 @@ async fn Controller::erase_subject_in_tx(
     idempotency_rows_erased,
     hook_rows_erased,
   }
-  (rep, fact_events, final_blobs_to_delete)
+  (rep, final_blobs_to_delete)
 }
 
 ///|
@@ -2315,17 +2325,20 @@ pub async fn Controller::erase_subject(
     "erase_subject",
     options,
     async fn(tx, _attempt_iso, _attempt_num) {
-      self.erase_subject_in_tx(
+      let events : Array[@storage.RecordMutationEvent] = []
+      let (rep, blobs) = self.erase_subject_in_tx(
         tx,
         sched,
         now_ms,
         subject_kind,
         subject_id,
         mode,
+        events,
         skip_event=None,
         skip_idempotency_key=None,
         run_before_commit=true,
       )
+      (rep, events, blobs)
     },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
   )
