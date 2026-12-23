@@ -1,0 +1,19 @@
+///|
+/// A query tree changed after it was checked: a child index that points nowhere. Uses zz_rv54_test.mbt.
+async test "rv tree" {
+  for how in ["at once", "later"] {
+    let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let later : RvLater = { left: 0, change: None }
+    let driver : RvDriver = { inner, later }
+    let schema = rv_schema()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+    ctrl.setup()
+    rv_seed(ctrl)
+    let kids : Array[Int] = [0]
+    let rel = @storage.RelationQuery::{ ..@storage.RelationQuery::new("vaults"), sub_nodes: [@storage.NestedRelationQueryNode::new("locks")], child_indices: kids }
+    if how == "at once" { kids[0] = 7 } else { later.change = Some(() => kids[0] = 7) }
+    println("RV tree | \{how} | start")
+    let r = try { ctrl.find_records("Host", query=Tree(fields=["note"], relations=[rel])).length().to_string() + " rows" } catch { e => "ERR " + @debug.to_string(e) }
+    println("RV tree | \{how} | " + r)
+  }
+}
