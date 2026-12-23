@@ -1985,6 +1985,19 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     name="DiffAbortTx",
     action=@core.Action::new("diff_abort_tx"),
   )
+  // One write each; op 14 of the sweep dispatches all three in one business transaction.
+  let set_link_weight = @core.Interaction::new(
+    name="DiffSetLinkWeight",
+    action=@core.Action::new("diff_set_link_weight"),
+  )
+  let set_tag_price = @core.Interaction::new(
+    name="DiffSetTagPrice",
+    action=@core.Action::new("diff_set_tag_price"),
+  )
+  let set_cust_active = @core.Interaction::new(
+    name="DiffSetCustActive",
+    action=@core.Action::new("diff_set_cust_active"),
+  )
 
   @core.Schema::new(
     entities=[
@@ -1993,7 +2006,9 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     ],
     relations~,
     dictionaries=dicts,
-    interactions=[abort_interaction],
+    interactions=[
+      abort_interaction, set_link_weight, set_tag_price, set_cust_active,
+    ],
   )
 }
 
@@ -2031,6 +2046,27 @@ async fn run_m01_agg_diff_oracle_seed(
     raise @runtime.RuntimeError::ActionFailed(
       interaction="DiffAbortTx",
       message="intentional rollback check",
+    )
+  })
+  ctrl.register_action("DiffSetLinkWeight", async fn(wctx, ictx) {
+    let _ = wctx.update_relation(
+      "DiffOrderTag",
+      ictx.payload.get("id").unwrap().as_text().unwrap(),
+      Map([("weight", ictx.payload.get("value").unwrap())]),
+    )
+  })
+  ctrl.register_action("DiffSetTagPrice", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "DiffTag",
+      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
+      Map([("price", ictx.payload.get("value").unwrap())]),
+    )
+  })
+  ctrl.register_action("DiffSetCustActive", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "DiffCust",
+      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
+      Map([("active", ictx.payload.get("value").unwrap())]),
     )
   })
   ctrl.setup()
@@ -2810,21 +2846,22 @@ async fn run_m01_agg_diff_oracle_seed(
       let _ = ctrl.run_in_business_transaction(
         @runtime.BusinessTransactionOptions::default(),
         async fn(bt) {
-          let _ = bt.update_relation(
-            "DiffOrderTag",
-            lid,
-            Map([("weight", new_w)]),
-          )
-          let _ = bt.update_fact(
-            "DiffTag",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-            Map([("price", new_p)]),
-          )
-          let _ = bt.update_fact(
-            "DiffCust",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-            Map([("active", @driver.SqlValue::Bool(next_act))]),
-          )
+          for
+            w in [
+              ("DiffSetLinkWeight", lid, new_w),
+              ("DiffSetTagPrice", tid, new_p),
+              ("DiffSetCustActive", cid, @driver.SqlValue::Bool(next_act)),
+            ] {
+            let _ = bt.dispatch(
+              w.0,
+              @runtime.InteractionContext::new(
+                payload=Map([
+                  ("id", @driver.SqlValue::Text(w.1)),
+                  ("value", w.2),
+                ]),
+              ),
+            )
+          }
         },
       )
       cust_active.set(cid, next_act)
