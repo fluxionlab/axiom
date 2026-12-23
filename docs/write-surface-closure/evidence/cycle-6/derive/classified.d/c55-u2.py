@@ -67,7 +67,7 @@ _G = 'U2'
 
 _HOOK_END = '归类由参数里的 driver 定。原始 SQL 不因别的行关闭而改变，不带前提。'
 _STORAGE_LEFT = ('`ERStorage` 的写方法、大对象存储的访问器都带 `@kernel.Cap`；不带能力而发非读语句的只有按 schema 建表的 `ERStorage::setup`（SN-007）与六个读方法的事务级会话设置（SN-001 至 SN-006；设计 D-18、OOS-14，不属于写面）（facts.txt 第 3 节）。'
-                 '参数收 `ERStorage`、不带能力而会写的公开函数只有 TR-071 `ScopedSequenceHandle::reserve_sequence_range`（facts.txt 第 4 节），它写的是句柄的 schema 所声明的序列的计数器，没有声明的序列被拒绝（探针 vu4）。')
+                 '参数收 `ERStorage`、不带能力而会写的公开函数有 TR-071 `ScopedSequenceHandle::reserve_sequence_range`（facts.txt 第 4 节），它写的是句柄的 schema 所声明的序列的计数器，没有声明的序列被拒绝（探针 vu4）。')
 
 ROWS = {
     'HX-074': (_G, 'trait RuntimeHook::after_propagation_before_finalize', _OUT,
