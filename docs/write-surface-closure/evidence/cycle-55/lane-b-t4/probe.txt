@@ -1,0 +1,36 @@
+## t4
+tx1 a column, setup: 
+tx1 a column, the row Host h is made: hook(c, property:Host.mark, Some("h"))
+tx1 a column, the row Src s is made: hook(c, property:Host.mark, Some("absent"))
+tx1 a dictionary entry, setup: hook(c, global:free, None)
+tx1 a dictionary entry, the row Host h is made: 
+tx1 a dictionary entry, the row Src s is made: hook(c, global:free, None)
+tx1 an entity, setup: hook(c, entity:Made, None)
+tx1 an entity, the row Host h is made: 
+tx1 an entity, the row Src s is made: hook(c, entity:Made, None)
+tx2 compile, the asynchronous binding with auto_create_host: InvalidComputation( owner="Host.total", detail="auto_create_host is only supported on Keyed GroupBy aggregation operators (Count, Summation, WeightedSummation, Average, Every, Any, Min, Max, LatestBy)", )
+tx2 compile, both bindings on Host.total: DuplicateDerivedOwner( target="property:Host.total", first_owner="binding(tx2):c", second_owner="binding(tx2):n", )
+tx2 async_return, the built-in count asks for the host h1: DerivedFieldWriteForbidden(entity="Host", field="*")
+tx2 handle_async_return: Applied
+tx2 rows of Host: Text("h"),Text("h0")
+Total tests: 2, passed: 2, failed: 0.
+## u2
+vu6 setup: done
+vu6 events it returned: 1
+vu6 the engine is given the context and an event made up, its hook: done
+vu6 make a Job without a status: done
+vu6 Job: Text("a"),Null,Int(41)
+vu6 rows of _Outbox_: Some(Int(0))
+vu7a declared, resolve_target_ids: setup: done
+vu7a declared, resolve_target_ids: make a Src: done
+vu7a declared, resolve_target_ids: hosts: Some(Text("h1"))
+vu7b not declared, resolve_target_ids: setup: done
+vu7b not declared, resolve_target_ids: make a Src: DerivedFieldWriteForbidden(entity="Host", field="*")
+vu7b not declared, resolve_target_ids: hosts: 
+vu7c declared, async_return: setup: done
+vu7c declared, async_return: make a Src: done
+vu7c declared, async_return: hosts: Some(Text("h1"))
+vu7d not declared, async_return: setup: done
+vu7d not declared, async_return: make a Src: DerivedFieldWriteForbidden(entity="Host", field="*")
+vu7d not declared, async_return: hosts: 
+Total tests: 7, passed: 7, failed: 0.
