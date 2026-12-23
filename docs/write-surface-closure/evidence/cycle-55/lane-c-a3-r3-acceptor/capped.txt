@@ -1,0 +1,6 @@
+method	rows	calls TR-147	calls TR-158
+resolve_target_ids	9	0	9
+compute_full	15	13	0
+compute_incremental	12	11	0
+compute_batch_incremental	2	0	0
+apply_event	3	1	0
