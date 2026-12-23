@@ -99,27 +99,48 @@ fn atm_controller(
 
 ///|
 async test "after a migration an answer goes to the computation that asked for it, or to none" {
-  // The computations before and after, the version after, and whether the tasks
+  // The computations before and after, the version after, and whose tasks
   // stay. The operator says of every change that the values there are stay.
   let cases : Array[
-    (String, Array[(String, String)], Array[(String, String)], String?, Bool),
+    (
+      String,
+      Array[(String, String)],
+      Array[(String, String)],
+      String?,
+      Array[String],
+    ),
   ] = [
-    ("another id", [("t", "a")], [("w", "a")], None, false),
-    ("another id, an entry", [("t", "g")], [("w", "g")], None, false),
+    ("another id", [("t", "a")], [("w", "a")], None, []),
+    ("another id, an entry", [("t", "g")], [("w", "g")], None, []),
     (
       "two that change places",
       [("t", "a"), ("w", "b")],
       [("w", "a"), ("t", "b")],
       None,
-      false,
+      [],
     ),
-    ("another version", [("t", "a")], [("t", "a")], Some("2"), true),
-    ("another version, an entry", [("t", "g")], [("t", "g")], Some("2"), true),
-    ("nothing", [("t", "a")], [("t", "a")], None, true),
+    // Whichever of them comes first.
+    (
+      "another id for the first of two",
+      [("t", "a"), ("u", "b")],
+      [("w", "a"), ("u", "b")],
+      None,
+      ["u"],
+    ),
+    (
+      "another id for the second of two",
+      [("t", "a"), ("u", "b")],
+      [("t", "a"), ("w", "b")],
+      None,
+      ["t"],
+    ),
+    ("another version", [("t", "a")], [("t", "a")], Some("2"), ["t"]),
+    ("another version, an entry", [("t", "g")], [("t", "g")], Some("2"), ["t"]),
+    ("nothing", [("t", "a")], [("t", "a")], None, ["t"]),
   ]
   let wrong : Array[String] = []
   for case in cases {
-    let (name, earlier, later, version, stay) = case
+    let (name, earlier, later, version, staying) = case
     for batch_size in ctm_batch_sizes {
       css_on_both("atm", async fn(driver) {
         let what = "\{name}, batches \{batch_size is Some(_)}, \{if driver.dialect() is Sqlite { "sqlite" } else { "pg" }}"
@@ -167,6 +188,7 @@ async test "after a migration an answer goes to the computation that asked for i
           }
         }
         for c in later {
+          let stay = staying.contains(c.0)
           let values = if c.1 == "g" {
             [v2.get_global_value("g")]
           } else {
