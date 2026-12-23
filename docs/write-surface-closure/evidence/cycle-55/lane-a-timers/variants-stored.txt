@@ -16,22 +16,6 @@ Total tests: 3, passed: 0, failed: 3.
 ("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
 ("a RealTime computation that a migration makes anew ticks when it is due") failed
 Total tests: 3, passed: 0, failed: 3.
-== the context of batches, place 0, as before
--- native
-("a RealTime computation that a migration makes anew ticks when it is due") failed
-Total tests: 3, passed: 2, failed: 1.
--- js
-("a RealTime computation that a migration makes anew ticks when it is due") failed
-Total tests: 3, passed: 2, failed: 1.
-== the context of batches, place 1, as before
--- native
-("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
-("a RealTime computation that a migration makes anew ticks when it is due") failed
-Total tests: 3, passed: 1, failed: 2.
--- js
-("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
-("a RealTime computation that a migration makes anew ticks when it is due") failed
-Total tests: 3, passed: 1, failed: 2.
 == the hooks are asked what they need of a row
 -- native
 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed

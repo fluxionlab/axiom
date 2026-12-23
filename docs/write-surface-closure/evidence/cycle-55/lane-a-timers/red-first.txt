@@ -70,8 +70,8 @@ $ bash scripts/escape-proof.sh --target native src 00f55279 '<name>'   (each tes
 [fluxionlab/axiom] test timers_set_in_migration_test.mbt:209 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:282:3-282:23@fluxionlab/axiom FAILED: `[
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
-# a migration tells the hooks of the timers*
-[fluxionlab/axiom] test timers_set_in_migration_test.mbt:357 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:374:7-374:65@fluxionlab/axiom FAILED: accepted
+# a migration tells the hooks of the timers*   (with the test as of 261d8e58)
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:359 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:376:7-376:65@fluxionlab/axiom FAILED: accepted
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
 # a timer set in a migration that fails*
@@ -83,8 +83,8 @@ $ bash scripts/escape-proof.sh --target js src 00f55279 '<name>'   (each test of
 [fluxionlab/axiom] test timers_set_in_migration_test.mbt:209 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:282:3-282:23@fluxionlab/axiom FAILED: `[
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
-# a migration tells the hooks of the timers*
-[fluxionlab/axiom] test timers_set_in_migration_test.mbt:357 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:374:7-374:65@fluxionlab/axiom FAILED: accepted
+# a migration tells the hooks of the timers*   (with the test as of 261d8e58)
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:359 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:376:7-376:65@fluxionlab/axiom FAILED: accepted
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
 # a timer set in a migration that fails*
