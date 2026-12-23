@@ -1,0 +1,221 @@
+other line changed:   - 内核跨包管道：TR-158（1 行）
+other line changed:   - 已归类 296 行（第 5 节校准 6 行，第 6 节按组 290 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 120 行**。
+other line changed:   - 已归类 308 行（第 5 节校准 6 行，第 6 节按组 302 行；其中归类栏为「非人口成员」的 2 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 108 行**。
+other line changed:   - 本项关闭（处置：保留；前提：TR-122–TR-126、TR-133–TR-141、HX-053–HX-055、HX-059、HX-060、HX-116、HX-125、HX-127、HX-203、SC-031 的关闭，D-05，M-04）：HX-082、HX-083（2 行）
+other line changed:   - 本项关闭（处置：保留；前提：TR-165、TR-167 改为私有，TR-166、TR-168 加闸，D-04，M-04）：HX-117（1 行）
+other line changed:   - 本项关闭（处置：加闸）：TR-147（1 行）
+other line changed:   - 本项关闭（处置：改为私有）：TR-167（1 行）
+other line changed:   - 由声明驱动的框架写：HX-005、HX-121、HX-123、SC-029、SC-030（5 行）
+other line changed:   - 非人口成员：HX-087（1 行）
+other line changed: - **M-04 第 (8) 步 U1：还没有裁过的行（第一部分） · U1 组**（12 行，1 个判断）：共用条件见 `evidence/cycle-55/lane-d-u1/`（逐行语义裁定，位置取自 3292a25a）；组外反例：无：都不改源码。
+other line changed: 处置：删除 28，改为私有 2，加闸 69，保留 5，不关闭 194，暂定 117，不适用 1，合计 416。裁定步：不再裁定 275，M-04 末 138，M-06 末 3，合计 416。
+other line changed: 处置：删除 28，改为私有 3，加闸 68，保留 8，不关闭 199，暂定 108，不适用 2，合计 416。裁定步：不再裁定 282，M-04 末 131，M-06 末 3，合计 416。
+other line changed: 本节合计 290 行；本文件当前未归类 120 行。
+other line changed: 本节合计 302 行；本文件当前未归类 108 行。
+TR-147	3292a25	src/runtime/pkg.generated.mbti:245	ComputationContext::set_internal_state	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalSt
+TR-158	3292a25	src/runtime/pkg.generated.mbti:229	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array
+TR-158	3292a25	src/runtime/protocol.mbt:1319	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(
+TR-158	3292a25	src/runtime/protocol.mbt:1351	ComputationContext::ensure_group_host_by_key	}
+TR-158	3292a25	src/runtime/protocol.mbt:1334	ComputationContext::ensure_group_host_by_key	self.authorize_write(
+TR-158	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+TR-158	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+TR-158	3292a25	src/runtime/write_authorization.mbt:280	authorize_computation_write	if host_columns.is_empty() {
+TR-167	3292a25	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
+HX-005	3292a25	src/async_computations/types.mbt:230	AsyncComputationDef::new	pub fn AsyncComputationDef::new(
+HX-005	3292a25	src/async_computations/types.mbt:266	AsyncComputationDef::new	}
+HX-005	3292a25	src/async_computations/handle.mbt:295	lend_to_definition	async fn[T] lend_to_definition(
+HX-005	3292a25	src/async_computations/handle.mbt:498	resolve_target_ids	lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+HX-005	3292a25	src/async_computations/handle.mbt:538	compute_full	let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+HX-005	3292a25	src/async_computations/handle.mbt:552	compute_incremental	let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+HX-005	3292a25	src/async_computations/handle.mbt:345	execute_compute_outcome_in_tx	let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+HX-005	3292a25	src/async_computations/engine.mbt:1278	AsyncComputationEngine::handle_async_return	let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+HX-005	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-005	3292a25	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-005	3292a25	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+HX-005	3292a25	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+HX-005	3292a25	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+HX-005	3292a25	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+HX-005	3292a25	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+HX-005	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+HX-005	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+HX-005	3292a25	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+HX-005	3292a25	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-082	3292a25	src/facade.mbt:635	ManagedRuntime	controller : Controller
+HX-082	3292a25	src/pkg.generated.mbti:222	ManagedRuntime	controller : @runtime.Controller
+HX-082	3292a25	src/runtime/controller.mbt:1158	Controller	schema : @core.Schema
+HX-082	3292a25	src/runtime/controller.mbt:1160	Controller	derived_guard : DerivedFieldGuard
+HX-082	3292a25	src/runtime/controller.mbt:1161	Controller	config : ControllerConfig
+HX-083	3292a25	src/migration/diff.mbt:634	MigrationHandlerContext	controller : @runtime.Controller
+HX-083	3292a25	src/migration/pkg.generated.mbti:590	MigrationHandlerContext	controller : @runtime.Controller
+HX-083	3292a25	src/runtime/controller.mbt:1158	Controller	schema : @core.Schema
+HX-083	3292a25	src/runtime/controller.mbt:1160	Controller	derived_guard : DerivedFieldGuard
+HX-083	3292a25	src/runtime/controller.mbt:1161	Controller	config : ControllerConfig
+HX-087	3292a25	src/facade.mbt:645	new_managed_controller	pub fn new_managed_controller(
+HX-087	3292a25	src/facade.mbt:696	new_managed_controller	}
+HX-087	3292a25	src/pkg.generated.mbti:148	new_managed_controller	pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Cl
+HX-087	3292a25	src/facade.mbt:695	new_managed_controller	{ controller, outbox, triggers, external_processes, }
+HX-087	3292a25	src/pkg.generated.mbti:221	ManagedRuntime	pub struct ManagedRuntime {
+HX-087	3292a25	src/facade.mbt:634	ManagedRuntime	pub struct ManagedRuntime {
+HX-117	3292a25	src/runtime/controller.mbt:1667	Controller::initialize_scheduler_only	pub fn Controller::initialize_scheduler_only(
+HX-117	3292a25	src/runtime/controller.mbt:1672	Controller::initialize_scheduler_only	}
+HX-117	3292a25	src/runtime/pkg.generated.mbti:728	Scheduler	pub struct Scheduler {
+HX-117	3292a25	src/runtime/pkg.generated.mbti:734	Scheduler::new	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+HX-117	3292a25	src/runtime/pkg.generated.mbti:735	Scheduler::new_with_schema	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+HX-117	3292a25	src/runtime/pkg.generated.mbti:731	Scheduler::initialize_all	pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.Tra
+HX-117	3292a25	src/runtime/pkg.generated.mbti:736	Scheduler::propagate	pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.Transact
+HX-117	3292a25	src/runtime/pkg.generated.mbti:732	Scheduler::last_routed_candidate_count	pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+HX-117	3292a25	src/runtime/pkg.generated.mbti:733	Scheduler::last_routed_computation_ids	pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
+HX-117	3292a25	src/runtime/controller.mbt:1970	Controller::ensure_scheduler	@kernel.Cap::mint(),
+HX-121	3292a25	src/computations/custom.mbt:51	CustomHandle::new	pub fn CustomHandle::new(
+HX-121	3292a25	src/computations/custom.mbt:70	CustomHandle::new	}
+HX-121	3292a25	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	fn ComputationCallbacks::get_custom_handlers(
+HX-121	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
+HX-121	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-121	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-121	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
+HX-121	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+HX-121	3292a25	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+HX-121	3292a25	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+HX-121	3292a25	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+HX-121	3292a25	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+HX-121	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+HX-121	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+HX-121	3292a25	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+HX-121	3292a25	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-121	3292a25	src/runtime/protocol.mbt:1933	ComputationRegistry::build_handle_from_binding	raise RuntimeError::Unsupported(
+HX-121	3292a25	src/runtime/protocol.mbt:1943	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+HX-121	3292a25	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-121	3292a25	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+HX-121	3292a25	src/runtime/pkg.generated.mbti:302	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-121	3292a25	src/runtime/pkg.generated.mbti:441	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-123	3292a25	src/computations/real_dictionary.mbt:45	RealDictionaryHandle::new	pub fn RealDictionaryHandle::new(
+HX-123	3292a25	src/computations/real_dictionary.mbt:64	RealDictionaryHandle::new	}
+HX-123	3292a25	src/computations/real_dictionary.mbt:39	RealDictionaryHandle::from_table_map	message="RealDictionary computation only supports Global target scope",
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks::get_dictionary_compute	fn ComputationCallbacks::get_dictionary_compute(
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	fn ComputationCallbacks::get_dictionary_incremental(
+HX-123	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
+HX-123	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-123	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-123	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
+HX-123	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+HX-123	3292a25	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+HX-123	3292a25	src/runtime/write_authorization.mbt:228	authorize_computation_write	RelationLinks(relation~, columns~),
+HX-123	3292a25	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+HX-123	3292a25	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+HX-123	3292a25	src/runtime/write_authorization.mbt:257	authorize_computation_write	GroupHost(entity~, key_columns~, columns~),
+HX-123	3292a25	src/runtime/write_authorization.mbt:263	authorize_computation_write	if binding.auto_create_host && binding.target.canonical_key() == key {
+HX-123	3292a25	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+HX-123	3292a25	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-123	3292a25	src/runtime/protocol.mbt:1933	ComputationRegistry::build_handle_from_binding	raise RuntimeError::Unsupported(
+HX-123	3292a25	src/runtime/protocol.mbt:1943	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+HX-123	3292a25	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-123	3292a25	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+HX-123	3292a25	src/runtime/pkg.generated.mbti:302	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-123	3292a25	src/runtime/pkg.generated.mbti:441	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+SC-029	3292a25	src/runtime/scheduler.mbt:803	ComputationSourceMap::build	pub fn ComputationSourceMap::build(
+SC-029	3292a25	src/runtime/scheduler.mbt:807	ComputationSourceMap::build	}
+SC-029	3292a25	src/runtime/scheduler.mbt:647	build_source_map_impl	fn build_source_map_impl(
+SC-029	3292a25	src/runtime/scheduler.mbt:16	ComputationNode	pub(all) struct ComputationNode {
+SC-029	3292a25	src/runtime/scheduler.mbt:1169	Scheduler	priv source_map : ComputationSourceMap
+SC-029	3292a25	src/runtime/scheduler.mbt:1181	Scheduler::new	let source_map = ComputationSourceMap::build(handles)
+SC-029	3292a25	src/runtime/scheduler.mbt:1197	Scheduler::new_with_schema	let source_map = ComputationSourceMap::build_with_schema(handles, schema)
+SC-029	3292a25	src/runtime/pkg.generated.mbti:734	Scheduler::new	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+SC-029	3292a25	src/runtime/pkg.generated.mbti:735	Scheduler::new_with_schema	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+SC-029	3292a25	src/runtime/scheduler.mbt:1703	Scheduler::initialize_all_with_async_hooks	Some(ComputationOwner::of_handle(handle)),
+SC-029	3292a25	src/runtime/scheduler.mbt:1938	Scheduler::propagate_with_async_hooks	Some(ComputationOwner::of_handle(t_handle)),
+SC-029	3292a25	src/runtime/scheduler.mbt:2063	Scheduler::propagate_with_async_hooks	Some(ComputationOwner::of_handle(handle)),
+SC-029	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+SC-030	3292a25	src/runtime/scheduler.mbt:815	ComputationSourceMap::build_with_schema	pub fn ComputationSourceMap::build_with_schema(
+SC-030	3292a25	src/runtime/scheduler.mbt:821	ComputationSourceMap::build_with_schema	}
+SC-030	3292a25	src/runtime/scheduler.mbt:647	build_source_map_impl	fn build_source_map_impl(
+SC-030	3292a25	src/runtime/scheduler.mbt:16	ComputationNode	pub(all) struct ComputationNode {
+SC-030	3292a25	src/runtime/scheduler.mbt:1169	Scheduler	priv source_map : ComputationSourceMap
+SC-030	3292a25	src/runtime/scheduler.mbt:1181	Scheduler::new	let source_map = ComputationSourceMap::build(handles)
+SC-030	3292a25	src/runtime/scheduler.mbt:1197	Scheduler::new_with_schema	let source_map = ComputationSourceMap::build_with_schema(handles, schema)
+SC-030	3292a25	src/runtime/pkg.generated.mbti:734	Scheduler::new	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+SC-030	3292a25	src/runtime/pkg.generated.mbti:735	Scheduler::new_with_schema	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+SC-030	3292a25	src/runtime/scheduler.mbt:1703	Scheduler::initialize_all_with_async_hooks	Some(ComputationOwner::of_handle(handle)),
+SC-030	3292a25	src/runtime/scheduler.mbt:1938	Scheduler::propagate_with_async_hooks	Some(ComputationOwner::of_handle(t_handle)),
+SC-030	3292a25	src/runtime/scheduler.mbt:2063	Scheduler::propagate_with_async_hooks	Some(ComputationOwner::of_handle(handle)),
+SC-030	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-142	1b09462	src/runtime/pkg.generated.mbti:45	schema_declares_async_computation_on	pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
+HX-154	3292a25	src/runtime/pkg.generated.mbti:229	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array
+HX-154	3292a25	src/runtime/pkg.generated.mbti:229	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array
+HX-154	3292a25	src/runtime/protocol.mbt:1319	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(
+HX-154	3292a25	src/runtime/protocol.mbt:1351	ComputationContext::ensure_group_host_by_key	}
+HX-155	3292a25	src/runtime/pkg.generated.mbti:215	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String,
+HX-155	3292a25	src/runtime/pkg.generated.mbti:215	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String,
+HX-155	3292a25	src/runtime/protocol.mbt:1504	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(
+HX-155	3292a25	src/runtime/protocol.mbt:1552	ComputationContext::advance_external_process_fence	}
+HX-172	3292a25	src/runtime/write_authorization.mbt:368	ComputationContext::authorize_write	@kernel.Cap::mint(),
+HX-172	3292a25	src/runtime/write_authorization.mbt:370	ComputationContext::authorize_write	table_map=self.storage.table_map(@kernel.Cap::mint()),
+HX-172	3292a25	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	fn ComputationContext::own_state_key(
+HX-172	3292a25	src/runtime/protocol.mbt:865	ComputationContext::get_internal_state	self.storage.get_global_value_in_tx(tx, key) catch {
+HX-172	3292a25	src/runtime/pkg.generated.mbti:237	ComputationContext::get_internal_state	pub async fn ComputationContext::get_internal_state(Self, @storage.InternalStateSlot) -> @
+HX-172	3292a25	src/runtime/protocol.mbt:859	ComputationContext::get_internal_state	pub async fn ComputationContext::get_internal_state(
+HX-172	3292a25	src/runtime/protocol.mbt:869	ComputationContext::get_internal_state	}
+HX-185	3292a25	src/runtime/pkg.generated.mbti:240	ComputationContext::new	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.
+HX-185	3292a25	src/runtime/pkg.generated.mbti:240	ComputationContext::new	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.
+HX-185	3292a25	src/runtime/protocol.mbt:192	ComputationContext::new	pub fn ComputationContext::new(
+HX-185	3292a25	src/runtime/protocol.mbt:214	ComputationContext::new	}
+HX-186	3292a25	src/runtime/pkg.generated.mbti:243	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at_ms~ : Int
+HX-186	3292a25	src/runtime/protocol.mbt:591	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+HX-186	3292a25	src/runtime/protocol.mbt:650	ComputationContext::schedule_timer	}
+HX-187	3292a25	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	fn ComputationContext::own_state_key(
+HX-187	3292a25	src/runtime/pkg.generated.mbti:239	ComputationContext::lock_internal_state	pub async fn ComputationContext::lock_internal_state(Self, @storage.InternalStateSlot) -> 
+HX-187	3292a25	src/runtime/protocol.mbt:876	ComputationContext::lock_internal_state	pub async fn ComputationContext::lock_internal_state(
+HX-187	3292a25	src/runtime/protocol.mbt:886	ComputationContext::lock_internal_state	}
+HX-188	3292a25	src/runtime/pkg.generated.mbti:245	ComputationContext::set_internal_state	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalSt
+HX-188	3292a25	src/runtime/pkg.generated.mbti:245	ComputationContext::set_internal_state	pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalSt
+HX-188	3292a25	src/runtime/protocol.mbt:890	ComputationContext::set_internal_state	pub async fn ComputationContext::set_internal_state(
+HX-188	3292a25	src/runtime/protocol.mbt:902	ComputationContext::set_internal_state	}
+HX-189	3292a25	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	fn ComputationContext::own_state_key(
+HX-189	3292a25	src/runtime/pkg.generated.mbti:217	ComputationContext::atomic_compare_and_set_internal_state	pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, @storage.Inte
+HX-189	3292a25	src/runtime/protocol.mbt:908	ComputationContext::atomic_compare_and_set_internal_state	pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+HX-189	3292a25	src/runtime/protocol.mbt:928	ComputationContext::atomic_compare_and_set_internal_state	}
+HX-190	3292a25	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	fn ComputationContext::own_state_key(
+HX-190	3292a25	src/runtime/pkg.generated.mbti:219	ComputationContext::atomic_increment_internal_state	pub async fn ComputationContext::atomic_increment_internal_state(Self, @storage.InternalSt
+HX-190	3292a25	src/runtime/protocol.mbt:933	ComputationContext::atomic_increment_internal_state	pub async fn ComputationContext::atomic_increment_internal_state(
+HX-190	3292a25	src/runtime/protocol.mbt:949	ComputationContext::atomic_increment_internal_state	}
+HX-197	3292a25	src/runtime/controller.mbt:1970	Controller::ensure_scheduler	@kernel.Cap::mint(),
+HX-197	3292a25	src/runtime/controller.mbt:1968	Controller::ensure_scheduler	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+HX-197	3292a25	src/runtime/scheduler.mbt:1169	Scheduler	priv source_map : ComputationSourceMap
+HX-197	3292a25	src/runtime/pkg.generated.mbti:397	Controller::build_source_map	pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise Ru
+HX-197	3292a25	src/runtime/controller.mbt:1986	Controller::build_source_map	pub fn Controller::build_source_map(
+HX-197	3292a25	src/runtime/controller.mbt:1992	Controller::build_source_map	}
+HX-205	3292a25	src/runtime/protocol.mbt:306	ComputationContext::lend	callback({ ..self, loan: Some(loan), })
+HX-205	3292a25	src/computations/trace_and_callbacks.mbt:760	lend_to	ctx.lend(@kernel.Cap::mint(), "callback", name, callback)
+HX-205	3292a25	src/async_computations/handle.mbt:301	lend_to_definition	ctx.lend(@kernel.Cap::mint(), "callback", id + "." + function, async fn(
+HX-205	3292a25	src/runtime/pkg.generated.mbti:238	ComputationContext::lend	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -
+HX-205	3292a25	src/runtime/pkg.generated.mbti:238	ComputationContext::lend	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -
+HX-205	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+HX-205	3292a25	src/runtime/protocol.mbt:308	ComputationContext::lend	}
+HX-198	3292a25	src/runtime/protocol.mbt:2354	on_registered	impl RuntimeHook with fn on_registered(_self, _schema) {
+HX-198	3292a25	src/async_computations/outbox.mbt:1971	on_registered	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+HX-198	3292a25	src/async_computations/external_process.mbt:1065	on_registered	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+HX-198	3292a25	src/async_computations/scheduled_trigger.mbt:958	on_registered	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+HX-198	3292a25	src/async_computations/engine_schema.mbt:100	EngineSchema::registered_at	fn EngineSchema::registered_at(
+HX-198	3292a25	src/runtime/pkg.generated.mbti:924	RuntimeHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-198	3292a25	src/runtime/protocol.mbt:2282	RuntimeHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-198	3292a25	src/runtime/protocol.mbt:2354	on_registered	impl RuntimeHook with fn on_registered(_self, _schema) {
+HX-198	3292a25	src/runtime/protocol.mbt:2356	on_registered	}
+HX-207	3292a25	src/storage/pkg.generated.mbti:328	ERStorage::table_map	pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+HX-207	3292a25	src/storage/pkg.generated.mbti:328	ERStorage::table_map	pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+HX-207	3292a25	src/storage/er_storage.mbt:64	ERStorage::table_map	pub fn ERStorage::table_map(
+HX-207	3292a25	src/storage/er_storage.mbt:69	ERStorage::table_map	}
+HX-208	3292a25	src/runtime/pkg.generated.mbti:247	ComputationContext::table_map	pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
+HX-208	3292a25	src/runtime/pkg.generated.mbti:247	ComputationContext::table_map	pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
+HX-208	3292a25	src/runtime/protocol.mbt:718	ComputationContext::table_map	pub fn ComputationContext::table_map(
+HX-208	3292a25	src/runtime/protocol.mbt:723	ComputationContext::table_map	}
+HX-209	3292a25	src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
+HX-209	3292a25	src/runtime/controller.mbt:1432	Controller::register_engine_hook	self.hooks.push(hook, of_kernel=true)
+HX-209	3292a25	src/runtime/pkg.generated.mbti:448	Controller::register_engine_hook	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+HX-209	3292a25	src/runtime/controller.mbt:1426	Controller::register_engine_hook	pub fn Controller::register_engine_hook(
+HX-209	3292a25	src/runtime/controller.mbt:1433	Controller::register_engine_hook	}
+HX-210	d1d86c7	src/runtime/pkg.generated.mbti:735	Scheduler::initialize_all_with_async_hooks	pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStor
+HX-210	3292a25	src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	async fn Scheduler::initialize_all_with_async_hooks(
+HX-210	3292a25	src/runtime/scheduler.mbt:1823	Scheduler::initialize_all_with_async_hooks	}
+HX-211	d1d86c7	src/runtime/pkg.generated.mbti:741	Scheduler::propagate_with_async_hooks	pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, 
+HX-211	3292a25	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
+HX-211	3292a25	src/runtime/scheduler.mbt:2342	Scheduler::propagate_with_async_hooks	}
+rows 30 positions 206 errors 0

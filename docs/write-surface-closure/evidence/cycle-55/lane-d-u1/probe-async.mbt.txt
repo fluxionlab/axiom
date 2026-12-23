@@ -1,0 +1,53 @@
+// Probe zu4 of step U1 (cycle 55, lane D), for HX-005. Not part of the product; run in a clone only.
+
+///|
+async test "zu4 the callbacks of a definition: what the context they are lent may write, in the callback and after it" {
+  let t = @driver.SqlValue::Text("w")
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zu", entities=[
+      @core.Entity::new("Src", properties=[
+        @core.Property::string("name", nullable=true),
+        @core.Property::string("mark", nullable=true),
+        @core.Property::string("plain", nullable=true),
+      ]),
+    ], interactions=[
+      @core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom"))),
+    ], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("c_mark"),
+        target=@core.BindingTarget::Property(record="Src", property="mark"),
+        spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="c", async_config=Some(@core.AsyncConfig::new()))),
+      ),
+    ]),
+  ])
+  let kept : Array[@runtime.ComputationContext] = []
+  let tries = async fn(tag : String, c : @runtime.ComputationContext) {
+    let one = async fn(what : String, f : async () -> Unit) {
+      let r = try { f(); "written" } catch { err => @debug.to_string(err) }
+      println("zu4 \{tag} \{what}: \{r}")
+    }
+    one("Src.mark", async fn() { c.update_owned_property("Src", "a", "mark", t, []) })
+    one("Src.plain", async fn() { c.update_owned_property("Src", "a", "plain", t, []) })
+    one("row of Src", async fn() { let _ = c.create_owned_entity("Src", Map([("id", t)]), []) })
+    one("free", async fn() { c.set_owned_global_value("free", t) })
+  }
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = AsyncComputationEngine::new()
+  engine.register(AsyncComputationDef::new(
+    "my_name",
+    @runtime.ComputationTarget::Property(entity="Src", property="mark"),
+    data_dep_sources=["Src"],
+    skip_setup_init=Some(true),
+    resolve_target_ids=Some(async fn(c, e) { kept.push(c); tries("resolve_target_ids", c); [e.record_id] }),
+    compute=async fn(c, _h) { kept.push(c); tries("compute", c); Resolved(result=Json::null(), args=Json::null()) },
+    async_return=async fn(rc, _r, _a) { kept.push(rc.comp_ctx); tries("async_return", rc.comp_ctx); NoOp },
+  ))
+  engine.attach(ctrl)
+  ctrl.setup()
+  ctrl.register_action("make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  let _ = ctrl.dispatch("make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text("a"))])))
+  for c in kept { tries("kept", c) }
+  println("zu4 Src: \{@debug.to_string(driver.query("SELECT id, mark, plain FROM \"Src\"", [])[0].values)}")
+  driver.close()
+}

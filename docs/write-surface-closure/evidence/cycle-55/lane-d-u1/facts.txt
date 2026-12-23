@@ -1,0 +1,216 @@
+# 3292a25a
+## 1. contract 1 B (2)(3)
+src/ of the checked-out tree: identical (closing_rows.py reads the checked-out tree)
+-- closing_rows.py: FAIL lines, and the rows of this step
+(none)
+TR-147	ComputationContext::set_internal_state	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:245
+TR-158	ComputationContext::ensure_group_host_by_key	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:229
+TR-167	Scheduler::propagate_with_async_hooks	改为私有	不再裁定	ok	-
+HX-188	ComputationContext::set_internal_state	加闸	附加文件	ok	src/runtime/pkg.generated.mbti:245
+HX-207	ERStorage::table_map	加闸	附加文件	ok	src/storage/pkg.generated.mbti:328
+HX-208	ComputationContext::table_map	加闸	附加文件	ok	src/runtime/pkg.generated.mbti:247
+HX-210	Scheduler::initialize_all_with_async_hooks`（删去）	改为私有	附加文件	ok	-
+HX-211	Scheduler::propagate_with_async_hooks`（删去）	改为私有	附加文件	ok	-
+HX-082	ManagedRuntime.controller	M-04 末	symbol present	premise rows 24, closing 24, not closed yet: none; other: none
+HX-083	MigrationHandlerContext.controller	M-04 末	symbol present	premise rows 24, closing 24, not closed yet: none; other: none
+HX-117	Controller::initialize_scheduler_only	M-04 末	symbol present	premise rows 4, closing 4, not closed yet: none; other: none
+-- signatures with a capability
+src/runtime/pkg.generated.mbti:215:pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String, String, Int64, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:229:pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@storage.Record, Bool) raise RuntimeError
+src/runtime/pkg.generated.mbti:238:pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise RuntimeError) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:240:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+src/runtime/pkg.generated.mbti:245:pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:247:pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
+src/runtime/pkg.generated.mbti:448:pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:731:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:734:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:735:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:736:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/storage/pkg.generated.mbti:328:pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+-- the two methods of Scheduler made private, in the interface files
+(none)
+-- callers outside the tests: ensure_group_host_by_key, and ComputationContext::lend
+src/computations/agg_common.mbt:2268:                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2328:              let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/async_computations/handle.mbt:301:  ctx.lend(@kernel.Cap::mint(), "callback", id + "." + function, async fn(
+src/computations/trace_and_callbacks.mbt:760:  ctx.lend(@kernel.Cap::mint(), "callback", name, callback)
+src/runtime/controller.mbt:3163:    let extra = ctx.lend(
+src/runtime/protocol.mbt:637:        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
+src/runtime/protocol.mbt:2004:  ctx.lend(@kernel.Cap::mint(), "computation", self.pinned_id, method_)
+src/runtime/protocol.mbt:2056:  self.lend(ctx, async fn(lent) raise RuntimeError {
+src/runtime/protocol.mbt:2063:  self.lend(ctx, async fn(lent) raise RuntimeError {
+src/runtime/protocol.mbt:2076:  self.lend(ctx, async fn(lent) raise RuntimeError {
+src/runtime/protocol.mbt:2088:  self.lend(ctx, async fn(lent) raise RuntimeError {
+src/runtime/protocol.mbt:2101:  self.lend(ctx, async fn(lent) raise RuntimeError {
+src/runtime/scheduler.mbt:1532:    ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
+## 2. schema_declares_async_computation_on: files that contain the name, at the commit, at the base and at 1b09462
+3292a25a: (none)
+e225a67: (none)
+1b09462: src/async_computations/engine.mbt:1 src/runtime/pkg.generated.mbti:1 src/runtime/protocol.mbt:2 
+## 3. contract 1 B (7): the climb from the mint sites, and the three lists of F-15
+# src 3292a25a, docs HEAD
+raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 624
+mint-site table rows: 624
+equal: yes
+-- public functions reached, with their mint sites
+Controller::initialize_scheduler_only	src/runtime/controller.mbt:1667	1	HX-117	HX-117
+Controller::build_source_map	src/runtime/controller.mbt:1986	1	HX-197	HX-197
+ComputationContext::get_internal_state	src/runtime/protocol.mbt:859	2	HX-172	HX-172
+src/runtime/controller.mbt:1970	public	src/runtime/controller.mbt:1667	Controller::initialize_scheduler_only
+src/runtime/controller.mbt:1970	public	src/runtime/controller.mbt:1986	Controller::build_source_map
+src/runtime/write_authorization.mbt:368	public	src/runtime/protocol.mbt:859	ComputationContext::get_internal_state
+src/runtime/write_authorization.mbt:370	public	src/runtime/protocol.mbt:859	ComputationContext::get_internal_state
+-- register_engine_hook in the lists of F-15 (the lines are the mint sites in the attach functions of the three engines, which pass the capability to it)
+-- src/async_computations/external_process.mbt:490: pub fn ExternalProcessEngine::attach(
+       controller.register_engine_hook(@kernel.Cap::mint(), bound)
+-- src/async_computations/outbox.mbt:136: pub fn OutboxEngine::attach(
+       controller.register_engine_hook(@kernel.Cap::mint(), bound)
+--
+-- src/async_computations/scheduled_trigger.mbt:216: pub fn ScheduledTriggerEngine::attach(
+       controller.register_engine_hook(@kernel.Cap::mint(), bound)
+-- on_registered: the calls
+src/runtime/controller.mbt:1419:  hook.on_registered(self.schema)
+src/runtime/controller.mbt:1431:  hook.on_registered(self.schema)
+src/runtime/controller.mbt:1576:  hook.on_registered(self.schema)
+## 4. the handles of HX-121 and HX-123 call no method of the context that writes (their own code and every helper it reaches; the callbacks of the application are not followed)
+writing methods searched: advance_external_process_fence atomic_compare_and_set_internal_state atomic_delta_owned atomic_increment_internal_state compare_and_set_owned compare_and_set_relation_owned create_owned_entity create_owned_relation delete_owned_entity delete_owned_relation ensure_group_host_by_key lock_internal_state schedule_timer set_internal_state set_owned_global_value update_owned_entity update_owned_property update_owned_relation_by_id upsert_owned_entity_by_key
+custom.mbt, real_dictionary.mbt: functions reached 74, writes: none
+  reached: CustomHandle::clamp_last_value CustomHandle::lookup_handlers CustomHandle::require_handlers RealDictionaryHandle::effective_data_deps RealDictionaryHandle::lookup_incremental_fn RealDictionaryHandle::lookup_plan_fn RealDictionaryHandle::require_compute_fn add_record_lifecycle_keys agg_is_self_target_key append_related_as_hydrated_node bool_exp_all_atoms_sql_compilable bool_exp_has_null_order_cmp build_entity_attribute_query changed_keys_match_paths classify_data_dep_event_impact classify_entity_dotted_path classify_path_relation_hop_impact collect_bool_exp_atoms collect_data_dep_sources collect_event_dep_interaction_names collect_event_dep_sources collect_record_path_dep_sources compare_sql_value_with_json compare_sql_values_exact_comp compile_bool_exp_to_match_exp data_deps_event_relevant eval_bool_exp_with_atom_eval eval_bool_exp_with_atom_tri eval_field_ref_tri eval_match_op_tri event_for_callback event_matches_any_dep event_matches_dep extract_field_from_record extract_json_path_from_text extract_value_from_hydrated_record filter_entity_records_in_tx filter_relation_records_in_tx find_all_host_ids hydrate_relation_path_atom hydrate_relation_records_in_tx inline_fk_host_info is_qualified_property_dep join_segments_from json_to_decimal_opt json_to_sql_value load_property_host_record lookup_json_path lookup_precomputed_atom_tri parse_field_prefix precompute_entity_atoms precompute_single_entity_atom precompute_unbound_relation_nested_atoms push_unique_str record_field_id record_to_related_record relation_endpoint_storage_key resolve_data_deps_in_tx resolve_event_property_default_target_ids resolve_property_data_dep_target_ids resolve_relation_logical_endpoints same_physical_entity shift_hydrated_node_links split_dotted sql_value_equals_json_non_null sql_value_to_id_string strip_link_field_prefix table_map_entity_has_field table_map_relation_has_field top_level_segment tri_and tri_not tri_or wrap_link_record_prefixes
+control, count.mbt: functions reached 96, writes: atomic_delta_owned ensure_group_host_by_key set_internal_state
+## 5. ComputationSourceMap in the interface files
+src/pkg.generated.mbti:419:pub using @runtime {type ComputationSourceMap}
+src/runtime/pkg.generated.mbti:307:pub(all) struct ComputationSourceMap {
+src/runtime/pkg.generated.mbti:327:pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:328:pub fn ComputationSourceMap::build_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:329:pub fn ComputationSourceMap::find_node(Self, String) -> ComputationNode?
+src/runtime/pkg.generated.mbti:330:pub fn ComputationSourceMap::node_count(Self) -> Int32
+src/runtime/pkg.generated.mbti:331:pub fn ComputationSourceMap::route_candidates_for_event(Self, @storage.RecordMutationEvent, extra_source_keys? : Array[String]) -> Array[Int32]
+src/runtime/pkg.generated.mbti:332:pub fn ComputationSourceMap::subscribers_for_data_source(Self, String) -> Array[Int32]
+src/runtime/pkg.generated.mbti:333:pub fn ComputationSourceMap::subscribers_for_event_source(Self, String) -> Array[Int32]
+src/runtime/pkg.generated.mbti:334:pub fn ComputationSourceMap::subscribers_for_interaction(Self, String) -> Array[Int32]
+src/runtime/pkg.generated.mbti:335:pub fn ComputationSourceMap::topo_order_ids(Self) -> Array[String]
+src/runtime/pkg.generated.mbti:397:pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+## 6. Scheduler in the interface files, and its struct
+src/pkg.generated.mbti:965:pub using @runtime {type Scheduler}
+src/runtime/pkg.generated.mbti:420:pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
+src/runtime/pkg.generated.mbti:728:pub struct Scheduler {
+src/runtime/pkg.generated.mbti:731:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:732:pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+src/runtime/pkg.generated.mbti:733:pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
+src/runtime/pkg.generated.mbti:734:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:735:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:736:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+728:pub struct Scheduler {
+729-  // private fields
+730-}
+731-pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+## 7. the public methods of Controller
+HX-197	build_source_map	locked	additions	不到达汇点，不交出句柄：返回新算的一张 `ComputationSourceMap`，它不是句柄类型。经 `Controller::ensu
+TR-131	dispatch	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-132	dispatch_event_source	locked	不再裁定	经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_
+TR-130	dispatch_internal	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-112	erase_subject	locked	不再裁定	经调用；trait dispatch×6, ERStorage::update_in_tx×3, ERStorage::update_rel
+HX-117	initialize_scheduler_only	locked	M-04 末	交出句柄：returns（按派生的句柄基础集，第 1 节 (x)）
+TR-164	maintain_entity_retention	locked	不再裁定	经调用；trait dispatch×6, ERStorage::delete_in_tx×4, ERStorage::update_in_
+HX-130	read_external_blob	locked	additions	无：方法体只有一句 `self.storage.read_external_blob(descriptor)`（`:1193`），即对控制器
+TR-127	recompute_time_dependent	locked	M-04 末	经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::upd
+HX-056	register_action	locked	不再裁定	交出句柄：callback-param
+SC-032	register_computation_binding_factory	locked	不再裁定	签名含 &ComputationHandle（D-11）
+SC-033	register_computation_factory	locked	不再裁定	签名含 &ComputationHandle（D-11）
+SC-034	register_custom_computation_binding_factory	locked	不再裁定	签名含 &ComputationHandle（D-11）
+SC-035	register_custom_computation_factory	locked	不再裁定	签名含 &ComputationHandle（D-11）
+HX-140	register_declared_computation	locked	additions	不交出句柄，不直接到达汇点：把收到的 handle 交给 HX-141（`src/runtime/controller.mbt:1362`）
+HX-057	register_post_commit	locked	不再裁定	交出句柄：callback-param
+HX-058	register_transactional_audit_callback	locked	不再裁定	交出句柄：callback-param
+SC-036	resolved_handles	locked	不再裁定	签名含 &ComputationHandle（D-11）
+TR-111	run_in_business_transaction	locked	M-06 末	经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_
+HX-124	set_read_replica_driver	locked	不再裁定	改绑：字段 `read_replica_driver`（`src/runtime/controller.mbt:1140`）（第 1 节 (
+TR-129	setup	locked	不再裁定	经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::upd
+TR-128	setup_with_mode	locked	不再裁定	经 trait 派发；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::upd
+# Controller: 75 public methods, 15 with a capability; without one and without a row 38: aggregate capabilities computation_count count decode_entity_patch_json decode_interaction_payload_json dialect effective_update_old_record_policy encode_record_json find_one find_page find_records find_relations get_global_value handler_closure_violations hydrate_lookups last_routed_candidate_count last_routed_computation_ids load_idempotency_in_tx new notify_after_commit notify_rollback now_ms redact_mutation_events register_after_dispatch register_async_hook register_condition register_hook register_pii_erasure_hook register_policy_condition register_record_mutation_side_effect register_setup_hook register_side_effect_handler rerun_create_mutation_side_effects rerun_post_commit reset_scheduler set_telemetry_sink verify_handler_closure
+# without a capability, row not locked: 0: 
+# not locked, and not a public method (public fields, and symbols that are gone): none
+-- open with a row: 22
+-- statements issued by src/runtime outside the tests
+(none)
+-- public methods of Controller without a row that the climb reaches, their mint sites and the text there
+Controller::redact_mutation_events	src/runtime/compliance.mbt:312	1	-	-
+Controller::effective_update_old_record_policy	src/runtime/controller.mbt:1535	6	-	-
+Controller::rerun_post_commit	src/runtime/post_commit.mbt:889	1	-	-
+Controller::rerun_create_mutation_side_effects	src/runtime/post_commit.mbt:965	1	-	-
+Controller::hydrate_lookups	src/runtime/controller.mbt:4940	1	-	-
+src/runtime/compliance.mbt:317:  let table_map = self.storage.table_map(@kernel.Cap::mint())
+src/runtime/controller.mbt:1488:      for ename in self.storage.table_map(@kernel.Cap::mint()).entity_order {
+src/runtime/controller.mbt:1495:      .table_map(@kernel.Cap::mint())
+src/runtime/post_commit.mbt:1048:    self.storage.table_map(@kernel.Cap::mint()),
+src/runtime/post_commit.mbt:926:    self.storage.table_map(@kernel.Cap::mint()),
+src/runtime/protocol.mbt:503:    .table_map(@kernel.Cap::mint())
+src/runtime/protocol.mbt:509:  match storage.table_map(@kernel.Cap::mint()).get_entity(base_entity) {
+src/runtime/protocol.mbt:513:        .table_map(@kernel.Cap::mint())
+src/runtime/protocol.mbt:520:          storage.table_map(@kernel.Cap::mint()).merged_entity_inputs.each(fn(
+src/runtime/read_query.mbt:303:    storage.table_map(@kernel.Cap::mint()),
+## 8. ManagedRuntime
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver
+src/pkg.generated.mbti:221:pub struct ManagedRuntime {
+src/pkg.generated.mbti:227:pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
+src/pkg.generated.mbti:228:pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
+src/pkg.generated.mbti:229:pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+src/pkg.generated.mbti:230:pub fn ManagedRuntime::decode_entity_patch_json(Self, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+src/pkg.generated.mbti:231:pub fn ManagedRuntime::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+src/pkg.generated.mbti:232:pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+src/pkg.generated.mbti:233:pub async fn ManagedRuntime::dispatch_internal(Self, String, @runtime.InteractionContext, credential? : @runtime.InternalDispatchCredential, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+src/pkg.generated.mbti:234:pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computat
+src/pkg.generated.mbti:235:pub fn ManagedRuntime::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
+src/pkg.generated.mbti:236:pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.Record? raise @runtime.RuntimeError
+src/pkg.generated.mbti:237:pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswI
+src/pkg.generated.mbti:238:pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Array[@storage.Record] raise @runtime
+src/pkg.generated.mbti:239:pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+src/pkg.generated.mbti:240:pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
+src/pkg.generated.mbti:241:pub async fn ManagedRuntime::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise @runtime.RuntimeError
+src/pkg.generated.mbti:242:pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig) -> @async_computations.ManagedWorker
+src/pkg.generated.mbti:243:pub fn ManagedRuntime::now_ms(Self) -> Int64
+src/pkg.generated.mbti:244:pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.Asy
+src/pkg.generated.mbti:245:pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
+src/pkg.generated.mbti:246:pub impl @runtime.RecordReader for ManagedRuntime
+221:pub struct ManagedRuntime {
+222-  controller : @runtime.Controller
+223-  outbox : @async_computations.OutboxEngine?
+224-  triggers : @async_computations.ScheduledTriggerEngine?
+225-  external_processes : @async_computations.ExternalProcessEngine?
+226-}
+227-pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
+-- the places that make one (a record with the four fields)
+src/facade.mbt:695:  { controller, outbox, triggers, external_processes, }
+-- open_methods.py
+HX-196	close	locked	additions	不到达汇点，不交出句柄：关闭自己的控制器的主 driver。方法体里有一处铸造能力，在 F-15 的清单里。签名不含 `@kernel.Ca
+TR-004	dispatch	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-005	dispatch_internal	locked	不再裁定	经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in
+TR-006	drain_due_triggers	locked	M-04 末	经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage
+HX-091	new_worker	locked	M-04 末	交出句柄：returns（按派生的句柄基础集，第 1 节 (x)）
+HX-131	settle_external_process	locked	additions	经调用：对 TR-019 `settle_external_process` 的一次非限定调用（`src/facade.mbt:995`），
+TR-001	setup	locked	不再裁定	经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_rel
+# ManagedRuntime: 19 public methods, 0 with a capability; without one and without a row 12: aggregate count decode_entity_patch_json decode_interaction_payload_json encode_record_json find_one find_page find_records find_relations get_global_value hydrate_lookups now_ms
+# without a capability, row not locked: 0: 
+# not locked, and not a public method (public fields, and symbols that are gone): none
+-- the bodies of its methods that name the controller
+src/facade.mbt:706:pub async fn ManagedRuntime::setup( |     self.controller.setup()
+src/facade.mbt:708:pub async fn ManagedRuntime::setup( |     self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)
+src/facade.mbt:723:pub async fn ManagedRuntime::find_one( |   self.controller.find_one(
+src/facade.mbt:744:pub async fn ManagedRuntime::find_records( |   self.controller.find_records(
+src/facade.mbt:767:pub async fn ManagedRuntime::find_page( |   self.controller.find_page(
+src/facade.mbt:787:pub async fn ManagedRuntime::hydrate_lookups( |   self.controller.hydrate_lookups(records, lookups)
+src/facade.mbt:798:pub fn ManagedRuntime::decode_interaction_payload_json( |   self.controller.decode_interaction_payload_json(
+src/facade.mbt:813:pub fn ManagedRuntime::decode_entity_patch_json( |   self.controller.decode_entity_patch_json(entity_name, raw, options~)
+src/facade.mbt:824:pub fn ManagedRuntime::encode_record_json( |   self.controller.encode_record_json(record_name, record, options~)
+src/facade.mbt:835:pub async fn ManagedRuntime::find_relations( |   self.controller.find_relations(relation_name, source_id~, target_id~)
+src/facade.mbt:845:pub async fn ManagedRuntime::count( |   self.controller.count(record_name, match_exp~)
+src/facade.mbt:855:pub async fn ManagedRuntime::aggregate( |   self.controller.aggregate(record_name, request)
+src/facade.mbt:864:pub async fn ManagedRuntime::get_global_value( |   self.controller.get_global_value(key)
+src/facade.mbt:870:pub fn ManagedRuntime::now_ms(self : ManagedRuntime) -> Int64 { |   self.controller.now_ms()
+src/facade.mbt:960:pub async fn ManagedRuntime::dispatch( |   self.controller.dispatch(interaction_name, ctx, options~)
+src/facade.mbt:975:pub async fn ManagedRuntime::dispatch_internal( |   self.controller.dispatch_internal(
+src/facade.mbt:996:pub async fn ManagedRuntime::settle_external_process( |     self.controller,
+src/facade.mbt:1022:pub async fn ManagedRuntime::drain_due_triggers( |         self.controller,
+src/facade.mbt:1032:pub async fn ManagedRuntime::drain_due_triggers( |         self.controller,
+src/facade.mbt:1052:pub fn ManagedRuntime::new_worker( |     self.controller,
+src/facade.mbt:1065:pub async fn ManagedRuntime::close( |   self.controller.driver(@kernel.Cap::mint()).close()
