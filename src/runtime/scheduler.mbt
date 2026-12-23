@@ -1823,6 +1823,10 @@ pub async fn Scheduler::initialize_all(
 /// topological DAG inside `tx` starting at `start_rank`, invoking `async_hooks` on
 /// sync outputs, async task scheduling, and final propagated mutations (even when no
 /// computation handles are registered).
+///
+/// When it raises, `events` holds everything written until then, what the step that failed
+/// wrote included. It then tells the caller what the application has seen, not what to go on
+/// with: the events of that step come last, in no particular order, and some of them twice.
 pub async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
   _cap : @kernel.Cap,
@@ -1844,6 +1848,10 @@ pub async fn Scheduler::propagate_with_async_hooks(
     full_old_record_entities,
     auto_created_host_events=Some(auto_created_events),
   )
+  errdefer {
+    events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+    events.append(auto_created_events)
+  }
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
   self.last_propagation_routed_candidates = 0
@@ -1932,6 +1940,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
               if needs_init {
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
+                errdefer events.append(emitted)
                 apply_computation_output(
                   t_handle,
                   t_ctx,
@@ -1988,6 +1997,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
               if needs_init {
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
+                errdefer events.append(emitted)
                 apply_computation_output(
                   t_handle,
                   t_ctx,
@@ -2147,7 +2157,9 @@ pub async fn Scheduler::propagate_with_async_hooks(
           let processed = handle.compute_batch_incremental(
             handle_ctx, batch_events, skip_hosts,
           )
-          for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
+          let written = handle_ctx.take_recorded_events(@kernel.Cap::mint())
+          errdefer events.append(written)
+          for em in written {
             if processed {
               notify_sync_output_produced(
                 async_hooks,
@@ -2171,6 +2183,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
         // reaches neither the other readers nor the outbox.
         let ev = detached_event(recorded)
         let emitted : Array[@storage.RecordMutationEvent] = []
+        errdefer events.append(emitted)
         match handle.kind() {
           ComputationKind::DataBased => {
             let plan = handle.plan_incremental(ev)
