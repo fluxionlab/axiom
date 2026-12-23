@@ -66,9 +66,34 @@ impl @runtime.RuntimeHook for RetryCommitAuditHook with fn on_async_scheduled(
 }
 
 ///|
-fn async_err_to_string(err : @async_computations.AsyncError) -> String {
-  let g : Error = err
-  g.to_string()
+fn async_err_to_string(err : Error) -> String {
+  match err {
+    @runtime.RuntimeError::ComputationFailed(message~, ..)
+    | @async_computations.AsyncError::Runtime(
+      @runtime.RuntimeError::ComputationFailed(message~, ..),
+    ) => err.to_string() + ": " + message
+    _ => err.to_string()
+  }
+}
+
+///|
+/// Waits until the other side of a race has come, however long that takes on a
+/// busy machine. If it does not come at all, that is the failure reported.
+async fn await_other_side(
+  who : String,
+  come : async () -> Bool raise Error,
+) -> Unit raise Error {
+  let mut spins = 0
+  while !come() {
+    if spins >= 15_000 {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="await_other_side",
+        message=who + " did not come, so there is no race to judge",
+      )
+    }
+    @async.sleep(2)
+    spins = spins + 1
+  }
 }
 
 ///|
@@ -161,15 +186,20 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
           if toctou_mode.val {
             if text.has_prefix("toctou_old_") {
               toctou_t1_entered.val = true
-              let mut spins = 0
-              while !toctou_t2_delivery_started.val && spins < 250 {
-                @async.sleep(2)
-                spins = spins + 1
-              }
-              assert_true(toctou_t2_delivery_started.val)
-              // Hold the FOR UPDATE lock on T1 long enough for T2's handle_async_return
-              // to reach Step 2 (and to guarantee T2 would commit first if FOR UPDATE were missing).
-              @async.sleep(60)
+              // Hold the FOR UPDATE lock on T1 until T2's handle_async_return waits for a
+              // lock, or has applied: that it does first if FOR UPDATE is missing.
+              await_other_side("the delivery of T2", async fn() {
+                toctou_t2_delivery_started.val &&
+                (
+                  toctou_apply_order.contains("T2") ||
+                  !driver
+                  .query(
+                    "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                    [],
+                  )
+                  .is_empty()
+                )
+              })
               toctou_apply_order.push("T1")
             } else if text.has_prefix("toctou_new_") {
               toctou_apply_order.push("T2")
@@ -697,17 +727,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
               engine.handle_async_return(controller, "global:conc_total", t1),
             )
           } catch {
-            err => toctou_err = Some("t1: " + async_err_to_string(err))
+            err =>
+              if toctou_err is None {
+                toctou_err = Some("t1: " + async_err_to_string(err))
+              }
           }
         })
         group.spawn_bg(async fn() {
           try {
-            let mut spins = 0
-            while !toctou_t1_entered.val && spins < 250 {
-              @async.sleep(2)
-              spins = spins + 1
-            }
-            assert_true(toctou_t1_entered.val)
+            await_other_side("the delivery of T1", () => toctou_t1_entered.val)
             let _ = controller
               .test_writer(@test_support.TestCap::mint())
               .create_fact(
@@ -730,7 +758,10 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
               engine.handle_async_return(controller, "global:conc_total", t2),
             )
           } catch {
-            err => toctou_err = Some("t2: " + err.to_string())
+            err =>
+              if toctou_err is None {
+                toctou_err = Some("t2: " + async_err_to_string(err))
+              }
           }
         })
       })
@@ -1441,11 +1472,9 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
             rctx.attempt == 2 &&
             barrier_arrived.val < 2 {
             barrier_arrived.val = barrier_arrived.val + 1
-            let mut spins = 0
-            while barrier_arrived.val < 2 && spins < 250 {
-              @async.sleep(2)
-              spins = spins + 1
-            }
+            await_other_side("the other delivery", () => {
+              barrier_arrived.val >= 2
+            })
           }
           if active_count >= 2 {
             rctx.comp_ctx.set_internal_state(
@@ -1567,7 +1596,10 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
               ),
             )
           } catch {
-            err => ssi_err = Some("s1: " + async_err_to_string(err))
+            err =>
+              if ssi_err is None {
+                ssi_err = Some("s1: " + async_err_to_string(err))
+              }
           }
         })
         group.spawn_bg(async fn() {
@@ -1581,7 +1613,10 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
               ),
             )
           } catch {
-            err => ssi_err = Some("s2: " + async_err_to_string(err))
+            err =>
+              if ssi_err is None {
+                ssi_err = Some("s2: " + async_err_to_string(err))
+              }
           }
         })
       })

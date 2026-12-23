@@ -1,0 +1,39 @@
+# variants.py on 8b24a90 (978c3e8 merged with e661aa4), 2 trees, under the lock: r3-laneb.json (selected by r3-sel.py, three texts adapted to the one call of before_commit, and the acceptor's own)
+   30.3  unchanged source: PASSES, 0 failing of 107 in the 20 selected files
+   32.7  2 trees ready, 11 variants
+   46.4  caught T2 the test writer's create_facts_batch asks no guard: 2 failing of 17 (killers, 14s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+   46.5  caught T1 the test writer's create_fact asks no guard: 4 failing of 17 (killers, 14s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+   59.7  caught T3 the test writer's update_fact asks no guard: 4 failing of 17 (killers, 13s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1110 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:1117 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL")
+   59.8  caught T6 the test writer's update_relation asks no guard: 2 failing of 17 (killers, 13s)
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+   77.1  caught U2 P6 the writes of a dispatch in a business transaction are not propagated: 6 failing of 30 (killers, 17s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   77.5  caught U6 a dispatch in a business transaction is propagated twice: 5 failing of 30 (killers, 18s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+            computations/agg_differential_oracle_test.mbt:2948 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   83.9  caught A1 the test writer's delete_fact tells the async hooks nothing: 1 failing of 2 (killers, 6s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   90.2  caught W1 rows computations insert take a clock of their own: 14 failing of 57 (killers, 13s)
+            now_ms_default_insert_paths_test.mbt:491 ("NowMs default on insert paths: EventTrack Transform rows (sqlite)")
+            now_ms_default_insert_paths_test.mbt:652 ("NowMs default on insert paths: KeyedProjection rows (sqlite)")
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+   90.2  caught A2 the test writer's delete_relation tells the async hooks nothing: 1 failing of 2 (killers, 6s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+  100.4  caught C1 the test writer's create_fact loses the kind of the error: 1 failing of 4 (killers, 10s)
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:921 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+  102.4  caught r3 lookups are copied between reading the rows and redacting them: 1 failing of 3 (killers, 12s)
+            secret_rule_changed_later_test.mbt:59 ("lookups an action changes after handing them over do not bring a secret out")
+  102.4  done: 11 caught
+exit 0

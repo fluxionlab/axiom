@@ -1,0 +1,6 @@
+# lockf -k <lock> bash scripts/ci.sh on 9c3bc0c (src/ of 978c3e8): every count and the last lines
+Total tests: 91, passed: 91, failed: 0.
+Total tests: 1210, passed: 1210, failed: 0.
+Total tests: 1177, passed: 1177, failed: 0.
+==> All axiom CI gates passed.
+exit 0

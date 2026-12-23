@@ -761,6 +761,7 @@ async test "a secret taken from the list after a failure was reported is not sto
     let driver : RclDriver = { inner, later, }
     let ctrl = gcl_controller(driver)
     let engine = @async_computations.OutboxEngine::new(ctrl.schema)
+    engine.attach(ctrl)
     let id = engine.claim_outbox_batch(driver, "w")[0].id
     let secrets = ["TOKEN-1"]
     later.change = Some(() => secrets.clear())

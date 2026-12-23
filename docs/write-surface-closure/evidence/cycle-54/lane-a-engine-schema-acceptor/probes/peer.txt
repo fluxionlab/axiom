@@ -1,0 +1,174 @@
+=== 1489d95, native (js is the same)
+## 7 own, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 attached to B, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 direct on both, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 own, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 attached to B, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct on both, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+
+=== a51f414, native
+## 7 own, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 attached to B, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 direct on both, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 own, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 attached to B, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct on both, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+
+=== 1489d95 without `self.compare(given)` in `EngineSchema::attached_to`, only to see where it opens
+## 7 own, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 attached to B, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 direct on both, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)} // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"idle\"}"), Text("fired"), Int(0), Null, Null, Null, Null, Int(1000), Int(9100), Int(9100), }] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(9300), Null, }]
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job after: [ {Text("j1"), Text("idle"), Text("of the peer"), Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 own, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 attached to B, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct on both, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"), Text("o1"), Text("delete"), Null, Text("{\"at\":1}"), Null, Text("[]"), Text("pending"), Int(0), Int(5), Int(1000), Int(30000), Int(9300), Null, Null, Null, Int(9300), Int(9300), Null, } // _ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Peer"), Text("j1"), Int(0), Int(9000), Text("{\"status\":\"of the peer\"}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(9300), Int(9300), Null, }]
+    drained: [ StaleFenceSkipped( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Peer", record_id="j1", expected_fence=0, actual_fence=Some(0), reason="host record no longer matches match_exp", ), ]
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine has not been compared ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+

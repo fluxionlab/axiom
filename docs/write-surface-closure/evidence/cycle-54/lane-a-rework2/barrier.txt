@@ -1,0 +1,14 @@
+as it is | Total tests: 1, passed: 1, failed: 0. | 7 s
+slow start, the barrier as it was (2b6bf46) | Total tests: 1, passed: 0, failed: 1. | 7 s
+    failed: src/runtime/pg_transaction_protocol_test.mbt:659:7-659:47
+    FAILED: `false` is not true
+slow start | Total tests: 1, passed: 1, failed: 0. | 13 s
+the second dispatch cannot start before the first ends (one connection) | Total tests: 1, passed: 0, failed: 1. | 42 s
+    failed: src/runtime/pg_transaction_protocol_test.mbt:663:11-663:71
+    FAILED: round 1 unexpected error: doc_a: the other dispatch did not come to read, so there is no race to judge
+SERIALIZABLE is not passed on to PostgreSQL | Total tests: 1, passed: 0, failed: 1. | 7 s
+    failed: src/runtime/pg_transaction_protocol_test.mbt:666:7-666:29
+    FAILED: `2 != 1`
+40001 of PostgreSQL is not a conflict to retry | Total tests: 1, passed: 0, failed: 1. | 7 s
+    failed: src/runtime/pg_transaction_protocol_test.mbt:663:11-663:71
+    FAILED: round 1 unexpected error: doc_a: fluxionlab/axiom/runtime.RuntimeError.Driver

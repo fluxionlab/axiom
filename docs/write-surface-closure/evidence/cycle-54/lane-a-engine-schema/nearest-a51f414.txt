@@ -1,0 +1,24 @@
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'Transactional Outbox capture*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'Transactional Outbox capture*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'PiiErasureHook Erase*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'PiiErasureHook Erase*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'ExternalProcess full lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'ExternalProcess full lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'async_computations: Secret*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'async_computations: Secret*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

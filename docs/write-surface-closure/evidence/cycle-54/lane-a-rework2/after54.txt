@@ -1,0 +1,5 @@
+# after54.mbt.txt copied to src/zz_after54_test.mbt in a clone of 286972c; moon test --target native src/zz_after54_test.mbt (SQLite)
+# 286972c
+ZA writer: 
+ZA retention: maintain_entity_retention:Log Log token=Text("TOKEN-1")
+Total tests: 1, passed: 1, failed: 0.

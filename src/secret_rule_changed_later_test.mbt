@@ -131,6 +131,57 @@ async test "lookups an action changes after handing them over do not bring a sec
 }
 
 ///|
+/// An application asks for the handlers after a commit to run again and hands
+/// over an event of a row with a secret, and a text with that secret. The first
+/// handler, which is the application's too, changes what was handed over. Shown
+/// is what the second handler is given: the columns of the row, and the text.
+async test "events handed over to run the handlers after a commit again stay as given and without secrets" {
+  let actual = rcl_on_both("scl_rerun", async fn(db) {
+    let ctrl = @runtime.Controller::new(scl_schema(), db)
+    let row = @storage.Record::new(
+      fields=Map([("code", rcl_text("c1")), ("token", rcl_text("TOKEN-1"))]),
+    )
+    let events = [
+      @storage.RecordMutationEvent::new(
+        kind=Create,
+        record_name="Vault",
+        record_id="v",
+        record=Some(row),
+        old_record=None,
+        changed_keys=["code", "token"],
+      ),
+    ]
+    let said : Map[String, Json] = Map([("said", Json::string("TOKEN-1"))])
+    let seen : Array[String] = []
+    ctrl.register_post_commit("Act", _ctx => {
+      row.fields["code"] = rcl_text("changed")
+      said["said"] = Json::string("changed")
+      events.clear()
+      None
+    })
+    ctrl.register_post_commit("Act", ctx => {
+      for event in ctx.mutations {
+        let columns = event.record.unwrap().fields
+        seen.push(
+          "\{columns.length()} column, code \{columns.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-")}",
+        )
+      }
+      seen.push(Json::object(ctx.after_dispatch_context).stringify())
+      None
+    })
+    ctrl.setup()
+    let _ = ctrl.rerun_post_commit(
+      "Act",
+      @runtime.InteractionContext::new(),
+      mutations=events,
+      after_dispatch_context=said,
+    )
+    seen.join(", ")
+  })
+  assert_eq(actual, "1 column, code c1, {\"said\":\"[REDACTED]\"}")
+}
+
+///|
 /// A change the application makes before the statement after `left` others,
 /// once. Opening a transaction counts as a statement.
 priv struct SclLater {

@@ -1,0 +1,83 @@
+///|
+priv struct ZaHook {
+  told : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn before_commit(_self, _tx, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn after_commit(self, id, events) {
+  for event in events {
+    for r in [event.record, event.old_record] {
+      if r is Some(row) && row.fields.get("token") is Some(t) {
+        self.told.push(id + " " + event.record_name + " token=" + @debug.to_string(t))
+      }
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZaHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _c,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+async test "zz after_commit of retention" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("za", entities=[
+      @core.Entity::new(
+        "Log",
+        retention=Some(
+          @core.EntityRetention::Ttl(
+            partition_by=[],
+            ttl=@core.RetentionTtl::new(
+              timestamp_property="created_at",
+              max_age_ms=1000L,
+            ),
+          ),
+        ),
+        properties=[
+          @core.Property::timestamp("created_at", nullable=true),
+          @core.Property::string(
+            "token",
+            sensitivity=@core.FieldSensitivity::Secret,
+          ),
+        ],
+      ),
+    ]),
+  ])
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, db)
+  let hook : ZaHook = { told: [], }
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Log",
+      Map([
+        ("created_at", @driver.SqlValue::Int(1L)),
+        ("token", rcl_text("TOKEN-1")),
+      ]),
+    )
+  println("ZA writer: " + hook.told.join("; "))
+  hook.told.clear()
+  let _ = ctrl.maintain_entity_retention(now_ms=Some(1000000L))
+  println("ZA retention: " + hook.told.join("; "))
+  db.close()
+}

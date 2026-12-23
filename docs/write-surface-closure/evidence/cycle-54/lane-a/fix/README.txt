@@ -23,6 +23,15 @@ red-first-given.txt    escape-proof.sh of the twelve new tests on 39cf46a, nativ
 nearest-5f3fc84.txt    now has the nearest test of the write methods too.
 variants-given.txt     66 variants, all caught. variants-again.txt: ten of earlier steps whose edit lies in a declaration this rework changed.
 
+The rework after card 4 and the review c54 (N-134, N-138): red tests 31d75e2, b048bed; fixes 6aadde9, 286972c; tests of what had none 0e555f9.
+Its proofs, probes and variants are in ../../lane-a-rework2/, its proposal.md says which is which.
+rule-sites.tsv         Every call place of the five groups of rules (135, the output of ../../review-c54/rule_sites.py on 286972c) with where the
+                       values the rule reads come from, and why. A row that says 副本 names the declaration and the locked test. The last two
+                       rows are found from the sources of what is secret instead (../../lane-a-rework2/secret_readers.py).
+                       Whether a value handed over is still used by a rule is answered here; inputs.tsv and boundary.tsv only say what is copied.
+inputs.tsv             lookups of hydrate_lookups and the order of a Get query have rows of their own (副本); the rows that say 只读 now say why
+                       no rule reads them. inputs.txt is of 286972c.
+
 What is left open and only registered (N-128, OOS-38; the first is one row for the ledger):
   entry                                           what happens                                                         output
   OutboxEngine::claim_outbox_batch, topics        changed before the first of 3 statements: the changed topic is       probes/given-39cf46a.txt, ZG claim

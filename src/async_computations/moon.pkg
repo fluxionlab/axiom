@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 

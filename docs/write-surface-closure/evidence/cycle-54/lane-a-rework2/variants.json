@@ -1,0 +1,160 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "hydrate_lookups reads the array of the application",
+   "file": "src/runtime/read_query.mbt",
+   "old": "  let lookups = lookups.copy()\n",
+   "new": "",
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  },
+  {
+   "name": "the order of a Get query is not copied",
+   "file": "src/runtime/read_query.mbt",
+   "old": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {\n    ..m,\n    order_by: m.order_by.copy(),\n  })\n",
+   "new": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod)\n",
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  },
+  {
+   "name": "the order is copied only where the policy has a modifier",
+   "file": "src/runtime/read_query.mbt",
+   "old": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {\n    ..m,\n    order_by: m.order_by.copy(),\n  })\n",
+   "new": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => if policy_mod is Some(_) { { ..m, order_by: m.order_by.copy() } } else { m })\n",
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  },
+  {
+   "name": "the order is copied only where the policy has none",
+   "file": "src/runtime/read_query.mbt",
+   "old": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {\n    ..m,\n    order_by: m.order_by.copy(),\n  })\n",
+   "new": "  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => if policy_mod is None { { ..m, order_by: m.order_by.copy() } } else { m })\n",
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  },
+  {
+   "name": "setup reads the hashes of the application",
+   "file": "src/migration/setup_acceptance.mbt",
+   "old": "accept_model_hashes: options.accept_model_hashes.copy(),",
+   "new": "accept_model_hashes: options.accept_model_hashes,",
+   "killers": [
+    "src/migration/setup_acceptance_given_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "no guard in create_facts_batch",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      self.touched_secret_values.push(sv)\n    }\n    self.derived_guard.check_action_create(\n      entity_name,\n      data,\n      self.interaction_visibility,\n    )",
+     "new": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      self.touched_secret_values.push(sv)\n    }"
+    }
+   ],
+   "killers": [
+    "src/action_derived_guard_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in delete_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::delete_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  self.derived_guard.check_delete(entity_name)",
+     "new": "pub async fn ActionWriteContext::delete_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)"
+    }
+   ],
+   "killers": [
+    "src/action_derived_guard_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in create_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_relation_write(relation_name, properties)",
+     "new": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/action_derived_guard_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in update_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_relation_write(relation_name, properties)",
+     "new": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/action_derived_guard_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in delete_relation",
+   "file": "src/runtime/controller.mbt",
+   "old": "  self.derived_guard.check_relation_delete(relation_name)\n  self.storage.delete_relation_in_tx(",
+   "new": "  self.storage.delete_relation_in_tx(",
+   "killers": [
+    "src/action_derived_guard_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in create_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_action_create(\n    entity_name,\n    data,\n    self.interaction_visibility,\n  )",
+     "new": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "no guard in update_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )",
+     "new": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "rerun_post_commit hands the handlers the events of the application",
+   "edits": [
+    {
+     "file": "src/runtime/post_commit.mbt",
+     "old": "  let results : Array[SideEffectResultEntry] = []\n  let failures : Array[PostCommitPhaseFailure] = []\n  self.run_post_commit_handlers(\n    interaction_name,\n    redacted_ctx,\n    event_id,\n    redacted_mutations,\n",
+     "new": "  let results : Array[SideEffectResultEntry] = []\n  let failures : Array[PostCommitPhaseFailure] = []\n  self.run_post_commit_handlers(\n    interaction_name,\n    redacted_ctx,\n    event_id,\n    mutations,\n"
+    }
+   ],
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  }
+ ]
+}
