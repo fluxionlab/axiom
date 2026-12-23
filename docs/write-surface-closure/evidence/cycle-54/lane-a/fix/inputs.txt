@@ -1,4 +1,7 @@
-[派发] 42: 派发请求与派发选项：OOS-38。三个收机密的入口见 README 的登记表
+[副本] 2: 排序：核对「不得按机密向量列排距离」的与执行的是同一份；Controller 与 PostCommitContext 的派发把查询放在 DispatchOptions 里，同走这一处。查询的其余部分不问规则，改了只影响读到什么（OOS-38）
+    runtime BusinessTransactionScope::dispatch(query? : GetQueryOptions?)
+    runtime BusinessTransactionScope::dispatch_internal(query? : GetQueryOptions?)
+[派发] 40: 派发请求与派发选项：OOS-38；其中 Get 查询的排序取副本，见上一行。三个收机密的入口见 README 的登记表
     async_computations drain_due_triggers(options? : @runtime.DispatchOptions)
     async_computations settle_external_process(options? : @runtime.DispatchOptions)
     async_computations AsyncComputationEngine::cleanup_async_tasks(options? : @runtime.DispatchOptions)
@@ -20,9 +23,7 @@
     runtime ActionWriteContext::dispatch(InteractionContext)
     runtime AfterDispatchContext::dispatch(InteractionContext)
     runtime BusinessTransactionScope::dispatch(InteractionContext)
-    runtime BusinessTransactionScope::dispatch(query? : GetQueryOptions?)
     runtime BusinessTransactionScope::dispatch_internal(InteractionContext)
-    runtime BusinessTransactionScope::dispatch_internal(query? : GetQueryOptions?)
     runtime BusinessTransactionScope::rerun_post_commit(InteractionContext)
     runtime ConditionCheckContext::dispatch(InteractionContext)
     runtime Controller::dispatch(InteractionContext)
@@ -212,13 +213,13 @@
     runtime Controller::register_record_mutation_side_effect(@core.RecordMutationSideEffect)
 [声明] 1: 登记时留着应用的值；自定义类型的编码由应用的函数定（OOS-09 同类）。没有用探针试
     storage PropertyTypeRegistry::register(PropertyTypeCodec)
-[副本] 2: 第一条语句之前经脱敏函数复制，处理函数收到的是那一份；读码，没有用探针试
+[副本] 2: 第一条语句之前经脱敏函数复制，处理函数收到的是那一份
     runtime Controller::rerun_post_commit(mutations? : Array[@storage.RecordMutationEvent])
     runtime Controller::rerun_post_commit(after_dispatch_context? : Map[String, @json.Json])
 [当场] 2: 同步函数，一律抛错，不读这些参数
     runtime BusinessTransactionScope::rerun_post_commit(mutations? : Array[@storage.RecordMutationEvent])
     runtime BusinessTransactionScope::rerun_post_commit(after_dispatch_context? : Map[String, @json.Json])
-[传递] 2: 原样交给应用自己登记的钩子，框架不写（OOS-37）
+[传递] 2: 应用自己交来的事件或主体，在这一次调用里交给它自己登记的钩子；框架不从里面读、不写。没有用探针试
     runtime Controller::notify_after_commit(Array[@storage.RecordMutationEvent])
     runtime Controller::notify_pii_erasure_hooks_with_context_in_tx(PiiErasureHookContext)
 [副本] 1: 第一条语句之前逐个核对并放进自己的 Map，之后只读它（原有）
@@ -239,7 +240,18 @@
     runtime DerivedFieldGuard::check_action_update(Map[String, @driver.SqlValue])
     runtime DerivedFieldGuard::check_relation_write(Map[String, @driver.SqlValue])
     runtime DerivedFieldGuard::check_write(Map[String, @driver.SqlValue])
-[只读] 156: 函数只发查询，不写任何东西；改了参数只影响自己读到什么。没有用探针试
+[副本] 10: 第一条语句之前；读与去掉机密列用同一份。十个方法都到这一处
+    . ManagedRuntime::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime ActionWriteContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime AfterDispatchContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime BusinessTransactionScope::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime ConditionCheckContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime Controller::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime PostCommitContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime SideEffectContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime StorageTransactionScope::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+    runtime TransactionalAuditContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
+[只读] 146: 不问规则：只发查询、不写；去掉或登记机密只看实体名（String）与读回的行，lookups 除外，见上一行。改了参数只影响自己读到什么（OOS-45）。没有用探针试
     . ManagedRuntime::aggregate(@storage.AggregateRequest)
     . ManagedRuntime::count(match_exp? : @storage.MatchExp)
     . ManagedRuntime::find_one(@storage.MatchExp)
@@ -252,7 +264,6 @@
     . ManagedRuntime::find_records(query? : @storage.AttributeQuery)
     . ManagedRuntime::find_records(modifier? : @storage.Modifier?)
     . ManagedRuntime::hydrate_lookups(Array[@storage.Record])
-    . ManagedRuntime::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime ActionWriteContext::aggregate(@storage.AggregateRequest)
     runtime ActionWriteContext::count(match_exp? : @storage.MatchExp)
     runtime ActionWriteContext::find_one(@storage.MatchExp)
@@ -263,7 +274,6 @@
     runtime ActionWriteContext::find_records(match_exp? : @storage.MatchExp)
     runtime ActionWriteContext::find_records(query? : @storage.AttributeQuery)
     runtime ActionWriteContext::hydrate_lookups(Array[@storage.Record])
-    runtime ActionWriteContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime AfterDispatchContext::aggregate(@storage.AggregateRequest)
     runtime AfterDispatchContext::count(match_exp? : @storage.MatchExp)
     runtime AfterDispatchContext::find_one(@storage.MatchExp)
@@ -274,7 +284,6 @@
     runtime AfterDispatchContext::find_records(match_exp? : @storage.MatchExp)
     runtime AfterDispatchContext::find_records(query? : @storage.AttributeQuery)
     runtime AfterDispatchContext::hydrate_lookups(Array[@storage.Record])
-    runtime AfterDispatchContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime BusinessTransactionScope::aggregate(@storage.AggregateRequest)
     runtime BusinessTransactionScope::count(match_exp? : @storage.MatchExp)
     runtime BusinessTransactionScope::find_one(@storage.MatchExp)
@@ -285,7 +294,6 @@
     runtime BusinessTransactionScope::find_records(match_exp? : @storage.MatchExp)
     runtime BusinessTransactionScope::find_records(query? : @storage.AttributeQuery)
     runtime BusinessTransactionScope::hydrate_lookups(Array[@storage.Record])
-    runtime BusinessTransactionScope::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime ComputationContext::aggregate(@storage.AggregateRequest)
     runtime ComputationContext::count(match_exp? : @storage.MatchExp)
     runtime ComputationContext::find_first_relation_by_fields_for_update(Array[(String, @driver.SqlValue)])
@@ -308,7 +316,6 @@
     runtime ConditionCheckContext::find_records(match_exp? : @storage.MatchExp)
     runtime ConditionCheckContext::find_records(query? : @storage.AttributeQuery)
     runtime ConditionCheckContext::hydrate_lookups(Array[@storage.Record])
-    runtime ConditionCheckContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime Controller::aggregate(@storage.AggregateRequest)
     runtime Controller::count(match_exp? : @storage.MatchExp)
     runtime Controller::find_one(@storage.MatchExp)
@@ -321,7 +328,6 @@
     runtime Controller::find_records(query? : @storage.AttributeQuery)
     runtime Controller::find_records(modifier? : @storage.Modifier?)
     runtime Controller::hydrate_lookups(Array[@storage.Record])
-    runtime Controller::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime PostCommitContext::aggregate(@storage.AggregateRequest)
     runtime PostCommitContext::count(match_exp? : @storage.MatchExp)
     runtime PostCommitContext::find_one(@storage.MatchExp)
@@ -332,7 +338,6 @@
     runtime PostCommitContext::find_records(match_exp? : @storage.MatchExp)
     runtime PostCommitContext::find_records(query? : @storage.AttributeQuery)
     runtime PostCommitContext::hydrate_lookups(Array[@storage.Record])
-    runtime PostCommitContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime SideEffectContext::aggregate(@storage.AggregateRequest)
     runtime SideEffectContext::count(match_exp? : @storage.MatchExp)
     runtime SideEffectContext::find_one(@storage.MatchExp)
@@ -343,7 +348,6 @@
     runtime SideEffectContext::find_records(match_exp? : @storage.MatchExp)
     runtime SideEffectContext::find_records(query? : @storage.AttributeQuery)
     runtime SideEffectContext::hydrate_lookups(Array[@storage.Record])
-    runtime SideEffectContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime StorageTransactionScope::aggregate(@storage.AggregateRequest)
     runtime StorageTransactionScope::count(match_exp? : @storage.MatchExp)
     runtime StorageTransactionScope::find_one(@storage.MatchExp)
@@ -354,7 +358,6 @@
     runtime StorageTransactionScope::find_records(match_exp? : @storage.MatchExp)
     runtime StorageTransactionScope::find_records(query? : @storage.AttributeQuery)
     runtime StorageTransactionScope::hydrate_lookups(Array[@storage.Record])
-    runtime StorageTransactionScope::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     runtime TransactionalAuditContext::aggregate(@storage.AggregateRequest)
     runtime TransactionalAuditContext::count(match_exp? : @storage.MatchExp)
     runtime TransactionalAuditContext::find_one(@storage.MatchExp)
@@ -365,7 +368,6 @@
     runtime TransactionalAuditContext::find_records(match_exp? : @storage.MatchExp)
     runtime TransactionalAuditContext::find_records(query? : @storage.AttributeQuery)
     runtime TransactionalAuditContext::hydrate_lookups(Array[@storage.Record])
-    runtime TransactionalAuditContext::hydrate_lookups(Array[@storage.EquiJoinLookupSpec])
     storage ERStorage::aggregate(AggregateRequest)
     storage ERStorage::aggregate_in_tx(AggregateRequest)
     storage ERStorage::count(match_exp? : MatchExp)
@@ -406,5 +408,5 @@
     storage ERStorage::match_foreign_key_hosts(RelationMapping)
     storage ERStorage::match_foreign_key_hosts(MatchExp)
 
-public functions 1148; parameters with a verdict 357: 只读 158, 声明 55, 派发 42, 副本 40, 当场 26, 只写入 11, 删除 9, 测试 7, 无间隔 6, 传递 2, 登记 1
-left out: with a capability 101, kernel objects 76, synchronous and not kept 407; rows 50; bad 0
+public functions 1148; parameters with a verdict 357: 只读 148, 声明 55, 副本 52, 派发 40, 当场 26, 只写入 11, 删除 9, 测试 7, 无间隔 6, 传递 2, 登记 1
+left out: with a capability 101, kernel objects 76, synchronous and not kept 407; rows 52; bad 0

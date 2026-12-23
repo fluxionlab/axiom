@@ -1,0 +1,36 @@
+escape-proof: package src, target native, pre-fix ref 2b6bf46 (2b6bf46), filter 'lookups an action*'
+escape-proof: overlaid 71 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test secret_rule_changed_later_test.mbt:59 ("lookups an action changes after handing them over do not bring a secret out") failed: src/secret_rule_changed_later_test.mbt:127:3-130:4@fluxionlab/axiom FAILED: `"as given: read c1/-, kept {\"read\":\"c1/-\"}\ncleared: read c1/TOKEN-1, kept {\"read\":\"c1/TOKEN-1\"}\nreplaced: read c1/TOKEN-1, kept {\"read\":\"c1/TOKEN-1\"}" != "as given: read c1/-, kept {\"read\":\"c1/-\"}\ncleared: read c1/-, kept {\"read\":\"c1/-\"}\nreplaced: read c1/-, kept {\"read\":\"c1/-\"}"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target native, pre-fix ref 2b6bf46 (2b6bf46), filter 'an order a Get*'
+escape-proof: overlaid 71 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test secret_rule_changed_later_test.mbt:268 ("an order a Get query changes after handing it over does not return the distance to a secret vector") failed: src/secret_rule_changed_later_test.mbt:354:3-354:59@fluxionlab/axiom FAILED: `"3 statements: Some(Float(1)), Some(Float(0)), Some(Float(0))\n3 statements: Some(Float(1)), Some(Float(0)), Some(Float(0))" != "3 statements: Some(Float(0)), Some(Float(0)), Some(Float(0))\n3 statements: Some(Float(0)), Some(Float(0)), Some(Float(0))"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 2b6bf46 (2b6bf46), filter 'lookups an action*'
+escape-proof: overlaid 71 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test secret_rule_changed_later_test.mbt:59 ("lookups an action changes after handing them over do not bring a secret out") failed: src/secret_rule_changed_later_test.mbt:127:3-130:4@fluxionlab/axiom FAILED: `"as given: read c1/-, kept {\"read\":\"c1/-\"}\ncleared: read c1/TOKEN-1, kept {\"read\":\"c1/TOKEN-1\"}\nreplaced: read c1/TOKEN-1, kept {\"read\":\"c1/TOKEN-1\"}" != "as given: read c1/-, kept {\"read\":\"c1/-\"}\ncleared: read c1/-, kept {\"read\":\"c1/-\"}\nreplaced: read c1/-, kept {\"read\":\"c1/-\"}"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 2b6bf46 (2b6bf46), filter 'an order a Get*'
+escape-proof: overlaid 71 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test secret_rule_changed_later_test.mbt:268 ("an order a Get query changes after handing it over does not return the distance to a secret vector") failed: src/secret_rule_changed_later_test.mbt:354:3-354:59@fluxionlab/axiom FAILED: `"3 statements: Some(Float(1)), Some(Float(0)), Some(Float(0))\n3 statements: Some(Float(1)), Some(Float(0)), Some(Float(0))" != "3 statements: Some(Float(0)), Some(Float(0)), Some(Float(0))\n3 statements: Some(Float(0)), Some(Float(0)), Some(Float(0))"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
