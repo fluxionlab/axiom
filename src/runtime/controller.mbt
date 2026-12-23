@@ -1519,9 +1519,12 @@ pub fn Controller::register_pii_erasure_hook(
 /// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
 /// inside an active transaction `tx`, returning the total number of erased/pseudonymized
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
-/// automatically via the trait's default implementation.
-async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
+/// automatically via the trait's default implementation. The kernel capability parameter
+/// keeps it inside this module: it is the second half of an erasure, and called alone it
+/// would leave the fact rows as they were.
+pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   ctx : PiiErasureHookContext,
 ) -> Int32 raise RuntimeError {

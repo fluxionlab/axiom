@@ -1379,9 +1379,9 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 - **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 3 个文件与基线逐段比，共 100 段。本步裁定的两个文件 61 段，其中 46 段落在本步各表的行范围里，输出 `evidence/cycle-54/lane-b-step5/class-b.txt`、`rev-compare.txt`。另 15 段由前面的里程碑登记：`run_atomic_baseline_suite` 4 段（基线 890–1076，M-01 第 4 步 W2-A），`run_batch_260_benchmark` 11 段（基线 347–445，C2-59，M-05 第 (6) 步首批）。第三个文件 `src/now_ms_default_insert_paths_test.mbt` 39 段，本步只加了基线 1014 处的一条断言；其余由第 (1)、(2) 步与 M-05 登记，基线 365 一段在第 (2) 步验收的 `evidence/cycle-54/lane-b-acceptor/class-b/class-b.txt` 里已经同样列为不在表中，不是本步带来的。本步的 46 段都读过，没有与被删写面无关的改动。其中 8 段在单元之内或 schema 里、不在任何一组的行范围里，都是新交互的声明、登记与处理器：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 230、1113、1117、1168、1191，`src/v21_batch_create_and_facade_test.mbt` 103、108、140。M6-03 的差异里还含 M-01 第 4 步 B1–B3 已删的原子写（1241、1276、1289、1394、1402）。
 
 
-### M-06 返工：通知擦除钩子的两个方法收起（账本 N-180，第 55 圈 B 路）
+### M-06 返工：通知擦除钩子的两个方法对应用关闭（账本 N-180，第 55 圈 B 路）
 
-`Controller::notify_pii_erasure_hooks_with_context_in_tx` 改为不公开，`Controller::notify_pii_erasure_hooks_in_tx` 删去。原来直接调用它们的两个测试改经 `Controller::erase_subject`。
+`Controller::notify_pii_erasure_hooks_with_context_in_tx` 要传内核能力（`@kernel.Cap`），应用造不出；`Controller::notify_pii_erasure_hooks_in_tx` 删去。原来直接调用它们的两个测试改经 `Controller::erase_subject`。
 
 | 文件与测试 | 原来断言的 | 现在 |
 |---|---|---|

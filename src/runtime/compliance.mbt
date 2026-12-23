@@ -2265,7 +2265,9 @@ async fn Controller::erase_subject_in_tx(
     external_blobs=final_blobs_to_delete.copy(),
   )
   let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
-    tx, hook_ctx,
+    @kernel.Cap::mint(),
+    tx,
+    hook_ctx,
   )
 
   if run_before_commit {
