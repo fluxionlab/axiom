@@ -44,7 +44,7 @@ same
 $ cite_check.py, A2 A1 and A1 A2
 # rows citing: 0, 0
 $ unadjudicated.py with 9b829e7 in m4.txt
-unadjudicated-m04-rows: 325 (all 19 counted as adjudicated; with the 10 rows sent back: 335)
+unadjudicated-m04-rows: 325 (all 19 counted as adjudicated; with the 9 rows sent back: 334)
 $ git grep -n -E "[.]schema[.](schema|table_map)" 9b829e7b -- src/async_computations, without tests
 0 lines; of [.]schema of an engine outside engine_schema.mbt: 27 lines
 $ every place in the nine .mbti that gives the application a TransactionConn or a DatabaseDriver without a capability
