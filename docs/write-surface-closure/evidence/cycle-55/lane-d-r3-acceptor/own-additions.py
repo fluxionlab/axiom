@@ -28,7 +28,7 @@ for l in rows:
     if c[5]=='未归类': continue
     m=set(re.findall(r'位置取自 (?:M-05 第 \(5\) 步提交 )?([0-9a-f]{7})',c[3]+c[-1]))
     if len(m)!=1: print(rid,'marks',m); continue
-    rev=m.pop(); path=None; res={}
+    rev=m.pop(); path=None; res={}; cnt=0
     for cell in (c[3],c[-1]):
         path=None
         for q in re.finditer(r'`(src/[^`: ]+)(?::(\d+))?`|`:(\d+)`',cell):
@@ -37,6 +37,7 @@ for l in rows:
             if path.endswith('.mbti'):
                 x=f(rev,path)[int(n)-1]; r=('same' if x in f(T,path) else 'DIFF',x[:60])
             else: r=cmpblk(rev,path,int(n))
+            cnt+=1
             if r[0]!='same': res[(path,n)]=r
     ids=set(re.findall(r'\b(?:TR|HX|OV|SC|AD|SW)-\d{3}\b',c[-1]))-{rid}
-    print(rid,rev,c[5][:8],'|',res or 'all same','|',' '.join(sorted(ids)))
+    print(rid,rev,c[5][:8],'|',f'{cnt} read',res or ('all same' if cnt else 'nothing read'),'|',' '.join(sorted(ids)))

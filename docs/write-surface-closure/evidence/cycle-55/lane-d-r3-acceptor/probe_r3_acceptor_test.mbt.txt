@@ -58,14 +58,18 @@ async fn r3_said(f : async () -> Unit) -> String {
 
 ///|
 async fn r3_rows(ctrl : @runtime.Controller) -> String {
-  let none = @runtime.InteractionContext::new()
-  let n : Ref[Int] = Ref(0)
+  let names : Array[String] = []
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="count"),
-    async fn(bt) { n.val = bt.find_records("R3Box").length() },
+    async fn(bt) {
+      for r in bt.find_records("R3Box") {
+        if r.get("name") is Some(@driver.SqlValue::Text(s)) {
+          names.push(s)
+        }
+      }
+    },
   )
-  ignore(none)
-  "rows of R3Box " + n.val.to_string()
+  "rows of R3Box [" + names.join(",") + "]"
 }
 
 ///|

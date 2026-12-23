@@ -1,15 +1,15 @@
 # probe_r3_acceptor_test.mbt.txt on 36265844, as src/runtime/probe_r3_acceptor_test.mbt, native, SQLite (compiler warnings left out)
 inner transaction | Reentrant (run_in_business_transaction cannot be nested or re-entered (active=r3)) | called false
 in a savepoint | outer Reentrant (a savepoint of business transaction 'r3' is open; until it ends, only the scope its callback was given can be used) | given ok
-rows of R3Box 1
+rows of R3Box [Put]
 alone | retention true
 in a transaction | retention false
 in a transaction | retention false
 the transaction | retention true | of its dispatches true,true
-dispatch running | Reentrant (a dispatch of business transaction 'r3' is running; its scope cannot be used until that dispatch ends) | rows of R3Box 1
-savepoint open | Reentrant (a savepoint of business transaction 'r3' is open; until it ends, only the scope its callback was given can be used) | rows of R3Box 0
-transaction ended | Aborted (business transaction 'r3' is already aborted or closed; further operations are rejected) | rows of R3Box 0
-savepoint ended | Aborted (the savepoint of business transaction 'r3' that this scope was given for has ended) | rows of R3Box 0
+dispatch running | Reentrant (a dispatch of business transaction 'r3' is running; its scope cannot be used until that dispatch ends) | rows of R3Box [Slow]
+savepoint open | Reentrant (a savepoint of business transaction 'r3' is open; until it ends, only the scope its callback was given can be used) | rows of R3Box []
+transaction ended | Aborted (business transaction 'r3' is already aborted or closed; further operations are rejected) | rows of R3Box []
+savepoint ended | Aborted (the savepoint of business transaction 'r3' that this scope was given for has ended) | rows of R3Box []
 Total tests: 3, passed: 3, failed: 0.
 
 # the two probes of evidence/cycle-55/lane-b-m06/probes on 36265844, native, SQLite and the isolated PostgreSQL: lines sorted, against those recorded there under == native
