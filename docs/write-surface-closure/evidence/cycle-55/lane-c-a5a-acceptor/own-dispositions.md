@@ -44,3 +44,14 @@
 ## 判断数
 
 我的估计是 11 到 12：OV-003 与 OV-010 一组；OV-008 与 OV-009 是否一组看文字。
+
+# 续：返工另裁的两行（OV-006、OV-017）
+
+写于读返工的依据、提案与证据之前。写之前知道的：派发文字（卡片 3、4 照我的建议，OV-017 与 OV-003 同一条，OV-006 不等 OV-005），返工提交的标题与文件统计。代码仍是 `8efac751`。
+
+| 行 | 归类 | 处置 | 前提 | 主要理由 |
+|---|---|---|---|---|
+| OV-006 | 由声明驱动的框架写 | 不关闭 | 不带 | 变体只带一段说明文字，给不出表、列、行与值。运行期在增量与事件两支收到它，改调同一个 handle、同一个上下文、同一个宿主的 `compute_full`（`src/runtime/scheduler.mbt:2280`、`:2304`），应用的是那次的输出，写归那一种的行。`compute_full` 自己交回它时，运行期与迁移都什么也不写（`src/runtime/scheduler.mbt:1535`、`src/migration/recompute_executor.mbt:2688`）。不写原因文字：它不进库 |
+| OV-017 | 本项关闭 | 删除（D-13 (iii) (I2) 点名载荷） | 不带 | 载荷已从 `.mbti` 消失，只剩标记（`src/async_computations/pkg.generated.mbti:138`）。标记的去处有两个：`handle_async_return` 经 `apply_return_result_in_tx` 什么也不做（`src/async_computations/handle.mbt:214`）；立即得出结果的一支换成 `ComputationOutput::Mutations`（`:341`），归 OV-003。传播的事件取自上下文记下的写，不取自变体。任务标为已应用是 TR-013 的写，与变体无关 |
+
+反例要留意：依据若说 OV-017「只有一处」，漏了 `Resolved` 一支；OV-006 若说「另算的那一种不会再是它自己」，不成立。
