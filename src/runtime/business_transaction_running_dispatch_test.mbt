@@ -261,3 +261,59 @@ async test "running dispatch: left behind, it keeps the known secret values out 
     })
   }
 }
+
+///|
+/// Its next attempt would begin after the savepoint has ended, in what is around it.
+async test "running dispatch: left behind by a savepoint while it waits for the next attempt" {
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for fails in [false, true] {
+      on_both_dbs("running_left_backoff", async fn(db, on) {
+        let attempts = Ref(0)
+        let ctrl = running_controller(db, attempts)
+        let savepoint = Ref("kept")
+        let ended = kept_said(async fn() {
+          let _ = ctrl.run_in_business_transaction(
+            @runtime.BusinessTransactionOptions::new(
+              name="running",
+              on_dispatch_error=mode,
+              retry_backoff_ms=[200],
+            ),
+            async fn(bt) {
+              @async.with_task_group(async fn(group) {
+                bt.with_savepoint(async fn(sp) {
+                  group.spawn_bg(allow_failure=true, async fn() {
+                    let _ = sp.dispatch(
+                      "Conflicts",
+                      @runtime.InteractionContext::new(),
+                    )
+                  })
+                  while attempts.val == 0 {
+                    @async.sleep(2)
+                  }
+                  // The rollback of the first attempt is over
+                  @async.sleep(80)
+                  if fails {
+                    fail("the callback fails")
+                  }
+                }) catch {
+                  _ => savepoint.val = "taken back"
+                }
+              })
+            },
+          )
+          "committed"
+        })
+        assert_eq(
+          (
+            on,
+            fails,
+            savepoint.val,
+            ended,
+            ctrl.find_records("RunBox").length(),
+          ),
+          (on, fails, "taken back", "closed", 0),
+        )
+      })
+    }
+  }
+}
