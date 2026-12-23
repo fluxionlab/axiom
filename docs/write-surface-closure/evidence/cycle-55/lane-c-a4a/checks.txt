@@ -1,0 +1,21 @@
+# Checks of the first part of batch A4 on the step commit 05b3e0a4: 11 rows, TR-014 held back. src/ is that of 9b829e7b.
+$ git diff --stat 9b829e7b -- src
+
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+exit 0
+$ positions.py (last line)
+rows 57 errors 0
+exit 0
+$ changed_rows.py cf0d0fb2 05b3e0a4 TR-007,TR-008,TR-009,TR-010,TR-011,TR-012,AD-001,AD-002,AD-003,AD-004,AD-005 (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ cited_decls.py classified.d/c55-a4a.py 4219524 (last line)
+# batch c55-a4a.py: rows 11, adjudicated 11, declarations cited 39, text not found on 4219524: 0
+$ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy)
+unadjudicated-m04-rows: 314
+of the 11 rows still listed: 0; TR-014 is listed
+$ statements.py 9b829e7b, last search: calls of task_table_name and registered_computation_ids outside the tests
+0 places; the same expression over src/*_test.mbt on 9b829e7b: 13 places

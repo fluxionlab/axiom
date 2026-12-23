@@ -1,0 +1,40 @@
+same	src/async_computations/ddl.mbt:1-31	pub fn resolve_task_table_name(	AD-001
+same	src/async_computations/ddl.mbt:251-261	fn scope_context_column_name(target : @runtime.ComputationTarget) -> String {	AD-005,TR-007
+same	src/async_computations/ddl.mbt:277-386	async fn setup_async_task_table(	TR-007
+same	src/async_computations/ddl.mbt:405-465	fn resolve_freshness_key(	TR-009
+same	src/async_computations/ddl.mbt:474-496	fn decode_async_schedule_envelope(	TR-009
+same	src/async_computations/engine.mbt:24-36	priv struct ControllerBoundHook {	TR-007,TR-008,TR-009,TR-010
+same	src/async_computations/engine.mbt:72-124	pub fn AsyncComputationEngine::register(	AD-001,AD-002,AD-003,AD-004,AD-005,TR-007,TR-008,TR-009,TR-010,TR-011,TR-012
+same	src/async_computations/engine.mbt:125-170	pub fn AsyncComputationEngine::attach(	AD-002,TR-007,TR-008,TR-009,TR-010
+same	src/async_computations/engine.mbt:171-217	fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {	AD-001,AD-002,AD-003,AD-004,AD-005,TR-007,TR-008,TR-009,TR-010,TR-011,TR-012
+same	src/async_computations/engine.mbt:218-230	fn DeclaredTables::computation_id(	AD-002
+same	src/async_computations/engine.mbt:231-269	fn collision_refusal(	AD-001,AD-002,AD-003,AD-004,AD-005,TR-007,TR-008,TR-009,TR-010,TR-011,TR-012
+same	src/async_computations/engine.mbt:270-329	fn pin_refusal(	AD-001,AD-002,AD-003,AD-004,AD-005,TR-007,TR-008,TR-009,TR-010,TR-011,TR-012
+same	src/async_computations/engine.mbt:330-355	fn admission_refusal(	AD-001,AD-002,AD-003,AD-004,AD-005,TR-007,TR-008,TR-009,TR-010,TR-011,TR-012
+same	src/async_computations/engine.mbt:392-419	fn AsyncComputationEngine::bound_refusal(	TR-011
+same	src/async_computations/engine.mbt:420-430	fn AsyncComputationEngine::require_entry(	AD-002,AD-004
+same	src/async_computations/engine.mbt:444-458	fn AsyncComputationEngine::bound_entry(	TR-011
+same	src/async_computations/engine.mbt:459-467	pub fn AsyncComputationEngine::task_table_name(	AD-003
+same	src/async_computations/engine.mbt:468-475	pub fn AsyncComputationEngine::registered_computation_ids(	AD-004
+same	src/async_computations/engine.mbt:476-528	async fn invalidate_unapplied_in_tx(	TR-008,TR-012
+same	src/async_computations/engine.mbt:529-662	async fn insert_pending_task_in_tx(	AD-005,TR-009
+same	src/async_computations/engine.mbt:663-713	async fn detach_host_tasks_on_delete_in_tx(	TR-010
+same	src/async_computations/engine.mbt:714-733	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(	TR-007
+same	src/async_computations/engine.mbt:781-808	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_sync_output_produced(	TR-008
+same	src/async_computations/engine.mbt:809-834	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_async_scheduled(	AD-005,TR-009
+same	src/async_computations/engine.mbt:835-865	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_mutations_propagated(	TR-010
+same	src/async_computations/engine.mbt:943-978	pub async fn AsyncComputationEngine::complete_task_as_worker(	TR-011
+same	src/async_computations/engine.mbt:979-1002	pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(	TR-012
+same	src/migration/ddl_executor.mbt:803-879	fn collect_schema_async_task_targets(	AD-001
+same	src/migration/manifest.mbt:1573-1597	fn encode_async_config_with_task_table(	AD-001
+same	src/migration/recompute_executor.mbt:1663-1687	async fn invalidate_async_tasks_for_target_in_tx(	AD-001
+same	src/runtime/controller.mbt:1065-1105	pub struct Controller {	TR-007,TR-008,TR-009,TR-010
+same	src/runtime/controller.mbt:1441-1450	pub fn Controller::register_async_hook(	TR-007,TR-008,TR-009,TR-010
+same	src/runtime/controller.mbt:2134-2187	pub async fn Controller::setup_with_mode(	TR-007
+same	src/runtime/controller.mbt:2188-2221	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {	TR-007
+same	src/runtime/pkg.generated.mbti:411-411	pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver	TR-011
+same	src/runtime/pkg.generated.mbti:883-883	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-011
+same	src/runtime/pkg.generated.mbti:930-930	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-011
+same	src/runtime/pkg.generated.mbti:941-941	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupActi	TR-011
+same	src/runtime/pkg.generated.mbti:942-942	async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise	TR-011
+# batch c55-a4a.py: rows 11, adjudicated 11, declarations cited 39, text not found on 4219524: 0
