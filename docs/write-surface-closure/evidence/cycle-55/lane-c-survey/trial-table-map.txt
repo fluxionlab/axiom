@@ -1,0 +1,21 @@
+moon check --target native: Finished. moon: ran 20 tasks, now up to date
+moon check --target js: Finished. moon: ran 26 tasks, now up to date
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+-pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
++pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
+--- a/src/storage/pkg.generated.mbti
++++ b/src/storage/pkg.generated.mbti
+-  table_map : EntityToTableMap
++pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+
+A callback that calls ctx.table_map() without the capability, on the same clone:
+Error: [4080]
+     ╭─[ src/zz_c55u_test.mbt:290:16 ]
+     │
+ 290 │     let note = ctx.table_map().entities.get("Note").unwrap()
+     │                ───────┬───────  
+     │                       ╰───────── This function has type (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.EntityToTableMap, which requires 2 arguments, but is given 1 arguments.
+─────╯
+Warning: [0067]
+     ╭─[ src/zz_c55u_test.mbt:293:40 ]
