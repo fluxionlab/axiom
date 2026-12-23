@@ -1,0 +1,20 @@
+# the variants of re-own.json the trial merge did not catch, on src/ of a71651b (d1c4cda), 2 trees, whole native suite
+   17.1  unchanged source: PASSES, 0 failing of 54 in the 10 selected files
+   19.5  2 trees ready, 10 variants
+  134.9  PASSES r secrets create_fact: 0 failing of 1201 (whole native suite, 108s)
+  229.6  caught r guard create_facts_batch: 1 failing of 1201 (whole native suite, 194s)
+            runtime/pg_transaction_protocol_test.mbt:520 ("Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZ
+  324.2  PASSES r secrets create_facts_batch: 0 failing of 1201 (whole native suite, 182s)
+  415.7  PASSES r secrets update_fact: 0 failing of 1201 (whole native suite, 178s)
+  509.0  PASSES r guard delete_fact: 0 failing of 1201 (whole native suite, 166s)
+  597.4  PASSES r guard create_relation: 0 failing of 1201 (whole native suite, 158s)
+  691.3  PASSES r secrets create_relation: 0 failing of 1201 (whole native suite, 174s)
+  783.8  PASSES r guard update_relation: 0 failing of 1201 (whole native suite, 167s)
+  876.0  caught r secrets update_relation: 1 failing of 1201 (whole native suite, 177s)
+            driver/pg_driver_test.mbt:727 ("real PostgreSQL SERIALIZABLE write-skew 40001 detection and transaction-bound connection isolation")
+  965.6  PASSES r setup: the accepted hashes: 0 failing of 1201 (whole native suite, 167s)
+  965.6  done: 8 PASSES, 2 caught
+
+# the two failures: neither is of the variant. The same change, the file alone, 4 times each: all pass
+r guard create_facts_batch: src/runtime/pg_transaction_protocol_test.mbt:659:7-659:47 FAILED: `false` is not true
+r secrets update_relation: src/driver/pg_driver_test.mbt:727 failed: TimeoutError

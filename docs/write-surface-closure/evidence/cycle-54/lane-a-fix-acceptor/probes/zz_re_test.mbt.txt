@@ -29,7 +29,7 @@ fn zr_lookup(target : String) -> @storage.EquiJoinLookupSpec {
 /// The secret an action or an after_dispatch handler reads with hydrate_lookups, and what is stored when the handler returns it.
 async test "zr lookups" {
   for place in ["action", "after_dispatch"] {
-    for how in ["find", "hydrate", "hydrate cleared", "hydrate replaced", "hydrate pushed"] {
+    for how in ["find", "hydrate", "hydrate cleared", "hydrate replaced", "hydrate pushed", "hydrate cleared at once", "hydrate replaced at once"] {
       let got = rcl_on_both("zr_l", async fn(inner) {
         let later : RclLater = { change: None }
         let driver : RclDriver = { inner, later }
@@ -49,6 +49,8 @@ async test "zr lookups" {
         let lookups = [zr_lookup("Vault")]
         let arm = fn() {
           match how {
+            "hydrate cleared at once" => lookups.clear()
+            "hydrate replaced at once" => lookups[0] = zr_lookup("Host")
             "hydrate cleared" => later.change = Some(() => lookups.clear())
             "hydrate replaced" => later.change = Some(() => lookups[0] = zr_lookup("Host"))
             "hydrate pushed" => later.change = Some(() => lookups.push(zr_lookup("Host")))

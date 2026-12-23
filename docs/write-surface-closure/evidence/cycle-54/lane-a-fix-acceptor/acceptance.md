@@ -162,7 +162,8 @@
 | 卡片 1 | **关闭**，限 `ActionWriteContext` 的写方法与两种上下文的条件。`BusinessTransactionScope`、`StorageTransactionScope` 的写方法仍越过，由 M-06 关闭（N-126 (1)） |
 | 卡片 2、3 | **关闭** |
 | 批准的 diff、处理函数、序列、清单、`fail_outbox`（N-126 (4)、N-127、N-128） | **接受** |
-| 清单 `fix/inputs.tsv` | 357 个里 347 个接受；`hydrate_lookups` 的 `lookups`（10 个方法各一个）判错，卡片 4 |
+| 清单的派生规则 `fix/inputs.py` | 漏掉一类：返回 trait 对象、又留着应用所给值的同步函数，2 个。结论不变，不越过规则；下一次一并补上 |
+| 清单的结论 `fix/inputs.tsv` | `hydrate_lookups` 的 `lookups`（10 个方法各一个）判错，卡片 4；「只读」一族的依据要重写；其余接受 |
 | 台账 | 与事实相符，有一句说反，见「台账」 |
 
 ## 未闭合缺陷
@@ -178,9 +179,12 @@
   | `find_records` | 明文 | `[REDACTED]` |
   | `hydrate_lookups`，不改 | 没有这一列 | 没有 |
   | `hydrate_lookups`，中途清空或替换 | 明文 | **明文** |
+  | `hydrate_lookups`，一开始就清空或替换（对照） | 没有这一行 | 没有 |
 
-- **根因机制与模块。** admission-policy（同台账：检查与使用之间输入可被调用方改动） · runtime。`src/runtime/read_query.mbt:282` 的 `ReadExecutor::hydrate_lookups` 在语句返回之后把应用的 `lookups` 交给 `redact_equi_join_lookups`，由它定哪些别名、哪些列要去掉。
-- **在任务基线上复现：** 能。`5f3fc84` 与 `e225a67` 上 `zr lookups` 逐行相同（native；`e225a67` 没有测试写入器，建行改用 `Controller::create_fact`），不是返工引入的。
+  对照说明它不等于「调用方当时就传了改后的参数」（N-127 (2) 登记为范围外的那一种）：一开始就清空或换掉，拿不到那一行；照原样查，机密列被去掉。明文只有中途改才拿得到。
+
+- **根因机制与模块。** admission-policy（同台账：检查与使用之间输入可被调用方改动） · runtime。`src/runtime/read_query.mbt:282` 的 `ReadExecutor::hydrate_lookups` 在语句返回之后把应用的 `lookups` 交给 `redact_equi_join_lookups`，由它定哪些别名、哪些列要去掉。它只读每项的 `alias_name` 与 `target_entity`，都不可变，所以能改的只有数组本身，不涉及更深的层。
+- **在任务基线上复现：** 能。`5f3fc84` 与 `e225a67` 上 `zr lookups` 逐行相同（native，没有跑「一开始就」的两行对照；`e225a67` 没有测试写入器，建行改用 `Controller::create_fact`），不是返工引入的。
 - **逃逸证明。** 最近的现有测试是 `src/runtime/v21_vector_and_lookup_hydration_test.mbt:837`、`:844`（各上下文的脱敏），在 `5f3fc84` 上是 `ESCAPE-PROOF: green`，native 与 js；它们不在中途改 `lookups`。
 - **逃逸类别：** B，缺维度，与台账同一维度。清单的派生列出了这个参数，错在结论：`find\w*`、`hydrate\w*` 等用一行正则一起判为「只读」，依据是「改了参数只影响自己读到什么」，没有看语句之后还读不读它。
 - **同类普查。** 公开的 `hydrate_lookups` 有 10 个（`Controller`、`ManagedRuntime` 与 8 种上下文），都到上面这一个函数；试了动作、`after_dispatch`、`Controller` 三个。`ERStorage` 的 `hydrate_equi_joins` 两个方法本来就不脱敏。其余「只读」的方法按实体名脱敏或登记，名字是字符串，改不了；查询之后不再用应用的值决定规则（读码）。派发的查询选项另见「要主 agent 定或登记的事」。
@@ -208,9 +212,9 @@
 ### 2. 清单
 
 - `inputs.py` 重跑，`bad 0`，输出与提交的相同。
-- 派生没有漏掉会越过规则的一类。查法：接口里出现的可变容器只有 `Map`、`Array`、`Json`，没有重名的类型；略去的内核对象，除接收者自己以外只有 `Schema`、`Controller`、`ERStorage`，它们公开的可变字段是 OOS-09；略去的 407 个同步参数里，同时收内核对象的 22 个函数逐个看过。其中 `build_computation_handle` 与 `build_computation_handle_from_binding`（各有门面的重导出）返回的是 trait 对象，留着应用的目标与声明，按派生规则本该列出而没有列；它们与已列出的 `*Handle::new` 同类，结论同为「声明」，不影响本项。
+- 派生规则漏掉一类，不越过规则。查法：接口里出现的可变容器只有 `Map`、`Array`、`Json`，没有重名的类型；略去的内核对象，除接收者自己以外只有 `Schema`、`Controller`、`ERStorage`，它们公开的可变字段是 OOS-09；略去的 407 个同步参数里，同时收内核对象的 22 个函数逐个看过。其中 `build_computation_handle` 与 `build_computation_handle_from_binding`（各有门面的重导出）返回的是 trait 对象，留着应用的目标与声明，本该列出而没有列：规则不认 trait 对象是会留下值的返回类型。它们与已列出的 `*Handle::new`、`ComputationRegistry::build_handle*` 同类，结论同为「声明」（OOS-09）。
 - 「无间隔」的 6 个逐个读过：参数在函数唯一的一条语句之前读完，之后不再读。成立。
-- 「只读」的 158 个：选了会越过脱敏的 `hydrate_lookups`，不成立，卡片 4。
+- 「只读」的 158 个：选了会越过脱敏的 `hydrate_lookups`，不成立，卡片 4。其余的只读过代码，没有发现第二处；不算锁定，依据要重写。
 - 结论写的是一族方法的正则，一行盖住 156 个参数；依据应回答「语句之后还读不读它，用来做什么」。
 
 ### 3. 红测试
@@ -219,8 +223,8 @@
 
 ### 4. 改到的传播代码与直写方法（N-130 (3)）
 
-- **所改的规则有测试。** `0738710` 没有改七个直写方法，也没有改它们经过的传播代码；改的是动作的写方法、条件、`after_dispatch`、结算、序列与迁移。工作者的 66 个变体全部被抓到。
-- **挨着的规则没有测试（不阻塞）。** 本角色把动作写方法里问派生列守卫的语句逐个去掉：`create_fact`、`update_fact` 被抓到；`create_facts_batch`、`delete_fact`、`create_relation`、`update_relation` 四条，全套测试都通过。它们是真规则：一起去掉之后，动作能写下伪造的派生列与链接属性，能删掉派生实体的行（`probes/zz_gd_test.mbt.txt`、`probes/zg-out.txt`，两库）；现在的代码都拒绝。见「要主 agent 定或登记的事」第 3 条。
+- **所改的规则有测试。** `0738710` 没有改七个直写方法。它们经过的传播代码改了一处：直写之后运行的计算会调用 `ComputationContext` 的 `update_owned_entity`、`delete_owned_entity`，这两个方法开头加了条件的副本。所改的规则是「条件照交接时的内容」，由 `a condition a computation changes after handing it over finds what it found as given` 测，在 `39cf46a` 上红，去掉任一处副本都被抓到。这两个方法原有的规则（写权限、记录事件、并发核对），以前的变体在合入 B 路的试合并上重跑，也都被抓到（`variants/re-again.txt` 的 M、A、n02、n03）。`src/runtime` 的其余改动在动作的写方法与 `after_dispatch` 三处，直写方法不经过。
+- **挨着的规则没有测试（不阻塞）。** 本角色把动作写方法里问派生列守卫的语句逐个去掉：`create_fact`、`update_fact` 被抓到；`create_facts_batch`、`delete_fact`、`create_relation`、`update_relation` 四条，全套测试都通过。`delete_relation` 的守卫本次没有改到，没有做变体。这四条是真规则：一起去掉之后，动作能写下伪造的派生列与链接属性，能删掉派生实体的行（`probes/zz_gd_test.mbt.txt`、`probes/zg-out.txt`，两库）；现在的代码都拒绝。见「要主 agent 定或登记的事」第 3 条。
 
 ### 5. 台账
 
@@ -232,7 +236,7 @@
 
 1. `0738710` 的全部产品改动。
 2. `src/given_values_changed_later_test.mbt` 与 `src/migration/given_values_changed_later_wbtest.mbt`，`a71651b` 的内容。
-3. `fix/inputs.py`，与 `inputs.tsv` 中除 `lookups` 参数以外的结论。
+3. `inputs.tsv` 中「只读」以外各行的结论。`fix/inputs.py` 不锁定，见「清单」。
 4. 首次验收锁定的范围照旧；`boundary.py` 重跑 `bad 0`。
 
 ## 下一步要达成的结果
@@ -241,7 +245,7 @@
 
 - **不变量。** 交给 `hydrate_lookups` 的 `lookups` 在调用之后怎样改，返回的行里脱敏的列都与调用那一刻的 `lookups` 所定的相同。
 - **判据。** 先红后绿，两库、native 与 js；清空与替换各一格，经动作读到后查幂等记录里没有明文；取消修复，测试失败。
-- **完成条件。** 上一条成立；`inputs.tsv` 把 `lookups` 单列一行；台账两处改正；`.mbti` 不变，`ci.sh` 通过。
+- **完成条件。** 上一条成立；`inputs.tsv` 把 `lookups` 单列一行，「只读」一族的依据写明每个参数在语句之后还读不读、用来做什么；派生列出返回 trait 对象的那一类；台账两处改正；`.mbti` 不变，`ci.sh` 通过。
 - **预期与预计投入。** `zr lookups` 重跑，`hydrate cleared`、`hydrate replaced` 与 `hydrate` 三行相同。工作者 15–25 分钟，续验约 10 分钟（不含第二部分），1 轮。第二部分在它接受之后做，重跑派生用新的提交。
 
 ## 要主 agent 定或登记的事
@@ -250,6 +254,7 @@
 2. **OOS-38 可补一条后果**（探针，PostgreSQL，native 与 js）。`Get` 对机密向量列按距离排序会被拒绝；带 `iterative_scan` 时，拒绝之后、事务开始之前把查询选项里的排序列换成机密列，返回的就是到机密向量的距离。只影响返回，不落库，照 N-127 (2) 不阻塞。
 3. **动作的四条派生列守卫没有测试**（第 4 节）。直写方法删除之后，动作是应用写基础事实的主要入口，这四条不应到 M-06 完成时还没有测试。建议交给卡片 4 的返工一并补，或列为 M-06 的完成条件；四格都是「一开始就带着，被拒绝」，两库。
 4. **接受名单的副本没有测试。** 去掉 `src/migration/setup_acceptance.mbt` 里 `accept_model_hashes` 的复制，全套测试都通过。清单这一行判「副本」是对的，并写明没有用探针试。首次验收说过「原有」的格也要有去掉就失败的测试，建议同上一并补。
+5. **`src/runtime/pg_transaction_protocol_test.mbt:659` 又误报一次**（全套、2 棵树并行、机器忙）。N-130 (6) 定的是再出现一次就修屏障，条件已满足。`src/driver/pg_driver_test.mbt:727` 同时超时过一次。`ci.sh` 那一次没有失败。
 
 ## 门禁
 
@@ -264,5 +269,5 @@
 | `.mbti` | `39cf46a..a71651b` 无差异 | — |
 
 - **没有抓到的 9 个。** 四条派生列守卫与接受名单的副本，见「要主 agent 定或登记的事」第 3、4 条。其余四个是去掉写方法开头对所写机密的登记（`create_fact`、`update_fact`、`create_relation`、`update_relation`）：写成之后，派发结束前还会从事件里再收一次，所以只在写入失败、错误信息要脱敏时可能有差别。读码得出，没有试。没有跑成的一个是批量建行的同一种改动。
-- **在 `a71651b` 上的对照**（分清是本来没有测试，还是合入 B 路之后才没有）正在等锁，结果补在下一次提交。
+- **在 `a71651b` 上的对照。** 没有抓到的 9 个与没有跑成的 1 个，在 `a71651b` 上各跑一次全套（`variants/re-left.txt`）：没有一个被本该抓它的测试抓到。所以这些是 A 路分支上本来就没有的测试，不是 B 路改测试造成的。工具报「抓到」的有两个，都是误报：`r guard create_facts_batch` 失败在 `src/runtime/pg_transaction_protocol_test.mbt:659`，`r secrets update_relation` 失败在 `src/driver/pg_driver_test.mbt:727`（超时）；带着同样的改动单独跑这两个文件，各 4 次，都通过。
 - 只被墙钟断言或 `v2_hierarchy_retention_audit_test.mbt:395` 抓到的：没有。

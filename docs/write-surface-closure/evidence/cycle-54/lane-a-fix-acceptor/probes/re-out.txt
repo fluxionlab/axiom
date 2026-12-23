@@ -38,13 +38,17 @@ ZR condition | relation | update | changed=true | [peer=b own=-; peer=w own=-] l
 ZR controller lookups | cleared | code c1, token TOKEN-1
 ZR controller lookups | none | code c1, token absent
 ZR lookups | action | find | handler read TOKEN-1, returned {"echo":"read [REDACTED]"}, stored {"echo":"read [REDACTED]"}
+ZR lookups | action | hydrate cleared at once | handler read no row, returned {"echo":"read no row"}, stored {"echo":"read no row"}
 ZR lookups | action | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
 ZR lookups | action | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | action | hydrate replaced at once | handler read no row, returned {"echo":"read no row"}, stored {"echo":"read no row"}
 ZR lookups | action | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
 ZR lookups | action | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
 ZR lookups | after_dispatch | find | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate cleared at once | handler read no row, returned {"echo":"read no row"}, stored {"echo":"read no row"}
 ZR lookups | after_dispatch | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
 ZR lookups | after_dispatch | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | hydrate replaced at once | handler read no row, returned {"echo":"read no row"}, stored {"echo":"read no row"}
 ZR lookups | after_dispatch | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
 ZR lookups | after_dispatch | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
 ZR query options | public | Some(Float(0))
