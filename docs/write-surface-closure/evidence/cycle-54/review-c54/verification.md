@@ -1,0 +1,19 @@
+# 复评 c54 的取数与试跑
+
+基点 `68b619d`（产品代码与 A 路 `3a17f19` 相同）。在仓库之外的克隆里跑，没有跑全量。
+
+## 1. (A) 问规则读的，与随后用的，是不是同一份
+
+探针 `probes/zz_rv54_test.mbt.txt`、`probes/zz_rv54b_test.mbt.txt`，放进 `src/` 后用 `moon test --target native|js src/zz_rv54_test.mbt` 运行。改动由测试的驱动在第 k 条语句（含开事务）之前触发，不靠时序。输出 `01-handed-over.txt`、`01-tree.txt`；试改 `01-trial-fix.diff`。native 与 js 的输出逐行相同。
+
+| 来源 | 基点 | 试改 |
+|---|---|---|
+| `hydrate_lookups` 的十个公开入口，查询时清空或替换 `lookups`，两库 | 十个都交出机密明文 | 十个都没有这一列 |
+| 同上，改的是一项里面的数组（列名、连接的列） | 都没有这一列 | 相同；所以副本断一层就够 |
+| `Get`，不写事件，带 `iterative_scan`，核对之后改排序，PostgreSQL；有无数据策略各一 | 返回到机密向量的距离 | 返回原来那一列的距离 |
+| `Get`，写事件的一路，与不带 `iterative_scan` 的各路 | 核对之前改的被拒，之后改的不生效 | 相同 |
+| 动作的 `find_records`、`find_one`、`find_page`（两种分页，偏移分页另取第二页）、`lock_records`，请求的 12 种改法，在每条语句之前各改一次 | 幂等记录里没有明文，两库 | 相同 |
+
+- **探针能不能看见泄漏。** 去掉 `ActionWriteContext::find_records` 登记机密的一段再跑，`find_records` 一行报出泄漏，别的行不变。
+- **规则的调用处。** 对 `collect_secret_columns`、`append_record_secret_values`、`collect_secret_values_from_*`、`redact_*`、`is_property_path_secret`、`merge_get_*` 的全部非测试调用处逐个看过输入的来源。读方法里收下应用可变值的只有上表前两类；`rerun_post_commit` 收下应用的事件，在第一条语句之前复制（已锁定）。派生列守卫、写权限、审批与序列四组在 A 路两次验收里已锁定，这里只核对了每个调用处所在的声明开头确有副本，或输入是内核自己造的；`BusinessTransactionScope` 与 `StorageTransactionScope` 的写方法除外（M-06 删除）。
+- **读请求中途被改的后果**（OOS-45）。查询树核对之后把子节点下标改成越界：一开始就越界，报 `InvalidQuery`；核对之后改，native 与 js 都是数组越界，进程中止（`01-tree.txt`）。
