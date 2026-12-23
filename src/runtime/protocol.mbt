@@ -608,6 +608,7 @@ pub async fn ComputationContext::schedule_timer(
       created.append(hosts)
     }
   }
+  errdefer self.undone_events.append(hosts)
   self.write(record, async fn(tx, written) raise RuntimeError {
     // The hooks write inside this write, with turns of their own.
     let inside = {

@@ -507,6 +507,7 @@ priv struct CwwLeft {
   failed : Bool
   rows : String
   events : String
+  undone : String
   before : String
   /// The computation ended as one whose transaction may commit.
   ended : Bool
@@ -583,6 +584,7 @@ async fn cww_try(
       failed: failed.val,
       rows: cww_dump(inner, tables),
       events: "recorded \{shown(ctx.take_recorded_events(cap))}, handed out \{shown(emitted)}, hosts \{shown(created)}",
+      undone: shown(ctx.undone_events),
       before,
       ended: ended.val,
       statements,
@@ -809,6 +811,11 @@ async test "a computation's write: what a hook writes for a timer goes with the 
       assert_eq(
         (on, left.failed, left.rows == left.before, left.events),
         (on, raises, raises, "recorded , handed out , hosts " + hosts),
+      )
+      // It is still known for the secret values it may show.
+      assert_eq(
+        (on, left.undone),
+        (on, if raises { "Create Host [id,code]" } else { "" }),
       )
     }
   })
