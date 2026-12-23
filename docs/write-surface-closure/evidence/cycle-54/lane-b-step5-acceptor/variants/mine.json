@@ -1,0 +1,149 @@
+{
+ "files": [
+  "src/runtime/business_transaction_known_secrets_test.mbt",
+  "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+  "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "AV1 an aborted dispatch hands the body its error unredacted",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.aborted = true\n          raise lifted\n",
+     "new": "          self.aborted = true\n          raise lift_runtime_error(interaction_name, err)\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV2 only a dispatch that ends well reports its secret values",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  defer self.known_secret_values.append(secret_values)\n",
+     "new": "  let mut ended_well = false\n  defer {\n    if ended_well {\n      self.known_secret_values.append(secret_values)\n    }\n  }\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let redacted_events = self.controller.redact_mutation_events(final_events)\n",
+     "new": "    ended_well = true\n    let redacted_events = self.controller.redact_mutation_events(final_events)\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV3 a failed savepoint leaves its audit events",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      truncate_array(self.audit_events, saved_audit_events_len)\n",
+     "new": "      ignore(saved_audit_events_len)\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_transactional_audit_test.mbt"
+   ]
+  },
+  {
+   "name": "AV4 the rows an admission snapshot locks are not reported",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  collect_secret_values_from_snapshot(\n    self.schema.plan(),\n    self.storage.table_map,\n    snapshot,\n    secret_values,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV5 a failed handler does not report what only its events hold",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "        action_fn(write_ctx, ctx) catch {\n          err => {\n            collect_secret_values_from_events(\n              self.schema.plan(),\n              self.storage.table_map,\n              events,\n              secret_values,\n            )\n",
+     "new": "        action_fn(write_ctx, ctx) catch {\n          err => {\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV6 a side effect handler's error is not redacted",
+   "edits": [
+    {
+     "file": "src/runtime/post_commit.mbt",
+     "old": "              let msg = @storage.sanitize_secret_text(\n                err.to_string(),\n                secret_values,\n              )\n",
+     "new": "              let msg = err.to_string()\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV7 what a post_commit handler returns is redacted by names only",
+   "edits": [
+    {
+     "file": "src/runtime/post_commit.mbt",
+     "old": "            Some(j) => Some(redact_json_secrets(j, secret_keys, secret_values))\n",
+     "new": "            Some(j) => Some(redact_json_secrets(j, secret_keys, []))\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV8 the values are forgotten once the transaction commits",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      let drained_secrets = bt.known_secret_values.copy()\n",
+     "new": "      let drained_secrets : Array[String] = []\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt"
+   ]
+  },
+  {
+   "name": "AV9 hooks are not told before a dispatch in a transaction is released",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)\n  let outcome = match participation {",
+     "new": "  let outcome = match participation {"
+    }
+   ],
+   "killers": [
+    "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt"
+   ]
+  },
+  {
+   "name": "AV10 the phase 1 wave is propagated without the async hooks",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      phase1_wave,\n      self.hooks,\n      self.async_hooks,\n",
+     "new": "      phase1_wave,\n      self.hooks,\n      [],\n"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}

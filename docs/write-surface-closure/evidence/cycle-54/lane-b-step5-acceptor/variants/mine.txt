@@ -1,0 +1,26 @@
+   16.2  unchanged source: PASSES, 0 failing of 11 in the 5 selected files
+   18.7  2 trees ready, 10 variants
+  135.5  PASSES AV1 an aborted dispatch hands the body its error unredacted: 0 failing of 1211 (whole native suite, 111s)
+  142.0  caught AV2 only a dispatch that ends well reports its secret values: 2 failing of 3 (killers, 6s)
+            runtime/business_transaction_known_secrets_test.mbt:660 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:667 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  148.9  caught AV3 a failed savepoint leaves its audit events: 2 failing of 3 (killers, 7s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+  235.7  PASSES AV10 the phase 1 wave is propagated without the async hooks: 0 failing of 1211 (whole native suite, 209s)
+  344.5  caught AV4 the rows an admission snapshot locks are not reported: 3 failing of 1211 (whole native suite, 189s)
+            v21_related_record_lock_test.mbt:787 ("RelatedRecordLock functional parity, projection trimming, lock dedup, and secret redaction (SQLite + PostgreSQL)")
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL")
+            runtime/v212_record_guard_runtime_test.mbt:1294 ("RecordGuardSpec and Condition.status_hint full runtime matrix on SQLite and PostgreSQL")
+  442.3  PASSES AV5 a failed handler does not report what only its events hold: 0 failing of 1211 (whole native suite, 200s)
+  544.0  PASSES AV6 a side effect handler's error is not redacted: 0 failing of 1211 (whole native suite, 193s)
+  550.7  caught AV8 the values are forgotten once the transaction commits: 2 failing of 3 (killers, 7s)
+            runtime/business_transaction_known_secrets_test.mbt:660 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:667 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  558.9  caught AV9 hooks are not told before a dispatch in a transaction is released: 3 failing of 3 (killers, 8s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1370 ("BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoi
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1383 ("BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + Pos
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1398 ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLit
+  640.2  PASSES AV7 what a post_commit handler returns is redacted by names only: 0 failing of 1211 (whole native suite, 191s)
+  640.2  done: 5 PASSES, 5 caught
+exit 0
