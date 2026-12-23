@@ -1156,6 +1156,7 @@ ROWS.update({
 # A later file may name a row that an earlier one adjudicated again: it is given what the earlier one left. Files are taken in the plain order of
 # their names (c55-r2 after c55-r1, but c55-r10 before c55-r2). A function should assert the last marker 裁定：第 N 圈，位置取自 … it expects, so that a
 # file named out of order stops here. One file may name a row once: a key written twice in AGAIN is an error, not the last one taken.
+# For that, every dict display to the right of `AGAIN =` is made a _Once, nested ones too; AGAIN.update() and |= are not covered.
 AGAIN = {}   # id -> [(class, text or function), ...], in that order
 
 

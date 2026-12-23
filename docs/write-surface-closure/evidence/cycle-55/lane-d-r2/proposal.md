@@ -19,6 +19,10 @@
 
 探针 `probe.sh`、`probe.txt`（仓库已有的两个测试，在 `f921c81e` 的副本里，native，SQLite 与隔离的 PostgreSQL）：步长、起始值或名字与声明不同的 spec，经两个入口都被拒绝，`_RealDictionary_` 的行不变；比较之后才改的 spec，经两个入口都按声明的给号。「事务还没有开」是读码得出的，探针没有单独验证。
 
+两行里「没有交给应用的函数」「写有两处」「没有其它对象」：从 `allocate_reserved_range_in_tx` 起，收到上下文的函数与每处用法列在 `ctx-uses.txt`（`ctx-uses.py`）。只有播种与加步长两处写；其余是 `find_records`、`find_relations`、`get_internal_state`、`table_map`、`declared_sequence` 五种读，都在包内函数之间，没有一处交给应用登记的函数。
+
+两行的理由相同，只有 schema 的来源不同；没有按孪生行合计，各计 1 个。
+
 ## 3. 只有位置变了的：每处改动为什么不影响依据里的话
 
 | 改动 | 行 | 为什么不影响 |
@@ -42,7 +46,9 @@
 
 `classified.py` 的 `AGAIN` 改成每行一个列表：后一份输入里的同一行，以前一份的结果为原文。次序是文件名的字面次序，写法与注意在该文件的注释里（`c55-r10` 排在 `c55-r2` 之前；函数应当核对它所接的那次裁定的标记，次序错了就停）。
 
-同一份输入里写两次：原来 `AGAIN = {…}` 里重复的键由 Python 悄悄取最后一个，不报错；只有同一行又在 `ROWS` 又在 `AGAIN` 时才报。现在两种都报。这一处比派发说的「仍报错」多做了一点。没有管 `AGAIN.update(…)` 与 `|=`，现有输入都不这样写。
+同一份输入里写两次：原来 `AGAIN = {…}` 里重复的键由 Python 悄悄取最后一个，不报错；只有同一行又在 `ROWS` 又在 `AGAIN` 时才报。现在两种都报。这一处比派发说的「仍报错」多做了一点。没有管 `AGAIN.update(…)` 与 `|=`，现有输入都不这样写。改动比派发说的「要小」大，大的部分就是为了这一条；已告诉主 agent。
+
+`AGAIN` 的值由一项变成列表。`evidence` 与 `scripts` 里的 `.py`、`.sh` 除 `classified.py` 自己外没有读它的；导入该模块的脚本只用 `apply`、`ids`、`summary`、`GROUPS`、`ROWS`。
 
 对照在 `generator-controls.txt`，新旧两份 `classified.py` 都跑：
 
@@ -72,8 +78,9 @@
 
 ## 7. 没有验证的
 
-- 沿用判定的命令只读 `population.md`，对 HX-230、HX-231 没有跑；它们的位置由 `check.sh` 与 `positions.py` 核对。
+- 沿用判定的命令只读 `population.md`，不收 HX-230、HX-231（加进行清单试过，见 `carry-after.txt` 末尾）；它们的位置由 `check.sh` 与 `positions.py` 核对。
 - P1、P2 与 `f15` 清单、依据所引的 A5、A7、A4 的命令输出没有在 `f921c81e` 上重跑；第一步的验收者在 `21e7066f` 上重跑过 A5、A7 两份。
+- 「事务还没有开」只是读码。
 - 探针只跑了 native。
 
 ## 8. 下一步
