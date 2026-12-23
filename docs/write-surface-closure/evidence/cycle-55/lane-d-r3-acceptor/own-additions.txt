@@ -1,0 +1,70 @@
+HX-127 marks set()
+HX-128 2997531 非人口成员 | all same | HX-116 HX-118 HX-119
+HX-129 2997531 非人口成员 | all same | HX-118 HX-119 HX-130
+HX-130 2997531 非人口成员 | all same | HX-116 HX-129
+HX-131 b6663a9 由声明驱动的框架 | all same | TR-019
+HX-132 d9076f6 测试支撑例外 | all same | HX-127 HX-133 HX-139
+HX-133 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '26'): ('DIFF', 'pub async fn TestWriter::create_fact'), ('src/runtime/test_writer.mbt', '87'): ('DIFF', 'pub async fn TestWriter::create_fact')} | HX-132 TR-133
+HX-134 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '94'): ('DIFF', 'pub async fn TestWriter::create_facts_batch'), ('src/runtime/test_writer.mbt', '187'): ('DIFF', 'pub async fn TestWriter::create_facts_batch')} | HX-133 TR-134
+HX-135 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '192'): ('DIFF', 'pub async fn TestWriter::update_fact'), ('src/runtime/test_writer.mbt', '259'): ('DIFF', 'pub async fn TestWriter::update_fact')} | HX-133 TR-135
+HX-136 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '264'): ('DIFF', 'pub async fn TestWriter::delete_fact'), ('src/runtime/test_writer.mbt', '311'): ('DIFF', 'pub async fn TestWriter::delete_fact')} | HX-133 TR-136
+HX-137 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '315'): ('DIFF', 'pub async fn TestWriter::create_relation'), ('src/runtime/test_writer.mbt', '378'): ('DIFF', 'pub async fn TestWriter::create_relation')} | HX-133 TR-137
+HX-138 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '383'): ('DIFF', 'pub async fn TestWriter::update_relation'), ('src/runtime/test_writer.mbt', '445'): ('DIFF', 'pub async fn TestWriter::update_relation')} | HX-133 TR-138
+HX-139 d9076f6 测试支撑例外 | {('src/runtime/test_writer.mbt', '449'): ('DIFF', 'pub async fn TestWriter::delete_relation'), ('src/runtime/test_writer.mbt', '496'): ('DIFF', 'pub async fn TestWriter::delete_relation')} | HX-133 TR-139
+HX-140 b6663a9 由声明驱动的框架 | all same | HX-141
+HX-141 b6663a9 由声明驱动的框架 | all same | SC-002 SC-004
+HX-142 b6663a9 非人口成员 | all same | 
+HX-143 b6663a9 非人口成员 | all same | 
+HX-144 b6663a9 非人口成员 | all same | 
+HX-145 b6663a9 由声明驱动的框架 | all same | SC-004 TR-007 TR-010 TR-011
+HX-146 b6663a9 本项关闭（处置： | all same | TR-007 TR-010
+HX-147 b6663a9 非人口成员 | all same | 
+HX-148 b6663a9 非人口成员 | all same | 
+HX-149 b6663a9 非人口成员 | all same | 
+HX-151 b6663a9 非人口成员 | all same | 
+HX-152 b6663a9 非人口成员 | all same | 
+HX-153 b6663a9 非人口成员 | all same | 
+HX-156 b6663a9 非人口成员 | all same | HX-183
+HX-157 b6663a9 非人口成员 | all same | 
+HX-158 b6663a9 非人口成员 | all same | 
+HX-159 b6663a9 非人口成员 | all same | 
+HX-160 b6663a9 非人口成员 | all same | 
+HX-161 b6663a9 非人口成员 | all same | 
+HX-162 b6663a9 非人口成员 | all same | 
+HX-163 b6663a9 非人口成员 | all same | 
+HX-164 b6663a9 非人口成员 | all same | 
+HX-165 b6663a9 非人口成员 | all same | 
+HX-166 b6663a9 非人口成员 | all same | 
+HX-167 b6663a9 由声明驱动的框架 | all same | SC-001 SC-003
+HX-168 b6663a9 非人口成员 | all same | 
+HX-169 b6663a9 非人口成员 | all same | 
+HX-200 b6663a9 非人口成员 | all same | 
+HX-203 b6663a9 本项关闭（处置： | {('src/runtime/protocol.mbt', '579'): ('DIFF', 'pub async fn ComputationContext::schedule_timer')} | HX-052 SC-006 SC-009 SC-010 TR-036
+HX-170 b6663a9 非人口成员 | all same | 
+HX-171 b6663a9 非人口成员 | all same | 
+HX-173 b6663a9 非人口成员 | all same | 
+HX-174 b6663a9 由声明驱动的框架 | all same | TR-036 TR-145
+HX-175 b6663a9 非人口成员 | all same | 
+HX-176 b6663a9 非人口成员 | all same | 
+HX-177 b6663a9 非人口成员 | all same | 
+HX-178 b6663a9 非人口成员 | all same | 
+HX-179 b6663a9 非人口成员 | all same | 
+HX-180 b6663a9 非人口成员 | all same | 
+HX-181 b6663a9 非人口成员 | all same | 
+HX-182 b6663a9 非人口成员 | all same | 
+HX-183 b6663a9 本项关闭（处置： | all same | HX-156
+HX-184 b6663a9 非人口成员 | all same | HX-151
+HX-191 b6663a9 非人口成员 | all same | 
+HX-192 b6663a9 非人口成员 | all same | 
+HX-193 b6663a9 本项关闭（处置： | all same | SW-034
+HX-194 b6663a9 非人口成员 | all same | 
+HX-195 b6663a9 非人口成员 | all same | 
+HX-196 b6663a9 由声明驱动的框架 | all same | 
+HX-201 b6663a9 非人口成员 | all same | 
+HX-202 b6663a9 非人口成员 | all same | 
+HX-204 b6663a9 非人口成员 | all same | TR-131
+HX-206 b6663a9 非人口成员 | all same | 
+HX-198 b6663a9 非人口成员 | all same | 
+HX-199 b6663a9 非人口成员 | all same | 
+HX-230 f921c81 由声明驱动的框架 | all same | SW-003 SW-009 TR-071 TR-148 TR-149
+HX-231 f921c81 由声明驱动的框架 | all same | HX-059 SW-003 SW-009 TR-072 TR-148 TR-149
