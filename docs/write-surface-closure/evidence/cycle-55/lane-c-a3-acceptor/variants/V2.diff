@@ -1,0 +1,51 @@
+diff --git a/src/computations/count.mbt b/src/computations/count.mbt
+index e0e5370e..6db64d50 100644
+--- a/src/computations/count.mbt
++++ b/src/computations/count.mbt
+@@ -220,6 +220,7 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
+     }
+   }
+   self.trace.record_full_recompute()
++  ctx.write_unasked(@kernel.Cap::mint(), "variant")
+   let pred = self.resolve_predicate()
+   let (_sum, total) = compute_agg_full(
+     self.handle_id,
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index b449d8ab..821f837e 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -251,6 +251,7 @@ pub async fn ComputationContext::update_owned_entity(Self, String, @storage.Matc
+ pub async fn ComputationContext::update_owned_property(Self, String, String, String, @driver.SqlValue, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+ pub async fn ComputationContext::update_owned_relation_by_id(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.Record raise RuntimeError
+ pub async fn ComputationContext::upsert_owned_entity_by_key(Self, String, Array[String], Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.UpsertOutcome raise RuntimeError
++pub async fn ComputationContext::write_unasked(Self, @kernel.Cap, String) -> Unit raise RuntimeError
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) enum ComputationKind {
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 7332a767..dd8cdbe1 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -2894,3 +2894,22 @@ pub fn DerivedFieldGuard::check_relation_delete(
+     )
+   }
+ }
++
++///|
++/// Variant for an acceptance check: a write that asks no rule.
++pub async fn ComputationContext::write_unasked(
++  self : ComputationContext,
++  _cap : @kernel.Cap,
++  key : String,
++) -> Unit raise RuntimeError {
++  self.write(_ => (), async fn(tx, _) raise RuntimeError {
++    self.storage.set_global_value_in_tx(
++      @kernel.Cap::mint(),
++      tx,
++      key,
++      @driver.SqlValue::Int(1L),
++    ) catch {
++      err => raise RuntimeError::Storage(err)
++    }
++  })
++}

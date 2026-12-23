@@ -1,0 +1,20 @@
+schedule_timer	ok	first call after the rule: hook.on_schedule_timer
+lock_internal_state	ok	first call after the rule: lock_global_key_in_tx
+set_internal_state	ok	first call after the rule: set_global_value_in_tx
+atomic_compare_and_set_internal_state	ok	first call after the rule: atomic_compare_and_set_global_in_tx
+atomic_increment_internal_state	ok	first call after the rule: atomic_increment_global_in_tx
+set_owned_global_value	ok	first call after the rule: change_global_value_in_tx
+create_owned_entity	ok	first call after the rule: insert_entity_row_in_tx
+update_owned_entity	ok	first call after the rule: find_in_tx
+upsert_owned_entity_by_key	ok	first call after the rule: find_in_tx
+delete_owned_entity	ok	first call after the rule: delete_in_tx
+create_owned_relation	ok	first call after the rule: insert_relation_link_in_tx
+update_owned_relation_by_id	ok	first call after the rule: find_relation_by_id_in_tx
+delete_owned_relation	ok	first call after the rule: delete_relation_in_tx
+ensure_group_host_by_key	ok	first call after the rule: ensure_entity_row_by_key_in_tx
+update_owned_property	ok	first call after the rule: update_relation_by_id_in_tx
+atomic_delta_owned	ok	first call after the rule: atomic_delta_in_tx
+compare_and_set_owned	ok	first call after the rule: compare_and_set_record_in_tx
+compare_and_set_relation_owned	ok	first call after the rule: compare_and_set_relation_in_tx
+advance_external_process_fence	ok	first call after the rule: update_in_tx
+# methods that hand a closure to write: 19; not as described: 0

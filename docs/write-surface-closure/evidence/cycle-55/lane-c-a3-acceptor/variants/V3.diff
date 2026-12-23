@@ -1,0 +1,23 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 7332a767..ac52b749 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -1192,8 +1192,7 @@ pub async fn ComputationContext::delete_owned_entity(
+   let match_exp = detached_match(match_exp)
+   let record = written => self.report_write(written, emitted)
+   self.write(record, async fn(tx, written) raise RuntimeError {
+-    self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+-    self.storage.delete_in_tx(
++    let rows = self.storage.delete_in_tx(
+       @kernel.Cap::mint(),
+       tx,
+       entity_name,
+@@ -1202,6 +1201,8 @@ pub async fn ComputationContext::delete_owned_entity(
+     ) catch {
+       err => raise RuntimeError::Storage(err)
+     }
++    self.authorize_write(EntityRows(entity=entity_name, columns=[]))
++    rows
+   })
+ }
+ 

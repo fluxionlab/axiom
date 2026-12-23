@@ -1,0 +1,14 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 7332a767..0e7db067 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -1408,9 +1408,6 @@ pub async fn ComputationContext::atomic_delta_owned(
+   let deltas = deltas.copy()
+   let record = written => self.report_write(written, emitted)
+   self.write(record, async fn(tx, written) raise RuntimeError {
+-    self.authorize_write(
+-      RecordColumns(record=entity_name, columns=given_columns(deltas)),
+-    )
+     self.storage.atomic_delta_in_tx(
+       @kernel.Cap::mint(),
+       tx,

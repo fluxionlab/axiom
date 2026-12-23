@@ -1,9 +1,9 @@
 # git grep -n -F 'kernel.Cap' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**
-lines 453
-call argument @kernel.Cap::mint(): 377
-parameter declaration (in a function signature): 73
+lines 702
+call argument @kernel.Cap::mint(): 629
+parameter declaration (in a function signature): 78
 other: 0
 mint not directly a call argument: 3
-not-an-argument src/migration/computation_succession.mbt:193: let cap = @kernel.Cap::mint()
-not-an-argument src/migration/computation_succession.mbt:277: let cap = @kernel.Cap::mint()
-not-an-argument src/migration/computation_writes.mbt:75: let cap = @kernel.Cap::mint()
+not-an-argument src/migration/computation_succession.mbt:233: let cap = @kernel.Cap::mint()
+not-an-argument src/migration/computation_succession.mbt:317: let cap = @kernel.Cap::mint()
+not-an-argument src/migration/computation_writes.mbt:66: let cap = @kernel.Cap::mint()

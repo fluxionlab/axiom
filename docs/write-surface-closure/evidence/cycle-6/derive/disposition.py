@@ -30,21 +30,17 @@ STEP_OVERRIDE = {
     'TR-100': ('M-06 末', 'Q2：H-3 的处置（P-7 (a)）在 M-06 第 (7) 步落地；本行是该处置所改的事务内派发'),
     'TR-101': ('M-06 末', 'Q2：同 TR-100'),
     'TR-111': ('M-06 末', 'Q2：交给回调的作用域在 M-06 失去写方法（D-06，TR-102–TR-108）'),
-    # Cycle 55: HX-082, HX-083 and HX-087 were 'M-06 末' (Q2). Q2 took the adjudication of the methods to come first ('M-03 末'); those that
-    # are open are now adjudicated in M-04 step (8), after the end of M-06. The rows are given by evidence/cycle-55/lane-b-m06/steps/open_methods.py.
-    'HX-082': ('M-04 末', '设计 D-05 与契约 1 C 类「前提随结论」：结论陈述 `Controller` 每个不带能力参数、到达写汇点的公开方法所在行的状态，取其中最晚的一步；还没有裁定的是 SC-032 至 SC-036、TR-122、TR-123、TR-127、HX-117、HX-140、HX-197'),
+    # Cycle 55: HX-082, HX-083 and HX-087 were 'M-06 末' (Q2). Q2 took the adjudication of the methods to come first ('M-03 末'); the last of
+    # them are adjudicated in M-04 step (8), after the end of M-06. The reason names the rule and not the rows still open: that list was out of date
+    # as soon as one of them was adjudicated. Once HX-087 is adjudicated as 非人口成员, rule L5 gives its step.
+    'HX-082': ('M-04 末', '设计 D-05 与契约 1 C 类「前提随结论」：结论陈述 `Controller` 每个不带能力参数、到达写汇点的公开方法所在行的状态，取其中最晚的一步，即 M-04 第 (8) 步裁定的各行'),
     'HX-083': ('M-04 末', '同 HX-082'),
-    'HX-087': ('M-04 末', '契约 1 C 类「交出对象剩下的写分属两类以上」：取 `ManagedRuntime` 的写方法所在各行最晚的一步，即 TR-006 与 HX-131；它的字段 `controller` 是 HX-082，同一步'),
-    'TR-006': ('M-04 末', '方法体转发到 ScheduledTriggerEngine（TR-038/TR-039，异步引擎一侧，M-04 末裁定），依据要引用它们'),
-    'HX-088': ('M-04 末', '交出 OutboxEngine，其写方法（TR-025–TR-034）在 M-04 末裁定'),
-    'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),
-    'HX-090': ('M-04 末', '交出 ExternalProcessEngine，其写方法（TR-015–TR-019）在 M-04 末裁定'),
-    'HX-091': ('M-04 末', '返回 ManagedWorker，其写方法（TR-022–TR-024）在 M-04 末裁定'),
+    'HX-087': ('M-04 末', '契约 1 C 类「交出对象剩下的写分属两类以上」：取 `ManagedRuntime` 的写方法所在各行最晚的一步，即 M-04 第 (8) 步裁定的各行；它的字段 `controller` 是 HX-082，同一步'),
+    # Cycle 55 (N-227 (3), N-228 (4), N-229 (3), N-230 (4)): TR-006, TR-127 and HX-088 to HX-091 removed. Each was 'M-04 末' because the rows it
+    # rests on were still to be adjudicated in step (8); all six are adjudicated now, without a premise, and rule L1 gives their step.
     # M-03 step (4), cycle 30: HX-078 was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行'),
     # then ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立').
     # M-03 step (4) batch A, cycle 32: removed; rule L4 gives the same step (design contract 1 C 「落进附录 H」).
-    # M-03 step (4) batch A, cycle 32: TR-127 added (design contract 1 C 「转发行」, review c23).
-    'TR-127': ('M-04 末', '转发行（契约 1 C 类，复评 c23）：方法体转给 TR-167 `Scheduler::propagate_with_async_hooks`（M-04 末裁定），取两者中较晚的裁定步'),
 }
 # milestone in which each decision lands (design section 6)
 DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',
@@ -85,6 +81,9 @@ def clauses(design_text):
     return out
 # D-03 names `Controller.storage` as 「改为私有字段」 in the same sentence; per-token override
 TOKEN_DISP = {('D-03', 'Controller.storage'): '改为私有'}
+# D-04 names four methods of `Scheduler`; two of them were made private to the package instead of gated (N-253 (2)). Read only while the row is
+# unlocked: the class column gives it afterwards.
+ROW_DISP = {'TR-165': ('改为私有', '账本 N-253 (2)'), 'TR-167': ('改为私有', '账本 N-253 (2)')}
 
 def norm_tok(t):
     t = re.sub(r'\(.*\)$', '', t)          # `Controller::driver()`, `ComputationContext::new(..., active_owner~)`
@@ -224,7 +223,9 @@ def unlocked_step(r, disp_dec, tcls):
 # .mbti line hands out a storage-handle type and whose disposition is not a closing one states that no write is left
 # through the handle; every ungated consumer of the type is then a premise, and the row's step is the latest step at
 # which a consumer is gated (closing consumer: the milestone its decision lands in) or adjudicated (other consumer:
-# its own step). The consumer list is an input saved under $D (storage-consumers.tsv, derived by
+# its own step). A locked row of the classes 由声明驱动的框架写 and 交互之内的写 does not state that: it names the writes that
+# are left through the handle and why the declaration or the interaction decides them, so the rule does not apply to it and
+# L1 or L2 gives its step (N-259 (4), HX-005). The consumer list is an input saved under $D (storage-consumers.tsv, derived by
 # evidence/cycle-32/consumers.py on the adjudication commit). The rule only moves a step later.
 HANDLE_TYPES = r'@storage\.ERStorage|\bERStorage\b|AsyncCleanupHookContext|AsyncReturnContext'
 CLOSING = ('删除', '改为私有', '加闸')
@@ -245,7 +246,7 @@ def consumer_rule(out, rows, member):
     steps = {c: cstep(c) for c in cons}
     for o in out:
         r = src[o['id']]
-        if r['src'] != '(ii)' or o['disp'] in CLOSING or o['id'] in STEP_OVERRIDE:
+        if r['src'] != '(ii)' or o['disp'] in CLOSING or o['id'] in STEP_OVERRIDE or r['cls'].startswith(('由声明驱动的框架写', '交互之内的写')):
             continue
         if not re.search(HANDLE_TYPES, mbti_line(r['loc'])):
             continue
@@ -303,7 +304,10 @@ def derive(rows, design_text):
             assert len(ds) == 1, (r['id'], m)
             decs = sorted(set(x[1] for x in m))
             st, rule = unlocked_step(r, decs, None)
-            out.append(dict(id=r['id'], lock='未锁定', disp=ds[0], src='、'.join(x[0] for x in m), tcls='—', step=st, rule=rule))
+            named, src = '、'.join(x[0] for x in m), None
+            if r['id'] in ROW_DISP:
+                ds, src = [ROW_DISP[r['id']][0]], f"{named}、{ROW_DISP[r['id']][1]}"
+            out.append(dict(id=r['id'], lock='未锁定', disp=ds[0], src=src or named, tcls='—', step=st, rule=rule))
         else:
             tc, crule = tentative(r)
             st, rule = unlocked_step(r, None, tc)

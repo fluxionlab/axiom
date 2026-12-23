@@ -1,0 +1,57 @@
+# documents of this commit, target 3292a25
+== 1 p2-run.sh: every file passes / one fails / one prints no count / one runs no test
+pass: exit 0; 
+fail: exit 1; P2 FAILED: js src/settled_sequence_value_test.mbt Total tests: 7, passed: 6, failed: 1. 
+crash: exit 1; P2 FAILED: js src/settled_sequence_value_test.mbt NO COUNT 
+none: exit 1; P2 FAILED: js src/settled_sequence_value_test.mbt Total tests: 0, passed: 0, failed: 0. 
+== 2 derive-m4.sh and a3.sh with one failing file
+p2 exit 1
+P2 FAILED:
+js src/settled_sequence_value_test.mbt Total tests: 7, passed: 6, failed: 1.
+stopped: P2 did not pass
+derive-m4.sh exit 3
+# batch A3 on 3292a25, cycle 55, documents of this commit
+taken out: HX-150
+step (7) stopped, exit 3:
+p2 exit 1
+P2 FAILED:
+js src/settled_sequence_value_test.mbt Total tests: 7, passed: 6, failed: 1.
+stopped: P2 did not pass
+result: not to be handed in
+a3.sh exit 1
+files changed by it: 0
+== 3 closing_rows.py: a function made private is public again in the source, the interface file not generated again
+as it is: exit 0; TR-165 改为私有 ok (private);TR-167 改为私有 ok (private);
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+initialize_all_with_async_hooks public: exit 1; TR-165 改为私有 FAIL;TR-167 改为私有 ok (private);
+the command before this step: TR-165 改为私有 ok;TR-167 改为私有 ok;
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+propagate_with_async_hooks public: exit 1; TR-165 改为私有 ok (private);TR-167 改为私有 FAIL;
+the command before this step: TR-165 改为私有 ok;TR-167 改为私有 ok;
+== 4 disposition.py with the bases of lane D (8dddaca0) in the generator: rows of appendix H that differ from this tree
+with c55-u1.py
+with c55-u2.py
+with c55-u3.py
+violations 0
+| `TR-147` | 本项关闭（处置：加闸） | 加闸 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
+| `TR-158` | 内核跨包管道 | 加闸 | 照抄依据栏的处置（加能力参数） | — | 不再裁定 | 规则 L1 |
+| `TR-159` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `TR-160` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `TR-161` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `TR-162` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `TR-167` | 本项关闭（处置：改为私有） | 改为私有 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
+| `HX-001` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-005` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-074` | 范围外并已登记 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-077` | 范围外并已登记 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-080` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-081` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-082` | 本项关闭（处置：保留；前提：TR-122–TR-126、TR-133–TR-141、HX-053–HX-055、HX-059、HX-060、HX-116、HX-125、HX-127、HX-203、SC-031 的关闭，D-05，M-04） | 保留 | 照抄归类栏 | — | M-04 末 | L3 显式清单：设计 D-05 与契约 1 C 类「前提随结论」：结论陈述 `Controller` 每个不带能力参数、到达写汇点的公开方法所在行的状态，�
+| `HX-083` | 本项关闭（处置：保留；前提：TR-122–TR-126、TR-133–TR-141、HX-053–HX-055、HX-059、HX-060、HX-116、HX-125、HX-127、HX-203、SC-031 的关闭，D-05，M-04） | 保留 | 照抄归类栏 | — | M-04 末 | L3 显式清单：同 HX-082 |
+| `HX-084` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-087` | 非人口成员 | 不适用 | 照抄归类栏（非人口成员） | — | 不再裁定 | 规则 L5 |
+| `HX-117` | 本项关闭（处置：保留；前提：TR-165、TR-167 改为私有，TR-166、TR-168 加闸，D-04，M-04） | 保留 | 照抄归类栏 | — | M-04 末 | 规则 L2 |
+| `HX-121` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `HX-123` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `SC-029` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |
+| `SC-030` | 由声明驱动的框架写 | 不关闭 | 照抄归类栏（不关闭） | — | 不再裁定 | 规则 L1 |

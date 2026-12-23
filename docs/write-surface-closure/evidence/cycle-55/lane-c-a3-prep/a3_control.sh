@@ -14,7 +14,7 @@ python3 -I - <<'PY' || exit 2
 p = 'src/runtime/protocol.mbt'
 s = open(p, encoding='utf-8').read()
 a = s.index('pub async fn ComputationContext::atomic_delta_owned(')
-gone = '  self.authorize_write(\n    RecordColumns(record=entity_name, columns=given_columns(deltas)),\n  )\n'
+gone = '    self.authorize_write(\n      RecordColumns(record=entity_name, columns=given_columns(deltas)),\n    )\n'
 assert s[a:s.index('///|', a)].count(gone) == 1
 i = s.index(gone, a)
 open(p, 'w', encoding='utf-8').write(s[:i] + s[i + len(gone):])
