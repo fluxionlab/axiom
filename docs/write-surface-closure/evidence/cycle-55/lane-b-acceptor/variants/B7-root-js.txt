@@ -1,0 +1,18 @@
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=3 single_260_ms=45
+/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/_build/js/debug/test/axiom.blackbox_test.js:140
+  throw new $PanicError(message);
+        ^
+
+$PanicError
+    at $panic (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/_build/js/debug/test/axiom.blackbox_test.js:140:9)
+    at Option::unwrap (/Users/camus/.moon/lib/core/builtin/option.mbt:40:13)
+    at _async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/v212_facade_latest_record_e2e_test.mbt:525:23)
+    at run_v212_facade_latest_record_e2e (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/v212_facade_latest_record_e2e_test.mbt:276:13)
+    at f (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/v212_facade_latest_record_e2e_test.mbt:536:3)
+    at async_tests (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/__generated_driver_for_blackbox_test.mbt:1191:11)
+    at *async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/__generated_driver_for_blackbox_test.mbt:563:13)
+    at f (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/__generated_driver_for_blackbox_test.mbt:563:13)
+    at f (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/__generated_driver_for_blackbox_test.mbt:1191:11)
+    at db_name (/private/tmp/claude-501/s/189661908435/scratchpad/c55g-acceptor/surv/src/driver/pg_common.mbt:513:3)
+
+Node.js v26.11.1
