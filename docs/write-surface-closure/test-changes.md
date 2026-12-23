@@ -1086,7 +1086,7 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 - **判断数。** 按设计第 6 节「契约 3 C 类的判断数」：M6-10 计 1，M6-12 计 1（两组处置与理由相同），M6-17 计 1，M6-24 计 2，M6-25 计 3，M6-29 计 1，合计 9。
 - **随写面删除的状态（D-14）。** `TransactionalAuditContext` 的私有字段 `tx`、`derived_guard`、`touched_secret_values`、`insert_clock_ms`，以及 `Controller::run_transactional_audit_callbacks_in_tx` 的参数 `insert_clock_ms`，只供两个写方法使用，同一提交删除；类型与 `BusinessTransactionScope.tx_started_at_ms` 的说明随之改写。
 - **测试数。** 删除 2 个测试块：`NowMs default on insert paths: transactional audit create_fact and batch` 的 sqlite 与 pg 两块，native 与 js 各减 2，对应上表 M6-12 的「单次派发」一行。没有别的减少。
-- **直写方法还在期间的缺口。** 第 (4) 步补登记（账本 N-130 (4)）。M6-25 的「事务内的直接写」一组迁到交互派发之后，下表两条规则失去测试；原来抓到它们的是 `0ce7c06` 上 `src/runtime/v21_transactional_audit_test.mbt` 的 825、828 行。去掉它们的变体在 `0ce7c06` 上被抓到，在 `ce96a67` 上没有。照账本 N-130 (3) 处理，不补测试。
+- **直写方法还在期间的缺口。** 第 (4) 步补登记（账本 N-130 (4)）。M6-25 的「事务内的直接写」一组迁到交互派发之后，下表两条规则失去测试；原来抓到它们的是 `0ce7c06` 上 `src/runtime/v21_transactional_audit_test.mbt` 的 825、828 行。去掉它们的变体在 `0ce7c06` 上被抓到，在本步的提交 `29a0dd0` 与 `ce96a67` 上都没有。照账本 N-130 (3) 处理，不补测试。
 
   | 方法 | 规则 | 变体 | 原来断言它的单元 |
   |---|---|---|---|

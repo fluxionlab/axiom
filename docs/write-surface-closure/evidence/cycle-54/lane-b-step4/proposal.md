@@ -73,10 +73,10 @@
 |---|---|
 | `moon test`，native 与 js，改动的 5 个测试文件 | 各 30 / 30 |
 | `variants.py . ce96a67 <暂存> E/m06/variants.json --trees 2`，与 `variants-split.json` | 见第 1 节 |
-| `run_methods.py . <提交> <暂存> E/m06/methods.json` | 见第 2 节。`methods-end.txt`（`ce96a67`）、`methods-0ce7c06.txt`、`methods-a816f3d.txt`（只跑本步失去的 6 个，起点上都被抓到）。DU7 在 `0ce7c06` 上使测试进程中止，另用 js 单独跑一次，停在审计测试取旧记录的一行 |
+| `run_methods.py . <提交> <暂存> E/m06/methods.json` | 见第 2 节。`methods-end.txt`（`ce96a67`）、`methods-0ce7c06.txt`、`methods-a816f3d.txt`（只跑本步失去的 6 个，起点上都被抓到）、`methods-29a0dd0.txt`（第 (1) 步的提交，DU4、DU7 都已没有测试抓到）。DU7 在 `0ce7c06` 上使测试进程中止，另用 js 单独跑一次，停在审计测试取旧记录的一行 |
 | 改名七个定义后 `moon check --target js`，直到没有报错 | 20 处调用（`E/m06/population.txt`） |
 | `rev_compare.py` 与 `class_b.py`，本步 5 个文件，在 `ce96a67` 上 | 29 段差异，都在本步各表的行范围里（`E/m06/class-b.txt`、`rev-compare.txt`）；逐段读过，没有与被删写面无关的改动 |
-| `bash scripts/ci.sh`，定稿之后一次 | 待跑 |
+| `bash scripts/ci.sh`，定稿之后一次 在 `564fd8d` 上：退出码 0，92 / 1174 / 1141，之后工作区干净（`E/ci.txt`）；其后只改 `docs/` |
 
 - `rev-compare.txt` 末尾的 `unknown: 1` 是 C2-45（`src/runtime/async_hook_test.mbt`），它的测试块在第 (2) 步改了名；第 (3) 步的输出里是同一个。
 - 以前各步的变体清单没有重跑。`evidence/` 里提到这 5 个文件的变体结果只有三处：直写方法的（第 (3) 步的 `methods.json` 与它验收的 `guards.json`），由本步的 60 个取代；M-05 第二批的自查（第 46 圈，测试支撑入口去掉守卫等），涉及的是 C2-18、C2-27、C2-29、C2-30，本步没有改这四个单元；设计期 d3 对一条已否决规则的试验，不是要保持的清单。
