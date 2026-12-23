@@ -130,7 +130,7 @@ KIND = {
     'InternalState': ('set_internal_state lock_internal_state atomic_compare_and_set_internal_state atomic_increment_internal_state', '`_RealDictionary_` 里这个计算的内部状态',
                       at(WA, r'^\s+\(InternalState\(family~\), _\)'), '键的命名空间由 `state_namespace_owner`（' + decl('src/runtime', 'fn state_namespace_owner') + '）从属主得出；状态的种类、键的其余部分与值由计算的代码定'),
     'Timer': ('schedule_timer', '`_ScheduledTrigger_` 里这个计算的计时器', at(WA, r'^\s+\(Timer\(host_id=None\), Some'),
-              '计算的 id 与记录名取自属主；名字、时间与载荷由计算的代码定，给不给宿主由规则按目标核对，哪一行由计算的代码定。请求连同这笔事务交给登记的每个钩子：内建的触发器引擎据它在表里写一行或作废一行（`on_schedule_timer` ' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '），应用登记的钩子写什么由它的代码定'),
+              '计算的 id 与记录名取自属主；名字、时间与载荷由计算的代码定，给不给宿主由规则按目标核对，哪一行由计算的代码定。请求连同这笔事务交给登记的每个钩子：内建的触发器引擎据它新建或更新表里的一行，或取消还在等的一行（`on_schedule_timer` ' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '），应用登记的钩子也拿到这笔事务，它写什么由它的代码定，不算本行的写'),
 }
 VERB = dict(create_owned_entity='新建', update_owned_entity='更新', upsert_owned_entity_by_key='按键新建或更新', delete_owned_entity='删除',
             create_owned_relation='新建', update_owned_relation_by_id='更新', delete_owned_relation='删除', update_owned_property='写一列', atomic_delta_owned='按增量更新',
@@ -143,12 +143,12 @@ OWNER = ('属主是上下文的私有字段（' + at(RT, r'^\s+priv active_owner
          '，`ComputationOwner::of_handle` ' + decl('src/runtime', 'fn ComputationOwner::of_handle') + '），异步定义先与 schema 核对（`admitted_entry` ' + decl('src/async_computations', 'fn AsyncComputationEngine::admitted_entry') +
          '），序列取声明它的绑定（`ComputationOwner::of_sequence` ' + decl('src/runtime', 'fn ComputationOwner::of_sequence') + '）；`ComputationContext::new` 与不对照声明就登记 handle 的两个入口带 `@kernel.Cap`（' + '、'.join(at('src/runtime/pkg.generated.mbti', x) for x in (
              r'^pub fn ComputationContext::new\(@kernel\.Cap', r'^pub fn ComputationRegistry::register_handle\(Self, @kernel\.Cap', r'^pub fn Controller::register_computation\(Self, @kernel\.Cap')) + '）。')
-FOLLOWS = '行入口与存储随这笔写所做的改动由 schema 定，不在请求里，规则不核对：列的默认值，状态机的初始列，删除时连带的连接与依赖行（登记为 OOS-06）。'
+FOLLOWS = '行入口与存储随这笔写所做的改动由 schema 定，不在请求里，规则不核对，例如列的默认值，状态机的初始列，删除时连带的连接与依赖行（登记为 OOS-06）。'
 FOLLOWED = {'create_owned_entity', 'upsert_owned_entity_by_key', 'delete_owned_entity', 'create_owned_relation', 'delete_owned_relation', 'ensure_group_host_by_key'}
 CLASS = '能写哪张表、哪些列、作哪种变更由绑定与源码定，所以归「由声明驱动的框架写」（P-1 口径 (a)）。'
 OUTPUT = ('调度器另把 handle 交回的输出写进目标，硬删除列为真时删除那一行，也先以同一个属主问规则（`apply_computation_output` ' + decl('src/runtime', 'fn apply_computation_output') + '，`hard_delete_host_in_tx` ' + decl('src/runtime', 'fn hard_delete_host_in_tx') +
-          '）。应用输出时通知异步钩子：目标上有异步定义时，引擎在这个定义的任务表里新建一行（`insert_pending_task_in_tx` ' + decl('src/async_computations', 'fn insert_pending_task_in_tx') +
-          '）或作废未应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，宿主与载荷由计算的代码定。交回的是排入任务时，还把上下文借给登记的每个钩子（`tell_async_scheduled` ' + decl('src/runtime', 'fn tell_async_scheduled') + '）：应用的钩子能用它写这个计算能写的，属主与规则同一。')
+          '）。应用输出时通知异步钩子：目标上有异步定义时，引擎在这个定义的任务表里新建一行，同一宿主的旧行先清掉宿主一列（`insert_pending_task_in_tx` ' + decl('src/async_computations', 'fn insert_pending_task_in_tx') +
+          '），或删除还没有应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，宿主与载荷由计算的代码定。交回的是排入任务时，还把上下文借给登记的每个钩子（`tell_async_scheduled` ' + decl('src/runtime', 'fn tell_async_scheduled') + '）：应用的钩子能用它写这个计算能写的，属主与规则同一。')
 GONE = {'StateMutationFn', 'ComputationCallbacks::register_state_mutation'}   # design section 6 M-04 (5b), 「对人口行的作用」
 
 
@@ -251,7 +251,7 @@ for rid in rows:
     else:
         g = ('A3 异步定义' if k_at[0].startswith('src/async_computations/') else 'A3 序列' if names == SEQ else 'A3 宿主行' if names == {'ensure_group_host_by_key'} else
              'A3 产出行与连接' if names & {'create_owned_entity', 'create_owned_relation', 'delete_owned_entity'} else 'A3 状态机与实时' if res else 'A3 聚合的状态与增量')
-        given_ctx = '' if decls[k_at[0]][0].startswith('impl ') else ('上下文由调用方给。应用的代码手里的上下文是内核借给它的，属主是正在运行的那个计算；那个计算的绑定没有声明这条序列，就在读写之前抛错。' if names == SEQ else None)
+        given_ctx = '' if decls[k_at[0]][0].startswith('impl ') else ('上下文由调用方给。应用的代码手里的上下文是内核借给它的，属主是正在运行的那个计算；上下文没有属主，或属主的绑定没有声明这条序列，都在读写之前抛错。' if names == SEQ else None)
         assert given_ctx is not None, (rid, 'a public function that is given a context, without wording')
         body = f'本行（{span(k_at[0])}）经上下文写：' + text + lent(res) + ASK + (FOLLOWS if res or names & FOLLOWED else '') + given_ctx + OWNER
     group[rid], basis[rid] = g, (sym, HEAD + body.replace('。。', '。') + CLASS)

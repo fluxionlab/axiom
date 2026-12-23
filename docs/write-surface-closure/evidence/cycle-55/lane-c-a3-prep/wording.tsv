@@ -41,3 +41,5 @@ src/runtime	fn ComputationContext::atomic_compare_and_set_internal_state	3292a25
 src/runtime	fn ComputationContext::atomic_increment_internal_state	3292a25	atomic_increment_internal_state
 src/runtime	fn ComputationContext::schedule_timer	3292a25	schedule_timer
 src/runtime	fn tell_async_scheduled	3292a25	handle
+src/async_computations	fn upsert_scheduled_trigger_in_tx	3292a25	Timer
+src/async_computations	fn cancel_scheduled_trigger_by_key_in_tx	3292a25	Timer
