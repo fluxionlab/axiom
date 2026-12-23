@@ -1,0 +1,61 @@
+# 第 55 圈 C 路提案：M-04 第 (8) 步，重裁引到的声明变过的行（账本 N-240 (5)）
+
+## 1. 范围
+
+- 派发的 18 行全部裁完：TR-007 至 TR-012、TR-015、TR-017 至 TR-019、TR-022、TR-025、TR-031、TR-032、TR-035、TR-037、TR-054、TR-071。6 个判断；7 行有话改了，11 行只有位置变了。归类、处置与前提都没有变。没有留给下一步的行。
+- 源码：起点 `62b9c9bf`。没有改 `src/` 与测试，也没有改生成器。
+- 输入是 `evidence/cycle-6/derive/classified.d/c55-s1.py`。每行的表在 `rows.md`；改动前后的文字在 `checks.txt`。
+
+## 2. 改了的话
+
+| 判断 | 行 | 原来的话 | 现在的代码 | 怎样改 |
+|---|---|---|---|---|
+| 1 | TR-007 至 TR-010 | 「本行在 9b829e7 上是包内私有类型……」，后面跟着位置 | 位置换成 `62b9c9bf` 上的之后，这一句对 `9b829e7` 不成立；类型与方法没有变 | 「本行现在是……」 |
+| 2 | TR-032 | 表随 schema 的 `OutboxSpec` 而有，条目由声明的订阅写入 | 两个引擎的 `on_setup` 都无条件建这张表；外部过程也写入条目（`src/async_computations/external_process.mbt:1430`） | 表与列由框架的建表语句定死，不随 schema 变；条目由声明的订阅与外部过程写入。前半句照 TR-031 已接受的说法 |
+| 3 | TR-054 | 上下文的属主只由 `new` 与 `with_owner_scope` 写入 | 交给 handle 的上下文现在是 `ComputationContext::lend` 照抄的一份，属主相同，带能力 | 加一句 |
+| 4 | TR-054 | `f15` 清单列出全部定属主位置 | 新增 `Controller::rebuild_context`，带能力；迁移（模拟时除外）与异步引擎经它把属主交给 `new` | 加一句，写明是清单之后加的 |
+| 5 | TR-054 | handle 的目标钉在绑定上 | 状态机可以报它的 spec 自己声明所有的列 | 换成 SC-013、SC-016 已接受的说法 |
+| 6 | TR-071 | 第二次裁定的一段：引到的声明与 `4219524` 比较，预留的本体「文字与位置都未变」 | 预留的本体改由 `with_transaction` 开事务与重试 | 删去这一段；第一次的依据逐句仍成立，换成现在的位置 |
+
+- 判断 2、5 的话不是这次的代码改动弄错的，在 `39cf46a` 上已经如此；第 54 圈校准时就有。归类不受影响。
+- 判断 6：依据里「自己开事务」「写只有两处」「在开事务之前抛错」「中途改了 spec 则比较不同，抛错」都重新核过。`allocate_steps_in_tx_for_spec`、`owner_of_declared_sequence` 没有变；属主在第一次尝试之前定下，每次重试都用它，并再比一次 spec。
+- 同一误区的扫查：「条目由声明的订阅写入」「本行在某提交上是」在两张人口表里没有别的行；「钉在绑定上」还有 TR-148、OV-002，已在 N-239 (5)，不在本步。
+
+## 3. 只有位置变了的：每处改动为什么不影响依据里的话
+
+| 改动 | 行 | 为什么不影响 |
+|---|---|---|
+| `collision_refusal` 多拒绝一种名字：任务表名等于事件里别的东西的名字（`other_event_names`）；`controller_tables` 随之多一项，`admission_refusal` 只改注释 | TR-007 至 TR-012 | 准入只收得更紧；依据写的两项要求（同一目标上有相等的 `async_config`；名字不是别的声明的表）照旧，表名仍由同一个函数算出 |
+| `controller_tables`：id 由 `ComputationBinding::computation_id` 得出 | TR-007 至 TR-012 | 依据不写 id 的来源 |
+| `AsyncComputationEngine::attach` 的注释 | TR-007 至 TR-010 | 代码没有变 |
+| `propagate_mutations_with_phase1_in_tx`：调用第一阶段钩子改经 `ask_phase1_hooks`，钩子收到借出的上下文 | TR-018、TR-019 | 依据只说由传播发生的写归 TR-125，本行不选定其中的对象；TR-125 仍是本项关闭（加闸） |
+| `fail_outbox` 的注释 | TR-031，及转发给它的 TR-022 | 代码没有变；TR-022 所引五行的归类仍都是「由声明驱动的框架写」 |
+| `RuntimeHook` 多一个 `on_registered` | TR-032、TR-071 | 它只收 schema；不带能力就交出 driver 的 trait 方法在接口文件里仍是四个 |
+
+- TR-015、TR-017、TR-025、TR-035、TR-037 引到的声明都没有变，报出来的只被裸行号碰到（`rows.md` 第三栏）；这五行的函数与 `9b829e7` 上相同，位置移动的只有 `src/runtime/controller.mbt` 里的几处。
+- `ActionWriteContext` 的各方法（只被裸行号碰到）也读了差异：语句移进 `ActionWriteContext::write` 与 `read`，本步的依据没有一句说到它们。`protocol.mbt` 里读了 TR-054、TR-071 的写经过的四个方法（`atomic_delta_owned`、`set_internal_state`、`atomic_compare_and_set_internal_state`、`atomic_increment_internal_state`）：都在 `ComputationContext::write` 里先问规则再发语句；其余只被裸行号碰到的没有逐个读差异。
+- TR-007 与 TR-010 写「先全部准入再写」：引擎等待时另登记的定义，由 `src/async_definition_registered_meanwhile_test.mbt` 的「setup」「host deleted」两格管着；本步读了这个测试，没有重跑。
+- A2 各行的括号里「改过的只按 9b829e7 上的代码写」说的是命令输出取自哪里、第一次裁定时怎样写成，没有动。
+
+## 4. 查出的问题
+
+没有「应当关闭」的行，没有新的产品缺陷。
+
+## 5. 核对
+
+| 项 | 命令（仓库根） | 结果 |
+|---|---|---|
+| 恰好变本步的行，且只变依据栏；没有改的话里，每个位置在 `62b9c9bf` 上与上次裁定的提交上是同一声明里的同一行文字；改了的话与其中的位置逐条列出 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-c-s1/check.py 62b9c9bf` | 18 行，位置 417 个，错误 0（`checks.txt`） |
+| 重新生成 | `bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <目录>` | 再生成一次相同，违例 0 |
+| 沿用判定 | 派发给的命令；改前 `carry-before.txt`，改后 `carry-after.txt` | 改前 18 行重裁，改后 18 行沿用 |
+| 已裁各行的位置 | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py` | 218 行，错误 0 |
+| 改了的话 | `bash docs/write-surface-closure/evidence/cycle-55/lane-c-s1/probe.sh <目录>`，仓库已有的测试，native | 5 个测试各通过 1 个，失败 0（`probe.txt`）；依次对应判断 2、3、5、6、6 |
+
+## 6. 没有验证的
+
+- P1、P2、`f15`、`b3` 与 `reached.txt` 没有在 `62b9c9bf` 上重跑；依据仍引原来提交上的输出。重跑属于 A3 一步。
+- 探针只跑了 native。
+
+## 7. 下一步
+
+C 路的 TR-007 至 TR-071 一段已裁完。照 N-240 (5)，余下的从 TR-094 起归 D 路；TR-145 至 TR-157 单独一步。
