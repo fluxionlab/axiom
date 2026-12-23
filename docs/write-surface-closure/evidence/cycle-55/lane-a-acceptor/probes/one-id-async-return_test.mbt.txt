@@ -1,0 +1,147 @@
+// Copy to src/<name>_test.mbt at 4219524 and run: moon test --target native|js src/<name>_test.mbt. Output: ids.txt. SQLite only.
+///|
+/// `average_id` averages `Item.v`; an asynchronous computation is declared on
+/// the column `Acct.name` without an id, so it goes by `Acct.name`.
+fn aip_schema(average_id : String) -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "aip",
+      entities=[
+        @core.Entity::new("Item", properties=[@core.Property::float("v")]),
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name", nullable=true),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("avg", @core.ScalarType::Float)],
+      computation_bindings=[
+        css_average_of("Item", average_id),
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(record="Acct", property="name"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="name_async",
+              async_config=Some(
+                @core.AsyncConfig::new(task_record_name="_AsyncTask_name"),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn css_average_of(record : String, id : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Global("avg"),
+    spec=@core.ComputationSpec::Average(
+      @core.AverageSpec::new(record_name=record, value_field="v"),
+    ),
+  )
+}
+
+///|
+fn aip_engine(
+  seen : Array[String],
+) -> @async_computations.AsyncComputationEngine raise Error {
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "name_def",
+      @runtime.ComputationTarget::Property(entity="Acct", property="name"),
+      config=@core.AsyncConfig::new(task_record_name="_AsyncTask_name"),
+      skip_setup_init=Some(true),
+      compute=fn(_ctx, _id) {
+        @async_computations.AsyncComputeOutcome::Async(
+          args=Json::object(Map([])),
+          freshness_key=None,
+        )
+      },
+      async_return=async fn(rc, _args, _result) {
+        let slot = @storage.InternalStateSlot::Average(host_id=None)
+        seen.push(@debug.to_string(rc.comp_ctx.get_internal_state(slot)))
+        let now = rc.comp_ctx.get_internal_state(slot).unwrap()
+        let _ = rc.comp_ctx.atomic_compare_and_set_internal_state(
+          slot,
+          now,
+          Text("{\"sum\":1000,\"count\":1}"),
+        )
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  engine
+}
+
+///|
+async test "probe: one id for two computations" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let plain = aip_schema("average")
+  let first = @runtime.Controller::new(
+    plain,
+    driver,
+    registry=@computations.builtin_computation_registry(plain),
+  )
+  let seen = []
+  let engine = aip_engine(seen)
+  engine.attach(first)
+  first.setup()
+  let tw = first.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Acct", Map([]))
+  let tasks = engine.list_tasks(driver, "name_def") catch {
+    e => {
+      println("list: " + @debug.to_string(e))
+      []
+    }
+  }
+  println("tasks \{tasks.length()}")
+  let same = try aip_schema("Acct.name") catch {
+    e => {
+      println("compile refuses: " + @debug.to_string(e))
+      return
+    }
+  } noraise {
+    s => s
+  }
+  println("compile accepts")
+  let attached = @runtime.Controller::new(
+    same,
+    driver,
+    registry=@computations.builtin_computation_registry(same),
+  )
+  aip_engine(seen).attach(attached)
+  try attached.setup() catch {
+    e => println("attached setup: " + @debug.to_string(e))
+  } noraise {
+    _ => println("attached setup: accepted")
+  }
+  let own = @runtime.ComputationRegistry::new()
+  own.register_binding_factory("Average", fn(id, target, binding) {
+    guard binding.spec is @core.ComputationSpec::Average(spec) else { abort("") }
+    @computations.AverageHandle::new(id, target, spec, schema=Some(same))
+  })
+  let other = @runtime.Controller::new(same, driver, registry=own)
+  let _ = other
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", Map([("v", @driver.SqlValue::Float(4.0))]))
+  for t in tasks {
+    let _ = engine.complete_task_as_worker(
+      driver,
+      "name_def",
+      t.id,
+      Json::string("r"),
+    )
+    try aip_engine(seen).handle_async_return(other, "name_def", t.id) catch {
+      e => println("return: " + @debug.to_string(e))
+    } noraise {
+      o => println("return: " + @debug.to_string(o))
+    }
+  }
+  let _ = other
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", Map([("v", @driver.SqlValue::Float(6.0))]))
+  println("average of 4 and 6: " + @debug.to_string(other.get_global_value("avg")))
+  println("seen " + @debug.to_string(seen))
+}

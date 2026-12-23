@@ -1,9 +1,9 @@
-declaration	reason read on	there	on a71651b	text
+declaration	reason read on	there	on 4219524	text
 mark_task_status_in_tx	5031a92	src/async_computations/engine.mbt:584	src/async_computations/engine.mbt:1002	same
 detach_host_tasks_on_delete_in_tx	d7035e6	src/async_computations/engine.mbt:300	src/async_computations/engine.mbt:663	same
-cancel_pending_external_process_timeouts_in_tx	d7035e6	src/async_computations/external_process.mbt:904	src/async_computations/external_process.mbt:936	same
-insert_outbox_entry_in_tx	d7035e6	src/async_computations/outbox.mbt:1789	src/async_computations/outbox.mbt:1789	same
-refresh_pending_trigger_payload_in_tx	d7035e6	src/async_computations/scheduled_trigger.mbt:566	src/async_computations/scheduled_trigger.mbt:566	same
+cancel_pending_external_process_timeouts_in_tx	d7035e6	src/async_computations/external_process.mbt:904	src/async_computations/external_process.mbt:947	same
+insert_outbox_entry_in_tx	d7035e6	src/async_computations/outbox.mbt:1789	src/async_computations/outbox.mbt:1803	same
+refresh_pending_trigger_payload_in_tx	d7035e6	src/async_computations/scheduled_trigger.mbt:566	src/async_computations/scheduled_trigger.mbt:576	same
 apply_pre_recompute_constraint_cleanup_in_tx	d7035e6	src/migration/ddl_executor.mbt:1533	src/migration/ddl_executor.mbt:1633	same
 ensure_entity_identity_index_for_entity_in_tx	d7035e6	src/migration/ddl_executor.mbt:1593	src/migration/ddl_executor.mbt:1693	same
 ensure_entity_identity_indexes_in_tx	d7035e6	src/migration/ddl_executor.mbt:1624	src/migration/ddl_executor.mbt:1724	same
@@ -20,6 +20,6 @@ impl @driver.DatabaseDriver for FaultInjectingDriver :: query	6ccb8df	src/migrat
 impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	6ccb8df	src/migration/fault_injector.mbt:564	src/migration/fault_injector.mbt:564	same
 insert_pending_task_in_tx	c74be0f	src/async_computations/engine.mbt:529	src/async_computations/engine.mbt:529	same
 invalidate_unapplied_in_tx	c74be0f	src/async_computations/engine.mbt:476	src/async_computations/engine.mbt:476	same
-upsert_scheduled_trigger_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:372	src/async_computations/scheduled_trigger.mbt:372	same
-cancel_scheduled_trigger_by_key_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:518	src/async_computations/scheduled_trigger.mbt:518	same
+upsert_scheduled_trigger_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:372	src/async_computations/scheduled_trigger.mbt:382	same
+cancel_scheduled_trigger_by_key_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:518	src/async_computations/scheduled_trigger.mbt:528	same
 # not the same: 0 (positions are those of the normalised trees)

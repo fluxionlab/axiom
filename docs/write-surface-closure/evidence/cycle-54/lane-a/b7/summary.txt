@@ -1,16 +1,16 @@
-raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
-mint-site table rows: 368
+raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 380
+mint-site table rows: 380
 equal: yes
-enclosing declaration has a capability parameter: 47
-enclosing declaration public (pub or trait-impl method) without one: 78
-enclosing declaration private without one (climbed): 243 in 75 declarations
-ends of the climb by kind (site, end pairs): {'cap-param': 102, 'public': 920}
-distinct public functions reached: 114
+enclosing declaration has a capability parameter: 53
+enclosing declaration public (pub or trait-impl method) without one: 81
+enclosing declaration private without one (climbed): 246 in 75 declarations
+ends of the climb by kind (site, end pairs): {'cap-param': 104, 'public': 656}
+distinct public functions reached: 104
 of them a row of neither population.md nor population-additions.md (same package and name): 0
 private declarations with no non-test caller: 0
 # git grep -n -F 'kernel.Cap' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**
-lines 441
-call argument @kernel.Cap::mint(): 365
+lines 453
+call argument @kernel.Cap::mint(): 377
 parameter declaration (in a function signature): 73
 other: 0
 mint not directly a call argument: 3

@@ -1,0 +1,83 @@
+// Copy to src/<name>_test.mbt at 4219524 and run: moon test --target native src/<name>_test.mbt. Output: ids.txt.
+
+///|
+/// Whether schema compilation accepts a binding on `target` with the explicit
+/// id `Acct.name` beside a computation declared inline on the column.
+test "probe: explicit ids against a default one" {
+  let avg = @core.ComputationSpec::Average(
+    @core.AverageSpec::new(record_name="Item", value_field="v"),
+  )
+  let custom = fn(name : String) {
+    @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name~))
+  }
+  let run = fn(
+    label : String,
+    target : @core.BindingTarget,
+    spec : @core.ComputationSpec,
+    inline : Bool,
+    first : Bool,
+  ) {
+    let explicit = @core.ComputationBinding::new(
+      id=Some("Acct.name"),
+      target~,
+      spec~,
+    )
+    let default = @core.ComputationBinding::new(
+      target=@core.BindingTarget::Property(record="Acct", property="name"),
+      spec=custom("b"),
+    )
+    let bindings = if inline {
+      [explicit]
+    } else if first {
+      [explicit, default]
+    } else {
+      [default, explicit]
+    }
+    let out = try {
+      let s = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "m",
+          entities=[
+            @core.Entity::new("Item", properties=[@core.Property::float("v")]),
+            @core.Entity::new("Acct", properties=[
+              if inline {
+                @core.Property::string("name", nullable=true, computation=Some(custom("b")))
+              } else {
+                @core.Property::string("name", nullable=true)
+              },
+            ]),
+            @core.Entity::new("Made", properties=[
+              @core.Property::string("p", nullable=true),
+              @core.Property::string("q", nullable=true),
+            ]),
+          ],
+          relations=[
+            @core.Relation::new(name=Some("Rel"), source="Item", source_property="made", target="Made", target_property="items", cardinality=ManyToMany),
+          ],
+          dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::Float)],
+          computation_bindings=bindings,
+        ),
+      ])
+      "accepted, declared ids " +
+      @debug.to_string(
+        s.resolved_bindings().map(b => @runtime.declared_computation_id(b)),
+      )
+    } catch {
+      e => "refused: " + @debug.to_string(e)
+    }
+    println("\{label} inline=\{inline} explicit first=\{first}: \{out}")
+  }
+  for m in [(false, true), (false, false), (true, true)] {
+    run("global", Global("g"), avg, m.0, m.1)
+    run("entity", Entity("Made"), custom("a"), m.0, m.1)
+    run("relation", Relation("Rel"), custom("a"), m.0, m.1)
+    run("column", Property(record="Made", property="p"), custom("a"), m.0, m.1)
+    run(
+      "columns",
+      Properties(record="Made", properties=["p", "q"]),
+      custom("a"),
+      m.0,
+      m.1,
+    )
+  }
+}
