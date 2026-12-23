@@ -1,5 +1,5 @@
 src/async_computations/engine.mbt	1366	cleanup_single_task_table_in_tx
-src/async_computations/external_process.mbt	1574	settle_external_process_impl
+src/async_computations/external_process.mbt	1606	settle_external_process_impl
 src/async_computations/scheduled_trigger.mbt	1818	save_trigger_dispatch_progress
 src/async_computations/scheduled_trigger.mbt	2012	check_spec_match_exp_outside_tx
 src/async_computations/scheduled_trigger.mbt	2199	propagate_trigger_events_in_tx
@@ -25,7 +25,7 @@ src/migration/destructive_audit.mbt	709	get_cascade_aware_deletion_scope
 src/migration/diff.mbt	4074	enrich_diff_with_live_db
 src/migration/keyset_batch.mbt	466	with_migration_tx
 src/migration/keyset_batch.mbt	495	run_batched_short_tx_phase2
-src/migration/migrate.mbt	437	MigrationEngine::migrate_with_lock
+src/migration/migrate.mbt	449	MigrationEngine::migrate_with_lock
 src/migration/recompute_executor.mbt	175	apply_fact_backfill_row_in_tx
 src/migration/recompute_executor.mbt	235	backfill_new_fact_property_defaults_in_tx
 src/migration/recompute_executor.mbt	679	build_old_filtered_eval_storage
@@ -52,11 +52,11 @@ src/migration/state_machine_migration.mbt	383	apply_rsm_state_graph_mapping_in_t
 src/migration/state_machine_migration.mbt	481	assert_rsm_persisted_states_legal_in_tx
 src/runtime/compliance.mbt	1272	Controller::reclaim_committed_external_blobs
 src/runtime/compliance.mbt	1305	Controller::erase_subject_in_tx
-src/runtime/controller.mbt	1576	Controller::with_hooked_transaction
-src/runtime/controller.mbt	1839	Controller::ensure_scheduler
-src/runtime/controller.mbt	2866	Controller::serialize_interaction_payload_json
-src/runtime/controller.mbt	3246	Controller::execute_dispatch_attempt_in_tx_inner
-src/runtime/controller.mbt	4252	Controller::dispatch_event_source_with_post_commit_depth
+src/runtime/controller.mbt	1586	Controller::with_hooked_transaction
+src/runtime/controller.mbt	1849	Controller::ensure_scheduler
+src/runtime/controller.mbt	2876	Controller::serialize_interaction_payload_json
+src/runtime/controller.mbt	3258	Controller::execute_dispatch_attempt_in_tx_inner
+src/runtime/controller.mbt	4266	Controller::dispatch_event_source_with_post_commit_depth
 src/runtime/retention.mbt	38	Controller::run_retention_batch_tx
 src/runtime/retention.mbt	146	Controller::delete_expired_by_ttl
 src/runtime/retention.mbt	233	Controller::delete_beyond_cap

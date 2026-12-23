@@ -1,4 +1,4 @@
-# src 39cf46a, docs HEAD
+# src a71651b, docs HEAD
 raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
 mint-site table rows: 368
 equal: yes

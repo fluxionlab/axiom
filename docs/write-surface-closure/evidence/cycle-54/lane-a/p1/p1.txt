@@ -1,40 +1,40 @@
-# P1 on 39cf46a; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
+# P1 on a71651b; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
 ## stale_check on the tables p1t.py reads
---at 0 sink-encl.tsv: 39cf46a	rows=138	resolve=138	stale=0 exit=0
---at 0 all-edges2.tsv: 39cf46a	rows=553	resolve=553	stale=0 exit=0
---at 2 all-edges2.tsv: 39cf46a	rows=379	resolve=379	stale=0 exit=0
+--at 0 sink-encl.tsv: a71651b	rows=138	resolve=138	stale=0 exit=0
+--at 0 all-edges2.tsv: a71651b	rows=553	resolve=553	stale=0 exit=0
+--at 2 all-edges2.tsv: a71651b	rows=379	resolve=379	stale=0 exit=0
 
 ## entries base,async,fence,app
 (p1t.py exit 3)
 == union of the groups base,async,fence,app
 entries 266 reached 367 guarded-stops 22 unguarded write declarations 0 excluded 13
-GUARDED	src/runtime/protocol.mbt:1001	ComputationContext::delete_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:1025	ComputationContext::create_owned_relation	authorize_write
-GUARDED	src/runtime/protocol.mbt:1056	ComputationContext::update_owned_relation_by_id	authorize_write
-GUARDED	src/runtime/protocol.mbt:1093	ComputationContext::delete_owned_relation	authorize_write
-GUARDED	src/runtime/protocol.mbt:1123	ComputationContext::ensure_group_host_by_key	authorize_write
-GUARDED	src/runtime/protocol.mbt:1164	ComputationContext::update_owned_property	authorize_write
-GUARDED	src/runtime/protocol.mbt:1205	ComputationContext::atomic_delta_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1235	ComputationContext::compare_and_set_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1271	ComputationContext::compare_and_set_relation_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1306	ComputationContext::advance_external_process_fence	authorize_write
-GUARDED	src/runtime/protocol.mbt:467	ComputationContext::schedule_timer	authorize_write
-GUARDED	src/runtime/protocol.mbt:502	?	authorize_write
-GUARDED	src/runtime/protocol.mbt:695	?	own_state_key
-GUARDED	src/runtime/protocol.mbt:710	ComputationContext::lock_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:722	ComputationContext::set_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:738	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:761	ComputationContext::atomic_increment_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:794	ComputationContext::set_owned_global_value	authorize_write
-GUARDED	src/runtime/protocol.mbt:817	ComputationContext::create_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:891	ComputationContext::update_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:935	ComputationContext::upsert_owned_entity_by_key	authorize_write
+GUARDED	src/runtime/protocol.mbt:1052	ComputationContext::delete_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:1077	ComputationContext::create_owned_relation	authorize_write
+GUARDED	src/runtime/protocol.mbt:1108	ComputationContext::update_owned_relation_by_id	authorize_write
+GUARDED	src/runtime/protocol.mbt:1145	ComputationContext::delete_owned_relation	authorize_write
+GUARDED	src/runtime/protocol.mbt:1175	ComputationContext::ensure_group_host_by_key	authorize_write
+GUARDED	src/runtime/protocol.mbt:1216	ComputationContext::update_owned_property	authorize_write
+GUARDED	src/runtime/protocol.mbt:1257	ComputationContext::atomic_delta_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1287	ComputationContext::compare_and_set_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1323	ComputationContext::compare_and_set_relation_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1358	ComputationContext::advance_external_process_fence	authorize_write
+GUARDED	src/runtime/protocol.mbt:517	ComputationContext::schedule_timer	authorize_write
+GUARDED	src/runtime/protocol.mbt:552	?	authorize_write
+GUARDED	src/runtime/protocol.mbt:745	?	own_state_key
+GUARDED	src/runtime/protocol.mbt:760	ComputationContext::lock_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:772	ComputationContext::set_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:811	ComputationContext::atomic_increment_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:844	ComputationContext::set_owned_global_value	authorize_write
+GUARDED	src/runtime/protocol.mbt:867	ComputationContext::create_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:941	ComputationContext::update_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:986	ComputationContext::upsert_owned_entity_by_key	authorize_write
 GUARDED	src/runtime/scheduler.mbt:1520	apply_computation_output	authorize_output_write
 EXCLUDED	src/async_computations/engine.mbt:1004	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/engine.mbt:480	invalidate_unapplied_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/engine.mbt:530	insert_pending_task_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/engine.mbt:664	detach_host_tasks_on_delete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
-EXCLUDED	src/async_computations/external_process.mbt:908	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/external_process.mbt:940	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/outbox.mbt:1790	insert_outbox_entry_in_tx	evidence/cycle-44/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx	evidence/cycle-53/lane-a/p1/facts.md
@@ -69,33 +69,33 @@ GUARDED	src/migration/set_backfill.mbt:1760	try_recompute_lookup_set_sql_in_tx	a
 GUARDED	src/migration/set_backfill.mbt:2013	try_recompute_abelian_agg_set_sql_in_tx	authorize_rebuild_write
 GUARDED	src/migration/set_backfill.mbt:2768	try_recompute_extremum_set_sql_in_tx	authorize_rebuild_write
 GUARDED	src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	authorize_rebuild_write
-GUARDED	src/runtime/protocol.mbt:1001	ComputationContext::delete_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:1025	ComputationContext::create_owned_relation	authorize_write
-GUARDED	src/runtime/protocol.mbt:1056	ComputationContext::update_owned_relation_by_id	authorize_write
-GUARDED	src/runtime/protocol.mbt:1093	ComputationContext::delete_owned_relation	authorize_write
-GUARDED	src/runtime/protocol.mbt:1123	ComputationContext::ensure_group_host_by_key	authorize_write
-GUARDED	src/runtime/protocol.mbt:1164	ComputationContext::update_owned_property	authorize_write
-GUARDED	src/runtime/protocol.mbt:1205	ComputationContext::atomic_delta_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1235	ComputationContext::compare_and_set_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1271	ComputationContext::compare_and_set_relation_owned	authorize_write
-GUARDED	src/runtime/protocol.mbt:1306	ComputationContext::advance_external_process_fence	authorize_write
-GUARDED	src/runtime/protocol.mbt:467	ComputationContext::schedule_timer	authorize_write
-GUARDED	src/runtime/protocol.mbt:502	?	authorize_write
-GUARDED	src/runtime/protocol.mbt:695	?	own_state_key
-GUARDED	src/runtime/protocol.mbt:710	ComputationContext::lock_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:722	ComputationContext::set_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:738	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:761	ComputationContext::atomic_increment_internal_state	own_state_key
-GUARDED	src/runtime/protocol.mbt:794	ComputationContext::set_owned_global_value	authorize_write
-GUARDED	src/runtime/protocol.mbt:817	ComputationContext::create_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:891	ComputationContext::update_owned_entity	authorize_write
-GUARDED	src/runtime/protocol.mbt:935	ComputationContext::upsert_owned_entity_by_key	authorize_write
+GUARDED	src/runtime/protocol.mbt:1052	ComputationContext::delete_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:1077	ComputationContext::create_owned_relation	authorize_write
+GUARDED	src/runtime/protocol.mbt:1108	ComputationContext::update_owned_relation_by_id	authorize_write
+GUARDED	src/runtime/protocol.mbt:1145	ComputationContext::delete_owned_relation	authorize_write
+GUARDED	src/runtime/protocol.mbt:1175	ComputationContext::ensure_group_host_by_key	authorize_write
+GUARDED	src/runtime/protocol.mbt:1216	ComputationContext::update_owned_property	authorize_write
+GUARDED	src/runtime/protocol.mbt:1257	ComputationContext::atomic_delta_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1287	ComputationContext::compare_and_set_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1323	ComputationContext::compare_and_set_relation_owned	authorize_write
+GUARDED	src/runtime/protocol.mbt:1358	ComputationContext::advance_external_process_fence	authorize_write
+GUARDED	src/runtime/protocol.mbt:517	ComputationContext::schedule_timer	authorize_write
+GUARDED	src/runtime/protocol.mbt:552	?	authorize_write
+GUARDED	src/runtime/protocol.mbt:745	?	own_state_key
+GUARDED	src/runtime/protocol.mbt:760	ComputationContext::lock_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:772	ComputationContext::set_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::atomic_compare_and_set_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:811	ComputationContext::atomic_increment_internal_state	own_state_key
+GUARDED	src/runtime/protocol.mbt:844	ComputationContext::set_owned_global_value	authorize_write
+GUARDED	src/runtime/protocol.mbt:867	ComputationContext::create_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:941	ComputationContext::update_owned_entity	authorize_write
+GUARDED	src/runtime/protocol.mbt:986	ComputationContext::upsert_owned_entity_by_key	authorize_write
 GUARDED	src/runtime/scheduler.mbt:1520	apply_computation_output	authorize_output_write
 EXCLUDED	src/async_computations/engine.mbt:1004	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/engine.mbt:480	invalidate_unapplied_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/engine.mbt:530	insert_pending_task_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/engine.mbt:664	detach_host_tasks_on_delete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
-EXCLUDED	src/async_computations/external_process.mbt:908	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/external_process.mbt:940	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/outbox.mbt:1790	insert_outbox_entry_in_tx	evidence/cycle-44/lane-b/facts.md section 3
 EXCLUDED	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx	evidence/cycle-53/lane-a/p1/facts.md
 EXCLUDED	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx	evidence/cycle-53/lane-a/p1/facts.md

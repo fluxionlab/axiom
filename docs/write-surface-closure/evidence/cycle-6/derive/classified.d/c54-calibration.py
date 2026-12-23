@@ -1,6 +1,8 @@
-# M-04 step (8), first step: the calibration rows. Positions are those of 39cf46a.
+# M-04 step (8), first step: the calibration rows. Positions are those of the commit named at the start of each basis.
 _A = '裁定：第 54 圈，位置取自 39cf46a。'
 _E = '（M-04 第 (8) 步首步，校准；命令输出在 `evidence/cycle-54/lane-a/`：`p1/p1.txt`、`f15/f15-lists-39cf46a.txt`、`b3/p2-probes.tsv` 与 `b3/p2-run.txt`、`b3/b3.txt`）'
+# TR-071 was adjudicated again on a71651b: a declaration its basis cites changed (population/carry-calibration.txt).
+_A2, _E2 = _A.replace('39cf46a', 'a71651b'), _E.replace('39cf46a', 'a71651b')
 _CLS = '由声明驱动的框架写'
 # The rule and the owners: shared by the rows whose writes ask authorize_computation_write.
 _RULE = ('写入经设计 D-19 的授权规则 `authorize_computation_write`（`src/runtime/write_authorization.mbt:179`）：它拿请求与属主的目标、已编译 schema 比较，不符即抛错，写不发生。')
@@ -32,9 +34,9 @@ ROWS.update({
         '其余分支返回 `Value`、`Skip` 或 `FullRecomputeFallback`，由调度器应用，属于 OV 各行。调用方可以自己拿 `CountHandle` 调本方法，但上下文只有内核给得出，写到哪里由上下文的属主定，不由 handle 自带的 `target_scope` 定；两者不同则被规则拒绝。'
         '按 P-1 口径 (a) 成立。P2 覆盖 `RecordColumns` 与 `InternalState`，拒绝与接受各有探针。不带前提。'),
     'TR-071': ('校准', 'ScopedSequenceHandle::reserve_sequence_range', _CLS,
-        _A + _E + '本行（`src/computations/scoped_sequence.mbt:2315`–`:2411`）自己开事务，写只有两处，都在 `allocate_steps_in_tx_for_spec`（`:2101`）里：给新范围播种（`atomic_compare_and_set_internal_state`，`:2158`）与加步长（`atomic_increment_internal_state`，`:2171`），到 SW-003 与 SW-009。`b3/b3.txt` 本行只停在这两个声明。' + _RULE +
-        '属主：`owner_of_declared_sequence`（`src/computations/scoped_sequence.mbt:2295`）用调用方所给存储的 schema 调 `ComputationOwner::of_sequence`（`src/runtime/write_authorization.mbt:47`），要求 schema 里有一条绑定声明的序列与本 handle 的 spec 完全相等，否则在开事务之前抛错（`src/computations/scoped_sequence.mbt:2335`）；'
-        '`allocate_steps_in_tx_for_spec` 在读写之前再比一次 `ctx.declared_sequence()` 与 spec（`:2108`），`own_state_key` 又按属主得出命名空间。'
+        _A2 + _E2 + '本行（`src/computations/scoped_sequence.mbt:2318`–`:2414`）自己开事务，写只有两处，都在 `allocate_steps_in_tx_for_spec`（`:2103`）里：给新范围播种（`atomic_compare_and_set_internal_state`，`:2161`）与加步长（`atomic_increment_internal_state`，`:2174`），到 SW-003 与 SW-009。`b3/b3.txt` 本行只停在这两个声明。' + _RULE +
+        '属主：`owner_of_declared_sequence`（`src/computations/scoped_sequence.mbt:2298`）用调用方所给存储的 schema 调 `ComputationOwner::of_sequence`（`src/runtime/write_authorization.mbt:47`），要求 schema 里有一条绑定声明的序列与本 handle 的 spec 完全相等，否则在开事务之前抛错（`src/computations/scoped_sequence.mbt:2338`）；'
+        '`allocate_steps_in_tx_for_spec` 在读写之前再比一次 `ctx.declared_sequence()` 与 spec（`:2110`–`:2111`），不同即抛错；相同之后只读 schema 里声明的那一份，起点、步长、播种的来源与范围都取自它，调用方留着的 spec 之后再改不影响读写（探针在 `src/given_values_changed_later_test.mbt`）。`own_state_key` 又按属主得出命名空间。'
         '写集：`_RealDictionary_` 中这个序列名下、一个范围的计数器一行，附录 F SW-003、SW-009 两行，没有其它对象；不写任何实体或关系的行。调用方给范围键与个数，决定的是哪个范围、加多少，个数须为正，步长取自声明。按 P-1 口径 (a) 成立。'
         '调用方还给存储与 driver，两者的来源都有两种，都不改变归类。一是应用自己的：自己构造的存储、自己打开的 driver，那个 driver 上它本来就能执行任意 SQL（OOS-05）。'
         '二是内核的：取用它们的 `Controller::storage`、`Controller::driver` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:476`、`:417`），但开放 trait 的四个建库钩子方法把两者一起交给应用（`:906`、`:951`、`:962`、`:963`），`AsyncCleanupHookContext` 也交出存储（`src/async_computations/pkg.generated.mbti:58`），都不带能力，应用可以留下来再传给本行；'

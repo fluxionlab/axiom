@@ -17,13 +17,15 @@
 # A row is 重裁 when a declaration or a premise differs or cannot be resolved, 沿用 otherwise.
 #
 # usage (repository root):
-#   python3 -B carry_segments.py <pop-rev> <bases.tsv> <target> <work dir>
+#   python3 -B carry_segments.py <pop-rev> <bases.tsv> <target> <work dir> [row,row,...]
+# With a list of rows: those rows, whatever their disposition (the calibration rows, whose tree is that of their marker).
 import importlib.util, os, re, sys
 E = 'docs/write-surface-closure/evidence'
 spec = importlib.util.spec_from_file_location('carry', f'{E}/cycle-29/carry.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 poprev, basesf, target, work = sys.argv[1:5]
+only = sys.argv[5].split(',') if len(sys.argv) > 5 else None
 os.makedirs(work, exist_ok=True)
 repo = os.getcwd()
 rows, steps, paras = c.read_pop(repo, f'{poprev}:{c.POP_PATH}')
@@ -101,9 +103,11 @@ n = {'重裁': [], '沿用': []}
 print('id\tverdict\tdisposition\tstep\tlast adjudicated on\tparts\treasons')
 for rid, r in rows.items():
     disp, step = steps[rid]['disp'], steps[rid]['step']
-    if r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定':
+    if only is not None and rid not in only:
         continue
-    base = last.get(rid, OLD)
+    if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定'):
+        continue
+    base = last.get(rid, OLD) if only is None else MARK.findall(r['basis'])[-1]
     b_norm = tree(base)[2]
     ids, why = [], []
     f, l = r['pos'].rsplit(':', 1)

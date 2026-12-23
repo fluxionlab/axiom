@@ -13,7 +13,9 @@ bash $E/cycle-42/lane-a/f15_lists.sh "$M4" > $O/f15/f15-lists-$M4.txt; echo "f15
 rm -rf "$W/b7/out"; TMPDIR=$W/b7 bash $E/cycle-38/lane-b/b7/trace.sh "$M4" "$W/b7/out" HEAD > "$W/b7.log" 2>&1; echo "b7 exit $?"
 cp "$W"/b7/out/* $O/b7/
 python3 -B $O/closing_rows.py > $O/closing-rows.txt; echo "closing rows exit $?"
-python3 -B $O/population/carry_segments.py "$M4" $E/cycle-34/bases.tsv "$M4" "$W/seg" > $O/population/carry-segments.txt; echo "carry exit $?"
+# the locked rows as of the start of the step; the rows of the calibration batch, adjudicated since on an earlier M4, are compared apart
+python3 -B $O/population/carry_segments.py 5e219b3 $E/cycle-34/bases.tsv "$M4" "$W/seg" > $O/population/carry-segments.txt; echo "carry exit $?"
+python3 -B $O/population/carry_segments.py d15d7b3 $E/cycle-34/bases.tsv "$M4" "$W/seg" TR-032,TR-054,TR-071,TR-148,OV-002,SC-015 > $O/population/carry-calibration.txt; echo "carry of the calibration rows exit $?"
 bash $E/cycle-34/acceptor/m04-initial.sh > $O/gates/m04-initial.txt; echo "m04-initial exit $?"
 bash $E/cycle-25/gate/07-ungated-storage-symbols.sh "$M4" > $O/gates/ungated-storage-symbols.txt; echo "ungated storage symbols exit $?"
 bash $O/b3/p2-run.sh "$M4" "$W" > "$W/p2.log" 2>&1; echo "p2 exit $?"

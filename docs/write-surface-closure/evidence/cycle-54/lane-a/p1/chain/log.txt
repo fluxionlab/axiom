@@ -1,4 +1,4 @@
-# chain: src 39cf46a, docs HEAD; $O = out-dir/tables
+# chain: src a71651b, docs HEAD; $O = out-dir/tables
 $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py storage-sites > $O/storage-sites.tsv
 #storage UNLABELED src/storage/atomic.mbt:290
 #storage UNLABELED src/storage/atomic.mbt:371
@@ -42,16 +42,16 @@ $ awk -F'\t' '$3 ~ /DDL|会话/ {print $1}' $O/storage-sites.tsv | python3 -B do
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-seeds.tsv all src/storage/ > $O/storage-edges.tsv
 #rounds 4
-exit=0 (16 s)
+exit=0 (17 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-nondml-seeds.tsv all src/storage/ > $O/storage-nondml-edges.tsv
 #rounds 7
-exit=0 (24 s)
+exit=0 (28 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py targets $O > $O/targets-s1s2.tsv
 exit=0 (0 s)
 $ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD $O/targets-s1s2.tsv > $O/probe-s12.out; grep -c ERROR $O/probe-s12.out || true; diff <(awk -F'\t' '$1=="native"{print $2"\t"$3}' $O/probe-s12.out) <(awk -F'\t' '$1=="js"{print $2"\t"$3}' $O/probe-s12.out) > /dev/null && echo native-js-identical
 0
 native-js-identical
-exit=0 (3 s)
+exit=0 (4 s)
 $ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' $O/probe-s12.out > $O/sites-s12.tsv
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s3 > $O/sites-s3.tsv
@@ -63,7 +63,7 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_si
 #s4 UNLABELED src/migration/set_backfill.mbt:2712
 #s4 judgement-without-site src/migration/diff.mbt:3591 [S4:query-read] (decl-gone)
 #s4 sites 73 carried 69 unlabeled 4 lost 1
-exit=0 (1 s)
+exit=0 (0 s)
 $ python3 -I /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-52/lane-a2/p1/relabel.py /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-54/lane-a/p1/read-sites.tsv $O/sites-s4.tsv
 exit=0 (0 s)
 $ cat $O/sites-s12.tsv $O/sites-s3.tsv $O/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u > $O/sink-encl.tsv
@@ -71,12 +71,12 @@ exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py raw > $O/trait-seeds-raw.tsv
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py seeds > $O/trait-seeds.tsv
-exit=0 (0 s)
+exit=0 (1 s)
 $ cat <(cut -f1-3 $O/sink-encl.tsv) $O/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n > $O/all-seeds.tsv
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/all-seeds.tsv all src/ > $O/all-edges2.tsv
 #rounds 6
-exit=0 (25 s)
+exit=0 (21 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/all-edges2.tsv
 (none)
 exit=0 (0 s)
@@ -87,13 +87,13 @@ $ awk -F'\t' '$2 ~ /^S5:(put|delete|UNLABELED)$/ {print $1}' $O/sites-s5.tsv | p
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/s5-seeds.tsv all src/ > $O/s5-edges.tsv
 #rounds 10
-exit=0 (41 s)
+exit=0 (33 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/s5-edges.tsv
 (none)
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py > $O/handout.tsv
 #total-mentioning 385 hands-out 104
-exit=0 (1 s)
+exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py --derived > $O/handout-derived.tsv
 #total-mentioning 563 hands-out 152
 exit=0 (0 s)
@@ -105,7 +105,7 @@ $ awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $O/rebind-sites.tsv | python3 -B docs/
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/rebind-seeds.tsv all src/ > $O/rebind-edges.tsv
 #rounds 1
-exit=0 (4 s)
+exit=0 (3 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/rebind-edges.tsv
 (none)
 exit=0 (0 s)
@@ -115,7 +115,7 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_si
 exit=0 (0 s)
 $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/writeset-seeds.tsv all src/storage/ > $O/writeset-edges.tsv
 #rounds 5
-exit=0 (17 s)
+exit=0 (16 s)
 $ cp docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv docs/write-surface-closure/evidence/cycle-6/derive/storage-consumers.tsv $O/
 exit=0 (0 s)
 $ NEWTREE=1 python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/gen_population.py $O --view > $OUT/view.md
@@ -204,8 +204,8 @@ $ NEWTREE=1 python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain
 #new-row TR	TestWriter::update_relation	src/runtime/test_writer.mbt:383
 #new-row TR	TestWriter::delete_relation	src/runtime/test_writer.mbt:449
 #new-row HX	Controller::storage	src/runtime/pkg.generated.mbti:476
-#new-row SC	定属主位置（ScopedSequenceHandle::reserve_sequence_range）	src/computations/scoped_sequence.mbt:2362
-#new-row SC	定属主位置（reserve_sequence_range）	src/computations/scoped_sequence.mbt:2445
+#new-row SC	定属主位置（ScopedSequenceHandle::reserve_sequence_range）	src/computations/scoped_sequence.mbt:2365
+#new-row SC	定属主位置（reserve_sequence_range）	src/computations/scoped_sequence.mbt:2448
 #new-row SC	定属主位置（run_batched_short_tx_phase2）	src/migration/keyset_batch.mbt:1587
 #new-row SC	定属主位置（struct ComputationContext）	src/runtime/protocol.mbt:170
 #new-row SC	定属主位置（Scheduler::propagate_with_insert_clock）	src/runtime/scheduler.mbt:1932
@@ -225,7 +225,7 @@ $ NEWTREE=1 python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain
 #new-row SW	ERStorage::change_global_value_in_tx	src/storage/global_state.mbt:393
 #new-row SW	ERStorage::clear_internal_state_in_tx	src/storage/internal_state_key.mbt:618
 #new-row HX	Controller::test_writer	src/runtime/pkg.generated.mbti:477
-exit=0 (1 s)
+exit=0 (0 s)
 $ { for a in '0 sink-encl' '0 all-edges2' '2 all-edges2'; do set -- $a; echo "## stale_check.py --at $1 $2.tsv HEAD"; python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at $1 $O/$2.tsv HEAD; echo "exit=$?"; done; } > $OUT/stale-check.txt 2>&1; cat $OUT/stale-check.txt; ! grep -q '^exit=[1-9]' $OUT/stale-check.txt
 ## stale_check.py --at 0 sink-encl.tsv HEAD
 HEAD	rows=138	resolve=138	stale=0
@@ -236,7 +236,7 @@ exit=0
 ## stale_check.py --at 2 all-edges2.tsv HEAD
 HEAD	rows=234	resolve=234	stale=0
 exit=0
-exit=0 (1 s)
+exit=0 (2 s)
 $ python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $O all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned > $OUT/p1-output.txt
 exit=0 (0 s)
 $ grep -c '^exit=' $OUT/rerun.log; grep '^exit=' $OUT/rerun.log | sort | uniq -c

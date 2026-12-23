@@ -1,4 +1,4 @@
-# src/ of 39cf46a
+# src/ of a71651b
 native src/computation_state_scope_test.mbt Total tests: 8, passed: 8, failed: 0.
 native src/computation_timer_test.mbt Total tests: 4, passed: 4, failed: 0.
 native src/computation_write_authorization_test.mbt Total tests: 50, passed: 50, failed: 0.
