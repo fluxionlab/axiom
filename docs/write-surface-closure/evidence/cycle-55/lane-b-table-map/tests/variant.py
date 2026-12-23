@@ -4,7 +4,7 @@ import glob, importlib.util, os, re, sys
 at = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../lane-b-half-write/tests/variant.py')
 spec = importlib.util.spec_from_file_location('before', at); before = importlib.util.module_from_spec(spec); spec.loader.exec_module(before)
 X, P, C, S = before.X, before.P, before.C, before.S
-ST, SR = 'src/storage/er_storage.mbt', 'src/async_computations/scheduled_trigger.mbt'
+TM, ST, SR = 'src/storage/table_map.mbt', 'src/storage/er_storage.mbt', 'src/async_computations/scheduled_trigger.mbt'
 END = '    ignore(to_the_end(() => self.turn.acquire()))\n    self.lent_inside = No\n'
 PUSH = 'self.hooks.push(hook, of_kernel=%s)'
 edits = dict(before.edits)
@@ -35,6 +35,15 @@ edits.update({
     'G1-refused-without-giving-way': [(X, '      self.lent_inside = HasEnded\n', '      self.lent_inside = HasGivenWay\n')],
     'G2-does-not-wait-again': [(X, '  while self.lent_inside is HasEnded {\n    self.turn.release()\n    self.turn.acquire()\n  }\n', '')],
     'G3-giving-way-is-forgotten': [(X, '  if self.lent_inside is Runs {\n    self.lent_inside = HasGivenWay\n  }\n}', '}')],
+    # a mapping has one kind of its conditions in common with the schema it is made from
+    'D1-pairs-of-exists': [(TM, '      MatchExp::Exists(\n        target_entity~,\n        join_pairs=join_pairs.copy(),', '      MatchExp::Exists(\n        target_entity~,\n        join_pairs~,')],
+    'D2-pairs-of-not-exists': [(TM, '      MatchExp::NotExists(\n        target_entity~,\n        join_pairs=join_pairs.copy(),', '      MatchExp::NotExists(\n        target_entity~,\n        join_pairs~,')],
+    'D3-checks': [(TM, 'check_expr: spec.check_expr.map(own_scalar_expr)', 'check_expr: spec.check_expr')],
+    'D4-where-of-constraints': [(TM, '      where_clause: spec.where_clause.map(own_bool_exp),\n      check_expr', '      where_clause: spec.where_clause,\n      check_expr')],
+    'D5-where-of-indexes': [(TM, 'indexes[i] = { ..spec, where_clause: spec.where_clause.map(own_bool_exp), }', 'indexes[i] = { ..spec, where_clause: spec.where_clause, }')],
+    'D6-entities': [(TM, '  for _, mapping in entities {\n    own_conditions(mapping.managed_constraints, mapping.indexes)', '  for _, mapping in entities {\n    own_conditions(mapping.managed_constraints.copy(), mapping.indexes.copy())')],
+    'D7-relations': [(TM, '  for _, mapping in relations {\n    own_conditions(mapping.managed_constraints, mapping.indexes)', '  for _, mapping in relations {\n    own_conditions(mapping.managed_constraints.copy(), mapping.indexes.copy())')],
+    'D8-arrays-and-objects-of-a-value': [(TM, '    Array(items) => Json::array(items.map(own_json))\n', '    Array(_) => value\n'), (TM, '      Json::object(own)\n', '      value\n')],
     # by the interface only (outsider.sh): each road by which an application had the mapping, the graph, the entry
     'I1-map-by-the-context': [(P, 'pub fn ComputationContext::table_map(\n  self : ComputationContext,\n  _cap : @kernel.Cap,\n)', 'pub fn ComputationContext::table_map(\n  self : ComputationContext,\n)')],
     'I2-map-of-the-storage': [(ST, '  priv table_map : EntityToTableMap\n', '  table_map : EntityToTableMap\n')],

@@ -34,3 +34,7 @@ prove src 'a write inside a write: the context around it is refused while the ho
 echo; echo "# a hook that never gives way"; git checkout -q 901105fd
 prove src 'a write inside a write: those that wait*' 7991870b
 prove src 'timers set at once: also*' 7991870b
+
+echo; echo "# a mapping of the application's own (N-248)"; git checkout -q fc38b513
+prove src 'a mapping of the application*' 87702f60
+prove src 'the mapping of the kernel*' 87702f60   # on js only: on native there is no such test

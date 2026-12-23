@@ -256,4 +256,11 @@ changed	private	ComputationContext::authorize_write	row: -	named in the basis of
 ## src/storage/er_storage.mbt
 changed	public	ERStorage	row: -	named in the basis of: -
 new	public	ERStorage::table_map	row: HX-207 (not adjudicated)	named in the basis of: -
-# declarations 213; interface files that differ: ['src/runtime/pkg.generated.mbti', 'src/storage/pkg.generated.mbti']
+## src/storage/table_map.mbt
+changed	public	bool_exp_to_match_exp	row: -	named in the basis of: HX-124
+new	private	own_json	row: -	named in the basis of: -
+new	private	own_bool_exp	row: -	named in the basis of: -
+new	private	own_scalar_expr	row: -	named in the basis of: -
+new	private	own_conditions	row: -	named in the basis of: -
+changed	public	EntityToTableMap::from_schema	row: -	named in the basis of: SN-007
+# declarations 219; interface files that differ: ['src/runtime/pkg.generated.mbti', 'src/storage/pkg.generated.mbti']

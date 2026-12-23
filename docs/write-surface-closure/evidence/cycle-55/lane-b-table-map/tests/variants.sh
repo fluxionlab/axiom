@@ -18,6 +18,7 @@ for v in "$@"; do
     git commit -qam "$v"
     for t in native js; do echo "== $v $t, compiles: $(bash "$here/outsider.sh" HEAD "$dir-ws" $t | sed -nE 's/^=== (map|graph|hook) ([0-9]).*exit=0$/\1 \2/p' | paste -sd, -)"; done
     rm -rf "$dir-ws"; continue ;;
+  D*) files="src/kernel_map_changed_by_the_application_test.mbt" ;;
   T1*) files="src/kernel_graph_changed_by_the_application_test.mbt" ;;
   *) files="src/write_takes_effect_whole_test.mbt src/runtime/computation_write_whole_wbtest.mbt" ;;
   esac

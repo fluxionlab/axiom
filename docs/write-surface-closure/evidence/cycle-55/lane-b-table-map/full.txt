@@ -1,3 +1,13 @@
+# a mapping of the application's own (N-248)
+fc38b513 fix(storage): a mapping has conditions of its own, not those of the schema it is made from
+== native start 04:32:33 inuse 1921
+exit 0 04:35:45
+Total tests: 1372, passed: 1372, failed: 0.
+== js start 04:36:41 inuse 1363
+exit 0 04:38:58
+Total tests: 1340, passed: 1340, failed: 0.
+
+# N-238 and before
 901105fd fix(runtime): those that wait are refused only once a hook of the application has given way
 == native start 03:33:08 inuse 400
 exit 2 03:37:14

@@ -2,8 +2,8 @@
 
 1. population-additions.md：新增 HX-207 至 HX-211；改写 HX-142（删去）与 HX-197（交出的图改为新算的一张）。
 2. 改到的声明：
-   - changed-declarations.txt：两次提交之间文字有变的全部，213 个。
-   - changed-declarations-normalised.txt：把能力参数与映射的访问器按 carry.py 的规则还原之后仍然有变的，41 个。前者多出的 172 个只变了怎样取映射、怎样传能力。
+   - changed-declarations.txt：两次提交之间文字有变的全部，219 个（首次交验时 213 个）。
+   - changed-declarations-normalised.txt：把能力参数与映射的访问器按 carry.py 的规则还原之后仍然有变的，47 个（首次交验时 41 个）。前者多出的 172 个只变了怎样取映射、怎样传能力。
    两份都列出每个声明的行号（人口编号），以及哪些已裁定的依据点了它的名。
 3. 已裁定的行里，要换说法或要再看的：
    - HX-078（退回未决的一句）：依据写「D-03 落地后经这个句柄只剩读与建表」，N-195 因公开字段 table_map 退回。字段现在是私有的，那一句的障碍没有了。
@@ -14,3 +14,4 @@
 4. 未裁定的行里，TR-165 与 TR-167 不再是公开入口（HX-210、HX-211）。
 5. 按 carry.py 的新规则，本步使要重裁的已裁行多出三行：TR-026、TR-027、TR-096，都由丙引起；其余点到的行在起点上本来就要重裁，或没有因此变过。
 6. 核对：regen.sh WORKTREE，population.md 相同，违例 0；positions.py 错误 0；new-tests-registered.sh，106 个新测试文件各恰好一行。
+7. 返工（N-248）多出的 6 个声明都在 src/storage/table_map.mbt：bool_exp_to_match_exp（HX-124 的依据点了它的名）、EntityToTableMap::from_schema（SN-007 的依据点了它的名），与四个新的私有函数。population-additions.md 没有动。

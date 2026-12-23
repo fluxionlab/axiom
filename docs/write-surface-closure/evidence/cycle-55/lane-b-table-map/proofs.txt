@@ -88,3 +88,14 @@ ESCAPE-PROOF: red [test-failure]
   failed: ("timers set at once: also beside hooks of the application that do nothing with them")
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
+
+# a mapping of the application's own (N-248)
+== fc38b513 native src 'a mapping of the application*' on 87702f60
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== fc38b513 js src 'a mapping of the application*' on 87702f60
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== fc38b513 js src 'the mapping of the kernel*' on 87702f60
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

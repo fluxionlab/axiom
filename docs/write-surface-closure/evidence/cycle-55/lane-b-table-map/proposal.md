@@ -1,6 +1,6 @@
 # 第 55 圈 B 路：收回对应表与计算图，内核认出自己的钩子
 
-起点 `ee694b70`。账本 N-235 (3)、N-238。人口行的内容写在 `derive-changes.txt`。
+起点 `ee694b70`。账本 N-235 (3)、N-238、N-248。首次验收之后的返工写在第 9 节，前面各节的数字是首次交验时的。人口行的内容写在 `derive-changes.txt`。
 
 ## 1. 提交
 
@@ -15,6 +15,7 @@
 | `6e7fb49e` | 丙，N-238 的红测试：一块改期望，一块新加 |
 | `901105fd` | 丙，N-238：钩子让出之后才拒绝。改到行为的最后一次提交 |
 | 证据的提交与 `0fc3ead1` | 文档与证据；`0fc3ead1` 改两处公开说明的注释，使它们与 N-238 一致 |
+| `d389abb9`、`fc38b513` | 甲的返工，见第 9 节：红测试；`from_schema` 算出的映射自己拥有全部可变部分 |
 | 其后 | 只有文档与证据，没有再改产品代码 |
 
 台账两条：`docs/escaped-defects/2026-12-24-the-kernel-hands-out-the-mapping-and-the-graph-it-runs-by.md`（甲与乙同一个根因，写在一条里）、`docs/escaped-defects/2026-12-24-the-engine-that-keeps-timers-is-taken-for-a-hook-of-the-application.md`（丙）。
@@ -23,7 +24,7 @@
 
 **甲。** `ERStorage.table_map` 私有，`ERStorage::table_map` 与 `ComputationContext::table_map` 都要 `@kernel.Cap`。产品与测试里的读取由普查的脚本改写，约 330 行，只加能力。红测试的正文没有改，取映射的两个辅助函数改用 `from_schema`。改过之后它只说明应用改自己的一份不影响内核，在旧代码上也通过；守住这一条的是接口，见第 4 节的外部模块。
 
-不带能力还有没有别的路：`tests/roads.py` 从接口文件找一切能到达映射或它各部分的公开字段、返回值与回调参数，输出 `roads.txt`。不带能力的只剩 `EntityToTableMap::from_schema`。它每次新算，与内核的那份只共用声明里约束的 `where_clause`（`probes/two-mappings-share_test.mbt.txt`，11 个 schema，逐个容器比较是不是同一个对象）。那是 schema 自己的值，本来就能从 `schema` 拿到，归 OOS-09。
+不带能力还有没有别的路：`tests/roads.py` 从接口文件找一切能到达映射或它各部分的公开字段、返回值与回调参数，输出 `roads.txt`。不带能力的只剩 `EntityToTableMap::from_schema`。它每次新算一份，与内核的那份、与 schema 都不共用任何可以原地改的东西（返工之后，`shared.txt`）。首次交验时这里写「只共用声明里约束的 `where_clause`」，不对：那时共用六处，还有视图的 `join_pairs` 与检查约束的表达式。
 
 **乙。** 新算的一张由调度器自己的句柄与同一个 schema 算出，与内核的那张相等。内置句柄每次交出新的名字数组；应用自己写的句柄若交出它留着的数组，两张图会共用它，但内核建好图之后不再读这些数组。
 
@@ -121,6 +122,7 @@ R06、R07、R13、R31、R32、R33 去掉的规则与上一步相同，文字按�
 
 - 应用不再能从计算的上下文、也不能从存储拿到内核的表映射。要看表名、列名、一个名字是不是关系、有哪些受管索引，用 `EntityToTableMap::from_schema(schema)` 自己算一份；在计算里 schema 是 `ctx.schema()`，在钩子里是 `storage.schema`。算一份要走遍整个 schema，反复用的留着。
 - `Controller::build_source_map()` 交出的是一份新算的图，改它不影响内核；每次调用都重新算。
+- `Scheduler::initialize_all_with_async_hooks`、`Scheduler::propagate_with_async_hooks` 不再公开，改用 `Scheduler::initialize_all`、`Scheduler::propagate`。
 - `Scheduler.source_map` 不再公开。要看图用 `Controller::build_source_map()`。
 - 计时器，取代 `../lane-b-half-write/proposal.md` 第 7 节里 `on_schedule_timer` 的一条：
   - 控制器上只有经 `attach` 挂上的内置引擎时，同一个计算里平行的任务照常排队：同时设几个计时器、同时读写都行，两种数据库一样。
@@ -133,10 +135,51 @@ R06、R07、R13、R31、R32、R33 去掉的规则与上一步相同，文字按�
 1. 第 7 节的升级说明。
 2. 因本步新增要重裁的三行：TR-026、TR-027、TR-096。`derive-changes.txt` 第 3 条点到的其余已裁行，由裁定的人看：HX-078 退回未决的一句，它的障碍没有了；TR-145 的依据；引到 `register_hook`、`initialize_all_with_async_hooks`、`propagate_with_async_hooks` 的各行。
 3. js 上 `Promise::from_async` 的例外（第 2 节），我认为不必另处理。
-4. 不在本次范围，照实列出：两份映射共用声明里约束的 `where_clause`（OOS-09）；survey.md 第 4 节的 C、D、F 三条没有做。
+4. 不在本次范围，照实列出：survey.md 第 4 节的 C、D、F 三条没有做。schema 自己仍可以原地改（OOS-09），后果见第 9 节。
 
 没有验证的：
 
 - `ci.sh` 没有跑，由验收者在与 A 路的试合上跑。
 - 与 A 路没有试合过。
 - 引擎的 `on_schedule_timer` 不运行应用的代码，是读码确认的；应用自己实现的数据库驱动不在内。
+
+## 9. 返工：映射自己拥有它的全部可变部分（N-248 的卡片 1）
+
+**改了什么。** 只改 `src/storage/table_map.mbt`。`from_schema` 在返回之前，把每个实体与关系的约束和索引里的 `where_clause`、`check_expr` 换成自己的深拷贝；视图条件在 `bool_exp_to_match_exp` 里转成映射自己的形状时，连接键一并复制。拷贝函数把每个构造子都写出来，不用通配，以后加一种，编译器会要求在这里想到它。四个新函数都是私有的，`.mbti` 与 `87702f60` 相同。
+
+`src/runtime/protocol.mbt` 里已有一个同样作用的 `detached_json`，是私有的；两个包共用一个就要公开，所以没有共用。
+
+**红与绿。** `src/kernel_map_changed_by_the_application_test.mbt` 新增两块，红测试在 `d389abb9`，修复在 `fc38b513`：
+
+| 测试 | 目标 | `87702f60` 上 | 修复之后 |
+|---|---|---|---|
+| 应用改自己的一份的条件：连接键、检查表达式、唯一约束与唯一索引的条件的值，各在建表之前与计算里改，加不改的对照；SQLite 与 PostgreSQL | native、js | 失败在断言上 | 通过 |
+| 走遍对象图：内核的映射与应用的一份、与 schema 共用的数组和 Map；映射与自己比作对照 | 只有 js | 失败在断言上 | 通过 |
+
+约束与索引的条件的值，在计算里改不出差别：表已经建好，运行时只在几条约束同时冲突、要选报哪一条时读它。它的红在建表之前那一格。
+
+**共用的可变容器。** 验收者的探针在 `fc38b513` 上：149 个容器，与另一份、与 schema 共用的都是 0，改之前是 6（`shared.txt`）。两边仍共用一些不能原地改的对象。本步的测试用另一个更大的 schema，条件里带对象与数组值，容器 200 个以上，也是 0。对象图只在 js 上走得到；native 编译的是同一份源码，由行为测试守住三类里的每一类。
+
+**经 `ctx.schema()` 或 `ctrl.schema` 改这几处。** 用探针改 schema 自己的条件（`probes/schema-changed_test.mbt.txt`，命令 `bash …/tests/schema-changed.sh <提交> <空目录>`，在仓库根目录跑，输出 `schema-changed.txt`），两种数据库、两个目标相同：
+
+| | 改之前 `d389abb9` | 修复之后 `fc38b513` |
+|---|---|---|
+| 内核正在用的映射 | 跟着变 | 不变 |
+| 写下、拒绝与派生的行 | 不照声明；例外是约束与索引的条件的值在建表之后改，看不出差别 | 照声明 |
+| 之后再用 `from_schema` 算的一份 | 跟着变 | 跟着变 |
+
+所以 N-248 (3) 说的 `join_pairs` 的后果，对控制器建好之后的写与传播已经没有了。schema 自己仍可以改：在造控制器之前改，内核从一开始就照改过的来；造好之后改，后来才从它算的都照改过的来，读码看到的有应用自己再算的映射、`build_migration_manifest`、`build_source_map()` 新算的图。这些归 OOS-09，由主 agent 登记。schema 的别的部分（属性的默认值、计算的声明等）没有试。
+
+**变体。** D1 至 D8，各让一类条件仍与 schema 共用，在 `fc38b513` 上：js 上全部变红；native 上 D1、D3 至 D7 变红，D2（`NotExists` 的连接键）与 D8（值里的数组与对象）没有变红，这两条只有 js 的对象图测试守着。`variants.txt` 末尾。
+
+**检查。**
+
+| 检查 | 结果 | 输出 |
+|---|---|---|
+| `moon check --deny-warn`、`moon info`（native 与 js）、`moon fmt` | 没有警告，没有改动；`.mbti` 与 `87702f60` 相同 | |
+| 整包，native 与 js 各一遍 | native 1372/1372，js 1340/1340。上两遍在 native 上失败的那一块（`computation_context_kept_test.mbt`）这次通过，它的由来仍没有查 | `full.txt` |
+| 要重裁的已裁行（`ee694b70` 与 `fc38b513`） | 94 行到 97 行，多出的仍是 TR-026、TR-027、TR-096，返工没有带来一行 | |
+| 人口文件重新生成；`positions.py`；新测试文件登记 | 相同，违例 0；115 行，错误 0；106 个，各恰好一行 | |
+| 改到的声明 | 这次 6 个，都在 `src/storage/table_map.mbt`：改了 `bool_exp_to_match_exp`、`EntityToTableMap::from_schema`；新的私有函数 `own_json`、`own_bool_exp`、`own_scalar_expr`、`own_conditions`。从 `ee694b70` 起共 219 个，还原之后 47 个 | `changed-declarations.txt`、`changed-declarations-normalised.txt` |
+
+没有验证的：`ci.sh` 没有跑，由验收者跑；与 A、D 两路没有试合过。

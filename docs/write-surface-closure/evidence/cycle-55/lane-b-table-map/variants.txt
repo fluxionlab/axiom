@@ -602,3 +602,41 @@ M-ComputationContext.schedule_timer native: does not end+3 js: 2+3
      ("a computation's write: stopped at any of its statements it leaves nothing") failed
      ("a computation's write: what a hook writes for a timer goes with the timer") failed
      ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+
+# a mapping of the application's own (N-248), fc38b513
+== D1-pairs-of-exists native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D1-pairs-of-exists js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D2-pairs-of-not-exists native kernel_map_changed_by_the_application: Total tests: 4, passed: 4, failed: 0.
+== D2-pairs-of-not-exists js kernel_map_changed_by_the_application: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D3-checks native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D3-checks js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D4-where-of-constraints native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D4-where-of-constraints js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D5-where-of-indexes native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D5-where-of-indexes js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D6-entities native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D6-entities js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D7-relations native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D7-relations js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D8-arrays-and-objects-of-a-value native kernel_map_changed_by_the_application: Total tests: 4, passed: 4, failed: 0.
+== D8-arrays-and-objects-of-a-value js kernel_map_changed_by_the_application: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
