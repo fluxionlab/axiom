@@ -9,6 +9,8 @@ priv struct AsyncComputationEntry {
 /// statements land in, as `admission_refusal` needs it:
 /// - `others`: the tables that are not asynchronous task tables
 ///   (`other_table_names`);
+/// - `event_names`: what else events tell of, by its name in them
+///   (`other_event_names`);
 /// - `computation_ids`: for each target (canonical key) with an asynchronous
 ///   computation binding, the id the schema declares there;
 /// - `async_configs`: for each such target, the `async_config` declared there;
@@ -16,6 +18,7 @@ priv struct AsyncComputationEntry {
 ///   computation binding declares, the targets (canonical keys) declaring it.
 priv struct DeclaredTables {
   others : Map[String, String]
+  event_names : Map[String, String]
   computation_ids : Map[String, String]
   async_configs : Map[String, Array[@core.AsyncConfig]]
   task_tables : Map[String, Array[String]]
@@ -137,7 +140,9 @@ pub fn AsyncComputationEngine::register(
 /// table, a relation's join table or a framework table of `controller`'s schema,
 /// or the task table the schema declares for an asynchronous computation on
 /// another target (`collision_refusal`): the engine's statements on its task
-/// table would otherwise act on that table. Nothing is registered and no DDL has
+/// table would otherwise act on that table. So it does when the name is that of
+/// something else in events, a view or a relation for example: the events of a
+/// cleanup would otherwise be taken for changes of that. Nothing is registered and no DDL has
 /// run when it raises. `attach` itself executes no statement on a task table.
 /// Every statement the engine later executes on a definition's task table,
 /// whichever path reaches it and whenever the definition was registered, is
@@ -175,6 +180,7 @@ pub fn AsyncComputationEngine::attach(
 /// `async_config` of each target and the task table it names.
 fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
   let schema = controller.schema
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
   let computation_ids : Map[String, String] = Map([])
   let async_configs : Map[String, Array[@core.AsyncConfig]] = Map([])
   let task_tables : Map[String, Array[String]] = Map([])
@@ -205,7 +211,8 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
     }
   }
   {
-    others: other_table_names(@storage.EntityToTableMap::from_schema(schema)),
+    others: other_table_names(table_map),
+    event_names: other_event_names(schema, table_map),
     computation_ids,
     async_configs,
     task_tables,
@@ -231,7 +238,8 @@ fn DeclaredTables::computation_id(
 /// (`table_name_key`): the table of an entity, a relation's join table, a
 /// framework table or a migration's transient table (`collision_with_tables`),
 /// or the task table the schema declares for an asynchronous computation on a
-/// target other than `entry`'s. `None` when it is none of them.
+/// target other than `entry`'s; or because its name is that of something else
+/// in events (`other_event_names`). `None` when it is none of them.
 fn collision_refusal(
   entry : AsyncComputationEntry,
   declared : DeclaredTables,
@@ -244,6 +252,11 @@ fn collision_refusal(
   match collision_with_tables(declared.others, entry.task_table_name) {
     Some(other) =>
       return Some(subject + " is also the physical name of " + other)
+    None => ()
+  }
+  match declared.event_names.get(entry.task_table_name) {
+    Some(other) =>
+      return Some(subject + " is also the name events have for " + other)
     None => ()
   }
   let target_key = entry.def.target.source_key()
@@ -328,8 +341,8 @@ fn pin_refusal(
 /// The one rule every statement of the engine on a task table goes through.
 /// Before `entry`'s task table is touched in the database `declared`
 /// describes:
-/// 1. the table must not be another declared table of that database
-///    (`collision_refusal`);
+/// 1. the table must not be another declared table of that database, nor have
+///    the name of something else in events (`collision_refusal`);
 /// 2. the definition must be the asynchronous computation the schema declares
 ///    on its target, with an equal configuration (`pin_refusal`).
 /// The collision is reported first when both fail. Each path that executes such
