@@ -402,6 +402,184 @@ async test "what a hook does to the events it was given is not seen by the next 
 }
 
 ///|
+/// `Old` keeps its rows for a second, `Few` keeps one row, an audited `Ask` is
+/// kept for a second, `Person.name` is erased with its subject, and `Due.past`
+/// is computed from the clock.
+fn hec_upkeep_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "hec_upkeep",
+      entities=[
+        @core.Entity::new(
+          "Old",
+          properties=[@core.Property::timestamp("at", nullable=true)],
+          retention=Some(
+            Ttl(
+              partition_by=[],
+              ttl=@core.RetentionTtl::new(
+                timestamp_property="at",
+                max_age_ms=1000L,
+              ),
+            ),
+          ),
+        ),
+        @core.Entity::new(
+          "Few",
+          properties=[@core.Property::int("seq")],
+          retention=Some(
+            Cap(partition_by=[], retain_latest=1, order_by=["seq"], ttl=None),
+          ),
+        ),
+        @core.Entity::new("Person", properties=[
+          @core.Property::string(
+            "name",
+            nullable=true,
+            sensitivity=Pii(subject_kind="Person", subject_key_path="id"),
+          ),
+        ]),
+        @core.Entity::new("Due", properties=[
+          @core.Property::int("at"),
+          @core.Property::boolean(
+            "past",
+            computation=Some(
+              RealTime(
+                @core.RealTimeSpec::new(
+                  callback_name="past",
+                  next_recompute_name=Some("at"),
+                  attribute_query=["at"],
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::new(
+          name="Ask",
+          action=@core.Action::new("Ask", kind=Get),
+          data=Some(@core.Data::new("Old")),
+          visibility=Public,
+          persistence=TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=Some(1000L),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// The same for what the framework writes or deletes on its own account.
+async test "what a hook does to the events of upkeep is not seen by the next hook" {
+  let upkeep = async fn(
+    ctrl : @runtime.Controller,
+    entity : String,
+  ) -> Unit raise Error {
+    ignore(ctrl.maintain_entity_retention(entity_names=Some([entity])))
+  }
+  let ways : Array[
+    (String, async (@runtime.Controller) -> Unit raise Error, String),
+  ] = [
+    ("too old", ctrl => upkeep(ctrl, "Old"), "Old"),
+    ("too many", ctrl => upkeep(ctrl, "Few"), "Few"),
+    (
+      "old audit",
+      ctrl => upkeep(ctrl, @core.interaction_event_entity_name),
+      @core.interaction_event_entity_name,
+    ),
+    (
+      "erasure",
+      async fn(ctrl) { ignore(ctrl.erase_subject("Person", "p", Erase)) },
+      "Person",
+    ),
+    ("clock", async fn(ctrl) { ignore(ctrl.recompute_time_dependent()) }, "Due"),
+  ]
+  let actual : Array[String] = []
+  for way in ways {
+    let (name, run, _) = way
+    actual.push(
+      name +
+      ": " +
+      rcl_on_both("hec_upkeep", async fn(db) {
+        let schema = hec_upkeep_schema()
+        let cbs = @computations.ComputationCallbacks::new()
+        cbs.register_realtime_value("past", (_ctx, now_ms, deps) => {
+          let at = deps.host_record().bind(row => row.get("at"))
+          Bool(at is Some(Int(at)) && at <= now_ms)
+        })
+        cbs.register_realtime_next("at", (_ctx, now_ms, deps) => {
+          let at = deps.host_record().bind(row => row.get("at"))
+          if at is Some(Int(at)) && at > now_ms {
+            Some(at)
+          } else {
+            None
+          }
+        })
+        let clock = @runtime.ManualClock::new(initial_ms=1000L)
+        let ctrl = @runtime.Controller::new(
+          schema,
+          db,
+          clock=(clock : &@runtime.Clock),
+          registry=@computations.builtin_computation_registry(
+            schema,
+            callbacks=Some(cbs),
+          ),
+        )
+        let seen : Array[String] = []
+        // The names of the records with an event, and whether it was changed.
+        let show = fn(events : Array[@storage.RecordMutationEvent]) {
+          events
+          .filter(event => !event.record_name.has_prefix("_Clock"))
+          .map(event => {
+            if event.changed_keys.contains("changed") {
+              event.record_name + " changed"
+            } else {
+              event.record_name
+            }
+          })
+          .join(" ")
+        }
+        let first = HecHook::new(
+          before_commit=hec_change,
+          propagated=hec_change,
+        )
+        let second = HecHook::new(
+          before_commit=events => seen.push("before_commit " + show(events)),
+          propagated=events => seen.push("propagated " + show(events)),
+        )
+        for hook in [first, second] {
+          ctrl.register_hook(hook)
+          ctrl.register_async_hook(hook)
+        }
+        ctrl.setup()
+        let tw = ctrl.test_writer(@test_support.TestCap::mint())
+        let _ = tw.create_fact("Old", Map([("at", Int(1000L))]))
+        for seq in [1L, 2L] {
+          let _ = tw.create_fact("Few", Map([("seq", Int(seq))]))
+        }
+        let _ = tw.create_fact(
+          "Person",
+          Map([("id", rcl_text("p")), ("name", rcl_text("n"))]),
+        )
+        let _ = tw.create_fact("Due", Map([("at", Int(5000L))]))
+        let _ = ctrl.dispatch("Ask", @runtime.InteractionContext::new())
+        clock.advance(9000L)
+        seen.clear()
+        run(ctrl)
+        seen.join(", ")
+      }),
+    )
+  }
+  assert_eq(
+    actual.join("\n"),
+    ways
+    .map(way => "\{way.0}: propagated \{way.2}, before_commit \{way.2}")
+    .join("\n"),
+  )
+}
+
+///|
 /// The engine that keeps the tasks is a hook, registered after the one of the
 /// application.
 async test "arguments of a task a hook changes are stored as the computation gave them" {
