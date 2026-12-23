@@ -825,7 +825,7 @@ async test "a computation's write: what a hook writes for a timer goes with the 
 
 ///|
 /// The computation has ended while one of its writes was under way and another waited for it: the
-/// one that waited begins nothing.
+/// one that waited begins nothing, also where it was lent the context on and that has not ended.
 async test "a computation's write: one that has waited until the computation ended does not begin" {
   cww_on_both("cww_waited", async fn(on, db) {
     let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
@@ -844,29 +844,50 @@ async test "a computation's write: one that has waited until the computation end
         let fields = Map([("code", cww_text(code))])
         ignore(ctx.create_owned_entity("Out", fields, []))
       }
-      let told = Ref("")
-      let ended = Ref("well")
-      @async.with_task_group(async fn(group) {
-        let first : Ref[@async.Task[Unit]?] = Ref(None)
-        stop.set(1, Cancelled)
-        ctx.lend(cap, "callback", "writer", lent => {
-          first.val = Some(
-            group.spawn(allow_failure=true, () => create(lent, "first")),
-          )
-          stop.waiting.acquire()
-          group.spawn_bg(async fn() {
-            create(lent, "second") catch {
-              err => told.val = @debug.to_string(err)
-            }
-          })
-          @async.pause()
-        }) catch {
-          _ => ended.val = "badly"
-        }
-        first.val.unwrap().cancel()
-      })
-      assert_eq((on, ended.val, stop.seen), (on, "badly", 1))
-      assert_true(told.val.contains("the callback has ended"))
+      for lent_on in [false, true] {
+        let told = Ref("")
+        let ended = Ref("well")
+        @async.with_task_group(async fn(group) {
+          let first : Ref[@async.Task[Unit]?] = Ref(None)
+          stop.set(1, Cancelled)
+          ctx.lend(cap, "callback", "writer", lent => {
+            first.val = Some(
+              group.spawn(allow_failure=true, () => create(lent, "first")),
+            )
+            stop.waiting.acquire()
+            group.spawn_bg(async fn() {
+              try {
+                if lent_on {
+                  lent.lend(cap, "hook", "inner", async fn(
+                    ctx,
+                  ) raise RuntimeError {
+                    ignore(
+                      ctx.create_owned_entity(
+                        "Out",
+                        Map([("code", cww_text("second"))]),
+                        [],
+                      ),
+                    )
+                  })
+                } else {
+                  create(lent, "second")
+                }
+              } catch {
+                err => told.val = @debug.to_string(err)
+              }
+            })
+            @async.pause()
+          }) catch {
+            _ => ended.val = "badly"
+          }
+          first.val.unwrap().cancel()
+        })
+        assert_eq(
+          (on, lent_on, ended.val, stop.seen),
+          (on, lent_on, "badly", 1),
+        )
+        assert_true(told.val.contains("the callback has ended"), msg=told.val)
+      }
       raise WaRollback
     }) catch {
       WaRollback => ()
