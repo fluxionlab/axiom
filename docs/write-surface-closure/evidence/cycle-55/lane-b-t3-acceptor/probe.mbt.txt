@@ -1,0 +1,251 @@
+// Probes tw1-tw4 of the acceptor of lane B, step 3 (cycle 55). Not part of the product; run in a clone only.
+// They use the helpers of ../lane-b-t3/probe.mbt.txt (`TvHandle`, `TvHook`, `tv_*`).
+
+///|
+/// Answers `resolve_target_ids` with `hosts` and notes the host id each other method is given.
+priv struct TwHandle {
+  given_target : @runtime.ComputationTarget
+  hosts : Array[String]
+  event_based : Bool
+  plan : @runtime.IncrementalPlan
+  output : @runtime.ComputationOutput
+  on : Ref[Bool]
+  log : Array[String]
+  events : Array[@storage.RecordMutationEvent]
+}
+
+///|
+fn TwHandle::note(self : TwHandle, what : String) -> Unit {
+  if self.on.val { self.log.push(what) }
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn id(_self) { "whatever" }
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn target(self) { self.given_target }
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn kind(self) {
+  if self.event_based { EventBased } else { DataBased }
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn data_dep_sources(self) {
+  if self.event_based { [] } else { ["Src"] }
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn event_dep_sources(self) {
+  if self.event_based { ["Src"] } else { [] }
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn plan_incremental(self, _e) { self.plan }
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn resolve_target_ids(self, _c, e) {
+  self.events.push(e)
+  self.hosts
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn compute_full(self, _c, id) {
+  self.note("compute_full(\{@debug.to_string(id)})")
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn compute_incremental(self, _c, _e, id, _last) {
+  self.note("compute_incremental(\{@debug.to_string(id)})")
+  self.output
+}
+
+///|
+impl @runtime.ComputationHandle for TwHandle with fn apply_event(self, _c, _e, id, _last) {
+  self.note("apply_event(\{@debug.to_string(id)})")
+  self.output
+}
+
+///|
+async test "tw1 the host id compute_full is given is one the application returned" {
+  let one = async fn(tag : String, event_based : Bool, plan : @runtime.IncrementalPlan, output : @runtime.ComputationOutput) -> Unit {
+    let schema = tv_schema(tv_mark, None)
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+    let log : Array[String] = []
+    let on : Ref[Bool] = { val: false }
+    ctrl.register_custom_computation_factory("c", (_id, target, _spec) => TwHandle::{
+      given_target: target, hosts: ["absent"], event_based, plan, output, on, log, events: [],
+    })
+    let r = try {
+      ctrl.setup()
+      on.val = true
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", { "name": tv_text("g") })
+      "committed"
+    } catch { err => @debug.to_string(err) }
+    println(tv_line("tw1 \{tag}: \{r}; \{log.join(", ")}"))
+    driver.close()
+  }
+  one("plan FullRecompute", false, FullRecompute("x"), Skip)
+  one("incremental falls back", false, Incremental([], false), FullRecomputeFallback("x"))
+  one("event falls back", true, Incremental([], false), FullRecomputeFallback("x"))
+}
+
+///|
+/// The binding `total` is a `Count`; the application's handle for it plans `Async`, and its hook hands the
+/// context to the built-in handle for the same binding with `auto_create_host`.
+async test "tw2 a hook of the application reaches the host rows through a built-in handle" {
+  for declared in [true, false] {
+    let binding = fn(auto_create_host : Bool) {
+      @core.ComputationBinding::new(
+        id=Some("total"),
+        target=Property(record="Host", property="total"),
+        spec=Count(@core.CountSpec::new(record_name="Src")),
+        join_key=Some(
+          @core.JoinKeySpec::equi_join([
+            @core.KeyEquiJoinPair::new(host_property="k", source_property="hk"),
+          ]),
+        ),
+        auto_create_host~,
+      )
+    }
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "tw",
+        entities=[
+          @core.Entity::new(
+            "Host",
+            properties=[
+              @core.Property::string("k", nullable=true),
+              @core.Property::int("total", nullable=true),
+            ],
+            constraints=[@core.UniqueConstraint::new("host_k", ["k"])],
+          ),
+          @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+        ],
+        computation_bindings=[binding(declared)],
+      ),
+    ])
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+    let events : Array[@storage.RecordMutationEvent] = []
+    let log : Array[String] = []
+    ctrl.register_computation_binding_factory("Count", (_id, target, _b) => TwHandle::{
+      given_target: target, hosts: ["some"], event_based: false, plan: Async({}), output: Skip,
+      on: { val: false }, log: [], events,
+    })
+    let inner = @computations.build_computation_handle_from_binding(
+      "total", Property(entity="Host", property="total"), binding(true), schema=Some(schema),
+    )
+    ctrl.register_hook(TvHook::{ act: async fn(_m, c) {
+      let r = try { @debug.to_string(inner.resolve_target_ids(c, events[events.length() - 1]).length()) } catch {
+        err => @debug.to_string(err)
+      }
+      log.push("hosts \{r}")
+    } })
+    let r = try {
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", { "hk": tv_text("h1") })
+      "committed"
+    } catch { err => @debug.to_string(err) }
+    let hosts = driver.query("SELECT k FROM \"Host\"", [])
+    println(tv_line("tw2 declared=\{declared}: \{r}; hook: \{log.join(", ")}; Host \{@debug.to_string(hosts.map(r => r.values))}"))
+    driver.close()
+  }
+}
+
+///|
+/// What a task row holds: the columns of the task table and the row, for a definition with an id of its own.
+async test "tw3 the task row holds no id of a computation" {
+  let schema = tv_schema(tv_mark, Some(@core.AsyncConfig::new()))
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "own-id",
+      Property(entity="Host", property="mark"),
+      data_dep_sources=["Src"],
+      resolve_target_ids=Some(async fn(_c, _e) { ["h"] }),
+      compute=async fn(_c, _h) { Async(args={ "a": 1 }, freshness_key=None) },
+      async_return=async fn(_c, _r, _a) { NoOp },
+    ),
+  )
+  let r = try {
+    engine.attach(ctrl)
+    ctrl.setup()
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = w.create_fact("Host", { "id": tv_text("h") })
+    let _ = w.create_fact("Src", { "name": tv_text("g") })
+    "committed"
+  } catch { err => @debug.to_string(err) }
+  println(tv_line("tw3 \{r}; table \{engine.task_table_name("own-id")}"))
+  for sql in [
+    "SELECT name FROM pragma_table_info('_AsyncTask_Host_mark')", "SELECT * FROM \"_AsyncTask_Host_mark\"",
+  ] {
+    let rows = driver.query(sql, [])
+    println(tv_line("tw3 \{sql}: \{@debug.to_string(rows.map(r => r.values))}"))
+  }
+  driver.close()
+}
+
+///|
+/// A `RecordStateMachine` declared on `Host.mark` that also owns `plain`: the factory's handle reports a set
+/// of columns; the context then writes what the pinned set names and nothing else.
+async test "tw4 a state machine's handle may report a set of the declared owned columns" {
+  let spec = @core.RecordStateMachineSpec::new(
+    state_property="mark",
+    owned_properties=["plain"],
+    states=[@core.StateNodeSpec::new("new"), @core.StateNodeSpec::new("done")],
+    initial_state="new",
+    transfers=[
+      @core.RecordStateTransferSpec::new(current="new", next="done", trigger_record="Src", target_id_path="name"),
+    ],
+  )
+  for reported in [["plain"], ["mark", "plain"], ["name", "plain"]] {
+    let props = [
+      @core.Property::string("name", nullable=true),
+      @core.Property::string("mark", nullable=true),
+      @core.Property::string("plain", nullable=true),
+    ]
+    let r = try {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "tw4",
+          entities=[@core.Entity::new("Host", properties=props), @core.Entity::new("Src", properties=props)],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("m"),
+              target=Property(record="Host", property="mark"),
+              spec=RecordStateMachine(spec),
+            ),
+          ],
+        ),
+      ])
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      defer driver.close()
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      let out : Array[String] = []
+      let act = async fn(m : String, c : @runtime.ComputationContext) -> Unit {
+        if m == "apply_event" {
+          for col in ["mark", "plain", "name"] {
+            let w = try { c.update_owned_property("Host", "h", col, tv_text("w"), []); "written" } catch {
+              err => @debug.to_string(err)
+            }
+            out.push("\{col} \{w}")
+          }
+        }
+      }
+      ctrl.register_computation_binding_factory("RecordStateMachine", (id, _t, _b) => tv_handle(
+        id, Properties(record="Host", properties=reported), act, event_based=true, host="h",
+      ))
+      ctrl.setup()
+      let w = ctrl.test_writer(@test_support.TestCap::mint())
+      let _ = w.create_fact("Host", { "id": tv_text("h") })
+      let _ = w.create_fact("Src", { "name": tv_text("g") })
+      "committed; " + out.join(", ")
+    } catch { err => @debug.to_string(err) }
+    println(tv_line("tw4 reported \{@debug.to_string(reported)}: \{r}"))
+  }
+}

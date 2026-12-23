@@ -1,0 +1,2 @@
+HX-067 | cutor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）▮。内建的三种极值 handle 另把收到的上下文原样转给内层的 handle（`src/computations/extremum.mbt:2336`、`:2483`、`:2633
+AD-009 | `）；一次作借出上下文时的名字。所以 id 不定写到哪里（探针 tv4a：定义的 id 与绑定的不同，写的仍是声明的目标）；内部状态、计时器▮用的是解析 handle 时固定的 id（`src/runtime/protocol.mbt:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。写到哪里由两样
