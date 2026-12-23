@@ -27,7 +27,9 @@ _DOORS = ('应用把手里的 handle 交给内核运行，不带能力的路有�
 # The parameters of D-11 (iv) that build_computation_handle and build_computation_handle_from_binding share.
 _SHARED = ('KeyedProjection 的 `key_properties`：按这几列找目标的行，并随行写入（关系的两端除外；`src/computations/keyed_projection.mbt:829`、`:1227`）；规则不拿它与绑定的 `key_properties` 比较，对照的是目标：记录要是属主的目标，每一列要是目标的列、不归别的声明拥有（`src/runtime/write_authorization.mbt:223`、`:235`；许可手填的序列列除外，`:188`），所以写不出声明的目标。',
            'RecordStateMachine 的 `state_property`、`version_property` 与各转移的 `patch_fields`，Lookup 的 `projections`：定所写的列（`src/computations/record_state_machine.mbt:1174`、`:1193`、`:1248`、`:809`，`src/computations/lookup.mbt:955`、`:969`）；规则要求每一列都在属主的目标里（`src/runtime/write_authorization.mbt:246`）。',
-           'ScopedSequence 的 spec：定写哪条序列的计数器；发号的函数要求它与属主的绑定所声明的相等，不等即抛错（`src/computations/scoped_sequence.mbt:2111`），计数器的键取声明的序列名（`src/runtime/protocol.mbt:719`、`src/runtime/write_authorization.mbt:84`）。')
+           'ScopedSequence 的 spec：定写哪条序列的计数器；发号的函数要求它与属主的绑定所声明的相等，不等即抛错（`src/computations/scoped_sequence.mbt:2111`），计数器的键取声明的序列名（`src/runtime/protocol.mbt:719`、`src/runtime/write_authorization.mbt:84`）。',
+           '点名回调的参数（facts.txt 第 8 节）：Count、Summation、WeightedSummation、Average、Every、Any、Transform、RealTime、RealDictionary 与 KeyedProjection 的 `callback_name`，RealTime 的 `next_recompute_name`，StateMachine 与 RecordStateMachine 各状态的 `compute_value_name`、各转移的 `compute_target_name`，RecordStateMachine 各转移的 `compute_patch_name`，Custom 的 `name`。'
+           '它们连同造 handle 时给的 `callbacks` 选定运行应用的哪一段代码，写什么随这段代码定；内核不拿名字与绑定的比较。这段代码交回的内容写进目标时，以及它自己经上下文写时，都以属主问规则（`src/runtime/write_authorization.mbt:170`），所以这类参数只在属主的目标与这个计算自己的内部状态、计时器之内，决定写哪一列、给什么值。')
 _REST = '其余的参数不进写请求的记录名与列名（请求的各字段见 `src/runtime/write_authorization.mbt:112`）。`target` 与 `id` 由调用方另给，不是这里取用的参数，内核怎样对照见下一句。'
 
 
@@ -93,7 +95,7 @@ ROWS.update({
     'SC-027': (_G, 'ComputationRegistry::registered_handles', _CLS,
         _A + _E + '本行（`src/runtime/protocol.mbt:1988`）交回直接登记的 handle 的数组。数组是私有数组的副本（`:1991`、`:1559`），改它不改注册表；里面是登记时交来的 handle 本身，没有固定目标。' + _BY +
         '它们来自两个入口：`register_declared_handle`（`:1673`）与带能力的 `register_handle`（`:1632`）。'
-        '内核在四处取这个数组，只读 handle 报的目标或数组的长度（`src/runtime/controller.mbt:1397`、`:1868`、`:3572`、`:4521`）；运行的是 `resolve_schema_handles` 从私有数组读出、固定了目标与 id 的（`src/runtime/protocol.mbt:2026`），归 SC-002。' + _DOORS + _RULED + _PA),
+        '内核在四处取这个数组（`src/runtime/controller.mbt:1397`、`:1868`、`:3572`、`:4521`）；运行的是 `resolve_schema_handles` 从私有数组读出、固定了目标与 id 的（`src/runtime/protocol.mbt:2026`），归 SC-002。' + _DOORS + _RULED + _PA),
     'SC-028': (_G, 'ComputationRegistry::resolve_schema_handles', _CLS,
         _A + _E + '本行（`src/runtime/protocol.mbt:2012`）按给的 schema 把注册表里的 handle 与工厂所造的合成一个数组交回。' + _BY +
         '每个 handle 都包了一层，目标与 id 固定：登记来的归 SC-002（`:2039`、`:2055`），工厂造的归 SC-003（`:2070`）。'

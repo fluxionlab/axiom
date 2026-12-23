@@ -515,3 +515,47 @@ src/facade.mbt:675:    let eng = OutboxEngine::new(schema, clock~)
 src/facade.mbt:695:  { controller, outbox, triggers, external_processes, }
 src/facade.mbt:1045:/// and attached managed-effect engines (`OutboxEngine`, `ScheduledTriggerEngine`,
 src/facade.mbt:1053:    outbox=self.outbox,
+## 8. the fields of the specs that name a callback, by type, and where src/computations looks a callback up
+src/core/pkg.generated.mbti:107:AnySpec.callback_name
+src/core/pkg.generated.mbti:150:AverageSpec.callback_name
+src/core/pkg.generated.mbti:332:CountSpec.callback_name
+src/core/pkg.generated.mbti:338:CustomComputationSpec.name
+src/core/pkg.generated.mbti:422:DictionaryComputationSpec.callback_name
+src/core/pkg.generated.mbti:510:EverySpec.callback_name
+src/core/pkg.generated.mbti:736:KeyedProjectionSpec.callback_name
+src/core/pkg.generated.mbti:973:RealTimeSpec.callback_name
+src/core/pkg.generated.mbti:974:RealTimeSpec.next_recompute_name
+src/core/pkg.generated.mbti:1047:RecordStateTransferSpec.compute_target_name
+src/core/pkg.generated.mbti:1048:RecordStateTransferSpec.compute_patch_name
+src/core/pkg.generated.mbti:1286:StateNodeSpec.compute_value_name
+src/core/pkg.generated.mbti:1299:StateTransferSpec.compute_target_name
+src/core/pkg.generated.mbti:1316:SummationSpec.callback_name
+src/core/pkg.generated.mbti:1330:TransformSpec.callback_name
+src/core/pkg.generated.mbti:1365:WeightedSummationSpec.callback_name
+src/computations/average.mbt:111:          match cbs.get_average_callback(cb_name) {
+src/computations/average.mbt:140:          match cbs.get_average_callback(cb_name) {
+src/computations/bool_agg.mbt:322:    (Some(cb_name), Some(cbs)) => cbs.get_every_predicate(cb_name)
+src/computations/bool_agg.mbt:588:    (Some(cb_name), Some(cbs)) => cbs.get_any_predicate(cb_name)
+src/computations/count.mbt:101:          match cbs.get_count_predicate(cb_name) {
+src/computations/custom.mbt:77:    Some(cbs) => cbs.get_custom_handlers(self.spec.name)
+src/computations/keyed_projection.mbt:473:      match cbs.get_keyed_projection(self.spec.callback_name) {
+src/computations/real_dictionary.mbt:104:      match cbs.get_dictionary_compute(self.spec.callback_name) {
+src/computations/real_dictionary.mbt:127:    Some(cbs) => cbs.get_dictionary_incremental(self.spec.callback_name)
+src/computations/real_dictionary.mbt:137:    Some(cbs) => cbs.get_dictionary_plan(self.spec.callback_name)
+src/computations/real_time.mbt:90:      match cbs.get_realtime_value(self.spec.callback_name) {
+src/computations/real_time.mbt:117:          match cbs.get_realtime_next(next_name) {
+src/computations/record_state_machine.mbt:243:          match cbs.get_state_target(fn_name) {
+src/computations/record_state_machine.mbt:359:              match cbs.get_state_value(fn_name) {
+src/computations/record_state_machine.mbt:1200:          match cbs.get_record_state_patch(fn_name) {
+src/computations/state_machine.mbt:127:          match cbs.get_state_target(fn_name) {
+src/computations/state_machine.mbt:161:              match cbs.get_state_value(fn_name) {
+src/computations/state_machine.mbt:189:      match cbs.get_state_mutation(fn_name) {
+src/computations/summation.mbt:743:          match cbs.get_summation_callback(cb_name) {
+src/computations/summation.mbt:772:          match cbs.get_summation_callback(cb_name) {
+src/computations/summation.mbt:1129:          match cbs.get_weighted_summation_callback(cb_name) {
+src/computations/summation.mbt:1171:          match cbs.get_weighted_summation_callback(cb_name) {
+src/computations/transform.mbt:299:      match cbs.get_transform_data(self.spec.callback_name) {
+src/computations/transform.mbt:326:      match cbs.get_transform_property(self.spec.callback_name) {
+src/computations/transform.mbt:350:      match cbs.get_transform_event(self.spec.callback_name) {
+src/computations/transform.mbt:377:      match cbs.get_transform_event_property(self.spec.callback_name) {
+src/computations/transform.mbt:983:              match cbs.get_transform_event_target(self.spec.callback_name) {

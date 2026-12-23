@@ -25,3 +25,6 @@ git show "$R:src/async_computations/pkg.generated.mbti" | grep -nE 'OutboxEngine
 git show "$R:src/async_computations/outbox.mbt" | awk '/^pub struct OutboxEngine/{on=1} on{printf "src/async_computations/outbox.mbt:%d:%s\n",NR,$0} on&&/^}/{exit}'
 code '^pub impl .* for OutboxEngine with|^impl (RuntimeHook|PiiErasureHook) with|^pub (async )?fn OutboxEngine::'
 git show "$R:src/facade.mbt" | grep -nE 'OutboxEngine|outbox' | sed 's/^/src\/facade.mbt:/'
+echo '## 8. the fields of the specs that name a callback, by type, and where src/computations looks a callback up'
+git show "$R:src/core/pkg.generated.mbti" | awk '/^pub\(all\) (struct|enum) /{t=$3} /^  (callback_name|next_recompute_name|compute_[a-z]+_name) : /||(t=="CustomComputationSpec"&&/^  name : /){printf "src/core/pkg.generated.mbti:%d:%s.%s\n",NR,t,$1}'
+code 'cbs\.get_[a-z_]+\(' | grep '^src/computations/'
