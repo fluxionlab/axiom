@@ -1,0 +1,45 @@
+// Probe of the survey of mutable objects the kernel holds (cycle 55, lane C). Not part of the product; run in a clone only.
+
+///|
+/// The handler that rebuilds a column on events changes the `id` of the record it is given. The migration goes on from the last record of a batch.
+async test "zm1 an event rebuild handler changes the record it is given" {
+  for batch_size in rwa_batch_sizes {
+    for turns in [false, true] {
+      iskm_on_both("c55um", async fn(driver) {
+        let migration = gcl_ready(driver)
+        let seen : Array[String] = []
+        let turn = fn(kind : String, ctx : MigrationHandlerContext) -> @driver.SqlValue? {
+          ctx.record.map(rec => {
+            seen.push(kind + " " + rec.id().unwrap_or("?"))
+            if turns {
+              rec.fields.set("id", @driver.SqlValue::Text("zz"))
+            }
+            @driver.SqlValue::Text("rebuilt")
+          })
+        }
+        let names = migration.contexts + ["default_event_handler", "default_async_handler"]
+        for name in names {
+          migration.handlers.event_rebuild[name] = ctx => turn("event", ctx)
+          migration.handlers.async_completion[name] = ctx => turn("async", ctx)
+        }
+        let given = migration.approved()
+        let r = try {
+          let _ = migration.engine.migrate(
+            migration.ctrl,
+            options=MigrationOptions::new(
+              approved_diff=Some(given),
+              handlers=migration.handlers,
+              batch_size~,
+            ),
+          )
+          "returned"
+        } catch {
+          e => "raised " + @debug.to_string(e)
+        }
+        println(
+          "\{@debug.to_string(driver.dialect())} batch \{@debug.to_string(batch_size)} turns=\{turns}: \{r}; tag/told/answer/phase by id: \{gcl_rows(driver)}; given \{seen.join(", ")}",
+        )
+      })
+    }
+  }
+}

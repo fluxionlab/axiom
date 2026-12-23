@@ -106,11 +106,3 @@ ROWS.update({
     'HX-073': (_G, 'trait RuntimeHook::on_setup', _OUT, _hook('931', '`src/runtime/controller.mbt:2187`、`:2225`')),
     'HX-079': (_G, 'trait SetupAcceptanceHook::after_setup', _OUT, _hook('943', '`src/runtime/controller.mbt:2208`')),
 })
-
-# Locked before with a sentence left for the end of M-04: adjudicated again in place, id -> (class, text appended to the basis).
-AGAIN = {
-    'HX-078': (_OUT, _A + _FACTS + '本行（`src/runtime/pkg.generated.mbti:942`，由 `src/runtime/controller.mbt:2173` 交出）的参数仍是内核的 `ERStorage` 与 `&DatabaseDriver`，不带能力。'
-        '上文留到 M-04 末复核的一句现在成立：HX-052 与 TR-165–TR-168 都已带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:243`、`:735`、`:736`、`:741`、`:742`），'
-        '公开函数里参数收 `ERStorage` 而不带能力的剩 TR-071 一个（' + _D + 'consumers.txt`；`src/computations/pkg.generated.mbti:222`），它已裁定，经它的写归它自己的行；经参数里的 `ERStorage` 不再到达调用方选定的写。'
-        '归类由参数里的 driver 定：应用在它上面能执行任意 SQL，属 OOS-03，不因别的行关闭而改变。归类不变，不带前提。'),
-}

@@ -1,0 +1,1291 @@
+kind	package	line	place	type	mutable by
+R	async_computations	16	compile_outbox_ddl	Array[String]	Array
+R	async_computations	18	compile_scheduled_trigger_ddl	Array[String]	Array
+R	async_computations	20	drain_due_triggers	Array[async_computations.DrainTriggerOutcome]	Array
+R	async_computations	24	parse_external_process_command	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+E	async_computations	42	AsyncError.InvalidCleanupStatus	Array[async_computations.AsyncTaskStatus]	Array
+E	async_computations	43	AsyncError.MaintenanceFailed.failures	Array[async_computations.AsyncCleanupFailure]	Array
+E	async_computations	43	AsyncError.MaintenanceFailed.report	Array[async_computations.AsyncCleanupTableReport]	Array
+E	async_computations	44	AsyncError.Runtime	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+F	async_computations	58	AsyncCleanupHookContext.storage	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+F	async_computations	64	AsyncCleanupHookContext.deleted_tasks	Array[async_computations.AsyncTaskRecord]	Array
+F	async_computations	76	AsyncComputationDef.target	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+F	async_computations	78	AsyncComputationDef.data_dep_sources	Array[String]	Array
+F	async_computations	79	AsyncComputationDef.watched_properties	Map[String, Array[String]]	Map
+C	async_computations	81	AsyncComputationDef.resolve_target_ids <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	async_computations	83	AsyncComputationDef.async_return <- arg 2	json.Json?	json.Json
+C	async_computations	83	AsyncComputationDef.async_return <- arg 3	json.Json	json.Json
+C	async_computations	85	AsyncComputationDef::new(async_return) <- arg 2	json.Json?	json.Json
+C	async_computations	85	AsyncComputationDef::new(async_return) <- arg 3	json.Json	json.Json
+C	async_computations	85	AsyncComputationDef::new(resolve_target_ids) <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+R	async_computations	85	AsyncComputationDef::new	async_computations.AsyncComputationDef	async_computations.AsyncComputationDef.data_dep_sources:Array
+C	async_computations	91	AsyncComputationEngine::cleanup_async_tasks(on_tasks_deleted) <- arg 1	async_computations.AsyncCleanupHookContext	async_computations.AsyncCleanupHookContext.deleted_tasks:Array
+R	async_computations	91	AsyncComputationEngine::cleanup_async_tasks	Array[async_computations.AsyncCleanupTableReport]	Array
+R	async_computations	93	AsyncComputationEngine::find_task	async_computations.AsyncTaskRecord?	async_computations.AsyncTaskRecord.args:json.Json
+R	async_computations	96	AsyncComputationEngine::list_tasks	Array[async_computations.AsyncTaskRecord]	Array
+R	async_computations	99	AsyncComputationEngine::registered_computation_ids	Array[String]	Array
+E	async_computations	111	AsyncComputeOutcome.SyncEntityRecords	Array[Map[String, driver.SqlValue]]	Array
+E	async_computations	112	AsyncComputeOutcome.SyncRelationLinks	Array[async_computations.AsyncRelationLink]	Array
+E	async_computations	114	AsyncComputeOutcome.Resolved.args	json.Json	json.Json
+E	async_computations	114	AsyncComputeOutcome.Resolved.result	json.Json	json.Json
+E	async_computations	115	AsyncComputeOutcome.Async.args	json.Json	json.Json
+F	async_computations	129	AsyncRelationLink.properties	Map[String, driver.SqlValue]	Map
+R	async_computations	131	AsyncRelationLink::new	async_computations.AsyncRelationLink	async_computations.AsyncRelationLink.properties:Map
+E	async_computations	136	AsyncReturnApplyResult.EntityRecords	Array[Map[String, driver.SqlValue]]	Array
+E	async_computations	137	AsyncReturnApplyResult.RelationLinks	Array[async_computations.AsyncRelationLink]	Array
+F	async_computations	169	AsyncTaskRecord.args	json.Json	json.Json
+F	async_computations	170	AsyncTaskRecord.result	json.Json?	json.Json
+F	async_computations	204	ExternalProcessCommand.input	json.Json	json.Json
+R	async_computations	206	ExternalProcessCommand::from_json	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+R	async_computations	207	ExternalProcessCommand::from_outbox_entry	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+R	async_computations	208	ExternalProcessCommand::new	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+R	async_computations	209	ExternalProcessCommand::to_json	json.Json	json.Json
+E	async_computations	222	ExternalProcessOutcome.Completed	Map[String, json.Json]	Map
+E	async_computations	223	ExternalProcessOutcome.Failed	Map[String, json.Json]	Map
+R	async_computations	236	ManagedWorker::poll_outbox_once	async_computations.ManagedWorkerTickReport	async_computations.ManagedWorkerTickReport.external_process_outcomes:Array
+R	async_computations	237	ManagedWorker::poll_triggers_once	async_computations.ManagedWorkerTickReport	async_computations.ManagedWorkerTickReport.external_process_outcomes:Array
+C	async_computations	238	ManagedWorker::register_external_process_handler() <- arg 1	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+C	async_computations	239	ManagedWorker::register_outbox_handler() <- arg 1	async_computations.OutboxEntry	async_computations.OutboxEntry.payload:json.Json
+R	async_computations	240	ManagedWorker::registered_topics	Array[String]	Array
+R	async_computations	241	ManagedWorker::tick_once	async_computations.ManagedWorkerTickReport	async_computations.ManagedWorkerTickReport.external_process_outcomes:Array
+R	async_computations	242	ManagedWorker::unregistered_topics	Array[String]	Array
+F	async_computations	267	ManagedWorkerTickReport.external_process_outcomes	Array[async_computations.SettleOutcome]	Array
+F	async_computations	269	ManagedWorkerTickReport.trigger_outcomes	Array[async_computations.DrainTriggerOutcome]	Array
+F	async_computations	270	ManagedWorkerTickReport.outbox_errors	Array[String]	Array
+R	async_computations	272	ManagedWorkerTickReport::empty	async_computations.ManagedWorkerTickReport	async_computations.ManagedWorkerTickReport.external_process_outcomes:Array
+R	async_computations	279	OutboxEngine::claim_outbox_batch	Array[async_computations.OutboxEntry]	Array
+R	async_computations	280	OutboxEngine::claim_outbox_batch_in_tx	Array[async_computations.OutboxEntry]	Array
+R	async_computations	283	OutboxEngine::find_entry	async_computations.OutboxEntry?	async_computations.OutboxEntry.payload:json.Json
+R	async_computations	284	OutboxEngine::list_entries	Array[async_computations.OutboxEntry]	Array
+F	async_computations	300	OutboxEntry.payload	json.Json	json.Json
+F	async_computations	301	OutboxEntry.old_record	json.Json?	json.Json
+F	async_computations	302	OutboxEntry.subject_refs	Array[async_computations.OutboxSubjectRef]	Array
+R	async_computations	348	ScheduledTriggerEngine::drain_due_triggers	Array[async_computations.DrainTriggerOutcome]	Array
+R	async_computations	349	ScheduledTriggerEngine::find_trigger	async_computations.ScheduledTriggerEntry?	async_computations.ScheduledTriggerEntry.payload:json.Json
+R	async_computations	350	ScheduledTriggerEngine::find_trigger_by_key	async_computations.ScheduledTriggerEntry?	async_computations.ScheduledTriggerEntry.payload:json.Json
+R	async_computations	351	ScheduledTriggerEngine::list_triggers	Array[async_computations.ScheduledTriggerEntry]	Array
+F	async_computations	366	ScheduledTriggerEntry.payload	json.Json	json.Json
+R	axiom	16	all_migration_fault_points	Array[migration.MigrationFaultPoint]	Array
+R	axiom	18	approve_migration_diff	migration.MigrationDiff	migration.MigrationDiff.changes:Array
+R	axiom	20	bool_exp_to_match_exp	storage.MatchExp	storage.MatchExp.In:Array
+R	axiom	28	build_migration_manifest	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	axiom	48	compile_outbox_ddl	Array[String]	Array
+R	axiom	50	compile_scheduled_trigger_ddl	Array[String]	Array
+R	axiom	58	declare_migration_compatibility	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	axiom	62	decode_entity_fields_json	Map[String, driver.SqlValue]	Map
+R	axiom	64	decode_entity_patch_json	Map[String, driver.SqlValue]	Map
+R	axiom	66	decode_interaction_payload_fields_json	Map[String, driver.SqlValue]	Map
+R	axiom	68	decode_interaction_payload_json	Map[String, driver.SqlValue]	Map
+R	axiom	78	drain_due_triggers	Array[async_computations.DrainTriggerOutcome]	Array
+R	axiom	82	encode_record_json	json.Json	json.Json
+R	axiom	90	extract_constrained_interaction_names	Array[String]?	Array
+R	axiom	100	introspect_database_catalog	migration.DatabaseCatalog	migration.DatabaseCatalog.tables:Map
+R	axiom	116	list_migration_runs	Array[migration.MigrationRunState]	Array
+R	axiom	122	load_migration_manifest	migration.MigrationManifest?	migration.MigrationManifest.compatible_from:Array
+R	axiom	148	new_managed_controller	axiom.ManagedRuntime	axiom.ManagedRuntime.controller:runtime.Controller.schema:core.Schema.entities:Array
+R	axiom	152	parse_external_process_command	async_computations.ExternalProcessCommand	async_computations.ExternalProcessCommand.input:json.Json
+R	axiom	158	read_one	storage.Record?	storage.Record.fields:Map
+R	axiom	160	read_page	storage.PageResult	storage.PageResult.items:Array
+R	axiom	162	read_records	Array[storage.Record]	Array
+R	axiom	164	read_relations	Array[storage.Record]	Array
+R	axiom	182	sanitize_runtime_error	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+F	axiom	222	ManagedRuntime.controller	runtime.Controller	runtime.Controller.schema:core.Schema.entities:Array
+R	axiom	227	ManagedRuntime::aggregate	Array[storage.AggregateRow]	Array
+R	axiom	230	ManagedRuntime::decode_entity_patch_json	Map[String, driver.SqlValue]	Map
+R	axiom	231	ManagedRuntime::decode_interaction_payload_json	Map[String, driver.SqlValue]	Map
+R	axiom	232	ManagedRuntime::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	axiom	233	ManagedRuntime::dispatch_internal	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	axiom	234	ManagedRuntime::drain_due_triggers	Array[async_computations.DrainTriggerOutcome]	Array
+R	axiom	235	ManagedRuntime::encode_record_json	json.Json	json.Json
+R	axiom	236	ManagedRuntime::find_one	storage.Record?	storage.Record.fields:Map
+R	axiom	237	ManagedRuntime::find_page	storage.PageResult	storage.PageResult.items:Array
+R	axiom	238	ManagedRuntime::find_records	Array[storage.Record]	Array
+R	axiom	239	ManagedRuntime::find_relations	Array[storage.Record]	Array
+R	axiom	241	ManagedRuntime::hydrate_lookups	Array[storage.Record]	Array
+C	computations	48	ComputationCallbacks::register_any_predicate() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	49	ComputationCallbacks::register_average_callback() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	50	ComputationCallbacks::register_count_predicate() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	53	ComputationCallbacks::register_dictionary_incremental() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	53	ComputationCallbacks::register_dictionary_incremental(plan_fn) <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	54	ComputationCallbacks::register_every_predicate() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	55	ComputationCallbacks::register_keyed_projection() <- arg 3	storage.Record	storage.Record.fields:Map
+C	computations	58	ComputationCallbacks::register_record_state_patch() <- arg 2	storage.Record	storage.Record.fields:Map
+C	computations	58	ComputationCallbacks::register_record_state_patch() <- arg 3	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	59	ComputationCallbacks::register_state_mutation() <- arg 4	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	60	ComputationCallbacks::register_state_target() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	61	ComputationCallbacks::register_state_value() <- arg 2	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	62	ComputationCallbacks::register_summation_callback() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	63	ComputationCallbacks::register_transform_data() <- arg 2	storage.Record	storage.Record.fields:Map
+C	computations	64	ComputationCallbacks::register_transform_event() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	65	ComputationCallbacks::register_transform_event_property() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	66	ComputationCallbacks::register_transform_event_target() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	67	ComputationCallbacks::register_transform_property() <- arg 2	storage.Record?	storage.Record.fields:Map
+C	computations	68	ComputationCallbacks::register_weighted_summation_callback() <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	78	CustomComputationHandlers.plan_incremental <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	80	CustomComputationHandlers.compute_incremental <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	81	CustomComputationHandlers.apply_event <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	82	CustomComputationHandlers.resolve_target_ids <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	84	CustomComputationHandlers::new(apply_event) <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	84	CustomComputationHandlers::new(compute_incremental) <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	84	CustomComputationHandlers::new(plan_incremental) <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	84	CustomComputationHandlers::new(resolve_target_ids) <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+R	computations	117	ExecutionTraceBook::ids	Array[String]	Array
+F	computations	137	LookupHandle.target_scope	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+F	computations	139	LookupHandle.spec	core.LookupSpec	core.LookupSpec.projections:Array
+F	computations	140	LookupHandle.effective_join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+R	computations	144	LookupHandle::new	computations.LookupHandle	computations.LookupHandle.target_scope:runtime.ComputationTarget.Properties.properties:Array
+R	computations	179	RecordStateMachineHandle::allowed_properties	Array[String]	Array
+R	computations	194	ReservedSequenceRange::values	Array[Int64]	Array
+E	computations	198	ResolvedDataDep.Records	Array[storage.Record]	Array
+E	computations	200	ResolvedDataDep.PropertyValues.records	Array[storage.Record]	Array
+E	computations	200	ResolvedDataDep.PropertyValues.values	Array[driver.SqlValue?]	Array
+R	computations	208	ResolvedDataDeps::get	computations.ResolvedDataDep?	computations.ResolvedDataDep.Records:Array
+R	computations	209	ResolvedDataDeps::get_property_values	Array[driver.SqlValue?]	Array
+R	computations	210	ResolvedDataDeps::get_records	Array[storage.Record]	Array
+R	computations	212	ResolvedDataDeps::host_record	storage.Record?	storage.Record.fields:Map
+R	computations	213	ResolvedDataDeps::keys	Array[String]	Array
+E	computations	250	TransformRowOutput.EntityRow	Map[String, driver.SqlValue]	Map
+E	computations	251	TransformRowOutput.RelationLink.properties	Map[String, driver.SqlValue]	Map
+R	computations	253	TransformRowOutput::entity	computations.TransformRowOutput	computations.TransformRowOutput.EntityRow:Map
+R	computations	254	TransformRowOutput::relation	computations.TransformRowOutput	computations.TransformRowOutput.EntityRow:Map
+C	computations	264	BoolPredicateFn <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	266	CountPredicateFn <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	268	CustomEventFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	272	CustomIncrementalFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	274	CustomPlanFn <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	276	CustomTargetFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	280	DictionaryIncrementalFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	282	DictionaryPlanFn <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	284	KeyedProjectionFn <- arg 3	storage.Record	storage.Record.fields:Map
+C	computations	290	RecordStatePatchFn <- arg 2	storage.Record	storage.Record.fields:Map
+C	computations	290	RecordStatePatchFn <- arg 3	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	292	StateMutationFn <- arg 4	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	294	StateTargetFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	296	StateValueFn <- arg 2	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	298	TransformDataFn <- arg 2	storage.Record	storage.Record.fields:Map
+C	computations	300	TransformEventFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	302	TransformEventPropertyFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	304	TransformEventTargetFn <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	computations	306	TransformPropertyFn <- arg 2	storage.Record?	storage.Record.fields:Map
+C	computations	308	ValueExtractorFn <- arg 1	storage.Record	storage.Record.fields:Map
+C	computations	310	WeightedValueFn <- arg 1	storage.Record	storage.Record.fields:Map
+R	core	13	canonical_target_properties	Array[String]	Array
+R	core	15	extract_constrained_interaction_names	Array[String]?	Array
+E	core	57	SchemaError.CyclicDependency.cycle_path	Array[String]	Array
+E	core	86	AdmissionLockMode.RecordLock.attribute_query	Array[String]	Array
+E	core	87	AdmissionLockMode.MatchLock.attribute_query	Array[String]	Array
+E	core	87	AdmissionLockMode.MatchLock.match_exp	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	88	AdmissionLockMode.HierarchyLock.attribute_query	Array[String]	Array
+E	core	89	AdmissionLockMode.RelatedRecordLock.child_attribute_query	Array[String]	Array
+E	core	89	AdmissionLockMode.RelatedRecordLock.parent_attribute_query	Array[String]	Array
+R	core	91	AdmissionLockMode::hierarchy_lock	core.AdmissionLockMode	core.AdmissionLockMode.RecordLock.attribute_query:Array
+R	core	92	AdmissionLockMode::related_record_lock	core.AdmissionLockMode	core.AdmissionLockMode.RecordLock.attribute_query:Array
+F	core	96	AdmissionSnapshot.locks	Array[core.AdmissionLockMode]	Array
+R	core	99	AdmissionSnapshot::new	core.AdmissionSnapshot	core.AdmissionSnapshot.locks:Array
+F	core	105	AnySpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	106	AnySpec.attribute_query	Array[String]	Array
+R	core	109	AnySpec::new	core.AnySpec	core.AnySpec.attribute_query:Array
+F	core	148	AverageSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	149	AverageSpec.attribute_query	Array[String]	Array
+R	core	152	AverageSpec::new	core.AverageSpec	core.AverageSpec.attribute_query:Array
+E	core	160	BindingTarget.Properties.properties	Array[String]	Array
+E	core	168	BoolExp.Atom	core.MatchAtom	core.MatchAtom.op:core.MatchOp.Eq:json.Json
+E	core	169	BoolExp.And	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	169	BoolExp.And	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	170	BoolExp.Or	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	170	BoolExp.Or	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	171	BoolExp.Not	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	173	BoolExp.HierarchyMatch.root_id	json.Json	json.Json
+E	core	174	BoolExp.Exists.filter	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	174	BoolExp.Exists.join_pairs	Array[core.KeyEquiJoinPair]	Array
+E	core	175	BoolExp.NotExists.filter	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	175	BoolExp.NotExists.join_pairs	Array[core.KeyEquiJoinPair]	Array
+R	core	177	BoolExp::all	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	178	BoolExp::and_	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	179	BoolExp::any	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	180	BoolExp::atom	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	181	BoolExp::exists	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	182	BoolExp::field_ref	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	183	BoolExp::hierarchy_match	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	184	BoolExp::not_	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	185	BoolExp::not_exists	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	186	BoolExp::or_	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	187	BoolExp::referenced_keys	Array[String]	Array
+F	core	208	CheckConstraint.expr	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	211	CheckConstraint::new	core.CheckConstraint	core.CheckConstraint.expr:core.ScalarExpr.Coalesce:Array
+F	core	227	CompiledSchemaPlan.interaction_plans	Array[core.InteractionExecutionPlan]	Array
+F	core	228	CompiledSchemaPlan.event_source_plans	Array[core.EventSourceExecutionPlan]	Array
+F	core	229	CompiledSchemaPlan.computation_routes	Array[core.ComputationRoutingPlan]	Array
+F	core	230	CompiledSchemaPlan.record_plans	Array[core.RecordAnalysisPlan]	Array
+F	core	231	CompiledSchemaPlan.inferred_indexes	Array[core.InferredIndexSpec]	Array
+F	core	232	CompiledSchemaPlan.topological_order	Array[String]	Array
+R	core	235	CompiledSchemaPlan::empty	core.CompiledSchemaPlan	core.CompiledSchemaPlan.interaction_plans:Array
+R	core	237	CompiledSchemaPlan::find_computation_route	core.ComputationRoutingPlan?	core.ComputationRoutingPlan.target:core.BindingTarget.Properties.properties:Array
+R	core	238	CompiledSchemaPlan::find_event_source_plan	core.EventSourceExecutionPlan?	core.EventSourceExecutionPlan.reachable_computation_ids:Array
+R	core	239	CompiledSchemaPlan::find_interaction_plan	core.InteractionExecutionPlan?	core.InteractionExecutionPlan.direct_subscriber_ids:Array
+R	core	240	CompiledSchemaPlan::find_record_plan	core.RecordAnalysisPlan?	core.RecordAnalysisPlan.live_old_columns:Array
+R	core	241	CompiledSchemaPlan::inferred_indexes_for	Array[core.InferredIndexSpec]	Array
+R	core	242	CompiledSchemaPlan::live_old_columns_for	Array[String]	Array
+R	core	243	CompiledSchemaPlan::pii_bindings_for_subject	Array[(String, core.PiiFieldBinding)]	Array
+R	core	244	CompiledSchemaPlan::subscribers_for_interaction	Array[String]	Array
+R	core	245	CompiledSchemaPlan::wildcard_interaction_listeners	Array[String]	Array
+F	core	250	ComputationBinding.target	core.BindingTarget	core.BindingTarget.Properties.properties:Array
+F	core	251	ComputationBinding.spec	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+F	core	252	ComputationBinding.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+R	core	259	ComputationBinding::new	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+F	core	271	ComputationRoutingPlan.target	core.BindingTarget	core.BindingTarget.Properties.properties:Array
+F	core	272	ComputationRoutingPlan.interaction_names	Array[String]	Array
+F	core	274	ComputationRoutingPlan.record_watches	Array[core.RecordMutationWatch]	Array
+E	core	279	ComputationSpec.Count	core.CountSpec	core.CountSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	280	ComputationSpec.Summation	core.SummationSpec	core.SummationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	281	ComputationSpec.WeightedSummation	core.WeightedSummationSpec	core.WeightedSummationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	282	ComputationSpec.Average	core.AverageSpec	core.AverageSpec.attribute_query:Array
+E	core	283	ComputationSpec.Every	core.EverySpec	core.EverySpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	284	ComputationSpec.Any	core.AnySpec	core.AnySpec.attribute_query:Array
+E	core	285	ComputationSpec.Transform	core.TransformSpec	core.TransformSpec.track:core.TransformTrack.DataTrack.attribute_query:Array
+E	core	286	ComputationSpec.StateMachine	core.StateMachineSpec	core.StateMachineSpec.states:Array
+E	core	287	ComputationSpec.RealTime	core.RealTimeSpec	core.RealTimeSpec.data_deps:Array
+E	core	288	ComputationSpec.ScopedSequence	core.ScopedSequenceSpec	core.ScopedSequenceSpec.scope:Array
+E	core	289	ComputationSpec.RealDictionary	core.DictionaryComputationSpec	core.DictionaryComputationSpec.data_deps:Array
+E	core	290	ComputationSpec.Custom	core.CustomComputationSpec	core.CustomComputationSpec.data_deps:Array
+E	core	291	ComputationSpec.Min	core.MinSpec	core.MinSpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+E	core	292	ComputationSpec.Max	core.MaxSpec	core.MaxSpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+E	core	293	ComputationSpec.LatestBy	core.LatestBySpec	core.LatestBySpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+E	core	294	ComputationSpec.Lookup	core.LookupSpec	core.LookupSpec.projections:Array
+E	core	295	ComputationSpec.KeyedProjection	core.KeyedProjectionSpec	core.KeyedProjectionSpec.sources:Array
+E	core	296	ComputationSpec.RecordStateMachine	core.RecordStateMachineSpec	core.RecordStateMachineSpec.owned_properties:Array
+F	core	304	Condition.predicate	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	306	Condition.admission_snapshot	core.AdmissionSnapshot?	core.AdmissionSnapshot.locks:Array
+R	core	311	Condition::new	core.Condition	core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	312	Condition::record_guard	core.Condition	core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	316	Conditions.Single	core.Condition	core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	317	Conditions.And	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	317	Conditions.And	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	318	Conditions.Or	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	318	Conditions.Or	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	319	Conditions.Not	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	321	Conditions::and_	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	322	Conditions::not_	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	323	Conditions::or_	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	324	Conditions::single	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	330	CountSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	331	CountSpec.attribute_query	Array[String]	Array
+R	core	334	CountSpec::new	core.CountSpec	core.CountSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	339	CustomComputationSpec.data_deps	Array[core.DataDepSpec]	Array
+F	core	340	CustomComputationSpec.event_deps	Array[core.EventDepSpec]	Array
+F	core	341	CustomComputationSpec.attribute_query	Array[String]	Array
+F	core	344	CustomComputationSpec.config	json.Json?	json.Json
+R	core	346	CustomComputationSpec::new	core.CustomComputationSpec	core.CustomComputationSpec.data_deps:Array
+F	core	353	CustomPropertyTypeDesc.args	json.Json?	json.Json
+R	core	355	CustomPropertyTypeDesc::new	core.CustomPropertyTypeDesc	core.CustomPropertyTypeDesc.args:json.Json
+F	core	360	Data.policy	core.DataPolicy?	core.DataPolicy.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	362	Data::new	core.Data	core.Data.policy:core.DataPolicy.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	366	DataDepKind.RecordDep.attribute_query	Array[String]	Array
+E	core	366	DataDepKind.RecordDep.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	374	DataDepSpec.dep	core.DataDepKind	core.DataDepKind.RecordDep.attribute_query:Array
+R	core	376	DataDepSpec::new	core.DataDepSpec	core.DataDepSpec.dep:core.DataDepKind.RecordDep.attribute_query:Array
+F	core	380	DataPolicy.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	381	DataPolicy.attribute_query	Array[String]	Array
+F	core	382	DataPolicy.modifier	json.Json?	json.Json
+R	core	384	DataPolicy::new	core.DataPolicy	core.DataPolicy.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	413	DefaultValueSpec.Literal	json.Json	json.Json
+F	core	421	DictionaryComputationSpec.data_deps	Array[core.DataDepSpec]	Array
+R	core	424	DictionaryComputationSpec::new	core.DictionaryComputationSpec	core.DictionaryComputationSpec.data_deps:Array
+F	core	429	Entity.properties	Array[core.Property]	Array
+F	core	430	Entity.computation	core.ComputationSpec?	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+F	core	431	Entity.identity	core.EntityIdentity?	core.EntityIdentity.properties:Array
+F	core	432	Entity.retention	core.EntityRetention?	core.EntityRetention.Cap.partition_by:Array
+F	core	433	Entity.constraints	Array[core.UniqueConstraint]	Array
+F	core	434	Entity.non_null_constraints	Array[core.NonNullConstraint]	Array
+F	core	435	Entity.check_constraints	Array[core.CheckConstraint]	Array
+F	core	436	Entity.indexes	Array[core.IndexSpec]	Array
+F	core	438	Entity.filtered	core.FilteredEntitySpec?	core.FilteredEntitySpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	439	Entity.merged	core.MergedEntitySpec?	core.MergedEntitySpec.input_entities:Array
+R	core	441	Entity::declared_properties	Array[core.Property]	Array
+R	core	442	Entity::filtered	core.Entity	core.Entity.properties:Array
+R	core	443	Entity::find_property	core.Property?	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	445	Entity::merged	core.Entity	core.Entity.properties:Array
+R	core	446	Entity::new	core.Entity	core.Entity.properties:Array
+F	core	451	EntityIdentity.properties	Array[String]	Array
+R	core	453	EntityIdentity::new	core.EntityIdentity	core.EntityIdentity.properties:Array
+E	core	458	EntityRetention.Cap.order_by	Array[String]	Array
+E	core	458	EntityRetention.Cap.partition_by	Array[String]	Array
+E	core	459	EntityRetention.Ttl.partition_by	Array[String]	Array
+F	core	467	EventDepSpec.keys	Array[String]	Array
+F	core	469	EventDepSpec.interaction_names	Array[String]	Array
+R	core	471	EventDepSpec::for_interactions	core.EventDepSpec	core.EventDepSpec.keys:Array
+R	core	472	EventDepSpec::new	core.EventDepSpec	core.EventDepSpec.keys:Array
+F	core	501	EventSourceExecutionPlan.reachable_computation_ids	Array[String]	Array
+F	core	508	EverySpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	509	EverySpec.attribute_query	Array[String]	Array
+R	core	513	EverySpec::new	core.EverySpec	core.EverySpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	541	ExternalProcessSpec.trigger_match	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	542	ExternalProcessSpec.trigger_interaction_names	Array[String]	Array
+F	core	545	ExternalProcessSpec.input_projection	Array[String]	Array
+F	core	547	ExternalProcessSpec.on_started	Array[core.FieldPatchSpec]	Array
+F	core	548	ExternalProcessSpec.on_completed	Array[core.FieldPatchSpec]	Array
+F	core	549	ExternalProcessSpec.on_failed	Array[core.FieldPatchSpec]	Array
+F	core	550	ExternalProcessSpec.on_cancelled	Array[core.FieldPatchSpec]	Array
+F	core	551	ExternalProcessSpec.on_expired	Array[core.FieldPatchSpec]	Array
+F	core	552	ExternalProcessSpec.co_owned_properties	Array[String]	Array
+F	core	553	ExternalProcessSpec.settle_host_match	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	555	ExternalProcessSpec::new	core.ExternalProcessSpec	core.ExternalProcessSpec.trigger_match:core.BoolExp.HierarchyMatch.root_id:json.Json
+E	core	559	FieldPatchExpr.Literal	json.Json	json.Json
+E	core	567	FieldPatchExpr.AddInt.delta_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	568	FieldPatchExpr.SubInt.delta_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	569	FieldPatchExpr.AddDecimal.delta_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	570	FieldPatchExpr.SubDecimal.delta_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	571	FieldPatchExpr.If.cond	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	571	FieldPatchExpr.If.else_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	571	FieldPatchExpr.If.then_expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+E	core	572	FieldPatchExpr.Scalar	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+F	core	578	FieldPatchSpec.expr	core.FieldPatchExpr	core.FieldPatchExpr.Literal:json.Json
+R	core	580	FieldPatchSpec::new	core.FieldPatchSpec	core.FieldPatchSpec.expr:core.FieldPatchExpr.Literal:json.Json
+F	core	596	FilteredEntitySpec.match_exp	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	598	FilteredEntitySpec::new	core.FilteredEntitySpec	core.FilteredEntitySpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	603	FilteredRelationSpec.match_exp	core.BoolExp	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	605	FilteredRelationSpec::new	core.FilteredRelationSpec	core.FilteredRelationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	637	IndexSpec.columns	Array[String]	Array
+F	core	639	IndexSpec.where_clause	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	643	IndexSpec::new	core.IndexSpec	core.IndexSpec.columns:Array
+F	core	649	InferredIndexSpec.index	core.IndexSpec	core.IndexSpec.columns:Array
+F	core	657	Interaction.payload	core.Payload?	core.Payload.items:Array
+F	core	658	Interaction.conditions	core.Conditions?	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	659	Interaction.data	core.Data?	core.Data.policy:core.DataPolicy.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	660	Interaction.admission_snapshot	core.AdmissionSnapshot?	core.AdmissionSnapshot.locks:Array
+R	core	668	Interaction::internal	core.Interaction	core.Interaction.conditions:core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	669	Interaction::new	core.Interaction	core.Interaction.conditions:core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	670	Interaction::public	core.Interaction	core.Interaction.conditions:core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	688	InteractionExecutionPlan.direct_subscriber_ids	Array[String]	Array
+F	core	689	InteractionExecutionPlan.reachable_computation_ids	Array[String]	Array
+F	core	690	InteractionExecutionPlan.redacted_payload_items	Array[String]	Array
+F	core	691	InteractionExecutionPlan.external_blob_payload_items	Array[String]	Array
+E	core	711	JoinKeySpec.KeyEquiJoin.pairs	Array[core.KeyEquiJoinPair]	Array
+R	core	713	JoinKeySpec::equi_join	core.JoinKeySpec	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+R	core	714	JoinKeySpec::relation_path	core.JoinKeySpec	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	727	KeyedProjectionSourceSpec.attribute_query	Array[String]	Array
+F	core	728	KeyedProjectionSourceSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	730	KeyedProjectionSourceSpec::new	core.KeyedProjectionSourceSpec	core.KeyedProjectionSourceSpec.attribute_query:Array
+F	core	734	KeyedProjectionSpec.sources	Array[core.KeyedProjectionSourceSpec]	Array
+F	core	735	KeyedProjectionSpec.key_properties	Array[String]	Array
+F	core	737	KeyedProjectionSpec.data_deps	Array[core.DataDepSpec]	Array
+R	core	741	KeyedProjectionSpec::new	core.KeyedProjectionSpec	core.KeyedProjectionSpec.sources:Array
+R	core	742	KeyedProjectionSpec::single_source	core.KeyedProjectionSpec	core.KeyedProjectionSpec.sources:Array
+F	core	748	LatestBySpec.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	752	LatestBySpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	753	LatestBySpec.attribute_query	Array[String]	Array
+R	core	756	LatestBySpec::new	core.LatestBySpec	core.LatestBySpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	762	LookupProjectionField.default_value	json.Json?	json.Json
+R	core	764	LookupProjectionField::new	core.LookupProjectionField	core.LookupProjectionField.default_value:json.Json
+F	core	771	LookupSpec.projections	Array[core.LookupProjectionField]	Array
+F	core	772	LookupSpec.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+R	core	775	LookupSpec::new	core.LookupSpec	core.LookupSpec.projections:Array
+R	core	776	LookupSpec::owned_properties	Array[String]	Array
+F	core	781	MatchAtom.op	core.MatchOp	core.MatchOp.Eq:json.Json
+R	core	783	MatchAtom::new	core.MatchAtom	core.MatchAtom.op:core.MatchOp.Eq:json.Json
+E	core	787	MatchOp.Eq	json.Json	json.Json
+E	core	788	MatchOp.Ne	json.Json	json.Json
+E	core	789	MatchOp.Gt	json.Json	json.Json
+E	core	790	MatchOp.Gte	json.Json	json.Json
+E	core	791	MatchOp.Lt	json.Json	json.Json
+E	core	792	MatchOp.Lte	json.Json	json.Json
+E	core	793	MatchOp.In	Array[json.Json]	Array
+E	core	794	MatchOp.NotIn	Array[json.Json]	Array
+F	core	806	MaxSpec.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	808	MaxSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	809	MaxSpec.attribute_query	Array[String]	Array
+R	core	812	MaxSpec::new	core.MaxSpec	core.MaxSpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	816	MergedEntitySpec.input_entities	Array[String]	Array
+F	core	817	MergedEntitySpec.common_properties	Array[core.Property]	Array
+R	core	819	MergedEntitySpec::new	core.MergedEntitySpec	core.MergedEntitySpec.input_entities:Array
+F	core	823	MergedRelationSpec.input_relations	Array[String]	Array
+F	core	824	MergedRelationSpec.common_properties	Array[core.Property]	Array
+R	core	826	MergedRelationSpec::new	core.MergedRelationSpec	core.MergedRelationSpec.input_relations:Array
+F	core	832	MinSpec.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	834	MinSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	835	MinSpec.attribute_query	Array[String]	Array
+R	core	838	MinSpec::new	core.MinSpec	core.MinSpec.join_key:core.JoinKeySpec.KeyEquiJoin.pairs:Array
+F	core	867	OutboxSpec.mutation_types	Array[core.MutationEventKind]	Array
+F	core	868	OutboxSpec.interaction_names	Array[String]	Array
+F	core	869	OutboxSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	870	OutboxSpec.payload_fields	Array[String]	Array
+R	core	877	OutboxSpec::new	core.OutboxSpec	core.OutboxSpec.mutation_types:Array
+F	core	881	Payload.items	Array[core.PayloadItem]	Array
+R	core	883	Payload::new	core.Payload	core.Payload.items:Array
+F	core	914	PolicyBinding.conditions	core.Conditions	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	917	PolicyBinding::new	core.PolicyBinding	core.PolicyBinding.conditions:core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	922	Property.kind	core.PropertyKind	core.PropertyKind.Custom:core.CustomPropertyTypeDesc.args:json.Json
+F	core	925	Property.default_value	core.DefaultValueSpec?	core.DefaultValueSpec.Literal:json.Json
+F	core	926	Property.computation	core.ComputationSpec?	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+F	core	929	Property.join_key	core.JoinKeySpec?	core.JoinKeySpec.KeyEquiJoin.pairs:Array
+R	core	932	Property::boolean	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	933	Property::bytes	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	934	Property::custom	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	935	Property::decimal	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	936	Property::float	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	937	Property::id	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	938	Property::int	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	940	Property::json	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	941	Property::new	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	942	Property::string	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	943	Property::timestamp	core.Property	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+E	core	949	PropertyKind.Custom	core.CustomPropertyTypeDesc	core.CustomPropertyTypeDesc.args:json.Json
+F	core	963	RealDictionary.default_value	core.DefaultValueSpec?	core.DefaultValueSpec.Literal:json.Json
+F	core	964	RealDictionary.computation	core.ComputationSpec?	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+R	core	967	RealDictionary::new	core.RealDictionary	core.RealDictionary.default_value:core.DefaultValueSpec.Literal:json.Json
+F	core	971	RealTimeSpec.data_deps	Array[core.DataDepSpec]	Array
+F	core	972	RealTimeSpec.attribute_query	Array[String]	Array
+R	core	976	RealTimeSpec::new	core.RealTimeSpec	core.RealTimeSpec.data_deps:Array
+F	core	982	RecordAnalysisPlan.live_old_columns	Array[String]	Array
+F	core	984	RecordAnalysisPlan.redacted_secret_columns	Array[String]	Array
+F	core	985	RecordAnalysisPlan.pii_bindings	Array[core.PiiFieldBinding]	Array
+F	core	986	RecordAnalysisPlan.external_blob_columns	Array[core.ExternalBlobColumn]	Array
+F	core	1003	RecordMutationSideEffect.mutation_types	Array[core.MutationEventKind]	Array
+R	core	1006	RecordMutationSideEffect::new	core.RecordMutationSideEffect	core.RecordMutationSideEffect.mutation_types:Array
+F	core	1012	RecordMutationWatch.watched_fields	Array[String]	Array
+F	core	1018	RecordStateMachineSpec.owned_properties	Array[String]	Array
+F	core	1019	RecordStateMachineSpec.states	Array[core.StateNodeSpec]	Array
+F	core	1021	RecordStateMachineSpec.initial_state_rules	Array[(core.BoolExp, String)]	Array
+F	core	1022	RecordStateMachineSpec.transfers	Array[core.RecordStateTransferSpec]	Array
+R	core	1032	RecordStateMachineSpec::all_owned_properties	Array[String]	Array
+R	core	1034	RecordStateMachineSpec::new	core.RecordStateMachineSpec	core.RecordStateMachineSpec.owned_properties:Array
+F	core	1039	RecordStateTransferSpec.from_states	Array[String]	Array
+F	core	1043	RecordStateTransferSpec.trigger_match	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1044	RecordStateTransferSpec.host_match	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1045	RecordStateTransferSpec.trigger_keys	Array[String]	Array
+F	core	1049	RecordStateTransferSpec.patch_fields	Array[core.FieldPatchSpec]	Array
+R	core	1053	RecordStateTransferSpec::from_many	core.RecordStateTransferSpec	core.RecordStateTransferSpec.from_states:Array
+R	core	1054	RecordStateTransferSpec::new	core.RecordStateTransferSpec	core.RecordStateTransferSpec.from_states:Array
+R	core	1055	RecordStateTransferSpec::source_states	Array[String]	Array
+F	core	1067	Relation.properties	Array[core.Property]	Array
+F	core	1068	Relation.constraints	Array[core.UniqueConstraint]	Array
+F	core	1069	Relation.check_constraints	Array[core.CheckConstraint]	Array
+F	core	1070	Relation.indexes	Array[core.IndexSpec]	Array
+F	core	1071	Relation.computation	core.ComputationSpec?	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+F	core	1073	Relation.filtered	core.FilteredRelationSpec?	core.FilteredRelationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1074	Relation.merged	core.MergedRelationSpec?	core.MergedRelationSpec.input_relations:Array
+R	core	1076	Relation::declared_properties	Array[core.Property]	Array
+R	core	1078	Relation::filtered	core.Relation	core.Relation.properties:Array
+R	core	1079	Relation::find_property	core.Property?	core.Property.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	1081	Relation::merged	core.Relation	core.Relation.properties:Array
+R	core	1082	Relation::new	core.Relation	core.Relation.properties:Array
+E	core	1119	ScalarExpr.Neg	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1120	ScalarExpr.Abs	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1121	ScalarExpr.Binary.lhs	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1121	ScalarExpr.Binary.rhs	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1122	ScalarExpr.Coalesce	Array[core.ScalarExpr]	Array
+E	core	1123	ScalarExpr.Compare.lhs	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1123	ScalarExpr.Compare.rhs	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1124	ScalarExpr.And	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1124	ScalarExpr.And	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1125	ScalarExpr.Or	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1125	ScalarExpr.Or	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1126	ScalarExpr.Not	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1127	ScalarExpr.IsNull	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1128	ScalarExpr.IsNotNull	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1129	ScalarExpr.If.cond	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1129	ScalarExpr.If.else_expr	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+E	core	1129	ScalarExpr.If.then_expr	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1131	ScalarExpr::add	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1132	ScalarExpr::and_	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1133	ScalarExpr::bool_	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1134	ScalarExpr::col	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1135	ScalarExpr::decimal	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1136	ScalarExpr::div	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1137	ScalarExpr::eq	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1138	ScalarExpr::float	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1139	ScalarExpr::gt	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1140	ScalarExpr::gte	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1141	ScalarExpr::if_	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1142	ScalarExpr::int	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1143	ScalarExpr::lt	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1144	ScalarExpr::lte	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1145	ScalarExpr::mul	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1146	ScalarExpr::ne	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1147	ScalarExpr::not_	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1148	ScalarExpr::or_	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1149	ScalarExpr::referenced_columns	Array[String]	Array
+R	core	1150	ScalarExpr::str	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+R	core	1151	ScalarExpr::sub	core.ScalarExpr	core.ScalarExpr.Coalesce:Array
+F	core	1173	ScheduledTriggerSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1176	ScheduledTriggerSpec.on_due_patches	Array[core.FieldPatchSpec]	Array
+F	core	1177	ScheduledTriggerSpec.payload_fields	Array[String]	Array
+R	core	1179	ScheduledTriggerSpec::new	core.ScheduledTriggerSpec	core.ScheduledTriggerSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1183	Schema.entities	Array[core.Entity]	Array
+F	core	1184	Schema.relations	Array[core.Relation]	Array
+F	core	1185	Schema.dictionaries	Array[core.RealDictionary]	Array
+F	core	1186	Schema.event_sources	Array[core.EventSource]	Array
+F	core	1187	Schema.interactions	Array[core.Interaction]	Array
+F	core	1188	Schema.side_effects	Array[core.RecordMutationSideEffect]	Array
+F	core	1189	Schema.custom_property_types	Array[core.CustomPropertyTypeDesc]	Array
+F	core	1190	Schema.computation_bindings	Array[core.ComputationBinding]	Array
+F	core	1191	Schema.policy_bindings	Array[core.PolicyBinding]	Array
+F	core	1192	Schema.outboxes	Array[core.OutboxSpec]	Array
+F	core	1193	Schema.scheduled_triggers	Array[core.ScheduledTriggerSpec]	Array
+F	core	1194	Schema.external_processes	Array[core.ExternalProcessSpec]	Array
+F	core	1195	Schema.plan	core.CompiledSchemaPlan	core.CompiledSchemaPlan.interaction_plans:Array
+R	core	1199	Schema::compile	core.Schema	core.Schema.entities:Array
+R	core	1200	Schema::data_based_derived_fields	Array[(String, String)]	Array
+R	core	1201	Schema::derived_entities	Array[String]	Array
+R	core	1202	Schema::derived_fields	Array[(String, String)]	Array
+R	core	1203	Schema::derived_relations	Array[String]	Array
+R	core	1204	Schema::effective_conditions	core.Conditions?	core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	1205	Schema::entity_names	Array[String]	Array
+R	core	1207	Schema::external_processes	Array[core.ExternalProcessSpec]	Array
+R	core	1208	Schema::find_computation_binding	core.ComputationBinding?	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+R	core	1209	Schema::find_dictionary	core.RealDictionary?	core.RealDictionary.default_value:core.DefaultValueSpec.Literal:json.Json
+R	core	1210	Schema::find_entity	core.Entity?	core.Entity.properties:Array
+R	core	1212	Schema::find_interaction	core.Interaction?	core.Interaction.conditions:core.Conditions.Single:core.Condition.predicate:core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	1213	Schema::find_relation	core.Relation?	core.Relation.properties:Array
+R	core	1214	Schema::insert_materialized_rsm_fields	Array[(String, String)]	Array
+R	core	1221	Schema::merged_record_owners	Array[String]	Array
+R	core	1222	Schema::new	core.Schema	core.Schema.entities:Array
+R	core	1223	Schema::non_wildcard_subscribers_for_interaction	Array[String]	Array
+R	core	1224	Schema::outboxes	Array[core.OutboxSpec]	Array
+R	core	1225	Schema::plan	core.CompiledSchemaPlan	core.CompiledSchemaPlan.interaction_plans:Array
+R	core	1226	Schema::relation_names	Array[String]	Array
+R	core	1227	Schema::resolved_bindings	Array[core.ComputationBinding]	Array
+R	core	1228	Schema::scheduled_triggers	Array[core.ScheduledTriggerSpec]	Array
+F	core	1233	SchemaModule.entities	Array[core.Entity]	Array
+F	core	1234	SchemaModule.relations	Array[core.Relation]	Array
+F	core	1235	SchemaModule.dictionaries	Array[core.RealDictionary]	Array
+F	core	1236	SchemaModule.event_sources	Array[core.EventSource]	Array
+F	core	1237	SchemaModule.interactions	Array[core.Interaction]	Array
+F	core	1238	SchemaModule.side_effects	Array[core.RecordMutationSideEffect]	Array
+F	core	1239	SchemaModule.custom_property_types	Array[core.CustomPropertyTypeDesc]	Array
+F	core	1240	SchemaModule.computation_bindings	Array[core.ComputationBinding]	Array
+F	core	1241	SchemaModule.policy_bindings	Array[core.PolicyBinding]	Array
+F	core	1242	SchemaModule.outboxes	Array[core.OutboxSpec]	Array
+F	core	1243	SchemaModule.scheduled_triggers	Array[core.ScheduledTriggerSpec]	Array
+F	core	1244	SchemaModule.external_processes	Array[core.ExternalProcessSpec]	Array
+R	core	1246	SchemaModule::new	core.SchemaModule	core.SchemaModule.entities:Array
+F	core	1252	ScopedSequenceInitializer.scope_paths	Array[(String, String)]	Array
+F	core	1253	ScopedSequenceInitializer.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	1255	ScopedSequenceInitializer::new	core.ScopedSequenceInitializer	core.ScopedSequenceInitializer.scope_paths:Array
+F	core	1266	ScopedSequenceSpec.scope	Array[core.ScopedSequenceScopeItem]	Array
+F	core	1267	ScopedSequenceSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1271	ScopedSequenceSpec.initialize_from	core.ScopedSequenceInitializer?	core.ScopedSequenceInitializer.scope_paths:Array
+R	core	1273	ScopedSequenceSpec::new	core.ScopedSequenceSpec	core.ScopedSequenceSpec.scope:Array
+F	core	1277	StateMachineSpec.states	Array[core.StateNodeSpec]	Array
+F	core	1279	StateMachineSpec.transfers	Array[core.StateTransferSpec]	Array
+R	core	1281	StateMachineSpec::new	core.StateMachineSpec	core.StateMachineSpec.states:Array
+F	core	1296	StateTransferSpec.trigger_match	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1297	StateTransferSpec.trigger_keys	Array[String]	Array
+R	core	1301	StateTransferSpec::new	core.StateTransferSpec	core.StateTransferSpec.trigger_match:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1314	SummationSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1315	SummationSpec.attribute_query	Array[String]	Array
+R	core	1318	SummationSpec::new	core.SummationSpec	core.SummationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1329	TransformSpec.track	core.TransformTrack	core.TransformTrack.DataTrack.attribute_query:Array
+R	core	1333	TransformSpec::new	core.TransformSpec	core.TransformSpec.track:core.TransformTrack.DataTrack.attribute_query:Array
+E	core	1337	TransformTrack.DataTrack.attribute_query	Array[String]	Array
+E	core	1338	TransformTrack.EventTrack.event_deps	Array[core.EventDepSpec]	Array
+F	core	1344	UniqueConstraint.properties	Array[String]	Array
+F	core	1345	UniqueConstraint.where_clause	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+R	core	1348	UniqueConstraint::new	core.UniqueConstraint	core.UniqueConstraint.properties:Array
+F	core	1363	WeightedSummationSpec.match_exp	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	core	1364	WeightedSummationSpec.attribute_query	Array[String]	Array
+R	core	1367	WeightedSummationSpec::new	core.WeightedSummationSpec	core.WeightedSummationSpec.match_exp:core.BoolExp.HierarchyMatch.root_id:json.Json
+F	driver	100	SqlRow.columns	Array[String]	Array
+F	driver	101	SqlRow.values	Array[driver.SqlValue]	Array
+R	driver	106	SqlRow::new	driver.SqlRow	driver.SqlRow.columns:Array
+T	driver	146	DatabaseDriver::query <- arg 2	Array[driver.SqlValue]	Array
+U	driver	146	DatabaseDriver::query	Array[driver.SqlRow]	Array
+T	driver	147	DatabaseDriver::execute <- arg 2	Array[driver.SqlValue]	Array
+T	driver	158	TransactionConn::query <- arg 2	Array[driver.SqlValue]	Array
+U	driver	158	TransactionConn::query	Array[driver.SqlRow]	Array
+T	driver	159	TransactionConn::execute <- arg 2	Array[driver.SqlValue]	Array
+R	migration	14	all_migration_fault_points	Array[migration.MigrationFaultPoint]	Array
+R	migration	16	approve_migration_diff	migration.MigrationDiff	migration.MigrationDiff.changes:Array
+R	migration	18	build_migration_manifest	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	24	declare_migration_compatibility	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	30	introspect_database_catalog	migration.DatabaseCatalog	migration.DatabaseCatalog.tables:Map
+R	migration	32	list_migration_runs	Array[migration.MigrationRunState]	Array
+R	migration	38	load_migration_manifest	migration.MigrationManifest?	migration.MigrationManifest.compatible_from:Array
+E	migration	55	MigrationError.ManifestMismatch.accept_model_hashes	Array[String]	Array
+E	migration	55	MigrationError.ManifestMismatch.compatible_from	Array[String]?	Array
+E	migration	55	MigrationError.ManifestMismatch.incompatibility_reasons	Array[String]	Array
+E	migration	58	MigrationError.SchemaSuperset.violations	Array[migration.SchemaSupersetViolation]	Array
+E	migration	63	MigrationError.DestructiveComputedOutput.missing_ids	Array[String]	Array
+E	migration	63	MigrationError.DestructiveComputedOutput.unexpected_ids	Array[String]	Array
+E	migration	65	MigrationError.InvalidPersistedState.allowed_states	Array[String]	Array
+E	migration	70	MigrationError.Runtime	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+F	migration	87	AuditedDeletionEntry.ids	Array[String]	Array
+F	migration	102	CascadeDeletionScopeResult.entries	Array[migration.DestructiveScopeEntry]	Array
+F	migration	132	CatalogTable.columns	Map[String, migration.CatalogColumn]	Map
+F	migration	133	CatalogTable.column_order	Array[String]	Array
+F	migration	134	CatalogTable.indexes	Map[String, migration.CatalogIndex]	Map
+F	migration	135	CatalogTable.checks	Map[String, migration.CatalogCheckConstraint]	Map
+F	migration	220	ComputationManifest.target_properties	Array[String]	Array
+F	migration	230	ComputationManifest.state_graph	migration.StateGraphManifest?	migration.StateGraphManifest.node_names:Array
+F	migration	234	ComputationManifest.spec_json	json.Json	json.Json
+F	migration	277	CustomPropertyTypeManifest.args	json.Json?	json.Json
+F	migration	283	DatabaseCatalog.tables	Map[String, migration.CatalogTable]	Map
+F	migration	284	DatabaseCatalog.table_names	Array[String]	Array
+F	migration	291	DestructiveScopeEntry.ids	Array[String]	Array
+F	migration	301	DictionaryManifest.default_value_json	json.Json?	json.Json
+F	migration	311	DryRunPlan.diff	migration.MigrationDiff	migration.MigrationDiff.changes:Array
+F	migration	312	DryRunPlan.schema_plan	migration.MigrationSchemaPlan	migration.MigrationSchemaPlan.pre_recompute_ddl:Array
+F	migration	313	DryRunPlan.rebuild_plan	Array[migration.ComputationRebuildItem]	Array
+F	migration	314	DryRunPlan.blocking_changes	Array[migration.StorageBlockingChange]	Array
+F	migration	315	DryRunPlan.final_compatibility	migration.MigrationCompatibility	migration.MigrationCompatibility.reasons:Array
+F	migration	316	DryRunPlan.deletion_scope	Array[migration.DestructiveScopeEntry]	Array
+F	migration	322	EntityManifest.properties	Array[migration.PropertyManifest]	Array
+F	migration	324	EntityManifest.identity_json	json.Json?	json.Json
+F	migration	325	EntityManifest.retention_json	json.Json?	json.Json
+F	migration	326	EntityManifest.constraints_json	Array[json.Json]	Array
+F	migration	327	EntityManifest.non_null_constraints_json	Array[json.Json]	Array
+F	migration	328	EntityManifest.check_constraints_json	Array[json.Json]	Array
+F	migration	329	EntityManifest.filtered_json	json.Json?	json.Json
+F	migration	330	EntityManifest.merged_json	json.Json?	json.Json
+F	migration	340	ExternalProcessManifest.spec_json	json.Json	json.Json
+F	migration	350	FactPropertyBackfillPlan.default_value_json	json.Json	json.Json
+F	migration	379	InteractionManifest.auto_erase_subject_json	json.Json?	json.Json
+F	migration	391	ManagedConstraintManifest.properties	Array[String]	Array
+F	migration	392	ManagedConstraintManifest.columns	Array[String]	Array
+F	migration	393	ManagedConstraintManifest.where_clause_json	json.Json?	json.Json
+F	migration	394	ManagedConstraintManifest.check_expr_json	json.Json?	json.Json
+F	migration	404	ManagedIndexManifest.properties	Array[String]	Array
+F	migration	405	ManagedIndexManifest.columns	Array[String]	Array
+F	migration	407	ManagedIndexManifest.where_clause_json	json.Json?	json.Json
+F	migration	408	ManagedIndexManifest.index_method_json	json.Json	json.Json
+F	migration	409	ManagedIndexManifest.source_json	json.Json	json.Json
+R	migration	429	MigrationBatchCheckpoint::to_json	json.Json	json.Json
+E	migration	438	MigrationChange.FilteredPredicate.next_filter_json	json.Json?	json.Json
+E	migration	438	MigrationChange.FilteredPredicate.previous_filter_json	json.Json?	json.Json
+F	migration	451	MigrationCompatibility.reasons	Array[String]	Array
+E	migration	474	MigrationDecision.StateGraphMapping.mapping	Map[String, String?]	Map
+E	migration	476	MigrationDecision.DestructiveScope.ids	Array[String]	Array
+E	migration	488	MigrationDecisionRequirement.StateGraphMapping.added_state_names	Array[String]	Array
+E	migration	488	MigrationDecisionRequirement.StateGraphMapping.next_node_names	Array[String]	Array
+E	migration	488	MigrationDecisionRequirement.StateGraphMapping.removed_state_names	Array[String]	Array
+E	migration	490	MigrationDecisionRequirement.DestructiveScope.ids	Array[String]	Array
+F	migration	499	MigrationDeletionAudit.collected	Map[String, migration.AuditedDeletionEntry]	Map
+R	migration	501	MigrationDeletionAudit::entries	Array[migration.AuditedDeletionEntry]	Array
+R	migration	502	MigrationDeletionAudit::new	migration.MigrationDeletionAudit	migration.MigrationDeletionAudit.collected:Map
+F	migration	513	MigrationDiff.summary	migration.MigrationDiffSummary	migration.MigrationDiffSummary.computation_takeovers:Array
+F	migration	514	MigrationDiff.changes	Array[migration.MigrationChange]	Array
+F	migration	515	MigrationDiff.required_decisions	Array[migration.MigrationDecisionRequirement]	Array
+F	migration	516	MigrationDiff.decisions	Array[migration.MigrationDecision]	Array
+F	migration	517	MigrationDiff.safety	migration.MigrationSafetyReview	migration.MigrationSafetyReview.blocking_changes:Array
+F	migration	518	MigrationDiff.compatibility	migration.MigrationCompatibility	migration.MigrationCompatibility.reasons:Array
+F	migration	533	MigrationDiffSummary.computation_takeovers	Array[migration.ComputationTakeoverSummary]	Array
+R	migration	540	MigrationEngine::build_manifest	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	541	MigrationEngine::create_migration_baseline	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	542	MigrationEngine::generate_migration_diff	migration.MigrationDiff	migration.MigrationDiff.changes:Array
+R	migration	543	MigrationEngine::migrate	migration.MigrationPlan	migration.MigrationPlan.rebuild_plan:Array
+R	migration	546	MigrationEngine::validate_approved_diff	migration.DryRunPlan	migration.DryRunPlan.rebuild_plan:Array
+R	migration	567	MigrationFaultInjector::observed_points	Array[migration.MigrationFaultPoint]	Array
+F	migration	590	MigrationHandlerContext.controller	runtime.Controller	runtime.Controller.schema:core.Schema.entities:Array
+F	migration	592	MigrationHandlerContext.record	storage.Record?	storage.Record.fields:Map
+R	migration	595	MigrationHandlerContext::new	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+C	migration	598	MigrationHandlers.event_rebuild <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+F	migration	598	MigrationHandlers.event_rebuild	Map[String, (migration.MigrationHandlerContext) -> driver.SqlValue?]	Map
+C	migration	599	MigrationHandlers.async_completion <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+F	migration	599	MigrationHandlers.async_completion	Map[String, (migration.MigrationHandlerContext) -> driver.SqlValue?]	Map
+C	migration	600	MigrationHandlers.default_generators <- arg 3	storage.Record	storage.Record.fields:Map
+F	migration	600	MigrationHandlers.default_generators	Map[String, (String, String, storage.Record, Int64) -> driver.SqlValue]	Map
+C	migration	601	MigrationHandlers.state_values <- arg 2	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+F	migration	601	MigrationHandlers.state_values	Map[String, (driver.SqlValue?, storage.RecordMutationEvent?) -> driver.SqlValue]	Map
+R	migration	603	MigrationHandlers::empty	migration.MigrationHandlers	migration.MigrationHandlers.event_rebuild:Map
+C	migration	604	MigrationHandlers::new(async_completion) <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+C	migration	604	MigrationHandlers::new(default_generators) <- arg 3	storage.Record	storage.Record.fields:Map
+C	migration	604	MigrationHandlers::new(event_rebuild) <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+C	migration	604	MigrationHandlers::new(state_values) <- arg 2	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+R	migration	604	MigrationHandlers::new	migration.MigrationHandlers	migration.MigrationHandlers.event_rebuild:Map
+F	migration	619	MigrationManifest.compatible_from	Array[String]?	Array
+F	migration	620	MigrationManifest.compatibility	migration.MigrationCompatibility?	migration.MigrationCompatibility.reasons:Array
+F	migration	621	MigrationManifest.entities	Array[migration.EntityManifest]	Array
+F	migration	622	MigrationManifest.relations	Array[migration.RelationManifest]	Array
+F	migration	623	MigrationManifest.dictionaries	Array[migration.DictionaryManifest]	Array
+F	migration	624	MigrationManifest.custom_property_types	Array[migration.CustomPropertyTypeManifest]	Array
+F	migration	625	MigrationManifest.computations	Array[migration.ComputationManifest]	Array
+F	migration	626	MigrationManifest.sequences	Array[migration.ScopedSequenceManifest]	Array
+F	migration	627	MigrationManifest.policy_bindings	Array[migration.PolicyBindingManifest]	Array
+F	migration	628	MigrationManifest.interactions	Array[migration.InteractionManifest]	Array
+F	migration	629	MigrationManifest.outboxes	Array[migration.OutboxManifest]	Array
+F	migration	630	MigrationManifest.scheduled_triggers	Array[migration.ScheduledTriggerManifest]	Array
+F	migration	631	MigrationManifest.external_processes	Array[migration.ExternalProcessManifest]	Array
+F	migration	632	MigrationManifest.storage	migration.StorageManifest	migration.StorageManifest.tables:Array
+R	migration	634	MigrationManifest::from_json	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	635	MigrationManifest::from_json_string	migration.MigrationManifest	migration.MigrationManifest.compatible_from:Array
+R	migration	637	MigrationManifest::to_json	json.Json	json.Json
+F	migration	647	MigrationOptions.approved_diff	migration.MigrationDiff?	migration.MigrationDiff.changes:Array
+F	migration	648	MigrationOptions.handlers	migration.MigrationHandlers	migration.MigrationHandlers.event_rebuild:Map
+R	migration	655	MigrationOptions::default	migration.MigrationOptions	migration.MigrationOptions.approved_diff:migration.MigrationDiff.changes:Array
+R	migration	656	MigrationOptions::new	migration.MigrationOptions	migration.MigrationOptions.approved_diff:migration.MigrationDiff.changes:Array
+F	migration	679	MigrationPlan.schema_plan	migration.MigrationSchemaPlan	migration.MigrationSchemaPlan.pre_recompute_ddl:Array
+F	migration	680	MigrationPlan.rebuild_plan	Array[migration.ComputationRebuildItem]	Array
+F	migration	681	MigrationPlan.fact_property_backfills	Array[migration.FactPropertyBackfillPlan]	Array
+F	migration	682	MigrationPlan.compatibility	migration.MigrationCompatibility	migration.MigrationCompatibility.reasons:Array
+F	migration	683	MigrationPlan.deletion_scope	Array[migration.DestructiveScopeEntry]	Array
+F	migration	684	MigrationPlan.dropped_empty_tables	Array[String]	Array
+F	migration	714	MigrationSafetyReview.blocking_changes	Array[migration.StorageBlockingChange]	Array
+F	migration	715	MigrationSafetyReview.destructive_scopes	Array[migration.DestructiveScopeEntry]	Array
+F	migration	720	MigrationSchemaPlan.pre_recompute_ddl	Array[migration.AdditiveDDLOp]	Array
+F	migration	721	MigrationSchemaPlan.column_promotions	Array[migration.ColumnPromotionOp]	Array
+F	migration	722	MigrationSchemaPlan.constraint_changes	Array[migration.MigrationConstraintChange]	Array
+F	migration	723	MigrationSchemaPlan.blocking_changes	Array[migration.StorageBlockingChange]	Array
+F	migration	724	MigrationSchemaPlan.fact_property_backfills	Array[migration.FactPropertyBackfillPlan]	Array
+R	migration	730	MigrationSetupHook::last_error	migration.MigrationError?	migration.MigrationError.ManifestMismatch.compatible_from:Array
+F	migration	739	OutboxManifest.spec_json	json.Json	json.Json
+F	migration	746	PolicyBindingManifest.conditions_json	json.Json	json.Json
+F	migration	758	PropertyManifest.custom_args	json.Json?	json.Json
+F	migration	761	PropertyManifest.default_value_json	json.Json?	json.Json
+F	migration	763	PropertyManifest.sensitivity_json	json.Json?	json.Json
+F	migration	768	RecomputeExecutionOutcome.emitted_events	Array[storage.RecordMutationEvent]	Array
+F	migration	783	RelationManifest.layout_json	json.Json?	json.Json
+F	migration	784	RelationManifest.properties	Array[migration.PropertyManifest]	Array
+F	migration	785	RelationManifest.constraints_json	Array[json.Json]	Array
+F	migration	786	RelationManifest.check_constraints_json	Array[json.Json]	Array
+F	migration	787	RelationManifest.filtered_json	json.Json?	json.Json
+F	migration	788	RelationManifest.merged_json	json.Json?	json.Json
+F	migration	797	ScheduledTriggerManifest.spec_json	json.Json	json.Json
+F	migration	807	SchemaSupersetViolation.record_names	Array[String]	Array
+R	migration	821	SchemaSupersetViolation::constraint_mismatch	migration.SchemaSupersetViolation	migration.SchemaSupersetViolation.record_names:Array
+R	migration	822	SchemaSupersetViolation::incompatible_column_type	migration.SchemaSupersetViolation	migration.SchemaSupersetViolation.record_names:Array
+R	migration	823	SchemaSupersetViolation::missing_column	migration.SchemaSupersetViolation	migration.SchemaSupersetViolation.record_names:Array
+R	migration	824	SchemaSupersetViolation::missing_table	migration.SchemaSupersetViolation	migration.SchemaSupersetViolation.record_names:Array
+R	migration	825	SchemaSupersetViolation::model_difference	migration.SchemaSupersetViolation	migration.SchemaSupersetViolation.record_names:Array
+F	migration	843	ScopedSequenceManifest.scope_json	json.Json	json.Json
+F	migration	845	ScopedSequenceManifest.match_exp_json	json.Json?	json.Json
+F	migration	849	ScopedSequenceManifest.initialize_from_json	json.Json?	json.Json
+F	migration	862	SetupAcceptance.accept_model_hashes	Array[String]	Array
+F	migration	878	SetupMigrationOptions.accept_model_hashes	Array[String]	Array
+R	migration	881	SetupMigrationOptions::attach	migration.SetupMigrationOptions	migration.SetupMigrationOptions.accept_model_hashes:Array
+R	migration	882	SetupMigrationOptions::default	migration.SetupMigrationOptions	migration.SetupMigrationOptions.accept_model_hashes:Array
+R	migration	883	SetupMigrationOptions::install	migration.SetupMigrationOptions	migration.SetupMigrationOptions.accept_model_hashes:Array
+R	migration	884	SetupMigrationOptions::new	migration.SetupMigrationOptions	migration.SetupMigrationOptions.accept_model_hashes:Array
+F	migration	896	StateGraphChange.removed_state_names	Array[String]	Array
+F	migration	897	StateGraphChange.added_state_names	Array[String]	Array
+F	migration	904	StateGraphManifest.node_names	Array[String]	Array
+F	migration	947	StorageManifest.tables	Array[migration.StorageTableManifest]	Array
+F	migration	948	StorageManifest.records	Array[migration.StorageRecordManifest]	Array
+F	migration	949	StorageManifest.managed_constraints	Array[migration.ManagedConstraintManifest]	Array
+F	migration	950	StorageManifest.managed_indexes	Array[migration.ManagedIndexManifest]	Array
+F	migration	962	StorageRecordManifest.attributes	Array[migration.StorageAttributeManifest]	Array
+F	migration	969	StorageTableManifest.record_names	Array[String]	Array
+F	migration	971	StorageTableManifest.columns	Array[migration.StorageColumnManifest]	Array
+C	migration	992	AsyncCompletionHandlerFn <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+C	migration	994	DefaultGeneratorFn <- arg 3	storage.Record	storage.Record.fields:Map
+C	migration	996	EventRebuildHandlerFn <- arg 1	migration.MigrationHandlerContext	migration.MigrationHandlerContext.controller:runtime.Controller.schema:core.Schema.entities:Array
+C	migration	998	StateValueMigrationFn <- arg 2	storage.RecordMutationEvent?	storage.RecordMutationEvent.record:storage.Record.fields:Map
+R	runtime	21	declared_async_computation	runtime.ComputationOwner?	runtime.ComputationOwner.target:runtime.ComputationTarget.Properties.properties:Array
+R	runtime	25	decode_entity_patch_json	Map[String, driver.SqlValue]	Map
+R	runtime	27	decode_interaction_payload_json	Map[String, driver.SqlValue]	Map
+R	runtime	37	output_write_error	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+R	runtime	41	read_one	storage.Record?	storage.Record.fields:Map
+R	runtime	43	read_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	45	read_records	Array[storage.Record]	Array
+R	runtime	47	read_relations	Array[storage.Record]	Array
+R	runtime	51	sanitize_runtime_error	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+E	runtime	62	RuntimeError.AdmissionDenied.params	Map[String, json.Json]?	Map
+E	runtime	63	RuntimeError.ActionRejected.params	Map[String, json.Json]?	Map
+E	runtime	66	RuntimeError.CyclicComputationDependency	Array[String]	Array
+R	runtime	82	RuntimeError::action_rejected	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+R	runtime	83	RuntimeError::admission_denied	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+R	runtime	89	ActionWriteContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	93	ActionWriteContext::create_fact	storage.Record	storage.Record.fields:Map
+R	runtime	94	ActionWriteContext::create_facts_batch	Array[storage.Record]	Array
+R	runtime	95	ActionWriteContext::create_relation	storage.Record	storage.Record.fields:Map
+R	runtime	98	ActionWriteContext::delete_fact	Array[storage.Record]	Array
+R	runtime	99	ActionWriteContext::delete_relation	Array[storage.Record]	Array
+R	runtime	100	ActionWriteContext::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	101	ActionWriteContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	102	ActionWriteContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	103	ActionWriteContext::find_records	Array[storage.Record]	Array
+R	runtime	104	ActionWriteContext::find_relations	Array[storage.Record]	Array
+R	runtime	106	ActionWriteContext::hydrate_lookups	Array[storage.Record]	Array
+R	runtime	107	ActionWriteContext::lock_records	Array[storage.Record]	Array
+R	runtime	111	ActionWriteContext::update_fact	Array[storage.Record]	Array
+R	runtime	112	ActionWriteContext::update_relation	storage.Record	storage.Record.fields:Map
+R	runtime	118	AdmissionSnapshotView::get	storage.Record?	storage.Record.fields:Map
+R	runtime	119	AdmissionSnapshotView::get_all	Array[storage.Record]	Array
+F	runtime	127	AfterDispatchContext.interaction_ctx	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+F	runtime	128	AfterDispatchContext.mutations	Array[storage.RecordMutationEvent]	Array
+R	runtime	131	AfterDispatchContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	134	AfterDispatchContext::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	135	AfterDispatchContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	136	AfterDispatchContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	137	AfterDispatchContext::find_records	Array[storage.Record]	Array
+R	runtime	138	AfterDispatchContext::find_relations	Array[storage.Record]	Array
+R	runtime	140	AfterDispatchContext::hydrate_lookups	Array[storage.Record]	Array
+F	runtime	150	AuditRecordDelta.old_record	storage.Record?	storage.Record.fields:Map
+F	runtime	151	AuditRecordDelta.record	storage.Record?	storage.Record.fields:Map
+F	runtime	152	AuditRecordDelta.changed_keys	Array[String]	Array
+F	runtime	175	BusinessTransactionOptions.retry_backoff_ms	Array[Int32]	Array
+R	runtime	177	BusinessTransactionOptions::default	runtime.BusinessTransactionOptions	runtime.BusinessTransactionOptions.retry_backoff_ms:Array
+R	runtime	178	BusinessTransactionOptions::new	runtime.BusinessTransactionOptions	runtime.BusinessTransactionOptions.retry_backoff_ms:Array
+F	runtime	183	BusinessTransactionResult.dispatch_results	Array[runtime.DispatchResult]	Array
+F	runtime	184	BusinessTransactionResult.entity_retention	runtime.EntityRetentionHookOutcome?	runtime.EntityRetentionHookOutcome.Failed.error:runtime.RuntimeError.AdmissionDenied.params:Map
+R	runtime	193	BusinessTransactionScope::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	197	BusinessTransactionScope::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	198	BusinessTransactionScope::dispatch_internal	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	199	BusinessTransactionScope::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	200	BusinessTransactionScope::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	201	BusinessTransactionScope::find_records	Array[storage.Record]	Array
+R	runtime	202	BusinessTransactionScope::find_relations	Array[storage.Record]	Array
+R	runtime	204	BusinessTransactionScope::hydrate_lookups	Array[storage.Record]	Array
+R	runtime	207	BusinessTransactionScope::lock_records	Array[storage.Record]	Array
+R	runtime	209	BusinessTransactionScope::rerun_create_mutation_side_effects	runtime.PostCommitRerunResult	runtime.PostCommitRerunResult.effects:Array
+R	runtime	210	BusinessTransactionScope::rerun_post_commit	runtime.PostCommitRerunResult	runtime.PostCommitRerunResult.effects:Array
+R	runtime	211	BusinessTransactionScope::run_in_business_transaction	runtime.BusinessTransactionResult[T]	runtime.BusinessTransactionResult.dispatch_results:Array
+R	runtime	220	ComputationContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	222	ComputationContext::atomic_delta_owned	Array[storage.Record]	Array
+R	runtime	224	ComputationContext::compare_and_set_owned	storage.CasUpdateOutcome	storage.CasUpdateOutcome.Applied:storage.Record.fields:Map
+R	runtime	225	ComputationContext::compare_and_set_relation_owned	storage.CasUpdateOutcome	storage.CasUpdateOutcome.Applied:storage.Record.fields:Map
+R	runtime	227	ComputationContext::create_owned_entity	storage.Record	storage.Record.fields:Map
+R	runtime	228	ComputationContext::create_owned_relation	storage.Record	storage.Record.fields:Map
+R	runtime	229	ComputationContext::declared_sequence	core.ScopedSequenceSpec?	core.ScopedSequenceSpec.scope:Array
+R	runtime	230	ComputationContext::delete_owned_entity	Array[storage.Record]	Array
+R	runtime	231	ComputationContext::delete_owned_relation	Array[storage.Record]	Array
+R	runtime	234	ComputationContext::find_first_relation_by_fields_for_update	storage.Record?	storage.Record.fields:Map
+R	runtime	235	ComputationContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	236	ComputationContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	237	ComputationContext::find_records	Array[storage.Record]	Array
+R	runtime	238	ComputationContext::find_relation_by_id	storage.Record?	storage.Record.fields:Map
+R	runtime	239	ComputationContext::find_relations	Array[storage.Record]	Array
+R	runtime	247	ComputationContext::schema	core.Schema	core.Schema.entities:Array
+R	runtime	250	ComputationContext::table_map	storage.EntityToTableMap	storage.EntityToTableMap.entities:Map
+R	runtime	253	ComputationContext::update_owned_entity	Array[storage.Record]	Array
+R	runtime	255	ComputationContext::update_owned_relation_by_id	storage.Record	storage.Record.fields:Map
+R	runtime	256	ComputationContext::upsert_owned_entity_by_key	storage.UpsertOutcome	storage.UpsertOutcome.Inserted:storage.Record.fields:Map
+F	runtime	268	ComputationNode.target	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+F	runtime	270	ComputationNode.data_dep_sources	Array[String]	Array
+F	runtime	271	ComputationNode.event_dep_sources	Array[String]	Array
+E	runtime	277	ComputationOutput.RecordPatch	Map[String, driver.SqlValue]	Map
+E	runtime	280	ComputationOutput.AsyncScheduled	json.Json	json.Json
+F	runtime	287	ComputationOwner.target	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+R	runtime	289	ComputationOwner::of_binding	runtime.ComputationOwner	runtime.ComputationOwner.target:runtime.ComputationTarget.Properties.properties:Array
+R	runtime	290	ComputationOwner::of_handle	runtime.ComputationOwner	runtime.ComputationOwner.target:runtime.ComputationTarget.Properties.properties:Array
+R	runtime	291	ComputationOwner::of_sequence	runtime.ComputationOwner?	runtime.ComputationOwner.target:runtime.ComputationTarget.Properties.properties:Array
+C	runtime	300	ComputationRegistry::register_binding_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	300	ComputationRegistry::register_binding_factory() <- arg 3	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+C	runtime	301	ComputationRegistry::register_custom_binding_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	301	ComputationRegistry::register_custom_binding_factory() <- arg 3	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+C	runtime	302	ComputationRegistry::register_custom_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	302	ComputationRegistry::register_custom_factory() <- arg 3	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+C	runtime	304	ComputationRegistry::register_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	304	ComputationRegistry::register_factory() <- arg 3	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+R	runtime	306	ComputationRegistry::registered_handles	Array[&runtime.ComputationHandle]	Array
+R	runtime	307	ComputationRegistry::resolve_schema_handles	Array[&runtime.ComputationHandle]	Array
+F	runtime	311	ComputationSourceMap.nodes	Array[runtime.ComputationNode]	Array
+F	runtime	312	ComputationSourceMap.node_index	Map[String, Int32]	Map
+F	runtime	313	ComputationSourceMap.edges	Array[Array[Int32]]	Array
+F	runtime	314	ComputationSourceMap.reverse_edges	Array[Array[Int32]]	Array
+F	runtime	315	ComputationSourceMap.topo_order	Array[Int32]	Array
+F	runtime	316	ComputationSourceMap.topo_rank	Array[Int32]	Array
+F	runtime	317	ComputationSourceMap.data_source_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	318	ComputationSourceMap.event_source_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	319	ComputationSourceMap.interaction_event_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	320	ComputationSourceMap.wildcard_interaction_subscribers	Array[Int32]	Array
+F	runtime	321	ComputationSourceMap.data_interaction_event_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	322	ComputationSourceMap.wildcard_data_interaction_subscribers	Array[Int32]	Array
+F	runtime	323	ComputationSourceMap.record_field_data_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	324	ComputationSourceMap.record_wildcard_data_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	325	ComputationSourceMap.record_lifecycle_data_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	326	ComputationSourceMap.record_field_event_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	327	ComputationSourceMap.record_wildcard_event_subscribers	Map[String, Array[Int32]]	Map
+F	runtime	328	ComputationSourceMap.record_lifecycle_event_subscribers	Map[String, Array[Int32]]	Map
+R	runtime	330	ComputationSourceMap::build	runtime.ComputationSourceMap	runtime.ComputationSourceMap.nodes:Array
+R	runtime	331	ComputationSourceMap::build_with_schema	runtime.ComputationSourceMap	runtime.ComputationSourceMap.nodes:Array
+R	runtime	332	ComputationSourceMap::find_node	runtime.ComputationNode?	runtime.ComputationNode.data_dep_sources:Array
+R	runtime	334	ComputationSourceMap::route_candidates_for_event	Array[Int32]	Array
+R	runtime	335	ComputationSourceMap::subscribers_for_data_source	Array[Int32]	Array
+R	runtime	336	ComputationSourceMap::subscribers_for_event_source	Array[Int32]	Array
+R	runtime	337	ComputationSourceMap::subscribers_for_interaction	Array[Int32]	Array
+R	runtime	338	ComputationSourceMap::topo_order_ids	Array[String]	Array
+E	runtime	345	ComputationTarget.Properties.properties	Array[String]	Array
+R	runtime	348	ComputationTarget::of_binding_target	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+R	runtime	349	ComputationTarget::owned_copy	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+E	runtime	355	ComputationWriteRequest.EntityRows.columns	Array[String]	Array
+E	runtime	356	ComputationWriteRequest.RelationLinks.columns	Array[String]	Array
+E	runtime	357	ComputationWriteRequest.RecordColumns.columns	Array[String]	Array
+E	runtime	358	ComputationWriteRequest.GroupHost.columns	Array[String]	Array
+E	runtime	358	ComputationWriteRequest.GroupHost.key_columns	Array[String]	Array
+E	runtime	362	ComputationWriteRequest.ProcessFence.columns	Array[String]	Array
+F	runtime	373	ConditionCheckContext.interaction_ctx	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+R	runtime	376	ConditionCheckContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	379	ConditionCheckContext::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	380	ConditionCheckContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	381	ConditionCheckContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	382	ConditionCheckContext::find_records	Array[storage.Record]	Array
+R	runtime	383	ConditionCheckContext::find_relations	Array[storage.Record]	Array
+R	runtime	385	ConditionCheckContext::get_locked_record	storage.Record?	storage.Record.fields:Map
+R	runtime	386	ConditionCheckContext::get_locked_records	Array[storage.Record]	Array
+R	runtime	387	ConditionCheckContext::hydrate_lookups	Array[storage.Record]	Array
+F	runtime	393	Controller.schema	core.Schema	core.Schema.entities:Array
+R	runtime	398	Controller::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	400	Controller::build_source_map	runtime.ComputationSourceMap	runtime.ComputationSourceMap.nodes:Array
+R	runtime	405	Controller::decode_entity_patch_json	Map[String, driver.SqlValue]	Map
+R	runtime	406	Controller::decode_interaction_payload_json	Map[String, driver.SqlValue]	Map
+R	runtime	408	Controller::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	409	Controller::dispatch_event_source	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	410	Controller::dispatch_internal	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	413	Controller::encode_record_json	json.Json	json.Json
+R	runtime	414	Controller::erase_subject	runtime.SubjectErasureReport	runtime.SubjectErasureReport.records:Array
+R	runtime	415	Controller::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	416	Controller::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	417	Controller::find_records	Array[storage.Record]	Array
+R	runtime	418	Controller::find_relations	Array[storage.Record]	Array
+R	runtime	421	Controller::handler_closure_violations	Array[runtime.HandlerClosureViolation]	Array
+R	runtime	422	Controller::hydrate_lookups	Array[storage.Record]	Array
+R	runtime	423	Controller::initialize_scheduler_only	runtime.Scheduler	runtime.Scheduler.source_map:runtime.ComputationSourceMap.nodes:Array
+R	runtime	425	Controller::last_routed_computation_ids	Array[String]	Array
+R	runtime	427	Controller::maintain_entity_retention	runtime.RetentionReport	runtime.RetentionReport.entities:Array
+R	runtime	428	Controller::new	runtime.Controller	runtime.Controller.schema:core.Schema.entities:Array
+R	runtime	440	Controller::recompute_time_dependent	Array[storage.RecordMutationEvent]	Array
+R	runtime	441	Controller::redact_mutation_events	Array[storage.RecordMutationEvent]	Array
+C	runtime	442	Controller::register_action() <- arg 2	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+C	runtime	443	Controller::register_after_dispatch() <- arg 1	runtime.AfterDispatchContext	runtime.AfterDispatchContext.mutations:Array
+C	runtime	446	Controller::register_computation_binding_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	446	Controller::register_computation_binding_factory() <- arg 3	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+C	runtime	447	Controller::register_computation_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	447	Controller::register_computation_factory() <- arg 3	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+C	runtime	448	Controller::register_condition() <- arg 1	runtime.ConditionCheckContext	runtime.ConditionCheckContext.interaction_ctx:runtime.InteractionContext.payload:Map
+C	runtime	449	Controller::register_custom_computation_binding_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	449	Controller::register_custom_computation_binding_factory() <- arg 3	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+C	runtime	450	Controller::register_custom_computation_factory() <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	450	Controller::register_custom_computation_factory() <- arg 3	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+C	runtime	454	Controller::register_policy_condition() <- arg 1	runtime.ConditionCheckContext	runtime.ConditionCheckContext.interaction_ctx:runtime.InteractionContext.payload:Map
+C	runtime	455	Controller::register_post_commit() <- arg 1	runtime.PostCommitContext	runtime.PostCommitContext.interaction_ctx:runtime.InteractionContext.payload:Map
+C	runtime	456	Controller::register_record_mutation_side_effect() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	runtime	458	Controller::register_side_effect_handler() <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+C	runtime	459	Controller::register_transactional_audit_callback() <- arg 1	runtime.TransactionalAuditContext	runtime.TransactionalAuditContext.interaction_ctx:runtime.InteractionContext.payload:Map
+R	runtime	460	Controller::rerun_create_mutation_side_effects	runtime.PostCommitRerunResult	runtime.PostCommitRerunResult.effects:Array
+R	runtime	461	Controller::rerun_post_commit	runtime.PostCommitRerunResult	runtime.PostCommitRerunResult.effects:Array
+R	runtime	463	Controller::resolved_handles	Array[&runtime.ComputationHandle]	Array
+R	runtime	464	Controller::run_in_business_transaction	runtime.BusinessTransactionResult[T]	runtime.BusinessTransactionResult.dispatch_results:Array
+R	runtime	493	DerivedFieldGuard::co_owned_guard_columns	Array[String]?	Array
+F	runtime	504	DispatchOptions.retry_backoff_ms	Array[Int32]	Array
+F	runtime	505	DispatchOptions.query	runtime.GetQueryOptions?	runtime.GetQueryOptions.match_exp:storage.MatchExp.In:Array
+R	runtime	508	DispatchOptions::default	runtime.DispatchOptions	runtime.DispatchOptions.retry_backoff_ms:Array
+R	runtime	509	DispatchOptions::new	runtime.DispatchOptions	runtime.DispatchOptions.retry_backoff_ms:Array
+R	runtime	510	DispatchOptions::with_internal_credential	runtime.DispatchOptions	runtime.DispatchOptions.retry_backoff_ms:Array
+F	runtime	522	DispatchResult.mutations	Array[storage.RecordMutationEvent]	Array
+F	runtime	523	DispatchResult.data	Array[storage.Record]	Array
+F	runtime	525	DispatchResult.entity_retention	runtime.EntityRetentionHookOutcome?	runtime.EntityRetentionHookOutcome.Failed.error:runtime.RuntimeError.AdmissionDenied.params:Map
+F	runtime	529	DispatchResult.post_commit_phase	runtime.PostCommitPhase	runtime.PostCommitPhase.failures:Array
+F	runtime	530	DispatchResult.side_effect_results	Array[runtime.SideEffectResultEntry]	Array
+F	runtime	531	DispatchResult.after_dispatch_context	Map[String, json.Json]	Map
+F	runtime	532	DispatchResult.error	runtime.RuntimeError?	runtime.RuntimeError.AdmissionDenied.params:Map
+R	runtime	534	DispatchResult::final_records	Array[storage.Record]	Array
+R	runtime	535	DispatchResult::latest_record	storage.Record?	storage.Record.fields:Map
+E	runtime	539	EntityRetentionHookOutcome.Complete	runtime.RetentionReport	runtime.RetentionReport.entities:Array
+E	runtime	540	EntityRetentionHookOutcome.Failed.error	runtime.RuntimeError	runtime.RuntimeError.AdmissionDenied.params:Map
+F	runtime	545	GetQueryOptions.match_exp	storage.MatchExp?	storage.MatchExp.In:Array
+F	runtime	546	GetQueryOptions.attribute_query	storage.AttributeQuery?	storage.AttributeQuery.Fields:Array
+F	runtime	547	GetQueryOptions.modifier	storage.Modifier?	storage.Modifier.order_by:Array
+R	runtime	551	GetQueryOptions::new	runtime.GetQueryOptions	runtime.GetQueryOptions.match_exp:storage.MatchExp.In:Array
+R	runtime	575	InMemoryTelemetrySink::events	Array[runtime.TelemetryEvent]	Array
+E	runtime	581	IncrementalPlan.Incremental	Array[String]	Array
+E	runtime	584	IncrementalPlan.Async	json.Json	json.Json
+F	runtime	590	InteractionContext.payload	Map[String, driver.SqlValue]	Map
+F	runtime	591	InteractionContext.metadata	Map[String, driver.SqlValue]	Map
+R	runtime	593	InteractionContext::new	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+F	runtime	627	PiiErasureHookContext.before_snapshots	Array[runtime.PiiErasureSnapshot]	Array
+F	runtime	628	PiiErasureHookContext.external_blobs	Array[storage.ExternalBlobDescriptor]	Array
+R	runtime	630	PiiErasureHookContext::new	runtime.PiiErasureHookContext	runtime.PiiErasureHookContext.before_snapshots:Array
+F	runtime	644	PiiErasureSnapshot.record	storage.Record	storage.Record.fields:Map
+F	runtime	645	PiiErasureSnapshot.affected_columns	Array[String]	Array
+R	runtime	647	PiiErasureSnapshot::new	runtime.PiiErasureSnapshot	runtime.PiiErasureSnapshot.affected_columns:Array
+E	runtime	652	PolicyDecision.Deny.params	Map[String, json.Json]?	Map
+R	runtime	654	PolicyDecision::deny	runtime.PolicyDecision	runtime.PolicyDecision.Deny.params:Map
+F	runtime	659	PostCommitContext.interaction_ctx	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+F	runtime	660	PostCommitContext.mutations	Array[storage.RecordMutationEvent]	Array
+F	runtime	661	PostCommitContext.after_dispatch_context	Map[String, json.Json]	Map
+R	runtime	664	PostCommitContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	666	PostCommitContext::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	667	PostCommitContext::dispatch_event_source	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	668	PostCommitContext::erase_subject	runtime.SubjectErasureReport	runtime.SubjectErasureReport.records:Array
+R	runtime	669	PostCommitContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	670	PostCommitContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	671	PostCommitContext::find_records	Array[storage.Record]	Array
+R	runtime	672	PostCommitContext::find_relations	Array[storage.Record]	Array
+R	runtime	674	PostCommitContext::hydrate_lookups	Array[storage.Record]	Array
+F	runtime	681	PostCommitPhase.failures	Array[runtime.PostCommitPhaseFailure]	Array
+R	runtime	683	PostCommitPhase::complete	runtime.PostCommitPhase	runtime.PostCommitPhase.failures:Array
+R	runtime	685	PostCommitPhase::not_run	runtime.PostCommitPhase	runtime.PostCommitPhase.failures:Array
+F	runtime	714	PostCommitRerunResult.effects	Array[storage.RecordMutationEvent]	Array
+F	runtime	715	PostCommitRerunResult.side_effect_results	Array[runtime.SideEffectResultEntry]	Array
+F	runtime	716	PostCommitRerunResult.post_commit_phase	runtime.PostCommitPhase	runtime.PostCommitPhase.failures:Array
+F	runtime	727	RetentionReport.entities	Array[runtime.RetentionEntityReport]	Array
+F	runtime	732	Scheduler.source_map	runtime.ComputationSourceMap	runtime.ComputationSourceMap.nodes:Array
+R	runtime	738	Scheduler::last_routed_computation_ids	Array[String]	Array
+R	runtime	762	SideEffectContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	764	SideEffectContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	765	SideEffectContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	766	SideEffectContext::find_records	Array[storage.Record]	Array
+R	runtime	767	SideEffectContext::find_relations	Array[storage.Record]	Array
+R	runtime	769	SideEffectContext::hydrate_lookups	Array[storage.Record]	Array
+E	runtime	775	SideEffectExecutionOutcome.Succeeded	json.Json?	json.Json
+F	runtime	785	SideEffectResultEntry.outcome	runtime.SideEffectExecutionOutcome	runtime.SideEffectExecutionOutcome.Succeeded:json.Json
+F	runtime	793	SubjectErasureRecordReport.affected_columns	Array[String]	Array
+F	runtime	801	SubjectErasureReport.records	Array[runtime.SubjectErasureRecordReport]	Array
+R	runtime	830	TestWriter::create_fact	storage.Record	storage.Record.fields:Map
+R	runtime	831	TestWriter::create_facts_batch	Array[storage.Record]	Array
+R	runtime	832	TestWriter::create_relation	storage.Record	storage.Record.fields:Map
+R	runtime	833	TestWriter::delete_fact	Array[storage.Record]	Array
+R	runtime	834	TestWriter::delete_relation	Array[storage.Record]	Array
+R	runtime	835	TestWriter::update_fact	Array[storage.Record]	Array
+R	runtime	836	TestWriter::update_relation	storage.Record	storage.Record.fields:Map
+F	runtime	855	TransactionalAuditContext.interaction_ctx	runtime.InteractionContext	runtime.InteractionContext.payload:Map
+F	runtime	858	TransactionalAuditContext.deltas	Array[runtime.AuditRecordDelta]	Array
+F	runtime	859	TransactionalAuditContext.interaction_names	Array[String]	Array
+F	runtime	860	TransactionalAuditContext.event_ids	Array[String]	Array
+R	runtime	864	TransactionalAuditContext::aggregate	Array[storage.AggregateRow]	Array
+R	runtime	867	TransactionalAuditContext::dispatch	runtime.DispatchResult	runtime.DispatchResult.mutations:Array
+R	runtime	868	TransactionalAuditContext::find_one	storage.Record?	storage.Record.fields:Map
+R	runtime	869	TransactionalAuditContext::find_page	storage.PageResult	storage.PageResult.items:Array
+R	runtime	870	TransactionalAuditContext::find_records	Array[storage.Record]	Array
+R	runtime	871	TransactionalAuditContext::find_relations	Array[storage.Record]	Array
+R	runtime	873	TransactionalAuditContext::hydrate_lookups	Array[storage.Record]	Array
+C	runtime	878	ComputationBindingBuilder <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	878	ComputationBindingBuilder <- arg 3	core.ComputationBinding	core.ComputationBinding.target:core.BindingTarget.Properties.properties:Array
+C	runtime	880	ComputationBuilder <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+C	runtime	880	ComputationBuilder <- arg 3	core.ComputationSpec	core.ComputationSpec.Average:core.AverageSpec.attribute_query:Array
+T	runtime	884	AsyncTaskLifecycleHook::on_setup <- arg 1	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+T	runtime	885	AsyncTaskLifecycleHook::should_skip_setup_init <- arg 2	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+T	runtime	886	AsyncTaskLifecycleHook::on_sync_output_produced <- arg 3	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+T	runtime	887	AsyncTaskLifecycleHook::on_async_scheduled <- arg 3	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+T	runtime	887	AsyncTaskLifecycleHook::on_async_scheduled <- arg 5	json.Json	json.Json
+T	runtime	888	AsyncTaskLifecycleHook::on_mutations_propagated <- arg 2	Array[storage.RecordMutationEvent]	Array
+T	runtime	889	AsyncTaskLifecycleHook::keeps_tasks_of <- arg 1	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+U	runtime	898	ComputationHandle::target	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+U	runtime	900	ComputationHandle::data_dep_sources	Array[String]	Array
+U	runtime	901	ComputationHandle::event_dep_sources	Array[String]	Array
+U	runtime	902	ComputationHandle::event_interaction_names	Array[String]	Array
+U	runtime	903	ComputationHandle::watched_fields_for_source	Array[String]	Array
+T	runtime	904	ComputationHandle::plan_incremental <- arg 1	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+U	runtime	904	ComputationHandle::plan_incremental	runtime.IncrementalPlan	runtime.IncrementalPlan.Incremental:Array
+T	runtime	905	ComputationHandle::resolve_target_ids <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+U	runtime	905	ComputationHandle::resolve_target_ids	Array[String]	Array
+U	runtime	906	ComputationHandle::compute_full	runtime.ComputationOutput	runtime.ComputationOutput.RecordPatch:Map
+T	runtime	907	ComputationHandle::compute_incremental <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+U	runtime	907	ComputationHandle::compute_incremental	runtime.ComputationOutput	runtime.ComputationOutput.RecordPatch:Map
+T	runtime	908	ComputationHandle::compute_batch_incremental <- arg 2	Array[storage.RecordMutationEvent]	Array
+T	runtime	908	ComputationHandle::compute_batch_incremental <- arg 3	Map[String, Bool]	Map
+T	runtime	909	ComputationHandle::apply_event <- arg 2	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+U	runtime	909	ComputationHandle::apply_event	runtime.ComputationOutput	runtime.ComputationOutput.RecordPatch:Map
+T	runtime	913	PiiErasureHook::on_registered <- arg 1	core.Schema	core.Schema.entities:Array
+T	runtime	915	PiiErasureHook::on_erase_subject_with_context <- arg 2	runtime.PiiErasureHookContext	runtime.PiiErasureHookContext.before_snapshots:Array
+T	runtime	919	RecordReader::find_one <- arg 2	storage.MatchExp	storage.MatchExp.In:Array
+T	runtime	919	RecordReader::find_one <- query	storage.AttributeQuery	storage.AttributeQuery.Fields:Array
+U	runtime	919	RecordReader::find_one	storage.Record?	storage.Record.fields:Map
+T	runtime	920	RecordReader::find_records <- match_exp	storage.MatchExp	storage.MatchExp.In:Array
+T	runtime	920	RecordReader::find_records <- query	storage.AttributeQuery	storage.AttributeQuery.Fields:Array
+U	runtime	920	RecordReader::find_records	Array[storage.Record]	Array
+T	runtime	921	RecordReader::find_page <- match_exp	storage.MatchExp	storage.MatchExp.In:Array
+T	runtime	921	RecordReader::find_page <- order_by	Array[storage.OrderBy]	Array
+T	runtime	921	RecordReader::find_page <- query	storage.AttributeQuery	storage.AttributeQuery.Fields:Array
+U	runtime	921	RecordReader::find_page	storage.PageResult	storage.PageResult.items:Array
+U	runtime	922	RecordReader::find_relations	Array[storage.Record]	Array
+T	runtime	923	RecordReader::count <- match_exp	storage.MatchExp	storage.MatchExp.In:Array
+T	runtime	924	RecordReader::aggregate <- arg 2	storage.AggregateRequest	storage.AggregateRequest.group_by:Array
+U	runtime	924	RecordReader::aggregate	Array[storage.AggregateRow]	Array
+T	runtime	930	RuntimeHook::on_registered <- arg 1	core.Schema	core.Schema.entities:Array
+T	runtime	931	RuntimeHook::on_setup <- arg 1	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+T	runtime	932	RuntimeHook::after_propagation_before_finalize <- arg 2	Array[storage.RecordMutationEvent]	Array
+U	runtime	932	RuntimeHook::after_propagation_before_finalize	Array[storage.RecordMutationEvent]	Array
+T	runtime	933	RuntimeHook::before_commit <- arg 2	Array[storage.RecordMutationEvent]	Array
+T	runtime	934	RuntimeHook::after_commit <- arg 2	Array[storage.RecordMutationEvent]	Array
+T	runtime	935	RuntimeHook::on_async_scheduled <- arg 3	runtime.ComputationTarget	runtime.ComputationTarget.Properties.properties:Array
+T	runtime	935	RuntimeHook::on_async_scheduled <- arg 5	json.Json	json.Json
+T	runtime	942	SetupAcceptanceHook::before_setup <- arg 1	core.Schema	core.Schema.entities:Array
+T	runtime	942	SetupAcceptanceHook::before_setup <- arg 2	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+T	runtime	943	SetupAcceptanceHook::after_setup <- arg 1	core.Schema	core.Schema.entities:Array
+T	runtime	943	SetupAcceptanceHook::after_setup <- arg 2	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+R	storage	13	bool_exp_to_match_exp	storage.MatchExp	storage.MatchExp.In:Array
+R	storage	25	decode_entity_fields_json	Map[String, driver.SqlValue]	Map
+R	storage	27	decode_interaction_payload_fields_json	Map[String, driver.SqlValue]	Map
+R	storage	37	encode_record_json	json.Json	json.Json
+F	storage	143	AggregateRequest.match_exp	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	144	AggregateRequest.group_by	Array[String]	Array
+F	storage	145	AggregateRequest.metrics	Array[storage.AggregateMetric]	Array
+F	storage	147	AggregateRequest.order_by	Array[storage.OrderBy]	Array
+R	storage	151	AggregateRequest::new	storage.AggregateRequest	storage.AggregateRequest.group_by:Array
+F	storage	155	AggregateRow.group_keys	Map[String, driver.SqlValue]	Map
+F	storage	156	AggregateRow.metrics	Map[String, driver.SqlValue]	Map
+E	storage	168	AttributeQuery.Fields	Array[String]	Array
+E	storage	169	AttributeQuery.Tree.fields	Array[String]	Array
+E	storage	169	AttributeQuery.Tree.relations	Array[storage.RelationQuery]	Array
+E	storage	174	CasUpdateOutcome.Applied	storage.Record	storage.Record.fields:Map
+F	storage	210	CompiledCustomMatch.params	Array[driver.SqlValue]	Array
+R	storage	212	CompiledCustomMatch::new	storage.CompiledCustomMatch	storage.CompiledCustomMatch.params:Array
+F	storage	254	ERStorage.schema	core.Schema	core.Schema.entities:Array
+F	storage	255	ERStorage.table_map	storage.EntityToTableMap	storage.EntityToTableMap.entities:Map
+R	storage	262	ERStorage::aggregate	Array[storage.AggregateRow]	Array
+R	storage	263	ERStorage::aggregate_in_tx	Array[storage.AggregateRow]	Array
+R	storage	282	ERStorage::compile_find_sql	(String, Array[driver.SqlValue])	Array
+R	storage	301	ERStorage::entity_creation_order	Array[String]	Array
+R	storage	303	ERStorage::find	Array[storage.Record]	Array
+R	storage	304	ERStorage::find_beyond_cap_ids_in_tx	Array[String]	Array
+R	storage	305	ERStorage::find_dispatch_idempotency_candidates_in_tx	Array[storage.DispatchIdempotencyRow]	Array
+R	storage	306	ERStorage::find_first_relation_by_fields_in_tx	storage.Record?	storage.Record.fields:Map
+R	storage	307	ERStorage::find_in_tx	Array[storage.Record]	Array
+R	storage	308	ERStorage::find_one	storage.Record?	storage.Record.fields:Map
+R	storage	309	ERStorage::find_one_in_tx	storage.Record?	storage.Record.fields:Map
+R	storage	310	ERStorage::find_page	storage.PageResult	storage.PageResult.items:Array
+R	storage	311	ERStorage::find_page_in_tx	storage.PageResult	storage.PageResult.items:Array
+R	storage	312	ERStorage::find_relation_by_id	storage.Record?	storage.Record.fields:Map
+R	storage	313	ERStorage::find_relation_by_id_in_tx	storage.Record?	storage.Record.fields:Map
+R	storage	314	ERStorage::find_relations	Array[storage.Record]	Array
+R	storage	315	ERStorage::find_relations_in_tx	Array[storage.Record]	Array
+R	storage	319	ERStorage::hydrate_equi_joins	Array[storage.Record]	Array
+R	storage	320	ERStorage::hydrate_equi_joins_in_tx	Array[storage.Record]	Array
+R	storage	323	ERStorage::match_foreign_key_hosts	storage.MatchExp	storage.MatchExp.In:Array
+R	storage	324	ERStorage::new	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+R	storage	339	ERStorage::with_blob_store	storage.ERStorage	storage.ERStorage.schema:core.Schema.entities:Array
+F	storage	345	EntityMapping.columns	Array[storage.ColumnMapping]	Array
+F	storage	346	EntityMapping.column_by_property	Map[String, storage.ColumnMapping]	Map
+F	storage	347	EntityMapping.relation_endpoints	Map[String, storage.RelationEndpoint]	Map
+F	storage	348	EntityMapping.unique_indexes	Array[(String, Array[String])]	Array
+F	storage	349	EntityMapping.fk_indexes	Array[(String, String)]	Array
+F	storage	350	EntityMapping.identity	storage.IdentityMapping?	storage.IdentityMapping.properties:Array
+F	storage	351	EntityMapping.managed_constraints	Array[storage.ManagedConstraintSpec]	Array
+F	storage	352	EntityMapping.indexes	Array[storage.ManagedIndexSpec]	Array
+F	storage	359	EntityToTableMap.entities	Map[String, storage.EntityMapping]	Map
+F	storage	360	EntityToTableMap.relations	Map[String, storage.RelationMapping]	Map
+F	storage	361	EntityToTableMap.entity_order	Array[String]	Array
+F	storage	362	EntityToTableMap.relation_order	Array[String]	Array
+F	storage	363	EntityToTableMap.views	Map[String, storage.ViewMapping]	Map
+F	storage	364	EntityToTableMap.view_order	Array[String]	Array
+F	storage	365	EntityToTableMap.views_by_trigger_entity	Map[String, Array[String]]	Map
+F	storage	366	EntityToTableMap.views_by_trigger_relation	Map[String, Array[String]]	Map
+F	storage	367	EntityToTableMap.abstract_entities	Map[String, Bool]	Map
+F	storage	368	EntityToTableMap.abstract_relations	Map[String, Bool]	Map
+F	storage	369	EntityToTableMap.merged_entity_inputs	Map[String, storage.MergedInputMapping]	Map
+F	storage	370	EntityToTableMap.merged_relation_inputs	Map[String, storage.MergedInputMapping]	Map
+F	storage	371	EntityToTableMap.merged_entity_members	Map[String, Array[String]]	Map
+F	storage	372	EntityToTableMap.merged_relation_members	Map[String, Array[String]]	Map
+R	storage	374	EntityToTableMap::from_schema	storage.EntityToTableMap	storage.EntityToTableMap.entities:Map
+R	storage	375	EntityToTableMap::get_entity	storage.EntityMapping?	storage.EntityMapping.columns:Array
+R	storage	376	EntityToTableMap::get_merged_entity_input	storage.MergedInputMapping?	storage.MergedInputMapping.writable_properties:Array
+R	storage	377	EntityToTableMap::get_merged_relation_input	storage.MergedInputMapping?	storage.MergedInputMapping.writable_properties:Array
+R	storage	378	EntityToTableMap::get_relation	storage.RelationMapping?	storage.RelationMapping.columns:Array
+R	storage	380	EntityToTableMap::get_view	storage.ViewMapping?	storage.ViewMapping.raw_match_exp:storage.MatchExp.In:Array
+R	storage	386	EntityToTableMap::managed_constraints	Array[storage.ManagedConstraintSpec]	Array
+R	storage	387	EntityToTableMap::managed_indexes	Array[storage.ManagedIndexSpec]	Array
+R	storage	388	EntityToTableMap::merged_entity_member_names	Array[String]	Array
+R	storage	389	EntityToTableMap::merged_relation_member_names	Array[String]	Array
+R	storage	392	EntityToTableMap::resolve_merged_entity_input	storage.MergedInputMapping?	storage.MergedInputMapping.writable_properties:Array
+R	storage	393	EntityToTableMap::resolve_merged_relation_input	storage.MergedInputMapping?	storage.MergedInputMapping.writable_properties:Array
+R	storage	394	EntityToTableMap::view_transitive_dependencies	(Array[String], Array[String], Array[(String, String)])?	Array
+F	storage	400	EquiJoinLookupSpec.join_pairs	Array[core.KeyEquiJoinPair]	Array
+F	storage	401	EquiJoinLookupSpec.fields	Array[String]	Array
+F	storage	402	EquiJoinLookupSpec.filter	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	404	EquiJoinLookupSpec.order_by	Array[storage.OrderBy]	Array
+R	storage	406	EquiJoinLookupSpec::new	storage.EquiJoinLookupSpec	storage.EquiJoinLookupSpec.join_pairs:Array
+R	storage	417	ExternalBlobDescriptor::to_json	json.Json	json.Json
+F	storage	454	HydratedNode.fields	Map[String, driver.SqlValue]	Map
+F	storage	455	HydratedNode.links	Map[String, storage.HydratedNodeLinks]	Map
+R	storage	457	HydratedNode::clone	storage.HydratedNode	storage.HydratedNode.fields:Map
+R	storage	460	HydratedNode::new	storage.HydratedNode	storage.HydratedNode.fields:Map
+E	storage	465	HydratedNodeLinks.Many	Array[Int32]	Array
+E	storage	470	HydratedRelation.One	storage.RelatedRecord?	storage.RelatedRecord.fields:Map
+E	storage	471	HydratedRelation.Many	Array[storage.RelatedRecord]	Array
+F	storage	477	IdentityMapping.properties	Array[String]	Array
+F	storage	478	IdentityMapping.columns	Array[String]	Array
+F	storage	566	ManagedConstraintSpec.properties	Array[String]	Array
+F	storage	567	ManagedConstraintSpec.columns	Array[String]	Array
+F	storage	568	ManagedConstraintSpec.where_clause	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+F	storage	569	ManagedConstraintSpec.check_expr	core.ScalarExpr?	core.ScalarExpr.Coalesce:Array
+F	storage	586	ManagedIndexSpec.properties	Array[String]	Array
+F	storage	587	ManagedIndexSpec.columns	Array[String]	Array
+F	storage	589	ManagedIndexSpec.where_clause	core.BoolExp?	core.BoolExp.HierarchyMatch.root_id:json.Json
+E	storage	606	MatchExp.In	Array[driver.SqlValue]	Array
+E	storage	607	MatchExp.NotIn	Array[driver.SqlValue]	Array
+E	storage	615	MatchExp.RelationMatch	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	616	MatchExp.RelationLinkMatch	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	616	MatchExp.RelationLinkMatch	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	618	MatchExp.Exists.filter	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	618	MatchExp.Exists.join_pairs	Array[core.KeyEquiJoinPair]	Array
+E	storage	619	MatchExp.NotExists.filter	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	619	MatchExp.NotExists.join_pairs	Array[core.KeyEquiJoinPair]	Array
+E	storage	621	MatchExp.And	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	621	MatchExp.And	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	622	MatchExp.Or	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	622	MatchExp.Or	storage.MatchExp	storage.MatchExp.In:Array
+E	storage	623	MatchExp.Not	storage.MatchExp	storage.MatchExp.In:Array
+R	storage	625	MatchExp::exists	storage.MatchExp	storage.MatchExp.In:Array
+R	storage	626	MatchExp::hierarchy	storage.MatchExp	storage.MatchExp.In:Array
+R	storage	627	MatchExp::not_exists	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	635	MergedInputMapping.writable_properties	Array[String]	Array
+F	storage	636	MergedInputMapping.writable_relations	Array[String]	Array
+F	storage	637	MergedInputMapping.required_properties	Array[String]	Array
+F	storage	638	MergedInputMapping.default_values	Map[String, driver.SqlValue]	Map
+F	storage	643	Modifier.order_by	Array[storage.OrderBy]	Array
+R	storage	647	Modifier::new	storage.Modifier	storage.Modifier.order_by:Array
+F	storage	652	NestedRelationQueryNode.fields	Array[String]	Array
+F	storage	653	NestedRelationQueryNode.match_exp	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	654	NestedRelationQueryNode.modifier	storage.Modifier?	storage.Modifier.order_by:Array
+F	storage	655	NestedRelationQueryNode.child_indices	Array[Int32]	Array
+R	storage	657	NestedRelationQueryNode::new	storage.NestedRelationQueryNode	storage.NestedRelationQueryNode.fields:Array
+F	storage	661	NestedWriteNode.fields	Map[String, driver.SqlValue]	Map
+F	storage	662	NestedWriteNode.relations	Map[String, storage.RelationWriteOp]	Map
+R	storage	664	NestedWriteNode::new	storage.NestedWriteNode	storage.NestedWriteNode.fields:Map
+F	storage	675	OrderBy.expr	storage.OrderByExpr	storage.OrderByExpr.Distance.vector:Array
+R	storage	679	OrderBy::asc	storage.OrderBy	storage.OrderBy.expr:storage.OrderByExpr.Distance.vector:Array
+R	storage	680	OrderBy::by_expr	storage.OrderBy	storage.OrderBy.expr:storage.OrderByExpr.Distance.vector:Array
+R	storage	681	OrderBy::desc	storage.OrderBy	storage.OrderBy.expr:storage.OrderByExpr.Distance.vector:Array
+R	storage	682	OrderBy::distance	storage.OrderBy	storage.OrderBy.expr:storage.OrderByExpr.Distance.vector:Array
+E	storage	687	OrderByExpr.Distance.vector	Array[Double]	Array
+F	storage	698	PageResult.items	Array[storage.Record]	Array
+F	storage	708	PropertyTypeCodec.match_ops	Map[String, (storage.PropertyTypeMatchContext) -> storage.CompiledCustomMatch]	Map
+R	storage	710	PropertyTypeCodec::new	storage.PropertyTypeCodec	storage.PropertyTypeCodec.match_ops:Map
+R	storage	729	PropertyTypeRegistry::get	storage.PropertyTypeCodec?	storage.PropertyTypeCodec.match_ops:Map
+F	storage	742	Record.fields	Map[String, driver.SqlValue]	Map
+F	storage	743	Record.relations	Map[String, storage.HydratedRelation]	Map
+R	storage	745	Record::clone	storage.Record	storage.Record.fields:Map
+R	storage	747	Record::get_related_many	Array[storage.RelatedRecord]?	Array
+R	storage	748	Record::get_related_one	storage.RelatedRecord?	storage.RelatedRecord.fields:Map
+R	storage	749	Record::get_relation	storage.HydratedRelation?	storage.HydratedRelation.Many:Array
+R	storage	751	Record::new	storage.Record	storage.Record.fields:Map
+F	storage	768	RecordMutationEvent.record	storage.Record?	storage.Record.fields:Map
+F	storage	769	RecordMutationEvent.old_record	storage.Record?	storage.Record.fields:Map
+F	storage	770	RecordMutationEvent.changed_keys	Array[String]	Array
+R	storage	772	RecordMutationEvent::new	storage.RecordMutationEvent	storage.RecordMutationEvent.record:storage.Record.fields:Map
+F	storage	776	RelatedRecord.fields	Map[String, driver.SqlValue]	Map
+F	storage	777	RelatedRecord.nested_nodes	Array[storage.HydratedNode]	Array
+F	storage	778	RelatedRecord.nested_links	Map[String, storage.HydratedNodeLinks]	Map
+R	storage	780	RelatedRecord::clone	storage.RelatedRecord	storage.RelatedRecord.fields:Map
+R	storage	782	RelatedRecord::get_child_many	Array[storage.HydratedNode]?	Array
+R	storage	783	RelatedRecord::get_child_one	storage.HydratedNode?	storage.HydratedNode.fields:Map
+R	storage	784	RelatedRecord::get_nested_many	Array[storage.HydratedNode]?	Array
+R	storage	785	RelatedRecord::get_nested_node	storage.HydratedNode?	storage.HydratedNode.fields:Map
+R	storage	786	RelatedRecord::get_nested_one	storage.HydratedNode?	storage.HydratedNode.fields:Map
+R	storage	788	RelatedRecord::new	storage.RelatedRecord	storage.RelatedRecord.fields:Map
+F	storage	822	RelationMapping.columns	Array[storage.ColumnMapping]	Array
+F	storage	823	RelationMapping.column_by_property	Map[String, storage.ColumnMapping]	Map
+F	storage	824	RelationMapping.managed_constraints	Array[storage.ManagedConstraintSpec]	Array
+F	storage	825	RelationMapping.indexes	Array[storage.ManagedIndexSpec]	Array
+F	storage	828	RelationMapping.reliance_input_types	Array[String]	Array
+F	storage	834	RelationQuery.fields	Array[String]	Array
+F	storage	835	RelationQuery.match_exp	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	836	RelationQuery.modifier	storage.Modifier?	storage.Modifier.order_by:Array
+F	storage	837	RelationQuery.sub_nodes	Array[storage.NestedRelationQueryNode]	Array
+F	storage	838	RelationQuery.child_indices	Array[Int32]	Array
+R	storage	843	RelationQuery::new	storage.RelationQuery	storage.RelationQuery.fields:Array
+E	storage	847	RelationWriteOp.LinkId.properties	Map[String, driver.SqlValue]	Map
+E	storage	848	RelationWriteOp.LinkManyIds	Array[(String, Map[String, driver.SqlValue])]	Array
+E	storage	849	RelationWriteOp.CreateNested.properties	Map[String, driver.SqlValue]	Map
+E	storage	850	RelationWriteOp.CreateNestedMany	Array[(Int32, Map[String, driver.SqlValue])]	Array
+R	storage	853	RelationWriteOp::create_nested	storage.RelationWriteOp	storage.RelationWriteOp.LinkId.properties:Map
+R	storage	854	RelationWriteOp::create_nested_many	storage.RelationWriteOp	storage.RelationWriteOp.LinkId.properties:Map
+R	storage	855	RelationWriteOp::link	storage.RelationWriteOp	storage.RelationWriteOp.LinkId.properties:Map
+R	storage	856	RelationWriteOp::link_many	storage.RelationWriteOp	storage.RelationWriteOp.LinkId.properties:Map
+R	storage	857	RelationWriteOp::link_many_with_props	storage.RelationWriteOp	storage.RelationWriteOp.LinkId.properties:Map
+E	storage	900	UpsertOutcome.Inserted	storage.Record	storage.Record.fields:Map
+E	storage	901	UpsertOutcome.Updated	storage.Record	storage.Record.fields:Map
+E	storage	902	UpsertOutcome.Unchanged	storage.Record	storage.Record.fields:Map
+F	storage	908	ViewDepPath.path	Array[String]	Array
+F	storage	909	ViewDepPath.attributes	Array[String]	Array
+F	storage	926	ViewMapping.raw_match_exp	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	927	ViewMapping.resolved_match_exp	storage.MatchExp	storage.MatchExp.In:Array
+F	storage	935	ViewMapping.dep_paths	Array[storage.ViewDepPath]	Array
+F	storage	936	ViewMapping.dep_entities	Array[String]	Array
+F	storage	937	ViewMapping.dep_relations	Array[String]	Array
+F	storage	938	ViewMapping.dep_properties	Array[(String, String)]	Array
+F	storage	945	WriteWithRelations.fields	Map[String, driver.SqlValue]	Map
+F	storage	946	WriteWithRelations.relations	Map[String, storage.RelationWriteOp]	Map
+F	storage	947	WriteWithRelations.nested_nodes	Array[storage.NestedWriteNode]	Array
+R	storage	950	WriteWithRelations::new	storage.WriteWithRelations	storage.WriteWithRelations.fields:Map
