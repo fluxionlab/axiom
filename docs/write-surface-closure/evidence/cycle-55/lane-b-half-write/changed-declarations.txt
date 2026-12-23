@@ -1,0 +1,85 @@
+## src/runtime/context_tx.mbt
+new	private	ContextTx	row: -	named in the basis of: -
+new	private	ContextTx::new	row: -	named in the basis of: -
+new	private	ContextTx::inside	row: -	named in the basis of: -
+new	private	ContextTx::require_whole	row: -	named in the basis of: -
+new	private	ContextTx::in_turn	row: -	named in the basis of: -
+new	private	ContextTx::read	row: -	named in the basis of: -
+new	private	ContextTx::write	row: -	named in the basis of: -
+new	private	ContextTx::take_back	row: -	named in the basis of: -
+new	private	to_the_end	row: -	named in the basis of: -
+## src/runtime/controller.mbt
+changed	public	ActionWriteContext	row: -	named in the basis of: -
+new	private	ActionWriteContext::read	row: -	named in the basis of: -
+new	private	ActionWriteContext::write	row: -	named in the basis of: -
+changed	public	ActionWriteContext::create_fact	row: TR-113 (not adjudicated)	named in the basis of: -
+changed	public	ActionWriteContext::create_facts_batch	row: TR-114	named in the basis of: -
+changed	public	ActionWriteContext::update_fact	row: TR-115 (not adjudicated)	named in the basis of: -
+changed	public	ActionWriteContext::delete_fact	row: TR-116	named in the basis of: -
+changed	public	ActionWriteContext::create_relation	row: TR-117	named in the basis of: -
+changed	public	ActionWriteContext::update_relation	row: TR-118	named in the basis of: -
+changed	public	ActionWriteContext::delete_relation	row: TR-119	named in the basis of: -
+changed	public	ActionWriteContext::find_records	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_one	row: -	named in the basis of: -
+changed	public	ActionWriteContext::lock_records	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_relations	row: -	named in the basis of: -
+changed	public	ActionWriteContext::get_global_value	row: -	named in the basis of: -
+changed	public	ActionWriteContext::count	row: -	named in the basis of: -
+changed	public	ActionWriteContext::aggregate	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_page	row: -	named in the basis of: -
+changed	public	ActionWriteContext::hydrate_lookups	row: -	named in the basis of: -
+changed	public	ActionWriteContext::atomic_increment	row: TR-120	named in the basis of: -
+changed	public	ActionWriteContext::atomic_compare_and_set	row: TR-121	named in the basis of: -
+changed	private	Controller::execute_dispatch_attempt_in_tx_inner	row: -	named in the basis of: -
+## src/runtime/loan.mbt
+new	private	Loan::require_open	row: -	named in the basis of: -
+changed	private	Loan::enter	row: -	named in the basis of: -
+changed	private	Loan::lasts_for	row: -	named in the basis of: -
+## src/runtime/protocol.mbt
+changed	public	ComputationContext	row: -	named in the basis of: -
+changed	public	ComputationContext::new	row: HX-052 (not adjudicated), HX-185 (not adjudicated)	named in the basis of: TR-054, TR-145, TR-146, TR-148, TR-149, TR-150, TR-151, TR-152, TR-153, TR-154, TR-155, TR-156, TR-157, SC-007, SC-008, SC-009, OV-002
+changed	private	ComputationContext::with_full_old_record_entities	row: -	named in the basis of: SC-011
+changed	private	ComputationContext::for_runtime_hook	row: -	named in the basis of: SC-012
+changed	public	ComputationContext::lend	row: HX-205 (not adjudicated)	named in the basis of: -
+new	private	ComputationContext::read	row: -	named in the basis of: -
+new	private	ComputationContext::write	row: -	named in the basis of: -
+comment only	private	ComputationContext::report_write	row: -	named in the basis of: -
+changed	public	ComputationContext::schedule_timer	row: TR-145, HX-186 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::tx_id	row: -	named in the basis of: -
+changed	public	ComputationContext::get_global_value	row: -	named in the basis of: -
+changed	public	ComputationContext::find_records	row: -	named in the basis of: -
+changed	public	ComputationContext::find_one	row: -	named in the basis of: -
+changed	public	ComputationContext::find_relations	row: -	named in the basis of: -
+changed	public	ComputationContext::find_relation_by_id	row: -	named in the basis of: -
+changed	public	ComputationContext::find_first_relation_by_fields_for_update	row: -	named in the basis of: -
+changed	public	ComputationContext::get_internal_state	row: HX-172 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::lock_internal_state	row: TR-146, HX-187 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::set_internal_state	row: TR-147 (not adjudicated), HX-188 (not adjudicated)	named in the basis of: TR-054
+changed	public	ComputationContext::atomic_compare_and_set_internal_state	row: TR-148, HX-189 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::atomic_increment_internal_state	row: TR-149, HX-190 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::set_owned_global_value	row: TR-150	named in the basis of: -
+changed	public	ComputationContext::create_owned_entity	row: TR-151	named in the basis of: -
+changed	public	ComputationContext::update_owned_entity	row: TR-152	named in the basis of: -
+changed	public	ComputationContext::upsert_owned_entity_by_key	row: TR-153	named in the basis of: -
+changed	public	ComputationContext::delete_owned_entity	row: TR-154	named in the basis of: -
+changed	public	ComputationContext::create_owned_relation	row: TR-155	named in the basis of: -
+changed	public	ComputationContext::update_owned_relation_by_id	row: TR-156	named in the basis of: -
+changed	public	ComputationContext::delete_owned_relation	row: TR-157	named in the basis of: -
+changed	public	ComputationContext::ensure_group_host_by_key	row: TR-158 (not adjudicated), HX-154 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::update_owned_property	row: TR-159 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::atomic_delta_owned	row: TR-160 (not adjudicated)	named in the basis of: TR-054
+changed	public	ComputationContext::compare_and_set_owned	row: TR-161 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::compare_and_set_relation_owned	row: TR-162 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::advance_external_process_fence	row: TR-163, HX-155 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::count	row: -	named in the basis of: -
+changed	public	ComputationContext::aggregate	row: -	named in the basis of: -
+changed	public	ComputationContext::find_page	row: -	named in the basis of: -
+gone	private	ComputationContext::enter	row: -	named in the basis of: -
+gone	private	ComputationContext::leave	row: -	named in the basis of: -
+## src/runtime/scheduler.mbt
+changed	private	read_target_current_value	row: -	named in the basis of: -
+changed	private	hard_delete_host_in_tx	row: -	named in the basis of: -
+changed	private	apply_record_patch_in_tx	row: -	named in the basis of: OV-001, OV-002
+changed	private	apply_computation_output	row: -	named in the basis of: OV-001, OV-002, OV-003, OV-004
+changed	public	Scheduler::propagate_with_async_hooks	row: TR-167 (not adjudicated)	named in the basis of: SC-011, SC-016, SC-017
+# declarations 79; interface files that differ: none

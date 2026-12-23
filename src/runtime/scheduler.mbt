@@ -1266,7 +1266,7 @@ async fn read_target_current_value(
 ) -> @driver.SqlValue? raise RuntimeError {
   match target {
     ComputationTarget::Global(key) =>
-      ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+      ctx.storage.get_global_value_in_tx(ctx.tx.conn, key) catch {
         err => raise RuntimeError::Storage(err)
       }
     ComputationTarget::Property(entity~, property~) =>
@@ -1275,12 +1275,12 @@ async fn read_target_current_value(
           let row = if ctx.storage.table_map.is_relation_or_relation_view(
               entity,
             ) {
-            ctx.storage.find_relation_by_id_in_tx(ctx.tx, entity, rid) catch {
+            ctx.storage.find_relation_by_id_in_tx(ctx.tx.conn, entity, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
           } else {
             ctx.storage.find_one_in_tx(
-              ctx.tx,
+              ctx.tx.conn,
               entity,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
             ) catch {
@@ -1345,7 +1345,7 @@ async fn hard_delete_host_in_tx(
 ) -> Unit raise RuntimeError {
   if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       rid,
     ) catch {
@@ -1362,7 +1362,7 @@ async fn hard_delete_host_in_tx(
           (Some(src_id), Some(tgt_id)) => {
             let _ = ctx.storage.delete_relation_in_tx(
               @kernel.Cap::mint(),
-              ctx.tx,
+              ctx.tx.conn,
               record_name,
               src_id,
               tgt_id,
@@ -1376,7 +1376,7 @@ async fn hard_delete_host_in_tx(
     }
   } else {
     let existing = ctx.storage.find_one_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1387,7 +1387,7 @@ async fn hard_delete_host_in_tx(
       Some(_) => {
         let _ = ctx.storage.delete_in_tx(
           @kernel.Cap::mint(),
-          ctx.tx,
+          ctx.tx.conn,
           record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
           emitted_out,
@@ -1448,7 +1448,7 @@ async fn apply_record_patch_in_tx(
   }
   if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       rid,
     ) catch {
@@ -1467,7 +1467,7 @@ async fn apply_record_patch_in_tx(
         if effective.length() > 0 {
           let _ = ctx.storage.update_relation_by_id_in_tx(
             @kernel.Cap::mint(),
-            ctx.tx,
+            ctx.tx.conn,
             record_name,
             rid,
             effective,
@@ -1480,7 +1480,7 @@ async fn apply_record_patch_in_tx(
     }
   } else {
     let existing = ctx.storage.find_one_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1499,7 +1499,7 @@ async fn apply_record_patch_in_tx(
         if effective.length() > 0 {
           let _ = ctx.storage.update_in_tx(
             @kernel.Cap::mint(),
-            ctx.tx,
+            ctx.tx.conn,
             record_name,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
             effective,
@@ -1562,7 +1562,7 @@ async fn apply_computation_output(
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       notify_async_scheduled(
         async_hooks,
-        ctx.tx,
+        ctx.tx.conn,
         handle.id(),
         target,
         host_id,
@@ -1572,7 +1572,7 @@ async fn apply_computation_output(
     ComputationOutput::Mutations =>
       notify_sync_output_produced(
         async_hooks,
-        ctx.tx,
+        ctx.tx.conn,
         handle.id(),
         target,
         host_id,
@@ -1580,7 +1580,7 @@ async fn apply_computation_output(
     ComputationOutput::RecordPatch(patch) => {
       notify_sync_output_produced(
         async_hooks,
-        ctx.tx,
+        ctx.tx.conn,
         handle.id(),
         target,
         host_id,
@@ -1609,7 +1609,7 @@ async fn apply_computation_output(
       // the newly computed synchronous/resolved value equals the previously stored value.
       notify_sync_output_produced(
         async_hooks,
-        ctx.tx,
+        ctx.tx.conn,
         handle.id(),
         target,
         host_id,
@@ -1619,7 +1619,7 @@ async fn apply_computation_output(
           authorize_output_write(ctx, handle.id(), GlobalValue(key~))
           let change = ctx.storage.change_global_value_in_tx(
             @kernel.Cap::mint(),
-            ctx.tx,
+            ctx.tx.conn,
             key,
             new_val,
           ) catch {
@@ -1845,9 +1845,10 @@ pub async fn Scheduler::initialize_all(
 /// computation handles are registered).
 ///
 /// When it raises, `events` holds everything written until then, what the step that failed
-/// wrote included. It then tells the caller what the application has seen, not what to go on
-/// with: the events of that step come last, in no particular order, and some of them twice.
-/// `left_running` then tells whether a callback has left an operation of its context running.
+/// wrote and what was taken back included. It then tells the caller what the application has
+/// seen, not what to go on with: the events of that step come last, in no particular order, and
+/// some of them twice. `left_running` then tells whether a callback has left an operation of its
+/// context running.
 pub async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
   _cap : @kernel.Cap,
@@ -1874,6 +1875,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
   errdefer {
     events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
     events.append(auto_created_events)
+    events.append(ctx.undone_events)
   }
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
