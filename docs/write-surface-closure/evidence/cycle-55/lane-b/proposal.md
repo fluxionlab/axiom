@@ -62,7 +62,7 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 
 ## 5. 变体
 
-用 `variants.py` 在 native 上跑，2 棵树，经锁，都在 `ace75ac` 上。清单与结果在 `E/variants/`。
+用 `variants.py` 在 native 上跑，都在 `ace75ac` 上，经锁；除下面写明的，都是 2 棵树。清单与结果在 `E/variants/`。
 
 **第一组（`group1.json` 25 个，`group1b.json` 3 个）。** 包括第 54 圈的 K1、K4、K5、H1–H3 与验收者的 AV1、AV2、AV6、AV7，原文变了的按现在的代码改写。24 个有测试抓到，4 个没有：
 
@@ -81,7 +81,18 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 
 第一次的 20 个：16 个有测试抓到，O2、A4 使 native 的测试进程中止，A7 编译不过（用了第 54 圈已删除的字段，同一规则的等价写法在第二次里），m50 C（自己写的事件丢掉关系的键）没有测试抓到，以前各圈都是如此。O2 停在 `scheduled_trigger_test.mbt:1832`、A4 停在 `v21_transactional_audit_test.mbt:784`，都是取那个应有的值的 `unwrap`，js 上单跑一个文件看到，与第 54 圈相同。
 
-第二次的 33 个：结果待补。
+第二次的 33 个，依主 agent 的安排改用第二把锁、1 棵树，指定的测试没有抓到的不跑整套（用 `variants.py` 的副本，只去掉「没有抓到就跑整套」一步）：28 个有测试抓到；S9 编译不过（同样用了已删除的字段，等价写法在清单里，已抓到）；AV4 第一次漏写了以前抓到它的测试文件，补上后抓到（`again3.txt`）；另外 3 个在指定的测试文件里没有抓到。
+
+合计 53 个，除去两个编译不过、另有等价写法的，是 51 个：45 个抓到，2 个中止，4 个没有抓到。**没有抓到的 4 个以前都记过，没有新出现的**：
+
+| 变体 | 以前的记录 |
+|---|---|
+| m50 C 自己写的事件丢掉关系的键 | 第 53、54 圈；这次跑了整套 |
+| D2 派发失败时，事务一侧不通知钩子 | 第 54 圈提案第 4 节：派发内部已通知一次。这次没有跑整套 |
+| H4 第 1 阶段的钩子不按表取旧记录 | 第 54 圈，与 H3 同一理由。这次没有跑整套 |
+| P1 传播一律从第一级开始 | 第 54 圈。这次没有跑整套 |
+
+以前没有测试抓到的 AV10（第 1 阶段一波不交给异步钩子），现在由 `dispatch_event_secrets_test.mbt` 抓到。
 
 ## 6. 验证
 
@@ -93,7 +104,22 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 | `bash scripts/ci.sh`，在 `ace75ac`（末次改 `src/`）上一次 | wasm-gc 92 / 92，native 1219 / 1219，js 1186 中 10 败，退出码不是 0。见下（`E/ci.txt`） |
 | `git merge-tree`，对 lane-a、lane-a-fix、lane-c、lane-d（`849bcf5`）与任务分支 | 都没有冲突 |
 
-**js 一段的 10 个失败**：9 个的错误就是连不上隔离 PostgreSQL（`ConnectionFailed`，或 `connect ETIMEDOUT 127.0.0.1:55439`）；第 10 个（`execution_contract_wbtest.mbt:1409`）只显示 `MigrationError.Driver`，看不到里面的原因。那一段时间里我自己的 `escape-proof.sh` 也在跑，可能加重了连接的负担。六个文件随后在同一提交上逐个单独重跑，全部通过；按派发没有整套重来。
+**js 一段的 10 个失败**，逐个（都连 PostgreSQL；重跑是在同一提交上单独跑那个文件）：
+
+| 测试 | 错误 | 重跑 |
+|---|---|---|
+| `computations/bool_agg_contract_test.mbt:6745` | `DriverError.ConnectionFailed` | 12 / 12 |
+| `migration/kill_resume_contract_wbtest.mbt:2145` | `ConnectionFailed("connect ETIMEDOUT 127.0.0.1:55439")` | 2 / 2 |
+| `migration/hard_delete_output_wbtest.mbt:168` | 断言失败，报出的唯一一格是 `Driver(ConnectionFailed("connect ETIMEDOUT …"))` | 4 / 4 |
+| 同一文件 `:225`（本次加了取值的测试） | 同上，那一格是 `_isDeleted_, Int(2)` | 同上 |
+| 同一文件 `:266` | `DriverError.ConnectionFailed` | 同上 |
+| `migration/migration_destructive_fuzz_wbtest.mbt:3114` | `DriverError.ConnectionFailed` | 1 / 1 |
+| `migration/execution_contract_wbtest.mbt:3874` | `DriverError.ConnectionFailed` | 2 / 2 |
+| 同一文件 `:1409` | `MigrationError.Driver`，输出里没有里层的错误，所以不能断定是连接 | 同上 |
+| `migration/migration_generative_fuzz_wbtest.mbt:1473` | `DriverError.ConnectionFailed` | 2 / 2 |
+| 同一文件 `:3645` | `DriverError.ConnectionFailed` | 同上 |
+
+那一段时间里我自己的 `escape-proof.sh` 也在跑，可能加重了连接的负担，没有另行验证。按派发没有整套重来，所以没有一次退出码为 0 的 `ci.sh`。
 
 测试数：起点 92 / 1211 / 1178，现在 92 / 1219 / 1186，native 与 js 各加 8，没有减少。
 
