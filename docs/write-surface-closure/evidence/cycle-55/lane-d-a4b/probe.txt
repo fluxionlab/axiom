@@ -1,0 +1,175 @@
+# probe.mbt.txt as src/async_computations/zz_a4b_probe_wbtest.mbt in a clone at b6663a91; moon test --target native src/async_computations/zz_a4b_probe_wbtest.mbt; SQLite in memory
+zg try async_return of mark Src.mark: written
+zg try async_return of mark Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try async_return of mark tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try async_return of mark free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try async_return of mark Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try async_return of mark Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try async_return of mark Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg1 mark Applied
+zg1 mark write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zg1 mark write UPDATE "_AsyncTask_Src__isDeleted_" SET "host_record_id" = NULL WHERE "host_record_id" = ?
+zg1 mark write INSERT INTO "_AsyncTask_Src__isDeleted_" ("status", "args", "result", "freshness_key", "host_record_id") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 mark write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 mark write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 mark write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 mark write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zg1 mark again Skipped(AlreadyHandled) writes []
+zg try async_return of tot Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try async_return of tot Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try async_return of tot tot: written
+zg try async_return of tot free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try async_return of tot Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try async_return of tot Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try async_return of tot Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg1 tot Applied
+zg1 tot write INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"
+zg1 tot write UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?
+zg1 tot again Skipped(AlreadyHandled) writes []
+zg try async_return of made Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try async_return of made Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try async_return of made tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try async_return of made free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try async_return of made Made: written
+zg try async_return of made Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try async_return of made Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg1 made Applied
+zg1 made write INSERT INTO "Made" ("id", "v") VALUES (?, ?)
+zg1 made write DELETE FROM "Made" AS "t0" WHERE "t0"."id" IN (?) AND (1 = 1) RETURNING "id"
+zg1 made write UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?
+zg1 made again Skipped(AlreadyHandled) writes []
+zg try async_return of ln Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try async_return of ln Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try async_return of ln tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try async_return of ln free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try async_return of ln Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try async_return of ln Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try async_return of ln Ln: written
+zg1 ln Applied
+zg1 ln write INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES (?, ?, ?)
+zg1 ln write DELETE FROM "rel_Ln" WHERE "id" = ?
+zg1 ln write UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?
+zg1 ln again Skipped(AlreadyHandled) writes []
+zg try async_return of del Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try async_return of del Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try async_return of del tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try async_return of del free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try async_return of del Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try async_return of del Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try async_return of del Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg1 del Applied
+zg1 del write UPDATE "Src" AS "t0" SET "_isDeleted_" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zg1 del write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 del write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 del write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg1 del write UPDATE "_AsyncTask_Src__isDeleted_" SET "status" = ? WHERE "id" = ?
+zg1 del again Skipped(AlreadyHandled) writes []
+zg state zg1 Src [{ columns: ["id", "name", "mark", "plain", "_isDeleted_"], values: [Text("a"), Text("n"), Text("r"), Null, Int(1)], }, { columns: ["id", "name", "mark", "plain", "_isDeleted_"], values: [Text("by"), Null, Text("w"), Null, Null], }]
+zg state zg1 Made [{ columns: ["id", "v"], values: [Text("rec_3"), Text("r")] }]
+zg state zg1 _RealDictionary_ [{ columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("tot"), Text("text"), Null, Null, Text("r"), Null], }]
+zg1 not done Skipped(TaskNotSuccess) writes []
+zg1 host gone Skipped(OrphanedRecord) writes [UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Value on mark: ok; writes [UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?), UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Value on tot: ok; writes [INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes", UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Value on made: Runtime(Unsupported("AsyncReturnApplyResult::Value is only valid for Global or Property targets")); writes []
+zg2 at once false, Value on ln: Runtime(Unsupported("AsyncReturnApplyResult::Value is only valid for Global or Property targets")); writes []
+zg2 at once false, EntityRecords on mark: Runtime(Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets")); writes []
+zg2 at once false, EntityRecords on tot: Runtime(Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets")); writes []
+zg2 at once false, EntityRecords on made: ok; writes [INSERT INTO "Made" ("id", "v") VALUES (?, ?), UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, EntityRecords on ln: Runtime(Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets")); writes []
+zg2 at once false, RelationLinks on mark: Runtime(Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets")); writes []
+zg2 at once false, RelationLinks on tot: Runtime(Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets")); writes []
+zg2 at once false, RelationLinks on made: Runtime(Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets")); writes []
+zg2 at once false, RelationLinks on ln: ok; writes [INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES (?, ?, ?), UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Mutations on mark: ok; writes [UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Mutations on tot: ok; writes [UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Mutations on made: ok; writes [UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, Mutations on ln: ok; writes [UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, NoOp on mark: ok; writes [UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, NoOp on tot: ok; writes [UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, NoOp on made: ok; writes [UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?]
+zg2 at once false, NoOp on ln: ok; writes [UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?]
+zg2 at once true, Value on mark: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_Src_mark" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success'), UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)]
+zg2 at once true, Value on tot: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_tot" WHERE "status" IN ('pending', 'success'), INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"]
+zg2 at once true, Value on made: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_entity_Made" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, Value on ln: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_relation_Ln" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, EntityRecords on mark: Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, EntityRecords on tot: Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, EntityRecords on made: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), INSERT INTO "Made" ("id", "v") VALUES (?, ?), DELETE FROM "_AsyncTask_entity_Made" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, EntityRecords on ln: Unsupported("AsyncReturnApplyResult::EntityRecords is only valid for Entity targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, RelationLinks on mark: Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, RelationLinks on tot: Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, RelationLinks on made: Unsupported("AsyncReturnApplyResult::RelationLinks is only valid for Relation targets"); writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)]
+zg2 at once true, RelationLinks on ln: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES (?, ?, ?), DELETE FROM "_AsyncTask_relation_Ln" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, Mutations on mark: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_Src_mark" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success')]
+zg2 at once true, Mutations on tot: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_tot" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, Mutations on made: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_entity_Made" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, Mutations on ln: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_relation_Ln" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, NoOp on mark: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_Src_mark" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success')]
+zg2 at once true, NoOp on tot: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_tot" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, NoOp on made: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_entity_Made" WHERE "status" IN ('pending', 'success')]
+zg2 at once true, NoOp on ln: ok; writes [INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?), INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?), DELETE FROM "_AsyncTask_relation_Ln" WHERE "status" IN ('pending', 'success')]
+zg try hook on_async_scheduled of c_mark Src.mark: written
+zg try hook on_async_scheduled of c_mark Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_mark tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try hook on_async_scheduled of c_mark free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_mark Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try hook on_async_scheduled of c_mark Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_mark Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg try hook on_async_scheduled of c_del Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try hook on_async_scheduled of c_del Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_del tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try hook on_async_scheduled of c_del free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_del Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try hook on_async_scheduled of c_del Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_del Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg try hook on_async_scheduled of c_del Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try hook on_async_scheduled of c_del Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_del tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try hook on_async_scheduled of c_del free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_del Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try hook on_async_scheduled of c_del Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_del Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg try hook on_async_scheduled of c_tot Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try hook on_async_scheduled of c_tot Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_tot tot: written
+zg try hook on_async_scheduled of c_tot free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_tot Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try hook on_async_scheduled of c_tot Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_tot Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg try hook on_async_scheduled of c_made Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try hook on_async_scheduled of c_made Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_made tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try hook on_async_scheduled of c_made free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_made Made: written
+zg try hook on_async_scheduled of c_made Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_made Ln: DerivedFieldWriteForbidden(entity="Ln", field="*")
+zg try hook on_async_scheduled of c_ln Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zg try hook on_async_scheduled of c_ln Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zg try hook on_async_scheduled of c_ln tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zg try hook on_async_scheduled of c_ln free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zg try hook on_async_scheduled of c_ln Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+zg try hook on_async_scheduled of c_ln Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zg try hook on_async_scheduled of c_ln Ln: written
+zg3 write INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?)
+zg3 write INSERT INTO "Src" ("id", "name", "mark", "plain", "_isDeleted_") VALUES (?, ?, ?, ?, ?)
+zg3 write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zg3 write UPDATE "_AsyncTask_Src_mark" SET "host_record_id" = NULL WHERE "host_record_id" = ?
+zg3 write INSERT INTO "_AsyncTask_Src_mark" ("status", "args", "result", "freshness_key", "host_record_id") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg3 write UPDATE "_AsyncTask_Src__isDeleted_" SET "host_record_id" = NULL WHERE "host_record_id" = ?
+zg3 write INSERT INTO "_AsyncTask_Src__isDeleted_" ("status", "args", "result", "freshness_key", "host_record_id") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg3 write INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"
+zg3 write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg3 write INSERT INTO "Made" ("id", "v") VALUES (?, ?)
+zg3 write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg3 write INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES (?, ?, ?)
+zg3 write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zg state zg3 Src [{ columns: ["id", "name", "mark", "plain", "_isDeleted_"], values: [Text("a"), Text("n"), Null, Null, Null], }, { columns: ["id", "name", "mark", "plain", "_isDeleted_"], values: [Text("by"), Null, Text("w"), Null, Null], }]
+zg state zg3 Made [{ columns: ["id", "v"], values: [Text("rec_2"), Text("w")] }]
+zg state zg3 _RealDictionary_ [{ columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("tot"), Text("text"), Null, Null, Text("w"), Null], }]
+zg4 events [_RealDictionary_/tick] writes [DELETE FROM "_AsyncTask_tick" WHERE "status" IN ('pending', 'success'), INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"]
+zg4 events [] writes [DELETE FROM "_AsyncTask_tick" WHERE "status" IN ('pending', 'success')]
+zg5 at once true: rows of Src []
+zg5 Applied
+zg5 at once false: rows of Src [{ columns: ["id", "name", "mark", "plain", "_isDeleted_"], values: [Text("a"), Text("n"), Null, Null, Int(1)], }]
+Total tests: 5, passed: 5, failed: 0.

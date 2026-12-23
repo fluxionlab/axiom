@@ -1,0 +1,44 @@
+== rows of population.md: the output before the change is the head of the output after it
+identical, 182 lines
+identical for a list of rows (TR-094,TR-097,SC-018,OV-002,HX-122),        8 lines
+== HX-230, HX-231 and nothing changed
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+# 重裁 0: 
+# 沿用 0: 
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+# 重裁 0: 
+# 沿用 2: HX-230 HX-231
+# 读不出 0: 
+== the same, with one statement added to the declaration of HX-231 on the target
+in pub async fn reserve_sequence_range(
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+# 重裁 0: 
+# 沿用 0: 
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	重裁	由声明驱动的框架写	-	f921c81	f921c81	differs[own]:src/computations{fn reserve_sequence_range}
+# 重裁 1: HX-231
+# 沿用 1: HX-230
+# 读不出 0: 
+== what cannot be read: HX-230 without its marks, a position of HX-231 past the end of the file, HX-131 with marks of two commits
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+# 重裁 0: 
+# 沿用 0: 
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-131	读不出	由声明驱动的框架写	-	-	-	no one commit the positions are of
+HX-230	读不出	由声明驱动的框架写	-	-	-	no one commit the positions are of
+HX-231	读不出	由声明驱动的框架写	-	f921c81	f921c81	unresolved-cite:no declaration block at src/computations/scoped_sequence.mbt:99999
+# 重裁 0: 
+# 沿用 0: 
+# 读不出 3: HX-131 HX-230 HX-231
+== a row neither file has with a class: HX-150 (without a class), HX-999
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+# 重裁 0: 
+# 沿用 0: 
+no such row with a class: HX-150 HX-999
+exit 1

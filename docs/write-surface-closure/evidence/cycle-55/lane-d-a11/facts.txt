@@ -1,0 +1,181 @@
+# b6663a9
+## 1. contract 1 B (3) on the rows decisions D-04 and D-11 name, HX-203, and the premises of SC-005 (closing_rows.py reads the checked-out tree, whose src/ is that of the commit)
+src/ of the checked-out tree: identical
+TR-165	Scheduler::initialize_all_with_async_hooks	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:735
+TR-166	Scheduler::initialize_all	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:734
+TR-167	Scheduler::propagate_with_async_hooks	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:741
+TR-168	Scheduler::propagate	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:740
+SC-010	定属主位置（ComputationContext::new）	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:243
+SC-026	ComputationRegistry::register_handle	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:305
+SC-031	Controller::register_computation	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:444
+SC-037	Scheduler::new	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:738
+SC-038	Scheduler::new_with_schema	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:739
+HX-203	Controller::rebuild_context	加闸	附加文件	ok	src/runtime/pkg.generated.mbti:438
+SC-005	Controller::register_computation 内的注册调用	M-04 末	symbol absent	premise rows 2, closing 2, not closed yet: none; other: none
+src/runtime/pkg.generated.mbti:243:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+src/runtime/pkg.generated.mbti:305:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:438:pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
+src/runtime/pkg.generated.mbti:444:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:734:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:735:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:738:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:739:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:740:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+## 2. the places that set the owner of a context, and the callers of Controller::rebuild_context
+src/async_computations/engine.mbt:1271:      let comp_ctx = controller.rebuild_context(
+src/computations/scoped_sequence.mbt:2353:        active_owner=Some(owner),
+src/computations/scoped_sequence.mbt:2415:        active_owner=Some(owner),
+src/migration/keyset_batch.mbt:1582:              let comp_ctx = controller.rebuild_context(
+src/migration/keyset_batch.mbt:1678:                let comp_ctx = controller.rebuild_context(
+src/migration/recompute_executor.mbt:4074:        active_owner=Some(handle_owner),
+src/migration/recompute_executor.mbt:4077:      controller.rebuild_context(
+src/runtime/controller.mbt:1602:pub fn Controller::rebuild_context(
+src/runtime/controller.mbt:1615:    active_owner=Some(owner),
+src/runtime/protocol.mbt:270:fn ComputationContext::with_owner_scope(
+src/runtime/scheduler.mbt:1701:    let handle_ctx = ctx.with_owner_scope(
+src/runtime/scheduler.mbt:1934:      let t_ctx = ctx.with_owner_scope(
+src/runtime/scheduler.mbt:2059:      let handle_ctx = ctx.with_owner_scope(
+src/runtime/controller.mbt:1602:pub fn Controller::rebuild_context(
+src/runtime/controller.mbt:1603:  self : Controller,
+src/runtime/controller.mbt:1604:  cap : @kernel.Cap,
+src/runtime/controller.mbt:1605:  tx~ : &@driver.TransactionConn,
+src/runtime/controller.mbt:1606:  now_ms~ : Int64,
+src/runtime/controller.mbt:1607:  owner~ : ComputationOwner,
+src/runtime/controller.mbt:1608:) -> ComputationContext {
+src/runtime/controller.mbt:1609:  ComputationContext::new(
+src/runtime/controller.mbt:1610:    cap,
+src/runtime/controller.mbt:1611:    storage=self.storage,
+src/runtime/controller.mbt:1612:    tx~,
+src/runtime/controller.mbt:1613:    now_ms~,
+src/runtime/controller.mbt:1614:    hooks=self.hooks,
+src/runtime/controller.mbt:1615:    active_owner=Some(owner),
+src/runtime/controller.mbt:1616:  )
+src/runtime/controller.mbt:1617:}
+## 3. where handle_async_return takes the owner from
+src/async_computations/engine.mbt:1071:) -> AsyncReturnOutcome raise AsyncError {
+src/async_computations/engine.mbt:1072:  let declared = controller_tables(controller)
+src/async_computations/engine.mbt:1073:  let entry = self.admitted_entry(computation_id, declared)
+src/async_computations/engine.mbt:1074:  let owner = @runtime.ComputationOwner::{
+src/async_computations/engine.mbt:1075:    id: declared.computation_id(entry),
+src/async_computations/engine.mbt:1076:    target: entry.def.target,
+src/async_computations/engine.mbt:1077:  }
+src/async_computations/engine.mbt:1270:      // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
+src/async_computations/engine.mbt:1271:      let comp_ctx = controller.rebuild_context(
+src/async_computations/engine.mbt:1272:        @kernel.Cap::mint(),
+src/async_computations/engine.mbt:1273:        tx~,
+src/async_computations/engine.mbt:1274:        now_ms=controller.now_ms(),
+src/async_computations/engine.mbt:1275:        owner~,
+src/async_computations/engine.mbt:1276:      )
+src/async_computations/engine.mbt:1277:      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+src/async_computations/engine.mbt:1278:        let rctx : AsyncReturnContext = {
+src/async_computations/engine.mbt:1279:          comp_ctx: lent,
+src/async_computations/engine.mbt:1280:          isolation,
+src/async_computations/engine.mbt:1281:          attempt,
+src/async_computations/engine.mbt:1282:          host_id: task.host_record_id,
+src/async_computations/engine.mbt:1283:        }
+src/async_computations/engine.mbt:1284:        (entry.def.async_return)(rctx, task.result, task.args)
+src/async_computations/engine.mbt:1285:      })
+src/async_computations/engine.mbt:1286:      apply_return_result_in_tx(
+src/async_computations/engine.mbt:1287:        owner.id,
+src/async_computations/engine.mbt:1288:        comp_ctx,
+src/async_computations/engine.mbt:1289:        entry.def.target,
+src/async_computations/engine.mbt:1290:        task.host_record_id,
+src/async_computations/engine.mbt:1291:        apply_res,
+src/async_computations/engine.mbt:1292:      )
+src/async_computations/engine.mbt:226:fn DeclaredTables::computation_id(
+src/async_computations/engine.mbt:227:  self : DeclaredTables,
+src/async_computations/engine.mbt:228:  entry : AsyncComputationEntry,
+src/async_computations/engine.mbt:229:) -> String {
+src/async_computations/engine.mbt:230:  self.computation_ids
+src/async_computations/engine.mbt:231:  .get(entry.def.target.source_key())
+src/async_computations/engine.mbt:232:  .unwrap_or(entry.def.id)
+src/async_computations/engine.mbt:233:}
+-- every place that copies the target of a definition or hands it out
+src/async_computations/engine.mbt:85:  let def = { ..def, target: def.target.owned_copy(), }
+src/async_computations/engine.mbt:171:      AsyncComputationHandle::new({ ..entry.def, id, }),
+src/async_computations/engine.mbt:231:  .get(entry.def.target.source_key())
+src/async_computations/engine.mbt:232:  .unwrap_or(entry.def.id)
+src/async_computations/engine.mbt:250:    entry.def.id +
+src/async_computations/engine.mbt:262:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:292:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:293:  let subject = "asynchronous computation '" + entry.def.id + "' is not used: "
+src/async_computations/engine.mbt:303:      if configs.contains(entry.def.config) {
+src/async_computations/engine.mbt:308:        let config = entry.def.config
+src/async_computations/engine.mbt:421:      entry.def.id +
+src/async_computations/engine.mbt:502:  match (scope, entry.def.target) {
+src/async_computations/engine.mbt:555:  match entry.def.target {
+src/async_computations/engine.mbt:628:      let ctx_col = scope_context_column_name(entry.def.target)
+src/async_computations/engine.mbt:686:  match entry.def.config.orphan_policy {
+src/async_computations/engine.mbt:742:      entry.def.target,
+src/async_computations/engine.mbt:790:    Some(entry) => entry.def.skip_setup_init
+src/async_computations/engine.mbt:807:      let scope = match entry.def.target {
+src/async_computations/engine.mbt:838:        entry.def.target,
+src/async_computations/engine.mbt:839:        entry.def.config,
+src/async_computations/engine.mbt:908:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:919:    let task = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:938:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:951:  let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1076:    target: entry.def.target,
+src/async_computations/engine.mbt:1141:        build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:1157:      let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1168:      match entry.def.target {
+src/async_computations/engine.mbt:1284:        (entry.def.async_return)(rctx, task.result, task.args)
+src/async_computations/engine.mbt:1289:        entry.def.target,
+src/async_computations/engine.mbt:1480:  let ret_cols = build_select_task_columns(d, entry.def.target)
+src/async_computations/engine.mbt:1528:        let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1546:      let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1566:          old_record=Some(task_record_to_storage_record(entry.def.target, task)),
+src/async_computations/engine.mbt:1578:          computation_id: entry.def.id,
+src/async_computations/engine.mbt:1744:        computation_id: entry.def.id,
+src/async_computations/engine.mbt:1754:          computation_id: entry.def.id,
+src/async_computations/handle.mbt:393:  { def: { ..def, target: def.target.owned_copy(), }, }
+src/async_computations/handle.mbt:405:  self.def.target.owned_copy()
+-- ensure_group_host_by_key in the asynchronous engine (none = no output)
+## 4. the rows left out: public methods without a capability, their rows, and which are not decided (open_methods.py)
+HX-197	build_source_map	NOT LOCKED	additions	无直接到达的汇点：经 `ensure_scheduler` 建调度器（铸造点在那里），返回 `ComputationSourceMap`，不
+HX-117	initialize_scheduler_only	NOT LOCKED	M-04 末	交出句柄：returns（按派生的句柄基础集，第 1 节 (x)）
+# Controller: 74 public methods, 14 with a capability; without one and without a row 38: aggregate capabilities computation_count count decode_entity_patch_json decode_interaction_payload_json dialect effective_update_old_record_policy encode_record_json find_one find_page find_records find_relations get_global_value handler_closure_violations hydrate_lookups last_routed_candidate_count last_routed_computation_ids load_idempotency_in_tx new notify_after_commit notify_rollback now_ms redact_mutation_events register_after_dispatch register_async_hook register_condition register_hook register_pii_erasure_hook register_policy_condition register_record_mutation_side_effect register_setup_hook register_side_effect_handler rerun_create_mutation_side_effects rerun_post_commit reset_scheduler set_telemetry_sink verify_handler_closure
+# without a capability, row not locked: 2: HX-197 HX-117
+# not locked, and not a public method (public fields, and symbols that are gone): none
+# ManagedRuntime: 19 public methods, 0 with a capability; without one and without a row 12: aggregate count decode_entity_patch_json decode_interaction_payload_json encode_record_json find_one find_page find_records find_relations get_global_value hydrate_lookups now_ms
+# without a capability, row not locked: 0: 
+# not locked, and not a public method (public fields, and symbols that are gone): HX-082 ManagedRuntime::controller
+-- the two undecided methods of Controller, and the public field one of them hands out
+src/runtime/controller.mbt:1647:pub fn Controller::initialize_scheduler_only(
+src/runtime/controller.mbt:1648:  self : Controller,
+src/runtime/controller.mbt:1649:  strict~ : Bool = false,
+src/runtime/controller.mbt:1650:) -> Scheduler raise RuntimeError {
+src/runtime/controller.mbt:1651:  self.ensure_scheduler(strict~)
+src/runtime/controller.mbt:1652:}
+src/runtime/controller.mbt:1968:pub fn Controller::build_source_map(
+src/runtime/controller.mbt:1969:  self : Controller,
+src/runtime/controller.mbt:1970:  strict~ : Bool = false,
+src/runtime/controller.mbt:1971:) -> ComputationSourceMap raise RuntimeError {
+src/runtime/controller.mbt:1972:  let sched = self.ensure_scheduler(strict~)
+src/runtime/controller.mbt:1973:  sched.source_map
+src/runtime/controller.mbt:1974:}
+730:pub struct Scheduler {
+731-  source_map : ComputationSourceMap
+732-  // private fields
+-- where ManagedRuntime is handed out
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
+src/pkg.generated.mbti:221:pub struct ManagedRuntime {
+src/pkg.generated.mbti:246:pub impl @runtime.RecordReader for ManagedRuntime
+## 5. the public methods of ComputationContext without a capability that open a write (self.write), the line that asks the rule (own_state_key asks it too) and the first line after self.write( that calls the storage or a hook
+ComputationContext::schedule_timer write 596 rule 597 first 624 ok
+ComputationContext::lock_internal_state write 856 rule 857 first 858 ok
+ComputationContext::atomic_compare_and_set_internal_state write 891 rule 892 first 893 ok
+ComputationContext::atomic_increment_internal_state write 914 rule 915 first 916 ok
+ComputationContext::set_owned_global_value write 950 rule 951 first 952 ok
+ComputationContext::create_owned_entity write 978 rule 979 first 982 ok
+ComputationContext::update_owned_entity write 1056 rule 1057 first 1062 ok
+ComputationContext::upsert_owned_entity_by_key write 1103 rule 1104 first 1132 ok
+ComputationContext::delete_owned_entity write 1170 rule 1171 first 1172 ok
+ComputationContext::create_owned_relation write 1198 rule 1199 first 1202 ok
+ComputationContext::update_owned_relation_by_id write 1229 rule 1230 first 1235 ok
+ComputationContext::delete_owned_relation write 1272 rule 1273 first 1274 ok
+ComputationContext::update_owned_property write 1343 rule 1344 first 1346 ok
+ComputationContext::atomic_delta_owned write 1384 rule 1385 first 1388 ok
+ComputationContext::compare_and_set_owned write 1418 rule 1419 first 1422 ok
+ComputationContext::compare_and_set_relation_owned write 1454 rule 1455 first 1458 ok
+# 16 methods, rule not first: 0

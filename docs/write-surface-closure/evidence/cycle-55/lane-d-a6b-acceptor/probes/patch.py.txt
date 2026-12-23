@@ -1,0 +1,17 @@
+import re
+def sub(p, pairs, tail=''):
+    s=open(p).read()
+    for a,b in pairs:
+        assert s.count(a)==1,(p,a,s.count(a)); s=s.replace(a,b)
+    open(p,'w').write(s+tail)
+sub('src/driver/sqlite_native.mbt',[
+ ('impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {\n','impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {\n  probe_line("sqlite|tx", sql)\n'),
+ ('pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {\n','pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {\n  probe_line("sqlite|driver", sql)\n')],
+ '\n///|\npub let probe_phase : Ref[String] = Ref::new("")\n\n///|\nfn probe_line(kind : String, sql : String) -> Unit {\n  if probe_phase.val != "" {\n    println("ZM|" + probe_phase.val + "|" + kind + "|" + sql.replace_all(old="\\n", new=" "))\n  }\n}\n')
+sub('src/driver/pg_native.mbt',[
+ ('impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {\n','impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {\n  probe_line("pg|tx", sql)\n'),
+ ('pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {\n','pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {\n  probe_line("pg|driver", sql)\n')])
+sub('src/migration/migrate.mbt',[
+ ('  require_distinct_async_task_tables(controller.schema)\n  if options.dry_run {\n','  @driver.probe_phase.val = if options.dry_run { "dry" } else { "run" }\n  defer { @driver.probe_phase.val = "" }\n  println("ZM|begin|-|-|" + @driver.probe_phase.val)\n  require_distinct_async_task_tables(controller.schema)\n  if options.dry_run {\n'),
+ ('  // Two-phase approval validation against live catalog, counts, fingerprints & handlers\n','  @driver.probe_phase.val = "check"\n'),
+ ('  let approved_diff = validated.diff\n  let approved_diff_hash = compute_migration_diff_hash(approved_diff)\n  let dropped_tables','  @driver.probe_phase.val = if options.dry_run { "dry" } else { "run" }\n  let approved_diff = validated.diff\n  let approved_diff_hash = compute_migration_diff_hash(approved_diff)\n  let dropped_tables')])

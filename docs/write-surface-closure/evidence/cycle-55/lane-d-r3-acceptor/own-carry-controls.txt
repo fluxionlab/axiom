@@ -1,0 +1,9 @@
+== a comment and a blank line added inside the declaration of HX-231 on the target
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	重裁	由声明驱动的框架写	-	f921c81	f921c81	differs[own]:src/computations{fn reserve_sequence_range}
+== the function of HX-231 renamed on the target
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	重裁	由声明驱动的框架写	-	f921c81	f921c81	gone[own]:src/computations{fn reserve_sequence_range}
+== ComputationContext::own_timer changed: HX-174 cites it, HX-167 does not
+HX-167	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-174	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::own_timer} ; differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}

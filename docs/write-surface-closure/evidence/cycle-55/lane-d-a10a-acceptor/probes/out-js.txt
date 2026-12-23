@@ -1,0 +1,71 @@
+timers 2028, keys 2028, not given back 0
+  computation_timer: -> None
+  computation_timer:01:a:0:0: -> None
+  computation_timer:1:a:0:0:x -> None
+  computation_timer:1:a:2:0: -> None
+  computation_timer:9:a:0:0: -> None
+  computation_timer:1:a:1:0::0: -> Some({ computation_id: "a", name: Some(""), host_id: None })
+  spec:x -> None
+A_p_of_A_all_A_P: InlineForeignKey(
+  host_entity="M",
+  fk_property="p_of_A",
+  fk_column="fk_p_of_A_id",
+  target_entity="P",
+) -> And(All, In("__type", [Text("A")]))
+M_p_of_M_all_M_P: InlineForeignKey(
+  host_entity="M",
+  fk_property="p_of_M",
+  fk_column="fk_p_of_M_id",
+  target_entity="P",
+) -> And(All, In("__type", [Text("A"), Text("B")]))
+VA_p_of_VA_all_VA_P: InlineForeignKey(
+  host_entity="M",
+  fk_property="p_of_VA",
+  fk_column="fk_p_of_VA_id",
+  target_entity="P",
+) -> And(All, In("__type", [Text("A")]))
+VM_p_of_VM_all_VM_P: InlineForeignKey(
+  host_entity="M",
+  fk_property="p_of_VM",
+  fk_column="fk_p_of_VM_id",
+  target_entity="P",
+) -> And(All, In("__type", [Text("A"), Text("B")]))
+Q_p_of_Q_all_Q_P: InlineForeignKey(
+  host_entity="Q",
+  fk_property="p_of_Q",
+  fk_column="fk_p_of_Q_id",
+  target_entity="P",
+) -> All
+ComputationFailed(
+  computation="c",
+  message="output attempted to write unowned property 'f' on 'E'",
+)
+ComputationFailed(
+  computation="c",
+  message="output attempted to write unknown property 'f' on 'E'",
+)
+Storage(UnknownEntity("E"))
+Unsupported("x")
+clear owner=c SequenceCounter: left [__axiom_state__:seq:1:s:1:[], __axiom_state__:sum:1:c:0:]
+clear owner=s SequenceCounter: left [__axiom_state__:sum:1:c:0:]
+clear owner=c Sum: left [__axiom_state__:seq:1:s:1:[]]
+null: [Create, none]
+int: [Create, none]
+bool: [Create, none]
+float: [Create, none]
+float of int: [Create, none]
+nan: [Create, Update]
+dec 1.50: [Create, none]
+text: [Create, none]
+bytes: [Create, none]
+none: [host None refused rows +0, host Some("h") refused rows +0]
+Global: [host None ok rows +1, host Some("h") refused rows +0]
+Entity: [host None ok rows +1, host Some("h") ok rows +1]
+Relation: [host None ok rows +1, host Some("h") ok rows +1]
+Property: [host None refused rows +0, host Some("h") ok rows +1]
+Properties: [host None refused rows +0, host Some("h") ok rows +1]
+Total tests: 6, passed: 6, failed: 0.
+-- zk7 (run on its own)
+zk7 equal to itself: false
+zk7 read back: Some(Null)
+zk7 second change reported: true

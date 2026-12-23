@@ -1,0 +1,31 @@
+# as it is
+## src/computations/computations_test.mbt :: Same-transaction host+child creation avoids double counting*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports other columns*
+Total tests: 1, passed: 1, failed: 0.
+## src/async_definition_registered_meanwhile_test.mbt :: a definition registered while the engine waits*
+Total tests: 1, passed: 1, failed: 0.
+## src/async_computations/external_process_test.mbt :: Multi-process host isolation, standalone*
+Total tests: 1, passed: 1, failed: 0.
+## src/computation_context_kept_test.mbt :: kept computation context: closed after every callback that is given one
+Total tests: 1, passed: 1, failed: 0.
+## src/given_values_changed_later_test.mbt :: a sequence changed after it was compared with the declared one*
+Total tests: 1, passed: 1, failed: 0.
+## src/computations/sequence_reserve_transaction_test.mbt :: sequence reservation: what is retried*
+Total tests: 1, passed: 1, failed: 0.
+# V1 the lent context has no owner
+## src/computations/computations_test.mbt :: Same-transaction host+child creation avoids double counting*
+[fluxionlab/axiom] test computations/computations_test.mbt:2126 ("Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbidden
+Total tests: 1, passed: 0, failed: 1.
+# V2 no exception for a state machine
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports other columns*
+[fluxionlab/axiom] test runtime/computation_declared_target_pinning_test.mbt:97 ("computation declared target: a state machine that reports other columns is kept with each of them once") failed: src/runtime/computation_declared_target_pinning_test.mbt:98:3-100:5@fluxionlab/axiom FAILED: `["refused"] != ["name", "note"]`
+Total tests: 1, passed: 0, failed: 1.
+# V3 the setup of the task tables also takes a definition that came meanwhile
+## src/async_definition_registered_meanwhile_test.mbt :: a definition registered while the engine waits*
+[fluxionlab/axiom] test async_definition_registered_meanwhile_test.mbt:213 ("a definition registered while the engine waits is not acted on by what was going on") failed: src/async_definition_registered_meanwhile_test.mbt:234:3-234:38@fluxionlab/axiom FAILED: `"sqlite, setup: came 1, accepted; own 1, the other \npg, setup: came 1, accepted; own 1, the other " != ""`
+Total tests: 1, passed: 0, failed: 1.
+# V4 the external process engine makes _Outbox_ only where the schema has an OutboxSpec
+## src/async_computations/external_process_test.mbt :: Multi-process host isolation, standalone*
+[fluxionlab/axiom] test async_computations/external_process_test.mbt:2802 ("Multi-process host isolation, standalone ExternalProcessEngine setup, nested OutcomePath/EventPath/IncrementInt & unknown process rejection on SQLite and real PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.

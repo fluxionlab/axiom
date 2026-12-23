@@ -1,0 +1,79 @@
+// Probe za2 of batch A11 (cycle 55, lane D), for SC-006. Not part of the product; run in a clone only, after the
+// probe file of batch A4b (evidence/cycle-55/lane-d-a4b/probe.mbt.txt), whose schema and hook it uses.
+
+///|
+async test "za2 handle_async_return: under whose id and for what the lent context keeps state and timers, and a target that grows" {
+  let columns = ["mark"]
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("za", entities=[
+      @core.Entity::new("Src", properties=[
+        @core.Property::string("name", nullable=true),
+        @core.Property::string("mark", nullable=true),
+        @core.Property::string("plain", nullable=true),
+      ]),
+    ], interactions=[
+      @core.Interaction::public(name="zg_make", action=@core.Action::new("zg_make", kind=@core.ActionKind::Custom("custom"))),
+    ], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("c_mark"),
+        target=@core.BindingTarget::Properties(record="Src", properties=["mark"]),
+        spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="c", async_config=Some(@core.AsyncConfig::new()))),
+      ),
+    ]),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let triggers = ScheduledTriggerEngine::new(schema)
+  triggers.attach(ctrl)
+  let engine = AsyncComputationEngine::new()
+  let t = @driver.SqlValue::Text("w")
+  engine.register(AsyncComputationDef::new(
+    "my_name",
+    @runtime.ComputationTarget::Properties(record="Src", properties=columns),
+    data_dep_sources=["Src"],
+    skip_setup_init=Some(true),
+    compute=(_c, _h) => Async(args=Json::null(), freshness_key=None),
+    async_return=async fn(rc, _r, _a) {
+      let c = rc.comp_ctx
+      let one = async fn(what : String, f : async () -> Unit) {
+        let r = try { f(); "written" } catch { err => @debug.to_string(err) }
+        zg_say("za2 \{what}: \{r}")
+      }
+      one("Src.mark", async fn() { c.update_owned_property("Src", "a", "mark", t, []) })
+      one("Src.plain", async fn() { c.update_owned_property("Src", "a", "plain", t, []) })
+      one("state", async fn() { let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L)) })
+      one("timer on a", async fn() { c.schedule_timer(host_id=Some("a"), due_at_ms=9000L) })
+      one("timer without a row", async fn() { c.schedule_timer(host_id=None, due_at_ms=9000L) })
+      NoOp
+    },
+  ))
+  engine.attach(ctrl)
+  ctrl.setup()
+  ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  zg_make(ctrl, "a")
+  // The application keeps the array it gave and the one its registry gives back.
+  columns.push("plain")
+  for h in ctrl.resolved_handles() {
+    match h.target() { Properties(properties~, ..) => properties.push("plain"); _ => () }
+  }
+  let task = engine.list_tasks(driver, "my_name")[0].id
+  let _ = engine.complete_task_as_worker(driver, "my_name", task, Json::null())
+  zg_say("za2 \{@debug.to_string(engine.handle_async_return(ctrl, "my_name", task))}")
+  for table in ["Src", "_RealDictionary_", "_ScheduledTrigger_"] {
+    zg_say("za2 \{table} \{zg_dump(driver, table)}")
+  }
+  driver.close()
+}
+
+///|
+async test "za3 handle_async_return: a definition on a target the schema does not declare, with an engine that was never attached" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(zg_schema(), driver)
+  for target in ([Entity("Other"), Property(entity="Src", property="plain"), Entity("Made")] : Array[@runtime.ComputationTarget]) {
+    let engine = AsyncComputationEngine::new()
+    engine.register(AsyncComputationDef::new("d", target, compute=(_c, _h) => Skip, async_return=(_r, _j, _a) => NoOp))
+    let r = try { @debug.to_string(engine.handle_async_return(ctrl, "d", 1L)) } catch { err => @debug.to_string(err) }
+    zg_say("za3 \{@debug.to_string(target)}: \{r}")
+  }
+  driver.close()
+}

@@ -1,0 +1,31 @@
+## as it is
+PROBE refused=2 begun=0 rows=0
+PROBE 2..3 begun=1
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) ON CONFLICT ("key") DO NOTHING
+PROBE   UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_float" = NULL, "value_text" = NULL, "value_bytes" = NULL WHERE "key" = ? AND NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) RETURNING "value_int" AS "value"
+PROBE 1..2 begun=1
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO NOTHING RETURNING "key"
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) ON CONFLICT ("key") DO NOTHING
+PROBE   UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_float" = NULL, "value_text" = NULL, "value_bytes" = NULL WHERE "key" = ? AND NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) RETURNING "value_int" AS "value"
+Total tests: 1, passed: 1, failed: 0.
+## line 2353 gives another target to the context
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:391 ("acceptor probe (SQLite)") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbidden
+Total tests: 1, passed: 0, failed: 1.
+## line 2415 gives another target to the context
+PROBE refused=2 begun=0 rows=0
+PROBE 2..3 begun=1
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) ON CONFLICT ("key") DO NOTHING
+PROBE   UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_float" = NULL, "value_text" = NULL, "value_bytes" = NULL WHERE "key" = ? AND NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) RETURNING "value_int" AS "value"
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:391 ("acceptor probe (SQLite)") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbidden
+Total tests: 1, passed: 0, failed: 1.
+## the counter is seeded from the rows there are
+PROBE refused=2 begun=0 rows=0
+PROBE 2..3 begun=1
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) ON CONFLICT ("key") DO NOTHING
+PROBE   UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_float" = NULL, "value_text" = NULL, "value_bytes" = NULL WHERE "key" = ? AND NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) RETURNING "value_int" AS "value"
+PROBE 1..2 begun=1
+PROBE   SELECT "t0"."id" AS "id", "t0"."shop" AS "shop", "t0"."no" AS "no" FROM "Row" AS "t0" WHERE "t0"."shop" = ? ORDER BY "t0"."id" ASC
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO NOTHING RETURNING "key"
+PROBE   INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) ON CONFLICT ("key") DO NOTHING
+PROBE   UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_float" = NULL, "value_text" = NULL, "value_bytes" = NULL WHERE "key" = ? AND NOT EXISTS (SELECT 1 FROM "_RealDictionary_" AS older WHERE older."key" = ?) RETURNING "value_int" AS "value"
+Total tests: 1, passed: 1, failed: 0.

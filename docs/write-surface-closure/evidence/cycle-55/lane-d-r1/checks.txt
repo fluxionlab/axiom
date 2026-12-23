@@ -1,0 +1,160 @@
+SC-003	- `:2080`
+SC-003	+ `:2239`
+SC-003	  src/runtime/protocol.mbt:2239	ComputationRegistry::resolve_schema_handles	binding.computation_id(),
+SC-007	- ComputationContext::new
+SC-007	+ Controller::rebuild_context
+SC-007	- active_owner
+SC-007	+ owner
+SC-007	- `src/migration/keyset_batch.mbt:1582`
+SC-007	+ `src/migration/keyset_batch.mbt:1582`
+SC-007	  src/migration/keyset_batch.mbt:1582	run_batched_short_tx_phase2	let comp_ctx = controller.rebuild_context(
+SC-007	- `:1587`
+SC-007	+ `:1586`
+SC-007	  src/migration/keyset_batch.mbt:1586	run_batched_short_tx_phase2	owner=@runtime.ComputationOwner::of_handle(handle),
+SC-007	- 
+SC-007	+ ；它把这个值交给 `ComputationContext::new` 的 `active_owner`（`src/runtime/controller.mbt:1609`、`:1615`）
+SC-007	  src/runtime/controller.mbt:1609	Controller::rebuild_context	ComputationContext::new(
+SC-007	  src/runtime/controller.mbt:1615	Controller::rebuild_context	active_owner=Some(owner),
+SC-007	- 迁移不给
+SC-007	+ 
+SC-007	- 
+SC-007	+ 带着控制器的
+SC-007	- `src/runtime/protocol.mbt:184`，缺省为空
+SC-007	+ `src/runtime/controller.mbt:1614`
+SC-007	  src/runtime/controller.mbt:1614	Controller::rebuild_context	hooks=self.hooks,
+SC-007	- ，所以
+SC-007	+ ：
+SC-007	- 不产生
+SC-007	+ 时，`ComputationContext::schedule_timer`（`src/runtime/protocol.mbt:579`）先以属主问规则，再把请求交给这些钩子；触发器引擎的
+SC-007	  src/runtime/protocol.mbt:579	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+SC-007	- 
+SC-007	+ 归 TR-036，应用自己的钩子归 HX-077
+SC-008	- ComputationContext::new
+SC-008	+ Controller::rebuild_context
+SC-008	- active_owner
+SC-008	+ owner
+SC-008	- `src/migration/keyset_batch.mbt:1679`
+SC-008	+ `src/migration/keyset_batch.mbt:1678`
+SC-008	  src/migration/keyset_batch.mbt:1678	run_batched_short_tx_phase2	let comp_ctx = controller.rebuild_context(
+SC-008	- `:1685`
+SC-008	+ `:1682`
+SC-008	  src/migration/keyset_batch.mbt:1682	run_batched_short_tx_phase2	owner=@runtime.ComputationOwner::of_handle(handle),
+SC-008	- 
+SC-008	+ ；它把这个值交给 `ComputationContext::new` 的 `active_owner`（`src/runtime/controller.mbt:1609`、`:1615`）
+SC-008	  src/runtime/controller.mbt:1609	Controller::rebuild_context	ComputationContext::new(
+SC-008	  src/runtime/controller.mbt:1615	Controller::rebuild_context	active_owner=Some(owner),
+SC-008	- 迁移不给
+SC-008	+ 
+SC-008	- 
+SC-008	+ 带着控制器的
+SC-008	- `src/runtime/protocol.mbt:184`，缺省为空
+SC-008	+ `src/runtime/controller.mbt:1614`
+SC-008	  src/runtime/controller.mbt:1614	Controller::rebuild_context	hooks=self.hooks,
+SC-008	- ，所以
+SC-008	+ ：
+SC-008	- 不产生
+SC-008	+ 时，`ComputationContext::schedule_timer`（`src/runtime/protocol.mbt:579`）先以属主问规则，再把请求交给这些钩子；触发器引擎的
+SC-008	  src/runtime/protocol.mbt:579	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+SC-008	- 
+SC-008	+ 归 TR-036，应用自己的钩子归 HX-077
+SC-009	- ComputationContext::new
+SC-009	+ Controller::rebuild_context
+SC-009	- active_owner
+SC-009	+ owner
+SC-009	- `src/migration/recompute_executor.mbt:4065`
+SC-009	+ `src/migration/recompute_executor.mbt:4066`
+SC-009	  src/migration/recompute_executor.mbt:4066	run_migration_recomputations_in_tx	let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+SC-009	- `:4070`
+SC-009	+ `:4077`、`:4081`
+SC-009	  src/migration/recompute_executor.mbt:4077	run_migration_recomputations_in_tx	controller.rebuild_context(
+SC-009	  src/migration/recompute_executor.mbt:4081	run_migration_recomputations_in_tx	owner=handle_owner,
+SC-009	- 
+SC-009	+ ；它把这个值交给 `ComputationContext::new` 的 `active_owner`（`src/runtime/controller.mbt:1609`、`:1615`）。为找出会删哪些行而模拟时（`src/migration/recompute_executor.mbt:4067`）改为直接调 `ComputationContext::new`，属主相同（`:4069`、`:4074`）
+SC-009	  src/runtime/controller.mbt:1609	Controller::rebuild_context	ComputationContext::new(
+SC-009	  src/runtime/controller.mbt:1615	Controller::rebuild_context	active_owner=Some(owner),
+SC-009	  src/migration/recompute_executor.mbt:4067	run_migration_recomputations_in_tx	let comp_ctx = if audit is Some({ mode: Simulate, .. }) {
+SC-009	  src/migration/recompute_executor.mbt:4069	run_migration_recomputations_in_tx	@runtime.ComputationContext::new(
+SC-009	  src/migration/recompute_executor.mbt:4074	run_migration_recomputations_in_tx	active_owner=Some(handle_owner),
+SC-009	- 迁移不给
+SC-009	+ 
+SC-009	- 
+SC-009	+ 带着控制器的钩子（`src/runtime/controller.mbt:1614`）：经它设计时器时，`ComputationContext::schedule_timer`（`src/runtime/protocol.mbt:579`）先以属主问规则，再把请求交给这些钩子；触发器引擎的写归 TR-036，应用自己的钩子归 HX-077。模拟时不给
+SC-009	  src/runtime/controller.mbt:1614	Controller::rebuild_context	hooks=self.hooks,
+SC-009	  src/runtime/protocol.mbt:579	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+SC-009	- 所以经它
+SC-009	+ 
+SC-011	- 只
+SC-011	+ 
+SC-011	- 
+SC-011	+ 传播抛错时另从它读出记下的事件（`:1876`、`:1878`）；它
+SC-011	  src/runtime/scheduler.mbt:1876	Scheduler::propagate_with_async_hooks	events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+SC-011	  src/runtime/scheduler.mbt:1878	Scheduler::propagate_with_async_hooks	events.append(ctx.undone_events)
+SC-015	- 
+SC-015	+ 在解析时
+SC-015	- 在绑定上
+SC-015	+ 住
+SC-015	- 
+SC-015	+ `src/runtime/protocol.mbt:1929`、
+SC-015	  src/runtime/protocol.mbt:1929	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+SC-015	- `with_owner_scope` 
+SC-015	+ 上下文
+SC-015	- 。所以应用
+SC-015	+ ，handle 
+SC-015	-  id 都进不到属主里，写不出 schema 没有
+SC-015	+ 绑定
+SC-015	- 
+SC-015	+ 不符即拒绝，唯一的例外是状态机可以报它的 spec 自己声明所有的列（`src/runtime/protocol.mbt:1912`–`:1928`、`:1950`），所以
+SC-015	  src/runtime/protocol.mbt:1912	ComputationRegistry::build_handle_from_binding	let reported = handle.target().owned_copy()
+SC-015	  src/runtime/protocol.mbt:1928	ComputationRegistry::build_handle_from_binding	}
+SC-015	  src/runtime/protocol.mbt:1950	state_machine_target	fn state_machine_target(
+SC-015	- 
+SC-015	+ 的目标不出声明；不经声明而直接登记 handle 的两个入口带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:305`、`:444`）
+SC-015	  src/runtime/pkg.generated.mbti:305	None	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+SC-015	  src/runtime/pkg.generated.mbti:444	None	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+SC-016	- `src/runtime/pkg.generated.mbti:738`
+SC-016	+ `src/runtime/pkg.generated.mbti:741`
+SC-016	  src/runtime/pkg.generated.mbti:741	None	pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.T
+SC-017	- `src/runtime/pkg.generated.mbti:738`
+SC-017	+ `src/runtime/pkg.generated.mbti:741`
+SC-017	  src/runtime/pkg.generated.mbti:741	None	pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.T
+SC-018	- 带能力
+SC-018	+ 
+SC-018	- 
+SC-018	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-018	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-019	- 带能力
+SC-019	+ 
+SC-019	- 
+SC-019	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-019	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-020	- 带能力
+SC-020	+ 
+SC-020	- 
+SC-020	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-020	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-021	- 带能力
+SC-021	+ 
+SC-021	- 
+SC-021	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-021	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-022	- 带能力
+SC-022	+ 
+SC-022	- 
+SC-022	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-022	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-023	- 带能力
+SC-023	+ 
+SC-023	- 
+SC-023	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-023	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-024	- 带能力
+SC-024	+ 
+SC-024	- 
+SC-024	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-024	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-025	- 带能力
+SC-025	+ 
+SC-025	- 
+SC-025	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-025	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+rows 23; positions moved 496, unmoved 148, in changed text 41; errors 0

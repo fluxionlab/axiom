@@ -1,0 +1,35 @@
+# 在 050d4649 的一个干净克隆里重跑，src/ 与 b6663a91 是同一个树对象 dc7f1802
+$ check.py 946a1510 <21 行>
+rows 21 positions 87 errors 0
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ positions.py
+rows 163 errors 0
+$ trace.sh b6663a91 <目录> faac7a62，再 facts.sh b6663a91 <目录>，与 facts.txt 比
+相同
+$ 上溯到的 125 个公开函数里与本步各行同名的（functions.tsv）
+ManagedRuntime::close	src/facade.mbt:1062	1	HX-196	HX-196
+ComputationContext::require_own_timer	src/runtime/protocol.mbt:635	1	HX-174	HX-174
+$ 工作者的 probe.mbt.txt，native，与 probe.txt 比
+相同
+$ 两份人口文件里归类为「未归类」的行：faac7a62、050d4649
+208
+187
+$ faac7a62 删去点名的字是否逐字节等于 946a1510
+是，这些字恰出现一次
+$ git diff b6663a91 050d4649 -- src
+0
+$ DatabaseDriver 在 src/ 里的全部实现（含测试）的 close 方法体：除转给内层的 close、空体与 driver 包的四个之外
+无
+$ moon test --target native|js src/async_computations/zz_c55ak_wbtest.mbt（自己的克隆，SQLite 内存库）
+两个 target 各 6 个，通过 6 个，输出的各行相同（次序不同）：probes/
+$ 本步引到的 29 个声明的文字，b6663a91 与 lane-b 81d5163e 比
+没有不同；81d5163e 相对 b6663a91 的非测试改动只有 src/runtime/context_tx.mbt、src/runtime/loan.mbt
+$ closing_rows.py
+退出 0，FAIL 0
+HX-183	ERStorage::clear_internal_state_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:277
+HX-193	ERStorage::change_global_value_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:275
+$ 同样的 29 个声明，与两路此刻的分支顶端比
+lane-a 203c0397：没有不同
+lane-b 88db0b60：没有不同
