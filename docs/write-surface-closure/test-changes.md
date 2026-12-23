@@ -1467,6 +1467,29 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/link_target_membership_test.mbt` | 账本 N-118 (4)，w05 | 根包黑盒，一个测试块，两库：关系的一端声明为视图或合并实体的一个输入时，连到视图之外、别的输入的行被拒，报错点名那一行、那一端与声明的实体，不留连接；三种基数 × 两端，各有接受的对照 |
 | `src/runtime/business_transaction_known_secrets_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-secret-values-known-in-a-business-transaction.md`（`tier: full`） | runtime 包黑盒，两个测试块，SQLite 与 PostgreSQL 各一：机密值的 16 种来历 × 4 种错误出口，加准入条件自己、审计回调、`after_commit`、`post_commit`、保留清理的报错，都已脱敏；另核对只读 `Get` 的 `after_dispatch` 返回值。在 `dfa9e17` 上都失败，native 与 js。它取代 `dfa9e17` 里的 `business_transaction_read_secrets_test.mbt`，那个文件只在这两个提交之间存在 |
 | `src/runtime/business_transaction_scope_lifecycle_test.mbt` | M-06 第 (5) 步：删除直写时改过的 `run_in_business_transaction` 与 `with_savepoint` 里，原来没有测试的规则 | runtime 包黑盒，两个测试块，SQLite 与 PostgreSQL 各一：回滚的保存点不留下遥测、并通知钩子回滚；派发失败与只读 `Get` 被拒同样通知；提交或失败之后作用域拒绝派发、开保存点与读；离开保存点与事务的错误按机密列名去掉参数 |
+| `src/runtime/dispatch_event_secrets_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-secret-values-known-in-a-business-transaction.md`「第二次修复」 | runtime 包黑盒，两库：机密值只在变更事件里时，派发失败在哪一段都不把它写进错误；另有事件源的派发 |
+| `src/runtime/computation_step_secrets_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-secret-values-known-in-a-business-transaction.md`「第二次修复」 | runtime 包黑盒，两库：计算在失败的那一步里写下的值，与这一步里为分组自动建的宿主，不进错误 |
+| `src/runtime/after_dispatch_context_secrets_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-secret-values-known-in-a-business-transaction.md`「第二次修复」 | runtime 包黑盒，四个测试块（派发与事件源 × 两库）：`after_dispatch` 处理函数交出的内容，返回值、重放与存下的 `context_json` 都已脱敏 |
+| `src/business_transaction_dispatch_isolation_test.mbt` | 台账 `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md` | 根包黑盒，四个测试块：业务事务的隔离级低于交互所需的，派发被拒绝，什么都不写；`Abort` 之下事务体接住错误，事务仍不能提交 |
+| `src/runtime/business_transaction_scope_kept_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-business-transaction-scope-outlives-its-body.md` | runtime 包黑盒，五个测试块，两库：留下的作用域在审计回调里、提交之后、同一事务的派发里面、另一个任务里都不能用；被回滚的派发不留下它里面的结果；参数不合法的派发在 `Abort` 之下使事务作废。在 `552a16fc` 上都失败，native 与 js |
+| `src/runtime/business_transaction_cancelled_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-cancelled-work-stays-in-a-business-transaction.md` | runtime 包黑盒，五个测试块，两库：派发、只读派发、保存点被取消时回滚；回滚不成则事务不能提交；PostgreSQL 等锁时超时，告诉调用方的与提交的一致。在 `51ca2b1e` 上 native 都失败，js 失败四个 |
+| `src/action_context_kept_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-action-write-context-outlives-the-action.md` | 根包黑盒，四个测试块，两库：动作结束之后，它的写上下文的 20 个方法都被拒绝；动作结束时还有写入在运行，事务不能提交；动作返回、报错、被取消各一格。在 `2795fdfa` 上都失败，native 与 js |
+| `src/computations/sequence_reserve_transaction_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-cancelled-sequence-reservation-leaves-its-transaction-open.md` | computations 包黑盒，三个测试块：预留序列号被取消，不留下开着的事务，也不漏连接；另一块断言重试的次数与抛出的错误，修复前后都通过 |
+| `src/engine_registration_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-engine-writes-by-another-schema.md`；账本 N-162、N-175 | 根包黑盒，七个测试块，两库：引擎以各种方式、各种次序交给两个控制器，每个操作要么与声明相同的引擎留下的一样，要么被拒绝而什么都不留。末一块（本圈 B 路加）：只收到事务、没有被告诉过是谁的引擎拒绝，应用自己调用过它的 `on_setup` 也一样 |
+| `src/async_computations/engine_schema_mismatch_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-engine-writes-by-another-schema.md` | async_computations 包黑盒，20 个测试块：由另一份 schema 造的引擎在写之前就被拒绝，报错点名引擎；声明相同的照常工作 |
+| `src/async_target_handed_out_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-async-target-array-reaches-the-application.md`；账本 N-159、N-162 (1) | 根包黑盒，两个测试块：应用改它从引擎的 handle 取到的目标数组，不改变计算可以写哪些列 |
+| `src/computation_id_shared_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-two-bindings-go-by-one-computation-id.md` | 根包黑盒，两个测试块，两库：两个计算不能用同一个 id，各控制器的状态与定时器互不相干 |
+| `src/core/computation_id_owner_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-two-bindings-go-by-one-computation-id.md` | core 包黑盒，四个测试块，native、js 与 wasm-gc：显式 id 与另一条绑定的缺省 id 相同则不编译；只是看着像的照常编译 |
+| `src/core/plan_node_identity_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-binding-id-hides-a-view-in-the-plan.md` | core 包黑盒，三个测试块：绑定的 id 与视图在 plan 里显示的文字相同，视图后面的计算仍被触发，经过视图的环仍被拒绝 |
+| `src/given_values_changed_later_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 根包黑盒，七个测试块，两库：应用交给框架的值，交出之后再改，框架核对、查找与写入的仍是交出时的 |
+| `src/returned_output_changed_later_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 根包黑盒，九个测试块，两库：计算、异步定义与钩子返回的值，返回之后再改，写入、调度与传播的仍是返回时的 |
+| `src/secret_rule_changed_later_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 根包黑盒，三个测试块：应用在框架等语句时改它交出的查找清单、事件或 `Get` 的排序，机密值也不会因此出来 |
+| `src/hook_events_changed_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 根包黑盒，四个测试块：钩子改它收到的事件与任务参数，不影响存下的内容与下一个钩子 |
+| `src/hook_target_changed_test.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 根包黑盒，两个测试块：钩子改它收到的目标，不影响任务进哪个队列、结果写到哪里与下一个钩子 |
+| `src/action_derived_guard_test.mbt` | 契约 1 C 类与 `DerivedFieldGuard`：原来没有测试守着的四个写方法（提交 0e555f93） | 根包黑盒，一个测试块，两库：动作经批量建行、删行、建连接、改连接写属于计算的列或行，在写之前被拒绝。写成时就通过，由去掉守卫的变体证明 |
+| `src/migration/given_values_changed_later_wbtest.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 迁移包白盒，五个测试块，两库：批准的 diff、处理函数与 manifest 交出之后再改，迁移仍按交出时的执行与记录 |
+| `src/migration/returned_output_changed_later_wbtest.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` | 迁移包白盒，五个测试块，两库：重算的计算返回的值、已核对的批准事项，之后再改，写入与删除的仍是原来的 |
+| `src/migration/setup_acceptance_given_wbtest.mbt` | 台账 `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md`；写成时就通过（提交 0e555f93） | 迁移包白盒，一个测试块，两库：`setup` 接受的哈希是交给它时的那些 |
 
 第 54 圈另在 `src/core/external_process_coownership_and_settle_match_test.mbt` 末尾加一个测试块（账本 N-118 (4)，w07；native、js 与 wasm-gc）：外部过程在结果里把记录状态机的状态改成没有声明的状态，编译拒绝，不论过程有没有把它写成 `state_property`；`on_completed`、`on_failed` 各一次，改成声明过的状态作对照。该文件原有的块不变。
 
