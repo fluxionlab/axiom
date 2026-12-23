@@ -31,7 +31,7 @@ A 路工作者，2026-12-23，第 55 圈。起点 `bd16e61e`。收尾与三组�
 - **改动**：迁移的三处上下文改由 `Controller::rebuild_context` 造，带控制器的钩子。存计时器的仍是引擎，与派发同一条路。
 - **不多触发别的钩子方法**：这种上下文只在两处用到钩子，设计时器，与更新前问要不要整行；后者在这里从不发生，测试守着。`before_commit`、第一阶段、`on_async_scheduled`、`on_rollback` 都没有收到。提交次序没有改。
 - **模拟不通知**：生成 diff 时核对删除范围的模拟会回滚，用原来不带钩子的上下文。
-- **建表的条件**：建库与迁移本来就用同一个函数 `schema_needs_scheduled_trigger_table`，在它里面加「有 `RealTime` 或自定义计算」。所以经迁移引擎建库时，这些 schema 会多一张表。核对现有库的 `find_catalog_superset_violations` 另有一份较窄的条件，有意没有改：旧库没有这张表时仍能接上，引擎的 `on_setup` 会建。
+- **建表的条件**：建库与迁移本来就用同一个函数 `schema_needs_scheduled_trigger_table`，在它里面加「声明了任一计算」。所以经迁移引擎建库或迁移时，有计算的库都会多一张表。起初写的是「有 `RealTime` 或自定义计算」，漏了内置种类的回调，验收退回后改正，见末节。核对现有库的 `find_catalog_superset_violations` 另有一份较窄的条件，有意没有改：旧库没有这张表时仍能接上，引擎的 `on_setup` 会建。
 - **改过期的 `RealTime`**：同一原因，一并好了。
 - **接口的变化**：新增 `@runtime.Controller::rebuild_context`，收 `@kernel.Cap`。编号 HX-203 是自取的，请确认。
 - **验证**：同上，变体 7 个（`variants-stored.txt`）。
@@ -55,7 +55,7 @@ A 路工作者，2026-12-23，第 55 圈。起点 `bd16e61e`。收尾与三组�
 
 ## 要主 agent 定或登记的
 
-1. **建表的条件仍有两份**，与「合成一份」的要求不同，请定。建库与迁移是同一个函数；第二份在 `find_catalog_superset_violations`（`src/migration/setup_acceptance.mbt`），只核对现有的库够不够用，比前者窄。合成一份的后果：有 `RealTime` 或自定义计算而还没有这张表的旧库，接上与建基线都会被拒绝，要先迁移一次。所以没有合。
+1. **建表的条件仍有两份**，与「合成一份」的要求不同，请定。建库与迁移是同一个函数；第二份在 `find_catalog_superset_violations`（`src/migration/setup_acceptance.mbt`），只核对现有的库够不够用，比前者窄。合成一份的后果：有计算而还没有这张表的旧库，接上与建基线都会被拒绝，要先迁移一次。所以没有合。
 2. **没有照先前同意的做法**：在 `ComputationContext` 里另放一个只供计时器用的字段，去掉了（`261d8e58`），因为变体表明它没有作用。守着「不多触发别的钩子方法」的是记下每次调用的钩子测试，与变体 `the hooks are asked what they need of a row`。
 3. **没有引擎时不报错**：要求写「与派发相同，不得静默丢掉」。派发在没有钩子时就是不报错地不存，我按「与派发相同」做，测试的 `tsm_none` 一格守着它。若要改为报错，派发也要一起改，那一格随之翻过来。
 4. HX-203 的编号。它在 HX-200 之后一行。
@@ -67,3 +67,19 @@ A 路工作者，2026-12-23，第 55 圈。起点 `bd16e61e`。收尾与三组�
 - `merge.txt`：与 lane-b、lane-d 各自都能自动合并。三路一起合并时，`population-additions.md` 在 lane-b 与 lane-d 之间有一处冲突，与本路无关；`src/` 没有冲突。
 - 三路的试合并上跑了计时器、异步任务与引擎核对 schema 的测试，native 与 js，见 `merge.txt`。迁移之后引擎核对的是新一版的 schema。
 - 整包测试与 `--deny-warn` 见 `green.txt`。没有跑 `ci.sh`。
+
+## 返工（N-186，起点 `d87df8c4`）
+
+| 提交 | 内容 |
+|---|---|
+| `0992a0ff` | 红测试：内置 `Transform` 的回调设计时器，数据库里还没有计时器表 |
+| `d9d6bb4f` | 补一格：同一份 schema 里一个异步计算换 id，另一个不变，两种先后各一 |
+| `4c66c0bb` | 修复：建表的条件改为「声明了任一计算」 |
+
+- **红绿**：红测试在 `d87df8c4` 上报 `no such table: _ScheduledTrigger_`，native 与 js；修复后，列与实体两种目标、两库、整体与分批都存下，与派发的相同。
+- **O8**：验收者的变体现在使 `src/async_tasks_after_migration_test.mbt` 变红，native 与 js。红在「先的一个换 id」那一格，不变的 `u` 的任务被一起清掉。
+- **既有测试**：没有一个因条件变宽而失败，所以没有改。`src/migration` 里断言没有这张表的一处（`v2_modular_migration_contract_wbtest.mbt:1299`）用的 schema 没有计算。
+- **整包**：`src/migration` native 144 / 144，js 144 / 144。
+- **台账**：第二条改准建表条件，补内置种类一格；第一条补后果一行、普查表两行，写清「一处判定」只指清理。
+- **接口**：没有变化。
+- 输出都在 `rework.txt`。`KeyedProjection` 与状态机的回调没有单独试；条件不再看种类。

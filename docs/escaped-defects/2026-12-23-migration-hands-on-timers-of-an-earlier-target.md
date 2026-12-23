@@ -22,7 +22,7 @@ fix-commit: 00f55279e2a5a9550474141789243bc02d2e50e3
 - 证据（测试输出）：`E/red-first.txt`。
 - 层：migration。
 - 根因：计时器的键只有计算 id、名字与行，没有目标；它属于（id，目标）这一对，与内部状态相同。迁移能让同一个 id 换目标，而迁移只清状态。
-- 修法：判定只有一处，`MigrationManifest::lacks`（`src/migration/computation_succession.mbt`）：一版里有没有同一对（id，目标）。状态与计时器在同一个事务的同一步按它清理。后一版新有的一对与前一版没有了的一对，它们的 id 下等待的计时器都删去，包括已被租用的。触发过的历史留着。
+- 修法：状态、计时器、异步任务的清理只有一处判定，`MigrationManifest::lacks`（`src/migration/computation_succession.mbt`）：一版里有没有同一对（id，目标）。状态与计时器在同一个事务的同一步按它清理。后一版新有的一对与前一版没有了的一对，它们的 id 下等待的计时器都删去，包括已被租用的。触发过的历史留着。
 - 最近的现有测试（路径）：`src/computation_timer_test.mbt` 的 `a timer for a row that is not there…`（一版之内按 id 与记录核对收件人）；`src/migration/computation_replaced_wbtest.mbt` 的 `a computation that moves to another target leaves behind…`（换目标，只看状态）。
 - 逃逸证明：两个测试在 `bd16e61e` 上都是 `ESCAPE-PROOF: green`，native 与 js（`E/nearest.txt`）。
 - 逃逸类别与子类：B1 缺维度。
@@ -33,6 +33,7 @@ fix-commit: 00f55279e2a5a9550474141789243bc02d2e50e3
   - 中途失败：计时器与状态同在或同无，续跑之后结果相同。
 - 类别普查（修复后；B）：见下节。
 - red-first 证明：`bash scripts/escape-proof.sh src bd16e61e '<测试名>'`，三个测试都是 `red [test-failure]`，native 与 js（`E/red-first.txt`）；修复后通过（`E/green.txt`）。
+- 后果：两个 `RealTime` 互换目标而选 `state-only` 或 `unchanged`，或 `RealTime` 换了 id 而选 `state-only`，到期不再更新，要等宿主行下次写入才重新请求。这两种选择就是不重算，没有重算就没有人请求新的计时器；互换的情形原来能更新，靠的是另一列的主人留下的计时器。要接着计时，选 `changed`。该任务的 N-186 (3) 定为不算退步，写进升级说明。
 - 变体：13 个，每个都有测试变红（`E/variants.sh left`，`E/variants-left.txt`）。
 - 持久化的旧数据：以前的迁移已经让乙接手的计时器认不出来，会照样交给乙。留在没有人用的 id 下的，等那个 id 再次声明时清。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的工作者普查查出）。
@@ -51,6 +52,10 @@ fix-commit: 00f55279e2a5a9550474141789243bc02d2e50e3
 | 异步任务表 | 目标，不看 id | 目标消失、改为同步、换表时清 | 成立：同一目标换了 id 时漏清，另一条台账 `2026-12-23-migration-gives-an-answer-to-another-computation.md` |
 | `_Outbox_` | 出箱名或过程名 | 不动 | 不适用：记的是已经发生、待送出的事，不交给计算 |
 | `_DispatchIdempotency_` | 交互名与幂等键 | 不动 | 不适用 |
+| `_InteractionEvent_` | 事件自己 | 不动 | 不适用：不按计算 id 交给谁 |
+| 四张迁移表 | 版本，或一次运行 | 迁移自己写 | 不适用：同上 |
 | 迁移重算时请求的计时器 | 请求它的计算 | 没有人存 | 成立，另一条台账 `2026-12-23-migration-loses-the-timers-it-is-asked-for.md` |
 
 这张表是手写的。新加一张框架表，或给 `_ScheduledTrigger_` 加一种行，要在这里决定；没有测试会提醒。
+
+另有一处等价的写法不在清理里：`replaced_computations`（`src/migration/computation_succession.mbt`）先按目标找前一版的计算，再比 id，用来定哪些行由新计算接手。它在本条之前就有，结果与 `lacks` 相同。`lacks` 的注释说自己是唯一的定义，说得宽了一点；代码已锁定，没有改。

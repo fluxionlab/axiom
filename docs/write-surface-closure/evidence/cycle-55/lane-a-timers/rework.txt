@@ -1,0 +1,94 @@
+# red
+$ bash scripts/escape-proof.sh --target native src d87df8c4 'a callback of a built-in computation*'
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:490 ("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed: src/timers_set_in_migration_test.mbt:505:9-505:74@fluxionlab/axiom FAI
+  "Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)",
+  -"Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src d87df8c4 'a callback of a built-in computation*'
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:490 ("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed: src/timers_set_in_migration_test.mbt:505:9-505:74@fluxionlab/axiom FAI
+  "Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)",
+  -"Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+# commit 4c66c0bb
+$ moon test --target native src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+$ moon test --target js src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+$ moon test --target native src/migration
+Total tests: 144, passed: 144, failed: 0.
+$ moon test --target js src/migration
+Total tests: 144, passed: 144, failed: 0.
+
+# the acceptor's variant O8 on 4c66c0bb: every task table goes once one does
+$ O8: moon test --target native src/async_tasks_after_migration_test.mbt
+  "another id for the first of two, batches false, pg: tasks []",
+  "another id for the first of two, batches false, pg: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches false, sqlite: tasks []",
+  "another id for the first of two, batches false, sqlite: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches true, pg: tasks []",
+  "another id for the first of two, batches true, pg: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches true, sqlite: tasks []",
+  "another id for the first of two, batches true, sqlite: u has [Some(Null), Some(Null)]",
+Total tests: 1, passed: 0, failed: 1.
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:217:3-217:23@fluxionlab/axiom FAILED: `[
+$ O8: moon test --target js src/async_tasks_after_migration_test.mbt
+  "another id for the first of two, batches false, pg: tasks []",
+  "another id for the first of two, batches false, pg: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches false, sqlite: tasks []",
+  "another id for the first of two, batches false, sqlite: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches true, pg: tasks []",
+  "another id for the first of two, batches true, pg: u has [Some(Null), Some(Null)]",
+  "another id for the first of two, batches true, sqlite: tasks []",
+  "another id for the first of two, batches true, sqlite: u has [Some(Null), Some(Null)]",
+Total tests: 1, passed: 0, failed: 1.
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:217:3-217:23@fluxionlab/axiom FAILED: `[
+
+# variants.sh stored on 4c66c0bb: the two of the condition of the table, and the two of batches
+== none
+-- native
+Total tests: 4, passed: 4, failed: 0.
+-- js
+Total tests: 4, passed: 4, failed: 0.
+== the context of batches, place 0, as before
+-- native
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 3, failed: 1.
+-- js
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 3, failed: 1.
+== the context of batches, place 1, as before
+-- native
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 2, failed: 2.
+-- js
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 2, failed: 2.
+== a table only for RealTime and Custom
+-- native
+("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed
+Total tests: 4, passed: 3, failed: 1.
+-- js
+("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed
+Total tests: 4, passed: 3, failed: 1.
+== no table for computations
+-- native
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 0, failed: 4.
+-- js
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 4, passed: 0, failed: 4.

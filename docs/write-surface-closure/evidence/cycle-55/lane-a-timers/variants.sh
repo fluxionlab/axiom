@@ -91,8 +91,8 @@ m=ms[int(os.environ['W'])]; open(p,'w').write(s[:m.start()]+os.environ['OLD']+s[
 P
   run; git checkout -q -- src
 done
-variant 'no table for a RealTime computation' $D '(RealTime(_) | Custom(_))' 'Custom(_)'
-variant 'no table for a computation of an application' $D '(RealTime(_) | Custom(_))' 'RealTime(_)'
+variant 'a table only for RealTime and Custom' $D 'schema.computation_bindings.length() > 0' 'schema.computation_bindings.iter().any(binding => binding.spec is (RealTime(_) | Custom(_)))'
+variant 'no table for computations' $D 'schema.computation_bindings.length() > 0' 'false'
 fi
 if [[ $1 == tasks ]]; then
 echo "== none"; run
