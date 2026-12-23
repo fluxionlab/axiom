@@ -1,11 +1,7 @@
 $ [base ad2a72a0] moon test --target native src/zz_acc_timers_test.mbt
   Total tests: 5, passed: 5, failed: 0. exit 0
-$ [base ad2a72a0] moon test --target native src/zz_acc_tasks_test.mbt
-  Total tests: 1, passed: 1, failed: 0. exit 0
 $ [base ad2a72a0] moon test --target js src/zz_acc_timers_test.mbt
   Total tests: 5, passed: 5, failed: 0. exit 0
-$ [base ad2a72a0] moon test --target js src/zz_acc_tasks_test.mbt
-  Total tests: 1, passed: 1, failed: 0. exit 0
 T1 default id of a column, taken by another column | 8 runs | [still - r1 2000, Host.a - r1 2000] -> [still - r1 2000, Host.a - r1 2000], received [still@property:Host.c/r1, Host.a@property:Host.b/r1]
 T7 RealTime, another column, changed | 8 runs | [rt - r1 3000] -> [rt - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt - r1 6000]
 S RealTime in a binding | 8 runs | a table before false; same as in a dispatch false migrated: accepted, a table false dispatched: [ Text("computation_timer:2:rt:0:1:r1"), Text("realtime"), Text("rt"), Text("Host"), Text("r1"), Int(1), Int(3000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(100), Int(100), Null, ]
@@ -47,20 +43,6 @@ T1 properties:Host.[a,b] goes to a column | 8 runs | [still - r1 2000, propertie
 T4 properties:Host.[a,b] is gone | 8 runs | [still - r1 2000, properties:Host.[a,b] - r1 2000] -> [still - r1 2000, properties:Host.[a,b] - r1 2000], received [still@property:Host.c/r1]
 T4 entity, stays, state-only | 8 runs | [t - - 1000, t - r1 2000, still - r1 2000] -> [t - - 1000, t - r1 2000, still - r1 2000], received [t@entity:Made/-, still@property:Host.c/r1]
 T4 entity, stays, unchanged | 8 runs | [t - - 1000, t - r1 2000, still - r1 2000] -> [t - - 1000, t - r1 2000, still - r1 2000], received [t@entity:Made/-, still@property:Host.c/r1]
-A1 another id, a table by name | 8 runs | [Jobs 2 -> 2], a late worker writes [1, 1], applied ["t" to w, "t" to w]
-A1 the table goes to another target | 8 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
-A1 the same id moves with the table | 8 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
-A2 one of three | 8 runs | [J1 2 -> 2, J2 2 -> 2, J3 2 -> 2], a late worker writes [1, 1, 1, 1, 1, 1], applied ["t" to w, "t" to w, "k" to k, "k" to k, "v" to v, "v" to v]
-A2 one of three is gone | 8 runs | [J1 2 -> 0, J2 2 -> 2, J3 2 -> 2], a late worker writes [0, 0, 1, 1, 1, 1], applied ["k" to k, "k" to k, "v" to v, "v" to v]
-A3 entry | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to w]
-A3 entity | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to w]
-A3 relation | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to w]
-A3 columns | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to w, "t" to w]
-A3 entity stays | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t]
-A3 columns in another order | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
-A3 columns, default table, in another order | 8 runs | [_AsyncTask_Host_a_b 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
-A2 one of three, as recommended | 8 runs | [J1 2 -> 0, J2 2 -> 0, J3 2 -> 2], a late worker writes [0, 0, 0, 0, 1, 1], applied ["v" to v, "v" to v]
-A2 only a version, unchanged | 8 runs | InvalidApprovedDiff(message="Async completion handler decision does not match a required review item: Host.b")
 $ [base ad2a72a0] moon test --target native src/zz_acc_table_test.mbt
   Total tests: 1, passed: 1, failed: 0. exit 0
 $ [base ad2a72a0] moon test --target native src/zz_acc_tasks_test.mbt
@@ -89,3 +71,13 @@ A3 columns in another order | 8 runs | [J1 2 -> 2], a late worker writes [1, 1],
 A3 columns, default table, in another order | 8 runs | [_AsyncTask_Host_a_b 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
 A2 one of three, as recommended | 8 runs | [J1 2 -> 0, J2 2 -> 0, J3 2 -> 2], a late worker writes [0, 0, 0, 0, 1, 1], applied ["v" to v, "v" to v]
 A2 only a version, unchanged | 8 runs | [J1 2 -> 2, J2 2 -> 2, J3 2 -> 2], a late worker writes [1, 1, 1, 1, 1, 1], applied ["t" to t, "t" to t, "k" to k, "k" to k, "v" to v, "v" to v]
+$ [base ad2a72a0] moon test --target native src/zz_acc_swap_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [base ad2a72a0] moon test --target js src/zz_acc_swap_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+W timed, state-only | 8 runs | [t - r1 2000, u - r1 2000] -> [t - r1 2000, u - r1 2000], received [t@property:Host.b/r1, u@property:Host.a/r1]
+W RealTime, state-only | 8 runs | [t - r1 3000, u - r1 3000] -> [t - r1 3000, u - r1 3000], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(5000)) m Some(Int(5000)), after a write of the row [t - r1 9000, u - r1 9000]
+W timed, unchanged | 8 runs | [t - r1 2000, u - r1 2000] -> [t - r1 2000, u - r1 2000], received [t@property:Host.b/r1, u@property:Host.a/r1]
+W RealTime, unchanged | 8 runs | [t - r1 3000, u - r1 3000] -> [t - r1 3000, u - r1 3000], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(5000)) m Some(Int(5000)), after a write of the row [t - r1 9000, u - r1 9000]
+W timed, changed | 8 runs | [t - r1 2000, u - r1 2000] -> [t - r1 2000, u - r1 2000], received [t@property:Host.b/r1, u@property:Host.a/r1]
+W RealTime, changed | 8 runs | [t - r1 3000, u - r1 3000] -> [t - r1 3000, u - r1 3000], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(5000)) m Some(Int(5000)), after a write of the row [t - r1 9000, u - r1 9000]

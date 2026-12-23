@@ -1,0 +1,58 @@
+{
+ "variants": [
+  {
+   "name": "O11 one and the same by the id alone",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "same.id != c.id || same.data_context != c.data_context",
+     "new": "same.id != c.id"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt",
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O12 one and the same by the target alone",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "same.id != c.id || same.data_context != c.data_context",
+     "new": "same.data_context != c.data_context"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt",
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O13 only the timers of ids that are gone",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "for c in [..moved, ..gone]",
+     "new": "for c in gone"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O14 a rebuild has no hooks",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    now_ms~,\n    hooks=self.hooks,\n    active_owner=Some(owner),",
+     "new": "    now_ms~,\n    active_owner=Some(owner),"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  }
+ ]
+}
