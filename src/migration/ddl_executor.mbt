@@ -726,6 +726,10 @@ fn assert_dialect_capabilities_for_schema_plan(
 ///   migration table (`@async_computations.task_table_collision`), and
 /// - the task table `schema` declares for an asynchronous computation on
 ///   another target.
+/// One that `schema` declares must also not have the name of something else in
+/// events (`@async_computations.task_table_event_name_collision`). One that only
+/// the manifest records may: clearing it emits no event, and this is how a
+/// database that has such a table gets rid of it.
 /// Called by the engine's entry points that write, before any DDL, and by
 /// `plan_migration_schema`, which every migration (and its dry run and diff)
 /// plans with before any statement.
@@ -747,6 +751,24 @@ fn require_distinct_async_task_tables(
       "' of the asynchronous computation on '" +
       target_key +
       "'"
+    match
+      @async_computations.task_table_event_name_collision(
+        @kernel.Cap::mint(),
+        schema,
+        task_table,
+      ) {
+      // The name of a table is reported as such, below.
+      Some(other) if @async_computations.task_table_collision(
+          table_map, task_table,
+        )
+        is None =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject + " is also the name events have for " + other,
+          ),
+        )
+      _ => ()
+    }
     task_tables.push((subject, target_key, task_table))
     let key = @async_computations.table_name_key(task_table)
     match declared_by_key.get(key) {

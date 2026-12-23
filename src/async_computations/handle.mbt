@@ -288,6 +288,24 @@ async fn apply_return_result_in_tx(
 }
 
 ///|
+/// Calls a function of the definition `id` with `ctx` lent to it; its failure becomes one of
+/// that computation.
+async fn[T] lend_to_definition(
+  ctx : @runtime.ComputationContext,
+  id : String,
+  function : String,
+  call : async (@runtime.ComputationContext) -> T,
+) -> T raise @runtime.RuntimeError {
+  ctx.lend(@kernel.Cap::mint(), "callback", id + "." + function, async fn(
+    lent,
+  ) raise @runtime.RuntimeError {
+    call(lent) catch {
+      err => raise lift_async_callback_error(id, err)
+    }
+  })
+}
+
+///|
 /// Converts an `AsyncComputeOutcome` returned inside `Scheduler::propagate` into a
 /// `@runtime.ComputationOutput`, executing `Resolved` short-circuit and `SyncEntityRecords` /
 /// `SyncRelationLinks` atomically inside `ctx.tx`.
@@ -322,15 +340,15 @@ async fn execute_compute_outcome_in_tx(
       @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::Resolved(result~, args~) => {
-      let rctx : AsyncReturnContext = {
-        comp_ctx: ctx,
-        isolation: @driver.IsolationLevel::ReadCommitted,
-        attempt: 1,
-        host_id,
-      }
-      let applied = (def.async_return)(rctx, Some(result), args) catch {
-        err => raise lift_async_callback_error(def.id, err)
-      }
+      let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+        let rctx : AsyncReturnContext = {
+          comp_ctx,
+          isolation: @driver.IsolationLevel::ReadCommitted,
+          attempt: 1,
+          host_id,
+        }
+        (def.async_return)(rctx, Some(result), args)
+      })
       match applied {
         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
         AsyncReturnApplyResult::EntityRecords(_)
@@ -475,9 +493,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
 ) {
   match self.def.resolve_target_ids {
     Some(resolver) =>
-      resolver(ctx, event) catch {
-        err => raise lift_async_callback_error(self.def.id, err)
-      }
+      lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+        resolver(lent, event)
+      })
     None =>
       match self.def.target {
         @runtime.ComputationTarget::Property(entity~, ..) =>
@@ -513,9 +531,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_f
   ctx,
   host_id,
 ) {
-  let outcome = (self.def.compute)(ctx, host_id) catch {
-    err => raise lift_async_callback_error(self.def.id, err)
-  }
+  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+    (self.def.compute)(lent, host_id)
+  })
   execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
 }
 
@@ -527,9 +545,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_i
   host_id,
   _last_value,
 ) {
-  let outcome = (self.def.compute)(ctx, host_id) catch {
-    err => raise lift_async_callback_error(self.def.id, err)
-  }
+  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+    (self.def.compute)(lent, host_id)
+  })
   execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
 }
 

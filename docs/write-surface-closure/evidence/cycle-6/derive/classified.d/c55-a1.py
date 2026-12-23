@@ -18,11 +18,11 @@ _FIXED = '本行放行与否只看属主的{}，它是不可变的字符串，�
 _PA = '按 P-1 口径 (a) 写哪个对象、哪种变更由声明静态确定，值由计算给出。'
 _COPY = '请求里可变的部分在问规则之前取副本，问的与写的是同一份（D-19）。'
 _EVENTS = '事件由 `report_write` 记下（`src/runtime/protocol.mbt:380`），不另写库。'
-# Columns of rows and links.
+# Columns of rows and links. A sequence column that takes manual values is let through by the rule; what each method does with it is said in its row.
 _COLS = ('列上规则另作两项限制：外键列一律拒绝（`src/runtime/write_authorization.mbt:238`），别的声明所有的列拒绝，唯一的例外是许可手填的序列列（`:197`）。'
          '所以附录 F 的 K4（字段或补丁里的外键列，由调用方选定、落在目标之外）在本行写不出来，P2 有专测外键列与别的计算所有的列的探针。')
 _D13 = '原依据的另一个前提是设计 D-13 (iv) 的修复，即外键列不能由计算写，它也已落地：规则拒绝外键列（`src/runtime/write_authorization.mbt:238`）。'
-_LINKS = ('列上规则要求每一列都是该关系的列，并拒绝别的声明所有的列（`src/runtime/write_authorization.mbt:247`–`:254`）。')
+_LINKS = '列上规则要求每一列都是该关系的列，并拒绝别的声明所有的列（`src/runtime/write_authorization.mbt:247`–`:254`），唯一的例外是许可手填的序列列（`:197`），{}。'
 _ENTITY = '规则在请求种类 `EntityRows` 下要求属主的目标就是这个实体（`src/runtime/write_authorization.mbt:232`）。'
 _RELATION = '规则在请求种类 `RelationLinks` 下要求属主的目标就是这条关系（`src/runtime/write_authorization.mbt:243`–`:246`）。'
 _SETTLED = '许可手填的序列列另行取出（`take_settled_values`，`src/runtime/protocol.mbt:883`），不写进已有的行，只与它已有的值比较，不同即抛错（`require_settled_values`，`:902`）。'
@@ -163,11 +163,11 @@ AGAIN = {
         '目标实体的名字', 'EntityRows')),
     'TR-155': (_CLS, _rows('`src/runtime/protocol.mbt:1066`–`:1090`',
         '先复制属性（`:1074`），以副本的全部列问规则（`:1075`），再调一次 `insert_relation_link_in_tx`（`:1080`；`src/runtime/row_insert.mbt:84`）。' + _RELATION + _COPY,
-        '写集：该关系的一条新连接，附录 F `insert_relation_link_in_tx` 行。关系的外键放在实体上时，写的是宿主行的外键列：规则把关系当作独立的目标，不论它的外键存在哪里；其余后果是附录 F 该行里由声明决定的全部对象。' + _LINKS,
+        '写集：该关系的一条新连接，附录 F `insert_relation_link_in_tx` 行。关系的外键放在实体上时，写的是宿主行的外键列：规则把关系当作独立的目标，不论它的外键存在哪里；其余后果是附录 F 该行里由声明决定的全部对象。' + _LINKS.format('它的值只随新连接给'),
         '目标关系的名字', 'RelationLinks')),
     'TR-156': (_CLS, _rows('`src/runtime/protocol.mbt:1097`–`:1128`',
         '先复制补丁（`:1104`），以副本的全部列问规则（`:1105`），再调一次 `ERStorage::update_relation_by_id_in_tx`（`:1118`，SW-039）。' + _RELATION + _COPY + _SETTLED,
-        '写集：该关系里给定 id 的一条连接，只改附带属性，附录 F SW-039 行；没有调用方选定而落在目标之外的对象。' + _LINKS,
+        '写集：该关系里给定 id 的一条连接，只改附带属性，附录 F SW-039 行；没有调用方选定而落在目标之外的对象。' + _LINKS.format('规则放行它，而本方法如上所说不写它'),
         '目标关系的名字', 'RelationLinks')),
     'TR-157': (_CLS, _rows('`src/runtime/protocol.mbt:1134`–`:1154`',
         '先以空的列清单问规则（`:1141`），再调一次 `ERStorage::delete_relation_in_tx`（`:1144`，SW-029）。' + _RELATION + '参数里除收事件的数组外都是字符串，没有可变的部分。',

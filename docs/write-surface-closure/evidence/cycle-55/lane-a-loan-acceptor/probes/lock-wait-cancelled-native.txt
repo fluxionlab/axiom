@@ -1,0 +1,17 @@
+# b1ed87fe; src/runtime/business_transaction_cancelled_test.mbt:454, native, the times changed
+== the dispatch is given 100 ms, the lock is held 600 ms
+Total tests: 1, passed: 1, failed: 0.
+== the dispatch is given 2 ms, the lock is held 600 ms
+Total tests: 1, passed: 1, failed: 0.
+== the dispatch is given 5 ms, the lock is held 600 ms
+Total tests: 1, passed: 1, failed: 0.
+== the dispatch is given 10 ms, the lock is held 600 ms
+Total tests: 1, passed: 1, failed: 0.
+== the dispatch is given 20 ms, the lock is held 600 ms
+Total tests: 1, passed: 1, failed: 0.
+== the dispatch is given 100 ms, the lock is held 40 ms
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: src/runtime/business_transaction_cancelled_test.mbt:519:9-528:10@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+== the dispatch is given 100 ms, the lock is held 0 ms
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: src/runtime/business_transaction_cancelled_test.mbt:519:9-528:10@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.

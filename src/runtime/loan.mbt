@@ -3,15 +3,28 @@
 /// runs. The application may keep the object, and may have started a task that still uses it; an
 /// operation counts as running from `enter` to `leave`.
 priv struct Loan {
-  /// The callback, for the messages: `action 'Name'`
-  borrower : String
+  /// The kind of the callback and its name, for the messages: `action`, `Name`
+  what : String
+  name : String
+  /// The loan of the object this one was made from: it is over when that is, and an operation
+  /// of this one is one of that too.
+  within : Loan?
+  /// Set when the callback has ended and an operation has not. Whoever goes on with the
+  /// transaction after a failure looks at it: a rollback to a savepoint does not reach what that
+  /// operation has yet to write.
+  left_running : Ref[Bool]
   mut open : Bool
   mut running : Int32
 }
 
 ///|
-fn Loan::new(borrower : String) -> Loan {
-  { borrower, open: true, running: 0, }
+fn Loan::new(
+  what : String,
+  name : String,
+  within~ : Loan? = None,
+  left_running~ : Ref[Bool],
+) -> Loan {
+  { what, name, within, left_running, open: true, running: 0, }
 }
 
 ///|
@@ -21,9 +34,12 @@ fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
   if !self.open {
     raise RuntimeError::Driver(
       @driver.DriverError::TransactionCapability(
-        "the context of \{self.borrower} is closed: the action has ended",
+        "the context of \{self.what} '\{self.name}' is closed: the \{self.what} has ended",
       ),
     )
+  }
+  if self.within is Some(outer) {
+    outer.enter()
   }
   self.running = self.running + 1
 }
@@ -31,22 +47,33 @@ fn Loan::enter(self : Loan) -> Unit raise RuntimeError {
 ///|
 fn Loan::leave(self : Loan) -> Unit {
   self.running = self.running - 1
+  if self.within is Some(outer) {
+    outer.leave()
+  }
 }
 
 ///|
-/// For a `defer`: the loan ends however the callback does, also by a cancellation.
-fn Loan::close(self : Loan) -> Unit {
-  self.open = false
-}
-
-///|
-/// What an operation still running after the callback writes would be propagated to nothing.
-fn Loan::require_nothing_running(self : Loan) -> Unit raise RuntimeError {
+/// Runs `callback`. The loan ends however that does, also by a cancellation. What an operation
+/// still running then writes would be propagated to nothing, so this raises.
+async fn[T] Loan::lasts_for(
+  self : Loan,
+  callback : async () -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  let result = {
+    defer {
+      self.open = false
+      if self.running > 0 {
+        self.left_running.val = true
+      }
+    }
+    callback()
+  }
   if self.running > 0 {
     raise RuntimeError::Driver(
       @driver.DriverError::TransactionCapability(
-        "\{self.borrower} has ended while an operation of its context was still running; the transaction cannot commit",
+        "\{self.what} '\{self.name}' has ended while an operation of its context was still running; the transaction cannot commit",
       ),
     )
   }
+  result
 }

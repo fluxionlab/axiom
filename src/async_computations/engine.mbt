@@ -9,6 +9,8 @@ priv struct AsyncComputationEntry {
 /// statements land in, as `admission_refusal` needs it:
 /// - `others`: the tables that are not asynchronous task tables
 ///   (`other_table_names`);
+/// - `event_names`: what else events tell of, by its name in them
+///   (`other_event_names`);
 /// - `computation_ids`: for each target (canonical key) with an asynchronous
 ///   computation binding, the id the schema declares there;
 /// - `async_configs`: for each such target, the `async_config` declared there;
@@ -16,6 +18,7 @@ priv struct AsyncComputationEntry {
 ///   computation binding declares, the targets (canonical keys) declaring it.
 priv struct DeclaredTables {
   others : Map[String, String]
+  event_names : Map[String, String]
   computation_ids : Map[String, String]
   async_configs : Map[String, Array[@core.AsyncConfig]]
   task_tables : Map[String, Array[String]]
@@ -137,7 +140,9 @@ pub fn AsyncComputationEngine::register(
 /// table, a relation's join table or a framework table of `controller`'s schema,
 /// or the task table the schema declares for an asynchronous computation on
 /// another target (`collision_refusal`): the engine's statements on its task
-/// table would otherwise act on that table. Nothing is registered and no DDL has
+/// table would otherwise act on that table. So it does when the name is that of
+/// something else in events, a view or a relation for example: the events of a
+/// cleanup would otherwise be taken for changes of that. Nothing is registered and no DDL has
 /// run when it raises. `attach` itself executes no statement on a task table.
 /// Every statement the engine later executes on a definition's task table,
 /// whichever path reaches it and whenever the definition was registered, is
@@ -175,6 +180,7 @@ pub fn AsyncComputationEngine::attach(
 /// `async_config` of each target and the task table it names.
 fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
   let schema = controller.schema
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
   let computation_ids : Map[String, String] = Map([])
   let async_configs : Map[String, Array[@core.AsyncConfig]] = Map([])
   let task_tables : Map[String, Array[String]] = Map([])
@@ -205,7 +211,8 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
     }
   }
   {
-    others: other_table_names(@storage.EntityToTableMap::from_schema(schema)),
+    others: other_table_names(table_map),
+    event_names: other_event_names(schema, table_map),
     computation_ids,
     async_configs,
     task_tables,
@@ -231,7 +238,8 @@ fn DeclaredTables::computation_id(
 /// (`table_name_key`): the table of an entity, a relation's join table, a
 /// framework table or a migration's transient table (`collision_with_tables`),
 /// or the task table the schema declares for an asynchronous computation on a
-/// target other than `entry`'s. `None` when it is none of them.
+/// target other than `entry`'s; or because its name is that of something else
+/// in events (`other_event_names`). `None` when it is none of them.
 fn collision_refusal(
   entry : AsyncComputationEntry,
   declared : DeclaredTables,
@@ -244,6 +252,11 @@ fn collision_refusal(
   match collision_with_tables(declared.others, entry.task_table_name) {
     Some(other) =>
       return Some(subject + " is also the physical name of " + other)
+    None => ()
+  }
+  match declared.event_names.get(entry.task_table_name) {
+    Some(other) =>
+      return Some(subject + " is also the name events have for " + other)
     None => ()
   }
   let target_key = entry.def.target.source_key()
@@ -328,8 +341,8 @@ fn pin_refusal(
 /// The one rule every statement of the engine on a task table goes through.
 /// Before `entry`'s task table is touched in the database `declared`
 /// describes:
-/// 1. the table must not be another declared table of that database
-///    (`collision_refusal`);
+/// 1. the table must not be another declared table of that database, nor have
+///    the name of something else in events (`collision_refusal`);
 /// 2. the definition must be the asynchronous computation the schema declares
 ///    on its target, with an equal configuration (`pin_refusal`).
 /// The collision is reported first when both fail. Each path that executes such
@@ -363,14 +376,18 @@ fn admit(
 }
 
 ///|
-/// `admit` for every registered definition, before any statement.
+/// `admit` for every registered definition, before any statement. Gives those it
+/// has admitted, in an array of its own: a definition can be registered while
+/// the caller waits, and that one has not been admitted.
 fn AsyncComputationEngine::admit_all(
   self : AsyncComputationEngine,
   declared : DeclaredTables,
-) -> Unit raise AsyncError {
-  for entry in self.entries {
+) -> Array[AsyncComputationEntry] raise AsyncError {
+  let entries = self.entries.copy()
+  for entry in entries {
     admit(entry, declared)
   }
+  entries
 }
 
 ///|
@@ -1251,22 +1268,21 @@ pub async fn AsyncComputationEngine::handle_async_return(
       }
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
-      let comp_ctx = @runtime.ComputationContext::new(
+      let comp_ctx = controller.rebuild_context(
         @kernel.Cap::mint(),
-        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),
-        active_owner=Some(owner),
+        owner~,
       )
-      let rctx : AsyncReturnContext = {
-        comp_ctx,
-        isolation,
-        attempt,
-        host_id: task.host_record_id,
-      }
-      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
-        err => raise lift_async_callback_error(owner.id, err)
-      }
+      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+        let rctx : AsyncReturnContext = {
+          comp_ctx: lent,
+          isolation,
+          attempt,
+          host_id: task.host_record_id,
+        }
+        (entry.def.async_return)(rctx, task.result, task.args)
+      })
       apply_return_result_in_tx(
         owner.id,
         comp_ctx,
@@ -1660,6 +1676,8 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
 ///   immediately with `AsyncError::InvalidCleanupStatus` before starting any transaction.
 /// - Skips all terminal rows in any `freshness_key` partition that still contains at
 ///   least one undelivered (`Pending` / `Success`) row (anti-stale-resurrection protection).
+/// - Works on the definitions registered when it is called. One that is registered while it
+///   runs is left for the next call.
 /// - Executes each task table inside its own independent retryable framework transaction
 ///   (supporting `RequireSerializableRetry` automatic upgrade to `SERIALIZABLE`).
 /// - Isolates per-table failures: a failing table rolls back only its own transaction
@@ -1692,12 +1710,12 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   }
 
   let declared = controller_tables(controller)
-  self.admit_all(declared)
+  let entries = self.admit_all(declared)
   let use_for_update = controller.capabilities().supports_for_update
   let reports : Array[AsyncCleanupTableReport] = []
   let failures : Array[AsyncCleanupFailure] = []
 
-  for entry in self.entries {
+  for entry in entries {
     let op_name = "cleanup_async_tasks:" + entry.task_table_name
     try {
       let ((removed, deleted_events), _attempts, _iso) : (

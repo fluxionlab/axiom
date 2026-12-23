@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src 0631731a 'kept computation context: *'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 0631731a 'kept computation context: *'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green

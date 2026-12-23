@@ -1,0 +1,52 @@
+// Acceptance probe: the test 'closed when the callback failed or was cancelled' with other
+// deadlines than its 100 ms, on an idle machine. Says where the deadline fell and what came of it.
+
+///|
+async test "c55w deadline: sweep" {
+  for deadline in [2, 5, 10, 15, 20, 30, 40, 60, 100, 300] {
+    let seen : Map[String, Int] = Map([])
+    for end in [AkcEnd::Fails, Cancelled] {
+      for place in cck_lent_to {
+        akc_on_both("zwd", async fn(db, on) {
+          let notes = CckNotes::new()
+          let (ctrl, _) = cck_installed(db, notes)
+          notes.kept.clear()
+          notes.got.clear()
+          let reached = Ref(false)
+          notes.acts = Some(
+            (
+              place,
+              async fn(_ctx) {
+                reached.val = true
+                match end {
+                  Cancelled => @async.sleep(5000)
+                  _ => fail("the callback fails")
+                }
+              },
+            ),
+          )
+          let none = @runtime.InteractionContext::new()
+          let outcome = try {
+            let _ = ctrl.run_in_business_transaction(akc_options(Continue), async fn(
+              bt,
+            ) {
+              let _ = @async.with_timeout_opt(deadline, async fn() {
+                bt.dispatch("PutTrig", none)
+              })
+              notes.use_kept()
+            })
+            "went on"
+          } catch {
+            e => @debug.to_string(e).replace(old="\n", new=" ")
+          }
+          let trigs = ctrl.find_records("Trig").length()
+          let key = "\{on}, \{end.text()}, reached \{reached.val}, \{notes.got.get(place).unwrap_or("no word")}, rows \{trigs}: \{outcome}"
+          seen[key] = seen.get(key).unwrap_or(0) + 1
+        })
+      }
+    }
+    for k, n in seen {
+      println("DEADLINE \{deadline} | \{n} x \{k}")
+    }
+  }
+}

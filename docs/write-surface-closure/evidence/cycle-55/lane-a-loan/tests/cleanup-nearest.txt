@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src fe10764b 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src fe10764b 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green

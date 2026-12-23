@@ -1,0 +1,177 @@
+  git switch -c <new-branch-name>
+  git switch -
+== none native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== none js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== none native, probes: Total tests: 6, passed: 6, failed: 0.
+== A1 native, tests of the change: Total tests: 14, passed: 12, failed: 2.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+== A1 js, tests of the change: Total tests: 14, passed: 12, failed: 2.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+== A1 native, probes: Total tests: 6, passed: 4, failed: 2.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+     ("c55w probe: an operation left running, on every path") failed
+== A2 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== A2 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== A2 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+== A3 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== A3 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== A3 native, probes: Total tests: 6, passed: 6, failed: 0.
+== A4 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== A4 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== A4 native, probes: Total tests: 6, passed: 6, failed: 0.
+== A5 native, tests of the change: Total tests: 14, passed: 4, failed: 10.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== A5 js, tests of the change: Total tests: 14, passed: 4, failed: 10.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== A5 native, probes: Total tests: 6, passed: 4, failed: 2.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+     ("c55w timers: a retry, a refused commit, a cancelled delivery, a move and a removal") failed
+== A6 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== A6 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== A6 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+== A8 native, tests of the change: Total tests: 14, passed: 11, failed: 3.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== A8 js, tests of the change: Total tests: 14, passed: 11, failed: 3.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== A8 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w probe: a kept context is closed on every path") failed
+== B1 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== B1 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== B1 native, probes: Total tests: 6, passed: 6, failed: 0.
+== C3 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== C3 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== C3 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w cleanup: a definition that comes at other times during a cleanup") failed
+== C4 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C4 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C4 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w cleanup: a definition that comes at other times during a cleanup") failed
+== D1 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D1 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D1 native, probes: Total tests: 6, passed: 6, failed: 0.
+== D2 native, tests of the change: Total tests: 14, passed: 11, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== D2 js, tests of the change: Total tests: 14, passed: 11, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== D2 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w names: the same time and the same error as the name of a table") failed
+== D3 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D3 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D3 native, probes: Total tests: 6, passed: 6, failed: 0.
+== D4 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== D4 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== D4 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w names: the same time and the same error as the name of a table") failed
+== D5 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D5 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== D5 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w names: the same time and the same error as the name of a table") failed
+== D6 native, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== D6 js, tests of the change: Total tests: 14, passed: 13, failed: 1.
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== D6 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w names: the same time and the same error as the name of a table") failed
+
+# A7 anew: the first time the changed line did not compile
+== A7 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== A7 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== A7 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+
+# later: A2 with the probes on js too; B2 and B3 added
+== none native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== none js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== none native, probes: Total tests: 6, passed: 6, failed: 0.
+== none js, probes: Total tests: 6, passed: 6, failed: 0.
+== A2 native, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== A2 js, tests of the change: Total tests: 14, passed: 14, failed: 0.
+== A2 native, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+== A2 js, probes: Total tests: 6, passed: 5, failed: 1.
+     ("c55w caught: a computation that catches the error, and one that does several things at a time") failed
+== B2 native, tests of the change: Total tests: 14, passed: 12, failed: 2.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+== B2 js, tests of the change: Total tests: 14, passed: 12, failed: 2.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+== B2 native, probes: Total tests: 6, passed: 6, failed: 0.
+== B2 js, probes: Total tests: 6, passed: 6, failed: 0.
+== B3 native, tests of the change: Total tests: 14, passed: 8, failed: 6.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+== B3 js, tests of the change: Total tests: 14, passed: 8, failed: 6.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+== B3 native, probes: Total tests: 6, passed: 3, failed: 3.
+     ("c55w probe: a kept context is closed on every path") failed
+     ("c55w probe: an operation left running, on every path") failed
+     ("c55w timers: a retry, a refused commit, a cancelled delivery, a move and a removal") failed
+== B3 js, probes: Total tests: 6, passed: 3, failed: 3.
+     ("c55w probe: a kept context is closed on every path") failed
+     ("c55w probe: an operation left running, on every path") failed
+     ("c55w timers: a retry, a refused commit, a cancelled delivery, a move and a removal") failed
+
+# A2, native, src/computation_context_kept_test.mbt six times more
+== A2 native, time 1
+Total tests: 7, passed: 7, failed: 0.
+== A2 native, time 2
+Total tests: 7, passed: 7, failed: 0.
+== A2 native, time 3
+Total tests: 7, passed: 7, failed: 0.
+== A2 native, time 4
+Total tests: 7, passed: 7, failed: 0.
+== A2 native, time 5
+Total tests: 7, passed: 7, failed: 0.
+== A2 native, time 6
+Total tests: 7, passed: 7, failed: 0.
