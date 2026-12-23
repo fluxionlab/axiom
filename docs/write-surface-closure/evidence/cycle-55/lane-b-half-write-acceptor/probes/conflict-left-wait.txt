@@ -1,0 +1,265 @@
+== 909d8a90 native
+CONFLICT SQLite write, not caught: runs 2, ok 2
+CONFLICT SQLite write, caught, returns: runs 2, ok 2
+CONFLICT SQLite write, caught, writes another: runs 2, ok 2
+CONFLICT SQLite write, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite write, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT SQLite read, not caught: runs 2, ok 2
+CONFLICT SQLite read, caught, returns: runs 2, ok 2
+CONFLICT SQLite read, caught, writes another: runs 2, ok 2
+CONFLICT SQLite read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT-C SQLite not caught: runs 2, ok 2
+CONFLICT-C SQLite caught, returns: runs 2, ok 2
+CONFLICT-C SQLite caught, writes another: runs 2, ok 2
+CONFLICT-C SQLite caught, raises its own error: runs 1, ERR ComputationFailed(computation="c_made", message="mine")
+CONFLICT-BT SQLite Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, rejects: runs 1, attempts/error BT ActionRejected( interaction="Do", code="BUSY", message="no", status_hint=None, r, items 0
+CONFLICT-BT SQLite Abort caught, raises its own error: runs 1, attempts/error BT ActionFailed(interaction="Do", message="Failure: mine"), items 0
+CONFLICT-BT SQLite Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, rejects: runs 1, attempts/error 1 true, items 0
+CONFLICT-BT SQLite Continue caught, raises its own error: runs 1, attempts/error 1 true, items 0
+SAVEPOINT SQLite: ok 1; items 0, derived Some(Int(1)); two open: axiom_write; two open: axiom_write
+LEFT SQLite at b SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(0));
+LEFT SQLite at a SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   2 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at b RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at a RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   3 rows of Made in the database, mades Some(Int(0));
+LEFT PG at b SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+CONFLICT PG write, not caught: runs 2, ok 2
+   1 rows of Made in the database, mades Some(Int(0));
+SAVEPOINT PG: ok 1; items 0, derived Some(Int(1)); two open: axiom_write; two open: axiom_write
+CONFLICT-C PG not caught: runs 2, ok 2
+LEFT PG at a SAVEPOINT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, returns: runs 2, ok 2
+CONFLICT PG write, caught, returns: runs 2, ok 2
+LEFT PG at b INSERT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, writes another: runs 2, ok 2
+CONFLICT PG write, caught, writes another: runs 2, ok 2
+LEFT PG at a INSERT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, raises its own error: runs 1, ERR ComputationFailed(computation="c_made", message="mine")
+LEFT PG at b RELEASE: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT PG write, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT-BT PG Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT PG write, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+LEFT PG at a RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(0));
+CONFLICT PG read, not caught: runs 2, ok 2
+CONFLICT-BT PG Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, returns: runs 2, ok 2
+CONFLICT-BT PG Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, writes another: runs 2, ok 2
+CONFLICT PG read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT-BT PG Abort caught, rejects: runs 1, attempts/error BT ActionRejected( interaction="Do", code="BUSY", message="no", status_hint=None, r, items 0
+CONFLICT PG read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT-BT PG Abort caught, raises its own error: runs 1, attempts/error BT ActionFailed(interaction="Do", message="Failure: mine"), items 0
+CONFLICT-BT PG Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, rejects: runs 1, attempts/error 1 true, items 0
+CONFLICT-BT PG Continue caught, raises its own error: runs 1, attempts/error 1 true, items 0
+WAIT SQLite: still waiting after 3 s;
+WAIT PG: still waiting after 3 s; open transactions: 1
+Total tests: 5, passed: 5, failed: 0.
+== 909d8a90 js
+CONFLICT SQLite write, not caught: runs 2, ok 2
+CONFLICT SQLite write, caught, returns: runs 2, ok 2
+CONFLICT SQLite write, caught, writes another: runs 2, ok 2
+CONFLICT SQLite write, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite write, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT SQLite read, not caught: runs 2, ok 2
+CONFLICT SQLite read, caught, returns: runs 2, ok 2
+CONFLICT SQLite read, caught, writes another: runs 2, ok 2
+CONFLICT SQLite read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT-C SQLite not caught: runs 2, ok 2
+CONFLICT-C SQLite caught, returns: runs 2, ok 2
+CONFLICT-C SQLite caught, writes another: runs 2, ok 2
+CONFLICT-C SQLite caught, raises its own error: runs 1, ERR ComputationFailed(computation="c_made", message="mine")
+CONFLICT-BT SQLite Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, rejects: runs 1, attempts/error BT ActionRejected( interaction="Do", code="BUSY", message="no", status_hint=None, r, items 0
+CONFLICT-BT SQLite Abort caught, raises its own error: runs 1, attempts/error BT ActionFailed(interaction="Do", message="Failure: mine"), items 0
+CONFLICT-BT SQLite Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, rejects: runs 1, attempts/error 1 true, items 0
+CONFLICT-BT SQLite Continue caught, raises its own error: runs 1, attempts/error 1 true, items 0
+SAVEPOINT SQLite: ok 1; items 0, derived Some(Int(1)); two open: axiom_write; two open: axiom_write
+LEFT SQLite at b SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(0));
+LEFT SQLite at a SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   2 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at b RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such savepoint: axiom_write_inside", ), )
+   3 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+LEFT SQLite at a RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   3 rows of Made in the database, mades Some(Int(0));
+CONFLICT PG write, not caught: runs 2, ok 2
+SAVEPOINT PG: ok 1; items 0, derived Some(Int(1)); two open: axiom_write; two open: axiom_write
+LEFT PG at b SAVEPOINT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(0));
+CONFLICT-C PG not caught: runs 2, ok 2
+LEFT PG at a SAVEPOINT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, returns: runs 2, ok 2
+CONFLICT PG write, caught, returns: runs 2, ok 2
+LEFT PG at b INSERT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, writes another: runs 2, ok 2
+CONFLICT PG write, caught, writes another: runs 2, ok 2
+LEFT PG at a INSERT: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-C PG caught, raises its own error: runs 1, ERR ComputationFailed(computation="c_made", message="mine")
+CONFLICT PG write, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+LEFT PG at b RELEASE: dispatch ERR Storage( Driver( QueryFailed( sqlstate=Some("25P02"), message="current transaction is aborted, commands ignored until end of transaction block", ), ), )
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write: Driver( QueryFailed( sqlstate=Some("3B001"), message="savepoint \"axiom_write_inside\" does not exist", ), )
+   1 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of
+CONFLICT-BT PG Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT PG write, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+LEFT PG at a RELEASE: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(0));
+CONFLICT PG read, not caught: runs 2, ok 2
+CONFLICT-BT PG Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, returns: runs 2, ok 2
+CONFLICT-BT PG Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, writes another: runs 2, ok 2
+CONFLICT PG read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT-BT PG Abort caught, rejects: runs 1, attempts/error BT ActionRejected( interaction="Do", code="BUSY", message="no", status_hint=None, r, items 0
+CONFLICT PG read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT-BT PG Abort caught, raises its own error: runs 1, attempts/error BT ActionFailed(interaction="Do", message="Failure: mine"), items 0
+CONFLICT-BT PG Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, rejects: runs 1, attempts/error 1 true, items 0
+CONFLICT-BT PG Continue caught, raises its own error: runs 1, attempts/error 1 true, items 0
+WAIT SQLite: still waiting after 3 s;
+WAIT PG: still waiting after 3 s; open transactions: 1
+Total tests: 5, passed: 5, failed: 0.
+== a42cb0d7 native, blocks that do not need a savepoint
+CONFLICT SQLite read, not caught: runs 2, ok 2
+CONFLICT SQLite read, caught, returns: runs 1, ok 1
+CONFLICT SQLite read, caught, writes another: runs 1, ok 1
+CONFLICT SQLite read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT PG read, not caught: runs 2, ok 2
+CONFLICT PG read, caught, returns: runs 1, ok 1
+CONFLICT PG read, caught, writes another: runs 1, ok 1
+CONFLICT PG read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT PG read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+WAIT SQLite: ok 1;
+WAIT PG: ok 1; open transactions: 0 libbacktrace error: executable file is not an exec
+LEFT SQLite at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(1));
+LEFT SQLite at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   2 rows of Made in the database, mades Some(Int(2));
+LEFT PG at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(1));
+LEFT PG at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   2 rows of Made in the database, mades Some(Int(2));
+Total tests: 1, passed: 1, failed: 0.
+== a42cb0d7 js, blocks that do not need a savepoint
+CONFLICT SQLite read, not caught: runs 2, ok 2
+CONFLICT SQLite read, caught, returns: runs 1, ok 1
+CONFLICT SQLite read, caught, writes another: runs 1, ok 1
+CONFLICT SQLite read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT SQLite read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+CONFLICT PG read, not caught: runs 2, ok 2
+CONFLICT PG read, caught, returns: runs 1, ok 1
+CONFLICT PG read, caught, writes another: runs 1, ok 1
+CONFLICT PG read, caught, rejects: runs 1, ERR ActionRejected( interaction="Do", code="BUSY", message="could not be written", status_hint=None, retryable=false, params=None, )
+CONFLICT PG read, caught, raises its own error: runs 1, ERR ActionFailed(interaction="Do", message="Failure: mine")
+WAIT SQLite: ok 1;
+WAIT PG: ok 1; open transactions: 0
+Total tests: 4, passed: 4, failed: 0.
+LEFT SQLite at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(1));
+LEFT SQLite at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   2 rows of Made in the database, mades Some(Int(2));
+LEFT PG at b INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   1 rows of Made in the database, mades Some(Int(1));
+LEFT PG at a INSERT: dispatch ok 1
+   schedule_timer: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   left write:
+   2 rows of Made in the database, mades Some(Int(2));
+Total tests: 1, passed: 1, failed: 0.

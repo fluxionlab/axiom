@@ -1,0 +1,48 @@
+== p1 (HEAD 8ee1e25e) native src against a42cb0d7 'a write*'
+Total tests: 12, passed: 2, failed: 10.
+ESCAPE-PROOF: red [test-failure]
+== p1 (HEAD 8ee1e25e) native src against a42cb0d7 '*nothing is left of a failed write*'
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== p2 (HEAD f61c84dd) native src/runtime against a42cb0d7 'a computation's write*'
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== p1 (HEAD 8ee1e25e) native src against HEAD 'a write*'
+Total tests: 12, passed: 12, failed: 0.
+ESCAPE-PROOF: green
+== p1 (HEAD 8ee1e25e) native src against HEAD '*nothing is left of a failed write*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== p2 (HEAD f61c84dd) native src/runtime against HEAD 'a computation's write*'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+== p3 (HEAD 909d8a90) native src against f63be064 'a write that *'
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== p3 (HEAD 909d8a90) native src against HEAD 'a write that *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+== p1 (HEAD 8ee1e25e) js src against a42cb0d7 'a write*'
+Total tests: 12, passed: 2, failed: 10.
+ESCAPE-PROOF: red [test-failure]
+== p1 (HEAD 8ee1e25e) js src against a42cb0d7 '*nothing is left of a failed write*'
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== p2 (HEAD f61c84dd) js src/runtime against a42cb0d7 'a computation's write*'
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== p1 (HEAD 8ee1e25e) js src against HEAD 'a write*'
+Total tests: 12, passed: 12, failed: 0.
+ESCAPE-PROOF: green
+== p1 (HEAD 8ee1e25e) js src against HEAD '*nothing is left of a failed write*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== p2 (HEAD f61c84dd) js src/runtime against HEAD 'a computation's write*'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+== p3 (HEAD 909d8a90) js src against f63be064 'a write that *'
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== p3 (HEAD 909d8a90) js src against HEAD 'a write that *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green

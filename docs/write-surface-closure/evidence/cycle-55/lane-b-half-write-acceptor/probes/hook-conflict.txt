@@ -1,0 +1,66 @@
+== 909d8a90 native
+H SQLite write, not caught: hook ran 2, ok 2
+H SQLite write, hook catches: hook ran 2, ok 2
+H SQLite write, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H SQLite write, computation catches: hook ran 2, ok 2
+H SQLite write, hook raises its own, computation catches: hook ran 1, ok 1
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 2, ok 2
+H SQLite read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H SQLite read, computation catches: hook ran 2, ok 2
+H SQLite read, hook raises its own, computation catches: hook ran 1, ok 1
+H PG write, not caught: hook ran 2, ok 2
+H PG write, hook catches: hook ran 2, ok 2
+H PG write, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H PG write, computation catches: hook ran 2, ok 2
+H PG write, hook raises its own, computation catches: hook ran 1, ok 1
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 2, ok 2
+H PG read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H PG read, computation catches: hook ran 2, ok 2
+H PG read, hook raises its own, computation catches: hook ran 1, ok 1
+Total tests: 1, passed: 1, failed: 0.
+== 909d8a90 js
+H SQLite write, not caught: hook ran 2, ok 2
+H SQLite write, hook catches: hook ran 2, ok 2
+H SQLite write, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H SQLite write, computation catches: hook ran 2, ok 2
+H SQLite write, hook raises its own, computation catches: hook ran 1, ok 1
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 2, ok 2
+H SQLite read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H SQLite read, computation catches: hook ran 2, ok 2
+H SQLite read, hook raises its own, computation catches: hook ran 1, ok 1
+H PG write, not caught: hook ran 2, ok 2
+H PG write, hook catches: hook ran 2, ok 2
+H PG write, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H PG write, computation catches: hook ran 2, ok 2
+H PG write, hook raises its own, computation catches: hook ran 1, ok 1
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 2, ok 2
+H PG read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H PG read, computation catches: hook ran 2, ok 2
+H PG read, hook raises its own, computation catches: hook ran 1, ok 1
+Total tests: 1, passed: 1, failed: 0.
+== a42cb0d7 native: there the write of the hook makes no second call to the driver, so in the 'write' lines no conflict was met; only the 'read' lines say something
+H SQLite write, not caught: hook ran 1, ok 1
+H SQLite write, hook catches: hook ran 1, ok 1
+H SQLite write, hook catches and raises its own: hook ran 1, ok 1
+H SQLite write, computation catches: hook ran 1, ok 1
+H SQLite write, hook raises its own, computation catches: hook ran 1, ok 1
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 1, ok 1
+H SQLite read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H SQLite read, computation catches: hook ran 1, ok 1
+H SQLite read, hook raises its own, computation catches: hook ran 1, ok 1
+H PG write, not caught: hook ran 1, ok 1
+H PG write, hook catches: hook ran 1, ok 1
+H PG write, hook catches and raises its own: hook ran 1, ok 1
+H PG write, computation catches: hook ran 1, ok 1
+H PG write, hook raises its own, computation catches: hook ran 1, ok 1
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 1, ok 1
+H PG read, hook catches and raises its own: hook ran 1, ERR Driver(QueryFailed(sqlstate=None, message="mine"))
+H PG read, computation catches: hook ran 1, ok 1
+H PG read, hook raises its own, computation catches: hook ran 1, ok 1
+Total tests: 1, passed: 1, failed: 0.
