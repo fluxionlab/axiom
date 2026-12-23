@@ -1,0 +1,12 @@
+setup: _RealDictionary_ Some(Text("__axiom_state__:rt:2:rt:1:gen"))
+setup: _RealDictionary_ Some(Text("__axiom_state__:rt:2:rt:1:last"))
+setup: _RealDictionary_ Some(Text("__axiom_state__:rt:2:rt:1:next"))
+setup: _RealDictionary_ Some(Text("tick"))
+setup: _ScheduledTrigger_ rows 1
+Open: create with note refused at note
+Open: create with fence refused at fence
+Inner: create with note written
+Inner: create with fence refused at fence
+Streamed: before erasure event rows 0 blobs 1, after event rows 0 blobs 1
+Kept: before erasure event rows 1 blobs 1, after event rows 0 blobs 1
+Total tests: 3, passed: 3, failed: 0.
