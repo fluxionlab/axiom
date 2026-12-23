@@ -14,7 +14,7 @@ _TX = ('调用方给的事务有两种来源，都不改变归类：一是应用
 _OUT = ('写集：框架表 `_Outbox_`，表名是常量 `outbox_table_name`（`src/async_computations/managed_effects_ddl.mbt:3`），表与列由框架的建表语句定死（`compile_outbox_ddl`，`:32`），不随 schema 变。')
 _TRG = ('写集：框架表 `_ScheduledTrigger_`，表名是常量 `scheduled_trigger_table_name`（`src/async_computations/managed_effects_ddl.mbt:7`），表与列由框架的建表语句定死（`compile_scheduled_trigger_ddl`，`:179`），不随 schema 变。')
 _LIT = '语句里的标识符都是源码里的字面量，调用方的值全部作参数绑定。'
-_NOSPEC = '本行只改已有的行，不读任何订阅或触发器的声明，所以这些行当初由哪一份 schema 的声明写入，与本行写什么无关。'
+_NOSPEC = '本行只改或删已有的行，不读订阅或触发器的声明：函数体与它到达的本包声明都不读引擎所持的 schema（`evidence/cycle-54/lane-c-a2/schema-reads.txt`）。'
 _FW = '框架表算作写面（P-4 补充结论八），所以本行留在人口里。'
 _PA = '按 P-1 口径 (a) 写哪张表、哪几列、哪种变更静态确定，值可以来自调用方。'
 
@@ -22,13 +22,13 @@ GROUPS += [
     ('M-04 第 (8) 步 A2', _G,
      '`evidence/cycle-54/lane-a/` 下的 `p1/p1.txt`、`b3/b3.txt`、`b3/p2-run.txt`（逐行语义裁定，不按共用条件成组）',
      '无：逐行裁定；孪生行在 `evidence/cycle-54/lane-c-a2/proposal.md` 列出',
-     9),
+     8),
 ]
 
 
 def _settle(sig, how):
     return (_A + _E + '本行（' + sig + '）' + how + '写都在 `settle_external_process_impl`（`src/async_computations/external_process.mbt:1606`–`:1989`）里，`b3/b3.txt` 本行「别的含写汇点的声明」一栏也只有它。'
-            '它先取结果的副本（`:1616`），再按名字在控制器的 schema 里找外部过程的声明（`:1617`），找不到即报错；此后所用的声明都是这一份，与引擎所持的 schema 无关。然后在框架的可重试事务里（`:1632`）写三处：'
+            '它先取结果的副本（`:1616`），再按名字在控制器的 schema 里找外部过程的声明（`:1617`），找不到即报错；此后所用的声明都是这一份；函数体与它到达的本包声明都不读引擎所持的 schema（`evidence/cycle-54/lane-c-a2/schema-reads.txt`）。然后在框架的可重试事务里（`:1632`）写三处：'
             '(1) 宿主行：实体是声明的 `host_entity`，行是调用方给的 id，且它的围栏列必须等于调用方给的正数（`:1664`），否则不写；列是声明里这一种结果的补丁清单（`on_started` 等五份，`:1786`–`:1792`）所列的属性，由 `eval_field_patches`（`src/async_computations/field_patch_eval.mbt:1221`）逐项求值，'
             '编译时已核对每个属性都声明在宿主实体上（`src/core/compile.mbt:1972`–`:1974`）；经 `ERStorage::compare_and_set_record_in_tx`（`src/async_computations/external_process.mbt:1833`，SW-013）以同一围栏为条件写入。'
             '(2) 结算标记：`_RealDictionary_` 的一行，键是固定前缀加声明的名字与这个宿主的 id（`src/async_computations/scheduled_trigger.mbt:4265`；前缀在 `src/storage/internal_state_key.mbt:516`），宿主行已确认存在；经 `ERStorage::set_global_value_in_tx`（`src/async_computations/external_process.mbt:1917`，SW-034）。'
@@ -50,19 +50,6 @@ def _claim(sig, own):
             '行固定为到了可投递时刻的 `Pending` 与租约已到期的 `Leased`，写成 `Leased`；不改载荷，不新增也不删除条目。调用方给租约持有者的名字、主题过滤、条数、租约时长与当前时刻：名字写进 `lease_owner`，其余只影响选中哪些行与到期的时刻。'
             + _LIT + '主题清单在调用之后还能被调用方改动是 OOS-39，只影响选中哪些行。' + _NOSPEC + _PA + _FW)
 
-
-_DRAIN = ('写分三部分。(1) 队列行自身：' + _TRG.replace('写集：', '') +
-          '领取把到期的 `pending` 与租约过期的 `leased` 行改为 `leased`（`claim_due_triggers_in_tx`，`src/async_computations/scheduled_trigger.mbt:1474`）；此后只按这一行的 id、`leased` 状态与租约持有者改同一行：'
-          '记进度（`save_trigger_dispatch_progress`，`:1818`）、记终态（`mark_trigger_status_in_tx`，`:1888`）、记失败或死信（`record_trigger_failure`，`:2614`、`:2692`）、按改期信号改期（`reschedule_trigger_via_defer_signal`，`:3223`；`:3298` 一支改的是同一 id 已回到 `pending` 的行）。列都是字面量。'
-          '改期的时刻可以由后提交回调改写，是 OOS-20：写集不变，只影响时间与走触发还是改期。'
-          '(2) 宿主行与结算标记：声明按队列行里的 `spec_name` 在控制器的 schema 里查（`:4750`、`:4772`），查不到即报错并记为失败；队列行里的实体名不选定本行自己写的对象。'
-          '定时触发器写声明的 `host_entity` 里那个 id 的行，列是 `on_due_patches` 所列的属性（`:2958`、`:3914`，写在 `:2979`、`:3935`）；外部过程超时写声明的 `on_expired` 所列的属性（`:4505`，写在 `:4521`）与该过程、该宿主的结算标记（`:4603`）。'
-          '补丁的属性编译时已核对都声明在宿主实体上（`src/core/compile.mbt:1769`–`:1770`、`:1972`–`:1974`），所以附录 F SW-013 的 K4 在本行也由声明决定，没有调用方选定的列；生命周期后果是附录 F SW-013、SW-034 两行「由声明决定」的全部对象。'
-          '(3) 经别的人口行做的写，归那些行，下面只列编号，不陈述它们的归类：派发声明的 `target_interaction`（`src/async_computations/scheduled_trigger.mbt:3559`，TR-131，带内核自己的凭据 `:3555`）与 `target_event_source`（`:3642`，TR-132），两个名字编译时核对过（`src/core/compile.mbt:1748`、`:1758`）；'
-          '宿主行的改动与定时器的时钟事件经 `propagate_trigger_events_in_tx`（`src/async_computations/scheduled_trigger.mbt:2199`）传播并交给提交前的钩子（`:2208` TR-125，`:2227` TR-126）。'
-          '`b3/b3.txt` 本行「别的含写汇点的声明」一栏里，属于本包的有九个：上面的领取、记进度、记终态、记失败、改期，三个执行函数，与经派发到达的擦除钩子实现；其余属于内核别的包，经 (3) 的派发与传播到达。`execute_realtime_trigger`（`:4071`）自己只记终态与交出时钟事件，不写宿主行。'
-          '调用方给控制器、时刻、条数、租约持有者与时长、重试选项与链深：只决定何时、领哪些到期的行，选不了写哪个实体或哪些列；给一个偏大的时刻会提前触发，因为哪些行到期、触发器的宿主行现在的截止时刻到没到（`src/async_computations/scheduled_trigger.mbt:2885`）都以给定的时刻为准；提前触发写的仍是声明的实体与列。'
-          '所凭的声明：控制器 schema 的 `ScheduledTriggerSpec`（`src/core/ports.mbt:95`）与 `ExternalProcessSpec`（`:137`）。按 P-1 口径 (a) 成立。不带前提。')
 
 ROWS.update({
     'TR-018': (_G, 'ExternalProcessEngine::settle_external_process', _CLS,
@@ -94,11 +81,9 @@ ROWS.update({
         _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:1052`–`:1082`）第一句是 `ctx.require_own_timer(request)`（`:1059`），通过之后读一次有没有旧格式的定时行（`:1060`，有即报错），再二选一写一处：取消（`cancel_scheduled_trigger_by_key_in_tx`，`:1062`；定义 `:524`）或设定（`upsert_scheduled_trigger_in_tx`，`:1070`；定义 `:376`）。'
         '两个写函数在 P1 的排除表里，依据是它们的键族；本行自己问了 D-19 的规则。`ComputationContext::require_own_timer`（`src/runtime/protocol.mbt:552`）要求：键能解出一个定时器，且它的计算就是上下文的属主（`:579`）；以请求种类 `Timer` 问 `authorize_computation_write`（规则在 `src/runtime/write_authorization.mbt:318`–`:322`）；'
         '请求里的计算 id、记录名与记录 id 都与属主的绑定和键一致（`src/runtime/protocol.mbt:561`–`:564`），任一不符即抛错，不写。属主只能来自 schema 声明（D-11、D-12，`src/runtime/write_authorization.mbt:39`；上下文的构造带 `@kernel.Cap`，`src/runtime/protocol.mbt:184`）。'
-        + _TRG + '写的是这个计算自己的一个定时器的那一行，类别固定为 `RealTime`；键含计算的 id，与声明的触发器、外部过程超时两族键的前缀不相交（`evidence/cycle-53/lane-a/p1/facts.md`）。引擎自己的 schema 在本行里不读（`src/async_computations/scheduled_trigger.mbt:1058`）。'
-        '调用方给到期时刻、围栏、载荷、是否取消与宿主 id，都是值或在自己的定时器之间选。按 P-1 口径 (a) 写哪张表、哪一族键由绑定静态确定。本行是公开的 trait 方法，拿着引擎的代码可以绕开 `ComputationContext::schedule_timer` 直接调用，所以才在这里再问一次规则；上下文的构造带能力，不带能力的公开方法有 33 个（`b3/b3.txt` 文件头，`src/runtime/pkg.generated.mbti:226`–`:262`），没有一个换属主，所以给什么请求都超不出上下文的属主。'
+        + _TRG + '写的是这个计算自己的一个定时器的那一行，类别固定为 `RealTime`；键含计算的 id，与声明的触发器、外部过程超时两族键的前缀不相交（`evidence/cycle-53/lane-a/p1/facts.md`）。函数体与它到达的本包声明都不读引擎所持的 schema（`evidence/cycle-54/lane-c-a2/schema-reads.txt`）。'
+        '调用方给到期时刻、围栏、载荷、是否取消与宿主 id，都是值或在自己的定时器之间选。按 P-1 口径 (a) 写哪张表、哪一族键由绑定静态确定。本行是公开的 trait 方法，拿着引擎的代码可以绕开 `ComputationContext::schedule_timer` 直接调用，所以才在这里再问一次规则；上下文的构造带能力，不带能力的公开方法有 33 个，没有一个交回上下文或收属主（同一输出的末行），所以给什么请求都超不出上下文的属主。'
         + _TX + '而本行仍只写属主自己的定时器，所以不增加能力。P2 覆盖请求种类 `Timer`，拒绝与接受各有探针，两个目标通过。不带前提。'),
-    'TR-038': (_G, 'ScheduledTriggerEngine::drain_due_triggers', _CLS,
-        _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:4670`–`:4799`）先在一个短事务里领取到期的行（`:4721`），再逐行按类别执行（`:4746` 起），出错的记为失败（`:4785`）。引擎自己只提供租约时长、重试次数与退避，声明不取自引擎。' + _DRAIN),
     'TR-040': (_G, 'ScheduledTriggerEngine::reclaim_expired_leases', _CLS,
         _A + _E + '本行（`src/async_computations/scheduled_trigger.mbt:4962`–`:5003`）只发一条 `UPDATE`（`:4970`，执行在 `:4994`），不经存储写方法，也不经 D-19 的规则：它不是替计算写。' + _TRG +
         '列固定为 `status`、`lease_owner`、`lease_expires_at_ms`、`updated_at_ms`（`src/async_computations/scheduled_trigger.mbt:4973`–`:4981`），行固定为状态是 `leased` 而租约已到期的（`:4985`–`:4991`），写回 `pending`，租约两列写空；不动到期时刻、次数与进度。'

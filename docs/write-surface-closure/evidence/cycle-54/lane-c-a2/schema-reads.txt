@@ -1,0 +1,15 @@
+TR-018	declarations reached 66	reads of an engine schema 0
+TR-019	declarations reached 66	reads of an engine schema 0
+TR-028	declarations reached 16	reads of an engine schema 0
+TR-029	declarations reached 18	reads of an engine schema 0
+TR-030	declarations reached 5	reads of an engine schema 0
+TR-033	declarations reached 5	reads of an engine schema 0
+TR-034	declarations reached 9	reads of an engine schema 0
+TR-036	declarations reached 11	reads of an engine schema 0
+TR-040	declarations reached 8	reads of an engine schema 0
+TR-041	declarations reached 5	reads of an engine schema 0
+TR-042	declarations reached 9	reads of an engine schema 0
+control (must not be 0)	declarations reached 10	reads of an engine schema 2
+	outbox.mbt:3417 self.schema,
+	outbox.mbt:3418 self.table_map,
+# 978c3e8: reads of an engine schema 0; ComputationContext methods without a capability 33, giving back a context or taking an owner 0
