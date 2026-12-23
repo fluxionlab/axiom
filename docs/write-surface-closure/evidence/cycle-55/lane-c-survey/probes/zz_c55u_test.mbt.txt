@@ -1,0 +1,908 @@
+// Probes of the survey of mutable objects the kernel holds (cycle 55, lane C). Not part of the product; run in a clone only.
+// They print what they see and assert nothing.
+
+///|
+fn zu_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+async fn zu_both(body : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  body(lite, "sqlite")
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("c55u", async fn(pg) { body(pg, "pg") })
+}
+
+///|
+/// The rows of the tables, the id left out.
+async fn zu_rows(driver : &@driver.DatabaseDriver, tables : Array[String]) -> String {
+  let out : Array[String] = []
+  for t in tables {
+    let rows = driver.query("SELECT * FROM \"\{t}\"", [])
+    let texts : Array[String] = []
+    for r in rows {
+      let cells : Array[String] = []
+      for i, c in r.columns {
+        if c != "id" && r.values[i] != @driver.SqlValue::Null {
+          cells.push("\{c}=" + (match r.values[i] {
+            Text(s) => s
+            Int(n) => n.to_string()
+            _ => "?"
+          }))
+        }
+      }
+      cells.sort()
+      texts.push("{\{cells.join(" ")}}")
+    }
+    texts.sort()
+    out.push("\{t}[\{texts.join(",")}]")
+  }
+  out.join(" ")
+}
+
+///|
+priv struct ZuApp {
+  schema : @core.Schema
+  ctrl : @runtime.Controller
+  // What the computation `made` does with its context when it runs.
+  turn : Ref[(async (@runtime.ComputationContext) -> Unit)?]
+  said : Array[String]
+}
+
+///|
+priv struct ZuHook {
+  seen : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for ZuHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZuHook with fn before_commit(_self, _tx, _e) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZuHook with fn after_commit(self, _s, events) {
+  self.seen.push("after_commit \{events.length()}")
+}
+
+///|
+impl @runtime.RuntimeHook for ZuHook with fn on_async_scheduled(_self, _a, _b, _c, _d, _e) {
+  ()
+}
+
+///|
+fn zu_opt(name : String) -> @core.Property {
+  @core.Property::string(name, nullable=true)
+}
+
+///|
+/// `made` owns the entity `Made` and nothing else. `copy` makes a `Copy` of every `Note`, `vcopy` a `ViewCopy` of every row of the view `Shown`.
+fn zu_app(driver : &@driver.DatabaseDriver) -> ZuApp raise {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zu",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Note", properties=[
+          @core.Property::string("text"),
+          zu_opt("other"),
+          @core.Property::timestamp("at", nullable=true),
+        ]),
+        @core.Entity::new("Ledger", properties=[
+          @core.Property::string("text"),
+          zu_opt("other"),
+        ]),
+        @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Copy", properties=[@core.Property::string("text")]),
+        @core.Entity::new("ViewCopy", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Num", properties=[
+          @core.Property::string("text"),
+          @core.Property::int("no", nullable=true),
+        ]),
+        @core.Entity::filtered(
+          "Shown",
+          base_entity="Note",
+          match_exp=@core.BoolExp::atom("text", Eq(Json::string("n"))),
+        ),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("made_src"),
+          source="Made",
+          source_property="src",
+          target="Src",
+          target_property="mades",
+          cardinality=ManyToOne,
+        ),
+      ],
+      interactions=["touch", "add", "num"].map(name => {
+        @core.Interaction::public(
+          name~,
+          action=@core.Action::new(name, kind=@core.ActionKind::Create),
+        )
+      }) +
+      [
+        @core.Interaction::new(
+          name="guarded",
+          action=@core.Action::new("guarded", kind=@core.ActionKind::Create),
+          visibility=Protected,
+        ),
+      ],
+      policy_bindings=[
+        @core.PolicyBinding::new(
+          interaction_name="guarded",
+          conditions=@core.Conditions::single(
+            @core.Condition::new("never", handler_name=Some("never")),
+          ),
+        ),
+      ],
+      side_effects=[
+        @core.RecordMutationSideEffect::new(
+          name="told",
+          record_name="Note",
+          handler_name="told",
+          mutation_types=[Create],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=@core.BindingTarget::Entity("Made"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="made", data_deps=[
+              @core.DataDepSpec::new(
+                "s",
+                RecordDep(
+                  record_name="Src",
+                  attribute_query=["text"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("numbers"),
+          target=@core.BindingTarget::Property(record="Num", property="no"),
+          spec=@core.ComputationSpec::ScopedSequence(
+            @core.ScopedSequenceSpec::new(name="invoice", scope=[
+              ScalarScope(name="text", scalar_type=String, path="text"),
+            ]),
+          ),
+        ),
+      ] +
+      [("copy", "Note", "Copy"), ("vcopy", "Shown", "ViewCopy")].map(pair => {
+        @core.ComputationBinding::new(
+          id=Some(pair.0),
+          target=@core.BindingTarget::Entity(pair.2),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=DataTrack(record_name=pair.1, attribute_query=["text"]),
+              callback_name="copy",
+            ),
+          ),
+        )
+      }),
+    ),
+  ])
+  let turn : Ref[(async (@runtime.ComputationContext) -> Unit)?] = Ref(
+    None,
+  )
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "made",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(async fn(ctx, _host, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        if turn.val is Some(f) {
+          turn.val = None
+          f(ctx) catch {
+            e => raise Unsupported(@debug.to_string(e))
+          }
+        }
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_transform_data("copy", fn(_ctx, rec) {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("text", rec.get("text").unwrap_or(zu_t("?")))]),
+      ),
+    ]
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  let said : Array[String] = []
+  ctrl.register_hook(({ seen: said } : ZuHook))
+  ctrl.register_side_effect_handler("told", async fn(_c, _e) {
+    said.push("side effect")
+    None
+  })
+  ctrl.register_policy_condition("never", fn(_c) { @runtime.PolicyDecision::deny(code="no") })
+  ctrl.register_action("touch", async fn(w, _ctx) {
+    let _ = w.create_fact("Src", Map([("text", zu_t("s"))]))
+  })
+  ctrl.register_action("num", async fn(w, _ctx) {
+    let _ = w.create_fact("Num", Map([("text", zu_t("x"))]))
+  })
+  for name in ["add", "guarded"] {
+    ctrl.register_action(name, async fn(w, _ctx) {
+      let _ = w.create_fact("Note", Map([("text", zu_t("n"))]))
+    })
+  }
+  { schema, ctrl, turn, said }
+}
+
+///|
+async fn ZuApp::run(self : ZuApp, name : String) -> String {
+  try {
+    let _ = self.ctrl.dispatch(name, @runtime.InteractionContext::new())
+    "returned"
+  } catch {
+    e => "raised " + (@debug.to_string(e)).replace_all(old="\n", new=" ")
+  }
+}
+
+///|
+let zu_tables : Array[String] = ["Note", "Ledger", "Made", "Copy", "ViewCopy"]
+
+///|
+/// One change made by the computation `made` through its context during `touch`; the row it is about is added by the next dispatch.
+async fn zu_case(
+  label : String,
+  change : async (@runtime.ComputationContext) -> Unit,
+  after? : async (ZuApp, String) -> Unit = async fn(_a, _b) { () },
+) -> Unit {
+  zu_both(async fn(driver, db) {
+    let app = zu_app(driver)
+    app.ctrl.setup()
+    app.turn.val = Some(change)
+    let touched = app.run("touch")
+    app.said.clear()
+    let added = app.run("add")
+    println(
+      "\{db} \{label}: touch \{touched}, add \{added}; \{zu_rows(driver, zu_tables)}; \{app.said.join(", ")}",
+    )
+    after(app, "\{db} \{label}")
+  })
+}
+
+///|
+async test "zu01 control" {
+  zu_case("control", async fn(_ctx) { () })
+}
+
+///|
+async test "zu02 table_map: a column, the views, the kind of a table" {
+  zu_case("table_map column", async fn(ctx) {
+    let note = ctx.table_map().entities.get("Note").unwrap()
+    note.column_by_property.set("text", note.column_by_property.get("other").unwrap())
+  })
+  zu_case("table_map columns written", async fn(ctx) {
+    let note = ctx.table_map().entities.get("Note").unwrap()
+    let text = note.column_by_property.get("text").unwrap()
+    let other = note.column_by_property.get("other").unwrap()
+    for pair in [(text, other), (other, text)] {
+      let turned = { ..pair.0, column_name: pair.1.column_name }
+      note.column_by_property.set(turned.property_name, turned)
+      for i, c in note.columns {
+        if c.property_name == turned.property_name {
+          note.columns[i] = turned
+        }
+      }
+    }
+  })
+  zu_case("table_map views", async fn(ctx) {
+    ctx.table_map().views_by_trigger_entity.clear()
+  })
+  zu_case("table_map views of the entity", async fn(ctx) {
+    ctx.table_map().views.clear()
+    ctx.table_map().view_order.clear()
+  })
+}
+
+///|
+/// The value of a write that is refused or not, as a text.
+async fn zu_try(f : async () -> Unit) -> String {
+  try {
+    f()
+    "accepted"
+  } catch {
+    e => "refused " + (@debug.to_string(e)).replace_all(old="\n", new=" ")
+  }
+}
+
+///|
+async test "zu03 table_map: the authorization of the computation's own row" {
+  for turns in [false, true] {
+    zu_case("table_map foreign key turns=\{turns}", async fn(ctx) {
+      let made = ctx.table_map().entities.get("Made").unwrap()
+      let keys : Array[String] = []
+      made.column_by_property.each(fn(k, c) { if c.is_foreign_key { keys.push(k) } })
+      let key = keys[0]
+      if turns {
+        let c = made.column_by_property.get(key).unwrap()
+        made.column_by_property.set(key, { ..c, is_foreign_key: false })
+      }
+      let src = ctx.find_records("Src")[0].id().unwrap()
+      let r = zu_try(async fn() {
+        let _ = ctx.create_owned_entity("Made", Map([("text", zu_t("m")), (key, zu_t(src))]), [])
+      })
+      println("  turns=\{turns} write of the foreign key \{key}: \{r}")
+    })
+  }
+}
+
+///|
+/// The graph of a controller, asked for without a capability.
+async fn zu_graph(
+  label : String,
+  change : (@runtime.ComputationSourceMap) -> Unit,
+  by_scheduler? : Bool = false,
+) -> Unit {
+  zu_both(async fn(driver, db) {
+    let app = zu_app(driver)
+    app.ctrl.setup()
+    change(
+      if by_scheduler {
+        app.ctrl.initialize_scheduler_only().source_map
+      } else {
+        app.ctrl.build_source_map()
+      },
+    )
+    let added = app.run("add")
+    println(
+      "\{db} graph \{label}: add \{added}; \{zu_rows(driver, zu_tables)}; routed \{app.ctrl.last_routed_computation_ids().join(",")}",
+    )
+  })
+}
+
+///|
+fn zu_subscribers(
+  m : @runtime.ComputationSourceMap,
+  f : (Map[String, Array[Int]]) -> Unit,
+) -> Unit {
+  f(m.data_source_subscribers)
+  f(m.record_field_data_subscribers)
+  f(m.record_wildcard_data_subscribers)
+  f(m.record_lifecycle_data_subscribers)
+}
+
+///|
+async test "zu04 the graph of the scheduler" {
+  zu_graph("control", fn(_m) { () })
+  zu_graph("subscribers removed", fn(m) { zu_subscribers(m, fn(s) { s.clear() }) })
+  zu_graph("subscribers removed by the scheduler", by_scheduler=true, fn(m) {
+    zu_subscribers(m, fn(s) { s.clear() })
+  })
+  zu_graph("order emptied", fn(m) { m.topo_order.clear() })
+  zu_graph("all routed to made", fn(m) {
+    let made = m.node_index.get("made").unwrap()
+    zu_subscribers(m, fn(s) {
+      s.each(fn(_k, list) {
+        list.clear()
+        list.push(made)
+      })
+    })
+  })
+  zu_graph("ranks reversed", fn(m) {
+    m.topo_order.rev_in_place()
+    for i, n in m.topo_order {
+      m.topo_rank[n] = i
+    }
+  })
+}
+
+///|
+async test "zu05 schema: a retention, a default, an initial value" {
+  zu_case("schema retention", async fn(ctx) {
+    let s = ctx.schema()
+    for i, e in s.entities {
+      if e.name == "Note" {
+        s.entities[i] = {
+          ..e,
+          retention: Some(
+            Cap(partition_by=[], retain_latest=0, order_by=["text"], ttl=None),
+          ),
+        }
+      }
+    }
+  }, after=async fn(app, label) {
+    let r = zu_try(async fn() {
+      let rep = app.ctrl.maintain_entity_retention()
+      println("  \{label}: retention removed \{rep.removed}; Note left \{app.ctrl.find_records("Note").length()}")
+    })
+    println("  \{label}: maintenance \{r}")
+  })
+  zu_case("schema default", async fn(ctx) {
+    let s = ctx.schema()
+    let note = s.find_entity("Note").unwrap()
+    for i, p in note.properties {
+      if p.name == "at" {
+        note.properties[i] = { ..p, default_value: Some(NowMs) }
+      }
+    }
+  })
+  zu_case("schema state machine on Note.other", async fn(ctx) {
+    ctx.schema().computation_bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("put_in"),
+        target=@core.BindingTarget::Property(record="Note", property="other"),
+        spec=RecordStateMachine(
+          @core.RecordStateMachineSpec::new(
+            state_property="other",
+            states=[@core.StateNodeSpec::new("put in")],
+            initial_state="put in",
+            transfers=[],
+          ),
+        ),
+      ),
+    )
+  })
+}
+
+///|
+async test "zu06 schema: the policy, the event, the side effects" {
+  zu_both(async fn(driver, db) {
+    for turns in [false, true] {
+      if turns || db == "sqlite" || db == "pg" {
+        let app = zu_app(driver)
+        app.ctrl.setup()
+        if turns {
+          app.turn.val = Some(async fn(ctx) { ctx.schema().policy_bindings.clear() })
+        }
+        let _ = app.run("touch")
+        let r = app.run("guarded")
+        println("\{db} schema policy turns=\{turns}: guarded \{r}; \{zu_rows(driver, ["Note"])}")
+      }
+    }
+  })
+  zu_case("schema side effects", async fn(ctx) { ctx.schema().side_effects.clear() })
+  zu_case("schema event not kept", async fn(ctx) {
+    let plans = ctx.schema().plan.interaction_plans
+    for i, p in plans {
+      if p.interaction_name == "add" {
+        plans[i] = { ..p, persist_interaction_event: false }
+      }
+    }
+  }, after=async fn(app, label) {
+    println("  \{label}: events \{app.ctrl.find_records(@core.interaction_event_entity_name).length()}")
+  })
+  zu_case("schema read only", async fn(ctx) {
+    let plans = ctx.schema().plan.interaction_plans
+    for i, p in plans {
+      if p.interaction_name == "add" {
+        plans[i] = { ..p, execution_mode: ReadOnlyQuery }
+      }
+    }
+  })
+}
+
+///|
+async test "zu07 schema: the target of the computation" {
+  zu_both(async fn(driver, db) {
+    let app = zu_app(driver)
+    app.ctrl.setup()
+    let write = async fn(ctx : @runtime.ComputationContext, when : String) {
+      let r = zu_try(async fn() {
+        let _ = ctx.create_owned_entity("Ledger", Map([("text", zu_t("not mine"))]), [])
+      })
+      println("  \{db} target \{when}: \{r}")
+    }
+    app.turn.val = Some(async fn(ctx) {
+      write(ctx, "before")
+      let bindings = ctx.schema().computation_bindings
+      for i, b in bindings {
+        if b.id == "made" {
+          bindings[i] = { ..b, target: @core.BindingTarget::Entity("Ledger") }
+        }
+      }
+      write(ctx, "same run")
+    })
+    let _ = app.run("touch")
+    app.turn.val = Some(async fn(ctx) { write(ctx, "next dispatch") })
+    let _ = app.run("touch")
+    app.ctrl.reset_scheduler()
+    app.turn.val = Some(async fn(ctx) { write(ctx, "scheduler built again") })
+    let r = app.run("touch")
+    println("\{db} schema target: \{r}; \{zu_rows(driver, ["Ledger", "Made"])}")
+  })
+  // The names of the declarations are exchanged; the map was made before.
+  zu_case("schema names exchanged", async fn(ctx) {
+    let s = ctx.schema()
+    for i, e in s.entities {
+      if e.name == "Note" {
+        s.entities[i] = { ..e, name: "Ledger" }
+      } else if e.name == "Ledger" {
+        s.entities[i] = { ..e, name: "Note" }
+      }
+    }
+  })
+}
+
+///|
+async test "zu08 schema: the counter of another sequence" {
+  for turns in [false, true] {
+    zu_both(async fn(driver, db) {
+      let app = zu_app(driver)
+      app.ctrl.setup()
+      let _ = app.run("num")
+      let key = driver.query(
+        "SELECT \"key\" AS \"k\" FROM \"_RealDictionary_\"",
+        [],
+      )
+      let mut slot : @storage.InternalStateSlot? = None
+      for r in key {
+        if @storage.decode_internal_state_key(
+            r.get("k").bind(@driver.SqlValue::as_text).unwrap_or(""),
+          )
+          is Some((_, SequenceCounter(..) as s)) {
+          slot = Some(s)
+        }
+      }
+      app.turn.val = Some(async fn(ctx) {
+        if turns {
+          let bindings = ctx.schema().computation_bindings
+          let other = bindings.iter().find_first(fn(b) { b.id == "numbers" }).unwrap()
+          for i, b in bindings {
+            if b.id == "made" {
+              bindings[i] = { ..b, spec: other.spec }
+            }
+          }
+        }
+        let r = zu_try(async fn() {
+          let _ = ctx.atomic_increment_internal_state(slot.unwrap(), Int(100L))
+        })
+        println("  \{db} sequence turns=\{turns}: \{r}")
+      })
+      let _ = app.run("touch")
+      let _ = app.run("num")
+      println("\{db} schema sequence turns=\{turns}: \{zu_rows(driver, ["Num"])}")
+    })
+  }
+}
+
+///|
+async test "zu09 the mutations handed to a post-commit handler" {
+  for turns in [false, true] {
+    zu_both(async fn(driver, db) {
+      let app = zu_app(driver)
+      app.ctrl.setup()
+      app.ctrl.register_post_commit("add", async fn(ctx) {
+        if turns {
+          ctx.mutations.clear()
+        }
+        None
+      })
+      app.said.clear()
+      let res = app.ctrl.dispatch("add", @runtime.InteractionContext::new())
+      println(
+        "\{db} mutations turns=\{turns}: \{app.said.join(", ")}; result has \{res.mutations.length()}; \{zu_rows(driver, ["Note"])}",
+      )
+    })
+    zu_both(async fn(driver, db) {
+      let app = zu_app(driver)
+      app.ctrl.setup()
+      app.said.clear()
+      let _ = app.ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="b", isolation=Serializable),
+        async fn(bt) {
+          let res = bt.dispatch("add", @runtime.InteractionContext::new())
+          if turns {
+            res.mutations.clear()
+          }
+        },
+      )
+      println("\{db} mutations in a business transaction turns=\{turns}: \{app.said.join(", ")}")
+    })
+  }
+}
+
+///|
+/// The payload is the application's; the kernel reads it before and after it hands it to the handlers of the conditions.
+async test "zu10 the payload handed to a condition" {
+  zu_payload() catch {
+    e => println(@debug.to_string(e))
+  }
+}
+
+///|
+async fn zu_payload() -> Unit {
+  for turns in [false, true] {
+    zu_both(async fn(driver, db) {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "zu10",
+          entities=[
+            @core.Entity::new("Acct", properties=[
+              @core.Property::string("owner"),
+              @core.Property::string("text"),
+              @core.Property::string(
+                "mail",
+                nullable=true,
+                sensitivity=Pii(subject_kind="user", subject_key_path="owner"),
+              ),
+            ]),
+          ],
+          interactions=[
+            @core.Interaction::public(
+              name="change",
+              action=@core.Action::new("change", kind=Custom("change")),
+              payload=Some(
+                @core.Payload::new([
+                  @core.PayloadItem::new("id", Scalar(String)),
+                  @core.PayloadItem::new("who", Scalar(String)),
+                ]),
+              ),
+              conditions=Some(
+                And(
+                  @core.Conditions::single(
+                    @core.Condition::record_guard(
+                      name="mine",
+                      record_name="Acct",
+                      id_path="payload.id",
+                      owner_field=Some("owner"),
+                      forbidden_code=Some("not yours"),
+                    ),
+                  ),
+                  @core.Conditions::single(
+                    @core.Condition::new("second", handler_name=Some("second")),
+                  ),
+                ),
+              ),
+              auto_erase_subject=Some(
+                @core.AutoEraseSubjectSpec::new(
+                  subject_kind="user",
+                  subject_id_path="payload.who",
+                ),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let ctrl = @runtime.Controller::new(schema, driver)
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      for id in ["u1", "u2"] {
+        let _ = tw.create_fact(
+          "Acct",
+          Map([("id", zu_t(id)), ("owner", zu_t(id)), ("text", zu_t("-")), ("mail", zu_t(id + "@x"))]),
+        )
+      }
+      ctrl.register_condition("second", fn(ctx) {
+        if turns {
+          ctx.interaction_ctx.payload.set("id", zu_t("u2"))
+          ctx.interaction_ctx.payload.set("who", zu_t("u2"))
+        }
+        true
+      })
+      ctrl.register_action("change", async fn(w, ctx) {
+        let _ = w.update_fact(
+          "Acct",
+          @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+          Map([("text", zu_t("changed"))]),
+        )
+      })
+      let r = try {
+        let _ = ctrl.dispatch(
+          "change",
+          @runtime.InteractionContext::new(
+            user_id=Some("u1"),
+            payload=Map([("id", zu_t("u1")), ("who", zu_t("u1"))]),
+          ),
+        )
+        "returned"
+      } catch {
+        e => "raised \{@debug.to_string(e)}"
+      }
+      let events = driver.query("SELECT \"payload_json\" AS \"p\" FROM \"_InteractionEvent_\"", [])
+      let kept = events.map(e => e.get("p").bind(@driver.SqlValue::as_text).unwrap_or("?"))
+      println("\{db} payload turns=\{turns}: \{r}; \{zu_rows(driver, ["Acct"])}; event \{kept.join(" ")}")
+    })
+  }
+}
+
+///|
+/// Values that are handed out as copies, or that the kernel does not read again.
+async test "zu11 what is handed out and changed without effect" {
+  zu_copies() catch {
+    e => println(@debug.to_string(e))
+  }
+}
+
+///|
+async fn zu_copies() -> Unit {
+  zu_both(async fn(driver, db) {
+    let app = zu_app(driver)
+    app.ctrl.setup()
+    let handles = app.ctrl.resolved_handles()
+    handles.clear()
+    app.ctrl.register_action("add", async fn(w, _ctx) {
+      let rec = w.create_fact("Note", Map([("text", zu_t("n"))]))
+      rec.fields.set("text", zu_t("changed"))
+      rec.fields.set("id", zu_t("changed"))
+      let page = w.update_fact("Note", All, Map([("other", zu_t("o"))]))
+      page[0].fields.set("text", zu_t("changed"))
+    })
+    app.ctrl.register_after_dispatch("add", async fn(c) {
+      for m in c.mutations {
+        if m.record is Some(r) {
+          r.fields.clear()
+        }
+      }
+      c.mutations.clear()
+      Map([])
+    })
+    let r = app.run("add")
+    println("\{db} records and handles: \{r}; \{zu_rows(driver, zu_tables)}")
+  })
+  zu_both(async fn(driver, db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zu11",
+        entities=[
+          @core.Entity::new("Acct", properties=[@core.Property::string("owner")]),
+          @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+        ],
+        interactions=[
+          @core.Interaction::public(
+            name="change",
+            action=@core.Action::new("change", kind=Custom("change")),
+            payload=Some(@core.Payload::new([@core.PayloadItem::new("id", Scalar(String)), @core.PayloadItem::new("key", Scalar(String))])),
+            idempotency=Some(@core.IdempotencySpec::new("key")),
+            persistence=TransactionalAudit(capture_result_ids=false, retention_ttl_ms=None),
+            conditions=Some(
+              And(
+                @core.Conditions::single(
+                  @core.Condition::new("first", handler_name=Some("first")),
+                ),
+                @core.Conditions::single(
+                  @core.Condition::record_guard(
+                    name="mine",
+                    record_name="Acct",
+                    id_path="payload.id",
+                    owner_field=Some("owner"),
+                      forbidden_code=Some("not yours"),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let ctrl = @runtime.Controller::new(schema, driver)
+    ctrl.setup()
+    let tw = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact("Acct", Map([("id", zu_t("u2")), ("owner", zu_t("u2"))]))
+    let opens = Ref(false)
+    ctrl.register_condition("first", fn(ctx) {
+      for r in ctx.get_locked_records("Acct") {
+        r.fields.set("owner", zu_t("u1"))
+      }
+      if ctx.get_locked_record("Acct", "u2") is Some(r) {
+        r.fields.set("owner", zu_t("u1"))
+      }
+      true
+    })
+    ctrl.register_action("change", async fn(w, _c) {
+      let _ = w.create_fact("Note", Map([("text", zu_t("n"))]))
+    })
+    ctrl.register_transactional_audit_callback(async fn(c) {
+      for d in c.deltas {
+        if d.record is Some(r) {
+          r.fields.set("text", zu_t("changed"))
+        }
+      }
+      c.deltas.clear()
+    })
+    let ask = async fn(user : String, key : String) -> String {
+      try {
+        let res = ctrl.dispatch(
+          "change",
+          @runtime.InteractionContext::new(
+            user_id=Some(user),
+            payload=Map([("id", zu_t("u2")), ("key", zu_t(key))]),
+          ),
+        )
+        "\{@debug.to_string(res.outcome)} " + res.mutations
+        .filter(m => m.record_name == "Note")
+        .map(m => @debug.to_string(m.record.unwrap().get("text")))
+        .join(",")
+      } catch {
+        _ => "denied"
+      }
+    }
+    ignore(opens)
+    println("\{db} locked record changed before the guard: \{ask("u1", "k1")}")
+    println("\{db} audit deltas changed: first \{ask("u2", "k2")}, again \{ask("u2", "k2")}")
+  })
+}
+
+///|
+/// The hook of a cleanup of asynchronous tasks gets the storage the kernel writes with.
+async test "zu12 table_map by the storage of a cleanup hook" {
+  for turns in [false, true] {
+    zu_both(async fn(driver, db) {
+      let config = @core.AsyncConfig::new(task_record_name="ZuTasks")
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "zu12",
+          entities=[
+            @core.Entity::new("Host", properties=[@core.Property::string("text"), zu_opt("answer")]),
+            @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+            @core.Entity::new("Ledger", properties=[@core.Property::string("text")]),
+          ],
+          interactions=[
+            @core.Interaction::public(
+              name="add",
+              action=@core.Action::new("add", kind=@core.ActionKind::Create),
+            ),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("answer"),
+              target=@core.BindingTarget::Property(record="Host", property="answer"),
+              spec=Custom(
+                @core.CustomComputationSpec::new(name="answer", async_config=Some(config)),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let ctrl = @runtime.Controller::new(
+        schema,
+        driver,
+        registry=@computations.builtin_computation_registry(schema),
+      )
+      let engine = @async_computations.AsyncComputationEngine::new()
+      engine.register(
+        @async_computations.AsyncComputationDef::new(
+          "answer",
+          @runtime.ComputationTarget::Property(entity="Host", property="answer"),
+          config~,
+          data_dep_sources=["Host.text"],
+          skip_setup_init=Some(true),
+          compute=async fn(_ctx, _host) { Async(args=Json::object(Map([])), freshness_key=None) },
+          async_return=async fn(_ctx, _result, _args) { Value(zu_t("done")) },
+        ),
+      )
+      engine.attach(ctrl)
+      ctrl.setup()
+      ctrl.register_action("add", async fn(w, _ctx) {
+        let _ = w.create_fact("Note", Map([("text", zu_t("n"))]))
+      })
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Host", Map([("text", zu_t("h"))]))
+      for task in engine.list_tasks(driver, "answer") {
+        let _ = engine.complete_task_as_worker(driver, "answer", task.id, Json::string("x"))
+        let _ = engine.handle_async_return(ctrl, "answer", task.id)
+      }
+      let ran = Ref(0)
+      let _ = engine.cleanup_async_tasks(
+        ctrl,
+        statuses=[Applied],
+        on_tasks_deleted=Some(async fn(c) {
+          ran.val += 1
+          if turns {
+            let map = c.storage.table_map.entities
+            map.set("Note", { ..map.get("Ledger").unwrap(), entity_name: "Note" })
+          }
+        }),
+      )
+      let _ = ctrl.dispatch("add", @runtime.InteractionContext::new())
+      println("\{db} cleanup hook turns=\{turns} ran \{ran.val}: \{zu_rows(driver, ["Note", "Ledger", "Host"])}")
+    })
+  }
+}

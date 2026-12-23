@@ -1,0 +1,17 @@
+   69  A table_map                                                  R14 F50 C1 T4
+   32  B source map                                                 R10 F22
+   25  C post-commit objects                                        R15 F6 C3 T1
+   10  D interaction context                                        R1 F6 C3
+  306  F schema                                                     R25 F180 E87 C10 T4
+  132  h1 declarations: made by the caller, or a list computed for the call R132
+    9  h2 driver: values of one statement                           R1 F2 T4 U2
+   12  h3 migration handlers: copies (probe zm1)                    C12
+  163  h4 migration: options, diffs, plans, manifests, catalogs     R34 F113 E16
+   64  h5 asynchronous: rows read, options, results                 R28 F15 E13 C8
+   63  h6 computations: callback arguments, results                 R10 E5 C48
+  132  h7 storage: queries, records, results                        R64 F39 E29
+   18  h8 hooks: detached                                           R2 F4 T11 U1
+   21  h9 audit and after-dispatch                                  R12 F7 C2
+   35  ha handles and targets: pinned or copied                     R9 F1 E1 C8 T6 U10
+  199  hb runtime: records read, results, errors, options           R146 F20 E17 C2 T9 U5
+ 1290  total
