@@ -1,0 +1,517 @@
+# 8efac751
+## 1. the rows in the interface files, and what gives a Scheduler or a ComputationContext
+src/computations/pkg.generated.mbti:13:pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/computations/pkg.generated.mbti:15:pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:24:pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:26:pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:243:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+src/runtime/pkg.generated.mbti:296:pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:297:pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:300:pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:301:pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:302:pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:303:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:304:pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:305:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:306:pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
+src/runtime/pkg.generated.mbti:307:pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+src/runtime/pkg.generated.mbti:423:pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
+src/runtime/pkg.generated.mbti:439:pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
+src/runtime/pkg.generated.mbti:445:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:446:pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:447:pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:449:pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:450:pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:451:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:463:pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+src/runtime/pkg.generated.mbti:735:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:736:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:737:pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+src/runtime/pkg.generated.mbti:738:pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
+src/runtime/pkg.generated.mbti:739:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:740:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:741:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:742:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise
+src/pkg.generated.mbti:223:  outbox : @async_computations.OutboxEngine?
+src/pkg.generated.mbti:385:pub type ComputationBindingBuilder = (String, @runtime.ComputationTarget, @core.ComputationBinding) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:387:pub type ComputationBuilder = (String, @runtime.ComputationTarget, @core.ComputationSpec) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:878:pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:880:pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+## 2. every place outside tests that calls or defines them
+src/computations/computations.mbt:185:pub fn build_computation_handle_from_binding(
+src/computations/computations.mbt:212:pub fn build_computation_handle(
+src/computations/computations.mbt:286:    registry.register_binding_factory(key, binding_factory)
+src/computations/computations.mbt:287:    registry.register_factory(key, factory)
+src/computations/computations.mbt:349:    controller.register_computation_binding_factory(key, binding_factory)
+src/computations/computations.mbt:350:    controller.register_computation_factory(key, factory)
+src/migration/migrate.mbt:578:        let _ = controller.initialize_scheduler_only() catch {
+src/migration/migrate.mbt:1050:  let _ = controller.initialize_scheduler_only() catch {
+src/migration/recompute_executor.mbt:2908:  let resolved_handles = controller.resolved_handles() catch {
+src/migration/setup_acceptance.mbt:1170:          let _ = controller.initialize_scheduler_only() catch {
+src/migration/setup_acceptance.mbt:1216:          let _ = controller.initialize_scheduler_only() catch {
+src/migration/setup_acceptance.mbt:1277:          let _ = controller.initialize_scheduler_only() catch {
+src/runtime/controller.mbt:1278:pub fn Controller::register_computation_factory(
+src/runtime/controller.mbt:1283:  self.registry.register_factory(kind_key, factory)
+src/runtime/controller.mbt:1290:pub fn Controller::register_computation_binding_factory(
+src/runtime/controller.mbt:1295:  self.registry.register_binding_factory(kind_key, factory)
+src/runtime/controller.mbt:1300:pub fn Controller::register_custom_computation_factory(
+src/runtime/controller.mbt:1305:  self.registry.register_custom_factory(custom_name, factory)
+src/runtime/controller.mbt:1311:pub fn Controller::register_custom_computation_binding_factory(
+src/runtime/controller.mbt:1316:  self.registry.register_custom_binding_factory(custom_name, factory)
+src/runtime/controller.mbt:1397:  for h in self.registry.registered_handles() {
+src/runtime/controller.mbt:1551:pub fn Controller::resolved_handles(
+src/runtime/controller.mbt:1555:  self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1568:pub fn Controller::initialize_scheduler_only(
+src/runtime/controller.mbt:1867:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+src/runtime/controller.mbt:1868:    _ => self.registry.registered_handles()
+src/runtime/controller.mbt:1881:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1908:pub fn Controller::last_routed_candidate_count(self : Controller) -> Int32 {
+src/runtime/controller.mbt:1910:    Some(sched) => sched.last_routed_candidate_count()
+src/runtime/controller.mbt:1918:pub fn Controller::last_routed_computation_ids(
+src/runtime/controller.mbt:1922:    Some(sched) => sched.last_routed_computation_ids()
+src/runtime/controller.mbt:3572:    self.registry.registered_handles().length() == 0
+src/runtime/controller.mbt:4521:            self.registry.registered_handles().length() == 0
+src/runtime/protocol.mbt:1581:pub fn ComputationRegistry::register_factory(
+src/runtime/protocol.mbt:1593:pub fn ComputationRegistry::register_binding_factory(
+src/runtime/protocol.mbt:1603:pub fn ComputationRegistry::register_custom_factory(
+src/runtime/protocol.mbt:1614:pub fn ComputationRegistry::register_custom_binding_factory(
+src/runtime/protocol.mbt:1699:pub fn ComputationRegistry::build_handle(
+src/runtime/protocol.mbt:1755:pub fn ComputationRegistry::build_handle_from_binding(
+src/runtime/protocol.mbt:1767:  let handle = self.build_handle_from_binding_unchecked(
+src/runtime/protocol.mbt:1934:fn ComputationRegistry::build_handle_from_binding_unchecked(
+src/runtime/protocol.mbt:1988:pub fn ComputationRegistry::registered_handles(
+src/runtime/protocol.mbt:2012:pub fn ComputationRegistry::resolve_schema_handles(
+src/runtime/protocol.mbt:2070:      let handle = self.build_handle_from_binding(id, target, binding)
+src/runtime/protocol.mbt:2074:      let _ = self.build_handle_from_binding(id, target, binding)
+src/runtime/scheduler.mbt:1208:pub fn Scheduler::last_routed_candidate_count(self : Scheduler) -> Int32 {
+src/runtime/scheduler.mbt:1214:pub fn Scheduler::last_routed_computation_ids(
+## 3. the private tables of the registry, and the two counters of the scheduler
+src/runtime/protocol.mbt:1555:  priv factories : Map[String, ComputationBuilder]
+src/runtime/protocol.mbt:1556:  priv custom_factories : Map[String, ComputationBuilder]
+src/runtime/protocol.mbt:1557:  priv binding_factories : Map[String, ComputationBindingBuilder]
+src/runtime/protocol.mbt:1558:  priv custom_binding_factories : Map[String, ComputationBindingBuilder]
+src/runtime/protocol.mbt:1559:  priv handles : Array[&ComputationHandle]
+src/runtime/protocol.mbt:1563:  priv needs_declaration : Array[Bool]
+src/runtime/protocol.mbt:1586:  self.factories.set(kind_key, factory)
+src/runtime/protocol.mbt:1598:  self.binding_factories.set(kind_key, factory)
+src/runtime/protocol.mbt:1608:  self.custom_factories.set(custom_name, factory)
+src/runtime/protocol.mbt:1619:  self.custom_binding_factories.set(custom_name, factory)
+src/runtime/protocol.mbt:1632:  self.handles.push(handle)
+src/runtime/protocol.mbt:1633:  self.needs_declaration.push(false)
+src/runtime/protocol.mbt:1673:  self.handles.push(handle)
+src/runtime/protocol.mbt:1674:  self.needs_declaration.push(true)
+src/runtime/protocol.mbt:1685:      self.custom_binding_factories.contains(cc.name) ||
+src/runtime/protocol.mbt:1686:      self.custom_factories.contains(cc.name) ||
+src/runtime/protocol.mbt:1687:      self.binding_factories.contains("Custom") ||
+src/runtime/protocol.mbt:1688:      self.factories.contains("Custom")
+src/runtime/protocol.mbt:1691:      self.binding_factories.contains(key) || self.factories.contains(key)
+src/runtime/protocol.mbt:1707:      match self.custom_factories.get(cc.name) {
+src/runtime/protocol.mbt:1710:          match self.factories.get("Custom") {
+src/runtime/protocol.mbt:1724:      match self.factories.get(kind_key) {
+src/runtime/protocol.mbt:1942:      match self.custom_binding_factories.get(cc.name) {
+src/runtime/protocol.mbt:1945:          match self.custom_factories.get(cc.name) {
+src/runtime/protocol.mbt:1948:              match self.binding_factories.get("Custom") {
+src/runtime/protocol.mbt:1951:                  match self.factories.get("Custom") {
+src/runtime/protocol.mbt:1967:      match self.binding_factories.get(kind_key) {
+src/runtime/protocol.mbt:1970:          match self.factories.get(kind_key) {
+src/runtime/protocol.mbt:1991:  self.handles.copy()
+src/runtime/protocol.mbt:2026:  for idx, h in self.handles {
+src/runtime/protocol.mbt:2029:    if self.needs_declaration[idx] {
+src/runtime/scheduler.mbt:1170:  priv mut last_propagation_routed_candidates : Int32
+src/runtime/scheduler.mbt:1171:  priv mut last_propagation_routed_ids : Array[String]
+src/runtime/scheduler.mbt:1184:    last_propagation_routed_candidates: 0,
+src/runtime/scheduler.mbt:1185:    last_propagation_routed_ids: [],
+src/runtime/scheduler.mbt:1200:    last_propagation_routed_candidates: 0,
+src/runtime/scheduler.mbt:1201:    last_propagation_routed_ids: [],
+src/runtime/scheduler.mbt:1209:  self.last_propagation_routed_candidates
+src/runtime/scheduler.mbt:1217:  self.last_propagation_routed_ids.copy()
+src/runtime/scheduler.mbt:1251:      self.last_propagation_routed_candidates = self.last_propagation_routed_candidates +
+src/runtime/scheduler.mbt:1254:      if !self.last_propagation_routed_ids.contains(cid) {
+src/runtime/scheduler.mbt:1255:        self.last_propagation_routed_ids.push(cid)
+src/runtime/scheduler.mbt:1861:  self.last_propagation_routed_candidates = 0
+src/runtime/scheduler.mbt:1862:  self.last_propagation_routed_ids = []
+## 4. every call of a writing method of the context in src/computations, with the four lines after it
+src/computations/agg_common.mbt:792:  let _ = ctx.lock_internal_state(state_slot)
+src/computations/agg_common.mbt-793-}
+src/computations/agg_common.mbt-794-
+src/computations/agg_common.mbt-795-///|
+src/computations/agg_common.mbt-796-/// Pushes down a single-column additive delta via `ERStorage::atomic_delta_in_tx`
+--
+src/computations/agg_common.mbt:809:  let updated = ctx.atomic_delta_owned(
+src/computations/agg_common.mbt-810-    entity,
+src/computations/agg_common.mbt-811-    rid,
+src/computations/agg_common.mbt-812-    deltas,
+src/computations/agg_common.mbt-813-    events,
+--
+src/computations/agg_common.mbt:2266:                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt-2267-                        @kernel.Cap::mint(),
+src/computations/agg_common.mbt-2268-                        logical_host,
+src/computations/agg_common.mbt-2269-                        ["id"],
+src/computations/agg_common.mbt-2270-                        fields,
+--
+src/computations/agg_common.mbt:2326:              let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt-2327-                @kernel.Cap::mint(),
+src/computations/agg_common.mbt-2328-                logical_host,
+src/computations/agg_common.mbt-2329-                pair_host_cols,
+src/computations/agg_common.mbt-2330-                fields,
+--
+src/computations/agg_common.mbt:2926:  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
+src/computations/agg_common.mbt-2927-}
+src/computations/agg_common.mbt-2928-
+src/computations/agg_common.mbt-2929-///|
+src/computations/agg_common.mbt-2930-fn serialize_sum_count_json(sum : Double, count : Int64) -> String {
+--
+src/computations/keyed_projection.mbt:1199:  let updated = ctx.update_owned_entity(
+src/computations/keyed_projection.mbt-1200-    target_entity,
+src/computations/keyed_projection.mbt-1201-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
+src/computations/keyed_projection.mbt-1202-    patch,
+src/computations/keyed_projection.mbt-1203-    emitted,
+--
+src/computations/keyed_projection.mbt:1227:    ctx.upsert_owned_entity_by_key(
+src/computations/keyed_projection.mbt-1228-      target_entity,
+src/computations/keyed_projection.mbt-1229-      self.spec.key_properties,
+src/computations/keyed_projection.mbt-1230-      fields,
+src/computations/keyed_projection.mbt-1231-      emitted,
+--
+src/computations/keyed_projection.mbt:1532:              let _ = ctx.delete_owned_entity(
+src/computations/keyed_projection.mbt-1533-                target_entity,
+src/computations/keyed_projection.mbt-1534-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+src/computations/keyed_projection.mbt-1535-                emitted,
+src/computations/keyed_projection.mbt-1536-              )
+--
+src/computations/keyed_projection.mbt:1788:          let _ = ctx.update_owned_relation_by_id(
+src/computations/keyed_projection.mbt-1789-            target_relation, lid, diff_patch, emitted,
+src/computations/keyed_projection.mbt-1790-          ) catch {
+src/computations/keyed_projection.mbt-1791-            err => raise @runtime.output_write_error(self.handle_id, err)
+src/computations/keyed_projection.mbt-1792-          }
+--
+src/computations/keyed_projection.mbt:1798:        let _ = ctx.delete_owned_relation(target_relation, ex_s, ex_t, emitted)
+src/computations/keyed_projection.mbt-1799-      }
+src/computations/keyed_projection.mbt:1800:      let created = ctx.create_owned_relation(
+src/computations/keyed_projection.mbt-1801-        target_relation,
+src/computations/keyed_projection.mbt-1802-        entry.source_id,
+src/computations/keyed_projection.mbt-1803-        entry.target_id,
+src/computations/keyed_projection.mbt-1804-        emitted,
+--
+src/computations/keyed_projection.mbt:1812:      let created = ctx.create_owned_relation(
+src/computations/keyed_projection.mbt-1813-        target_relation,
+src/computations/keyed_projection.mbt-1814-        entry.source_id,
+src/computations/keyed_projection.mbt-1815-        entry.target_id,
+src/computations/keyed_projection.mbt-1816-        emitted,
+--
+src/computations/keyed_projection.mbt:2017:            let _ = ctx.delete_owned_relation(
+src/computations/keyed_projection.mbt-2018-              target_relation, ex_s, ex_t, emitted,
+src/computations/keyed_projection.mbt-2019-            )
+src/computations/keyed_projection.mbt-2020-          }
+src/computations/keyed_projection.mbt-2021-        }
+--
+src/computations/keyed_projection.mbt:2503:    let _ = ctx.delete_owned_entity(
+src/computations/keyed_projection.mbt-2504-      target_entity,
+src/computations/keyed_projection.mbt-2505-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+src/computations/keyed_projection.mbt-2506-      emitted,
+src/computations/keyed_projection.mbt-2507-    )
+--
+src/computations/keyed_projection.mbt:2521:            let _ = ctx.delete_owned_entity(
+src/computations/keyed_projection.mbt-2522-              target_entity,
+src/computations/keyed_projection.mbt-2523-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+src/computations/keyed_projection.mbt-2524-              emitted,
+src/computations/keyed_projection.mbt-2525-            )
+--
+src/computations/keyed_projection.mbt:2701:    let _ = ctx.delete_owned_relation(target_relation, es, et, emitted)
+src/computations/keyed_projection.mbt-2702-  }
+src/computations/keyed_projection.mbt-2703-  let orphan_key_ids : Array[String] = []
+src/computations/keyed_projection.mbt-2704-  existing_by_key.each(fn(kid, _link) {
+src/computations/keyed_projection.mbt-2705-    if !desired_by_key.contains(kid) {
+--
+src/computations/keyed_projection.mbt:2716:          let _ = ctx.delete_owned_relation(target_relation, es, et, emitted)
+src/computations/keyed_projection.mbt-2717-        }
+src/computations/keyed_projection.mbt-2718-      }
+src/computations/keyed_projection.mbt-2719-      None => ()
+src/computations/keyed_projection.mbt-2720-    }
+--
+src/computations/real_time.mbt:189:      ctx.schedule_timer(host_id~, due_at_ms~, generation_fence=gen)
+src/computations/real_time.mbt-190-    }
+src/computations/real_time.mbt-191-    None =>
+src/computations/real_time.mbt-192-      if had_finite_prev {
+src/computations/real_time.mbt-193-        let gen = bump_timer_generation_in_tx(ctx, host_id)
+src/computations/real_time.mbt:194:        ctx.schedule_timer(
+src/computations/real_time.mbt-195-          host_id~,
+src/computations/real_time.mbt-196-          due_at_ms=ctx.now_ms,
+src/computations/real_time.mbt-197-          generation_fence=gen,
+src/computations/real_time.mbt-198-          cancel=true,
+--
+src/computations/record_state_machine.mbt:1265:    ctx.compare_and_set_relation_owned(
+src/computations/record_state_machine.mbt-1266-      self.host_record,
+src/computations/record_state_machine.mbt-1267-      rid,
+src/computations/record_state_machine.mbt-1268-      patch,
+src/computations/record_state_machine.mbt-1269-      emitted,
+--
+src/computations/record_state_machine.mbt:1276:    ctx.compare_and_set_owned(
+src/computations/record_state_machine.mbt-1277-      self.host_record,
+src/computations/record_state_machine.mbt-1278-      rid,
+src/computations/record_state_machine.mbt-1279-      patch,
+src/computations/record_state_machine.mbt-1280-      emitted,
+--
+src/computations/scoped_sequence.mbt:2161:      let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+src/computations/scoped_sequence.mbt-2162-        counter,
+src/computations/scoped_sequence.mbt-2163-        @driver.SqlValue::Null,
+src/computations/scoped_sequence.mbt-2164-        @driver.SqlValue::Int(seed_before_first),
+src/computations/scoped_sequence.mbt-2165-        default_value=Some(@driver.SqlValue::Null),
+--
+src/computations/scoped_sequence.mbt:2174:  let next_val = ctx.atomic_increment_internal_state(
+src/computations/scoped_sequence.mbt-2175-    counter,
+src/computations/scoped_sequence.mbt-2176-    @driver.SqlValue::Int(total_delta),
+src/computations/scoped_sequence.mbt-2177-  ) catch {
+src/computations/scoped_sequence.mbt-2178-    @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(msg)) if seeded_by_concurrent_tx =>
+--
+src/computations/transform.mbt:448:              let _ = ctx.update_owned_entity(
+src/computations/transform.mbt-449-                target_entity,
+src/computations/transform.mbt-450-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
+src/computations/transform.mbt-451-                patch,
+src/computations/transform.mbt-452-                emitted,
+--
+src/computations/transform.mbt:458:            let created = ctx.create_owned_entity(
+src/computations/transform.mbt-459-              target_entity, fields, emitted,
+src/computations/transform.mbt-460-            )
+src/computations/transform.mbt-461-            next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+src/computations/transform.mbt-462-          }
+--
+src/computations/transform.mbt:466:        let created = ctx.create_owned_entity(target_entity, fields, emitted)
+src/computations/transform.mbt-467-        next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+src/computations/transform.mbt-468-      }
+src/computations/transform.mbt-469-    }
+src/computations/transform.mbt-470-  }
+--
+src/computations/transform.mbt:479:    let _ = ctx.delete_owned_entity(
+src/computations/transform.mbt-480-      target_entity,
+src/computations/transform.mbt-481-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+src/computations/transform.mbt-482-      emitted,
+src/computations/transform.mbt-483-    )
+--
+src/computations/transform.mbt:587:      let _ = ctx.delete_owned_relation(
+src/computations/transform.mbt-588-        target_relation,
+src/computations/transform.mbt-589-        old.source_id,
+src/computations/transform.mbt-590-        old.target_id,
+src/computations/transform.mbt-591-        emitted,
+--
+src/computations/transform.mbt:609:            let _ = ctx.create_owned_relation(
+src/computations/transform.mbt-610-              target_relation,
+src/computations/transform.mbt-611-              ns,
+src/computations/transform.mbt-612-              nt,
+src/computations/transform.mbt-613-              emitted,
+--
+src/computations/transform.mbt:633:                let _ = ctx.update_owned_relation_by_id(
+src/computations/transform.mbt-634-                  target_relation,
+src/computations/transform.mbt-635-                  old.link_id,
+src/computations/transform.mbt-636-                  nprops,
+src/computations/transform.mbt-637-                  emitted,
+--
+src/computations/transform.mbt:648:              let created = ctx.create_owned_relation(
+src/computations/transform.mbt-649-                target_relation,
+src/computations/transform.mbt-650-                ns,
+src/computations/transform.mbt-651-                nt,
+src/computations/transform.mbt-652-                emitted,
+--
+src/computations/transform.mbt:665:        let created = ctx.create_owned_relation(
+src/computations/transform.mbt-666-          target_relation,
+src/computations/transform.mbt-667-          ns,
+src/computations/transform.mbt-668-          nt,
+src/computations/transform.mbt-669-          emitted,
+--
+src/computations/transform.mbt:1296:                let _ = ctx.create_owned_entity(target_entity, fields, emitted) catch {
+src/computations/transform.mbt-1297-                  err => raise @runtime.output_write_error(self.handle_id, err)
+src/computations/transform.mbt-1298-                }
+src/computations/transform.mbt-1299-              }
+src/computations/transform.mbt-1300-              TransformRowOutput::RelationLink(..) =>
+--
+src/computations/transform.mbt:1327:                let _ = ctx.create_owned_relation(
+src/computations/transform.mbt-1328-                  target_relation,
+src/computations/transform.mbt-1329-                  source_id,
+src/computations/transform.mbt-1330-                  target_id,
+src/computations/transform.mbt-1331-                  emitted,
+## 5. the outputs with a content that src/computations makes, and the capability it mints
+src/computations/agg_common.mbt:2267:                        @kernel.Cap::mint(),
+src/computations/agg_common.mbt:2327:                @kernel.Cap::mint(),
+src/computations/agg_common.mbt:2926:  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
+src/computations/average.mbt:324:      @runtime.ComputationOutput::Value(
+src/computations/average.mbt:356:      @runtime.ComputationOutput::Value(
+src/computations/average.mbt:451:          @runtime.ComputationOutput::Value(
+src/computations/average.mbt:469:          @runtime.ComputationOutput::Value(
+src/computations/average.mbt:528:          @runtime.ComputationOutput::Value(
+src/computations/average.mbt:545:          @runtime.ComputationOutput::Value(
+src/computations/bool_agg.mbt:181:        @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(next_bool))
+src/computations/bool_agg.mbt:226:        @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(next_bool))
+src/computations/bool_agg.mbt:462:  @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(result))
+src/computations/bool_agg.mbt:726:  @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(result))
+src/computations/count.mbt:236:  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(total))
+src/computations/count.mbt:297:            return @runtime.ComputationOutput::Value(
+src/computations/count.mbt:338:        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+src/computations/count.mbt:346:        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(count))
+src/computations/extremum.mbt:1770:      @runtime.ComputationOutput::Value(self.normalize_output(w.output_val))
+src/computations/extremum.mbt:1774:      @runtime.ComputationOutput::Value(self.empty_value)
+src/computations/extremum.mbt:1809:          @runtime.ComputationOutput::Value(
+src/computations/extremum.mbt:1829:                @runtime.ComputationOutput::Value(
+src/computations/extremum.mbt:1836:                @runtime.ComputationOutput::Value(self.empty_value)
+src/computations/extremum.mbt:1845:              @runtime.ComputationOutput::Value(
+src/computations/extremum.mbt:1863:              @runtime.ComputationOutput::Value(next_out)
+src/computations/extremum.mbt:1873:                @runtime.ComputationOutput::Value(
+src/computations/extremum.mbt:1880:                @runtime.ComputationOutput::Value(self.empty_value)
+src/computations/extremum.mbt:2010:          @runtime.ComputationOutput::Value(self.normalize_output(w.output_val))
+src/computations/extremum.mbt:2014:          @runtime.ComputationOutput::Value(self.empty_value)
+src/computations/lookup.mbt:969:    @runtime.ComputationOutput::RecordPatch(patch)
+src/computations/real_dictionary.mbt:241:  @runtime.ComputationOutput::Value(val)
+src/computations/real_time.mbt:202:  @runtime.ComputationOutput::Value(computed_val)
+src/computations/record_state_machine.mbt:809:    @runtime.ComputationOutput::RecordPatch(patch)
+src/computations/scoped_sequence.mbt:2361:      @kernel.Cap::mint(),
+src/computations/scoped_sequence.mbt:2437:  let storage = controller.storage(@kernel.Cap::mint())
+src/computations/scoped_sequence.mbt:2440:    @kernel.Cap::mint(),
+src/computations/scoped_sequence.mbt:2444:        @kernel.Cap::mint(),
+src/computations/scoped_sequence.mbt:2592:  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
+src/computations/state_machine.mbt:541:      @runtime.ComputationOutput::Value(initial_val)
+src/computations/state_machine.mbt:696:      @runtime.ComputationOutput::Value(next_val)
+src/computations/summation.mbt:80:      @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:106:      @runtime.ComputationOutput::Value(encode_numeric_output(clean_sum, true))
+src/computations/summation.mbt:122:      @runtime.ComputationOutput::Value(encode_numeric_output(clean_sum, false))
+src/computations/summation.mbt:210:            return @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:222:            return @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:286:                return @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:329:            @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:350:              @runtime.ComputationOutput::Value(encoded)
+src/computations/summation.mbt:407:                return @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:473:          @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:485:          @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:542:                return @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:582:            @runtime.ComputationOutput::Value(
+src/computations/summation.mbt:593:            @runtime.ComputationOutput::Value(
+src/computations/transform.mbt:1123:            Some(v) => @runtime.ComputationOutput::Value(v)
+src/computations/transform.mbt:1131:            Some(v) => @runtime.ComputationOutput::Value(v)
+src/computations/transform.mbt:1248:            Some(v) => @runtime.ComputationOutput::Value(v)
+src/computations/transform.mbt:1356:              @runtime.ComputationOutput::Value(v)
+## 6. auto_create_host and join_key on the way into a handle, and the branches of the rule
+src/computations/agg_common.mbt:51:    auto_create_host~ : Bool,
+src/computations/agg_common.mbt:901:      auto_create_host~,
+src/computations/agg_common.mbt:904:      if auto_create_host || pairs.length() == 0 {
+src/computations/agg_common.mbt:1618:  join_key~ : @core.JoinKeySpec? = None,
+src/computations/agg_common.mbt:1619:  auto_create_host~ : Bool = false,
+src/computations/agg_common.mbt:1638:        auto_create_host~,
+src/computations/agg_common.mbt:2228:      auto_create_host~,
+src/computations/agg_common.mbt:2351:        let can_auto_create = auto_create_host &&
+src/computations/computations.mbt:9:  join_key~ : @core.JoinKeySpec? = None,
+src/computations/computations.mbt:11:  auto_create_host~ : Bool = false,
+src/computations/computations.mbt:27:          join_key~,
+src/computations/computations.mbt:28:          auto_create_host~,
+src/computations/computations.mbt:39:          join_key~,
+src/computations/computations.mbt:41:          auto_create_host~,
+src/computations/computations.mbt:52:          join_key~,
+src/computations/computations.mbt:54:          auto_create_host~,
+src/computations/computations.mbt:65:          join_key~,
+src/computations/computations.mbt:67:          auto_create_host~,
+src/computations/computations.mbt:78:          join_key~,
+src/computations/computations.mbt:79:          auto_create_host~,
+src/computations/computations.mbt:90:          join_key~,
+src/computations/computations.mbt:91:          auto_create_host~,
+src/computations/computations.mbt:129:          join_key~,
+src/computations/computations.mbt:131:          auto_create_host~,
+src/computations/computations.mbt:141:          join_key~,
+src/computations/computations.mbt:143:          auto_create_host~,
+src/computations/computations.mbt:153:          join_key~,
+src/computations/computations.mbt:155:          auto_create_host~,
+src/computations/computations.mbt:165:          join_key~,
+src/computations/computations.mbt:204:    join_key=binding.join_key,
+src/computations/computations.mbt:206:    auto_create_host=binding.auto_create_host,
+src/computations/computations.mbt:265:      join_key=binding.join_key,
+src/computations/computations.mbt:267:      auto_create_host=binding.auto_create_host,
+src/computations/computations.mbt:328:      join_key=binding.join_key,
+src/computations/computations.mbt:330:      auto_create_host=binding.auto_create_host,
+src/runtime/write_authorization.mbt:23:    target: ComputationTarget::of_binding_target(binding.target),
+src/runtime/write_authorization.mbt:43:    if binding.spec is ScopedSequence(spec) && spec == sequence {
+src/runtime/write_authorization.mbt:64:    if binding.spec is ScopedSequence(spec) &&
+src/runtime/write_authorization.mbt:65:      binding.target.canonical_key() == key &&
+src/runtime/write_authorization.mbt:223:    (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+src/runtime/write_authorization.mbt:234:    (
+src/runtime/write_authorization.mbt:235:      RelationLinks(relation~, columns~),
+src/runtime/write_authorization.mbt:246:    (RecordColumns(record~, columns~), target) => {
+src/runtime/write_authorization.mbt:263:    (
+src/runtime/write_authorization.mbt:264:      GroupHost(entity~, key_columns~, columns~),
+src/runtime/write_authorization.mbt:268:      let mut host_columns : Array[String] = []
+src/runtime/write_authorization.mbt:270:        if binding.auto_create_host && binding.target.canonical_key() == key {
+src/runtime/write_authorization.mbt:271:          let spec_join_key = match binding.spec {
+src/runtime/write_authorization.mbt:272:            Min(spec) => spec.join_key
+src/runtime/write_authorization.mbt:273:            Max(spec) => spec.join_key
+src/runtime/write_authorization.mbt:274:            LatestBy(spec) => spec.join_key
+src/runtime/write_authorization.mbt:280:            binding.join_key
+src/runtime/write_authorization.mbt:283:            host_columns = pairs.map(fn(pair) { pair.host_property })
+src/runtime/write_authorization.mbt:287:      if host_columns.is_empty() {
+src/runtime/write_authorization.mbt:292:          if !host_columns.contains(column) {
+src/runtime/write_authorization.mbt:296:        for column in host_columns {
+src/runtime/write_authorization.mbt:303:    (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+src/runtime/write_authorization.mbt:305:    (InternalState(family~), _) =>
+src/runtime/write_authorization.mbt:309:    (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+src/runtime/write_authorization.mbt:311:      Timer(host_id=Some(_)),
+src/runtime/write_authorization.mbt:314:    (ProcessFence(process~, entity~, columns~), None) => {
+src/runtime/write_authorization.mbt:326:    (EntityRows(entity~, ..), _) | (GroupHost(entity~, ..), _) =>
+src/runtime/write_authorization.mbt:328:    (RelationLinks(relation~, ..), _) => refuse(relation, "*")
+src/runtime/write_authorization.mbt:329:    (GlobalValue(key~), _) => refuse(real_dictionary_table_name, key)
+src/runtime/write_authorization.mbt:330:    (Timer(..), target) =>
+src/runtime/write_authorization.mbt:332:    (ProcessFence(process~, ..), _) => refuse(process, "attempt_fence")
+## 7. the engine behind ManagedRuntime.outbox: its interface, its fields, its hook methods
+src/async_computations/pkg.generated.mbti:235:pub fn ManagedWorker::new(@runtime.Controller, outbox? : OutboxEngine?, triggers? : ScheduledTriggerEngine?, external_processes? : ExternalProcessEngine?, config? : ManagedWorkerConfig) -> Self
+src/async_computations/pkg.generated.mbti:274:pub struct OutboxEngine {
+src/async_computations/pkg.generated.mbti:277:pub async fn OutboxEngine::ack_outbox(Self, &@driver.DatabaseDriver, Int64, String, now_ms? : Int64?) -> Bool raise AsyncError
+src/async_computations/pkg.generated.mbti:278:pub fn OutboxEngine::attach(Self, @runtime.Controller) -> Unit
+src/async_computations/pkg.generated.mbti:279:pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Ar
+src/async_computations/pkg.generated.mbti:280:pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?
+src/async_computations/pkg.generated.mbti:281:pub async fn OutboxEngine::cleanup_terminal_entries(Self, &@driver.DatabaseDriver, statuses? : Array[OutboxStatus], older_than_ms? : Int64?, topic? : String?, now_ms? : Int64?) -> Int64 raise Asyn
+src/async_computations/pkg.generated.mbti:282:pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, String, error_code? : String?, now_ms? : Int64?, secret_values? : Array[String]) -> OutboxFailOutcome raise Asy
+src/async_computations/pkg.generated.mbti:283:pub async fn OutboxEngine::find_entry(Self, &@driver.DatabaseDriver, Int64) -> OutboxEntry? raise AsyncError
+src/async_computations/pkg.generated.mbti:284:pub async fn OutboxEngine::list_entries(Self, &@driver.DatabaseDriver, topic? : String?, status? : OutboxStatus?) -> Array[OutboxEntry] raise AsyncError
+src/async_computations/pkg.generated.mbti:285:pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
+src/async_computations/pkg.generated.mbti:286:pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, topics? : Array[String]?, now_ms? : Int64?) -> Int64 raise AsyncError
+src/async_computations/pkg.generated.mbti:287:pub async fn OutboxEngine::replay_dead_letter(Self, &@driver.DatabaseDriver, entry_ids? : Array[Int64]?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+src/async_computations/pkg.generated.mbti:288:pub impl @runtime.PiiErasureHook for OutboxEngine
+src/async_computations/pkg.generated.mbti:289:pub impl @runtime.RuntimeHook for OutboxEngine
+src/async_computations/outbox.mbt:100:pub struct OutboxEngine {
+src/async_computations/outbox.mbt:101:  priv schema : EngineSchema
+src/async_computations/outbox.mbt:102:  priv clock : &@runtime.Clock
+src/async_computations/outbox.mbt:103:  priv tx_timestamps : Map[Int64, Int64]
+src/async_computations/outbox.mbt:104:  priv tx_erasure_guards : Map[Int64, Array[OutboxTxErasureGuard]]
+src/async_computations/outbox.mbt:105:}
+src/async_computations/outbox.mbt:109:pub fn OutboxEngine::new(
+src/async_computations/outbox.mbt:136:pub fn OutboxEngine::attach(
+src/async_computations/outbox.mbt:1971:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+src/async_computations/outbox.mbt:1979:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
+src/async_computations/outbox.mbt:1989:pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_finalize(
+src/async_computations/outbox.mbt:2005:pub impl @runtime.RuntimeHook for OutboxEngine with fn requires_full_old_record(
+src/async_computations/outbox.mbt:2013:pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
+src/async_computations/outbox.mbt:2386:pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+src/async_computations/outbox.mbt:2395:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+src/async_computations/outbox.mbt:2423:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
+src/async_computations/outbox.mbt:2704:pub async fn OutboxEngine::claim_outbox_batch_in_tx(
+src/async_computations/outbox.mbt:3069:pub async fn OutboxEngine::claim_outbox_batch(
+src/async_computations/outbox.mbt:3126:pub async fn OutboxEngine::ack_outbox(
+src/async_computations/outbox.mbt:3345:pub async fn OutboxEngine::fail_outbox(
+src/async_computations/outbox.mbt:3592:pub async fn OutboxEngine::reclaim_expired_leases(
+src/async_computations/outbox.mbt:3653:pub async fn OutboxEngine::replay_dead_letter(
+src/async_computations/outbox.mbt:3740:pub async fn OutboxEngine::cleanup_terminal_entries(
+src/async_computations/outbox.mbt:3811:pub async fn OutboxEngine::find_entry(
+src/async_computations/outbox.mbt:3840:pub async fn OutboxEngine::list_entries(
+src/runtime/protocol.mbt:2143:impl RuntimeHook with fn on_registered(_self, _schema) {
+src/runtime/protocol.mbt:2148:impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+src/runtime/protocol.mbt:2153:impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+src/runtime/protocol.mbt:2160:impl RuntimeHook with fn on_rollback(_self, _tx_id) {
+src/runtime/protocol.mbt:2168:impl RuntimeHook with fn requires_full_old_record(_self, _record_name) {
+src/runtime/protocol.mbt:2257:impl PiiErasureHook with fn on_registered(_self, _schema) {
+src/runtime/protocol.mbt:2262:impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+src/facade.mbt:453:  type OutboxEngine,
+src/facade.mbt:464:  compile_outbox_ddl,
+src/facade.mbt:467:  outbox_table_name,
+src/facade.mbt:632:/// (`OutboxEngine`, `ScheduledTriggerEngine`, `ExternalProcessEngine`) without introducing
+src/facade.mbt:636:  outbox : OutboxEngine?
+src/facade.mbt:643:/// computations registered and automatically instantiates and attaches `OutboxEngine`,
+src/facade.mbt:667:  let need_outbox = schema.outboxes.length() > 0 ||
+src/facade.mbt:674:  let outbox : OutboxEngine? = if need_outbox {
+src/facade.mbt:675:    let eng = OutboxEngine::new(schema, clock~)
+src/facade.mbt:695:  { controller, outbox, triggers, external_processes, }
+src/facade.mbt:1045:/// and attached managed-effect engines (`OutboxEngine`, `ScheduledTriggerEngine`,
+src/facade.mbt:1053:    outbox=self.outbox,
