@@ -97,7 +97,6 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 | `variants.py`、`variants.txt` | 57 个变体，逐处去掉登记时的告诉、各引擎的核对、两个结论各自的一半；native 与 js |
 | `acceptor-probes.txt` | 上一圈验收者的三个探针在修复之后的输出 |
 | `three-steps.txt` | 三步的历史 |
-| `../full.txt` | 三个包的全部测试，native 与 js |
 
 **改了断言的旧测试**（`src/async_computations/engine_schema_mismatch_test.mbt`，提交 `02903d6b`，准备部分没有动，其余 18 个没有改）：
 
@@ -168,7 +167,18 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 | `census.sh`、`census.txt` | 同类 |
 | `own-handle-probe.mbt.txt`、`own-handle-probe.txt` | 应用自己的 handle |
 
-# 三、要主 agent 定或登记的
+# 三、两组合在一起的检查
+
+| 文件 | 内容 |
+|---|---|
+| `full.txt` | `d558cda7` 上 async_computations、runtime、根包（含 `README.mbt.md`）的全部测试，native 与 js：94、136、446，全部通过 |
+| `green.txt` | 新测试与 `engine_schema_mismatch_test.mbt` 用 `escape-proof.sh … HEAD` 都是绿的 |
+| `interface.txt` | `moon check --deny-warn`、`moon info`、`moon fmt`，native 与 js；接口文件的变化 |
+| `merge-lane-b.txt` | 与 B 路 `81d54314` 试合并：没有冲突，两个 target 的检查与三个测试文件通过 |
+
+没有跑 `ci.sh`，由验收者在试合并上跑。
+
+# 四、要主 agent 定或登记的
 
 1. 第一组第 4 节：`fail_outbox` 的放行条件。
 2. OOS-47 可以关。台账「没有关上的」一条已改。

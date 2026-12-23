@@ -3,7 +3,8 @@
 usage: python3 -B variants.py <clone of the fix> [native|js ...] [only=<part of a name>]
 For js, NODE_PATH must name the node_modules of the original.
 Both test files are run, the first one alone if it already catches the variant. A variant that no test
-catches is printed as MISSED, one that does not compile as DOES NOT COMPILE. The clone is changed.
+catches is printed as MISSED, one that does not compile as DOES NOT COMPILE. A test that failed because
+it could not connect does not count; it is listed as such. The clone is changed.
 """
 import re, subprocess, sys
 ONLY = [a[5:] for a in sys.argv[2:] if a.startswith('only=')]
@@ -42,7 +43,7 @@ V += [
     ('an erasure does not look', O, ERASE % 'on_erase_subject', 'let (schema, table_map) = self.schema.declared()\n', OPEN),
     ('attaching counts as registering', S, 'fn EngineSchema::attached_to(', '  self.given = self.given.then(self.against(controllers))\n', '  self.registered_at(controllers)\n'),
     ('attaching tells the engine itself nothing', S, 'fn EngineSchema::attached_to(', '  self.given = self.given.then(self.against(controllers))\n', ''),
-    ('registering does not count for the hooks', S, 'fn EngineSchema::registered_at(', '  self.registered = self.registered.then(standing)\n', ''),
+    ('registering does not count for the hooks', S, 'fn EngineSchema::registered_at(', '  self.registered = self.registered.then(standing)\n', '  self.registered = self.registered\n'),
     ('registering does not count for what is given no controller', S, 'fn EngineSchema::registered_at(', '  self.given = self.given.then(standing)\n', ''),
     ('a hook goes by where the engine was attached', S, 'fn EngineSchema::declared(', 'self.refusal(self.registered)', 'self.refusal(self.given)'),
     ('fail_outbox goes by where the engine is registered', S, 'fn EngineSchema::require(', 'self.refusal(self.given)', 'self.refusal(self.registered)'),
@@ -72,7 +73,12 @@ def run(target, tests):
     r = subprocess.run(['moon', 'test', '--target', target, tests], cwd=CLONE, capture_output=True, text=True)
     out = r.stdout + r.stderr
     total = re.search(r'Total tests: (\d+), passed: (\d+), failed: (\d+)', out)
-    failed = sorted(set(re.findall(r'\("(engine (?:schema|registration): .*?)"\) failed', out)))
+    failed = set()
+    for part in re.split(r'(?m)^(?=\[fluxionlab/axiom\] test )', out):
+        m = re.search(r'\("(engine (?:schema|registration): .*?)"\) failed', part)
+        if m and 'ConnectionFailed' in part: print('\tcould not connect: ' + m.group(1))
+        elif m: failed.add(m.group(1))
+    failed = sorted(failed)
     return total, failed, out
 def verdict(name):
     missed, first = 0, None

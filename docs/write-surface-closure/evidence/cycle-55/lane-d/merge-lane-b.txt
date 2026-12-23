@@ -5,3 +5,4 @@
 src/engine_registration_test.mbt                             Total tests: 6, passed: 6, failed: 0.
 src/async_target_handed_out_test.mbt                         Total tests: 2, passed: 2, failed: 0.
 src/async_computations/engine_schema_mismatch_test.mbt       Total tests: 20, passed: 20, failed: 0.
+# At 6ef93c61 the src/ of lane B is still that of 81d54314 (git diff --stat is empty), and merge-tree reports no conflict; neither with lane-a, lane-c and the task branch.
