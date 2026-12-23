@@ -387,3 +387,583 @@ async test "the mapping the hook of a cleanup has: changed, the kernel writes as
   let declared = "Note: text=n\nLedger: "
   assert_eq(seen, ["SQLite", declared, "PostgreSQL", declared])
 }
+
+///|
+/// The arrays inside of the conditions a schema declares: the pairs by which a view joins, what
+/// the check of an entity and of a relation reads, and for which values a unique constraint of
+/// each, and a unique index, holds.
+priv struct KmcConditions {
+  pairs : Array[@core.KeyEquiJoinPair]
+  checks : Array[Array[@core.ScalarExpr]]
+  values : Array[Array[Json]]
+}
+
+///|
+fn KmcConditions::add_check(
+  self : KmcConditions,
+  check : @core.ScalarExpr,
+) -> Unit {
+  if check is Compare(lhs=Coalesce(items), ..) {
+    self.checks.push(items)
+  }
+}
+
+///|
+fn KmcConditions::add_where(
+  self : KmcConditions,
+  condition : @core.BoolExp?,
+) -> Unit {
+  if condition is Some(Atom({ op: In(values), .. })) {
+    self.values.push(values)
+  }
+}
+
+///|
+/// Those of a mapping.
+fn kmc_conditions_of(map : @storage.EntityToTableMap) -> KmcConditions {
+  guard! map.views.get("Granted").unwrap().resolved_match_exp
+    is Exists(join_pairs~, ..)
+  let out : KmcConditions = { pairs: join_pairs, checks: [], values: [], }
+  let user = map.entities.get("User").unwrap()
+  let keeps = map.relations.get("Keeps").unwrap()
+  for spec in [..user.managed_constraints, ..keeps.managed_constraints] {
+    if spec.check_expr is Some(check) {
+      out.add_check(check)
+    }
+    out.add_where(spec.where_clause)
+  }
+  for spec in [..user.indexes, ..keeps.indexes] {
+    out.add_where(spec.where_clause)
+  }
+  out
+}
+
+///|
+/// `Granted` are the users whose `code` a grant names; `seen` copies them. No age and no level is
+/// below 0, no two users have the name `x`, or the city `y`, and no two of `Keeps` have the level 7.
+fn kmc_conditions_schema() -> @core.Schema raise {
+  let not_negative = (column : String) => {
+    @core.ScalarExpr::Compare(
+      op=Gte,
+      lhs=Coalesce([Column(column), IntLit(0L)]),
+      rhs=IntLit(0L),
+    )
+  }
+  let only = (column : String, value : Json) => {
+    Some(@core.BoolExp::atom(column, In([value])))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "kernel_map_conditions",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Seen", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Grant", properties=[@core.Property::string("who")]),
+        @core.Entity::new("Pet", properties=[@core.Property::string("text")]),
+        @core.Entity::new(
+          "User",
+          properties=[
+            @core.Property::string("code"),
+            @core.Property::string("other", nullable=true),
+            @core.Property::string("name", nullable=true),
+            @core.Property::string("city", nullable=true),
+            @core.Property::int("age", nullable=true),
+          ],
+          constraints=[
+            @core.UniqueConstraint::new(
+              "one_x",
+              ["name"],
+              where_clause=only("name", Json::string("x")),
+            ),
+          ],
+          indexes=[
+            @core.IndexSpec::new(
+              "one_y",
+              ["city"],
+              unique=true,
+              where_clause=only("city", Json::string("y")),
+            ),
+          ],
+          check_constraints=[
+            @core.CheckConstraint::new("age", not_negative("age")),
+          ],
+        ),
+        @core.Entity::filtered(
+          "Granted",
+          base_entity="User",
+          match_exp=@core.BoolExp::exists(target_entity="Grant", join_pairs=[
+            @core.KeyEquiJoinPair::new(
+              host_property="code",
+              source_property="who",
+            ),
+          ]),
+        ),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Keeps"),
+          source="User",
+          source_property="pets",
+          target="Pet",
+          target_property="keepers",
+          cardinality=ManyToMany,
+          properties=[@core.Property::int("level", nullable=true)],
+          constraints=[
+            @core.UniqueConstraint::new(
+              "one_7",
+              ["level"],
+              where_clause=only("level", Json::number(7)),
+            ),
+          ],
+          check_constraints=[
+            @core.CheckConstraint::new("level", not_negative("level")),
+          ],
+        ),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="act",
+          action=@core.Action::new("act", kind=@core.ActionKind::Create),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=@core.BindingTarget::Entity("Made"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="made", data_deps=[
+              @core.DataDepSpec::new(
+                "s",
+                RecordDep(
+                  record_name="Src",
+                  attribute_query=["text"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("seen"),
+          target=@core.BindingTarget::Entity("Seen"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=DataTrack(record_name="Granted", attribute_query=["code"]),
+              callback_name="copy",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// What becomes of a series of writes where `change` is made before the kernel makes the tables, or
+/// by a computation; of a context or a controller it is given the schema.
+async fn kmc_conditions_kept(
+  driver : &@driver.DatabaseDriver,
+  before_setup~ : Bool,
+  change : (@core.Schema) -> Unit,
+) -> String {
+  let schema = kmc_conditions_schema()
+  let turn : Ref[KmcCode] = Ref(_ => ())
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "made",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(async fn(
+        ctx,
+        _host,
+        _deps,
+      ) raise @runtime.RuntimeError {
+        (turn.val)(ctx)
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  callbacks.register_transform_data("copy", (_ctx, row) => {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("text", row.get("code").unwrap_or(kmc_text("none")))]),
+      ),
+    ]
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  let act : Ref[async (@runtime.ActionWriteContext) -> Unit] = Ref(_ => ())
+  ctrl.register_action("act", async fn(write, _ctx) { (act.val)(write) })
+  if before_setup {
+    change(ctrl.schema)
+  }
+  ctrl.setup()
+  if !before_setup {
+    turn.val = ctx => change(ctx.schema())
+  }
+  let told : Array[String] = []
+  let go = async fn(
+    what : String,
+    code : async (@runtime.ActionWriteContext) -> Unit,
+  ) {
+    act.val = code
+    told.push(
+      try {
+        ignore(ctrl.dispatch("act", @runtime.InteractionContext::new()))
+        "\{what}: made"
+      } catch {
+        _ => "\{what}: refused"
+      },
+    )
+  }
+  let user = async fn(
+    what : String,
+    fields : Array[(String, @driver.SqlValue)],
+  ) {
+    go(what, async fn(write) {
+      ignore(
+        write.create_fact(
+          "User",
+          Map::from_array([("code", kmc_text(what)), ..fields]),
+        ),
+      )
+    })
+  }
+  go("turn", async fn(write) {
+    ignore(write.create_fact("Src", Map([("text", kmc_text("s"))])))
+  })
+  go("grant", async fn(write) {
+    ignore(write.create_fact("Grant", Map([("who", kmc_text("c1"))])))
+  })
+  user("c1", [("other", kmc_text("o1")), ("age", Int(1L))])
+  user("c2", [("other", kmc_text("c1"))])
+  user("age below 0", [("age", Int(-1L))])
+  user("an x", [("name", kmc_text("x"))])
+  user("another x", [("name", kmc_text("x"))])
+  user("a y", [("city", kmc_text("y"))])
+  user("another y", [("city", kmc_text("y"))])
+  for level in [7L, 7L, 1L, 1L, -1L] {
+    go("level \{level}", async fn(write) {
+      let user = write.create_fact("User", Map([("code", kmc_text("k"))]))
+      let pet = write.create_fact("Pet", Map([("text", kmc_text("p"))]))
+      ignore(
+        write.create_relation(
+          "Keeps",
+          user.id().unwrap(),
+          pet.id().unwrap(),
+          properties=Map([("level", Int(level))]),
+        ),
+      )
+    })
+  }
+  "\{told.join(", ")}\n\{kmc_rows(driver, ["Seen"])}"
+}
+
+///|
+/// What an application may do to the conditions of a mapping of its own, one kind at a time.
+let kmc_condition_changes : Array[(String, (KmcConditions) -> Unit)] = [
+  ("nothing", _ => ()),
+  (
+    "by which a view joins",
+    found => {
+      found.pairs[0] = @core.KeyEquiJoinPair::new(
+        host_property="other",
+        source_property="who",
+      )
+    },
+  ),
+  (
+    "what the checks read",
+    found => {
+      for items in found.checks {
+        items[0] = IntLit(-1L)
+      }
+    },
+  ),
+  (
+    "for which values the unique ones hold",
+    found => {
+      for values in found.values {
+        values[0] = match values[0] {
+          Number(_, ..) => Json::number(1)
+          _ => Json::string("z")
+        }
+      }
+    },
+  ),
+]
+
+///|
+async fn kmc_conditions_on_both(
+  prefix : String,
+  conditions : (@core.Schema) -> KmcConditions,
+) -> (String, String) {
+  let seen : Array[String] = []
+  let declared : Array[String] = []
+  for before_setup in [true, false] {
+    for change in kmc_condition_changes {
+      kmc_on_both(prefix, async fn(driver, on) {
+        let what = "\{on}, \{change.0}, before the setup: \{before_setup}"
+        let kept = kmc_conditions_kept(driver, before_setup~, schema => {
+          let found = conditions(schema)
+          assert_true(
+            found.pairs.length() == 1 &&
+            found.checks.length() == 2 &&
+            found.values.length() == 3,
+          ) catch {
+            _ => seen.push("not all conditions were found")
+          }
+          (change.1)(found)
+        })
+        seen.push("\{what}\n\{kept}")
+        declared.push(
+          "\{what}\nturn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused\nSeen: text=c1",
+        )
+      })
+    }
+  }
+  (seen.join("\n"), declared.join("\n"))
+}
+
+///|
+/// A mapping the application makes for itself has conditions of its own too: whatever becomes of
+/// them, the kernel makes the tables, writes and propagates as it is declared.
+async test "a mapping of the application's own: its conditions changed, the kernel goes by those declared" {
+  let (seen, declared) = kmc_conditions_on_both("kmc_conditions", schema => {
+    kmc_conditions_of(@storage.EntityToTableMap::from_schema(schema))
+  })
+  assert_eq(seen, declared)
+}
+
+///|
+/// Everything of which a mapping may hold an array or an object: views that join, compare and are
+/// made of others, constraints, indexes and checks of an entity, a relation, and the inputs of a
+/// merged entity and a merged relation.
+#cfg(target="js")
+fn kmc_every_condition_schema() -> @core.Schema raise {
+  let one_of = (column : String) => {
+    @core.BoolExp::atom(column, In([Json::string("a"), Json::string("b")]))
+  }
+  let joined = @core.KeyEquiJoinPair::new(
+    host_property="name",
+    source_property="who",
+  )
+  let object = Json::object(Map([("a", Json::array([Json::number(1)]))]))
+  let constraints = (column : String) => {
+    [
+      @core.UniqueConstraint::new(
+        "uq_\{column}",
+        [column],
+        where_clause=Some(
+          Or(
+            Not(one_of(column)),
+            And(
+              Atom({ key: column, op: Ne(object), }),
+              Atom({ key: column, op: NotIn([object, Json::string("c")]), }),
+            ),
+          ),
+        ),
+      ),
+    ]
+  }
+  let checks = (column : String) => {
+    let read = @core.ScalarExpr::Coalesce([Column(column), StringLit("")])
+    [
+      @core.CheckConstraint::new(
+        "ck_\{column}",
+        And(
+          Or(
+            Compare(op=Ne, lhs=read, rhs=StringLit("q")),
+            Not(IsNull(Coalesce([Column(column), StringLit("")]))),
+          ),
+          If(
+            cond=IsNotNull(Coalesce([Column(column), StringLit("")])),
+            then_expr=BoolLit(true),
+            else_expr=Compare(
+              op=Eq,
+              lhs=Coalesce([Column(column), StringLit("")]),
+              rhs=StringLit("r"),
+            ),
+          ),
+        ),
+      ),
+    ]
+  }
+  let indexes = (column : String) => {
+    [
+      @core.IndexSpec::new(
+        "ix_\{column}",
+        [column],
+        where_clause=Some(one_of(column)),
+      ),
+    ]
+  }
+  let record = (name : String) => {
+    @core.Entity::new(
+      name,
+      properties=[
+        @core.Property::string("name", nullable=true),
+        @core.Property::json(
+          "data",
+          nullable=true,
+          default_value=Some(Literal(object)),
+        ),
+      ],
+      constraints=constraints("name"),
+      check_constraints=checks("name"),
+      indexes=indexes("name"),
+    )
+  }
+  let relation = (name : String, source : String) => {
+    @core.Relation::new(
+      name=Some(name),
+      source~,
+      source_property="\{name}_to",
+      target="Grant",
+      target_property="\{name}_of",
+      cardinality=ManyToMany,
+      properties=[@core.Property::string("note", nullable=true)],
+      constraints=constraints("note"),
+      check_constraints=checks("note"),
+      indexes=indexes("note"),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "kernel_map_every_condition",
+      entities=[
+        record("User"),
+        record("Cat"),
+        record("Dog"),
+        @core.Entity::new("Grant", properties=[@core.Property::string("who")]),
+        @core.Entity::merged("Pet", input_entities=["Cat", "Dog"]),
+        @core.Entity::filtered(
+          "Granted",
+          base_entity="User",
+          match_exp=And(
+            one_of("name"),
+            Or(
+              Exists(
+                target_entity="Grant",
+                join_pairs=[joined],
+                filter=one_of("who"),
+              ),
+              Not(
+                NotExists(
+                  target_entity="Grant",
+                  join_pairs=[joined],
+                  filter=one_of("who"),
+                ),
+              ),
+            ),
+          ),
+        ),
+        @core.Entity::filtered(
+          "GrantedToo",
+          base_entity="Granted",
+          match_exp=Exists(
+            target_entity="Grant",
+            join_pairs=[joined],
+            filter=True,
+          ),
+        ),
+        @core.Entity::filtered(
+          "SomePet",
+          base_entity="Pet",
+          match_exp=one_of("name"),
+        ),
+        @core.Entity::filtered(
+          "WithData",
+          base_entity="User",
+          match_exp=@core.BoolExp::atom("data", Eq(object)),
+        ),
+      ],
+      relations=[
+        relation("Has", "User"),
+        relation("Likes", "User"),
+        relation("Shares", "User"),
+        @core.Relation::merged(
+          name="Touches",
+          input_relations=["Likes", "Shares"],
+          source="User",
+          source_property="touches",
+          target="Grant",
+          target_property="touched",
+          cardinality=ManyToMany,
+        ),
+        @core.Relation::filtered(
+          name="HasSome",
+          base_relation="Has",
+          source="User",
+          source_property="some",
+          target="Grant",
+          target_property="some_of",
+          cardinality=ManyToMany,
+          match_exp=one_of("note"),
+        ),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="act",
+          action=@core.Action::new("act", kind=@core.ActionKind::Create),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+#cfg(target="js")
+#external
+type KmcJs
+
+///|
+#cfg(target="js")
+fn[T] kmc_js(value : T) -> KmcJs = "%identity"
+
+///|
+/// How many arrays and maps are reached from `a`, and by which paths those that `b` reaches too.
+#cfg(target="js")
+extern "js" fn kmc_shared(a : KmcJs, b : KmcJs) -> String =
+  #| (a, b) => {
+  #|   const reached = root => {
+  #|     const seen = new Map(), next = [[root, '']];
+  #|     while (next.length) {
+  #|       const [o, path] = next.pop();
+  #|       if (o === null || typeof o !== 'object' || seen.has(o)) continue;
+  #|       seen.set(o, path);
+  #|       for (const k of Object.keys(o)) next.push([o[k], path + '.' + k]);
+  #|     }
+  #|     return seen;
+  #|   };
+  #|   const mutable = o => Array.isArray(o) || ArrayBuffer.isView(o) || ('entries' in o && ('head' in o || 'size' in o));
+  #|   const of_a = [...reached(a)].filter(([o]) => mutable(o)), of_b = reached(b);
+  #|   const both = of_a.filter(([o]) => of_b.has(o)).map(([, path]) => path);
+  #|   return (of_a.length > 200 ? 'over 200' : of_a.length) + ' reached, shared: ' + (both.length > 200 ? 'over 200' : both.length ? both.sort().join('\n') : 'none');
+  #| }
+
+///|
+/// Not by a list of what there is: whatever can be changed in place and is reached from the mapping
+/// the kernel writes by is asked whether it is reached from what an application has.
+#cfg(target="js")
+test "the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema" {
+  let schema = kmc_every_condition_schema()
+  let kernel = @storage.ERStorage::new(schema, Sqlite).table_map(
+    @kernel.Cap::mint(),
+  )
+  let own = @storage.EntityToTableMap::from_schema(schema)
+  assert_eq(kernel, own)
+  assert_eq([kernel, own].map(map => kmc_shared(kmc_js(kernel), kmc_js(map))), [
+    "over 200 reached, shared: over 200", "over 200 reached, shared: none",
+  ])
+  assert_eq(
+    kmc_shared(kmc_js(kernel), kmc_js(schema)),
+    "over 200 reached, shared: none",
+  )
+}
