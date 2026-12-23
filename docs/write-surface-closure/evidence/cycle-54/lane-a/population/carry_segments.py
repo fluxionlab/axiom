@@ -16,6 +16,11 @@
 #     moon.pkg or the whole import block.
 # A row is 重裁 when a declaration or a premise differs or cannot be resolved, 沿用 otherwise.
 #
+# After these rows come the rows of population-additions.md that have a class (ledger N-243 (2)), closing ones included. All their positions are of
+# one commit, that of 「位置取自 <commit>」 in the row, which is also the one of the last adjudication; a population row they cite is read as above,
+# a row of population-additions.md on its own commit. A row of which something cannot be read, and nothing that was read has changed, is
+# 读不出: it is to be read by hand, it is not carried. A row asked for that neither file has is reported.
+#
 # usage (repository root):
 #   python3 -B carry_segments.py <pop-rev> <bases.tsv> <target> <work dir> [row,row,...]
 # Without a list: the rows locked before step (8) on <pop-rev>, with a disposition that is not a closing one and no premise left to land;
@@ -31,6 +36,7 @@ only = sys.argv[5].split(',') if len(sys.argv) > 5 else None
 os.makedirs(work, exist_ok=True)
 repo = os.getcwd()
 rows, steps, paras = c.read_pop(repo, f'{poprev}:{c.POP_PATH}')
+adds = {k: v for k, v in c.read_pop(repo, f'{poprev}:docs/write-surface-closure/population-additions.md')[0].items() if v['cls'] != '未归类'}
 last = {l.split('\t')[0]: l.split('\t')[1] for l in open(basesf, encoding='utf-8') if l.strip()}
 log, trees = [], {}
 
@@ -100,26 +106,38 @@ def segments(rid, basis):
     return out
 
 
+ADD_MARK = re.compile(r'位置取自 (?:M-05 第 \(5\) 步提交 )?([0-9a-f]{7})')
+
+
+def written_on(rid):
+    """The commit of the positions of a row of population-additions.md; None when it names none or several."""
+    found = set(ADD_MARK.findall(adds[rid]['pos'] + adds[rid]['basis']))
+    return found.pop() if len(found) == 1 else None
+
+
+def own_position(rid):
+    """(tree, path, line) of the 位置 of a row; None when it has none that can be read."""
+    if rid in rows:
+        f, l = rows[rid]['pos'].rsplit(':', 1)
+        return tree(OLD)[1], f, int(l)
+    m = re.match(r'(src/[^`:]+):(\d+)', adds[rid]['pos'])
+    return (tree(written_on(rid))[1], m[1], int(m[2])) if m and written_on(rid) else None
+
+
 t_norm = tree(target)[2]
 o_raw = tree(OLD)[1]
-n = {'重裁': [], '沿用': []}
-print('id\tverdict\tdisposition\tstep\tlast adjudicated on\tparts\treasons')
-for rid, r in rows.items():
-    disp, step = steps[rid]['disp'], steps[rid]['step']
-    if only is not None and rid not in only:
-        continue
-    if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定' or STEP8.search(r['basis'])):
-        continue
-    marks = MARK.findall(r['basis'])
-    base = last.get(rid, marks[-1] if marks else OLD) if only is None else marks[-1]
+
+
+def judge(rid, r, base, segs, cited):
+    """What of a row changed between `base` and the target, or cannot be read."""
     b_norm = tree(base)[2]
     ids, why = [], []
-    f, l = r['pos'].rsplit(':', 1)
-    x, err = c.resolve(o_raw, f, int(l), int(l))
+    own = own_position(rid)
+    f = own and own[1]
+    x, err = c.resolve(own[0], f, own[2], own[2]) if own else (None, 'no position: ' + r['pos'][:60])
     ids += [('own', y) for y in x] if not err else []
     if err:
         why.append('unresolved-own:' + err)
-    segs = segments(rid, r['basis'])
     for rev, text in segs:
         raw = tree(rev)[1]
         cells = [('cite', text, f)] + [('sec ' + s, paras[s], None) for s in sorted(set(c.SEC_RE.findall(text))) if s in paras]
@@ -141,9 +159,9 @@ for rid, r in rows.items():
                 for y in ok:
                     ids += [(role, z) for z in y]
         for cid in c.expand_ids(text):
-            if cid != rid and cid in rows:
-                cf, cl = rows[cid]['pos'].rsplit(':', 1)
-                y, e = c.resolve(o_raw, cf, int(cl), int(cl))
+            if cid != rid and cid in cited:
+                at = own_position(cid)
+                y, e = c.resolve(at[0], at[1], at[2], at[2]) if at else (None, 'no position')
                 ids += [('row ' + cid, z) for z in y] if not e else []
                 if e:
                     why.append(f'unresolved-row:{cid}:{e}')
@@ -159,8 +177,39 @@ for rid, r in rows.items():
         if e1 or e2 or bt != tt:
             st = 'not-on-base' if e1 else 'gone' if e2 else 'differs'
             why.append(f'{st}[{role}]:{c.show(i)}')
-    why = list(dict.fromkeys(why))
+    return list(dict.fromkeys(why))
+
+
+n = {'重裁': [], '沿用': []}
+print('id\tverdict\tdisposition\tstep\tlast adjudicated on\tparts\treasons')
+for rid, r in rows.items():
+    disp, step = steps[rid]['disp'], steps[rid]['step']
+    if only is not None and rid not in only:
+        continue
+    if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定' or STEP8.search(r['basis'])):
+        continue
+    marks = MARK.findall(r['basis'])
+    base = last.get(rid, marks[-1] if marks else OLD) if only is None else marks[-1]
+    segs = segments(rid, r['basis'])
+    why = judge(rid, r, base, segs, rows)
     n['重裁' if why else '沿用'].append(rid)
     print('\t'.join([rid, '重裁' if why else '沿用', disp, step, base, ','.join(s[0] for s in segs), ' ; '.join(why) or '-']))
 for k, v in n.items():
     print(f'# {k} {len(v)}: {" ".join(v)}')
+
+n = {'重裁': [], '沿用': [], '读不出': []}
+asked = [rid for rid in adds if only is None or rid in only]
+if asked:
+    print('# population-additions.md\nid\tverdict\tclass\tstep\tlast adjudicated on\tparts\treasons')
+for rid in asked:
+    base = written_on(rid)
+    why = judge(rid, adds[rid], base, [(base, adds[rid]['basis'])], {**rows, **adds}) if base else ['no one commit the positions are of']
+    verdict = '重裁' if any(w.startswith(('differs', 'gone', 'not-on-base', 'premise-differs')) for w in why) else '读不出' if why else '沿用'
+    n[verdict].append(rid)
+    print('\t'.join([rid, verdict, adds[rid]['cls'], '-', base or '-', base or '-', ' ; '.join(why) or '-']))
+if asked:
+    for k, v in n.items():
+        print(f'# {k} {len(v)}: {" ".join(v)}')
+missing = [rid for rid in only or [] if rid not in rows and rid not in adds]
+if missing:
+    sys.exit('no such row with a class: ' + ' '.join(missing))
