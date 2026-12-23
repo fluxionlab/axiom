@@ -1,0 +1,641 @@
+# b6663a9
+## 1. the rows in the interface files
+src/pkg.generated.mbti:228:pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
+src/runtime/pkg.generated.mbti:16:pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:22:pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
+src/runtime/pkg.generated.mbti:36:pub fn output_write_error(String, RuntimeError) -> RuntimeError
+src/runtime/pkg.generated.mbti:228:pub fn ComputationContext::declared_sequence(Self) -> @core.ScopedSequenceSpec?
+src/runtime/pkg.generated.mbti:244:pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
+src/runtime/pkg.generated.mbti:245:pub fn ComputationContext::require_own_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:348:pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
+src/runtime/pkg.generated.mbti:350:pub fn ComputationTarget::record_name(Self) -> String
+src/runtime/pkg.generated.mbti:848:pub fn TimerScheduleRequest::new(computation_id~ : String, trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
+src/runtime/pkg.generated.mbti:888:  fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+src/storage/pkg.generated.mbti:43:pub let external_process_settlement_prefix : String
+src/storage/pkg.generated.mbti:69:pub fn not_computation_timer_sql(String) -> String
+src/storage/pkg.generated.mbti:215:pub(all) struct ComputationTimer {
+src/storage/pkg.generated.mbti:220:pub fn ComputationTimer::from_key(String) -> Self?
+src/storage/pkg.generated.mbti:221:pub fn ComputationTimer::key(Self) -> String
+src/storage/pkg.generated.mbti:275:pub async fn ERStorage::change_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> RecordMutationEvent? raise StorageError
+src/storage/pkg.generated.mbti:277:pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
+src/storage/pkg.generated.mbti:323:pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
+src/storage/pkg.generated.mbti:531:pub fn InternalStateSlot::family(Self) -> InternalStateFamily
+## 2. declared_computation_id: this commit, the baseline e225a67 (none = no output), then 8b7dec2
+--
+8b7dec2:src/runtime/pkg.generated.mbti:23:pub fn declared_computation_id(@core.ComputationBinding) -> String
+## 3. bodies
+src/runtime/protocol.mbt:1787:pub fn declared_async_computation(
+src/runtime/protocol.mbt:1788:  schema : @core.Schema,
+src/runtime/protocol.mbt:1789:  target_key : String,
+src/runtime/protocol.mbt:1790:) -> ComputationOwner? {
+src/runtime/protocol.mbt:1791:  for binding in schema.resolved_bindings() {
+src/runtime/protocol.mbt:1792:    if binding.target.canonical_key() == target_key &&
+src/runtime/protocol.mbt:1793:      binding.spec.async_config() is Some(_) {
+src/runtime/protocol.mbt:1794:      return Some(ComputationOwner::of_binding(binding))
+src/runtime/protocol.mbt:1795:    }
+src/runtime/protocol.mbt:1796:  }
+src/runtime/protocol.mbt:1797:  None
+src/runtime/protocol.mbt:1798:}
+src/runtime/protocol.mbt:930:pub fn ComputationContext::declared_sequence(
+src/runtime/protocol.mbt:931:  self : ComputationContext,
+src/runtime/protocol.mbt:932:) -> @core.ScopedSequenceSpec? {
+src/runtime/protocol.mbt:933:  self.active_owner.bind(fn(owner) {
+src/runtime/protocol.mbt:934:    sequence_of_owner(self.storage.schema, owner)
+src/runtime/protocol.mbt:935:  })
+src/runtime/protocol.mbt:936:}
+src/runtime/protocol.mbt:662:pub fn ComputationContext::own_timer(
+src/runtime/protocol.mbt:663:  self : ComputationContext,
+src/runtime/protocol.mbt:664:  trigger_key : String,
+src/runtime/protocol.mbt:665:) -> @storage.ComputationTimer? {
+src/runtime/protocol.mbt:666:  match (@storage.ComputationTimer::from_key(trigger_key), self.active_owner) {
+src/runtime/protocol.mbt:667:    (Some(timer), Some(owner)) if timer.computation_id == owner.id =>
+src/runtime/protocol.mbt:668:      Some(timer)
+src/runtime/protocol.mbt:669:    _ => None
+src/runtime/protocol.mbt:670:  }
+src/runtime/protocol.mbt:671:}
+src/runtime/protocol.mbt:47:pub fn ComputationTarget::record_name(self : ComputationTarget) -> String {
+src/runtime/protocol.mbt:48:  match self {
+src/runtime/protocol.mbt:49:    Global(name) | Entity(name) | Relation(name) => name
+src/runtime/protocol.mbt:50:    Property(entity~, ..) => entity
+src/runtime/protocol.mbt:51:    Properties(record~, ..) => record
+src/runtime/protocol.mbt:52:  }
+src/runtime/protocol.mbt:53:}
+src/runtime/protocol.mbt:131:pub fn TimerScheduleRequest::new(
+src/runtime/protocol.mbt:132:  computation_id~ : String,
+src/runtime/protocol.mbt:133:  trigger_key~ : String,
+src/runtime/protocol.mbt:134:  record_name~ : String,
+src/runtime/protocol.mbt:135:  record_id~ : String,
+src/runtime/protocol.mbt:136:  due_at_ms~ : Int64,
+src/runtime/protocol.mbt:137:  generation_fence~ : Int64 = 0L,
+src/runtime/protocol.mbt:138:  payload_json~ : String? = None,
+src/runtime/protocol.mbt:139:  cancel~ : Bool = false,
+src/runtime/protocol.mbt:140:) -> TimerScheduleRequest {
+src/runtime/protocol.mbt:141:  {
+src/runtime/protocol.mbt:142:    computation_id,
+src/runtime/protocol.mbt:143:    trigger_key,
+src/runtime/protocol.mbt:144:    record_name,
+src/runtime/protocol.mbt:145:    record_id,
+src/runtime/protocol.mbt:146:    due_at_ms,
+src/runtime/protocol.mbt:147:    generation_fence,
+src/runtime/protocol.mbt:148:    payload_json,
+src/runtime/protocol.mbt:149:    cancel,
+src/runtime/protocol.mbt:150:  }
+src/runtime/protocol.mbt:151:}
+src/runtime/protocol.mbt:74:pub fn ComputationTarget::of_binding_target(
+src/runtime/protocol.mbt:75:  target : @core.BindingTarget,
+src/runtime/protocol.mbt:76:) -> ComputationTarget {
+src/runtime/protocol.mbt:77:  match target {
+src/runtime/protocol.mbt:78:    @core.BindingTarget::Global(name) => Global(name)
+src/runtime/protocol.mbt:79:    @core.BindingTarget::Entity(name) => Entity(name)
+src/runtime/protocol.mbt:80:    @core.BindingTarget::Relation(name) => Relation(name)
+src/runtime/protocol.mbt:81:    @core.BindingTarget::Property(record~, property~) =>
+src/runtime/protocol.mbt:82:      Property(entity=record, property~)
+src/runtime/protocol.mbt:83:    @core.BindingTarget::Properties(record~, properties~) =>
+src/runtime/protocol.mbt:84:      Properties(record~, properties=properties.copy())
+src/runtime/protocol.mbt:85:  }
+src/runtime/protocol.mbt:86:}
+src/runtime/write_authorization.mbt:51:fn sequence_of_owner(
+src/runtime/write_authorization.mbt:52:  schema : @core.Schema,
+src/runtime/write_authorization.mbt:53:  owner : ComputationOwner,
+src/runtime/write_authorization.mbt:54:) -> @core.ScopedSequenceSpec? {
+src/runtime/write_authorization.mbt:55:  let key = owner.target.source_key()
+src/runtime/write_authorization.mbt:56:  for binding in schema.resolved_bindings() {
+src/runtime/write_authorization.mbt:57:    if binding.spec is ScopedSequence(spec) &&
+src/runtime/write_authorization.mbt:58:      binding.target.canonical_key() == key &&
+src/runtime/write_authorization.mbt:59:      binding.computation_id() == owner.id {
+src/runtime/write_authorization.mbt:60:      return Some(spec)
+src/runtime/write_authorization.mbt:61:    }
+src/runtime/write_authorization.mbt:62:  }
+src/runtime/write_authorization.mbt:63:  None
+src/runtime/write_authorization.mbt:64:}
+src/runtime/write_authorization.mbt:340:pub fn output_write_error(
+src/runtime/write_authorization.mbt:341:  computation : String,
+src/runtime/write_authorization.mbt:342:  err : RuntimeError,
+src/runtime/write_authorization.mbt:343:) -> RuntimeError {
+src/runtime/write_authorization.mbt:344:  let failed = fn(what : String, property : String, record : String) {
+src/runtime/write_authorization.mbt:345:    RuntimeError::ComputationFailed(
+src/runtime/write_authorization.mbt:346:      computation~,
+src/runtime/write_authorization.mbt:347:      message="output attempted to write \{what} property '\{property}' on '\{record}'",
+src/runtime/write_authorization.mbt:348:    )
+src/runtime/write_authorization.mbt:349:  }
+src/runtime/write_authorization.mbt:350:  match err {
+src/runtime/write_authorization.mbt:351:    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+src/runtime/write_authorization.mbt:352:      failed("unowned", field, entity)
+src/runtime/write_authorization.mbt:353:    RuntimeError::Storage(
+src/runtime/write_authorization.mbt:354:      @storage.StorageError::UnknownProperty(entity~, property~),
+src/runtime/write_authorization.mbt:355:    ) => failed("unknown", property, entity)
+src/runtime/write_authorization.mbt:356:    _ => err
+src/runtime/write_authorization.mbt:357:  }
+src/runtime/write_authorization.mbt:358:}
+src/runtime/write_authorization.mbt:163:pub fn authorize_computation_write(
+src/runtime/write_authorization.mbt:164:  _cap : @kernel.Cap,
+src/runtime/write_authorization.mbt:165:  schema~ : @core.Schema,
+src/runtime/write_authorization.mbt:166:  table_map~ : @storage.EntityToTableMap,
+src/runtime/write_authorization.mbt:167:  owner~ : ComputationOwner?,
+src/runtime/write_authorization.mbt:168:  request~ : ComputationWriteRequest,
+src/runtime/write_authorization.mbt:169:) -> Unit raise RuntimeError {
+src/runtime/write_authorization.mbt:170:  let refuse = fn(entity : String, field : String) -> Unit raise RuntimeError {
+src/runtime/write_authorization.mbt:171:    raise RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
+src/runtime/write_authorization.mbt:172:  }
+src/runtime/write_authorization.mbt:173:  let unknown = fn(
+src/runtime/write_authorization.mbt:174:    entity : String,
+src/runtime/write_authorization.mbt:175:    property : String,
+src/runtime/write_authorization.mbt:176:  ) -> Unit raise RuntimeError {
+src/runtime/write_authorization.mbt:177:    raise RuntimeError::Storage(
+src/runtime/write_authorization.mbt:178:      @storage.StorageError::UnknownProperty(entity~, property~),
+src/runtime/write_authorization.mbt:179:    )
+src/runtime/write_authorization.mbt:180:  }
+src/runtime/write_authorization.mbt:181:  let owned_by_other = fn(record : String, column : String) -> Bool {
+src/runtime/write_authorization.mbt:182:    schema.is_derived_field(record, column) &&
+src/runtime/write_authorization.mbt:183:    !schema.accepts_manual_value(record, column)
+src/runtime/write_authorization.mbt:184:  }
+src/runtime/write_authorization.mbt:185:  let entity_table = fn(entity : String) -> String {
+src/runtime/write_authorization.mbt:186:    match table_map.get_merged_entity_input(entity) {
+src/runtime/write_authorization.mbt:187:      Some(input) => input.physical_base_name
+src/runtime/write_authorization.mbt:188:      None => entity
+src/runtime/write_authorization.mbt:189:    }
+src/runtime/write_authorization.mbt:190:  }
+src/runtime/write_authorization.mbt:191:  // An input of a merged record shares its table with the other inputs; their
+src/runtime/write_authorization.mbt:192:  // columns are not its columns.
+src/runtime/write_authorization.mbt:193:  let entity_column = fn(
+src/runtime/write_authorization.mbt:194:    entity : String,
+src/runtime/write_authorization.mbt:195:    column : String,
+src/runtime/write_authorization.mbt:196:  ) -> @storage.ColumnMapping? {
+src/runtime/write_authorization.mbt:197:    match table_map.get_merged_entity_input(entity) {
+src/runtime/write_authorization.mbt:198:      Some(input) if !input.writable_properties.contains(column) => None
+src/runtime/write_authorization.mbt:199:      _ =>
+src/runtime/write_authorization.mbt:200:        table_map
+src/runtime/write_authorization.mbt:201:        .get_entity(entity_table(entity))
+src/runtime/write_authorization.mbt:202:        .bind(fn(mapping) { mapping.column_by_property.get(column) })
+src/runtime/write_authorization.mbt:203:    }
+src/runtime/write_authorization.mbt:204:  }
+src/runtime/write_authorization.mbt:205:  let relation_has = fn(relation : String, column : String) -> Bool {
+src/runtime/write_authorization.mbt:206:    match table_map.get_merged_relation_input(relation) {
+src/runtime/write_authorization.mbt:207:      Some(input) => input.writable_properties.contains(column)
+src/runtime/write_authorization.mbt:208:      None =>
+src/runtime/write_authorization.mbt:209:        match table_map.get_relation(relation) {
+src/runtime/write_authorization.mbt:210:          Some(mapping) => mapping.column_by_property.contains(column)
+src/runtime/write_authorization.mbt:211:          None => false
+src/runtime/write_authorization.mbt:212:        }
+src/runtime/write_authorization.mbt:213:    }
+src/runtime/write_authorization.mbt:214:  }
+src/runtime/write_authorization.mbt:215:  match (request, owner.map(fn(o) { o.target })) {
+src/runtime/write_authorization.mbt:216:    (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+src/runtime/write_authorization.mbt:217:      owned =>
+src/runtime/write_authorization.mbt:218:      for column in columns {
+src/runtime/write_authorization.mbt:219:        match entity_column(entity, column) {
+src/runtime/write_authorization.mbt:220:          None => unknown(entity, column)
+src/runtime/write_authorization.mbt:221:          Some(mapping) =>
+src/runtime/write_authorization.mbt:222:            if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:223:              refuse(entity, column)
+src/runtime/write_authorization.mbt:224:            }
+src/runtime/write_authorization.mbt:225:        }
+src/runtime/write_authorization.mbt:226:      }
+src/runtime/write_authorization.mbt:227:    (
+src/runtime/write_authorization.mbt:228:      RelationLinks(relation~, columns~),
+src/runtime/write_authorization.mbt:229:      Some(ComputationTarget::Relation(owned)),
+src/runtime/write_authorization.mbt:230:    ) if relation == owned =>
+src/runtime/write_authorization.mbt:231:      for column in columns {
+src/runtime/write_authorization.mbt:232:        if !relation_has(relation, column) {
+src/runtime/write_authorization.mbt:233:          unknown(relation, column)
+src/runtime/write_authorization.mbt:234:        }
+src/runtime/write_authorization.mbt:235:        if owned_by_other(relation, column) {
+src/runtime/write_authorization.mbt:236:          refuse(relation, column)
+src/runtime/write_authorization.mbt:237:        }
+src/runtime/write_authorization.mbt:238:      }
+src/runtime/write_authorization.mbt:239:    (RecordColumns(record~, columns~), target) => {
+src/runtime/write_authorization.mbt:240:      let owned = match target {
+src/runtime/write_authorization.mbt:241:        Some(ComputationTarget::Property(entity~, property~)) if entity ==
+src/runtime/write_authorization.mbt:242:          record => [property]
+src/runtime/write_authorization.mbt:243:        Some(ComputationTarget::Properties(record=owned_record, properties~)) if owned_record ==
+src/runtime/write_authorization.mbt:244:          record => properties
+src/runtime/write_authorization.mbt:245:        _ => []
+src/runtime/write_authorization.mbt:246:      }
+src/runtime/write_authorization.mbt:247:      if columns.is_empty() {
+src/runtime/write_authorization.mbt:248:        refuse(record, "*")
+src/runtime/write_authorization.mbt:249:      }
+src/runtime/write_authorization.mbt:250:      for column in columns {
+src/runtime/write_authorization.mbt:251:        if !owned.contains(column) {
+src/runtime/write_authorization.mbt:252:          refuse(record, column)
+src/runtime/write_authorization.mbt:253:        }
+src/runtime/write_authorization.mbt:254:      }
+src/runtime/write_authorization.mbt:255:    }
+src/runtime/write_authorization.mbt:256:    (
+src/runtime/write_authorization.mbt:257:      GroupHost(entity~, key_columns~, columns~),
+src/runtime/write_authorization.mbt:258:      Some(ComputationTarget::Property(entity=owned, ..) as target),
+src/runtime/write_authorization.mbt:259:    ) if entity == owned => {
+src/runtime/write_authorization.mbt:260:      let key = target.source_key()
+src/runtime/write_authorization.mbt:261:      let mut host_columns : Array[String] = []
+src/runtime/write_authorization.mbt:262:      for binding in schema.resolved_bindings() {
+src/runtime/write_authorization.mbt:263:        if binding.auto_create_host && binding.target.canonical_key() == key {
+src/runtime/write_authorization.mbt:264:          let spec_join_key = match binding.spec {
+src/runtime/write_authorization.mbt:265:            Min(spec) => spec.join_key
+src/runtime/write_authorization.mbt:266:            Max(spec) => spec.join_key
+src/runtime/write_authorization.mbt:267:            LatestBy(spec) => spec.join_key
+src/runtime/write_authorization.mbt:268:            _ => None
+src/runtime/write_authorization.mbt:269:          }
+src/runtime/write_authorization.mbt:270:          let join_key = if spec_join_key is Some(_) {
+src/runtime/write_authorization.mbt:271:            spec_join_key
+src/runtime/write_authorization.mbt:272:          } else {
+src/runtime/write_authorization.mbt:273:            binding.join_key
+src/runtime/write_authorization.mbt:274:          }
+src/runtime/write_authorization.mbt:275:          if join_key is Some(@core.JoinKeySpec::KeyEquiJoin(pairs~)) {
+src/runtime/write_authorization.mbt:276:            host_columns = pairs.map(fn(pair) { pair.host_property })
+src/runtime/write_authorization.mbt:277:          }
+src/runtime/write_authorization.mbt:278:        }
+src/runtime/write_authorization.mbt:279:      }
+src/runtime/write_authorization.mbt:280:      if host_columns.is_empty() {
+src/runtime/write_authorization.mbt:281:        refuse(entity, "*")
+src/runtime/write_authorization.mbt:282:      }
+src/runtime/write_authorization.mbt:283:      for given in [key_columns, columns] {
+src/runtime/write_authorization.mbt:284:        for column in given {
+src/runtime/write_authorization.mbt:285:          if !host_columns.contains(column) {
+src/runtime/write_authorization.mbt:286:            refuse(entity, column)
+src/runtime/write_authorization.mbt:287:          }
+src/runtime/write_authorization.mbt:288:        }
+src/runtime/write_authorization.mbt:289:        for column in host_columns {
+src/runtime/write_authorization.mbt:290:          if !given.contains(column) {
+src/runtime/write_authorization.mbt:291:            refuse(entity, column)
+src/runtime/write_authorization.mbt:292:          }
+src/runtime/write_authorization.mbt:293:        }
+src/runtime/write_authorization.mbt:294:      }
+src/runtime/write_authorization.mbt:295:    }
+src/runtime/write_authorization.mbt:296:    (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+src/runtime/write_authorization.mbt:297:      ()
+src/runtime/write_authorization.mbt:298:    (InternalState(family~), _) =>
+src/runtime/write_authorization.mbt:299:      if state_namespace_owner(schema, owner, family) is None {
+src/runtime/write_authorization.mbt:300:        raise forbidden_state(family)
+src/runtime/write_authorization.mbt:301:      }
+src/runtime/write_authorization.mbt:302:    (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+src/runtime/write_authorization.mbt:303:    | (
+src/runtime/write_authorization.mbt:304:      Timer(host_id=Some(_)),
+src/runtime/write_authorization.mbt:305:      Some(Entity(_) | Relation(_) | Property(..) | Properties(..)),
+src/runtime/write_authorization.mbt:306:    ) => ()
+src/runtime/write_authorization.mbt:307:    (ProcessFence(process~, entity~, columns~), None) => {
+src/runtime/write_authorization.mbt:308:      let mut declared = false
+src/runtime/write_authorization.mbt:309:      for spec in schema.external_processes {
+src/runtime/write_authorization.mbt:310:        if spec.name == process {
+src/runtime/write_authorization.mbt:311:          declared = spec.host_entity == entity &&
+src/runtime/write_authorization.mbt:312:            columns == [spec.attempt_fence_property]
+src/runtime/write_authorization.mbt:313:        }
+src/runtime/write_authorization.mbt:314:      }
+src/runtime/write_authorization.mbt:315:      if !declared {
+src/runtime/write_authorization.mbt:316:        refuse(process, "attempt_fence")
+src/runtime/write_authorization.mbt:317:      }
+src/runtime/write_authorization.mbt:318:    }
+src/runtime/write_authorization.mbt:319:    (EntityRows(entity~, ..), _) | (GroupHost(entity~, ..), _) =>
+src/runtime/write_authorization.mbt:320:      refuse(entity, "*")
+src/runtime/write_authorization.mbt:321:    (RelationLinks(relation~, ..), _) => refuse(relation, "*")
+src/runtime/write_authorization.mbt:322:    (GlobalValue(key~), _) => refuse(real_dictionary_table_name, key)
+src/runtime/write_authorization.mbt:323:    (Timer(..), target) =>
+src/runtime/write_authorization.mbt:324:      raise forbidden_timer(target.map_or("*", t => t.record_name()))
+src/runtime/write_authorization.mbt:325:    (ProcessFence(process~, ..), _) => refuse(process, "attempt_fence")
+src/runtime/write_authorization.mbt:326:  }
+src/runtime/write_authorization.mbt:327:}
+src/storage/computation_timer_key.mbt:24:pub fn ComputationTimer::key(self : ComputationTimer) -> String {
+src/storage/computation_timer_key.mbt:25:  let part = fn(text : String) {
+src/storage/computation_timer_key.mbt:26:    let text = escape_key_part(text)
+src/storage/computation_timer_key.mbt:27:    text.length().to_string() + ":" + text + ":"
+src/storage/computation_timer_key.mbt:28:  }
+src/storage/computation_timer_key.mbt:29:  computation_timer_marker +
+src/storage/computation_timer_key.mbt:30:  part(self.computation_id) +
+src/storage/computation_timer_key.mbt:31:  (match self.name {
+src/storage/computation_timer_key.mbt:32:    Some(name) => "1:" + part(name)
+src/storage/computation_timer_key.mbt:33:    None => "0:"
+src/storage/computation_timer_key.mbt:34:  }) +
+src/storage/computation_timer_key.mbt:35:  (match self.host_id {
+src/storage/computation_timer_key.mbt:36:    Some(host_id) => "1:" + escape_key_part(host_id)
+src/storage/computation_timer_key.mbt:37:    None => "0:"
+src/storage/computation_timer_key.mbt:38:  })
+src/storage/computation_timer_key.mbt:39:}
+src/storage/computation_timer_key.mbt:44:pub fn ComputationTimer::from_key(key : String) -> ComputationTimer? {
+src/storage/computation_timer_key.mbt:45:  guard key.has_prefix(computation_timer_marker) else { return None }
+src/storage/computation_timer_key.mbt:46:  guard read_key_part(key, computation_timer_marker.length())
+src/storage/computation_timer_key.mbt:47:    is Some((computation_id, after_id)) else {
+src/storage/computation_timer_key.mbt:48:    return None
+src/storage/computation_timer_key.mbt:49:  }
+src/storage/computation_timer_key.mbt:50:  let (name, after_name) : (String?, Int32) = match
+src/storage/computation_timer_key.mbt:51:    read_key_number(key, after_id) {
+src/storage/computation_timer_key.mbt:52:    Some((0, next)) => (None, next)
+src/storage/computation_timer_key.mbt:53:    Some((1, start)) =>
+src/storage/computation_timer_key.mbt:54:      match read_key_part(key, start) {
+src/storage/computation_timer_key.mbt:55:        Some((name, next)) => (Some(name), next)
+src/storage/computation_timer_key.mbt:56:        None => return None
+src/storage/computation_timer_key.mbt:57:      }
+src/storage/computation_timer_key.mbt:58:    _ => return None
+src/storage/computation_timer_key.mbt:59:  }
+src/storage/computation_timer_key.mbt:60:  let host_id : String? = match read_key_number(key, after_name) {
+src/storage/computation_timer_key.mbt:61:    Some((0, _)) => None
+src/storage/computation_timer_key.mbt:62:    Some((1, start)) =>
+src/storage/computation_timer_key.mbt:63:      match unescape_key_part(key.unsafe_substring(start~, end=key.length())) {
+src/storage/computation_timer_key.mbt:64:        Some(host_id) => Some(host_id)
+src/storage/computation_timer_key.mbt:65:        None => return None
+src/storage/computation_timer_key.mbt:66:      }
+src/storage/computation_timer_key.mbt:67:    _ => return None
+src/storage/computation_timer_key.mbt:68:  }
+src/storage/computation_timer_key.mbt:69:  // One spelling only, as for a key of computation state.
+src/storage/computation_timer_key.mbt:70:  let timer = ComputationTimer::{ computation_id, name, host_id, }
+src/storage/computation_timer_key.mbt:71:  if timer.key() == key {
+src/storage/computation_timer_key.mbt:72:    Some(timer)
+src/storage/computation_timer_key.mbt:73:  } else {
+src/storage/computation_timer_key.mbt:74:    None
+src/storage/computation_timer_key.mbt:75:  }
+src/storage/computation_timer_key.mbt:76:}
+src/storage/computation_timer_key.mbt:81:pub fn not_computation_timer_sql(column_sql : String) -> String {
+src/storage/computation_timer_key.mbt:82:  "substr(" +
+src/storage/computation_timer_key.mbt:83:  column_sql +
+src/storage/computation_timer_key.mbt:84:  ", 1, " +
+src/storage/computation_timer_key.mbt:85:  computation_timer_marker.length().to_string() +
+src/storage/computation_timer_key.mbt:86:  ") <> '" +
+src/storage/computation_timer_key.mbt:87:  computation_timer_marker +
+src/storage/computation_timer_key.mbt:88:  "'"
+src/storage/computation_timer_key.mbt:89:}
+src/storage/internal_state_key.mbt:100:pub fn InternalStateSlot::family(
+src/storage/internal_state_key.mbt:101:  self : InternalStateSlot,
+src/storage/internal_state_key.mbt:102:) -> InternalStateFamily {
+src/storage/internal_state_key.mbt:103:  match self {
+src/storage/internal_state_key.mbt:104:    JoinItem(..) => InternalStateFamily::JoinItem
+src/storage/internal_state_key.mbt:105:    Sum(..) => InternalStateFamily::Sum
+src/storage/internal_state_key.mbt:106:    Average(..) => InternalStateFamily::Average
+src/storage/internal_state_key.mbt:107:    BooleanCounters(..) => InternalStateFamily::BooleanCounters
+src/storage/internal_state_key.mbt:108:    Extremum(..) => InternalStateFamily::Extremum
+src/storage/internal_state_key.mbt:109:    StateMachine(..) => InternalStateFamily::StateMachine
+src/storage/internal_state_key.mbt:110:    RealTime(..) => InternalStateFamily::RealTime
+src/storage/internal_state_key.mbt:111:    ProjectionKey(..) => InternalStateFamily::ProjectionKey
+src/storage/internal_state_key.mbt:112:    ProjectionSource(..) => InternalStateFamily::ProjectionSource
+src/storage/internal_state_key.mbt:113:    TransformSource(..) => InternalStateFamily::TransformSource
+src/storage/internal_state_key.mbt:114:    TransformIndex => InternalStateFamily::TransformIndex
+src/storage/internal_state_key.mbt:115:    SequenceCounter(..) => InternalStateFamily::SequenceCounter
+src/storage/internal_state_key.mbt:116:    Application(..) => InternalStateFamily::Application
+src/storage/internal_state_key.mbt:117:  }
+src/storage/internal_state_key.mbt:118:}
+src/storage/internal_state_key.mbt:209:fn escape_key_part(raw : String) -> String {
+src/storage/internal_state_key.mbt:210:  let out = StringBuilder()
+src/storage/internal_state_key.mbt:211:  let mut plain_from = 0
+src/storage/internal_state_key.mbt:212:  for i in 0..<raw.length() {
+src/storage/internal_state_key.mbt:213:    let unit = raw.unsafe_get(i).to_int()
+src/storage/internal_state_key.mbt:214:    let escaped = if unit == 0 {
+src/storage/internal_state_key.mbt:215:      "\\0"
+src/storage/internal_state_key.mbt:216:    } else if unit == '\\' {
+src/storage/internal_state_key.mbt:217:      "\\\\"
+src/storage/internal_state_key.mbt:218:    } else if is_unpaired_surrogate(raw, i) {
+src/storage/internal_state_key.mbt:219:      "\\u" + unit.to_string(radix=16)
+src/storage/internal_state_key.mbt:220:    } else {
+src/storage/internal_state_key.mbt:221:      continue
+src/storage/internal_state_key.mbt:222:    }
+src/storage/internal_state_key.mbt:223:    out.write_string(raw.unsafe_substring(start=plain_from, end=i))
+src/storage/internal_state_key.mbt:224:    out.write_string(escaped)
+src/storage/internal_state_key.mbt:225:    plain_from = i + 1
+src/storage/internal_state_key.mbt:226:  }
+src/storage/internal_state_key.mbt:227:  if plain_from == 0 {
+src/storage/internal_state_key.mbt:228:    return raw
+src/storage/internal_state_key.mbt:229:  }
+src/storage/internal_state_key.mbt:230:  out.write_string(raw.unsafe_substring(start=plain_from, end=raw.length()))
+src/storage/internal_state_key.mbt:231:  out.to_string()
+src/storage/internal_state_key.mbt:232:}
+src/storage/internal_state_key.mbt:293:fn unescape_key_part(text : String) -> String? {
+src/storage/internal_state_key.mbt:294:  let out = StringBuilder()
+src/storage/internal_state_key.mbt:295:  let n = text.length()
+src/storage/internal_state_key.mbt:296:  let mut i = 0
+src/storage/internal_state_key.mbt:297:  while i < n {
+src/storage/internal_state_key.mbt:298:    let unit = text.unsafe_get(i).to_int()
+src/storage/internal_state_key.mbt:299:    if unit != '\\' {
+src/storage/internal_state_key.mbt:300:      out.write_string(text.unsafe_substring(start=i, end=i + 1))
+src/storage/internal_state_key.mbt:301:      i = i + 1
+src/storage/internal_state_key.mbt:302:      continue
+src/storage/internal_state_key.mbt:303:    }
+src/storage/internal_state_key.mbt:304:    if i + 1 >= n {
+src/storage/internal_state_key.mbt:305:      return None
+src/storage/internal_state_key.mbt:306:    }
+src/storage/internal_state_key.mbt:307:    match text.unsafe_get(i + 1).to_int() {
+src/storage/internal_state_key.mbt:308:      '0' => {
+src/storage/internal_state_key.mbt:309:        out.write_string("\u{0}")
+src/storage/internal_state_key.mbt:310:        i = i + 2
+src/storage/internal_state_key.mbt:311:      }
+src/storage/internal_state_key.mbt:312:      '\\' => {
+src/storage/internal_state_key.mbt:313:        out.write_string("\\")
+src/storage/internal_state_key.mbt:314:        i = i + 2
+src/storage/internal_state_key.mbt:315:      }
+src/storage/internal_state_key.mbt:316:      'u' => {
+src/storage/internal_state_key.mbt:317:        if i + 6 > n {
+src/storage/internal_state_key.mbt:318:          return None
+src/storage/internal_state_key.mbt:319:        }
+src/storage/internal_state_key.mbt:320:        let mut value = 0
+src/storage/internal_state_key.mbt:321:        for k = i + 2; k < i + 6; k = k + 1 {
+src/storage/internal_state_key.mbt:322:          let c = text.unsafe_get(k).to_int()
+src/storage/internal_state_key.mbt:323:          let digit = if c >= '0' && c <= '9' {
+src/storage/internal_state_key.mbt:324:            c - '0'
+src/storage/internal_state_key.mbt:325:          } else if c >= 'a' && c <= 'f' {
+src/storage/internal_state_key.mbt:326:            c - 'a' + 10
+src/storage/internal_state_key.mbt:327:          } else {
+src/storage/internal_state_key.mbt:328:            return None
+src/storage/internal_state_key.mbt:329:          }
+src/storage/internal_state_key.mbt:330:          value = value * 16 + digit
+src/storage/internal_state_key.mbt:331:        }
+src/storage/internal_state_key.mbt:332:        out.write_char(value.unsafe_to_char())
+src/storage/internal_state_key.mbt:333:        i = i + 6
+src/storage/internal_state_key.mbt:334:      }
+src/storage/internal_state_key.mbt:335:      _ => return None
+src/storage/internal_state_key.mbt:336:    }
+src/storage/internal_state_key.mbt:337:  }
+src/storage/internal_state_key.mbt:338:  Some(out.to_string())
+src/storage/internal_state_key.mbt:339:}
+src/storage/internal_state_key.mbt:362:fn read_key_part(key : String, from : Int32) -> (String, Int32)? {
+src/storage/internal_state_key.mbt:363:  guard read_key_number(key, from) is Some((length, start)) else { return None }
+src/storage/internal_state_key.mbt:364:  let end = start + length
+src/storage/internal_state_key.mbt:365:  guard end < key.length() && key.unsafe_get(end).to_int() == ':' else {
+src/storage/internal_state_key.mbt:366:    return None
+src/storage/internal_state_key.mbt:367:  }
+src/storage/internal_state_key.mbt:368:  guard unescape_key_part(key.unsafe_substring(start~, end~)) is Some(part) else {
+src/storage/internal_state_key.mbt:369:    return None
+src/storage/internal_state_key.mbt:370:  }
+src/storage/internal_state_key.mbt:371:  Some((part, end + 1))
+src/storage/internal_state_key.mbt:372:}
+src/storage/internal_state_key.mbt:343:fn read_key_number(key : String, from : Int32) -> (Int32, Int32)? {
+src/storage/internal_state_key.mbt:344:  let mut i = from
+src/storage/internal_state_key.mbt:345:  let mut value = 0
+src/storage/internal_state_key.mbt:346:  while i < key.length() && i - from < 9 {
+src/storage/internal_state_key.mbt:347:    let c = key.unsafe_get(i).to_int()
+src/storage/internal_state_key.mbt:348:    if c == ':' {
+src/storage/internal_state_key.mbt:349:      return if i == from { None } else { Some((value, i + 1)) }
+src/storage/internal_state_key.mbt:350:    }
+src/storage/internal_state_key.mbt:351:    if c < '0' || c > '9' {
+src/storage/internal_state_key.mbt:352:      return None
+src/storage/internal_state_key.mbt:353:    }
+src/storage/internal_state_key.mbt:354:    value = value * 10 + (c - '0')
+src/storage/internal_state_key.mbt:355:    i = i + 1
+src/storage/internal_state_key.mbt:356:  }
+src/storage/internal_state_key.mbt:357:  None
+src/storage/internal_state_key.mbt:358:}
+src/storage/filtered_views.mbt:113:pub fn ERStorage::match_foreign_key_hosts(
+src/storage/filtered_views.mbt:114:  self : ERStorage,
+src/storage/filtered_views.mbt:115:  rel : RelationMapping,
+src/storage/filtered_views.mbt:116:  match_exp : MatchExp,
+src/storage/filtered_views.mbt:117:) -> MatchExp {
+src/storage/filtered_views.mbt:118:  guard self.schema.find_relation(rel.relation_name) is Some(declared) else {
+src/storage/filtered_views.mbt:119:    return match_exp
+src/storage/filtered_views.mbt:120:  }
+src/storage/filtered_views.mbt:121:  let mut host = if rel.cardinality == @core.Cardinality::OneToMany {
+src/storage/filtered_views.mbt:122:    declared.target
+src/storage/filtered_views.mbt:123:  } else {
+src/storage/filtered_views.mbt:124:    declared.source
+src/storage/filtered_views.mbt:125:  }
+src/storage/filtered_views.mbt:126:  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {
+src/storage/filtered_views.mbt:127:    host = view.base_entity
+src/storage/filtered_views.mbt:128:  }
+src/storage/filtered_views.mbt:129:  let inputs = merged_inputs_of(
+src/storage/filtered_views.mbt:130:    host,
+src/storage/filtered_views.mbt:131:    self.table_map.merged_entity_inputs,
+src/storage/filtered_views.mbt:132:    self.table_map.merged_entity_members,
+src/storage/filtered_views.mbt:133:  )
+src/storage/filtered_views.mbt:134:  if inputs.is_empty() {
+src/storage/filtered_views.mbt:135:    match_exp
+src/storage/filtered_views.mbt:136:  } else {
+src/storage/filtered_views.mbt:137:    MatchExp::And(
+src/storage/filtered_views.mbt:138:      match_exp,
+src/storage/filtered_views.mbt:139:      MatchExp::In(
+src/storage/filtered_views.mbt:140:        merged_type_column_name,
+src/storage/filtered_views.mbt:141:        inputs.map(input => @driver.SqlValue::Text(input)),
+src/storage/filtered_views.mbt:142:      ),
+src/storage/filtered_views.mbt:143:    )
+src/storage/filtered_views.mbt:144:  }
+src/storage/filtered_views.mbt:145:}
+src/storage/table_map.mbt:1184:fn merged_inputs_of(
+src/storage/table_map.mbt:1185:  entity : String,
+src/storage/table_map.mbt:1186:  merged_entity_inputs : Map[String, MergedInputMapping],
+src/storage/table_map.mbt:1187:  merged_entity_members : Map[String, Array[String]],
+src/storage/table_map.mbt:1188:) -> Array[String] {
+src/storage/table_map.mbt:1189:  match merged_entity_members.get(entity) {
+src/storage/table_map.mbt:1190:    Some(members) => members.copy()
+src/storage/table_map.mbt:1191:    None => if merged_entity_inputs.contains(entity) { [entity] } else { [] }
+src/storage/table_map.mbt:1192:  }
+src/storage/table_map.mbt:1193:}
+## 4. in the bodies of section 3: a statement, a write method, the object store, a minted capability, a started task (none = no output)
+-- control: the same search in the two gated methods
+src/storage/internal_state_key.mbt:618:pub async fn ERStorage::clear_internal_state_in_tx(
+src/storage/internal_state_key.mbt:630:    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+src/storage/internal_state_key.mbt:665:    let rows = tx.query(
+src/storage/internal_state_key.mbt:683:  let _ = tx.execute(
+src/storage/global_state.mbt:393:pub async fn ERStorage::change_global_value_in_tx(
+src/storage/global_state.mbt:400:  let old_value = self.get_global_value_in_tx(tx, key)
+src/storage/global_state.mbt:404:  self.set_global_value_in_tx(cap, tx, key, value)
+## 5. the bodies that mint or ask, the trait method and its implementations
+src/runtime/protocol.mbt:635:pub fn ComputationContext::require_own_timer(
+src/runtime/protocol.mbt:636:  self : ComputationContext,
+src/runtime/protocol.mbt:637:  request : TimerScheduleRequest,
+src/runtime/protocol.mbt:638:) -> Unit raise RuntimeError {
+src/runtime/protocol.mbt:639:  let host_id = match self.own_timer(request.trigger_key) {
+src/runtime/protocol.mbt:640:    Some(timer) => timer.host_id
+src/runtime/protocol.mbt:641:    None => raise forbidden_timer(request.record_name)
+src/runtime/protocol.mbt:642:  }
+src/runtime/protocol.mbt:643:  self.authorize_write(Timer(host_id~))
+src/runtime/protocol.mbt:644:  guard self.active_owner is Some(owner) &&
+src/runtime/protocol.mbt:645:    request.computation_id == owner.id &&
+src/runtime/protocol.mbt:646:    request.record_name == owner.target.record_name() &&
+src/runtime/protocol.mbt:647:    request.record_id == timer_record_id(host_id) else {
+src/runtime/protocol.mbt:648:    raise forbidden_timer(request.record_name)
+src/runtime/protocol.mbt:649:  }
+src/runtime/protocol.mbt:650:}
+src/runtime/write_authorization.mbt:363:fn ComputationContext::authorize_write(
+src/runtime/write_authorization.mbt:364:  self : ComputationContext,
+src/runtime/write_authorization.mbt:365:  request : ComputationWriteRequest,
+src/runtime/write_authorization.mbt:366:) -> Unit raise RuntimeError {
+src/runtime/write_authorization.mbt:367:  authorize_computation_write(
+src/runtime/write_authorization.mbt:368:    @kernel.Cap::mint(),
+src/runtime/write_authorization.mbt:369:    schema=self.storage.schema,
+src/runtime/write_authorization.mbt:370:    table_map=self.storage.table_map,
+src/runtime/write_authorization.mbt:371:    owner=self.active_owner,
+src/runtime/write_authorization.mbt:372:    request~,
+src/runtime/write_authorization.mbt:373:  )
+src/runtime/write_authorization.mbt:374:}
+src/facade.mbt:1062:pub async fn ManagedRuntime::close(
+src/facade.mbt:1063:  self : ManagedRuntime,
+src/facade.mbt:1064:) -> Unit raise DriverError {
+src/facade.mbt:1065:  self.controller.driver(@kernel.Cap::mint()).close()
+src/facade.mbt:1066:}
+src/runtime/controller.mbt:1621:pub fn Controller::driver(
+src/runtime/controller.mbt:1622:  self : Controller,
+src/runtime/controller.mbt:1623:  _cap : @kernel.Cap,
+src/runtime/controller.mbt:1624:) -> &@driver.DatabaseDriver {
+src/runtime/controller.mbt:1625:  self.driver
+src/runtime/controller.mbt:1626:}
+src/async_computations/engine.mbt:770:impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn keeps_tasks_of(
+src/runtime/async_hook.mbt:31:  fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+src/runtime/async_hook.mbt:35:impl AsyncTaskLifecycleHook with fn keeps_tasks_of(_self, _target) {
+src/runtime/async_hook.mbt:52:    if ahook.keeps_tasks_of(target.owned_copy()) {
+src/async_computations/engine.mbt:770:impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn keeps_tasks_of(
+src/async_computations/engine.mbt:771:  hook,
+src/async_computations/engine.mbt:772:  target,
+src/async_computations/engine.mbt:773:) {
+src/async_computations/engine.mbt:774:  match hook.entry_on(target) {
+src/async_computations/engine.mbt:775:    Some(entry) => {
+src/async_computations/engine.mbt:776:      admit_for_hook(entry, hook.declared)
+src/async_computations/engine.mbt:777:      true
+src/async_computations/engine.mbt:778:    }
+src/async_computations/engine.mbt:779:    None => false
+src/async_computations/engine.mbt:780:  }
+src/async_computations/engine.mbt:781:}
+## 6. callers of the gated methods and of require_own_timer outside tests
+src/async_computations/scheduled_trigger.mbt:1081:  ctx.require_own_timer(request)
+src/migration/computation_succession.mbt:126:  storage.clear_internal_state_in_tx(
+src/migration/recompute_executor.mbt:2612:      let change = storage.change_global_value_in_tx(
+src/migration/set_backfill.mbt:2698:        storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, owner.id, [
+src/runtime/protocol.mbt:952:    let change = self.storage.change_global_value_in_tx(
+src/runtime/scheduler.mbt:1620:          let change = ctx.storage.change_global_value_in_tx(
+## 7. types of the derived handle base in the signatures (receivers are written Self)
+ManagedRuntime::close: 
+authorize_computation_write: 
+declared_async_computation: 
+output_write_error: 
+ComputationContext::declared_sequence: 
+ComputationContext::own_timer: 
+ComputationContext::require_own_timer: 
+ComputationTarget::of_binding_target: 
+ComputationTarget::record_name: 
+TimerScheduleRequest::new: 
+keeps_tasks_of: 
+not_computation_timer_sql: 
+ComputationTimer::from_key: 
+ComputationTimer::key: 
+ERStorage::change_global_value_in_tx: TransactionConn
+ERStorage::clear_internal_state_in_tx: TransactionConn
+ERStorage::match_foreign_key_hosts: 
+InternalStateSlot::family: 
+ComputationTimer in base: 0
+## 8. the F-15 lists: lines that name one of these symbols (none = no output), and the public functions the climb from the minted capabilities reaches
+ManagedRuntime::close	src/facade.mbt:1062	1	HX-196	HX-196
+ComputationContext::require_own_timer	src/runtime/protocol.mbt:635	1	HX-174	HX-174
+src/facade.mbt:1065	public	src/facade.mbt:1062	ManagedRuntime::close
+src/runtime/write_authorization.mbt:368	public	src/runtime/protocol.mbt:635	ComputationContext::require_own_timer
+raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 388
+mint-site table rows: 388
+equal: yes
+enclosing declaration has a capability parameter: 54
+enclosing declaration public (pub or trait-impl method) without one: 82
+enclosing declaration private without one (climbed): 252 in 81 declarations
+ends of the climb by kind (site, end pairs): {'cap-param': 108, 'public': 710}
+distinct public functions reached: 125
+of them a row of neither population.md nor population-additions.md (same package and name): 16
+  not-a-row	impl @runtime.ComputationHandle for CustomHandle :: plan_incremental	src/computations/custom.mbt:169	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	src/computations/custom.mbt:235	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for CustomHandle :: compute_full	src/computations/custom.mbt:286	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	src/computations/custom.mbt:353	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for CustomHandle :: apply_event	src/computations/custom.mbt:409	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental	src/computations/real_dictionary.mbt:179	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	src/computations/real_dictionary.mbt:225	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	src/computations/real_dictionary.mbt:245	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids	src/computations/record_state_machine.mbt:676	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids	src/computations/state_machine.mbt:466	mint sites 1	-
+  not-a-row	impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	src/computations/transform.mbt:954	mint sites 1	-
+  not-a-row	impl ComputationHandle for PinnedHandle :: resolve_target_ids	src/runtime/protocol.mbt:2035	mint sites 1	-
+  not-a-row	impl ComputationHandle for PinnedHandle :: compute_full	src/runtime/protocol.mbt:2046	mint sites 1	-
+  not-a-row	impl ComputationHandle for PinnedHandle :: compute_incremental	src/runtime/protocol.mbt:2053	mint sites 1	-
+  not-a-row	impl ComputationHandle for PinnedHandle :: compute_batch_incremental	src/runtime/protocol.mbt:2066	mint sites 1	-
+  not-a-row	impl ComputationHandle for PinnedHandle :: apply_event	src/runtime/protocol.mbt:2078	mint sites 1	-
+private declarations with no non-test caller: 0
+## 9. the implementations of DatabaseDriver::close outside tests, searched as in section 4 (none = no output)
+src/driver/pg_js.mbt pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+src/driver/pg_native.mbt pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+src/driver/sqlite_js.mbt pub impl DatabaseDriver for SqliteDriver with fn close(self) {
+src/driver/sqlite_native.mbt pub impl DatabaseDriver for SqliteDriver with fn close(self) {
+src/migration/fault_injector.mbt pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {

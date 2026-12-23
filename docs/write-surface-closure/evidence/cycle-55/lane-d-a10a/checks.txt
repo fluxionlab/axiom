@@ -1,0 +1,106 @@
+$ check.py 946a1510 HX-169,HX-170,HX-171,HX-173,HX-174,HX-175,HX-176,HX-177,HX-178,HX-179,HX-180,HX-181,HX-182,HX-183,HX-184,HX-191,HX-192,HX-193,HX-194,HX-195,HX-196
+HX-169	8b7dec2	src/runtime/pkg.generated.mbti:23	pub fn declared_computation_id(@core.ComputationBinding) -> String
+HX-170	b6663a9	src/runtime/pkg.generated.mbti:22	pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
+HX-170	b6663a9	src/runtime/protocol.mbt:1787	pub fn declared_async_computation(
+HX-170	b6663a9	src/runtime/protocol.mbt:1798	}
+HX-171	b6663a9	src/runtime/pkg.generated.mbti:228	pub fn ComputationContext::declared_sequence(Self) -> @core.ScopedSequenceSpec?
+HX-171	b6663a9	src/runtime/protocol.mbt:930	pub fn ComputationContext::declared_sequence(
+HX-171	b6663a9	src/runtime/protocol.mbt:936	}
+HX-171	b6663a9	src/runtime/write_authorization.mbt:51	fn sequence_of_owner(
+HX-173	b6663a9	src/runtime/pkg.generated.mbti:244	pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
+HX-173	b6663a9	src/runtime/protocol.mbt:662	pub fn ComputationContext::own_timer(
+HX-173	b6663a9	src/runtime/protocol.mbt:671	}
+HX-174	b6663a9	src/runtime/pkg.generated.mbti:245	pub fn ComputationContext::require_own_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
+HX-174	b6663a9	src/runtime/protocol.mbt:635	pub fn ComputationContext::require_own_timer(
+HX-174	b6663a9	src/runtime/protocol.mbt:650	}
+HX-174	b6663a9	src/runtime/write_authorization.mbt:368	@kernel.Cap::mint(),
+HX-174	b6663a9	src/runtime/protocol.mbt:643	self.authorize_write(Timer(host_id~))
+HX-174	b6663a9	src/runtime/write_authorization.mbt:367	authorize_computation_write(
+HX-174	b6663a9	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-174	b6663a9	src/async_computations/scheduled_trigger.mbt:1081	ctx.require_own_timer(request)
+HX-174	b6663a9	src/async_computations/scheduled_trigger.mbt:1084	let _ = cancel_scheduled_trigger_by_key_in_tx(
+HX-174	b6663a9	src/async_computations/scheduled_trigger.mbt:534	async fn cancel_scheduled_trigger_by_key_in_tx(
+HX-174	b6663a9	src/async_computations/scheduled_trigger.mbt:1092	upsert_scheduled_trigger_in_tx(
+HX-174	b6663a9	src/async_computations/scheduled_trigger.mbt:386	async fn upsert_scheduled_trigger_in_tx(
+HX-174	b6663a9	src/runtime/protocol.mbt:639	let host_id = match self.own_timer(request.trigger_key) {
+HX-174	b6663a9	src/runtime/protocol.mbt:667	(Some(timer), Some(owner)) if timer.computation_id == owner.id =>
+HX-174	b6663a9	src/runtime/protocol.mbt:645	request.computation_id == owner.id &&
+HX-174	b6663a9	src/runtime/protocol.mbt:647	request.record_id == timer_record_id(host_id) else {
+HX-174	b6663a9	src/runtime/write_authorization.mbt:302	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+HX-174	b6663a9	src/runtime/write_authorization.mbt:306	) => ()
+HX-174	b6663a9	src/runtime/write_authorization.mbt:323	(Timer(..), target) =>
+HX-175	b6663a9	src/runtime/pkg.generated.mbti:350	pub fn ComputationTarget::record_name(Self) -> String
+HX-175	b6663a9	src/runtime/protocol.mbt:47	pub fn ComputationTarget::record_name(self : ComputationTarget) -> String {
+HX-175	b6663a9	src/runtime/protocol.mbt:53	}
+HX-176	b6663a9	src/runtime/pkg.generated.mbti:848	pub fn TimerScheduleRequest::new(computation_id~ : String, trigger_key~ : String, record_name~ : String, recor
+HX-176	b6663a9	src/runtime/protocol.mbt:131	pub fn TimerScheduleRequest::new(
+HX-176	b6663a9	src/runtime/protocol.mbt:151	}
+HX-177	b6663a9	src/storage/pkg.generated.mbti:43	pub let external_process_settlement_prefix : String
+HX-177	b6663a9	src/storage/internal_state_key.mbt:516	pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"
+HX-178	b6663a9	src/storage/pkg.generated.mbti:69	pub fn not_computation_timer_sql(String) -> String
+HX-178	b6663a9	src/storage/computation_timer_key.mbt:81	pub fn not_computation_timer_sql(column_sql : String) -> String {
+HX-178	b6663a9	src/storage/computation_timer_key.mbt:89	}
+HX-179	b6663a9	src/storage/pkg.generated.mbti:215	pub(all) struct ComputationTimer {
+HX-179	b6663a9	src/storage/computation_timer_key.mbt:15	pub(all) struct ComputationTimer {
+HX-180	b6663a9	src/storage/pkg.generated.mbti:221	pub fn ComputationTimer::key(Self) -> String
+HX-180	b6663a9	src/storage/computation_timer_key.mbt:24	pub fn ComputationTimer::key(self : ComputationTimer) -> String {
+HX-180	b6663a9	src/storage/computation_timer_key.mbt:39	}
+HX-180	b6663a9	src/storage/internal_state_key.mbt:209	fn escape_key_part(raw : String) -> String {
+HX-181	b6663a9	src/storage/pkg.generated.mbti:220	pub fn ComputationTimer::from_key(String) -> Self?
+HX-181	b6663a9	src/storage/computation_timer_key.mbt:44	pub fn ComputationTimer::from_key(key : String) -> ComputationTimer? {
+HX-181	b6663a9	src/storage/computation_timer_key.mbt:76	}
+HX-182	b6663a9	src/storage/pkg.generated.mbti:531	pub fn InternalStateSlot::family(Self) -> InternalStateFamily
+HX-182	b6663a9	src/storage/internal_state_key.mbt:100	pub fn InternalStateSlot::family(
+HX-182	b6663a9	src/storage/internal_state_key.mbt:118	}
+HX-183	b6663a9	src/storage/pkg.generated.mbti:277	pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[
+HX-183	b6663a9	src/storage/internal_state_key.mbt:618	pub async fn ERStorage::clear_internal_state_in_tx(
+HX-183	b6663a9	src/storage/internal_state_key.mbt:689	}
+HX-183	b6663a9	src/storage/internal_state_key.mbt:683	let _ = tx.execute(
+HX-183	b6663a9	src/storage/internal_state_key.mbt:661	@driver.SqlValue::Text(internal_state_namespace(family, owner)),
+HX-183	b6663a9	src/storage/pkg.generated.mbti:277	pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[
+HX-184	b6663a9	src/runtime/pkg.generated.mbti:16	pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap
+HX-184	b6663a9	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-184	b6663a9	src/runtime/write_authorization.mbt:327	}
+HX-191	b6663a9	src/runtime/pkg.generated.mbti:888	fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+HX-191	b6663a9	src/runtime/async_hook.mbt:31	fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+HX-191	b6663a9	src/runtime/async_hook.mbt:35	impl AsyncTaskLifecycleHook with fn keeps_tasks_of(_self, _target) {
+HX-191	b6663a9	src/async_computations/engine.mbt:770	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn keeps_tasks_of(
+HX-191	b6663a9	src/async_computations/engine.mbt:781	}
+HX-192	b6663a9	src/runtime/pkg.generated.mbti:36	pub fn output_write_error(String, RuntimeError) -> RuntimeError
+HX-192	b6663a9	src/runtime/write_authorization.mbt:340	pub fn output_write_error(
+HX-192	b6663a9	src/runtime/write_authorization.mbt:358	}
+HX-193	b6663a9	src/storage/pkg.generated.mbti:275	pub async fn ERStorage::change_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver
+HX-193	b6663a9	src/storage/global_state.mbt:393	pub async fn ERStorage::change_global_value_in_tx(
+HX-193	b6663a9	src/storage/global_state.mbt:424	}
+HX-193	b6663a9	src/storage/global_state.mbt:404	self.set_global_value_in_tx(cap, tx, key, value)
+HX-193	b6663a9	src/storage/pkg.generated.mbti:275	pub async fn ERStorage::change_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver
+HX-194	b6663a9	src/runtime/pkg.generated.mbti:348	pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
+HX-194	b6663a9	src/runtime/protocol.mbt:74	pub fn ComputationTarget::of_binding_target(
+HX-194	b6663a9	src/runtime/protocol.mbt:86	}
+HX-195	b6663a9	src/storage/pkg.generated.mbti:323	pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
+HX-195	b6663a9	src/storage/filtered_views.mbt:113	pub fn ERStorage::match_foreign_key_hosts(
+HX-195	b6663a9	src/storage/filtered_views.mbt:145	}
+HX-195	b6663a9	src/storage/table_map.mbt:1184	fn merged_inputs_of(
+HX-196	b6663a9	src/pkg.generated.mbti:228	pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
+HX-196	b6663a9	src/facade.mbt:1062	pub async fn ManagedRuntime::close(
+HX-196	b6663a9	src/facade.mbt:1066	}
+HX-196	b6663a9	src/facade.mbt:1065	self.controller.driver(@kernel.Cap::mint()).close()
+HX-196	b6663a9	src/runtime/controller.mbt:1621	pub fn Controller::driver(
+rows 21 positions 87 errors 0
+exit 0
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ positions.py
+src/facade.mbt:1065	self.controller.driver(@kernel.Cap::mint()).close()
+src/runtime/controller.mbt:1621	pub fn Controller::driver(
+rows 163 errors 0
+$ closing_rows.py, the two gated rows; its rows with FAIL: 0
+HX-183	ERStorage::clear_internal_state_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:277
+HX-193	ERStorage::change_global_value_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:275
+HX-081	ERStorage::with_blob_store	M-04 末	symbol present	premise rows 44, closing 44, not closed yet: none; other: none
+SC-005	Controller::register_computation 内的注册调用	M-04 末	symbol absent	premise rows 2, closing 2, not closed yet: none; other: none
+$ rows of the dispatched range a closing disposition was already written in at faac7a62 (none = no output)
+$ HX-152: git diff --word-diff of 946a1510
+-；变体的载荷是记录名、列名、键、宿主 id 与 `InternalStateFamily`
+1	1	docs/write-surface-closure/population-additions.md
