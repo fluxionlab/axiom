@@ -22,4 +22,9 @@ vw1 a column: own state: written
 vw1 a column: rows of Made 0
 vw2a the resolver of an asynchronous definition hands its context to the built-in count: committed; Host [[Text("h1"), Null]]
 vw2b a factory registered for a Custom computation makes the handle the factory of the count gives back: committed; Host [[Text("h1"), Int(1)]]
-Total tests: 2, passed: 2, failed: 0.
+vw2c register_custom_binding_factory and build_handle_from_binding, a registry of the application: committed; Host [[Text("h1"), Int(1)]]
+vw2d Controller::register_custom_computation_factory and build_handle on the registry given to the controller: committed; Host [[Text("h1"), Int(1)]]
+vw2e Controller::register_custom_computation_binding_factory and build_handle_from_binding on the registry given to the controller: committed; Host [[Text("h1"), Int(1)]]
+vw3 the second setup: done; compute_full ran true
+vw3 rows of Host: [[Text("h0"), Int(0)], [Text("h9"), Null]]
+Total tests: 3, passed: 3, failed: 0.

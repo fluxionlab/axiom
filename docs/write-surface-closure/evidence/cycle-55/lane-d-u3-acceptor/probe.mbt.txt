@@ -1,4 +1,4 @@
-// Probes vw1-vw3 of the acceptor of step U3 (cycle 55, lane D). Not part of the product; run in a clone only.
+// Probes vw1 to vw3 of the acceptor of step U3 (cycle 55, lane D). Not part of the product; run in a clone only.
 // They use the helpers of lane-b-t3/probe.mbt.txt (lane B) (`tv_*`).
 
 ///|
@@ -67,6 +67,7 @@ async test "vw1 resolve_target_ids of an asynchronous handle on a context of ano
 async fn vw_group(
   tag : String,
   made : (@core.Schema, String, @runtime.ComputationTarget, &@runtime.ComputationHandle) -> &@runtime.ComputationHandle raise @runtime.RuntimeError,
+  before? : (@runtime.Controller, @runtime.ComputationRegistry) -> Unit,
 ) -> Unit {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
@@ -87,7 +88,9 @@ async fn vw_group(
     ),
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let registry = @computations.builtin_computation_registry(schema)
+  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  if before is Some(f) { f(ctrl, registry) }
   ctrl.register_computation_binding_factory("Count", (id, target, b) => {
     let inner = @computations.build_computation_handle_from_binding(id, target, b, schema=Some(schema))
     made(schema, id, target, inner)
@@ -123,4 +126,75 @@ async test "vw2 a host row through an asynchronous definition, and through a han
     registry.register_custom_factory("mine", (id, t, _spec) => tv_handle(id, t, async fn(_m, _c) { () }, inner~))
     registry.build_handle(id, target, Custom(@core.CustomComputationSpec::new(name="mine")))
   })
+  let mine = @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="mine"))
+  let as_binding = fn() { @core.ComputationBinding::new(id=Some("total"), target=Property(record="Host", property="total"), spec=mine) }
+  // The factory of a Custom computation is given no handle: it takes the built-in one from here.
+  let held : Array[&@runtime.ComputationHandle] = []
+  let kept : Array[@runtime.ComputationRegistry] = []
+  let quiet = async fn(_m : String, _c : @runtime.ComputationContext) -> Unit { () }
+  vw_group("vw2c register_custom_binding_factory and build_handle_from_binding, a registry of the application", (schema, id, target, inner) => {
+    let registry = @computations.builtin_computation_registry(schema)
+    registry.register_custom_binding_factory("mine", (id, t, _b) => tv_handle(id, t, quiet, inner~))
+    registry.build_handle_from_binding(id, target, as_binding())
+  })
+  vw_group(
+    "vw2d Controller::register_custom_computation_factory and build_handle on the registry given to the controller",
+    (_s, id, target, inner) => { held.push(inner); kept[kept.length() - 1].build_handle(id, target, mine) },
+    before=(ctrl, registry) => {
+      kept.push(registry)
+      ctrl.register_custom_computation_factory("mine", (id, t, _spec) => tv_handle(id, t, quiet, inner=held[held.length() - 1]))
+    },
+  )
+  vw_group(
+    "vw2e Controller::register_custom_computation_binding_factory and build_handle_from_binding on the registry given to the controller",
+    (_s, id, target, inner) => { held.push(inner); kept[kept.length() - 1].build_handle_from_binding(id, target, as_binding()) },
+    before=(ctrl, registry) => {
+      kept.push(registry)
+      ctrl.register_custom_computation_binding_factory("mine", (id, t, _b) => tv_handle(id, t, quiet, inner=held[held.length() - 1]))
+    },
+  )
+}
+
+///|
+/// GroupHost while setup initializes (SC-015): `compute_full` of the handle a factory gives back hands its context to the built-in count.
+async test "vw3 a host row made while setup initializes the computations" {
+  let on : Ref[Bool] = { val: false }
+  let target_binding = @core.ComputationBinding::new(
+    id=Some("total"),
+    target=Property(record="Host", property="total"),
+    spec=Count(@core.CountSpec::new(record_name="Src")),
+    join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+    auto_create_host=true,
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vw3",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("k", nullable=true), @core.Property::int("total", nullable=true)], constraints=[@core.UniqueConstraint::new("host_k", ["k"])]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+      ],
+      computation_bindings=[target_binding],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_computation_binding_factory("Count", (id, target, b) => {
+    let inner = @computations.build_computation_handle_from_binding(id, target, b, schema=Some(schema))
+    let act = async fn(m : String, c : @runtime.ComputationContext) -> Unit {
+      if on.val && m == "compute_full" {
+        on.val = false
+        let _ = inner.resolve_target_ids(c, vw_event("made-up", "h9"))
+      }
+    }
+    tv_handle(id, target, act, inner~)
+  })
+  ctrl.setup()
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Host", { "k": tv_text("h0") })
+  // A row the computation has not run for yet, as after a binding is added.
+  let _ = driver.execute("UPDATE \"Host\" SET \"total\" = NULL", [])
+  on.val = true
+  let r = try { ctrl.setup(); "done" } catch { err => tv_line(@debug.to_string(err)) }
+  println("vw3 the second setup: \{r}; compute_full ran \{!on.val}")
+  println(tv_line("vw3 rows of Host: \{@debug.to_string(driver.query("SELECT k, total FROM \"Host\" ORDER BY k", []).map(r => r.values))}"))
+  driver.close()
 }
