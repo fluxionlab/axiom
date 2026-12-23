@@ -1,6 +1,9 @@
 # The probes of the acceptor of cycle 54 (evidence/cycle-54/lane-a-engine-schema-acceptor/probes/: zz_peer_test, zz_erase_two_test, zz_acc_test),
 # each put into src/ of a clone of d558cda7, native, its output shortened with the compact.py that lies beside them (260 characters a line).
 # 7: a retention sweep on a database the engine never set up (card 1 and OOS-47); 6: erasure through one of two attached copies; 1 to 5: the others.
+# "drain, free" under 5 is refused and yet changes _ScheduledTrigger_: the free function drain_due_triggers(controller) works by the controller's own
+# declarations and knows of no engine. What it changes is the attempts and the last error of the trigger whose commit the engine refused, and a
+# timeout that fired without a commit an engine looks at. As in cycle 54 (review ledger N-152 (4)); nothing here comes from the engine's declarations.
 === zz_peer_test
 ## 7 own, its own fired before=true 
     first drain: 1

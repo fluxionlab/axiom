@@ -19,6 +19,10 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 
 一个引擎不论用 `attach`、`register_hook`、`register_pii_erasure_hook` 登记，按什么次序，登记到一个还是两个控制器，建没建过库，对每个控制器只有两种结果：照那个控制器的声明写，或者拒绝并且什么都不写。卡片 1 与 OOS-47 都关上了。
 
+控制器的两个钩子列表是私有的，只有 `register_hook` 与 `register_pii_erasure_hook` 往里放，没有别的入口会漏掉通知。
+
+**不是登记的一种，仍会按别的声明写**：应用自己写的钩子登记在控制器 A，在它的 `before_commit` 里把事务交给一个引擎；引擎直接登记在声明不同的控制器 B；应用没有把 `on_registered` 转过去；并且 A 走的是没有第一阶段的提交。引擎只收到一个事务，看不出是 A 的。引擎没有登记过，或只是 `attach` 过，都会拒绝；有第一阶段的提交也会拒绝（`registration/told-probe.txt` 第 3 组）。应用自己的擦除钩子转调 `on_erase_subject` 时同理，这是读码，没有试。这时写的是应用自己：它手里有事务连接，本来就能写任何语句。没有改，见第四节第 2 条。
+
 产品代码动了 `src/async_computations` 的四个文件，和 `src/runtime` 的两个 trait、两个登记方法。没有动 `controller.mbt` 的派发、`business_transaction.mbt`、`scheduler.mbt`。
 
 ## 2. 公开接口的变化
@@ -51,9 +55,19 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 
 ## 4. `fail_outbox` 的放行条件，请核对
 
-派发写「靠 `attach` 过放行」。我做成了：交给过控制器（`attach` 或登记），并且交给过的每个控制器声明都相同。两个标记已经分开，不再共用。没有只认 `attach`，是因为直接登记且声明相同的引擎同样核对过，而它在上一圈（登记之后由 `setup` 核对）就能调用 `fail_outbox`，只认 `attach` 会收回这个用法。要改成只认 `attach`，再加一个只由 `attach` 改的标记即可。
+派发写「靠 `attach` 过放行」。我做成了：交给过控制器（`attach` 或登记），并且交给过的每个控制器声明都相同。钩子看的与 `fail_outbox` 看的已经是两个结论，`attach` 只改后一个；登记两个都改。没有只认 `attach`，是因为直接登记且声明相同的引擎同样核对过，而它在上一圈（登记之后由 `setup` 核对）就能调用 `fail_outbox`，只认 `attach` 会收回这个用法。要改成只认 `attach`，再加一个只由 `attach` 改的标记即可。
 
-由此得到的一种情形：先 `attach` 到 B，再直接登记到声明相同的 A。A 的提交与擦除照常；`fail_outbox` 被拒绝，因为看不出条目是哪一边的。
+与只认 `attach` 相比，差别在三处：
+
+| 引擎的经历 | 现在 | 只认 `attach` |
+|---|---|---|
+| 只直接登记过，声明相同 | 放行 | 拒绝 |
+| `attach` 到声明相同的，又直接登记到声明不同的 | 拒绝，看不出条目是哪一边的 | 放行 |
+| 哪里都没有登记，应用自己拿一份声明相同的 schema 调用 `on_registered` | 放行（`registration/told-probe.txt` 第 2 组） | 拒绝 |
+
+先 `attach` 到声明不同的 B，再直接登记到声明相同的 A：A 的提交与擦除照常，`fail_outbox` 被拒绝，两种做法相同。
+
+最后一种是应用自己作的保证。它不能替登记作答：引擎随后登记到声明不同的控制器，每次提交都被拒绝；拿着声明不同的 schema 调用，只会使引擎处处被拒绝（同一文件第 1 组）。
 
 ## 5. 行为变化（供升级说明用）
 
@@ -97,6 +111,7 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 | `variants.py`、`variants.txt` | 57 个变体，逐处去掉登记时的告诉、各引擎的核对、两个结论各自的一半；native 与 js |
 | `acceptor-probes.txt` | 上一圈验收者的三个探针在修复之后的输出 |
 | `three-steps.txt` | 三步的历史 |
+| `told-probe.mbt.txt`、`told-probe.txt` | 应用自己调用 `on_registered`；应用的钩子转调引擎而不转 `on_registered` |
 
 **改了断言的旧测试**（`src/async_computations/engine_schema_mismatch_test.mbt`，提交 `02903d6b`，准备部分没有动，其余 18 个没有改）：
 
@@ -121,7 +136,7 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 
 ## 2. 做法
 
-`AsyncComputationHandle::new` 复制收到的目标，`target()` 交出副本（`src/async_computations/handle.mbt`）。`attach` 经由前者，不再与条目共用数组。引擎自己的那一份从 `register` 起就是副本，现在没有别的出口。没有在 `handle_async_return` 里另加复制。公开接口没有变化。
+`AsyncComputationHandle::new` 复制收到的目标，`target()` 交出副本（`src/async_computations/handle.mbt`）。`attach` 经由前者，不再与条目共用数组。引擎自己的那一份从 `register` 起就是副本。它没有别的出口：`census.txt` 列出条目的目标的全部 34 处使用，都是取键、取列名、分情况，或交给包内的私有函数；这个包的接口里，除了收进来的参数，只有定义的字段和 handle 带着目标，没有方法交出定义；`compute`、`async_return`、`resolve_target_ids` 与清理回调收到的值里都没有目标，上下文里的属主是私有的副本。没有在 `handle_async_return` 里另加复制。公开接口没有变化。
 
 核对（`admitted_entry`）、属主、随后的写入都读条目里的同一个值。
 
@@ -172,6 +187,7 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 | 文件 | 内容 |
 |---|---|
 | `full.txt` | `d558cda7` 上 async_computations、runtime、根包（含 `README.mbt.md`）的全部测试，native 与 js：94、136、446，全部通过 |
+| `outer.txt` | 三个包之外登记钩子或引擎的五个测试文件（computations 三个、migration 两个），native 与 js，全部通过 |
 | `green.txt` | 新测试与 `engine_schema_mismatch_test.mbt` 用 `escape-proof.sh … HEAD` 都是绿的 |
 | `interface.txt` | `moon check --deny-warn`、`moon info`、`moon fmt`，native 与 js；接口文件的变化 |
 | `merge-lane-b.txt` | 与 B 路 `81d54314` 试合并：没有冲突，两个 target 的检查与三个测试文件通过 |
@@ -180,6 +196,8 @@ C 路工作者，2026-12-23，第 55 圈，lane-d。起点 `4219524b`。
 
 # 四、要主 agent 定或登记的
 
-1. 第一组第 4 节：`fail_outbox` 的放行条件。
-2. OOS-47 可以关。台账「没有关上的」一条已改。
-3. 应用留着的定义，它的 `data_dep_sources` 与 `watched_properties` 仍与引擎条目共用。之后改它们，只影响这个计算什么时候算，不影响写到哪里，没有改。与 OOS-09 同族。
+1. **`fail_outbox` 的放行条件**，第一节第 4 条。我放行的比派发写的「靠 `attach` 过」宽：直接登记且声明相同的也放行。
+2. **应用的钩子把事务转交给登记在别处的引擎**，第一节第 1 条。建议接受为界线：钩子手里的事务连接本来就能写任何语句，与此前把「钩子收到事务连接」放在范围外相同。要关上，得让 `before_commit` 与 `on_erase_subject` 收到控制器的 schema，是改既有方法的签名。
+3. **OOS-47 可以关**。台账「没有关上的」一条已改。
+4. **`test-changes.md` 没有登记这几处，我没有动它**：新测试文件 `src/engine_registration_test.mbt`、`src/async_target_handed_out_test.mbt`；改了两个断言的 `src/async_computations/engine_schema_mismatch_test.mbt`，它在第 54 圈新加时也没有登记。
+5. 应用留着的定义，它的 `data_dep_sources` 与 `watched_properties` 仍与引擎条目共用。之后改它们，只影响这个计算什么时候算，不影响写到哪里，没有改。与 OOS-09 同族。

@@ -57,6 +57,7 @@ fix-commit: 0ca38c85
   - `RuntimeHook` 与 `PiiErasureHook` 各加一个有缺省实现的方法 `on_registered`，`Controller::register_hook` 与 `register_pii_erasure_hook` 在登记时调用，交给它控制器的 schema。三个引擎在里面核对。
   - 引擎的结论分成两个：只由登记改变的，管只收到事务的钩子；登记与 `attach` 都改变的，管没有控制器可看的 `fail_outbox`。
   - 同一个引擎对象直接登记到两个声明不同的控制器，两边都拒绝：钩子收到事务时仍分不出是哪一边。报错说明各自 `attach`。
+  - 不在登记之内、没有改的一种：应用自己的钩子登记在 A，把 `before_commit` 收到的事务交给一个直接登记在 B 的引擎，又不转 `on_registered`，在没有第一阶段的提交上引擎按自己的声明写（`E2/told-probe.txt`）。应用手里有事务连接，本来就能写任何语句；已报该任务的主 agent。
   - 两个旧测试原来断言「只登记过、声明相同的引擎被拒绝」，断言反过来（`02903d6b`）。
 - red-first 证明（修复后；命令与结果）：测试先提交（`91158f6`）；`539c813`、`38350ea` 在修复之后加三格，是变体与顾问工具查出的缺口，在 `a51f414` 上同样是红的。`bash scripts/escape-proof.sh --target <native|js> src/async_computations a51f414 'engine schema*'` → `Total tests: 20, passed: 2, failed: 18`，`ESCAPE-PROOF: red [test-failure]`。修复后 `bash scripts/escape-proof.sh --target <native|js> src/async_computations HEAD 'engine schema*'`（HEAD = `38350ea`）→ `Total tests: 20, passed: 20`，`ESCAPE-PROOF: green`。第二次：测试先提交（`58ad8d39`）；`bash scripts/escape-proof.sh --target <native|js> src 4219524b 'engine registration*'` → `Total tests: 5, passed: 1, failed: 4`，`ESCAPE-PROOF: red [test-failure]`；`… src HEAD 'engine registration*'` → `Total tests: 6, passed: 6`，`ESCAPE-PROOF: green`。第 6 个测试守的是原来就成立的一点，在旧代码上是绿的。整个包、别处用到引擎的 30 个测试文件与 `README.mbt.md` 的测试也通过（`E/green.txt`、`E/outer.txt`）。
 - 跳过的验证：`ci.sh` 没有在这一路跑。几路工作者共用一台机器与一个 PostgreSQL 容器，完整门禁由该任务的验收者在试合并上跑。

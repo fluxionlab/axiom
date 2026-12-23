@@ -15,3 +15,7 @@ echo '## ComputationOwner::of_*, declared_async_computation'
 src 'ComputationOwner::of_[a-z]+\(|declared_async_computation\(|\.owned_copy\(\)'
 echo '## target() of a handle is read'
 src '\.target\(\)'
+echo '## where the target of an engine entry (or of the handle made from it) is used'
+grep -nE 'def\.target' src/async_computations/engine.mbt src/async_computations/handle.mbt
+echo '## the public declarations of async_computations that name a target, a definition, an owner or a handle'
+grep -nE 'ComputationTarget|AsyncComputationDef|ComputationOwner|ComputationHandle' src/async_computations/pkg.generated.mbti

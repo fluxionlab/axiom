@@ -73,3 +73,47 @@ src/runtime/scheduler.mbt:2025:      let target = handle.target()
 src/runtime/scheduler.mbt:2115:                let matches_prev_host = match self.handles[prev_node].target() {
 src/migration/recompute_executor.mbt:2917:    let ctx_key = h.target().source_key()
 src/migration/recompute_executor.mbt:2918:    let manifest_ctx = manifest_data_context_for_target(h.target())
+## where the target of an engine entry (or of the handle made from it) is used
+src/async_computations/engine.mbt:82:  let def = { ..def, target: def.target.owned_copy(), }
+src/async_computations/engine.mbt:91:  let task_table_name = resolve_task_table_name(def.target, def.config)
+src/async_computations/engine.mbt:109:  let target_key = def.target.source_key()
+src/async_computations/engine.mbt:115:  match def.target {
+src/async_computations/engine.mbt:227:  .get(entry.def.target.source_key())
+src/async_computations/engine.mbt:252:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:282:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:488:  match (scope, entry.def.target) {
+src/async_computations/engine.mbt:541:  match entry.def.target {
+src/async_computations/engine.mbt:614:      let ctx_col = scope_context_column_name(entry.def.target)
+src/async_computations/engine.mbt:728:      entry.def.target,
+src/async_computations/engine.mbt:793:      let scope = match entry.def.target {
+src/async_computations/engine.mbt:824:        entry.def.target,
+src/async_computations/engine.mbt:894:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:905:    let task = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:924:    build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:937:  let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1062:    target: entry.def.target,
+src/async_computations/engine.mbt:1127:        build_select_task_columns(d, entry.def.target) +
+src/async_computations/engine.mbt:1143:      let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+src/async_computations/engine.mbt:1154:      match entry.def.target {
+src/async_computations/engine.mbt:1276:        entry.def.target,
+src/async_computations/engine.mbt:1467:  let ret_cols = build_select_task_columns(d, entry.def.target)
+src/async_computations/engine.mbt:1515:        let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1533:      let rec = decode_async_task_row(entry.def.target, row) catch {
+src/async_computations/engine.mbt:1553:          old_record=Some(task_record_to_storage_record(entry.def.target, task)),
+src/async_computations/handle.mbt:308:        def.target,
+src/async_computations/handle.mbt:318:        def.target,
+src/async_computations/handle.mbt:338:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+src/async_computations/handle.mbt:349:        def.target,
+src/async_computations/handle.mbt:375:  { def: { ..def, target: def.target.owned_copy(), }, }
+src/async_computations/handle.mbt:387:  self.def.target.owned_copy()
+src/async_computations/handle.mbt:416:  match self.def.target {
+src/async_computations/handle.mbt:482:      match self.def.target {
+## the public declarations of async_computations that name a target, a definition, an owner or a handle
+26:pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+74:pub struct AsyncComputationDef {
+76:  target : @runtime.ComputationTarget
+85:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+98:pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
+102:pub struct AsyncComputationHandle {
+105:pub fn AsyncComputationHandle::new(AsyncComputationDef) -> Self
+106:pub impl @runtime.ComputationHandle for AsyncComputationHandle

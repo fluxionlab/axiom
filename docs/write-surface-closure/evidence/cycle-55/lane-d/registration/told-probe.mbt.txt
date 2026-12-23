@@ -1,0 +1,139 @@
+///|
+/// A hook of the application that hands its calls on to an engine, all but the
+/// one that says where it is registered.
+priv struct ZzOn {
+  engine : &@runtime.RuntimeHook
+}
+
+///|
+impl @runtime.RuntimeHook for ZzOn with fn on_setup(self, storage, db) {
+  self.engine.on_setup(storage, db)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzOn with fn after_propagation_before_finalize(
+  self,
+  ctx,
+  events,
+) {
+  self.engine.after_propagation_before_finalize(ctx, events)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzOn with fn before_commit(self, tx, events) {
+  self.engine.before_commit(tx, events)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzOn with fn after_commit(self, id, events) {
+  self.engine.after_commit(id, events)
+}
+
+///|
+impl @runtime.RuntimeHook for ZzOn with fn on_async_scheduled(
+  self,
+  ctx,
+  computation_id,
+  target,
+  record_id,
+  args,
+) {
+  self.engine.on_async_scheduled(ctx, computation_id, target, record_id, args)
+}
+
+///|
+fn zz_text(
+  error : String?,
+  before : Array[String],
+  after : Array[String],
+) -> String {
+  "\{match error { None => "went through"; Some(e) => "refused: " + er_cut(e, 150) }}; \{if before == after { "nothing changed" } else { "changed " + er_cut(er_changed(before, after), 330) }}"
+}
+
+///|
+async test "zz told" {
+  let db = @driver.SqliteDriver::open_memory()
+  let d = ErDb::on("sqlite", db)
+  for name in er_engines {
+    for told in ["own", "other"] {
+      for at_other in [false, true] {
+        for
+          operation in [
+            "a commit", "a commit without phase 1", "an erasure of a row that is gone",
+          ] {
+          if operation.has_prefix("an erasure") && name != "OutboxEngine" {
+            continue
+          }
+          d.ready(at_other, operation)
+          let engine = ErEngine::new(name, d.own)
+          engine.hook().on_registered(d.schema(told == "other"))
+          let ctrl = er_controller(db, d.schema(at_other))
+          engine.given_to(ctrl, "hook")
+          if name == "OutboxEngine" {
+            engine.given_to(ctrl, "erasure")
+          }
+          ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+          let before = d.rows()
+          let error = er_error(async fn() { er_operate(ctrl, operation) })
+          println(
+            "ZZ 1 told \{told} by the application, registered at \{er_side(at_other)} | \{name} | \{operation} | \{zz_text(error, before, d.rows())}",
+          )
+        }
+      }
+    }
+  }
+  for told in ["nothing", "own", "other"] {
+    d.ready(false, "")
+    let engine = ErEngine::new("OutboxEngine", d.own)
+    if told != "nothing" {
+      engine.hook().on_registered(d.schema(told == "other"))
+    }
+    guard engine is Outbox(outbox) else { fail("no") }
+    guard outbox.claim_outbox_batch(db, "w", limit=1, now_ms=Some(1000L))
+      is [entry] else {
+      fail("none")
+    }
+    let before = d.rows()
+    let error = er_error(async fn() {
+      ignore(
+        outbox.fail_outbox(
+          db,
+          entry.id,
+          "w",
+          "the service said PLAIN-TOKEN",
+          now_ms=Some(2000L),
+        ),
+      )
+    })
+    println(
+      "ZZ 2 given to nobody, told \{told} by the application | OutboxEngine | fail_outbox | \{zz_text(error, before, d.rows())}",
+    )
+  }
+  for name in er_engines {
+    for known in ["nowhere", "attached to own", "registered at own"] {
+      for operation in ["a commit", "a commit without phase 1"] {
+        d.ready(true, operation)
+        let engine = ErEngine::new(name, d.own)
+        if known != "nowhere" {
+          engine.given_to(
+            er_controller(db, d.own),
+            if known.has_prefix("attached") {
+              "attach"
+            } else {
+              "hook"
+            },
+          )
+        }
+        let ctrl = er_controller(db, d.other)
+        ctrl.register_hook(ZzOn::{ engine: engine.hook(), })
+        ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+        let before = d.rows()
+        let error = er_error(async fn() { er_operate(ctrl, operation) })
+        println(
+          "ZZ 3 \{known}, called by a hook of the application at other that does not hand on on_registered | \{name} | \{operation} | \{zz_text(error, before, d.rows())}",
+        )
+      }
+    }
+  }
+  @driver.DatabaseDriver::close(db)
+}
