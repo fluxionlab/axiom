@@ -6,9 +6,9 @@
      steps/open_methods.py Controller（输出 steps/open-Controller.txt 倒数第 2 行）。
    HX-087：交出 ManagedRuntime，它的写方法所在行里没有锁定的都在 M-04 末：steps/open_methods.py ManagedRuntime（steps/open-ManagedRuntime.txt）。
    原先的次序理由（续答 · 运行期复评 c20 的 Q2：方法行多在 M-03 末裁定，先于这两行）不再成立：没有裁定的那些行在 M-04 第 (8) 步裁定，它排在 M-06 末之后。
-   别的行有没有同样的问题：steps/step_order.py 列出签名里出现某类型、而该类型的方法行裁定得更晚的行（steps/step_order.txt，fb0990e 上 20 行），逐行读：
+   别的行有没有同样的问题：steps/step_order.py 列出签名里出现某类型、而该类型的方法行裁定得更晚的行（steps/step_order.txt，fb0990e 上 18 行），逐行读：
      还没有锁定的只有上面三行与 HX-058；HX-058 命中的 Controller 是接收者，它交出的是审计回调上下文，不受影响；
-     其余 16 行都已锁定、依据不带前提，命中的类型是接收者、参数，或者那一行是关闭行。
+     其余 14 行都已锁定、依据不带前提，命中的类型是接收者、参数，或者那一行是关闭行。
 2. population-head.tmpl：第 1 节 (xv) 第 5 条末尾加一项，写明上面的改动与 Q2 的次序理由不再成立（Q2 的原句在生成器输入里没有，只在设计与评审记录里）；
    新的 (xvii) 是 M-06 的删除归并，位置、编号与计数仍是 0a81e35 的，不改附录 A、C。
 3. classified.py 的装载段：某个文件的 ROWS 定义了一行，而排序在前的文件已在 AGAIN 里点了它的名，就停下报错。原先不报错，AGAIN 的话丢掉。
