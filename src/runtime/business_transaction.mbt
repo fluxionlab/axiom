@@ -116,8 +116,8 @@ pub struct BusinessTransactionScope {
   priv pending_blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
   priv audit_entries : Array[DeferredAuditInteraction]
   priv audit_events : Array[@storage.RecordMutationEvent]
-  /// Secret column values the scope's read methods returned; redacted from errors raised by
-  /// the transaction body and from the context handed to transactional audit callbacks.
+  /// Secret column values the scope's read methods returned; redacted from the errors that
+  /// leave the transaction or one of its savepoints.
   priv read_secret_values : Array[String]
   priv mut active : Bool
   priv mut aborted : Bool
@@ -604,8 +604,8 @@ pub async fn BusinessTransactionScope::dispatch(
 /// dispatches.
 /// If `f` raises, rolls back to the savepoint, drops what the dispatches and reads inside the
 /// savepoint recorded (deferred Stage P, telemetry, blob reclamation, audit entries, and the
-/// secret values read), notifies `RuntimeHook::on_rollback`, and re-raises the error with those
-/// secret values redacted.
+/// secret values read), notifies `RuntimeHook::on_rollback`, and re-raises the error with the
+/// secret values read so far redacted.
 pub async fn[T] BusinessTransactionScope::with_savepoint(
   self : BusinessTransactionScope,
   f : async (BusinessTransactionScope) -> T,
