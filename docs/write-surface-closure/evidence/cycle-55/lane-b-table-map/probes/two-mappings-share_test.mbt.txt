@@ -1,0 +1,103 @@
+///|
+fn[T] zz_arr(out : Map[String, Int], at : String, a : Array[T], b : Array[T]) -> Unit {
+  let k = at + (if physical_equal(a, b) { " SHARED" } else { " own" })
+  out.set(k, out.get(k).unwrap_or(0) + 1)
+}
+
+///|
+fn[K, V] zz_map(out : Map[String, Int], at : String, a : Map[K, V], b : Map[K, V]) -> Unit {
+  let k = at + (if physical_equal(a, b) { " SHARED" } else { " own" })
+  out.set(k, out.get(k).unwrap_or(0) + 1)
+}
+
+///|
+fn zz_specs(out : Map[String, Int], at : String, i1 : Array[@storage.ManagedIndexSpec], i2 : Array[@storage.ManagedIndexSpec], c1 : Array[@storage.ManagedConstraintSpec], c2 : Array[@storage.ManagedConstraintSpec]) -> Unit {
+  zz_arr(out, at + ".indexes", i1, i2)
+  zz_arr(out, at + ".managed_constraints", c1, c2)
+  for i, x in i1 {
+    zz_arr(out, "index.properties", x.properties, i2[i].properties)
+    zz_arr(out, "index.columns", x.columns, i2[i].columns)
+    if x.where_clause is Some(w) {
+      let k = "index.where_clause" + (if physical_equal(w, i2[i].where_clause.unwrap()) { " SHARED" } else { " own" })
+      out.set(k, out.get(k).unwrap_or(0) + 1)
+    }
+  }
+  for i, x in c1 {
+    zz_arr(out, "constraint.properties", x.properties, c2[i].properties)
+    zz_arr(out, "constraint.columns", x.columns, c2[i].columns)
+    if x.where_clause is Some(w) {
+      let k = "constraint.where_clause" + (if physical_equal(w, c2[i].where_clause.unwrap()) { " SHARED" } else { " own" })
+      out.set(k, out.get(k).unwrap_or(0) + 1)
+    }
+  }
+}
+
+///|
+fn zz_compare(out : Map[String, Int], schema : @core.Schema) -> Unit {
+  let a = @storage.EntityToTableMap::from_schema(schema)
+  let b = @storage.EntityToTableMap::from_schema(schema)
+  zz_map(out, "entities", a.entities, b.entities)
+  zz_map(out, "relations", a.relations, b.relations)
+  zz_arr(out, "entity_order", a.entity_order, b.entity_order)
+  zz_arr(out, "relation_order", a.relation_order, b.relation_order)
+  zz_map(out, "views", a.views, b.views)
+  zz_arr(out, "view_order", a.view_order, b.view_order)
+  zz_map(out, "abstract_entities", a.abstract_entities, b.abstract_entities)
+  zz_map(out, "abstract_relations", a.abstract_relations, b.abstract_relations)
+  for pair in [(a.views_by_trigger_entity, b.views_by_trigger_entity), (a.views_by_trigger_relation, b.views_by_trigger_relation), (a.merged_entity_members, b.merged_entity_members), (a.merged_relation_members, b.merged_relation_members)] {
+    zz_map(out, "names by name", pair.0, pair.1)
+    for k, v in pair.0 { zz_arr(out, "names", v, pair.1.get(k).unwrap()) }
+  }
+  for pair in [(a.merged_entity_inputs, b.merged_entity_inputs), (a.merged_relation_inputs, b.merged_relation_inputs)] {
+    zz_map(out, "inputs", pair.0, pair.1)
+    for k, v in pair.0 {
+      let w = pair.1.get(k).unwrap()
+      zz_arr(out, "input.writable_properties", v.writable_properties, w.writable_properties)
+      zz_arr(out, "input.writable_relations", v.writable_relations, w.writable_relations)
+      zz_arr(out, "input.required_properties", v.required_properties, w.required_properties)
+      zz_map(out, "input.default_values", v.default_values, w.default_values)
+    }
+  }
+  for k, v in a.entities {
+    let w = b.entities.get(k).unwrap()
+    zz_arr(out, "entity.columns", v.columns, w.columns)
+    zz_map(out, "entity.column_by_property", v.column_by_property, w.column_by_property)
+    zz_map(out, "entity.relation_endpoints", v.relation_endpoints, w.relation_endpoints)
+    zz_arr(out, "entity.unique_indexes", v.unique_indexes, w.unique_indexes)
+    for i, u in v.unique_indexes { zz_arr(out, "entity.unique_indexes.1", u.1, w.unique_indexes[i].1) }
+    zz_arr(out, "entity.fk_indexes", v.fk_indexes, w.fk_indexes)
+    if v.identity is Some(i) {
+      zz_arr(out, "identity.properties", i.properties, w.identity.unwrap().properties)
+      zz_arr(out, "identity.columns", i.columns, w.identity.unwrap().columns)
+    }
+    zz_specs(out, "entity", v.indexes, w.indexes, v.managed_constraints, w.managed_constraints)
+  }
+  for k, v in a.relations {
+    let w = b.relations.get(k).unwrap()
+    zz_arr(out, "relation.columns", v.columns, w.columns)
+    zz_map(out, "relation.column_by_property", v.column_by_property, w.column_by_property)
+    zz_arr(out, "relation.reliance_input_types", v.reliance_input_types, w.reliance_input_types)
+    zz_specs(out, "relation", v.indexes, w.indexes, v.managed_constraints, w.managed_constraints)
+  }
+  for k, v in a.views {
+    let w = b.views.get(k).unwrap()
+    zz_arr(out, "view.dep_paths", v.dep_paths, w.dep_paths)
+    for i, d in v.dep_paths { zz_arr(out, "view.dep_paths.path", d.path, w.dep_paths[i].path) }
+    zz_arr(out, "view.dep_entities", v.dep_entities, w.dep_entities)
+    zz_arr(out, "view.dep_relations", v.dep_relations, w.dep_relations)
+    zz_arr(out, "view.dep_properties", v.dep_properties, w.dep_properties)
+    if v.raw_match_exp is (In(_, x) | NotIn(_, x)) && w.raw_match_exp is (In(_, y) | NotIn(_, y)) { zz_arr(out, "view.raw_match_exp In", x, y) }
+    if v.resolved_match_exp is (In(_, x) | NotIn(_, x)) && w.resolved_match_exp is (In(_, y) | NotIn(_, y)) { zz_arr(out, "view.resolved_match_exp In", x, y) }
+  }
+}
+
+///|
+test "zz two mappings of one schema share nothing" {
+  let out : Map[String, Int] = Map([])
+  for s in [build_f1_filtered_entity_schema(), build_f2_cross_entity_and_filtered_rel_schema(), build_f2_defects_c3_01_02_03_schema(), build_m1_merged_entity_schema(), build_m2_merged_relation_schema(), build_managed_constraints_schema(), build_identity_dichotomy_schema(), build_relation_matrix_schema(), build_nested_cascade_schema(), build_match_fuzz_schema(), build_custom_property_schema()] {
+    zz_compare(out, s)
+  }
+  let lines = out.to_array().map(e => "\{e.0} x\{e.1}")
+  lines.sort()
+  println(lines.join("\n"))
+}
