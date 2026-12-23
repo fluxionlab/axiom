@@ -35,7 +35,7 @@ run 'P3 TR-071, again in c55-a1' "c55-z1.py=AGAIN = {'TR-071': ($C, '#A#')}"
 run 'P4 TR-115, locked in calibration.py, in two files' "c55-z1.py=AGAIN = {'TR-115': ('非人口成员', '#A#')}" "c55-z2.py=AGAIN = {'TR-115': ($C, '#B#')}"
 run 'N1 one file, a key twice in one display' "c55-z1.py=AGAIN = {'SC-010': ($C, '#A#'), 'SC-010': ($C, '#B#')}"
 run 'N2 one file, a key once in ** and once beside it' "c55-z1.py=AGAIN = {**{f'SC-{n:03}': ($C, '#A#') for n in (10,)}, 'SC-010': ($C, '#B#')}"
-run 'N3 one file, a key twice in a comprehension' "c55-z1.py=AGAIN = {f'SC-{n:03}': ($C, '#A#') for n in (9, 10, 10)}"
+run 'N3 one file, a key twice in a comprehension' "c55-z1.py=AGAIN = {f'SC-{n:03}': ($C, '#A#') for n in (10, 10)}"
 run 'N4 one file, a key set again after the display' "c55-z1.py=AGAIN = {'SC-010': ($C, '#A#')}
 AGAIN['SC-010'] = ($C, '#B#')"
 run 'N5 one file, a row in ROWS and in AGAIN' "c55-z1.py=GROUPS = [('s', 'gz', 'c', 'x', 1)]

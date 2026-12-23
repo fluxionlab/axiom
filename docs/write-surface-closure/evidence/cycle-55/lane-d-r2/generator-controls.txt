@@ -28,7 +28,8 @@ former: rows changed: SC-010
     markers in order: 裁定：第 55 圈，位置取自 b6663a9 #B# 
 present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
 == N3 one file, a key twice in a comprehension
-former: refused: AssertionError: classified.d/c55-z1.py
+former: rows changed: SC-010 
+    markers in order: 裁定：第 55 圈，位置取自 b6663a9 #A# 
 present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
 == N4 one file, a key set again after the display
 former: rows changed: SC-010 
