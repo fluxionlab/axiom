@@ -45,7 +45,7 @@
 
 ## 乙组
 
-**已修的部分成立。** 修复前的红已复验：57e0032 的测试放到 `dfa9e17` 上，native 与 js 都是 0 / 2，44 格，与工作者的输出逐格相同；`57e0032` 上都通过（`secrets/red-green.txt`）。没有变少的脱敏：我的探针里，现在泄漏的格在 `dfa9e17` 与 `e225a67` 上全都泄漏。
+**已修的部分成立。** 修复前的红已复验：`57e0032` 的测试放到 `dfa9e17` 上，native 与 js 都是 0 / 2，44 格，与工作者的输出逐格相同；`57e0032` 上都通过（`secrets/red-green.txt`）。没有变少的脱敏：我的探针里，现在泄漏的格在 `dfa9e17` 与 `e225a67` 上全都泄漏。
 
 **自己的探针**（`secrets/acceptor_probe_test.mbt.txt`，SQLite 与 PostgreSQL、普通与含换行引号的机密值、native 与 js，泄漏的格相同；输出 `secrets/probe-*.txt`）。用工作者没有写过的情形试：
 
@@ -119,7 +119,20 @@
 
 都经锁，2 棵树，native，在 `57e0032` 上。没有只靠墙钟断言或 `v2_hierarchy_retention_audit_test.mbt:395` 抓到的。
 
-VARIANTS
+| 清单 | 结果 |
+|---|---|
+| 工作者的 `own.json`，51 个，全部重跑（`variants/own.txt`） | 43 抓到，2 个使测试进程中止，6 个没有抓到；逐个与工作者的结果相同 |
+| 中止的 T5、H1 | 在 js 上单跑一个文件，各有 2 块由断言失败（`variants/crashed-on-js.txt`） |
+| 自己的 10 个（`variants/mine.json`，结果 `variants/mine.txt`） | 5 抓到（AV2、AV3、AV4、AV8、AV9）；5 个没有：AV1、AV5、AV6、AV7、AV10，见「不阻塞的记录」4、5 |
+| 以前各步的 `again.json`，挑出改动点最要紧的 9 个（`variants/again.txt`） | 7 抓到（O4、P4、A7、S3、S9、S10、W11）；A4、W8 使测试进程中止，与工作者的结果相同，js 上的失败行取自工作者的 `lines.txt`，没有另跑 |
+
+**没有抓到的 6 个，工作者的说明都成立**（读代码核对）：
+
+- K7：审计回调的错误只有一条路离开，就是事务的出口，那里按同一份名单再清洗一次。
+- K10b：两个调用方各再清洗一次，用的名单不少于内层的。
+- D2：派发内部的 `errdefer` 已经通知过一次。
+- H3、H4：没有那张表时 `resolve_runtime_update_policy` 一律返回完整旧记录，只多不少；例外与工作者写的相同。
+- P1：起点不是 0 只在从某个计算的下游继续传播时才有（`from_computation_id`），本步没有改这条规则。
 
 ## 进度量
 
