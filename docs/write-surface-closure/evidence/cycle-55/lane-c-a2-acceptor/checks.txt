@@ -64,3 +64,22 @@ $ rows of the two population files that cite an entry
 OOS-18: TR-017 TR-026 TR-037 
 OOS-23: TR-017 TR-026 TR-037 
 OOS-39: TR-028 TR-029 
+
+# After the rework, in the same clone at 814ffd28
+$ git rev-parse 9b829e7b:src 814ffd28:src
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+$ regen.sh 814ffd28 <dir>
+population.md: identical to 814ffd28; violations 0; exit 0
+$ positions.py (last line)
+rows 46 errors 0
+$ changed_rows.py 126714bb 814ffd28 TR-017,TR-018,TR-019,TR-022,TR-026,TR-028,TR-029,TR-037,TR-041 (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0:
+exit 0
+$ the same without TR-041; with TR-040 added
+# rows compared 416, not dispatched 1, dispatched but not changed 0:
+# rows compared 416, not dispatched 0, dispatched but not changed 1: TR-040
+$ the 10 rows locked and the 7 held, each line against 126714bb
+all 17 same
+$ cited_decls.py (4219524) and reached.py against the committed outputs
+same; same
