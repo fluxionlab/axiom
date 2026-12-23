@@ -1,0 +1,422 @@
+// Probes tv1-tv6 of lane B, step 3 (cycle 55). Not part of the product; run in a clone only.
+//
+// `TvHandle` is a `ComputationHandle` an application writes; each method calls `act` with its own name
+// and the context it was handed. `inner`, when given, is another handle it passes its context on to.
+
+///|
+priv struct TvHandle {
+  given_id : String
+  given_target : @runtime.ComputationTarget
+  event_based : Bool
+  plan : @runtime.IncrementalPlan
+  output : @runtime.ComputationOutput
+  batch : Bool
+  host : String?
+  inner : &@runtime.ComputationHandle?
+  act : async (String, @runtime.ComputationContext) -> Unit
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn id(self) { self.given_id }
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn target(self) { self.given_target }
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn kind(self) {
+  if self.event_based { EventBased } else { DataBased }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn data_dep_sources(self) {
+  if self.event_based { [] } else { ["Src"] }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn event_dep_sources(self) {
+  if self.event_based { ["Src"] } else { [] }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn plan_incremental(self, _e) { self.plan }
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn resolve_target_ids(self, c, e) {
+  (self.act)("resolve_target_ids", c) catch { _ => () }
+  match self.inner {
+    Some(h) => h.resolve_target_ids(c, e)
+    None => [self.host.unwrap_or(e.record_id)]
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn compute_full(self, c, id) {
+  (self.act)("compute_full", c) catch { _ => () }
+  match self.inner {
+    Some(h) => h.compute_full(c, id)
+    // A value given here can be told from the one an incremental call gives.
+    None => if self.output is Value(_) { Value(tv_text("full")) } else { self.output }
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn compute_incremental(self, c, e, id, last) {
+  (self.act)("compute_incremental", c) catch { _ => () }
+  match self.inner {
+    Some(h) => h.compute_incremental(c, e, id, last)
+    None => self.output
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn compute_batch_incremental(self, c, _es, _s) {
+  (self.act)("compute_batch_incremental", c) catch { _ => () }
+  self.batch
+}
+
+///|
+impl @runtime.ComputationHandle for TvHandle with fn apply_event(self, c, _e, _id, _last) {
+  (self.act)("apply_event", c) catch { _ => () }
+  self.output
+}
+
+///|
+priv struct TvHook {
+  act : async (String, @runtime.ComputationContext) -> Unit
+}
+
+///|
+impl @runtime.RuntimeHook for TvHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for TvHook with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for TvHook with fn after_commit(_self, _id, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for TvHook with fn on_async_scheduled(self, c, id, target, host, _p) {
+  (self.act)("hook(\{id}, \{target.source_key()}, \{@debug.to_string(host)})", c) catch { _ => () }
+}
+
+///|
+fn tv_text(v : String) -> @driver.SqlValue { @driver.SqlValue::Text(v) }
+
+///|
+fn tv_schema(
+  target : @core.BindingTarget,
+  async_config : @core.AsyncConfig?,
+) -> @core.Schema raise {
+  let line = [
+    @core.Property::string("name", nullable=true),
+    @core.Property::string("mark", nullable=true),
+    @core.Property::string("plain", nullable=true),
+  ]
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "tv",
+      entities=[
+        @core.Entity::new("Src", properties=line),
+        @core.Entity::new("Host", properties=line),
+        @core.Entity::new("Made", properties=line),
+        @core.Entity::new("Other", properties=line),
+      ],
+      dictionaries=[@core.RealDictionary::new("free", @core.ScalarType::String)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c"),
+          target~,
+          spec=Custom(@core.CustomComputationSpec::new(name="c", async_config~)),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+let tv_mark : @core.BindingTarget = Property(record="Host", property="mark")
+
+///|
+/// `s` on one line.
+fn tv_line(s : String) -> String {
+  s.split("\n").map(l => l.trim().to_string()).to_array().join(" ")
+}
+
+///|
+let tv_attempt : Ref[Int] = { val: 0 }
+
+///|
+/// What the context `c` lets through. Each write is one attempt.
+async fn tv_try(out : Array[String], tag : String, c : @runtime.ComputationContext) -> Unit {
+  let one = async fn(what : String, f : async () -> Unit) {
+    let r = try { f(); "written" } catch { err => @debug.to_string(err) }
+    out.push("\{tag} \{what}: \{r}")
+  }
+  tv_attempt.val = tv_attempt.val + 1
+  let v = tv_text("w\{tv_attempt.val}")
+  one("Host.mark", async fn() { c.update_owned_property("Host", "h", "mark", v, []) })
+  one("Host.plain", async fn() { c.update_owned_property("Host", "h", "plain", v, []) })
+  one("row of Made", async fn() { let _ = c.create_owned_entity("Made", { "name": v }, []) })
+  one("row of Other", async fn() { let _ = c.create_owned_entity("Other", { "name": v }, []) })
+  one("free", async fn() { c.set_owned_global_value("free", v) })
+  one("own state", async fn() {
+    let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L))
+  })
+}
+
+///|
+async fn tv_dump(out : Array[String], driver : &@driver.DatabaseDriver) -> Unit {
+  for sql in [
+    "SELECT id, name, mark, plain FROM \"Host\"", "SELECT name FROM \"Made\"",
+    "SELECT name FROM \"Other\"", "SELECT key, value_type, value_int FROM \"_RealDictionary_\"",
+  ] {
+    let rows = driver.query(sql, []) catch { err => { out.push("\{sql}: \{@debug.to_string(err)}"); continue } }
+    out.push("\{sql}: \{@debug.to_string(rows.map(r => r.values))}")
+  }
+}
+
+///|
+/// One wave of `count` rows of `Src` with the computation `c` built by `make`; `hook` is registered as an
+/// ordinary hook of the application. Contexts are kept and tried again afterwards.
+async fn tv_run(
+  tag : String,
+  schema : @core.Schema,
+  count : Int,
+  make : (String, @runtime.ComputationTarget, async (String, @runtime.ComputationContext) -> Unit) -> &@runtime.ComputationHandle raise @runtime.RuntimeError,
+) -> Unit {
+  let out : Array[String] = []
+  let kept : Array[(String, @runtime.ComputationContext)] = []
+  let on : Ref[Bool] = { val: false }
+  let act = async fn(m : String, c : @runtime.ComputationContext) -> Unit {
+    if on.val {
+      kept.push((m, c))
+      tv_try(out, m, c)
+    }
+  }
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_factory("c", (id, target, _spec) => make(id, target, act))
+  ctrl.register_hook(TvHook::{ act, })
+  let r = try {
+    ctrl.setup()
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    for id in ["h", "k"] {
+      let _ = w.create_fact("Host", Map([("id", tv_text(id)), ("name", tv_text(id))]))
+    }
+    on.val = true
+    let rows : Array[Map[String, @driver.SqlValue]] = []
+    for i in 0..<count {
+      rows.push(Map([("id", tv_text("s\{i}")), ("name", tv_text("g"))]))
+    }
+    let _ = w.create_facts_batch("Src", rows)
+    "committed"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  out.push(r)
+  for k in kept {
+    let before = out.length()
+    tv_try(out, "kept", k.1)
+    let closed = out[before:].iter().all(l => l.contains("is closed: the"))
+    let first = out[before]
+    while out.length() > before { let _ = out.pop() }
+    out.push("kept from \{k.0}: all refused as closed \{closed}; first: \{first}")
+  }
+  tv_dump(out, driver)
+  for l in out { println(tv_line("\{tag} \{l}")) }
+  driver.close()
+}
+
+///|
+fn tv_handle(
+  id : String,
+  target : @runtime.ComputationTarget,
+  act : async (String, @runtime.ComputationContext) -> Unit,
+  event_based? : Bool = false,
+  plan? : @runtime.IncrementalPlan = Incremental([], false),
+  output? : @runtime.ComputationOutput = Skip,
+  batch? : Bool = false,
+  host? : String,
+  inner? : &@runtime.ComputationHandle,
+) -> &@runtime.ComputationHandle {
+  TvHandle::{ given_id: id, given_target: target, event_based, plan, output, batch, host, inner, act }
+}
+
+///|
+async test "tv1 the five methods of a handle of an application, and what each may write" {
+  let s = tv_schema(tv_mark, None)
+  tv_run("tv1a", s, 1, (i, t, a) => tv_handle(i, t, a, host="h"))
+  tv_run("tv1b", s, 1, (i, t, a) => tv_handle(i, t, a, host="h", plan=FullRecompute("x")))
+  tv_run("tv1c", s, 2, (i, t, a) => tv_handle(i, t, a, host="h", batch=true))
+  tv_run("tv1d", s, 1, (i, t, a) => tv_handle(i, t, a, host="h", event_based=true))
+  let made = tv_schema(Entity("Made"), None)
+  tv_run("tv1e", made, 1, (i, t, a) => tv_handle(i, t, a))
+}
+
+///|
+async test "tv2 the ids resolve_target_ids returns choose the row, the output writes the declared column" {
+  let s = tv_schema(tv_mark, None)
+  tv_run("tv2a", s, 1, (i, t, _a) => tv_handle(i, t, (_m, _c) => (), host="k", output=Value(tv_text("v"))))
+  tv_run("tv2b", s, 1, (i, t, _a) => tv_handle(i, t, (_m, _c) => (), host="absent", output=Value(tv_text("v"))))
+}
+
+///|
+async test "tv3 on_async_scheduled of a hook of an application, by an output and by a plan" {
+  let s = tv_schema(tv_mark, None)
+  let quiet = async fn(_m : String, _c : @runtime.ComputationContext) -> Unit { () }
+  tv_run("tv3a", s, 1, (i, t, _a) => tv_handle(i, t, quiet, host="h", output=AsyncScheduled({})))
+  tv_run("tv3b", s, 1, (i, t, _a) => tv_handle(i, t, quiet, host="h", plan=Async({})))
+}
+
+///|
+async test "tv4 a handle that hands its context to another handle" {
+  // To the handle of a definition with another id, and of one with another target.
+  let async_handle = fn(id : String, target : @runtime.ComputationTarget) -> &@runtime.ComputationHandle {
+    @async_computations.AsyncComputationHandle::new(
+      @async_computations.AsyncComputationDef::new(
+        id,
+        target,
+        compute=async fn(_c, _h) { SyncEntityRecords([{ "name": tv_text("from " + id) }]) },
+        async_return=async fn(_c, _r, _a) { NoOp },
+      ),
+    )
+  }
+  let made = tv_schema(Entity("Made"), None)
+  tv_run("tv4a", made, 1, (i, t, _a) => tv_handle(i, t, (_m, _c) => (), inner=async_handle("another-id", t)))
+  tv_run("tv4b", made, 1, (i, t, _a) => tv_handle(i, t, (_m, _c) => (), inner=async_handle("c", Entity("Other"))))
+}
+
+///|
+/// `Host.plain` counts `Src` by name, creating missing hosts when `declared`. The application's factory for
+/// `Count` returns its own handle, which passes its context on to the built-in one built with `made_up`.
+async fn tv_group(tag : String, declared : Bool, made_up : Bool) -> Unit {
+  let binding = fn(auto_create_host : Bool) {
+    @core.ComputationBinding::new(
+      id=Some("total"),
+      target=Property(record="Host", property="total"),
+      spec=Count(@core.CountSpec::new(record_name="Src")),
+      join_key=Some(
+        @core.JoinKeySpec::equi_join([
+          @core.KeyEquiJoinPair::new(host_property="k", source_property="hk"),
+        ]),
+      ),
+      auto_create_host~,
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "tvg",
+      entities=[
+        @core.Entity::new(
+          "Host",
+          properties=[
+            @core.Property::string("k", nullable=true),
+            @core.Property::int("total", nullable=true),
+          ],
+          constraints=[@core.UniqueConstraint::new("host_k", ["k"])],
+        ),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+      ],
+      computation_bindings=[binding(declared)],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_computation_binding_factory("Count", (id, target, _b) => {
+    let inner = @computations.build_computation_handle_from_binding(
+      id, target, binding(made_up), schema=Some(schema),
+    )
+    tv_handle(id, target, (_m, _c) => (), inner~)
+  })
+  let r = try {
+    ctrl.setup()
+    let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", { "hk": tv_text("h1") })
+    "committed"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  let hosts = driver.query("SELECT k, total FROM \"Host\"", [])
+  println(tv_line("\{tag} declared=\{declared} given to the built-in handle=\{made_up}: \{r}; Host \{@debug.to_string(hosts.map(r => r.values))}"))
+  driver.close()
+}
+
+///|
+async test "tv5 a handle of an application reaches the host rows through a built-in handle" {
+  tv_group("tv5a", true, true)
+  tv_group("tv5b", false, true)
+}
+
+///|
+fn tv_sequence(step : Int64, name : String) -> @core.ScopedSequenceSpec {
+  @core.ScopedSequenceSpec::new(
+    name~,
+    scope=[
+      @core.ScopedSequenceScopeItem::ScalarScope(
+        name="tenant", scalar_type=@core.ScalarType::String, path="tenant",
+      ),
+    ],
+    initial_value=1L,
+    step~,
+  )
+}
+
+///|
+async test "tv6 reserve_sequence_range: the specification given and the one declared" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "tvs",
+      entities=[
+        @core.Entity::new("Inv", properties=[
+          @core.Property::string("tenant"),
+          @core.Property::int("no", nullable=true),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("free", @core.ScalarType::String)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("seq"),
+          target=Property(record="Inv", property="no"),
+          spec=ScopedSequence(tv_sequence(1L, "inv_no")),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let handle = @computations.ScopedSequenceHandle::new(
+    "seq",
+    Property(entity="Inv", property="no"),
+    tv_sequence(1L, "inv_no"),
+  )
+  let scope = fn(v : String) raise { handle.encode_scope_key({ "tenant": tv_text(v) }) }
+  let dump = async fn(tag : String) {
+    let d = driver.query("SELECT key, value_type, value_int FROM \"_RealDictionary_\" ORDER BY key", [])
+    let n = driver.query("SELECT id FROM \"Inv\"", [])
+    println(tv_line("tv6 \{tag}: _RealDictionary_ \{@debug.to_string(d.map(r => r.values))} Inv \{n.length()}"))
+  }
+  dump("after setup")
+  for given in [(1L, "inv_no", "A"), (1L, "inv_no", "B"), (7L, "inv_no", "A"), (1L, "other", "A")] {
+    let (step, name, tenant) = given
+    let r = try {
+      @debug.to_string(@computations.reserve_sequence_range(ctrl, tv_sequence(step, name), scope(tenant), 3).values())
+    } catch {
+      err => @debug.to_string(err)
+    }
+    println(tv_line("tv6 step=\{step} name=\{name} scope=\{tenant}: \{r}"))
+    dump("then")
+  }
+  driver.close()
+}
