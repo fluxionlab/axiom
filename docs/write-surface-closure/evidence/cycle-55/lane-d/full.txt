@@ -1,0 +1,15 @@
+# The whole packages, in a clone of d558cda7, under the lock of the full runs. The commits after it change documents only.
+commit d558cda7 start Wed Dec 23 15:15:25 CST 2026
+## moon test --target native -p fluxionlab/axiom/async_computations
+Total tests: 94, passed: 94, failed: 0.
+## moon test --target native -p fluxionlab/axiom/runtime
+Total tests: 136, passed: 136, failed: 0.
+## moon test --target native -p fluxionlab/axiom
+Total tests: 446, passed: 446, failed: 0.
+## moon test --target js -p fluxionlab/axiom/async_computations
+Total tests: 94, passed: 94, failed: 0.
+## moon test --target js -p fluxionlab/axiom/runtime
+Total tests: 136, passed: 136, failed: 0.
+## moon test --target js -p fluxionlab/axiom
+Total tests: 446, passed: 446, failed: 0.
+end Wed Dec 23 15:17:08 CST 2026

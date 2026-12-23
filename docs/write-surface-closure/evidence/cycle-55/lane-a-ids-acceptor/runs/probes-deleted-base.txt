@@ -1,0 +1,9 @@
+$ [base 5edd212c] moon test --target native src/zz_acc_deleted_test.mbt
+A.p: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=A.p)"); not strict 0 handles; built ["A.p on property:A.p"]; manifest [("A.p", "A.p", "property")]
+Made: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=entity:Made)"); not strict 0 handles; built ["entity:Made on entity:Made"]; manifest [("entity:Made", "entity:Made", "entity")]
+Made.p: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=Made.p)"); not strict 0 handles; built ["Made.p on property:Made.p"]; manifest [("Made.p", "Made.p", "property")]
+R: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=relation:R)"); not strict 0 handles; built ["relation:R on relation:R"]; manifest [("relation:R", "relation:R", "relation")]
+R.p: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=R.p)"); not strict 0 handles; built ["R.p on property:R.p"]; manifest [("R.p", "R.p", "property")]
+g: strict without a factory Unsupported("no custom computation factory registered for 'c' (id=global:g)"); not strict 0 handles; built ["global:g on global:g"]; manifest [("global:g", "global:g", "global")]
+all: ["A.p", "R.p", "Made.p", "global:g", "relation:R", "entity:Made"] d3d2f9c643b192c8cabbdc7240bca898e926e7a24afbd9756f9966504339610b
+Total tests: 1, passed: 1, failed: 0.

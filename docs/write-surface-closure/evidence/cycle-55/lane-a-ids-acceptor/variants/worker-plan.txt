@@ -1,0 +1,12 @@
+== EntityView(e.name) is Binding("entity:" + e.name)
+("a computation behind a view is reached whatever id another computation has") failed
+("a computation behind a view of the events is reached whatever id another computation has") failed
+Total tests: 3, passed: 1, failed: 2.
+("a computation behind a view is reached whatever id another computation has") failed
+("a computation behind a view of the events is reached whatever id another computation has") failed
+Total tests: 3, passed: 1, failed: 2.
+== RelationView(r.name) is Binding("relation:" + r.name)
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 3, passed: 2, failed: 1.
+("a computation behind a view is reached whatever id another computation has") failed
+Total tests: 3, passed: 2, failed: 1.

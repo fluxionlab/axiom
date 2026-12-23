@@ -1,0 +1,119 @@
+$ git grep -n 'computation_id()' -- 'src/*.mbt' ':!*test.mbt'
+src/core/compile.mbt:2620:    let id = b.computation_id()
+src/runtime/write_authorization.mbt:14:  binding.computation_id()
+
+$ git grep -n 'declared_computation_id(' -- 'src/*.mbt' ':!*test.mbt'
+src/async_computations/engine.mbt:187:          @runtime.declared_computation_id(binding),
+src/migration/computation_writes.mbt:10:    if @runtime.declared_computation_id(binding) == manifest.id {
+src/migration/manifest.mbt:3130:  let id = @runtime.declared_computation_id(binding)
+src/runtime/protocol.mbt:2020:    let id = declared_computation_id(binding)
+src/runtime/protocol.mbt:2080:      declared_computation_id(binding),
+src/runtime/write_authorization.mbt:13:pub fn declared_computation_id(binding : @core.ComputationBinding) -> String {
+src/runtime/write_authorization.mbt:22:    id: declared_computation_id(binding),
+src/runtime/write_authorization.mbt:66:      declared_computation_id(binding) == owner.id {
+
+$ git grep -nE '\+ "\." \+' -- 'src/core/open_schema.mbt' 'src/core/compile.mbt' 'src/runtime' 'src/migration/manifest.mbt' 'src/async_computations' ':!*test.mbt'
+src/async_computations/ddl.mbt:440:      entity + "." + property
+src/core/compile.mbt:2002:    let k = rec + "." + prop
+src/core/compile.mbt:2054:        out.push("property:" + rec + "." + prop)
+src/core/compile.mbt:2526:    target="property:" + record + "." + column,
+src/core/compile.mbt:2553:    let owners = columns.get_or_init(record + "." + column, () => [])
+src/core/compile.mbt:2709:          label: made_by.unwrap_or("property:" + e.name + "." + p.name),
+src/core/open_schema.mbt:47:      "property:" + target_key_part(record) + "." + target_key_part(property)
+src/core/open_schema.mbt:126:      record + "." + property
+src/migration/manifest.mbt:2358:        computed_prop_keys.set(e.name + "." + p.name, true)
+src/migration/manifest.mbt:2365:        computed_prop_keys.set(r.name + "." + p.name, true)
+src/migration/manifest.mbt:2371:    computed_prop_keys.set(rec + "." + prop, true)
+src/migration/manifest.mbt:2486:        computed: computed_prop_keys.contains(ename + "." + c.property_name),
+src/migration/manifest.mbt:2523:                  inp_name + "." + c.property_name,
+src/migration/manifest.mbt:2562:            computed: computed_prop_keys.contains(rname + "." + c.property_name),
+src/migration/manifest.mbt:2602:          Some(host_table + "." + fk_column + "->" + target_entity),
+src/migration/manifest.mbt:3139:      (id, record + "." + property, "property", record, Some(property), [])
+src/runtime/scheduler.mbt:87:      if dep == e + "." + p || dep == "property:" + e + "." + p {
+src/runtime/scheduler.mbt:104:        if dep == e + "." + p || dep == "property:" + e + "." + p {
+src/runtime/scheduler.mbt:618:          add_subscriber(field_subs, rec + "." + f, node_idx)
+src/runtime/scheduler.mbt:627:            add_subscriber(field_subs, rec + "." + p, node_idx)
+src/runtime/scheduler.mbt:1013:            let fkey = rec + "." + k
+src/runtime/scheduler.mbt:1038:            let fkey = rec + "." + k
+src/runtime/scheduler.mbt:1053:                let fkey = rec + "." + k
+src/runtime/scheduler.mbt:1080:            let fkey = rec + "." + k
+src/runtime/scheduler.mbt:1095:                let fkey = rec + "." + k
+src/runtime/scheduler.mbt:1132:            let fkey = rec + "." + k
+
+$ git grep -nE 'canonical_key\(\)' -- 'src/*.mbt' ':!*test.mbt'
+src/async_computations/engine.mbt:184:        let target_key = binding.target.canonical_key()
+src/core/compile.mbt:2624:        name="\{id} (the computation id of both \{first.target.canonical_key()} and \{b.target.canonical_key()})",
+src/core/open_schema.mbt:100:    None => target.canonical_key()
+src/core/open_schema.mbt:125:    Property(record~, property~) if self.id == self.target.canonical_key() =>
+src/runtime/protocol.mbt:42:  self.binding_target().canonical_key()
+src/runtime/protocol.mbt:1654:    if binding.target.canonical_key() == target_key &&
+src/runtime/protocol.mbt:2021:    declared_ids.set(binding.target.canonical_key(), id)
+src/runtime/write_authorization.mbt:65:      binding.target.canonical_key() == key &&
+src/runtime/write_authorization.mbt:270:        if binding.auto_create_host && binding.target.canonical_key() == key {
+
+$ git grep -nE '"(global|entity|relation):" \+' -- 'src/*.mbt' ':!*test.mbt'
+src/computations/agg_common.mbt:1089:      key == name || key == "global:" + name || key == "dict:" + name
+src/computations/agg_common.mbt:1091:      key == name || key == "entity:" + name
+src/computations/agg_common.mbt:1093:      key == name || key == "relation:" + name
+src/computations/deps_common.mbt:719:        add("global:" + dictionary_name)
+src/core/compile.mbt:2047:    BindingTarget::Global(d) => ["global:" + d]
+src/core/compile.mbt:2048:    BindingTarget::Entity(e) => ["entity:" + e]
+src/core/compile.mbt:2049:    BindingTarget::Relation(r) => ["relation:" + r]
+src/core/compile.mbt:2572:      owner_map["entity:" + e.name] = "filtered_entity:" + e.name
+src/core/compile.mbt:2574:      owner_map["entity:" + e.name] = "merged_entity:" + e.name
+src/core/compile.mbt:2579:      owner_map["relation:" + r.name] = "filtered_relation:" + r.name
+src/core/compile.mbt:2581:      owner_map["relation:" + r.name] = "merged_relation:" + r.name
+src/core/compile.mbt:2634:      let computed = owner_map.contains("relation:" + r.name)
+src/core/compile.mbt:2636:        label: "relation:" + r.name,
+src/core/compile.mbt:2751:    EntityView(name) => "entity:" + name
+src/core/compile.mbt:2752:    RelationView(name) => "relation:" + name
+src/core/compiler_passes.mbt:1224:            let vid = "entity:" + e.name
+src/core/compiler_passes.mbt:1239:              let vid = "entity:" + e.name
+src/core/open_schema.mbt:43:    Global(name) => "global:" + name
+src/core/open_schema.mbt:44:    Entity(name) => "entity:" + name
+src/core/open_schema.mbt:45:    Relation(name) => "relation:" + name
+src/migration/diff.mbt:1217:    MigrationChange::Relation(id~, ..) => "relation:" + id
+src/migration/diff.mbt:2668:          id="entity:" + old_e.name,
+src/migration/diff.mbt:2670:          data_context="entity:" + old_e.name,
+src/migration/diff.mbt:2681:            id="entity:" + e.name,
+src/migration/diff.mbt:2683:            data_context="entity:" + e.name,
+src/migration/diff.mbt:2709:              id="entity:" + e.name,
+src/migration/diff.mbt:2711:              data_context="entity:" + e.name,
+src/migration/diff.mbt:2722:              data_context="entity:" + e.name,
+src/migration/diff.mbt:2749:          id="relation:" + old_r.name,
+src/migration/diff.mbt:2751:          data_context="relation:" + old_r.name,
+src/migration/diff.mbt:2762:            id="relation:" + r.name,
+src/migration/diff.mbt:2764:            data_context="relation:" + r.name,
+src/migration/diff.mbt:2783:              id="relation:" + r.name,
+src/migration/diff.mbt:2785:              data_context="relation:" + r.name,
+src/migration/diff.mbt:2796:              data_context="relation:" + r.name,
+src/migration/diff.mbt:2823:          id="global:" + old_d.name,
+src/migration/diff.mbt:2825:          data_context="global:" + old_d.name,
+src/migration/diff.mbt:2836:            id="global:" + d.name,
+src/migration/diff.mbt:2838:            data_context="global:" + d.name,
+src/migration/diff.mbt:2846:              id="global:" + d.name,
+src/migration/diff.mbt:2848:              data_context="global:" + d.name,
+src/migration/manifest.mbt:3133:      (id, "global:" + name, "global", name, None, [])
+src/migration/manifest.mbt:3135:      (id, "entity:" + name, "entity", name, None, [])
+src/migration/manifest.mbt:3137:      (id, "relation:" + name, "relation", name, None, [])
+src/runtime/scheduler.mbt:75:      dep == "global:" + g || dep == "dict:" + g || dep == g
+src/runtime/scheduler.mbt:78:      dep == "entity:" + e ||
+src/runtime/scheduler.mbt:83:      dep == "relation:" + r ||
+src/runtime/scheduler.mbt:94:      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+src/runtime/scheduler.mbt:112:      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+src/runtime/scheduler.mbt:983:          "global:" + event.record_id,
+src/runtime/scheduler.mbt:2073:          [rel_name, "relation:" + rel_name]
+
+$ git diff 5edd212c dec3adfb -- "*pkg.generated.mbti"
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index f958d9f7..63af0a96 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -255,6 +255,7 @@ pub(all) struct ComputationBinding {
+   module_name : String?
+   auto_create_host : Bool
+ }
++pub fn ComputationBinding::computation_id(Self) -> String
+ pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?, auto_create_host? : Bool) -> Self
+ 
+ #derive(Eq, @debug.Debug)

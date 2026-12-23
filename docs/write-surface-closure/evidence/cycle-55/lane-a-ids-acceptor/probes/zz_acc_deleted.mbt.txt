@@ -1,0 +1,85 @@
+// Acceptor's probe, cycle 55. Copy to src/ and run it alone, before and after
+// the change: what the loops over inline computations gave, still given.
+
+///|
+fn zd_schema(which : String?) -> @core.Schema raise @core.SchemaError {
+  let c = fn(name : String) -> @core.ComputationSpec? {
+    if which is Some(only) && only != name {
+      None
+    } else {
+      Some(
+        @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="c")),
+      )
+    }
+  }
+  @core.Schema::new(
+    entities=[
+      @core.Entity::new("A", properties=[
+        @core.Property::string("p", nullable=true, computation=c("A.p")),
+      ]),
+      @core.Entity::new(
+        "Made",
+        properties=[
+          @core.Property::string("p", nullable=true, computation=c("Made.p")),
+        ],
+        computation=c("Made"),
+      ),
+      @core.Entity::filtered(
+        "View",
+        base_entity="A",
+        match_exp=@core.BoolExp::atom("id", @core.MatchOp::Eq(Json::string("x"))),
+      ),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("R"),
+        source="A",
+        source_property="rs",
+        target="Made",
+        target_property="ts",
+        cardinality=ManyToMany,
+        properties=[
+          @core.Property::string("p", nullable=true, computation=c("R.p")),
+        ],
+        computation=c("R"),
+      ),
+    ],
+    dictionaries=[
+      @core.RealDictionary::new(
+        "g",
+        @core.ScalarType::String,
+        computation=c("g"),
+      ),
+    ],
+  )
+}
+
+///|
+async test "zz probe: inline computations of every kind" {
+  let registry = () => @runtime.ComputationRegistry::new()
+  for which in ["A.p", "Made", "Made.p", "R", "R.p", "g"] {
+    let schema = zd_schema(Some(which))
+    let strict = try {
+      let _ = registry().resolve_schema_handles(schema, strict=true)
+      "accepted"
+    } catch {
+      e => @debug.to_string(e)
+    }
+    let lax = registry().resolve_schema_handles(schema).length()
+    let with_factory = registry()
+    with_factory.register_custom_binding_factory("c", (_id, target, _binding) => {
+      zz_handle("first", target)
+    })
+    let built = with_factory
+      .resolve_schema_handles(schema, strict=true)
+      .map(h => h.id() + " on " + h.target().source_key())
+    let manifest = @migration.MigrationEngine::new().build_manifest(schema)
+    println(
+      "\{which}: strict without a factory \{strict}; not strict \{lax} handles; built \{@debug.to_string(built)}; manifest \{@debug.to_string(manifest.computations.map(m => (m.id, m.data_context, m.target_kind)))}",
+    )
+  }
+  let all = @migration.MigrationEngine::new().build_manifest(zd_schema(None))
+  println(
+    "all: \{@debug.to_string(all.computations.map(m => m.id))} \{all.model_hash}",
+  )
+}

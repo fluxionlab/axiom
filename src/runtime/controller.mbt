@@ -1318,10 +1318,12 @@ pub fn Controller::register_custom_computation_binding_factory(
 }
 
 ///|
+/// Registers `hook` and tells it the schema it runs for (`on_registered`).
 pub fn Controller::register_hook(
   self : Controller,
   hook : &RuntimeHook,
 ) -> Unit {
+  hook.on_registered(self.schema)
   self.hooks.push(hook)
 }
 
@@ -1459,10 +1461,12 @@ pub fn Controller::register_setup_hook(
 ///|
 /// Registers a purely additive `PiiErasureHook` so downstream modules (such as `_Outbox_`)
 /// can participate atomically in `@pii` subject erasure inside the erasure transaction.
+/// Tells it the schema it runs for (`on_registered`).
 pub fn Controller::register_pii_erasure_hook(
   self : Controller,
   hook : &PiiErasureHook,
 ) -> Unit {
+  hook.on_registered(self.schema)
   self.pii_erasure_hooks.push(hook)
 }
 

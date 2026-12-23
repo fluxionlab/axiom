@@ -1063,24 +1063,15 @@ fn compute_reachable_bindings(
       }
     }
   }
-  let visited_ids : Map[String, Bool] = Map([])
-  for i = 0; i < n; i = i + 1 {
-    if visited[i] {
-      visited_ids[dep_graph.nodes[i].id] = true
-    }
-  }
   let reachable : Array[String] = []
   let mut needs_serializable = false
-  for node_id in dep_graph.topological_order {
-    if visited_ids.contains(node_id) {
-      match binding_by_id.get(node_id) {
-        Some(b) => {
-          reachable.push(node_id)
-          if binding_requires_serializable(b) {
-            needs_serializable = true
-          }
-        }
-        None => ()
+  for i in dep_graph.topological_order {
+    if visited[i] &&
+      dep_graph.nodes[i].key is Binding(id) &&
+      binding_by_id.get(id) is Some(b) {
+      reachable.push(id)
+      if binding_requires_serializable(b) {
+        needs_serializable = true
       }
     }
   }
@@ -1108,12 +1099,12 @@ fn collect_direct_view_and_binding_nodes_watching_record(
   record_name : String,
   mutation_kind : MutationEventKind,
   pass2_results : Array[Pass2BindingResult],
-  node_idx_by_id : Map[String, Int32],
+  node_idx_by_key : Map[DepGraphKey, Int32],
   seeds : Array[Int32],
 ) -> Unit {
   for r in pass2_results {
     if route_watches_record(r.route, record_name, mutation_kind) {
-      match node_idx_by_id.get(r.route.binding_id) {
+      match node_idx_by_key.get(Binding(r.route.binding_id)) {
         Some(i) => seeds.push(i)
         None => ()
       }
@@ -1129,7 +1120,7 @@ fn collect_direct_view_and_binding_nodes_watching_record(
         }
     }
     if matches_view {
-      match node_idx_by_id.get("entity:" + e.name) {
+      match node_idx_by_key.get(EntityView(e.name)) {
         Some(i) => seeds.push(i)
         None => ()
       }
@@ -1145,7 +1136,7 @@ fn collect_direct_view_and_binding_nodes_watching_record(
         }
     }
     if matches_view {
-      match node_idx_by_id.get("relation:" + r.name) {
+      match node_idx_by_key.get(RelationView(r.name)) {
         Some(i) => seeds.push(i)
         None => ()
       }
@@ -1186,9 +1177,9 @@ fn run_passes_1_2_4_6_interactions_and_events(
     binding_by_id[b.id] = b
   }
 
-  let node_idx_by_id : Map[String, Int32] = Map([])
+  let node_idx_by_key : Map[DepGraphKey, Int32] = Map([])
   for i = 0; i < dep_graph.nodes.length(); i = i + 1 {
-    node_idx_by_id[dep_graph.nodes[i].id] = i
+    node_idx_by_key[dep_graph.nodes[i].key] = i
   }
 
   // Pass 1 + Pass 4 (payload) + Pass 6 for every Interaction
@@ -1215,7 +1206,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
         if binding_names_interaction(r, it) {
           named_subscribers.push(r.route.binding_id)
         }
-        match node_idx_by_id.get(r.route.binding_id) {
+        match node_idx_by_key.get(Binding(r.route.binding_id)) {
           Some(ni) => event_seed_indices.push(ni)
           None => ()
         }
@@ -1236,7 +1227,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
             if view_filter is Some(_) {
               named_subscribers.push(vid)
             }
-            match node_idx_by_id.get(vid) {
+            match node_idx_by_key.get(EntityView(e.name)) {
               Some(ni) => event_seed_indices.push(ni)
               None => ()
             }
@@ -1248,7 +1239,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
               let vid = "entity:" + e.name
               direct_subscribers.push(vid)
               event_row_subscribers.push(vid)
-              match node_idx_by_id.get(vid) {
+              match node_idx_by_key.get(EntityView(e.name)) {
                 Some(ni) => event_seed_indices.push(ni)
                 None => ()
               }
@@ -1405,7 +1396,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
             ds.record_name,
             mut_kind,
             pass2_results,
-            node_idx_by_id,
+            node_idx_by_key,
             reach_seeds,
           )
         None =>
@@ -1415,7 +1406,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
               locked_rec,
               MutationEventKind::Any,
               pass2_results,
-              node_idx_by_id,
+              node_idx_by_key,
               reach_seeds,
             )
           }
@@ -1497,7 +1488,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       es.entity_name,
       MutationEventKind::Create,
       pass2_results,
-      node_idx_by_id,
+      node_idx_by_key,
       es_seeds,
     )
     let mut has_port_consumer = false
@@ -4164,7 +4155,9 @@ fn run_backward_inference_passes(
       computation_routes,
       record_plans,
       inferred_indexes,
-      topological_order: dep_graph.topological_order,
+      topological_order: dep_graph.topological_order.map(i => {
+        dep_graph.nodes[i].key.shown()
+      }),
       max_binding_isolation: max_binding_isolation(schema),
     },
     non_wildcard_subscribers,

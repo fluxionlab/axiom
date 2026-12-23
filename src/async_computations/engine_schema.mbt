@@ -1,13 +1,13 @@
 ///|
-/// Whether an engine may go by the schema it was built from.
+/// Whether a schema is known to say what the controllers' schemas say.
 priv enum SchemaStanding {
   /// Not compared with the schema of any controller yet.
   Unchecked
-  /// The controller's schema declares the same.
+  /// Every controller it was compared with declares the same.
   Same
   /// A controller it was compared with declares something else. This is final:
-  /// a hook is not told which controller it runs for, so an engine that serves
-  /// two of them has no way to be right for one only.
+  /// who is asked is not told which controller it is for, so that it has no way
+  /// to be right for one of them only.
   Different
 }
 
@@ -18,6 +18,13 @@ priv enum SchemaStanding {
 /// had from here through a method that refuses when that has not been
 /// established.
 ///
+/// There are two questions, with answers of their own. A hook that is given a
+/// transaction runs for a controller it is registered at, so `registered`
+/// decides, which only registering changes: attaching the engine somewhere else
+/// neither permits nor forbids anything here. A method that is given no
+/// controller at all may be meant for any the engine was given to, in whichever
+/// way: there `given` decides.
+///
 /// The engine is given a controller's schema, never the controller (native has
 /// no cycle collector). Once compared, it keeps the controller's own schema
 /// value, so that the two cannot come apart later and the next comparison costs
@@ -26,7 +33,11 @@ priv struct EngineSchema {
   engine : String
   mut schema : @core.Schema
   table_map : @storage.EntityToTableMap
-  mut standing : SchemaStanding
+  /// Compared with the controllers this very engine value is a hook of.
+  mut registered : SchemaStanding
+  /// Compared with those, and with the controllers it was attached to, whose
+  /// hook is an engine value of its own.
+  mut given : SchemaStanding
 }
 
 ///|
@@ -35,7 +46,8 @@ fn EngineSchema::new(engine : String, schema : @core.Schema) -> EngineSchema {
     engine,
     schema,
     table_map: @storage.EntityToTableMap::from_schema(schema),
-    standing: Unchecked,
+    registered: Unchecked,
+    given: Unchecked,
   }
 }
 
@@ -57,46 +69,74 @@ fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
 }
 
 ///|
-/// Compares with the schema of a controller the engine works for.
-fn EngineSchema::compare(self : EngineSchema, given : @core.Schema) -> Unit {
-  if self.standing is Different {
-    return
-  }
-  if same_declarations(self.schema, given) {
-    self.schema = given
-    self.standing = Same
+/// Compares with the schema of one controller.
+fn EngineSchema::against(
+  self : EngineSchema,
+  controllers : @core.Schema,
+) -> SchemaStanding {
+  if same_declarations(self.schema, controllers) {
+    self.schema = controllers
+    Same
   } else {
-    self.standing = Different
+    Different
   }
 }
 
 ///|
-/// The same declarations as compared with `given` alone, whatever other
-/// controllers `self` has been compared with.
+/// The standing after one more comparison.
+fn SchemaStanding::then(
+  self : SchemaStanding,
+  next : SchemaStanding,
+) -> SchemaStanding {
+  if self is Different {
+    self
+  } else {
+    next
+  }
+}
+
+///|
+/// The engine has become a hook of the controller that has this schema.
+fn EngineSchema::registered_at(
+  self : EngineSchema,
+  controllers : @core.Schema,
+) -> Unit {
+  let standing = self.against(controllers)
+  self.registered = self.registered.then(standing)
+  self.given = self.given.then(standing)
+}
+
+///|
+/// The same declarations as compared with one controller alone, whatever other
+/// controllers `self` has been compared with. They are not registered anywhere.
 fn EngineSchema::bound_to(
   self : EngineSchema,
-  given : @core.Schema,
+  controllers : @core.Schema,
 ) -> EngineSchema {
-  let bound = { ..self, standing: Unchecked, }
-  bound.compare(given)
+  let bound = { ..self, registered: Unchecked, given: Unchecked, }
+  bound.given = bound.against(controllers)
   bound
 }
 
 ///|
 /// `bound_to` for a controller the engine is attached to. The engine itself is
-/// compared as well, for its methods that are given no controller.
+/// compared as well, for its methods that are given no controller. It is not
+/// registered: what is returned will be.
 fn EngineSchema::attached_to(
   self : EngineSchema,
-  given : @core.Schema,
+  controllers : @core.Schema,
 ) -> EngineSchema {
-  self.compare(given)
-  self.bound_to(given)
+  self.given = self.given.then(self.against(controllers))
+  self.bound_to(controllers)
 }
 
 ///|
 /// Why the engine must not write, if it must not.
-fn EngineSchema::refusal(self : EngineSchema) -> String? {
-  match self.standing {
+fn EngineSchema::refusal(
+  self : EngineSchema,
+  standing : SchemaStanding,
+) -> String? {
+  match standing {
     Same => None
     Unchecked =>
       Some(
@@ -104,43 +144,50 @@ fn EngineSchema::refusal(self : EngineSchema) -> String? {
       )
     Different =>
       Some(
-        "\{self.engine} was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `controller.schema`",
+        "\{self.engine} was built from another schema than the one of a controller it was given to, and would write by declarations that controller does not have. It cannot tell its controllers apart, so it is refused at each of them: give every controller an engine built from its own `controller.schema`, by `attach`",
       )
   }
 }
 
 ///|
-/// The declarations to go by. Refuses unless they are known to be the
-/// controller's.
+/// The declarations to go by, for a hook that is given only a transaction.
+/// Refuses unless every controller the engine is registered at has the same.
 fn EngineSchema::declared(
   self : EngineSchema,
 ) -> (@core.Schema, @storage.EntityToTableMap) raise @runtime.RuntimeError {
-  match self.refusal() {
+  match self.refusal(self.registered) {
     Some(message) => raise @runtime.RuntimeError::Unsupported(message)
     None => (self.schema, self.table_map)
   }
 }
 
 ///|
-/// `declared` where the schema of the controller at hand can be seen too. It is
-/// compared again, for an engine registered as a hook of several controllers;
-/// an engine that was not compared before is not accepted on that account.
+/// The declarations to go by, for a hook that can see the schema of the
+/// controller at hand: they must be the same as those. An engine can be called
+/// here by whoever holds it, so that it need not be registered, but one that no
+/// controller was given is not accepted.
 fn EngineSchema::declared_for(
   self : EngineSchema,
-  given : @core.Schema,
+  controllers : @core.Schema,
 ) -> (@core.Schema, @storage.EntityToTableMap) raise @runtime.RuntimeError {
-  if self.standing is Same {
-    self.compare(given)
+  let standing = match (self.registered, self.given) {
+    (Different, _) => Different
+    (_, Unchecked) => Unchecked
+    _ => self.against(controllers)
   }
-  self.declared()
+  match self.refusal(standing) {
+    Some(message) => raise @runtime.RuntimeError::Unsupported(message)
+    None => (self.schema, self.table_map)
+  }
 }
 
 ///|
-/// `declared` for the methods of an engine that are not hooks.
+/// The declarations to go by, for the methods of an engine that are not hooks.
+/// Refuses unless every controller the engine was given to has the same.
 fn EngineSchema::require(
   self : EngineSchema,
 ) -> (@core.Schema, @storage.EntityToTableMap) raise AsyncError {
-  match self.refusal() {
+  match self.refusal(self.given) {
     Some(message) => raise AsyncError::InvalidConfiguration(message)
     None => (self.schema, self.table_map)
   }

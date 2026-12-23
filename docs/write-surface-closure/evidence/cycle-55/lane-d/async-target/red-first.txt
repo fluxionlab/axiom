@@ -1,0 +1,33 @@
+# Product code of 4219524b (the asynchronous engine has not been changed since), tests of src/async_target_handed_out_test.mbt.
+# 'refused note' stands for DerivedFieldWriteForbidden on Acct.note. After the colon: id, name and note of every row. Expected in every cell of a delivery:
+#   refused note, then went through: a1 of parts -; a2 of parts -
+# and in every other cell:
+#   refused note, then went through: a2 of parts -
+# The cells that are not listed are as expected, among them every cell where nothing was changed. The js output has the same lines.
+
+## bash scripts/escape-proof.sh --target native src 4219524b 'async target:*'
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+## bash scripts/escape-proof.sh --target js src 4219524b 'async target:*'
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+## moon test --target native src/async_target_handed_out_test.mbt
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:237 ("async target: a handle keeps its target to itself") failed: src/async_target_handed_out_test.mbt:264:5-264:38@fluxionlab/axiom FAILED: 
+  changed by who asked: properties:Acct.[name,of the reader]
+  changed by who made it: properties:Acct.[name,of the maker,of the reader]
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:206 ("async target: a column added to the target the engine's handle gave out is not the computation's") failed: src/async_target_handed_out_test.mbt:231:5-231:38@fluxionlab/axiom FAILED: 
+  sqlite, delivery, before: InvalidConfiguration("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"), then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): a1 - -
+  pg, delivery, before: InvalidConfiguration("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"), then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): a1 - -
+  sqlite, delivery, during: went through, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): a1 - of parts
+  pg, delivery, during: went through, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): a1 - of parts
+  sqlite, compute, before: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  pg, compute, before: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  sqlite, compute, during: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  pg, compute, during: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  sqlite, resolved, before: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  pg, resolved, before: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  sqlite, resolved, during: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+  pg, resolved, during: refused note, then Unsupported("async task table '_AsyncTask_Acct_name' of computation 'parts' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name]'"): 
+Total tests: 2, passed: 0, failed: 2.

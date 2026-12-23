@@ -1,0 +1,248 @@
+# variants.py in clones: the 57 on 0ca38c85, 14:39 to 15:15. After it src/async_computations/handle.mbt alone changed (d558cda7), which none of them touches.
+# One of the 57 did not compile as first written (a field left without a change). It was written differently and run alone on d558cda7: the last part.
+# The 57 were run before the script left out tests that could not connect. In each of them the same tests fail on native and on js, and they are
+# tests of the engine or the rule that was changed. In total: 57 variants, 57 caught on both targets.
+
+the fix	native	green	Total tests: 20, passed: 20, failed: 0
+the fix	js	green	Total tests: 20, passed: 20, failed: 0
+register_hook does not tell the hook	native	caught	Total tests: 6, passed: 0, failed: 6
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+	engine registration: what an engine without a history leaves
+register_hook does not tell the hook	js	caught	Total tests: 6, passed: 0, failed: 6
+register_pii_erasure_hook does not tell the hook	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+register_pii_erasure_hook does not tell the hook	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: told as an erasure hook, does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: told as an erasure hook, does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: attach registers the engine itself for erasures	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: attach registers the engine itself for erasures	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: attach registers the engine itself for commits	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: attach registers the engine itself for commits	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: told, does not compare	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: told, does not compare	js	caught	Total tests: 6, passed: 4, failed: 2
+OutboxEngine: on_setup does not look	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: on_setup does not look	js	caught	Total tests: 6, passed: 4, failed: 2
+OutboxEngine: on_setup does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+OutboxEngine: on_setup does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: phase 1 does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+OutboxEngine: phase 1 does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: phase 1 does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+OutboxEngine: phase 1 does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: before_commit does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: before_commit does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: attach registers the engine itself	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: attach registers the engine itself	js	caught	Total tests: 6, passed: 5, failed: 1
+OutboxEngine: attach compares nothing	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+OutboxEngine: attach compares nothing	js	caught	Total tests: 6, passed: 4, failed: 2
+ScheduledTriggerEngine: told, does not compare	native	caught	Total tests: 6, passed: 0, failed: 6
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+	engine registration: what an engine without a history leaves
+ScheduledTriggerEngine: told, does not compare	js	caught	Total tests: 6, passed: 0, failed: 6
+ScheduledTriggerEngine: on_setup does not look	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the triggers, given to two controllers in every way and order
+ScheduledTriggerEngine: on_setup does not look	js	caught	Total tests: 6, passed: 4, failed: 2
+ScheduledTriggerEngine: on_setup does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ScheduledTriggerEngine: on_setup does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+ScheduledTriggerEngine: phase 1 does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ScheduledTriggerEngine: phase 1 does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+ScheduledTriggerEngine: phase 1 does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ScheduledTriggerEngine: phase 1 does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+ScheduledTriggerEngine: before_commit does not look	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: the triggers, given to two controllers in every way and order
+ScheduledTriggerEngine: before_commit does not look	js	caught	Total tests: 6, passed: 4, failed: 2
+ScheduledTriggerEngine: attach registers the engine itself	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the triggers, given to two controllers in every way and order
+ScheduledTriggerEngine: attach registers the engine itself	js	caught	Total tests: 6, passed: 5, failed: 1
+ScheduledTriggerEngine: attach compares nothing	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ScheduledTriggerEngine: attach compares nothing	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: told, does not compare	native	caught	Total tests: 6, passed: 0, failed: 6
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+	engine registration: what an engine without a history leaves
+ExternalProcessEngine: told, does not compare	js	caught	Total tests: 6, passed: 0, failed: 6
+ExternalProcessEngine: on_setup does not look	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the processes, given to two controllers in every way and order
+ExternalProcessEngine: on_setup does not look	js	caught	Total tests: 6, passed: 4, failed: 2
+ExternalProcessEngine: on_setup does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ExternalProcessEngine: on_setup does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: phase 1 does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ExternalProcessEngine: phase 1 does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: phase 1 does not compare	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ExternalProcessEngine: phase 1 does not compare	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: before_commit does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the processes, given to two controllers in every way and order
+ExternalProcessEngine: before_commit does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: attach registers the engine itself	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the processes, given to two controllers in every way and order
+ExternalProcessEngine: attach registers the engine itself	js	caught	Total tests: 6, passed: 5, failed: 1
+ExternalProcessEngine: attach compares nothing	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+ExternalProcessEngine: attach compares nothing	js	caught	Total tests: 6, passed: 5, failed: 1
+an erasure does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+an erasure does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+attaching counts as registering	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+attaching counts as registering	js	caught	Total tests: 6, passed: 3, failed: 3
+attaching tells the engine itself nothing	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+attaching tells the engine itself nothing	js	caught	Total tests: 6, passed: 4, failed: 2
+registering does not count for the hooks	native	DOES NOT COMPILE
+Error: [0015]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55d-worker/clone/src/async_computations/engine_schema.mbt:37:7 ]
+    │
+ 37 │   mut registered : SchemaStanding
+    │       ─────┬────  
+    │            ╰────── Error Warning (unused_mut): The mutability of field 'registered' is never used, try remove `mut`.
+────╯
+
+registering does not count for the hooks	js	DOES NOT COMPILE
+Error: [0015]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55d-worker/clone/src/async_computations/engine_schema.mbt:37:7 ]
+    │
+ 37 │   mut registered : SchemaStanding
+    │       ─────┬────  
+    │            ╰────── Error Warning (unused_mut): The mutability of field 'registered' is never used, try remove `mut`.
+────╯
+
+registering does not count for what is given no controller	native	caught	Total tests: 6, passed: 1, failed: 5
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+registering does not count for what is given no controller	js	caught	Total tests: 6, passed: 1, failed: 5
+a hook goes by where the engine was attached	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+a hook goes by where the engine was attached	js	caught	Total tests: 6, passed: 3, failed: 3
+fail_outbox goes by where the engine is registered	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: the outbox, given to two controllers in every way and order
+fail_outbox goes by where the engine is registered	js	caught	Total tests: 6, passed: 4, failed: 2
+a refusal is not final	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+a refusal is not final	js	caught	Total tests: 6, passed: 3, failed: 3
+a schema at hand makes up for another controller	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+a schema at hand makes up for another controller	js	caught	Total tests: 6, passed: 3, failed: 3
+a schema at hand makes up for no controller	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: a computation's timer is not stored by an engine of another schema
+a schema at hand makes up for no controller	js	caught	Total tests: 20, passed: 19, failed: 1
+a schema at hand is not compared	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: called for another controller, an engine looks at the schema it can see
+a schema at hand is not compared	js	caught	Total tests: 6, passed: 5, failed: 1
+a copy keeps where the engine is registered	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+a copy keeps where the engine is registered	js	caught	Total tests: 6, passed: 3, failed: 3
+a copy is not compared	native	caught	Total tests: 20, passed: 18, failed: 2
+	engine schema: a worker with an engine of another schema claims nothing
+	engine schema: the methods that take a controller refuse another schema
+a copy is not compared	js	caught	Total tests: 20, passed: 18, failed: 2
+the engine keeps the application's value	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: the engines' schema value changed after it was compared
+the engine keeps the application's value	js	caught	Total tests: 20, passed: 19, failed: 1
+the same is ==	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: a difference that does not show at first sight
+the same is ==	js	caught	Total tests: 20, passed: 19, failed: 1
+the same is one value	native	caught	Total tests: 20, passed: 18, failed: 2
+	engine schema: an engine of the controller's schema works, attached or set up
+	engine schema: the engines' schema value changed after it was compared
+the same is one value	js	caught	Total tests: 20, passed: 18, failed: 2
+written out to the usual depth	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: a difference that does not show at first sight
+written out to the usual depth	js	caught	Total tests: 20, passed: 19, failed: 1
+a timer is stored without a look	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: a computation's timer is not stored by an engine of another schema
+a timer is stored without a look	js	caught	Total tests: 20, passed: 19, failed: 1
+a timer is stored without comparing	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: a computation's timer is not stored by an engine of another schema
+a timer is stored without comparing	js	caught	Total tests: 20, passed: 19, failed: 1
+fail_outbox does not look	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+fail_outbox does not look	js	caught	Total tests: 6, passed: 5, failed: 1
+fail_outbox refuses only another schema	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: an engine that was never attached stores no error text
+fail_outbox refuses only another schema	js	caught	Total tests: 20, passed: 19, failed: 1
+drain_due_triggers does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: the methods that take a controller refuse another schema
+drain_due_triggers does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+drain_due_triggers goes by what the engine was found to be	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: a trigger of the same name does not reach the row of another entity
+drain_due_triggers goes by what the engine was found to be	js	caught	Total tests: 6, passed: 5, failed: 1
+settle_external_process does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: the methods that take a controller refuse another schema
+settle_external_process does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+settle_external_process goes by what the engine was found to be	native	caught	Total tests: 20, passed: 19, failed: 1
+	engine schema: the methods that take a controller refuse another schema
+settle_external_process goes by what the engine was found to be	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: the outbox is not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	engine schema: a worker with an engine of another schema claims nothing
+	engine schema: engines attached to two controllers work for the one of their schema
+the worker: the outbox is not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+the worker: the triggers are not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	engine schema: a worker with an engine of another schema claims nothing
+	engine schema: engines attached to two controllers work for the one of their schema
+the worker: the triggers are not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+the worker: the processes are not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	engine schema: a worker with an engine of another schema claims nothing
+	engine schema: engines attached to two controllers work for the one of their schema
+the worker: the processes are not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+# 57 variants on native and js, not caught or not compiled: 2
+
+# The one written differently
+the fix	native	green	Total tests: 20, passed: 20, failed: 0
+the fix	js	green	Total tests: 20, passed: 20, failed: 0
+registering does not count for the hooks	native	caught	Total tests: 6, passed: 1, failed: 5
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+	engine registration: what an engine without a history leaves
+registering does not count for the hooks	js	caught	Total tests: 6, passed: 1, failed: 5
+# 1 variants on native and js, not caught or not compiled: 0

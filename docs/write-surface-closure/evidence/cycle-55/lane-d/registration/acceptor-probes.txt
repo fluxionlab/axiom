@@ -1,0 +1,189 @@
+# The probes of the acceptor of cycle 54 (evidence/cycle-54/lane-a-engine-schema-acceptor/probes/: zz_peer_test, zz_erase_two_test, zz_acc_test),
+# each put into src/ of a clone of d558cda7, native, its output shortened with the compact.py that lies beside them (260 characters a line).
+# 7: a retention sweep on a database the engine never set up (card 1 and OOS-47); 6: erasure through one of two attached copies; 1 to 5: the others.
+# "drain, free" under 5 is refused and yet changes _ScheduledTrigger_: the free function drain_due_triggers(controller) works by the controller's own
+# declarations and knows of no engine. What it changes is the attempts and the last error of the trigger whose commit the engine refused, and a
+# timeout that fired without a commit an engine looks at. As in cycle 54 (review ledger N-152 (4)); nothing here comes from the engine's declarations.
+=== zz_peer_test
+## 7 own, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"),
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 attached to B, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 direct on both, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=true 
+    first drain: 1
+    Job before: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Text("idle"), Int(0)}, ]
+## 7 own, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: went through: 
+    CHANGED -[Old {Text("o1"), Int(1), Text("c")} // Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(1)}] +[Peer {Text("j1"), Text("of the peer"), Int(9000), Text("c"), Int(0)} // _Outbox_ { Int(2), Text("old_out"), Text("old.topic"), Text("Old"),
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 attached to B, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct on both, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+## 7 direct, nowhere before, its own fired before=false 
+    first drain: 0
+    Job before: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job after: [ {Text("j1"), Text("idle"), Null, Int(0)}, ]
+=== zz_erase_two_test
+## 6 A then B 
+    erase: went through: hook rows 1
+    holder in the outbox: false
+## 6 B then A 
+    erase: went through: hook rows 1
+    holder in the outbox: false
+=== zz_acc_test
+## 1 own 
+    Job: [{ columns: ["olds"], values: [Int(1)] }]
+    tick: went through: 0
+    nothing changed
+    retention: went through: { entities: [{ entity_name: "Old", removed: 1 }], removed: 1 }
+    CHANGED -[Job { Text("j1"), Text("idle"), Int(7), Int(9000), Int(2000), Int(0), Int(0), Null, Null, Text("p-1"), Text("c"), Int(1), Text("PLAIN-HOLDER"), Text("PLAIN-TOKEN"), Int(1000), } // Old {Text("o1"), Int(1), Text("c")}] +[Job { Text("j1"), Text("idle")
+    drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Job", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+    Job: [ {Text("j1"), Text("idle"), Int(0), Int(0)}, ]
+## 2 attached 
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    changed at all: false
+    holder in the outbox: true
+## 3 direct A, setup, attach B 
+    job: went through: 
+    outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+## 4a the same from the start 
+    setup: went through: 
+    job: went through: 
+    outbox: went through: [ {Text("{\"amount\":{\"k\":1},\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")}, ]
+## 5 attached 
+    claimed 2
+    create: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    update: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    delete: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    tick: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    settle, free: refused: async_computations.AsyncError.Runtime OutboxEngine was built from another ... | nothing changed
+    settle, engine: refused: async_computations.AsyncError.InvalidConfiguration ExternalProcessEngine was built from another ... | nothing changed
+    drain, engine: refused: async_computations.AsyncError.InvalidConfiguration ScheduledTriggerEngine was built from another ... | nothing changed
+    fail_outbox: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker tick: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker outbox: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker triggers: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    test writer: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    setup: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    drain, free: refused: Failure: OutboxEngine was built from another ... | CHANGED -[_ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"amount\":7}"), Text("pending"), Int(0), Null, N
+    own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+## 3 attach B, direct A, setup 
+    setup: went through: 
+    job: went through: 
+    outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+## 1 attached to B 
+    Job: [{ columns: ["olds"], values: [Int(1)] }]
+    tick: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job: [ {Text("j1"), Null, Int(0), Int(0)}, ]
+## 4a made the same between new and attach 
+    setup: went through: 
+    job: went through: 
+    outbox: went through: [ {Text("{\"amount\":\"{\\\"k\\\":1}\",\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")}, ]
+## 2 erasure hook only 
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    changed at all: false
+    holder in the outbox: true
+## 4a made the same between attach and setup (pg differs)
+   sqlite: setup: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+   sqlite: job: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+   sqlite: outbox: refused: driver.DriverError.QueryFailed QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _Outbox_", )
+   pg: setup: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+   pg: job: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+   pg: outbox: refused: driver.DriverError.QueryFailed QueryFailed( sqlstate=Some("42P01"), message="relation \"_Outbox_\" does not exist", )
+## 3 attach A, attach B, attach A 
+    job: went through: 
+    outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+## 2 all hooks 
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    changed at all: false
+    holder in the outbox: true
+## 1 direct on both 
+    Job: [{ columns: ["olds"], values: [Int(1)] }]
+    tick: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    nothing changed
+    drained: []
+    Job: [ {Text("j1"), Null, Int(0), Int(0)}, ]
+## 5 direct 
+    claimed 2
+    create: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    update: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    delete: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    retention: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    tick: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    settle, free: refused: async_computations.AsyncError.Runtime OutboxEngine was built from another ... | nothing changed
+    settle, engine: refused: async_computations.AsyncError.InvalidConfiguration ExternalProcessEngine was built from another ... | nothing changed
+    drain, engine: refused: async_computations.AsyncError.InvalidConfiguration ScheduledTriggerEngine was built from another ... | nothing changed
+    fail_outbox: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker tick: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker outbox: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    worker triggers: refused: async_computations.AsyncError.InvalidConfiguration OutboxEngine was built from another ... | nothing changed
+    test writer: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    setup: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... | nothing changed
+    drain, free: refused: Failure: OutboxEngine was built from another ... | CHANGED -[_ScheduledTrigger_ { Int(1), Text("spec:due:j1"), Text("spec"), Text("due"), Text("Job"), Text("j1"), Int(0), Int(9000), Text("{\"amount\":7}"), Text("pending"), Int(0), Null, N
+    own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+## 4b changed after setup, one value for both=true 
+    queued: went through: 
+    Job: [ {Int(0), Int(1)}, ]
+## 3 attach B, attach A 
+    job: went through: 
+    outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+## 2 all hooks, row gone 
+    erase: refused: runtime.RuntimeError.Unsupported OutboxEngine was built from another ... 
+    changed at all: false
+    holder in the outbox: true
+## 4b changed after setup, one value for both=false 
+    queued: went through: 
+    Job: [ {Int(1), Int(0)}, ]
+## 3 attach A, direct A 
+    job: went through: 
+    outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+## 3 attach A twice 
+    job: went through: 
+    outbox: [ { columns: ["spec_name"], values: [Text("job_out")] }, { columns: ["spec_name"], values: [Text("job_out")] }, ]

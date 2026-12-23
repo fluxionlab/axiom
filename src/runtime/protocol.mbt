@@ -2005,8 +2005,8 @@ pub fn ComputationRegistry::registered_handles(
 /// read once. No two resolved handles have one id, and no handle without a
 /// binding has the id of one: `RuntimeError::DuplicateComputation` otherwise,
 /// since the id names the state and the timers a computation may touch.
-/// Traverses `schema.resolved_bindings()` first (supporting `Properties` and preferring
-/// `register_binding_factory` over `register_factory`). When `strict=true`, any
+/// Traverses `schema.resolved_bindings()`, which holds the inline computations
+/// too, preferring `register_binding_factory` over `register_factory`. When `strict=true`, any
 /// schema-declared computation lacking both a direct handle and a factory raises
 /// `RuntimeError::Unsupported`.
 pub fn ComputationRegistry::resolve_schema_handles(
@@ -2075,90 +2075,12 @@ pub fn ComputationRegistry::resolve_schema_handles(
     }
   }
 
-  let try_add_spec = fn(
-    id : String,
-    target : ComputationTarget,
-    btarget : @core.BindingTarget,
-    spec : @core.ComputationSpec,
-  ) -> Unit raise RuntimeError {
-    let tkey = target.source_key()
-    if covered_targets.contains(tkey) {
-      return
-    }
-    let synthetic = @core.ComputationBinding::new(
-      target=btarget,
-      spec~,
-      id=Some(id),
-    )
-    try_add_binding(id, target, synthetic)
-  }
-
   for binding in schema.resolved_bindings() {
     try_add_binding(
       declared_computation_id(binding),
       ComputationTarget::of_binding_target(binding.target),
       binding,
     )
-  }
-  for e in schema.entities {
-    match e.computation {
-      Some(spec) =>
-        try_add_spec(
-          "entity:" + e.name,
-          ComputationTarget::Entity(e.name),
-          @core.BindingTarget::Entity(e.name),
-          spec,
-        )
-      None => ()
-    }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          try_add_spec(
-            e.name + "." + p.name,
-            ComputationTarget::Property(entity=e.name, property=p.name),
-            @core.BindingTarget::Property(record=e.name, property=p.name),
-            spec,
-          )
-        None => ()
-      }
-    }
-  }
-  for r in schema.relations {
-    match r.computation {
-      Some(spec) =>
-        try_add_spec(
-          "relation:" + r.name,
-          ComputationTarget::Relation(r.name),
-          @core.BindingTarget::Relation(r.name),
-          spec,
-        )
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          try_add_spec(
-            r.name + "." + p.name,
-            ComputationTarget::Property(entity=r.name, property=p.name),
-            @core.BindingTarget::Property(record=r.name, property=p.name),
-            spec,
-          )
-        None => ()
-      }
-    }
-  }
-  for d in schema.dictionaries {
-    match d.computation {
-      Some(spec) =>
-        try_add_spec(
-          "global:" + d.name,
-          ComputationTarget::Global(d.name),
-          @core.BindingTarget::Global(d.name),
-          spec,
-        )
-      None => ()
-    }
   }
   let resolved_ids : Map[String, Bool] = Map([])
   for h in out {
@@ -2180,7 +2102,11 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   SQL `COMMIT` (e.g., atomic `_Outbox_` / `_ScheduledTrigger_` persistence).
 /// - `on_schedule_timer`: bridges synchronous computations (e.g., `RealTime`) to
 ///   durable `_ScheduledTrigger_` storage in the same transaction.
+/// - `on_registered`: tells the hook the schema of the controller it now runs for,
+///   as part of `Controller::register_hook`. The other methods do not say which
+///   controller they run for, and not every controller is set up by its process.
 pub(open) trait RuntimeHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   async fn after_propagation_before_finalize(
     Self,
@@ -2209,6 +2135,13 @@ pub(open) trait RuntimeHook {
   ) -> Unit raise RuntimeError = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+}
+
+///|
+/// Default for a hook that does not go by declarations. One that hands its calls
+/// on to another hook hands this one on too.
+impl RuntimeHook with fn on_registered(_self, _schema) {
+  ()
 }
 
 ///|
@@ -2300,7 +2233,10 @@ pub fn PiiErasureHookContext::new(
 ///|
 /// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
 /// to participate atomically in `@pii` subject erasure without reverse dependencies.
+/// `on_registered` tells the hook the schema of the controller it now runs for, as
+/// part of `Controller::register_pii_erasure_hook`.
 pub(open) trait PiiErasureHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_erase_subject(
     Self,
     &@driver.TransactionConn,
@@ -2313,6 +2249,13 @@ pub(open) trait PiiErasureHook {
     &@driver.TransactionConn,
     PiiErasureHookContext,
   ) -> Int32 raise RuntimeError = _
+}
+
+///|
+/// Default for a hook that does not go by declarations. One that hands its calls
+/// on to another hook hands this one on too.
+impl PiiErasureHook with fn on_registered(_self, _schema) {
+  ()
 }
 
 ///|

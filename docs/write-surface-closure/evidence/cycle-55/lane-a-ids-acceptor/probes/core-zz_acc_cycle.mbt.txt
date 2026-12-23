@@ -1,0 +1,113 @@
+// Acceptor's probe, cycle 55. Copy to src/core/ and run it alone.
+// The way from the computation that decides whether a row is deleted to a
+// computation on another column of the same record goes only through the view the
+// second one reads. The id of the first is that of the view, or not.
+
+///|
+fn zc_compile(id : String, cyclic : Bool, relation : Bool) -> Result[@core.Schema, String] {
+  let columns = () => {
+    [
+      @core.Property::string("kind", nullable=true),
+      @core.Property::int("n", nullable=true),
+      @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
+    ]
+  }
+  let k = @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("k")))
+  let base = if relation { "Link" } else { "Item" }
+  let reads = (record : String, field : String) => {
+    @core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name="c", data_deps=[
+        @core.DataDepSpec::new(
+          "d",
+          RecordDep(record_name=record, attribute_query=[field], match_exp=None),
+        ),
+      ]),
+    )
+  }
+  let link = (name : String, filtered : @core.FilteredRelationSpec?) => {
+    @core.Relation::new(
+      name=Some(name),
+      source="Left",
+      source_property="s" + name,
+      target="Right",
+      target_property="t" + name,
+      cardinality=ManyToMany,
+      filtered~,
+      properties=if filtered is None { columns() } else { [] },
+    )
+  }
+  try
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zc",
+        entities=[
+          @core.Entity::new("Item", properties=columns()),
+          @core.Entity::filtered("ItemView", base_entity="Item", match_exp=k),
+          @core.Entity::new("Left"),
+          @core.Entity::new("Right"),
+          @core.Entity::new("Apart", properties=[@core.Property::int("v")]),
+        ],
+        relations=[
+          link("Link", None),
+          link(
+            "LinkView",
+            Some(@core.FilteredRelationSpec::new(base_relation="Link", match_exp=k)),
+          ),
+        ],
+        interactions=[
+          @core.Interaction::public(
+            name="Do",
+            action=@core.Action::new("do", kind=@core.ActionKind::Create),
+            data=Some(@core.Data::new("Apart")),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some(id),
+            target=Property(record=base, property=@core.hard_deletion_property_name),
+            spec=if cyclic { reads(base, "n") } else { reads("Apart", "v") },
+          ),
+          @core.ComputationBinding::new(
+            id=Some("behind"),
+            target=Property(record=base, property="n"),
+            spec=reads(base + "View", "kind"),
+            requires_serializable=true,
+          ),
+        ],
+      ),
+    ])
+  catch {
+    e => Err(zz_text(e))
+  } noraise {
+    s => Ok(s)
+  }
+}
+
+///|
+test "zz cycle: through a view, from the column that says a row is deleted" {
+  let seen = []
+  for relation in [false, true] {
+    let view = if relation { "relation:LinkView" } else { "entity:ItemView" }
+    for id in ["gone", view] {
+      let way = "\{if relation { "relation" } else { "entity" }}, id \{id}"
+      match zc_compile(id, true, relation) {
+        Ok(_) => seen.push("\{way}: the cycle is accepted")
+        Err(e) => seen.push("\{way}: refused \{e.replace_all(old="\n", new="")}")
+      }
+      match zc_compile(id, false, relation) {
+        Ok(s) => {
+          let p = s.plan().interaction_plans[0]
+          seen.push(
+            "\{way}: no cycle, Do runs under \{zz_text(p.isolation)}, reaches \{p.reachable_computation_ids}",
+          )
+        }
+        Err(e) => seen.push("\{way}: no cycle, refused \{e}")
+      }
+    }
+  }
+  for line in seen {
+    println(line)
+  }
+  assert_eq(seen.iter().filter(l => l.contains("accepted")).count(), 0)
+  assert_eq(seen.iter().filter(l => l.contains("ReadCommitted")).count(), 0)
+}

@@ -1,0 +1,293 @@
+// Acceptor's probe, cycle 55. Copy to src/ next to zz_acc_timer_move_test.mbt
+// (it uses its zz_migrate) and run it alone.
+// `up` counts Src times a factor; `down` is `up` plus one; `far` reads `down`.
+// The later version changes the factor. In every case the right value of `down`
+// is twenty-one: two rows times ten, plus one.
+
+///|
+priv struct ZrHandle {
+  target : @runtime.ComputationTarget
+  /// What the handle reports to read, as source keys.
+  reads : Array[String]
+  full : async (@runtime.ComputationContext) -> @driver.SqlValue raise @runtime.RuntimeError
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn id(_self) {
+  "reported"
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn target(self) {
+  self.target
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn data_dep_sources(self) {
+  self.reads
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::FullRecompute("always")
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  _event,
+) {
+  match self.target {
+    Property(entity~, ..) =>
+      ctx.find_records(entity).map(r => r.id().unwrap())
+    _ => []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn compute_full(
+  self,
+  ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Value((self.full)(ctx))
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn compute_incremental(
+  self,
+  ctx,
+  _event,
+  _host_id,
+  _last,
+) {
+  @runtime.ComputationOutput::Value((self.full)(ctx))
+}
+
+///|
+impl @runtime.ComputationHandle for ZrHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+fn zr_int(value : @driver.SqlValue?) -> Int64 {
+  match value {
+    Some(Int(n)) => n
+    Some(Float(f)) => f.to_int64()
+    _ => 0L
+  }
+}
+
+///|
+/// `up` is on the column ZrHost.up or the entry `zr_up`, `down` on the column
+/// ZrHost.adown or the entry `zr_down`: the names put `down` before `up` where
+/// only the names decide.
+async fn zr_run(
+  driver : &@driver.DatabaseDriver,
+  column~ : Bool,
+  declared~ : Bool,
+  up_id~ : String?,
+  far_id~ : String?,
+  only_up? : Bool = false,
+) -> String raise Error {
+  let up_target : @core.BindingTarget = if column {
+    Property(record="ZrHost", property="up")
+  } else {
+    Global("zr_up")
+  }
+  let down_target : @core.BindingTarget = if column {
+    Property(record="ZrHost", property="adown")
+  } else {
+    Global("zr_down")
+  }
+  let read_of = (t : @core.BindingTarget) => {
+    @core.DataDepSpec::new(
+      "x",
+      match t {
+        Global(name) => DictionaryDep(dictionary_name=name)
+        _ =>
+          RecordDep(
+            record_name="ZrHost",
+            attribute_query=[
+              if t == up_target { "up" } else { "adown" },
+            ],
+            match_exp=None,
+          )
+      },
+    )
+  }
+  let source = @core.DataDepSpec::new(
+    "src",
+    RecordDep(record_name="ZrSrc", attribute_query=["v"], match_exp=None),
+  )
+  let controller = (factor : Int64, version : String) => {
+    let bind = (
+      id : String?,
+      target : @core.BindingTarget,
+      name : String,
+      deps : Array[@core.DataDepSpec],
+    ) => {
+      @core.ComputationBinding::new(
+        id~,
+        target~,
+        version=Some(if only_up && name != "up" { "1" } else { version }),
+        spec=Custom(@core.CustomComputationSpec::new(name~, data_deps=deps)),
+      )
+    }
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zr",
+        entities=[
+          @core.Entity::new("ZrSrc", properties=[@core.Property::int("v")]),
+          @core.Entity::new("ZrHost", properties=[
+            @core.Property::int("up", nullable=true),
+            @core.Property::int("adown", nullable=true),
+          ]),
+        ],
+        dictionaries=["zr_up", "zr_down", "zr_far"].map(n => {
+          @core.RealDictionary::new(n, @core.ScalarType::Int)
+        }),
+        computation_bindings=[
+          bind(up_id, up_target, "up", [source]),
+          bind(None, down_target, "down", if declared {
+            [read_of(up_target)]
+          } else {
+            [source]
+          }),
+          bind(far_id, Global("zr_far"), "far", if declared {
+            [read_of(down_target)]
+          } else {
+            [source]
+          }),
+        ],
+      ),
+    ])
+    let ctrl = @runtime.Controller::new(schema, driver)
+    let now = async fn(
+      ctx : @runtime.ComputationContext,
+      name : String,
+      column_name : String,
+    ) -> Int64 raise @runtime.RuntimeError {
+      if column {
+        match ctx.find_records("ZrHost") {
+          [host, ..] => zr_int(host.get(column_name))
+          [] => 0L
+        }
+      } else {
+        zr_int(ctx.get_global_value(name))
+      }
+    }
+    let key = (t : @core.BindingTarget) => match t {
+      Property(record~, property~) => record + "." + property
+      _ => t.canonical_key()
+    }
+    ctrl.register_custom_computation_binding_factory("up", (_id, target, _b) => {
+      ZrHandle::{
+        target,
+        reads: ["ZrSrc.v"],
+        full: async fn(ctx) -> @driver.SqlValue raise @runtime.RuntimeError {
+          Int(ctx.count("ZrSrc") * factor)
+        },
+      }
+    })
+    ctrl.register_custom_computation_binding_factory("down", (_id, target, _b) => {
+      ZrHandle::{
+        target,
+        reads: [key(up_target)],
+        full: async fn(ctx) -> @driver.SqlValue raise @runtime.RuntimeError {
+          Int(now(ctx, "zr_up", "up") + 1L)
+        },
+      }
+    })
+    ctrl.register_custom_computation_binding_factory("far", (_id, target, _b) => {
+      ZrHandle::{
+        target,
+        reads: [key(down_target)],
+        full: async fn(ctx) -> @driver.SqlValue raise @runtime.RuntimeError {
+          Int(now(ctx, "zr_down", "adown") + 1L)
+        },
+      }
+    })
+    ctrl
+  }
+  let migration = @migration.MigrationEngine::new()
+  let v1 = controller(1L, "1")
+  let _ = migration.setup(v1, options=@migration.SetupMigrationOptions::install())
+  let w = v1.test_writer(@test_support.TestCap::mint())
+  let _ = w.create_fact("ZrHost", Map([]))
+  for _ in 0..<2 {
+    let _ = w.create_fact("ZrSrc", Map([("v", css_int(1L))]))
+  }
+  let show = async fn(ctrl : @runtime.Controller) raise Error {
+    let host = ctrl.find_records("ZrHost")[0]
+    let (up, down) = if column {
+      (zr_int(host.get("up")), zr_int(host.get("adown")))
+    } else {
+      (
+        zr_int(ctrl.get_global_value("zr_up")),
+        zr_int(ctrl.get_global_value("zr_down")),
+      )
+    }
+    "up=\{up} down=\{down} far=\{zr_int(ctrl.get_global_value("zr_far"))}"
+  }
+  let before = show(v1)
+  let v2 = controller(10L, "2")
+  let order = v2.build_source_map().topo_order_ids().join(" < ")
+  let outcome = zz_migrate(migration, v2)
+  "dispatch: \{before}; scheduler's order \{order}; migration \{outcome}: \{show(v2)}"
+}
+
+///|
+async test "zz probe: the ranks of a rebuild when three texts are one" {
+  for column in [false, true] {
+    let up_key = if column { "ZrHost.up" } else { "global:zr_up" }
+    for declared in [true, false] {
+      let ways : Array[(String, String?, String?)] = [
+        ("no id written", None, None),
+        ("up has an id of its own", Some("mine"), None),
+        ("up has an id of its own, far has the text of up", Some("mine"), Some(up_key)),
+      ]
+      for way in ways {
+        let (name, up_id, far_id) = way
+        css_on_both("zz_rank", async fn(driver) {
+          let backend = if driver.dialect() is Sqlite { "sqlite" } else { "pg" }
+          println(
+            "\{if column { "columns" } else { "entries" }}, \{if declared { "declared" } else { "only reported by the handles" }}, \{name} [\{backend}]\n    \{zr_run(driver, column~, declared~, up_id~, far_id~)}",
+          )
+        })
+      }
+    }
+  }
+}
+
+///|
+/// Nothing is ambiguous here: each has its default id. Only `up` is new.
+async test "zz probe: what a rebuild of up alone does to its reader" {
+  for declared in [true, false] {
+    css_on_both("zz_rank", async fn(driver) {
+      println(
+        "only up changes, \{if declared { "declared" } else { "only reported by the handles" }}\n    \{zr_run(driver, column=false, declared~, up_id=None, far_id=None, only_up=true)}",
+      )
+    })
+  }
+}

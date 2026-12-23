@@ -1,0 +1,116 @@
+$ [fix dec3adfb] moon test --target native src/zz_acc_rank_test.mbt
+entries, declared, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, declared
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, declared, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, declared
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, declared, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, only reported by the handles
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=3 far=4
+only up changes, only reported by the handles
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=3 far=4
+entries, declared, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, declared, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=21 far=22
+entries, declared, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=3 far=4
+entries, only reported by the handles, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=3 far=4
+columns, declared, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=3 far=4
+Total tests: 2, passed: 2, failed: 0.
+$ [fix dec3adfb] moon test --target js src/zz_acc_rank_test.mbt
+entries, declared, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, declared
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, declared
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, declared, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, only reported by the handles
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=3 far=4
+entries, declared, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+only up changes, only reported by the handles
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=3 far=4
+entries, declared, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, declared, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=21 far=22
+entries, declared, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order global:zr_up < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_far; migration ok: up=20 down=21 far=22
+entries, only reported by the handles, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=3 far=4
+entries, only reported by the handles, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < global:zr_down < global:zr_up; migration ok: up=20 down=3 far=4
+columns, declared, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=21 far=22
+columns, declared, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, no id written [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, no id written [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order ZrHost.up < ZrHost.adown < global:zr_far; migration ok: up=20 down=21 far=22
+columns, only reported by the handles, up has an id of its own [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < global:zr_far; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own, far has the text of up [sqlite]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=3 far=4
+columns, only reported by the handles, up has an id of its own, far has the text of up [pg]
+    dispatch: up=2 down=3 far=4; scheduler's order mine < ZrHost.adown < ZrHost.up; migration ok: up=20 down=3 far=4
+Total tests: 2, passed: 2, failed: 0.

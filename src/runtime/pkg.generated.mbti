@@ -909,6 +909,7 @@ pub(open) trait ComputationHandle {
 }
 
 pub(open) trait PiiErasureHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
   async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
 }
@@ -925,6 +926,7 @@ pub(open) trait RecordReader {
 }
 
 pub(open) trait RuntimeHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
   async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError

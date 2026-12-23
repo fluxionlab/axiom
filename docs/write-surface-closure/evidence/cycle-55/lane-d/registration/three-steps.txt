@@ -1,0 +1,5 @@
+# Histories of up to three steps, run once: in a clone of d558cda7, er_histories(engine, 2) in src/engine_registration_test.mbt made 3.
+# 258 histories for the outbox and 84 for each other engine; SQLite with every way to set up, PostgreSQL with one.
+
+Total tests: 6, passed: 6, failed: 0.
+moon test --target native src/engine_registration_test.mbt  98.59s user 4.46s system 88% cpu 1:56.09 total

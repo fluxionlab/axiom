@@ -1,0 +1,10 @@
+$ [fix dec3adfb] moon test --target native src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+$ [fix dec3adfb] moon test --target js src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+$ [fix dec3adfb] moon test --target wasm-gc src/core/computation_id_owner_test.mbt src/core/plan_node_identity_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+$ [fix dec3adfb] moon test --target native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+$ [fix dec3adfb] moon test --target js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.

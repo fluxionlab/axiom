@@ -1,0 +1,187 @@
+$ [base 5edd212c] moon test --target native src/core/zz_acc_ids_test.mbt src/core/zz_acc_plan_test.mbt
+pairs: accepted 6510, refused 588, of them only for the computation id 0; wrong 72
+(
+  Global("g"),
+  Some("Acct.name"),
+  Property(record="Acct", property="name"),
+  None,
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.name"),
+  Property(record="Acct", property="name"),
+  Some("property:Acct.name"),
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.note"),
+  Property(record="Acct", property="note"),
+  None,
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.note"),
+  Property(record="Acct", property="note"),
+  Some("property:Acct.note"),
+  true,
+)
+(
+  Global("g"),
+  Some("Tie.note"),
+  Property(record="Tie", property="note"),
+  None,
+  true,
+)
+OnItem (
+  TransactionalWrite,
+  Serializable,
+  true,
+  false,
+  false,
+  false,
+  true,
+  ["#1", "#0", "#5"],
+)
+OnOther (
+  TransactionalWrite,
+  ReadCommitted,
+  true,
+  false,
+  false,
+  false,
+  true,
+  ["#1", "#5"],
+)
+OnLink (
+  TransactionalWrite,
+  Serializable,
+  true,
+  false,
+  false,
+  false,
+  true,
+  ["#2"],
+)
+OnApart (
+  TransactionalWrite,
+  ReadCommitted,
+  true,
+  false,
+  false,
+  false,
+  true,
+  ["#4", "#5"],
+)
+Do (
+  TransactionalWrite,
+  ReadCommitted,
+  true,
+  false,
+  false,
+  false,
+  true,
+  ["#3"],
+)
+Look (ReadOnlyQuery, ReadOnly, false, false, false, true, false, [])
+arrived (true, ReadCommitted, false, ["#1", "#5"])
+#0 (
+  [
+    { record_name: "FF", mutation_kind: Create, watched_fields: [] },
+    { record_name: "FF", mutation_kind: Delete, watched_fields: [] },
+  ],
+  [],
+  false,
+)
+#1 (
+  [
+    { record_name: "M", mutation_kind: Create, watched_fields: [] },
+    { record_name: "M", mutation_kind: Delete, watched_fields: [] },
+  ],
+  [],
+  false,
+)
+#2 (
+  [
+    { record_name: "RF", mutation_kind: Create, watched_fields: [] },
+    { record_name: "RF", mutation_kind: Delete, watched_fields: [] },
+  ],
+  [],
+  false,
+)
+#3 (
+  [
+    { record_name: "E", mutation_kind: Create, watched_fields: [] },
+    { record_name: "E", mutation_kind: Delete, watched_fields: [] },
+  ],
+  [],
+  false,
+)
+#4 (
+  [
+    { record_name: "Apart", mutation_kind: Create, watched_fields: [] },
+    { record_name: "Apart", mutation_kind: Delete, watched_fields: [] },
+  ],
+  [],
+  false,
+)
+#5 ([], [], false)
+nodes 12
+Serializable
+
+order entity:F, entity:M, entity:E, relation:RF, relation:RM, b4, entity:FF, b1, b3, b2, b0, b5
+tried 42, wrong 42
+  entity:F,entity:FF,entity:M,entity:E,relation:RF,relation:RM
+  entity:FF,entity:M,entity:E,relation:RF,relation:RM,entity:F
+  entity:M,entity:E,relation:RF,relation:RM,entity:F,entity:FF
+  entity:E,relation:RF,relation:RM,entity:F,entity:FF,entity:M
+  relation:RF,relation:RM,entity:F,entity:FF,entity:M,entity:E
+  relation:RM,entity:F,entity:FF,entity:M,entity:E,relation:RF
+  entity:F,b1,b2,b3,b4,b5
+  entity:FF,b1,b2,b3,b4,b5
+  entity:M,b1,b2,b3,b4,b5
+  entity:E,b1,b2,b3,b4,b5
+  relation:RF,b1,b2,b3,b4,b5
+  relation:RM,b1,b2,b3,b4,b5
+  b0,entity:F,b2,b3,b4,b5
+  b0,entity:FF,b2,b3,b4,b5
+  b0,entity:M,b2,b3,b4,b5
+  b0,entity:E,b2,b3,b4,b5
+  b0,relation:RF,b2,b3,b4,b5
+  b0,relation:RM,b2,b3,b4,b5
+  b0,b1,entity:F,b3,b4,b5
+  b0,b1,entity:FF,b3,b4,b5
+  b0,b1,entity:M,b3,b4,b5
+  b0,b1,entity:E,b3,b4,b5
+  b0,b1,relation:RF,b3,b4,b5
+  b0,b1,relation:RM,b3,b4,b5
+  b0,b1,b2,entity:F,b4,b5
+  b0,b1,b2,entity:FF,b4,b5
+  b0,b1,b2,entity:M,b4,b5
+  b0,b1,b2,entity:E,b4,b5
+  b0,b1,b2,relation:RF,b4,b5
+  b0,b1,b2,relation:RM,b4,b5
+  b0,b1,b2,b3,entity:F,b5
+  b0,b1,b2,b3,entity:FF,b5
+  b0,b1,b2,b3,entity:M,b5
+  b0,b1,b2,b3,entity:E,b5
+  b0,b1,b2,b3,relation:RF,b5
+  b0,b1,b2,b3,relation:RM,b5
+  b0,b1,b2,b3,b4,entity:F
+  b0,b1,b2,b3,b4,entity:FF
+  b0,b1,b2,b3,b4,entity:M
+  b0,b1,b2,b3,b4,entity:E
+  b0,b1,b2,b3,b4,relation:RF
+  b0,b1,b2,b3,b4,relation:RM
+[fluxionlab/axiom] test core/zz_acc_ids_test.mbt:87 ("zz ids: a pair of bindings compiles exactly when both kinds of id differ") failed: src/core/zz_acc_ids_test.mbt:140:3-140:31@fluxionlab/axiom FAILED: `72 != 0`
+diff:
+-72 +0
+[fluxionlab/axiom] test core/zz_acc_ids_test.mbt:144 ("zz ids: inline declarations, three bindings, several modules") failed: src/core/zz_acc_ids_test.mbt:156:9-156:97@fluxionlab/axiom FAILED: `("Acct.name", "Acct.name", true) != ("Acct.name", "Acct.name", false)`
+diff:
+("Acct.name", "Acct.name", -true +false)
+[fluxionlab/axiom] test core/zz_acc_plan_test.mbt:187 ("zz plan: ids that are the texts of views change nothing") failed: src/core/zz_acc_plan_test.mbt:225:3-225:31@fluxionlab/axiom FAILED: `42 != 0`
+diff:
+-42 +0
+Total tests: 3, passed: 0, failed: 3.

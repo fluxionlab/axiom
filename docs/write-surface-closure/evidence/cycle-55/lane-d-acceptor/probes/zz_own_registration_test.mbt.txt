@@ -1,0 +1,292 @@
+// Uses the helpers of src/engine_registration_test.mbt.
+
+///|
+/// A hook of the application whose methods are what the case says.
+priv struct ZoHook {
+  registered : (@core.Schema) -> Unit
+  phase1 : async (@runtime.ComputationContext, Array[@storage.RecordMutationEvent]) -> Unit
+  phase2 : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit
+  inner : &@runtime.RuntimeHook?
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn on_registered(self, schema) {
+  (self.registered)(schema)
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn on_setup(self, storage, db) {
+  if self.inner is Some(h) {
+    h.on_setup(storage, db)
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn after_propagation_before_finalize(
+  self,
+  ctx,
+  events,
+) {
+  (self.phase1)(ctx, events) catch {
+    err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+  }
+  match self.inner {
+    Some(h) => h.after_propagation_before_finalize(ctx, events)
+    None => []
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn before_commit(self, tx, events) {
+  (self.phase2)(tx, events) catch {
+    err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+  }
+  if self.inner is Some(h) {
+    h.before_commit(tx, events)
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn after_commit(_self, _id, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZoHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _computation_id,
+  _target,
+  _record_id,
+  _args,
+) {
+  ()
+}
+
+///|
+fn zo_plain() -> ZoHook {
+  {
+    registered: _ => (),
+    phase1: async fn(_c, _e) { () },
+    phase2: async fn(_t, _e) { () },
+    inner: None,
+  }
+}
+
+///|
+/// An erasure hook of the application that hands the call on, and nothing else.
+priv struct ZoErase {
+  engine : @async_computations.OutboxEngine
+}
+
+///|
+impl @runtime.PiiErasureHook for ZoErase with fn on_erase_subject(
+  self,
+  tx,
+  kind,
+  id,
+  mode,
+) {
+  @runtime.PiiErasureHook::on_erase_subject(self.engine, tx, kind, id, mode)
+}
+
+///|
+fn zo_say(
+  error : String?,
+  before : Array[String],
+  after : Array[String],
+  sound : Array[String],
+) -> String {
+  let e = match error {
+    None => "went through"
+    Some(t) => "refused: " + er_cut(t, 60)
+  }
+  let c = if before == after { "nothing changed" } else { "changed" }
+  let s = if after == sound { "as sound" } else { "NOT as sound" }
+  "\{e}; \{c}; \{s}"
+}
+
+///|
+/// The engine becomes a hook of `other` while a commit of `own` is under way.
+async test "zo mid" {
+  er_on_both(async fn(d) {
+    for name in er_engines {
+      for way in ["attach", "hook"] {
+        for moment in ["phase 1 before", "phase 1 after", "before_commit"] {
+          for then_way in ["attach", "hook"] {
+            let sound = d.soundly(name, false, [way], "a commit")
+            let engine = ErEngine::new(name, d.own)
+            let ctrl = er_controller(d.db, d.own)
+            let other = er_controller(d.db, d.other)
+            let done = Ref(false)
+            let go = () => if !done.val {
+              done.val = true
+              engine.given_to(other, then_way)
+            }
+            let hook = match moment {
+              "before_commit" =>
+                { ..zo_plain(), phase2: async fn(_t, _e) { go() } }
+              _ => { ..zo_plain(), phase1: async fn(_c, _e) { go() } }
+            }
+            if moment != "phase 1 after" {
+              ctrl.register_hook(hook)
+            }
+            engine.given_to(ctrl, way)
+            if moment == "phase 1 after" {
+              ctrl.register_hook(hook)
+            }
+            d.ready(false, "a commit")
+            ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+            let before = d.rows()
+            let error = er_error(async fn() { er_operate(ctrl, "a commit") })
+            println(
+              "ZO mid | \{d.name} | \{name} \{way} own, \{then_way} other in \{moment} | done \{done.val} | \{zo_say(error, before, d.rows(), sound)}",
+            )
+          }
+        }
+      }
+    }
+    0
+  })
+}
+
+///|
+/// One engine, registered at two controllers of the same declarations, one on
+/// SQLite and one on PostgreSQL; a commit of one runs inside one of the other.
+async test "zo two databases" {
+  let lite = @driver.SqliteDriver::open_memory()
+  @driver.with_isolated_pg_db("zo_two", async fn(pg) {
+    let a = ErDb::on("sqlite", lite)
+    let b = ErDb::on("pg", pg)
+    for name in er_engines {
+      for setup in ["none", "sqlite", "pg", "sqlite then pg", "pg then sqlite"] {
+        for op in er_operations {
+          if op.has_prefix("an erasure") && name != "OutboxEngine" {
+            continue
+          }
+          let ways = if name == "OutboxEngine" {
+            ["hook", "erasure"]
+          } else {
+            ["hook"]
+          }
+          let sa = a.soundly(name, false, ways, op)
+          let sb = b.soundly(name, false, ways, op)
+          let engine = ErEngine::new(name, er_schema(false))
+          let ca = er_controller(a.db, a.own)
+          let cb = er_controller(b.db, b.own)
+          for w in ways {
+            engine.given_to(ca, w)
+            engine.given_to(cb, w)
+          }
+          match setup {
+            "sqlite" => ca.setup()
+            "pg" => cb.setup()
+            "sqlite then pg" => {
+              ca.setup()
+              cb.setup()
+            }
+            "pg then sqlite" => {
+              cb.setup()
+              ca.setup()
+            }
+            _ => ()
+          }
+          let inner = Ref(true)
+          ca.register_hook({
+            ..zo_plain(),
+            phase2: async fn(_t, _e) {
+              if inner.val {
+                inner.val = false
+                er_operate(cb, op)
+              }
+            },
+          })
+          a.ready(false, op)
+          b.ready(false, op)
+          let ba = a.rows()
+          let bb = b.rows()
+          let error = er_error(async fn() { er_operate(ca, op) })
+          println(
+            "ZO two | \{name} | set up \{setup} | \{op} | ran inside \{!inner.val} | sqlite \{zo_say(error, ba, a.rows(), sa)} | pg \{zo_say(error, bb, b.rows(), sb)}",
+          )
+        }
+      }
+    }
+    for w in [..a.wrong, ..b.wrong] {
+      println("ZO two WRONG " + w)
+    }
+  })
+  @driver.DatabaseDriver::close(lite)
+}
+
+///|
+/// A hook of the application that hands everything on, `on_registered` too; one
+/// that hands on an erasure only; what `on_registered` is given and may do.
+async test "zo wrapped" {
+  er_on_both(async fn(d) {
+    for name in er_engines {
+      for at_other in [false, true] {
+        for before_that in ["nowhere", "hook own"] {
+          for op in ["a commit", "a commit without phase 1"] {
+            let sound = d.soundly(name, at_other, ["hook"], op)
+            let engine = ErEngine::new(name, d.own)
+            let hook = engine.hook()
+            if before_that == "hook own" {
+              engine.given_to(er_controller(d.db, d.own), "hook")
+            }
+            let ctrl = er_controller(d.db, d.schema(at_other))
+            ctrl.register_hook({
+              ..zo_plain(),
+              registered: s => hook.on_registered(s),
+              inner: Some(hook),
+            })
+            d.ready(at_other, op)
+            ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+            let before = d.rows()
+            let error = er_error(async fn() { er_operate(ctrl, op) })
+            println(
+              "ZO wrapped | \{d.name} | \{name} known \{before_that}, handed everything at \{er_side(at_other)} | \{op} | \{zo_say(error, before, d.rows(), sound)}",
+            )
+          }
+        }
+      }
+    }
+    for known in ["nowhere", "attach", "hook", "erasure"] {
+      let op = "an erasure of a row that is gone"
+      let sound = d.soundly("OutboxEngine", true, ["erasure"], op)
+      let engine = ErEngine::new("OutboxEngine", d.own)
+      if known != "nowhere" {
+        engine.given_to(er_controller(d.db, d.own), known)
+      }
+      guard engine is Outbox(o) else { fail("no") }
+      let ctrl = er_controller(d.db, d.other)
+      ctrl.register_pii_erasure_hook(ZoErase::{ engine: o, })
+      d.ready(true, op)
+      ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+      let before = d.rows()
+      let error = er_error(async fn() { er_operate(ctrl, op) })
+      println(
+        "ZO erasure handed on at other, on_registered not | \{d.name} | known at own by \{known} | \{zo_say(error, before, d.rows(), sound)}",
+      )
+    }
+    let ctrl = er_controller(d.db, d.own)
+    let order : Array[String] = []
+    let same = Ref(false)
+    let second = { ..zo_plain(), phase2: async fn(_t, _e) { order.push("inner") } }
+    ctrl.register_hook({
+      ..zo_plain(),
+      registered: s => {
+        same.val = physical_equal(s, ctrl.schema)
+        ctrl.register_hook(second)
+      },
+      phase2: async fn(_t, _e) { order.push("outer") },
+    })
+    d.ready(false, "a commit")
+    ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+    er_make_host(ctrl, "j2")
+    println(
+      "ZO told | \{d.name} | the controller's own value \{same.val} | a hook registered from on_registered, order \{order.join(",")}",
+    )
+    0
+  })
+}

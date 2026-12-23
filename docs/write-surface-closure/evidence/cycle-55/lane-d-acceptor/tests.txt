@@ -1,0 +1,73 @@
+# run1.sh: the three test files on 2a58aec5, and escape-proof.sh with the tests put on the code before each fix.
+## fix native src/engine_registration_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+## fix native src/async_target_handed_out_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+## fix native src/async_computations/engine_schema_mismatch_test.mbt
+Total tests: 20, passed: 20, failed: 0.
+## escape-proof native src 4219524b engine registration*
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof native src 4219524b async target:*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof native src/async_computations 4219524b engine schema*
+Total tests: 20, passed: 18, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof native src dd623595 async target:*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## fix js src/engine_registration_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+## fix js src/async_target_handed_out_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+## fix js src/async_computations/engine_schema_mismatch_test.mbt
+Total tests: 20, passed: 20, failed: 0.
+## escape-proof js src 4219524b engine registration*
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof js src 4219524b async target:*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof js src/async_computations 4219524b engine schema*
+Total tests: 20, passed: 18, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## escape-proof js src dd623595 async target:*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.js.4219524b.asynctarget.txt
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:237 ("async target: a handle keeps its target to itself") failed: src/async_target_handed_out_test.mbt:264:5-264:38@fluxionlab/axiom FAILED: 
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:206 ("async target: a column added to the target the engine's handle gave out is not the computation's") failed: src/async_target_handed_out_test.mbt:231:5-231:38@fluxionlab/axiom FAILED: 
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.js.4219524b.engineregistration.txt
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+## ep.js.4219524b.engineschema.txt
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:738 ("engine schema: an erasure hook only registered, of the controller's schema, erases what it declares") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@flu
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:704 ("engine schema: an engine only registered, of the controller's schema, writes what it declares") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionla
+Total tests: 20, passed: 18, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.js.dd623595.asynctarget.txt
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:237 ("async target: a handle keeps its target to itself") failed: src/async_target_handed_out_test.mbt:264:5-264:38@fluxionlab/axiom FAILED: 
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:206 ("async target: a column added to the target the engine's handle gave out is not the computation's") failed: src/async_target_handed_out_test.mbt:231:5-231:38@fluxionlab/axiom FAILED: 
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.native.4219524b.asynctarget.txt
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:237 ("async target: a handle keeps its target to itself") failed: src/async_target_handed_out_test.mbt:264:5-264:38@fluxionlab/axiom FAILED: 
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:206 ("async target: a column added to the target the engine's handle gave out is not the computation's") failed: src/async_target_handed_out_test.mbt:231:5-231:38@fluxionlab/axiom FAILED: 
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.native.4219524b.engineregistration.txt
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+## ep.native.4219524b.engineschema.txt
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:738 ("engine schema: an erasure hook only registered, of the controller's schema, erases what it declares") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@flu
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:704 ("engine schema: an engine only registered, of the controller's schema, writes what it declares") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionla
+Total tests: 20, passed: 18, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## ep.native.dd623595.asynctarget.txt
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:237 ("async target: a handle keeps its target to itself") failed: src/async_target_handed_out_test.mbt:264:5-264:38@fluxionlab/axiom FAILED: 
+[fluxionlab/axiom] test async_target_handed_out_test.mbt:206 ("async target: a column added to the target the engine's handle gave out is not the computation's") failed: src/async_target_handed_out_test.mbt:231:5-231:38@fluxionlab/axiom FAILED: 
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
