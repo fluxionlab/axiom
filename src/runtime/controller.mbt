@@ -1999,6 +1999,18 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         business_transaction_name~,
         message~,
       )
+    RuntimeError::InsufficientIsolation(
+      interaction~,
+      required~,
+      actual~,
+      business_transaction_name~,
+    ) =>
+      RuntimeError::InsufficientIsolation(
+        interaction~,
+        required~,
+        actual~,
+        business_transaction_name~,
+      )
     RuntimeError::PostCommitRerun(
       code~,
       record_name~,
@@ -2542,6 +2554,18 @@ fn lift_condition_handler_error(
         code~,
         business_transaction_name~,
         message~,
+      )
+    RuntimeError::InsufficientIsolation(
+      interaction~,
+      required~,
+      actual~,
+      business_transaction_name~,
+    ) =>
+      RuntimeError::InsufficientIsolation(
+        interaction~,
+        required~,
+        actual~,
+        business_transaction_name~,
       )
     RuntimeError::PostCommitRerun(
       code~,
@@ -3812,6 +3836,38 @@ fn Controller::dispatch_static_isolation(
 }
 
 ///|
+/// The options a transactional dispatch of `interaction` runs with: `options` at the
+/// isolation it asks for or, when it asks for none, at `dispatch_static_isolation`.
+fn Controller::resolve_dispatch_isolation(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  options : DispatchOptions,
+) -> DispatchOptions {
+  match plan_opt {
+    Some(plan) =>
+      resolve_plan_isolation(
+        self.dispatch_static_isolation(interaction, plan.isolation),
+        options,
+      )
+    None => options
+  }
+}
+
+///|
+/// Whether a transaction at `actual` satisfies `required` (`ReadCommitted` < `Serializable`).
+/// An interaction planned `ReadOnly` is run at `ReadCommitted`, so every transaction does.
+fn isolation_satisfies(
+  actual : @driver.IsolationLevel,
+  required : @driver.IsolationLevel,
+) -> Bool {
+  match (actual, required) {
+    (Serializable, _) | (_, ReadCommitted) => true
+    (ReadCommitted, Serializable) => false
+  }
+}
+
+///|
 /// Returns the stricter of two execution isolation levels
 /// (`ReadOnly` < `ReadCommitted` < `Serializable`).
 fn stricter_execution_isolation(
@@ -3960,14 +4016,9 @@ async fn Controller::dispatch_with_post_commit_depth(
       _ => ()
     }
 
-    let effective_options = match plan_opt {
-      Some(plan) =>
-        resolve_plan_isolation(
-          self.dispatch_static_isolation(interaction, plan.isolation),
-          options,
-        )
-      None => options
-    }
+    let effective_options = self.resolve_dispatch_isolation(
+      interaction, plan_opt, options,
+    )
     let run_retention_hook = match plan_opt {
       Some(plan) => plan.run_retention_hook
       None => true

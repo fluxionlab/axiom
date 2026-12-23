@@ -74,6 +74,7 @@ pub(all) suberror RuntimeError {
   Idempotency(code~ : IdempotencyErrorCode, scope_namespace~ : String, idempotency_key~ : String, interaction~ : String, message~ : String)
   NestedDispatch(outer_interaction~ : String, nested_interaction~ : String, message~ : String)
   BusinessTransactionBoundary(code~ : BusinessTransactionBoundaryCode, business_transaction_name~ : String?, message~ : String)
+  InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
   PostCommitRerun(code~ : PostCommitRerunErrorCode, record_name~ : String?, record_id~ : String?, business_transaction_name~ : String?, message~ : String)
 }
 pub fn RuntimeError::action_rejected(interaction~ : String, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Self

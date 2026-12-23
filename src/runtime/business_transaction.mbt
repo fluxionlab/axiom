@@ -281,6 +281,11 @@ pub async fn BusinessTransactionScope::dispatch_internal(
 /// `ActionKind::Get` interactions so read-your-own-writes is preserved without writing
 /// `_InteractionEvent_`, and defers Stage P (`post_commit` + `RecordMutationSideEffect`)
 /// and post-commit external blob reclamation until the outer business transaction commits.
+///
+/// The transaction is already open, so the interaction runs at its isolation. One that
+/// `Controller::dispatch` would run at a stricter one, by its plan or because it has an action
+/// handler, is refused with `RuntimeError::InsufficientIsolation` before anything is run,
+/// also when its idempotency key has been used. A read-only query is never refused.
 pub async fn BusinessTransactionScope::dispatch(
   self : BusinessTransactionScope,
   interaction_name : String,
@@ -388,6 +393,20 @@ pub async fn BusinessTransactionScope::dispatch(
         }
       }
       _ => ()
+    }
+
+    let required = self.controller.resolve_dispatch_isolation(
+        interaction,
+        plan_opt,
+        DispatchOptions::default(),
+      ).isolation
+    if !isolation_satisfies(self.isolation, required) {
+      raise RuntimeError::InsufficientIsolation(
+        interaction=interaction_name,
+        required~,
+        actual=self.isolation,
+        business_transaction_name=self.name,
+      )
     }
 
     let participation = resolve_idempotency_participation(

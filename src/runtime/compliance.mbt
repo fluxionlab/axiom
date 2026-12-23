@@ -575,6 +575,18 @@ fn sanitize_runtime_error_with_keys(
         business_transaction_name~,
         message=s(message),
       )
+    RuntimeError::InsufficientIsolation(
+      interaction~,
+      required~,
+      actual~,
+      business_transaction_name~,
+    ) =>
+      RuntimeError::InsufficientIsolation(
+        interaction~,
+        required~,
+        actual~,
+        business_transaction_name~,
+      )
     RuntimeError::PostCommitRerun(
       code~,
       record_name~,
