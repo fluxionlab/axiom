@@ -43,7 +43,8 @@ def population(rev):
 rev = sys.argv[1]
 rows0, app0 = population(START)
 now = {**population(rev)[0], **additions(rev)}
-a = [i for i, x in app0.items() if x[5] == 'M-04 末']
+MOVED = ('HX-082', 'HX-083', 'HX-087')   # cycle 55: their step was 'M-06 末' on START, disposition.py now has 'M-04 末' (evidence/cycle-55/lane-b-m06/derive-changes.txt)
+a = [i for i, x in app0.items() if x[5] == 'M-04 末' or i in MOVED]
 gated = [i for i in a if app0[i][2] == '加闸']
 b = [i for i, x in additions(rev).items() if x[0] == '未归类' or (i in additions(START) and additions(START)[i][0] == '未归类') or i not in additions(START)]
 c = [l.split('\t')[0] for l in open(f'{O}/population/carry-segments.txt', encoding='utf-8') if l.split('\t')[1:2] == ['重裁']]

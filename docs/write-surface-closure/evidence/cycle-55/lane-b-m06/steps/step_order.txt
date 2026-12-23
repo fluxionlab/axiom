@@ -1,0 +1,22 @@
+HX-052 `ComputationContext::new` | 内核跨包管道 | 不再裁定 | hands ComputationTarget | later: HX-143 HX-175 HX-194
+HX-052 `ComputationContext::new` | 内核跨包管道 | 不再裁定 | hands ERStorage | later: HX-080 HX-081 HX-183 HX-193 HX-195
+HX-052 `ComputationContext::new` | 内核跨包管道 | 不再裁定 | hands ComputationContext | later: TR-147 TR-158 TR-159 TR-160 TR-161 TR-162 HX-149 HX-154 HX-155 HX-171 HX-172 HX-173 HX-174 HX-185 HX-186 HX-187 HX-188 HX-189 HX-190
+HX-053 `Controller.storage` | 本项关闭（处置：改为私有） | 不再裁定 | hands ERStorage | later: HX-080 HX-081 HX-183 HX-193 HX-195
+HX-054 `Controller::driver` | 本项关闭（处置：加闸） | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-055 `Controller::read_replica_driver` | 本项关闭（处置：加闸） | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-056 `Controller::register_action` | 交互之内的写（属第 2、3 项） | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-057 `Controller::register_post_commit` | 非人口成员 | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-058 `Controller::register_transactional_audit_callback` | 本项关闭（处置：保留；前提：TR-098、TR-099 删除 | M-06 末 | hands Controller | later: TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-059 `Controller::run_in_retryable_framework_transaction` | 内核跨包管道 | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-060 `Controller::run_in_storage_transaction` | 本项关闭（处置：删除） | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-061 `StorageTransactionScope::run_in_business_transaction` | 本项关闭（处置：删除） | 不再裁定 | hands BusinessTransactionScope | later: TR-100 TR-101 HX-085 HX-086
+HX-063 `trait AsyncTaskLifecycleHook::on_sync_output_produced` | 范围外并已登记 | 不再裁定 | hands ComputationTarget | later: HX-143 HX-175 HX-194
+HX-064 `trait AsyncTaskLifecycleHook::on_async_scheduled` | 范围外并已登记 | 不再裁定 | hands ComputationTarget | later: HX-143 HX-175 HX-194
+HX-082 `ManagedRuntime.controller` | 未锁定 | M-06 末 | hands Controller | later: TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-083 `MigrationHandlerContext.controller` | 未锁定 | M-06 末 | hands Controller | later: TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-087 `new_managed_controller` | 未锁定 | M-06 末 | hands ComputationCallbacks | later: HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019
+HX-087 `new_managed_controller` | 未锁定 | M-06 末 | hands ManagedRuntime | later: TR-006 HX-088 HX-089 HX-090 HX-091 HX-131 HX-196
+HX-087 `new_managed_controller` | 未锁定 | M-06 末 | hands Schema | later: HX-153
+HX-116 `Controller::blob_store` | 本项关闭（处置：加闸） | 不再裁定 | hands Controller | later: TR-111 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-140 TR-141 HX-058 HX-117 SC-005 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 HX-140 HX-197
+HX-118 `ERStorage::blob_store` | 本项关闭（处置：加闸） | 不再裁定 | hands ERStorage | later: HX-080 HX-081 HX-183 HX-193 HX-195
+HX-119 `ERStorage::ensure_blob_store` | 本项关闭（处置：加闸） | 不再裁定 | hands ERStorage | later: HX-080 HX-081 HX-183 HX-193 HX-195
