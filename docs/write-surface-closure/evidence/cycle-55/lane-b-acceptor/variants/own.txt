@@ -1,0 +1,32 @@
+   15.5  unchanged source: PASSES, 0 failing of 20 in the 8 selected files
+   16.2  1 trees ready, 13 variants
+   28.9  caught B1 only the first event of a failed attempt is registered: 4 failing of 20 (killers, 13s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+   41.2  PASSES B2 the values are registered after the error is redacted: 0 failing of 20 (killers, 12s)
+   53.4  caught B3 the values of the old rows are not registered: 2 failing of 20 (killers, 12s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   65.6  caught B4 a dispatch in a transaction works on a copy of the list: 6 failing of 20 (killers, 12s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+   77.8  PASSES B5 the event source does not register the values of its events when it ends well: 0 failing of 20 (killers, 12s)
+   90.0  PASSES B6 the context a dispatch keeps for a replay is redacted before its events are registered: 0 failing of 20 (killers, 12s)
+  102.3  PASSES B7 the interaction event of a dispatch is lost to the list when it fails: 0 failing of 20 (killers, 12s)
+  114.4  PASSES B8 a failed attempt tells nobody that it was rolled back: 0 failing of 20 (killers, 12s)
+  126.6  caught J1 a refusal is skipped inside a savepoint: 2 failing of 20 (killers, 12s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  139.0  caught J2 an internal dispatch is never refused: 2 failing of 20 (killers, 12s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  151.2  caught J3 a Get is never refused: 2 failing of 20 (killers, 12s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  163.7  caught J4 the refusal comes after the savepoint and the claim: 2 failing of 20 (killers, 13s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  176.4  PASSES J5 a refusal does not abort under Abort: 0 failing of 20 (killers, 13s)
+  176.4  done: 6 PASSES, 7 caught

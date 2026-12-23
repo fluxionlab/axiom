@@ -1,0 +1,120 @@
+///|
+/// Acceptance probe for N-163 (5): the host of a group is created and the same step of the
+/// propagation fails before its event is handed on. Only a handle with the kernel's `Cap` can.
+priv struct HostHandle {
+  code : String
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn id(_self) { "sec_count" }
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn target(_self) {
+  @runtime.ComputationTarget::Property(entity="SecBucket", property="cnt")
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn data_dep_sources(_self) { ["SecItem"] }
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn event_dep_sources(_self) { [] }
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn plan_incremental(_self, _ev) {
+  @runtime.IncrementalPlan::FullRecompute("host")
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn resolve_target_ids(self, ctx, _ev) {
+  let (_, created) = ctx.ensure_group_host_by_key(
+    @kernel.Cap::mint(),
+    "SecBucket",
+    ["code"],
+    Map([("code", @driver.SqlValue::Text(self.code))]),
+  )
+  raise @runtime.RuntimeError::Unsupported("created \{created} leaked " + self.code)
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn compute_full(_self, _ctx, _h) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _ev,
+  _h,
+  _l,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn compute_batch_incremental(
+  _self,
+  _ctx,
+  _e,
+  _s,
+) {
+  false
+}
+
+///|
+impl @runtime.ComputationHandle for HostHandle with fn apply_event(_self, _ctx, _ev, _h, _l) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async fn host_run(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let ctrl = @runtime.Controller::new(sec_schema(), driver)
+  let txt = fn(s : String) { @driver.SqlValue::Text(s) }
+  ctrl.register_action("Items", async fn(w, _i) {
+    let _ = w.create_fact("SecItem", Map([("code", txt("plain"))]))
+  })
+  ctrl.setup()
+  ctrl.register_computation(@kernel.Cap::mint(), HostHandle::{ code: "akey-LK3" })
+  let ictx = @runtime.InteractionContext::new()
+  let show = fn(cell : String, e : @runtime.RuntimeError) {
+    println("host \{label} | \{cell} | " + @debug.to_string(e))
+  }
+  try ctrl.dispatch("Items", ictx) |> ignore catch {
+    e => show("alone", e)
+  }
+  try {
+    let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(
+        name="host",
+        isolation=Serializable,
+        on_dispatch_error=Continue,
+      ),
+      async fn(bt) {
+        match bt.dispatch("Items", ictx).error {
+          Some(e) => show("in tx", e)
+          None => println("host \{label} | no error")
+        }
+        raise @runtime.RuntimeError::Unsupported("body leaked akey-LK3")
+      },
+    )
+  } catch {
+    e => show("body", e)
+  }
+}
+
+///|
+async test "acc55 host sqlite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  host_run(db, "sqlite")
+  db.close()
+}
+
+///|
+async test "acc55 host pg" {
+  @driver.with_isolated_pg_db("acc55_host", async fn(pg) { host_run(pg, "pg") })
+}

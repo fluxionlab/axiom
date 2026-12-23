@@ -1,0 +1,24 @@
+{
+ "files": [
+  "src/v21_related_record_lock_test.mbt",
+  "src/v21_record_reader_and_policy_test.mbt",
+  "src/runtime/v212_record_guard_runtime_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "AV4 the rows an admission snapshot locks are not reported [cycle-54/lane-b-step5-acceptor/variants/mine.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  collect_secret_values_from_snapshot(\n    self.schema.plan(),\n    self.storage.table_map,\n    snapshot,\n    secret_values,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/v21_related_record_lock_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/runtime/v212_record_guard_runtime_test.mbt"
+   ]
+  }
+ ]
+}

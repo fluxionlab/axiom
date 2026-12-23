@@ -1,0 +1,6 @@
+escape-proof: package src, target js, pre-fix ref ace75ac (ace75acb), filter 'business transaction dispatch below the required isolation*'
+escape-proof: overlaid 75 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

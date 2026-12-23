@@ -123,6 +123,15 @@ pub(all) suberror RuntimeError {
     business_transaction_name~ : String?,
     message~ : String,
   )
+  /// An interaction was dispatched in a business transaction whose isolation (`actual`) is
+  /// lower than the one `Controller::dispatch` runs it at (`required`). Nothing was run and
+  /// nothing written. Open the transaction at `required`, or dispatch outside it.
+  InsufficientIsolation(
+    interaction~ : String,
+    required~ : @driver.IsolationLevel,
+    actual~ : @driver.IsolationLevel,
+    business_transaction_name~ : String,
+  )
   PostCommitRerun(
     code~ : PostCommitRerunErrorCode,
     record_name~ : String?,
