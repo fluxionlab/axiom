@@ -18,6 +18,8 @@
 #
 # usage (repository root):
 #   python3 -B carry_segments.py <pop-rev> <bases.tsv> <target> <work dir> [row,row,...]
+# Without a list: the rows locked before step (8) on <pop-rev>, with a disposition that is not a closing one and no premise left to land;
+# a row <bases.tsv> does not have is compared from its last marker. Rows of step (8) are left out: they are given by a list.
 # With a list of rows: those rows, whatever their disposition (the calibration rows, whose tree is that of their marker).
 import importlib.util, os, re, sys
 E = 'docs/write-surface-closure/evidence'
@@ -83,6 +85,7 @@ def undeclared(path, base):
 
 
 MARK = re.compile(r'裁定：第 \d+ 圈，位置取自 ([0-9a-f]{7})')
+STEP8 = re.compile(r'裁定：第 (?:5[4-9]|[6-9]\d) 圈，位置取自 [0-9a-f]{7}')   # adjudicated in step (8), which began in cycle 54
 OLD, FIRST = '0a81e35', '7a7b9b8'
 
 
@@ -105,9 +108,10 @@ for rid, r in rows.items():
     disp, step = steps[rid]['disp'], steps[rid]['step']
     if only is not None and rid not in only:
         continue
-    if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定'):
+    if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定' or STEP8.search(r['basis'])):
         continue
-    base = last.get(rid, OLD) if only is None else MARK.findall(r['basis'])[-1]
+    marks = MARK.findall(r['basis'])
+    base = last.get(rid, marks[-1] if marks else OLD) if only is None else marks[-1]
     b_norm = tree(base)[2]
     ids, why = [], []
     f, l = r['pos'].rsplit(':', 1)
