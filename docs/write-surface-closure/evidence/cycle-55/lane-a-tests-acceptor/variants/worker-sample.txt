@@ -1,0 +1,224 @@
+# a sample of the worker's variants on the merged code, against the changed and the new test files (pool.py.txt); a: lane-a-loan/tests/variants.sh, b: lane-b-savepoint/tests/variants.sh
+== a:C1 native: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  19 s
+     ("a definition registered while the engine waits is not acted on by what was going on")
+== a:L4 native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  21 s
+     ("kept computation context: an operation is running when the callback ends")
+== a:L7 native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  21 s
+     ("kept computation context: an operation is running when the callback ends")
+== a:C1 js: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  6 s
+     ("a definition registered while the engine waits is not acted on by what was going on")
+== a:L4 js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  7 s
+     ("kept computation context: an operation is running when the callback ends")
+== a:L7 js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  8 s
+     ("kept computation context: an operation is running when the callback ends")
+== a:N2 native: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  19 s
+     ("a migration makes no task table named as a dictionary")
+     ("a migration makes no task table named as a record, and leaves one that has such a name")
+== a:N4 native: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  19 s
+     ("a migration makes no task table named as a dictionary")
+     ("a task table is not named as anything events have another meaning under")
+== a:N6 native: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  19 s
+     ("a task table is not named as anything events have another meaning under")
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== a:N2 js: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  6 s
+     ("a migration makes no task table named as a dictionary")
+     ("a migration makes no task table named as a record, and leaves one that has such a name")
+== a:N4 js: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  6 s
+     ("a migration makes no task table named as a dictionary")
+     ("a task table is not named as anything events have another meaning under")
+== a:N6 js: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  6 s
+     ("a task table is not named as anything events have another meaning under")
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== a:N7 native: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  19 s
+     ("a task table is not named as anything events have another meaning under")
+== a:N7 js: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  6 s
+     ("a task table is not named as anything events have another meaning under")
+== a:L9 native: Total tests: 8, passed: 6, failed: 2.  ConnectionFailed 0  78 s
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== a:P-callback.transform_event native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  26 s
+     ("kept computation context: closed after every callback that is given one")
+== a:P-handle.compute_incremental native: Total tests: 8, passed: 3, failed: 5.  ConnectionFailed 0  79 s
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+     ("kept computation context: closed after every callback that is given one")
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== a:P-custom.apply_event native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  21 s
+     ("kept computation context: closed after every callback that is given one")
+== a:P-callback.dictionary_incremental native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  21 s
+     ("kept computation context: closed after every callback that is given one")
+== a:M-set_internal_state: does not apply: variant M-set_internal_state does not apply to src/runtime/protocol.mbt
+== a:M-count: does not apply: variant M-count does not apply to src/runtime/protocol.mbt
+== a:M-upsert_owned_entity_by_key: does not apply: variant M-upsert_owned_entity_by_key does not apply to src/runtime/protocol.mbt
+== a:M-schedule_timer: does not apply: variant M-schedule_timer does not apply to src/runtime/protocol.mbt
+== b:P2-only-outermost-refused native: Total tests: 13, passed: 12, failed: 1.  ConnectionFailed 0  12 s
+     ("savepoint scope: nested, every scope around the innermost is refused")
+== b:P2-only-outermost-refused js: Total tests: 13, passed: 12, failed: 1.  ConnectionFailed 0  7 s
+     ("savepoint scope: nested, every scope around the innermost is refused")
+== a:P-async.compute native: Total tests: 8, passed: 6, failed: 2.  ConnectionFailed 0  20 s
+     ("kept computation context: closed after every callback that is given one")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== a:L9 js: Total tests: 8, passed: 6, failed: 2.  ConnectionFailed 0  65 s
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== b:P5-not-closed-when-cancelled native: Total tests: 13, passed: 11, failed: 2.  ConnectionFailed 0  13 s
+     ("savepoint scope: closed once its savepoint has ended")
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== b:P7-left-running-not-told native: Total tests: 13, passed: 11, failed: 2.  ConnectionFailed 0  13 s
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+     ("savepoint scope: a task its callback left behind")
+== b:P13-running-of-the-body-scope-only native: Total tests: 13, passed: 12, failed: 1.  ConnectionFailed 0  13 s
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+== a:P-hook.on_async_scheduled native: Total tests: 8, passed: 5, failed: 3.  ConnectionFailed 0  76 s
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: closed after every callback that is given one")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== b:P7-left-running-not-told js: Total tests: 13, passed: 11, failed: 2.  ConnectionFailed 0  9 s
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+     ("savepoint scope: a task its callback left behind")
+== b:P13-running-of-the-body-scope-only js: Total tests: 13, passed: 12, failed: 1.  ConnectionFailed 0  9 s
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+== b:P5-not-closed-when-cancelled js: Total tests: 13, passed: 11, failed: 2.  ConnectionFailed 0  9 s
+     ("savepoint scope: closed once its savepoint has ended")
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== b:O4-secrets-cleared-while-running native: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  13 s
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+== b:R4-handed-out-after-the-savepoint native: Total tests: 6, passed: 4, failed: 2.  ConnectionFailed 0  7 s
+     ("running read: left behind by a savepoint")
+     ("running read: left behind by the body")
+== b:R2-reads-of-the-scope-only native: Total tests: 6, passed: 5, failed: 1.  ConnectionFailed 0  7 s
+     ("running read: left behind by a savepoint")
+== b:O4-secrets-cleared-while-running js: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  7 s
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+== b:R4-handed-out-after-the-savepoint js: Total tests: 6, passed: 4, failed: 2.  ConnectionFailed 0  2 s
+     ("running read: left behind by a savepoint")
+     ("running read: left behind by the body")
+== b:R2-reads-of-the-scope-only js: Total tests: 6, passed: 5, failed: 1.  ConnectionFailed 0  2 s
+     ("running read: left behind by a savepoint")
+== b:O10-retry-after-failed-rollback native: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  12 s
+     ("running dispatch: not tried again where its savepoint could not be rolled back")
+== b:C5-everything-a-conflict native: Total tests: 8, passed: 4, failed: 4.  ConnectionFailed 0  7 s
+     ("commit: a failure rolled back to its savepoint does not count")
+     ("commit: answered by a rollback, it is an error")
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+     ("lost commit: a business transaction whose body caught the error of a read")
+== b:R7-uncounted-count native: Total tests: 6, passed: 2, failed: 4.  ConnectionFailed 0  7 s
+     ("running read: left behind by a savepoint")
+     ("running read: left behind by the body")
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is")
+     ("running read: what a dispatch refused beside it leaves")
+== b:C7-kept-after-the-savepoint native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  7 s
+     ("commit: a failure rolled back to its savepoint does not count")
+== b:C5-everything-a-conflict js: Total tests: 8, passed: 4, failed: 4.  ConnectionFailed 0  2 s
+     ("commit: a failure rolled back to its savepoint does not count")
+     ("commit: answered by a rollback, it is an error")
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+     ("lost commit: a business transaction whose body caught the error of a read")
+== b:R7-uncounted-count js: Total tests: 6, passed: 2, failed: 4.  ConnectionFailed 0  2 s
+     ("running read: left behind by a savepoint")
+     ("running read: left behind by the body")
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is")
+     ("running read: what a dispatch refused beside it leaves")
+== b:C7-kept-after-the-savepoint js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  2 s
+     ("commit: a failure rolled back to its savepoint does not count")
+== b:O10-retry-after-failed-rollback js: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  7 s
+     ("running dispatch: not tried again where its savepoint could not be rolled back")
+# the four M- that do not apply, written for the code as it is now (own.py.txt)
+== z:M-set_internal_state native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  23 s
+     ("kept computation context: every method is closed")
+== z:M-count native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  23 s
+     ("kept computation context: every method is closed")
+== z:M-schedule_timer native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  22 s
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== z:M-upsert_owned_entity_by_key native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  22 s
+     ("kept computation context: every method is closed")
+== z:M-set_internal_state js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  12 s
+     ("kept computation context: every method is closed")
+== z:M-upsert_owned_entity_by_key js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  12 s
+     ("kept computation context: every method is closed")
+== z:M-schedule_timer js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  12 s
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== z:M-count js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  12 s
+     ("kept computation context: every method is closed")
+# run later; c: is lane-b-savepoint-acceptor/variants/own.py.txt
+== c:A2-free-before-the-rollback native: Total tests: 15, passed: 14, failed: 1.  ConnectionFailed 0  11 s
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== c:A9-read-ends-after-the-body native: Total tests: 15, passed: 14, failed: 1.  ConnectionFailed 0  11 s
+     ("running read: left behind by the body")
+== c:A2-free-before-the-rollback js: Total tests: 15, passed: 14, failed: 1.  ConnectionFailed 0  6 s
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== c:A9-read-ends-after-the-body js: Total tests: 15, passed: 14, failed: 1.  ConnectionFailed 0  6 s
+     ("running read: left behind by the body")
+== a:P-async.return native: Total tests: 8, passed: 6, failed: 2.  ConnectionFailed 0  76 s
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: closed after every callback that is given one")
+== a:L3 native: Total tests: 8, passed: 5, failed: 3.  ConnectionFailed 0  77 s
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+== a:L3 js: Total tests: 8, passed: 5, failed: 3.  ConnectionFailed 0  64 s
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+# against the outputs of the worker: the set of tests that fail
+# same ('C1', 'native') 1 
+# same ('L4', 'native') 1 
+# same ('L7', 'native') 1 
+# same ('C1', 'js') 1 
+# same ('L4', 'js') 1 
+# same ('L7', 'js') 1 
+# DIFFERS ('N2', 'native') 2 ('only mine', {'a migration makes no task table named as a dictionary'}, 'only worker', set())
+# DIFFERS ('N4', 'native') 2 ('only mine', {'a migration makes no task table named as a dictionary'}, 'only worker', set())
+# DIFFERS ('N6', 'native') 2 ('only mine', {'a task table is not named as the framework names the rows of a merged entity or relation'}, 'only worker', set())
+# DIFFERS ('N2', 'js') 2 ('only mine', {'a migration makes no task table named as a dictionary'}, 'only worker', set())
+# DIFFERS ('N4', 'js') 2 ('only mine', {'a migration makes no task table named as a dictionary'}, 'only worker', set())
+# DIFFERS ('N6', 'js') 2 ('only mine', {'a task table is not named as the framework names the rows of a merged entity or relation'}, 'only worker', set())
+# same ('N7', 'native') 1 
+# same ('N7', 'js') 1 
+# same ('L9', 'native') 2 
+# same ('P-callback.transform_event', 'native') 1 
+# same ('P-handle.compute_incremental', 'native') 5 
+# same ('P-custom.apply_event', 'native') 1 
+# same ('P-callback.dictionary_incremental', 'native') 1 
+# same ('P2-only-outermost-refused', 'native') 1 
+# same ('P2-only-outermost-refused', 'js') 1 
+# same ('P-async.compute', 'native') 2 
+# same ('L9', 'js') 2 
+# same ('P5-not-closed-when-cancelled', 'native') 2 
+# same ('P7-left-running-not-told', 'native') 2 
+# same ('P13-running-of-the-body-scope-only', 'native') 1 
+# same ('P-hook.on_async_scheduled', 'native') 3 
+# same ('P7-left-running-not-told', 'js') 2 
+# same ('P13-running-of-the-body-scope-only', 'js') 1 
+# same ('P5-not-closed-when-cancelled', 'js') 2 
+# same ('O4-secrets-cleared-while-running', 'native') 1 
+# same ('R4-handed-out-after-the-savepoint', 'native') 2 
+# same ('R2-reads-of-the-scope-only', 'native') 1 
+# DIFFERS ('O4-secrets-cleared-while-running', 'js') 1 ('only mine', set(), 'only worker', {'running dispatch: its scope is refused while it waits for the next attempt'})
+# same ('R4-handed-out-after-the-savepoint', 'js') 2 
+# same ('R2-reads-of-the-scope-only', 'js') 1 
+# same ('O10-retry-after-failed-rollback', 'native') 1 
+# DIFFERS ('C5-everything-a-conflict', 'native') 4 ('only mine', {'commit: every conflict stays one, and no text of the failure is repeated'}, 'only worker', set())
+# same ('R7-uncounted-count', 'native') 4 
+# same ('C7-kept-after-the-savepoint', 'native') 1 
+# DIFFERS ('C5-everything-a-conflict', 'js') 4 ('only mine', {'commit: every conflict stays one, and no text of the failure is repeated'}, 'only worker', set())
+# same ('R7-uncounted-count', 'js') 4 
+# same ('C7-kept-after-the-savepoint', 'js') 1 
+# same ('O10-retry-after-failed-rollback', 'js') 1 
+# same ('M-set_internal_state', 'native') 1 
+# same ('M-count', 'native') 1 
+# same ('M-schedule_timer', 'native') 1 
+# same ('M-upsert_owned_entity_by_key', 'native') 1 
+# not in the list of the worker ('M-set_internal_state', 'js') 1
+# not in the list of the worker ('M-upsert_owned_entity_by_key', 'js') 1
+# not in the list of the worker ('M-schedule_timer', 'js') 1
+# not in the list of the worker ('M-count', 'js') 1
+# not in the list of the worker ('Z12-busy-connection-kept', 'native') 0
+# not in the list of the worker ('A2-free-before-the-rollback', 'native') 1
+# not in the list of the worker ('A9-read-ends-after-the-body', 'native') 1
+# not in the list of the worker ('A2-free-before-the-rollback', 'js') 1
+# not in the list of the worker ('A9-read-ends-after-the-body', 'js') 1
+# same ('P-async.return', 'native') 2 
+# same ('L3', 'native') 3 
+# same ('L3', 'js') 3 

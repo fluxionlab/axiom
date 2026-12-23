@@ -1,0 +1,18 @@
+# the eleven files on the merged code, next to 48 busy loops, all at background priority (busy.sh.txt); from 04:26 to 04:38
+== round 1 native: Total tests: 15, passed: 15, failed: 0.  ConnectionFailed 0  61 s, load 21.65 to 41.12
+== round 1 native: Total tests: 3, passed: 3, failed: 0.  ConnectionFailed 0  1 s, load 41.12 to 41.12
+== round 1 native: Total tests: 1, passed: 1, failed: 0.  ConnectionFailed 0  2 s, load 41.12 to 41.12
+== round 1 native: Total tests: 29, passed: 29, failed: 0.  ConnectionFailed 0  62 s, load 41.12 to 49.03
+== round 1 js: Total tests: 15, passed: 15, failed: 0.  ConnectionFailed 0  75 s, load 49.03 to 47.50
+== round 1 js: Total tests: 3, passed: 3, failed: 0.  ConnectionFailed 0  8 s, load 47.50 to 47.78
+== round 1 js: Total tests: 1, passed: 1, failed: 0.  ConnectionFailed 0  2 s, load 47.78 to 47.80
+== round 1 js: Total tests: 29, passed: 29, failed: 0.  ConnectionFailed 0  38 s, load 47.80 to 49.49
+== round 2 native: Total tests: 15, passed: 15, failed: 0.  ConnectionFailed 0  62 s, load 49.49 to 50.08
+== round 2 native: Total tests: 3, passed: 3, failed: 0.  ConnectionFailed 0  1 s, load 50.08 to 50.08
+== round 2 native: Total tests: 1, passed: 1, failed: 0.  ConnectionFailed 0  1 s, load 50.08 to 50.48
+== round 2 native: Total tests: 29, passed: 29, failed: 0.  ConnectionFailed 0  54 s, load 50.48 to 50.86
+== round 2 js: Total tests: 15, passed: 15, failed: 0.  ConnectionFailed 0  106 s, load 50.86 to 37.14
+== round 2 js: Total tests: 3, passed: 3, failed: 0.  ConnectionFailed 0  9 s, load 40.27 to 41.84
+== round 2 js: Total tests: 1, passed: 1, failed: 0.  ConnectionFailed 0  3 s, load 41.84 to 42.66
+== round 2 js: Total tests: 29, passed: 29, failed: 0.  ConnectionFailed 0  74 s, load 42.66 to 24.00
+== loops stopped

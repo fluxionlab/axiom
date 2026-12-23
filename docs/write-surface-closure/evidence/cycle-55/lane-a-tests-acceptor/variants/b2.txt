@@ -1,0 +1,9 @@
+# b:B2 of lane-b-savepoint-acceptor on the merged code, one test file at a time, limit 90 s.
+# In this order: native, then js, of src/driver/commit_answered_by_rollback_test.mbt and of src/driver/commit_answered_with_the_conflict_test.mbt (at the same time); then src/runtime/commit_answered_by_rollback_test.mbt
+== c:B2-not-released-after-a-rollback native: no total: PanicError  ConnectionFailed 0  0 s
+== c:B2-not-released-after-a-rollback native: no total: PanicError  ConnectionFailed 0  0 s
+== c:B2-not-released-after-a-rollback js: KILLED after 90 s no total:   ConnectionFailed 0  90 s
+== c:B2-not-released-after-a-rollback js: KILLED after 90 s no total:   ConnectionFailed 0  90 s
+== c:B2-not-released-after-a-rollback native: Total tests: 3, passed: 3, failed: 0.  ConnectionFailed 0  7 s
+== c:B2-not-released-after-a-rollback js: KILLED after 90 s no total:   ConnectionFailed 0  90 s
+== done

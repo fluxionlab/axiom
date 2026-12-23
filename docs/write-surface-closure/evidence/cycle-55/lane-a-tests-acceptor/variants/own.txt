@@ -1,0 +1,111 @@
+== z:none native: Total tests: 5, passed: 5, failed: 0.  ConnectionFailed 0  11 s
+== z:none js: Total tests: 5, passed: 5, failed: 0.  ConnectionFailed 0  5 s
+== z:Z3-running-not-noticed-when-cancelled native: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  23 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z1-open-after-a-failure native: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  24 s
+     ("kept action context: closed when the action failed or was cancelled")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== z:Z2-open-after-a-cancellation native: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  25 s
+     ("kept action context: closed when the action failed or was cancelled")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== z:Z3-running-not-noticed-when-cancelled js: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  12 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z4-running-not-noticed-when-failed native: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  21 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z2-open-after-a-cancellation js: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  14 s
+     ("kept action context: closed when the action failed or was cancelled")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== z:Z1-open-after-a-failure js: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  14 s
+     ("kept action context: closed when the action failed or was cancelled")
+     ("kept computation context: closed when the callback failed or was cancelled")
+== z:Z5-dispatch-does-not-look native: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  16 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z5-dispatch-does-not-look js: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  7 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z4-running-not-noticed-when-failed js: Total tests: 12, passed: 10, failed: 2.  ConnectionFailed 0  8 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: an operation is running when the callback ends")
+== z:Z7-no-rollback-when-cancelled native: Total tests: 3, passed: 0, failed: 3.  ConnectionFailed 0  13 s
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)")
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)")
+     ("sequence reservation: what is retried and what is raised")
+== z:Z8-cancelled-dispatch-not-undone native: Total tests: 5, passed: 2, failed: 3.  ConnectionFailed 0  7 s
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on")
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+== z:Z10-cancelled-under-Abort-may-commit native: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  7 s
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit")
+== z:Z8-cancelled-dispatch-not-undone js: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  2 s
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on")
+== z:Z7-no-rollback-when-cancelled js: Total tests: 3, passed: 0, failed: 3.  ConnectionFailed 0  3 s
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)")
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)")
+     ("sequence reservation: what is retried and what is raised")
+== z:Z10-cancelled-under-Abort-may-commit js: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  2 s
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit")
+== z:Z6-outer-loan-not-asked native: Total tests: 12, passed: 12, failed: 0.  ConnectionFailed 0  23 s
+== z:Z11-failed-rollback-forgotten-when-cancelled native: Total tests: 5, passed: 2, failed: 3.  ConnectionFailed 0  7 s
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+     ("cancelled in a business transaction: with_savepoint cannot roll back")
+== z:Z11-failed-rollback-forgotten-when-cancelled js: Total tests: 5, passed: 3, failed: 2.  ConnectionFailed 0  2 s
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: with_savepoint cannot roll back")
+== z:Z13-read-between-attempts native: Total tests: 4, passed: 2, failed: 2.  ConnectionFailed 0  9 s
+     ("running dispatch: its scope is refused while it waits for the next attempt")
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+== z:Z12-busy-connection-kept native: Total tests: 8, passed: 8, failed: 0.  ConnectionFailed 0  14 s
+== z:Z13-read-between-attempts js: Total tests: 4, passed: 2, failed: 2.  ConnectionFailed 0  4 s
+     ("running dispatch: its scope is refused while it waits for the next attempt")
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+== z:Z6-outer-loan-not-asked js: Total tests: 12, passed: 12, failed: 0.  ConnectionFailed 0  12 s
+== z:Z12-busy-connection-kept js: Total tests: 8, passed: 8, failed: 0.  ConnectionFailed 0  4 s
+== z:Z16-left-running-when-cancelled native: Total tests: 13, passed: 13, failed: 0.  ConnectionFailed 0  13 s
+== z:Z17-free-while-released native: Total tests: 9, passed: 8, failed: 1.  ConnectionFailed 0  10 s
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== z:Z17-free-while-released js: Total tests: 9, passed: 8, failed: 1.  ConnectionFailed 0  5 s
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== z:Z20-open-until-the-audit-is-over native: Total tests: 11, passed: 9, failed: 2.  ConnectionFailed 0  12 s
+     ("kept scope: a task the body left behind")
+     ("kept scope: closed for an audit callback and after the commit")
+== z:Z21-only-a-left-dispatch-counts native: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  12 s
+     ("kept scope: a task the body left behind")
+== z:Z16-left-running-when-cancelled js: Total tests: 13, passed: 13, failed: 0.  ConnectionFailed 0  8 s
+== z:Z22-55P03-not-a-conflict native: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  1 s
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+== z:Z23-tells-the-text-of-a-conflict native: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  0 s
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+== z:Z22-55P03-not-a-conflict js: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  0 s
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+== z:Z23-tells-the-text-of-a-conflict js: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  0 s
+     ("commit: every conflict stays one, and no text of the failure is repeated")
+== z:Z20-open-until-the-audit-is-over js: Total tests: 11, passed: 9, failed: 2.  ConnectionFailed 0  5 s
+     ("kept scope: a task the body left behind")
+     ("kept scope: closed for an audit callback and after the commit")
+== z:Z21-only-a-left-dispatch-counts js: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  5 s
+     ("kept scope: a task the body left behind")
+== z:Z24-admitted-one-by-one native: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  16 s
+     ("a cleanup is refused for the second definition before it deletes tasks of the first")
+== z:Z25-base-of-a-relation-forgotten native: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  16 s
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== z:Z24-admitted-one-by-one js: Total tests: 1, passed: 0, failed: 1.  ConnectionFailed 0  5 s
+     ("a cleanup is refused for the second definition before it deletes tasks of the first")
+== z:Z25-base-of-a-relation-forgotten js: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  5 s
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== z:Z26-base-of-an-entity-forgotten native: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  16 s
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== z:Z27-migration-lets-a-dictionary-pass native: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  16 s
+     ("a migration makes no task table named as a dictionary")
+== z:Z26-base-of-an-entity-forgotten js: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  4 s
+     ("a task table is not named as the framework names the rows of a merged entity or relation")
+== z:Z27-migration-lets-a-dictionary-pass js: Total tests: 2, passed: 1, failed: 1.  ConnectionFailed 0  4 s
+     ("a migration makes no task table named as a dictionary")
+== z:H1-refused-with-a-read-left native: KILLED after 240 s no total:   ConnectionFailed 0  240 s
+# Z12 against the test of the driver itself
+== z:Z12-busy-connection-kept native: Total tests: 1, passed: 1, failed: 0.  ConnectionFailed 0  2 s
