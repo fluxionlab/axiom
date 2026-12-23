@@ -1,0 +1,28 @@
+== 16bdc105 native, probe L
+L SQLite hook returns: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(1)); savepoints
+L SQLite hook raises: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(2)); savepoints
+L SQLite hook is cancelled: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(3)); savepoints
+L PG hook returns: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(1)); savepoints
+L PG hook raises: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(2)); savepoints
+L PG hook is cancelled: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(3)); savepoints
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 js, probe L
+L SQLite hook returns: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(1)); savepoints
+L SQLite hook raises: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(2)); savepoints
+L SQLite hook is cancelled: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(3)); savepoints
+L PG hook returns: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(1)); savepoints
+L PG hook raises: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(2)); savepoints
+L PG hook is cancelled: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(3)); savepoints
+Total tests: 1, passed: 1, failed: 0.
+== variant P5-mark-removed-before-the-turn, native
+L SQLite hook returns: 1 made, 2 made; dispatch ok 1; rows 3, mades Some(Int(3)); savepoints two open: axiom_write; two open: axiom_write
+L SQLite hook raises: 1 made, 2 made; dispatch ok 1; rows 1, mades Some(Int(6)); savepoints two open: axiom_write; two open: axiom_write
+L SQLite hook is cancelled: 1 made, 2 made; dispatch ok 1; rows 1, mades Some(Int(9)); savepoints two open: axiom_write; two open: axiom_write
+L PG hook returns: 1 made, 2 made; dispatch ok 1; rows 3, mades Some(Int(3)); savepoints two open: axiom_write; two open: axiom_write
+L PG hook raises: 1 made, 2 made; dispatch ok 1; rows 1, mades Some(Int(6)); savepoints two open: axiom_write; two open: axiom_write
+L PG hook is cancelled: 1 made, 2 made; dispatch ok 1; rows 1, mades Some(Int(9)); savepoints two open: axiom_write; two open: axiom_write
+Total tests: 1, passed: 1, failed: 0.
+== variant P2-turn-back-cancellable (the run is aborted), native
+L SQLite hook returns: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(1)); savepoints
+L SQLite hook raises: 1 refused, 2 refused; dispatch ok 1; rows 1, mades Some(Int(2)); savepoints
+The test executable exited with signal: 6 (SIGABRT)
