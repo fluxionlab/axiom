@@ -1,0 +1,146 @@
+src/async_computations/engine.mbt:370	fn AsyncComputationEngine::admit_all
+	admission	:375	admit(entry, declared)
+	called by cleanup_async_tasks	engine.mbt:1698
+src/async_computations/engine.mbt:434	fn AsyncComputationEngine::admitted_entry
+	admission	:440	admit(entry, declared)
+	called by invalidate_unapplied_tasks	engine.mbt:989
+	called by handle_async_return	engine.mbt:1059
+src/async_computations/engine.mbt:480	async fn invalidate_unapplied_in_tx
+	text	:497	let sql = "DELETE FROM " +
+	statement	:506	let res = tx.execute(sql, [@driver.SqlValue::Text(host_id)]) catch {
+	text	:516	let sql = "DELETE FROM " +
+	statement	:521	let res = tx.execute(sql, []) catch {
+	called by on_sync_output_produced	engine.mbt:804
+	called by invalidate_unapplied_tasks	engine.mbt:994
+src/async_computations/engine.mbt:530	async fn insert_pending_task_in_tx
+	text	:548	let detach_sql = "UPDATE " +
+	statement	:556	let _ = tx.execute(detach_sql, [@driver.SqlValue::Text(rid)]) catch {
+	text	:566	let ins_sql = "INSERT INTO " +
+	statement	:588	let rows = tx.query(ins_sql, [
+	text	:615	let ins_sql = "INSERT INTO " +
+	statement	:637	let rows = tx.query(ins_sql, [
+	called by on_async_scheduled	engine.mbt:828
+src/async_computations/engine.mbt:664	async fn detach_host_tasks_on_delete_in_tx
+	text	:674	let del_sql = "DELETE FROM " +
+	statement	:683	let _ = tx.execute(del_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+	text	:686	let upd_sql = "UPDATE " +
+	statement	:694	let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+	text	:699	let upd_sql = "UPDATE " +
+	statement	:707	let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+	called by on_mutations_propagated	engine.mbt:858
+src/async_computations/engine.mbt:715	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup
+	admission	:722	admit_for_hook(entry, hook.declared)
+src/async_computations/engine.mbt:756	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn keeps_tasks_of
+	admission	:762	admit_for_hook(entry, hook.declared)
+src/async_computations/engine.mbt:782	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_sync_output_produced
+	admission	:792	admit_for_hook(entry, hook.declared)
+src/async_computations/engine.mbt:810	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_async_scheduled
+	admission	:821	admit_for_hook(entry, hook.declared)
+src/async_computations/engine.mbt:836	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_mutations_propagated
+	admission	:855	admit_for_hook(self.entries[idx], hook.declared)
+src/async_computations/engine.mbt:886	pub async fn AsyncComputationEngine::list_tasks
+	admission	:891	let entry = self.bound_entry(computation_id)
+	statement	:900	let rows = driver.query(sql, []) catch {
+src/async_computations/engine.mbt:915	pub async fn AsyncComputationEngine::find_task
+	admission	:921	let entry = self.bound_entry(computation_id)
+	statement	:931	let rows = driver.query(sql, [@driver.SqlValue::Int(task_id)]) catch {
+src/async_computations/engine.mbt:946	pub async fn AsyncComputationEngine::complete_task_as_worker
+	admission	:953	let entry = self.bound_entry(computation_id)
+	text	:955	let sql = "UPDATE " +
+	statement	:969	let res = driver.execute(sql, [
+src/async_computations/engine.mbt:982	pub async fn AsyncComputationEngine::invalidate_unapplied_tasks
+	admission	:989	let entry = self.admitted_entry(computation_id, controller_tables(controller))
+	capability	:991	@kernel.Cap::mint(),
+src/async_computations/engine.mbt:1004	async fn mark_task_status_in_tx
+	text	:1011	let sql = "UPDATE " +
+	statement	:1021	let _ = tx.execute(sql, [
+	called by handle_async_return	engine.mbt:1158
+	called by handle_async_return	engine.mbt:1192
+	called by handle_async_return	engine.mbt:1236
+	called by handle_async_return	engine.mbt:1291
+src/async_computations/engine.mbt:1051	pub async fn AsyncComputationEngine::handle_async_return
+	admission	:1059	let entry = self.admitted_entry(computation_id, declared)
+	capability	:1071	@kernel.Cap::mint(),
+	statement	:1088	let pre_rows = tx.query(pre_sql, [@driver.SqlValue::Int(task_id)]) catch {
+	statement	:1120	let _ = tx.query(lock_sql, [@driver.SqlValue::Text(pre_fk)]) catch {
+	statement	:1134	let rows = tx.query(read_sql, [@driver.SqlValue::Int(task_id)]) catch {
+	capability	:1172	let host_row = if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+	capability	:1176	.storage(@kernel.Cap::mint())
+	capability	:1182	.storage(@kernel.Cap::mint())
+	statement	:1222	let latest_rows = tx.query(latest_sql, [
+	capability	:1258	@kernel.Cap::mint(),
+	capability	:1259	storage=controller.storage(@kernel.Cap::mint()),
+	capability	:1282	let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
+	capability	:1284	@kernel.Cap::mint(),
+	capability	:1297	controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
+src/async_computations/engine.mbt:1366	async fn cleanup_single_task_table_in_tx
+	statement	:1407	let live_rows = tx.query(live_sql, []) catch {
+	statement	:1481	let cand_rows = tx.query(lock_sql, params) catch {
+	text	:1503	let del_sql = "DELETE FROM " +
+	statement	:1511	let del_rows = tx.query(del_sql, chunk_params) catch {
+	text	:1523	let del_sql = "DELETE FROM " +
+	statement	:1529	let del_rows = tx.query(del_sql, params) catch {
+	capability	:1561	storage: controller.storage(@kernel.Cap::mint()),
+	capability	:1576	@kernel.Cap::mint(),
+	called by cleanup_async_tasks	engine.mbt:1714
+src/async_computations/engine.mbt:1671	pub async fn AsyncComputationEngine::cleanup_async_tasks
+	admission	:1698	self.admit_all(declared)
+	capability	:1711	@kernel.Cap::mint(),
+src/async_computations/ddl.mbt:281	async fn setup_async_task_table
+	text	:298	let create_sql = "CREATE TABLE IF NOT EXISTS " +
+	statement	:313	let _ = driver.execute(create_sql, []) catch {
+	text	:325	let freshness_idx_sql = "CREATE INDEX IF NOT EXISTS " +
+	statement	:334	let _ = driver.execute(freshness_idx_sql, []) catch {
+	text	:346	let status_idx_sql = "CREATE INDEX IF NOT EXISTS " +
+	statement	:355	let _ = driver.execute(status_idx_sql, []) catch {
+	text	:370	let host_idx_sql = "CREATE INDEX IF NOT EXISTS " +
+	statement	:379	let _ = driver.execute(host_idx_sql, []) catch {
+	called by on_setup	engine.mbt:725
+$ git grep -nE '(^|[^A-Za-z0-9_])resolve_task_table_name([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/ddl.mbt:11	pub fn resolve_task_table_name(
+	src/async_computations/engine.mbt:91	let task_table_name = resolve_task_table_name(def.target, def.config)
+	src/async_computations/engine.mbt:194	resolve_task_table_name(
+	src/facade.mbt:469	resolve_task_table_name,
+	src/migration/ddl_executor.mbt:828	@async_computations.resolve_task_table_name(target, ac),
+	src/migration/manifest.mbt:1590	Json::string(@async_computations.resolve_task_table_name(target, cfg)),
+	src/migration/recompute_executor.mbt:1682	let task_table = @async_computations.resolve_task_table_name(target, ac)
+$ git grep -nE '(^|[^A-Za-z0-9_])setup_async_task_table([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/ddl.mbt:281	async fn setup_async_task_table(
+	src/async_computations/engine.mbt:725	setup_async_task_table(
+$ git grep -nE '(^|[^A-Za-z0-9_])insert_pending_task_in_tx([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/engine.mbt:530	async fn insert_pending_task_in_tx(
+	src/async_computations/engine.mbt:828	let _ = insert_pending_task_in_tx(
+$ git grep -nE '(^|[^A-Za-z0-9_])invalidate_unapplied_in_tx([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/engine.mbt:480	async fn invalidate_unapplied_in_tx(
+	src/async_computations/engine.mbt:804	let _ = invalidate_unapplied_in_tx(tx, entry, scope)
+	src/async_computations/engine.mbt:994	invalidate_unapplied_in_tx(tx, entry, scope)
+$ git grep -nE '(^|[^A-Za-z0-9_])detach_host_tasks_on_delete_in_tx([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/engine.mbt:664	async fn detach_host_tasks_on_delete_in_tx(
+	src/async_computations/engine.mbt:858	detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)
+$ git grep -nE '(^|[^A-Za-z0-9_])cleanup_single_task_table_in_tx([^A-Za-z0-9_]|$)' 9b829e7b -- src, without tests
+	src/async_computations/engine.mbt:1366	async fn cleanup_single_task_table_in_tx(
+	src/async_computations/engine.mbt:1714	cleanup_single_task_table_in_tx(
+$ git grep -nE 'entries\\.push\\(|ControllerBoundHook::\\{|bound\\.push\\(|async_hooks\\.push\\(' 9b829e7b -- src, without tests
+	src/async_computations/engine.mbt:107	self.entries.push({ def, task_table_name, })
+	src/async_computations/engine.mbt:158	controller.register_async_hook(ControllerBoundHook::{
+	src/async_computations/engine.mbt:162	self.bound.push(declared)
+	src/computations/transform.mbt:455	next_entries.push({ index: i, id: existing_id, })
+	src/computations/transform.mbt:461	next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+	src/computations/transform.mbt:467	next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+	src/computations/transform.mbt:617	next_entries.push({
+	src/computations/transform.mbt:640	next_entries.push({
+	src/computations/transform.mbt:655	next_entries.push({
+	src/computations/transform.mbt:673	next_entries.push({
+	src/runtime/business_transaction.mbt:515	self.audit_entries.push({
+	src/runtime/controller.mbt:1448	self.async_hooks.push(hook)
+	src/runtime/controller.mbt:2954	payload.each(fn(k, v) { entries.push((k, v)) })
+	src/storage/blob_store.mbt:556	fields.each(fn(k, v) { entries.push((k, v)) })
+$ git grep -nE 'ahook\\.' 9b829e7b -- src, without tests
+	src/runtime/async_hook.mbt:52	if ahook.keeps_tasks_of(target.owned_copy()) {
+	src/runtime/async_hook.mbt:75	ahook.on_async_scheduled(
+	src/runtime/async_hook.mbt:97	ahook.on_sync_output_produced(
+	src/runtime/controller.mbt:2166	ahook.on_setup(self.storage, self.driver)
+	src/runtime/controller.mbt:2204	ahook.on_setup(self.storage, self.driver)
+	src/runtime/scheduler.mbt:1656	if ahook.should_skip_setup_init(computation_id, target) {
+	src/runtime/scheduler.mbt:2322	ahook.on_mutations_propagated(tx, detached_events(events))
+$ git grep -nE '\\.(task_table_name|registered_computation_ids)\\(' 9b829e7b -- src, without tests
