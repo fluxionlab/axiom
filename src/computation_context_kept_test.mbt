@@ -92,6 +92,8 @@ priv struct CckNotes {
   kept : Array[CckKept]
   got : Map[String, String]
   use_ : async (@runtime.ComputationContext) -> Unit
+  /// How often a place is passed over before `acts` is asked.
+  mut skips : Int32
   /// What a callback does before it ends, by its place.
   mut acts : (String, async (@runtime.ComputationContext) -> Unit)?
 }
@@ -102,7 +104,7 @@ fn CckNotes::new(
     let _ = ctx.find_records("Item")
   },
 ) -> CckNotes {
-  { kept: [], got: Map([]), use_, acts: None, }
+  { kept: [], got: Map([]), use_, skips: 0, acts: None, }
 }
 
 ///|
@@ -168,6 +170,10 @@ async fn CckNotes::given(
   }
   let _ = ctx.find_records("Item")
   if self.acts is Some((at, act)) && at == place {
+    if self.skips > 0 {
+      self.skips -= 1
+      return work()
+    }
     act(ctx) catch {
       @runtime.RuntimeError::Driver(_) as err => raise err
       err => raise @runtime.RuntimeError::Unsupported(err.to_string())
@@ -568,6 +574,11 @@ fn cck_schema(
         @core.Entity::new("Trig", properties=[
           @core.Property::string("mode"),
           @core.Property::string("note", nullable=true),
+          @core.Property::string(
+            "mail",
+            nullable=true,
+            sensitivity=Pii(subject_kind="Item", subject_key_path="note"),
+          ),
         ]),
         @core.Entity::new(
           "Item",
@@ -581,7 +592,7 @@ fn cck_schema(
       ],
       dictionaries=[@core.RealDictionary::new("total", @core.ScalarType::Int)],
       computation_bindings=if whole { [..rebuilt, ..others] } else { rebuilt },
-      interactions=["PutItem", "PutTrig", "PutTwoTrigs"].map(name => {
+      interactions=["PutItem", "PutTrig", "PutTwoTrigs", "Forget"].map(name => {
         @core.Interaction::public(
           name~,
           action=@core.Action::new(name, kind=@core.ActionKind::Create),
@@ -765,7 +776,18 @@ fn cck_controller(
     let _ = write.create_fact("Item", Map([("name", akc_text("item"))]))
   })
   ctrl.register_action("PutTrig", async fn(write, _ctx) {
-    let _ = write.create_fact("Trig", Map([("mode", akc_text("one"))]))
+    let _ = write.create_fact(
+      "Trig",
+      Map([
+        ("mode", akc_text("one")),
+        ("note", akc_text("s")),
+        ("mail", akc_text("m")),
+      ]),
+    )
+  })
+  // The row of `PutTrig` is deleted after the propagation of the action, which writes nothing.
+  ctrl.register_action("Forget", (write, _ctx) => {
+    write.schedule_erase_subject("Item", "s", @runtime.PiiErasureMode::Erase)
   })
   ctrl.register_action("PutTwoTrigs", async fn(write, _ctx) {
     let _ = write.create_facts_batch("Trig", [
@@ -846,6 +868,7 @@ async test "kept computation context: closed after every callback that is given 
     cck_dispatch(ctrl, "PutTrig")
     cck_dispatch(ctrl, "PutTwoTrigs")
     cck_deliver(db, ctrl, engine)
+    cck_dispatch(ctrl, "Forget")
     assert_eq(
       (on, notes.lines()),
       (
@@ -863,7 +886,8 @@ async test "kept computation context: closed after every callback that is given 
       ),
     )
     // Nothing is lost by it: every computation has its output, though each kept its contexts.
-    assert_eq((on, cck_state(ctrl)), (on, "without: ; trigs 3, derived Int(3)"))
+    // Of the three rows of `Trig` the erasure has deleted one.
+    assert_eq((on, cck_state(ctrl)), (on, "without: ; trigs 2, derived Int(2)"))
     // The settlement of a timer or an external process propagates by a path of its own.
     notes.got.clear()
     let tx = (db : &@driver.DatabaseDriver).begin_transaction(ReadCommitted)
@@ -1169,13 +1193,24 @@ fn cck_leaves_running(
 ///|
 async test "kept computation context: an operation is running when the callback ends" {
   for end in [AkcEnd::Returns, Fails, Cancelled] {
-    for place in cck_lent_to {
+    for
+      case in [
+        ..cck_lent_to.map(place => ("PutTrig", place, 0)),
+        // The propagation of an erasure, and the hooks asked after it.
+        ("Forget", "handle incremental", 0),
+        ("Forget", "hook after propagation", 1),
+      ] {
+      let (name, place, skips) = case
       for in_business in [false, true] {
         akc_on_both("cck_running", async fn(inner, on) {
           let notes = CckNotes::new()
           let db = CckDriver::new(inner)
           let (ctrl, _) = cck_installed(db, notes)
+          if name == "Forget" {
+            cck_dispatch(ctrl, "PutTrig")
+          }
           let before = cck_state(ctrl)
+          notes.skips = skips
           let none = @runtime.InteractionContext::new()
           let ended = Ref("")
           @async.with_task_group(async fn(group) {
@@ -1190,7 +1225,7 @@ async test "kept computation context: an operation is running when the callback 
                     akc_options(Continue),
                     async fn(bt) {
                       let _ = @async.with_timeout_opt(100, async fn() {
-                        bt.dispatch("PutTrig", none)
+                        bt.dispatch(name, none)
                       })
                       // What was held back has come through by the end of this
                       @async.protect_from_cancel(async fn() {
@@ -1200,7 +1235,7 @@ async test "kept computation context: an operation is running when the callback 
                   )
                 } else {
                   let _ = @async.with_timeout(100, async fn() {
-                    ctrl.dispatch("PutTrig", none)
+                    ctrl.dispatch(name, none)
                   })
                 }
               })
@@ -1209,7 +1244,7 @@ async test "kept computation context: an operation is running when the callback 
               _ => "failed"
             }
           })
-          let cell = "\{on}, \{place} \{end.text()}, in a business transaction \{in_business}: "
+          let cell = "\{on}, \{name}, \{place} \{end.text()}, in a business transaction \{in_business}: "
           assert_eq(
             cell + ended.val + "; " + cck_state(ctrl),
             cell + "failed; " + before,
