@@ -1,44 +1,46 @@
-# Checks of batch A2 on the working tree of the last step commit. src/ is that of 9b829e7b.
-$ git diff --quiet 9b829e7b -- src
-no difference
+# Checks of batch A2 on the working tree of the last step commit: 19 rows handed over, 7 held. src/ is that of 9b829e7b.
+$ git diff --stat 9b829e7b -- src
+
+exit 0
 $ regen.sh WORKTREE <dir>
 population.md: identical to WORKTREE
 violations 0
+exit 0
 $ positions.py (last line)
-rows 53 errors 0
-$ changed_rows.py 75ca85c1 WORKTREE <the 26 rows> (last line)
+rows 46 errors 0
+exit 0
+$ changed_rows.py 75ca85c1 WORKTREE <the 19 rows, and TR-036, whose text of cycle 54 was still on 75ca85c1> (last line)
 # rows compared 416, not dispatched 0, dispatched but not changed 0: 
-$ cite_check.py ... A2 A1, then A1 A2
+exit 0
+$ changed_rows.py f603e8e4 WORKTREE <the 7 held rows, and TR-027> (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ the 7 held rows, each line against 2d87783b^, before the batch was first touched
+TR-023 same TR-024 same TR-036 same TR-038 same TR-039 same TR-122 same TR-123 same
+$ in the 19 rows: the 7 held ids, notify_pii_erasure_hooks
+0 places
+$ cite_check.py ... A2 A1
 # rows citing: 0
+exit 0
+$ cite_check.py ... A1 A2
 # rows citing: 0
-$ cited_decls.py classified.d/c54-a2.py 4219524, then 978c3e8 (last lines)
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 4219524: 13
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 978c3e8: 28
-$ cited_decls.py classified.d/c54-a2.py 261d8e58 (the tip of lane A, not merged; it does not have the merges of lanes B and D yet)
-CHANGED	src/async_computations/engine_schema.mbt:71-84	fn EngineSchema::against(	TR-017,TR-026,TR-027,TR-031,TR-036,TR-037
-CHANGED	src/async_computations/engine_schema.mbt:109-120	fn EngineSchema::bound_to(	TR-018,TR-038
-CHANGED	src/async_computations/engine_schema.mbt:152-163	fn EngineSchema::declared(	TR-017,TR-026,TR-027,TR-037
-CHANGED	src/async_computations/engine_schema.mbt:164-183	fn EngineSchema::declared_for(	TR-015,TR-025,TR-035,TR-036
-CHANGED	src/async_computations/engine_schema.mbt:184-195	fn EngineSchema::require(	TR-018,TR-031,TR-038
-CHANGED	src/async_computations/external_process.mbt:1070-1081	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	TR-015
-CHANGED	src/async_computations/outbox.mbt:1978-1987	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	TR-025
-CHANGED	src/async_computations/scheduled_trigger.mbt:961-971	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(	TR-035
-same	src/async_computations/scheduled_trigger.mbt:4091-4285	async fn ScheduledTriggerEngine::execute_realtime_trigger(	TR-038,TR-039
-CHANGED	src/runtime/compliance.mbt:1307-2289	async fn Controller::erase_subject_in_tx(	TR-122,TR-123
-CHANGED	src/runtime/controller.mbt:1320-1329	pub fn Controller::register_hook(	TR-017,TR-026,TR-027,TR-037
-CHANGED	src/runtime/controller.mbt:1461-1472	pub fn Controller::register_pii_erasure_hook(	TR-017,TR-026,TR-027,TR-037,TR-122,TR-123
-same	src/runtime/protocol.mbt:177-199	pub fn ComputationContext::new(	TR-036
-same	src/storage/computation_timer_key.mbt:21-40	pub fn ComputationTimer::key(self : ComputationTimer) -> String {	TR-036
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 261d8e58: 11
-$ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy; m4.txt still says 4219524)
+exit 0
+$ cited_decls.py classified.d/c54-a2.py 4219524 (last line)
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 4219524: 10
+$ of these, in protocol.mbt, computation_timer_key.mbt, src/migration, or the drain of due triggers
+0 declarations
+$ cited_decls.py classified.d/c54-a2.py 978c3e8 (last line)
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 978c3e8: 21
+$ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy)
 (a) appendix H, M-04 末: 281 rows (AD 11, HX 87, OV 18, SC 42, TR 123)
-   gated rows decided by contract 1 B (3): 16; adjudicated on 9b829e7, or carried to it: 49; left: 216
+   gated rows decided by contract 1 B (3): 16; adjudicated on 9b829e7, or carried to it: 42; left: 223
 (b) population-additions.md, 未归类: 62 rows (HX 62)
    gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 62
 (c) locked rows to adjudicate again on M4: 40 rows (HX 20, SN 1, TR 19)
    gated rows decided by contract 1 B (3): 0; adjudicated on 9b829e7, or carried to it: 0; left: 40
 rows to adjudicate on M4 in all: 383
-unadjudicated-m04-rows: 318
+unadjudicated-m04-rows: 325
+of the 19 still listed: 0 | of the 7 held listed: 7
 $ git grep -n -E '(self|engine|outbox)[.]schema([^_a-z]|$)' 9b829e7b -- src/async_computations, without tests and engine_schema.mbt: every place an engine reaches for the schema it was built from
 9b829e7b:src/async_computations/external_process.mbt:494:  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
 9b829e7b:src/async_computations/external_process.mbt:504:  { ..self, schema: self.schema.bound_to(controller.schema), }
@@ -69,16 +71,6 @@ $ git grep -n -E '(self|engine|outbox)[.]schema([^_a-z]|$)' 9b829e7b -- src/asyn
 9b829e7b:src/async_computations/scheduled_trigger.mbt:4706:  let _ = self.schema.bound_to(controller.schema).require()
 $ git grep -n -E '[.]schema[.](schema|table_map)' (same places): a read that goes around the comparison
 0 lines
-$ git grep -n notify_pii_erasure_hooks 9b829e7b -- src
-9b829e7b:src/facade_test.mbt:1194:      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
-9b829e7b:src/runtime/compliance.mbt:2267:  let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
-9b829e7b:src/runtime/controller.mbt:1478:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
-9b829e7b:src/runtime/controller.mbt:1493:pub async fn Controller::notify_pii_erasure_hooks_in_tx(
-9b829e7b:src/runtime/controller.mbt:1501:  self.notify_pii_erasure_hooks_with_context_in_tx(tx, ctx)
-9b829e7b:src/runtime/pkg.generated.mbti:431:pub async fn Controller::notify_pii_erasure_hooks_in_tx(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
-9b829e7b:src/runtime/pkg.generated.mbti:432:pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
-9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:1869:      let c1 = ctrl.notify_pii_erasure_hooks_in_tx(
-9b829e7b:src/runtime/v2_runtime_contracts_test.mbt:1875:      let c2 = ctrl.notify_pii_erasure_hooks_in_tx(
 $ git grep -n "PiiErasureHook for" 9b829e7b -- src
 9b829e7b:src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
 9b829e7b:src/async_computations/outbox.mbt:2423:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(

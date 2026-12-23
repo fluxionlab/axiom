@@ -1,9 +1,9 @@
-same	src/async_computations/engine_schema.mbt:60-70	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {	TR-017,TR-026,TR-027,TR-031,TR-036,TR-037
-CHANGED	src/async_computations/engine_schema.mbt:71-84	fn EngineSchema::against(	TR-017,TR-026,TR-027,TR-031,TR-036,TR-037
-CHANGED	src/async_computations/engine_schema.mbt:109-120	fn EngineSchema::bound_to(	TR-018,TR-038
+same	src/async_computations/engine_schema.mbt:60-70	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {	TR-017,TR-026,TR-027,TR-031,TR-037
+CHANGED	src/async_computations/engine_schema.mbt:71-84	fn EngineSchema::against(	TR-017,TR-026,TR-027,TR-031,TR-037
+CHANGED	src/async_computations/engine_schema.mbt:109-120	fn EngineSchema::bound_to(	TR-018
 CHANGED	src/async_computations/engine_schema.mbt:152-163	fn EngineSchema::declared(	TR-017,TR-026,TR-027,TR-037
-CHANGED	src/async_computations/engine_schema.mbt:164-183	fn EngineSchema::declared_for(	TR-015,TR-025,TR-035,TR-036
-CHANGED	src/async_computations/engine_schema.mbt:184-195	fn EngineSchema::require(	TR-018,TR-031,TR-038
+CHANGED	src/async_computations/engine_schema.mbt:164-183	fn EngineSchema::declared_for(	TR-015,TR-025,TR-035
+CHANGED	src/async_computations/engine_schema.mbt:184-195	fn EngineSchema::require(	TR-018,TR-031
 same	src/async_computations/external_process.mbt:519-528	fn external_process_timeout_key(	TR-017
 same	src/async_computations/external_process.mbt:947-1011	async fn cancel_pending_external_process_timeouts_in_tx(	TR-017,TR-018,TR-019
 CHANGED	src/async_computations/external_process.mbt:1070-1081	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	TR-015
@@ -14,23 +14,20 @@ same	src/async_computations/external_process.mbt:2008-2031	pub async fn External
 same	src/async_computations/external_process.mbt:2032-2050	pub async fn settle_external_process(	TR-019
 same	src/async_computations/field_patch_eval.mbt:1218-1240	fn eval_field_patches(	TR-018,TR-019
 same	src/async_computations/managed_effects_ddl.mbt:1-4	pub let outbox_table_name : String = "_Outbox_"	TR-015,TR-017,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034
-same	src/async_computations/managed_effects_ddl.mbt:5-8	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"	TR-015,TR-017,TR-035,TR-036,TR-037,TR-038,TR-039,TR-040,TR-041,TR-042
-same	src/async_computations/managed_effects_ddl.mbt:17-26	fn managed_pk_column_ddl(dialect : @driver.Dialect) -> String {	TR-027,TR-038,TR-039
+same	src/async_computations/managed_effects_ddl.mbt:5-8	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"	TR-015,TR-017,TR-035,TR-037,TR-040,TR-041,TR-042
+same	src/async_computations/managed_effects_ddl.mbt:17-26	fn managed_pk_column_ddl(dialect : @driver.Dialect) -> String {	TR-027
 same	src/async_computations/managed_effects_ddl.mbt:27-173	pub fn compile_outbox_ddl(	TR-015,TR-017,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034
-same	src/async_computations/managed_effects_ddl.mbt:174-313	pub fn compile_scheduled_trigger_ddl(	TR-015,TR-017,TR-035,TR-036,TR-037,TR-038,TR-039,TR-040,TR-041,TR-042
+same	src/async_computations/managed_effects_ddl.mbt:174-313	pub fn compile_scheduled_trigger_ddl(	TR-015,TR-017,TR-035,TR-037,TR-040,TR-041,TR-042
 same	src/async_computations/managed_effects_ddl.mbt:314-325	async fn execute_managed_ddl(	TR-015,TR-025,TR-035
-same	src/async_computations/managed_worker.mbt:125-130	let fallback_trigger_mutex_by_ns : Map[String, Bool] = Map([])	TR-023
 same	src/async_computations/managed_worker.mbt:151-177	pub fn ManagedWorker::new(	TR-022
-same	src/async_computations/managed_worker.mbt:335-350	fn ManagedWorker::require_own_engines(	TR-022,TR-023
+same	src/async_computations/managed_worker.mbt:335-350	fn ManagedWorker::require_own_engines(	TR-022
 same	src/async_computations/managed_worker.mbt:351-527	pub async fn ManagedWorker::poll_outbox_once(	TR-022
-same	src/async_computations/managed_worker.mbt:528-651	pub async fn ManagedWorker::poll_triggers_once(	TR-023
-same	src/async_computations/managed_worker.mbt:652-673	pub async fn ManagedWorker::tick_once(	TR-024
 same	src/async_computations/outbox.mbt:34-42	pub fn OutboxStatus::is_terminal(self : OutboxStatus) -> Bool {	TR-034
 same	src/async_computations/outbox.mbt:1379-1405	fn build_subject_pii_maps(	TR-027
 same	src/async_computations/outbox.mbt:1808-1927	async fn insert_outbox_entry_in_tx(	TR-026
 CHANGED	src/async_computations/outbox.mbt:1978-1987	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	TR-025
-same	src/async_computations/outbox.mbt:2012-2384	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(	TR-026,TR-027,TR-122,TR-123
-same	src/async_computations/outbox.mbt:2415-2619	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(	TR-027,TR-122,TR-123
+same	src/async_computations/outbox.mbt:2012-2384	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(	TR-026,TR-027
+same	src/async_computations/outbox.mbt:2415-2619	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(	TR-027
 same	src/async_computations/outbox.mbt:2695-3016	pub async fn OutboxEngine::claim_outbox_batch_in_tx(	TR-028,TR-029
 same	src/async_computations/outbox.mbt:3067-3121	pub async fn OutboxEngine::claim_outbox_batch(	TR-029
 same	src/async_computations/outbox.mbt:3122-3191	pub async fn OutboxEngine::ack_outbox(	TR-030
@@ -38,67 +35,38 @@ same	src/async_computations/outbox.mbt:3192-3329	async fn collect_target_record_
 same	src/async_computations/outbox.mbt:3330-3589	pub async fn OutboxEngine::fail_outbox(	TR-031
 same	src/async_computations/outbox.mbt:3651-3736	pub async fn OutboxEngine::replay_dead_letter(	TR-033
 same	src/async_computations/outbox.mbt:3737-3808	pub async fn OutboxEngine::cleanup_terminal_entries(	TR-034
-same	src/async_computations/pkg.generated.mbti:59-59	tx : &@driver.TransactionConn	TR-028,TR-036,TR-122,TR-123
+same	src/async_computations/pkg.generated.mbti:59-59	tx : &@driver.TransactionConn	TR-028
 same	src/async_computations/scheduled_trigger.mbt:45-56	pub fn ScheduledTriggerStatus::is_terminal(	TR-042
 same	src/async_computations/scheduled_trigger.mbt:229-233	fn scheduled_trigger_spec_key(spec_name : String, record_id : String) -> String {	TR-037
-same	src/async_computations/scheduled_trigger.mbt:382-527	async fn upsert_scheduled_trigger_in_tx(	TR-036,TR-037
-same	src/async_computations/scheduled_trigger.mbt:528-575	async fn cancel_scheduled_trigger_by_key_in_tx(	TR-036,TR-037
+same	src/async_computations/scheduled_trigger.mbt:382-527	async fn upsert_scheduled_trigger_in_tx(	TR-037
+same	src/async_computations/scheduled_trigger.mbt:528-575	async fn cancel_scheduled_trigger_by_key_in_tx(	TR-037
 same	src/async_computations/scheduled_trigger.mbt:576-613	async fn refresh_pending_trigger_payload_in_tx(	TR-037
 CHANGED	src/async_computations/scheduled_trigger.mbt:961-971	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(	TR-035
-same	src/async_computations/scheduled_trigger.mbt:1070-1105	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(	TR-036
 same	src/async_computations/scheduled_trigger.mbt:1106-1471	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(	TR-037
-same	src/async_computations/scheduled_trigger.mbt:1493-1700	async fn claim_due_triggers_in_tx(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:1836-1909	async fn save_trigger_dispatch_progress(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:1910-1992	async fn mark_trigger_status_in_tx(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:2221-2258	async fn propagate_trigger_events_in_tx(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:2303-2776	async fn ScheduledTriggerEngine::record_trigger_failure(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:2777-3136	async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:3198-3375	async fn reschedule_trigger_via_defer_signal(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:3426-4090	async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:4091-4285	async fn ScheduledTriggerEngine::execute_realtime_trigger(	TR-038,TR-039
 same	src/async_computations/scheduled_trigger.mbt:4286-4294	fn external_process_settled_dict_key(	TR-018,TR-019
-same	src/async_computations/scheduled_trigger.mbt:4309-4687	async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:4688-4827	pub async fn ScheduledTriggerEngine::drain_due_triggers(	TR-038,TR-039
-same	src/async_computations/scheduled_trigger.mbt:4828-4851	pub async fn drain_due_triggers(	TR-039
 same	src/async_computations/scheduled_trigger.mbt:4986-5031	pub async fn ScheduledTriggerEngine::reclaim_expired_leases(	TR-040
 same	src/async_computations/scheduled_trigger.mbt:5032-5081	pub async fn ScheduledTriggerEngine::cancel_trigger(	TR-041
 same	src/async_computations/scheduled_trigger.mbt:5082-5148	pub async fn ScheduledTriggerEngine::cleanup_terminal_triggers(	TR-042
-same	src/core/compile.mbt:1669-1804	fn validate_scheduled_triggers(	TR-037,TR-038,TR-039
-same	src/core/compile.mbt:1805-1994	fn validate_external_processes(	TR-017,TR-018,TR-019,TR-038,TR-039
-CHANGED	src/core/compile.mbt:2532-2720	fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {	TR-036
-CHANGED	src/core/open_schema.mbt:114-130	pub fn ComputationBinding::computation_id(self : ComputationBinding) -> String {	TR-036
-same	src/core/ports.mbt:92-106	#derive(Eq, Debug)	TR-038,TR-039
-same	src/core/ports.mbt:132-156	#derive(Eq, Debug)	TR-038,TR-039
+same	src/core/compile.mbt:1669-1804	fn validate_scheduled_triggers(	TR-037
+same	src/core/compile.mbt:1805-1994	fn validate_external_processes(	TR-017,TR-018,TR-019
 same	src/core/schema.mbt:3504-4418	fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {	TR-018,TR-019
-same	src/pkg.generated.mbti:223-223	outbox : @async_computations.OutboxEngine?	TR-122,TR-123
-CHANGED	src/runtime/compliance.mbt:1307-2289	async fn Controller::erase_subject_in_tx(	TR-122,TR-123
-same	src/runtime/controller.mbt:1065-1105	pub struct Controller {	TR-122,TR-123
 CHANGED	src/runtime/controller.mbt:1320-1329	pub fn Controller::register_hook(	TR-017,TR-026,TR-027,TR-037
-CHANGED	src/runtime/controller.mbt:1461-1472	pub fn Controller::register_pii_erasure_hook(	TR-017,TR-026,TR-027,TR-037,TR-122,TR-123
-same	src/runtime/controller.mbt:1473-1489	pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(	TR-122
-same	src/runtime/controller.mbt:1490-1503	pub async fn Controller::notify_pii_erasure_hooks_in_tx(	TR-122,TR-123
+CHANGED	src/runtime/controller.mbt:1461-1472	pub fn Controller::register_pii_erasure_hook(	TR-017,TR-026,TR-027,TR-037
 same	src/runtime/controller.mbt:2134-2187	pub async fn Controller::setup_with_mode(	TR-015,TR-025,TR-035
 same	src/runtime/controller.mbt:2188-2221	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {	TR-015,TR-025,TR-035
 same	src/runtime/pkg.generated.mbti:411-411	pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver	TR-029,TR-030,TR-031,TR-033,TR-034,TR-040,TR-041,TR-042
 same	src/runtime/pkg.generated.mbti:883-883	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-015,TR-025,TR-029,TR-030,TR-031,TR-033,TR-034,TR-035,TR-040,TR-041,TR-042
-same	src/runtime/pkg.generated.mbti:885-885	async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit r	TR-028,TR-036,TR-122,TR-123
-same	src/runtime/pkg.generated.mbti:886-886	async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) ->	TR-028,TR-036,TR-122,TR-123
-same	src/runtime/pkg.generated.mbti:887-887	async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit 	TR-028,TR-036,TR-122,TR-123
-same	src/runtime/pkg.generated.mbti:913-913	async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise Runti	TR-028,TR-036,TR-122,TR-123
-same	src/runtime/pkg.generated.mbti:914-914	async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise R	TR-028,TR-036,TR-122,TR-123
+same	src/runtime/pkg.generated.mbti:885-885	async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit r	TR-028
+same	src/runtime/pkg.generated.mbti:886-886	async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) ->	TR-028
+same	src/runtime/pkg.generated.mbti:887-887	async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit 	TR-028
+same	src/runtime/pkg.generated.mbti:913-913	async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise Runti	TR-028
+same	src/runtime/pkg.generated.mbti:914-914	async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise R	TR-028
 same	src/runtime/pkg.generated.mbti:930-930	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-015,TR-025,TR-029,TR-030,TR-031,TR-033,TR-034,TR-035,TR-040,TR-041,TR-042
-same	src/runtime/pkg.generated.mbti:932-932	async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise Runt	TR-028,TR-036,TR-122,TR-123
-same	src/runtime/pkg.generated.mbti:935-935	async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit r	TR-028,TR-036,TR-122,TR-123
+same	src/runtime/pkg.generated.mbti:932-932	async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise Runt	TR-028
+same	src/runtime/pkg.generated.mbti:935-935	async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit r	TR-028
 same	src/runtime/pkg.generated.mbti:941-941	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupActi	TR-015,TR-025,TR-029,TR-030,TR-031,TR-033,TR-034,TR-035,TR-040,TR-041,TR-042
 same	src/runtime/pkg.generated.mbti:942-942	async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise	TR-015,TR-025,TR-029,TR-030,TR-031,TR-033,TR-034,TR-035,TR-040,TR-041,TR-042
-same	src/runtime/protocol.mbt:177-199	pub fn ComputationContext::new(	TR-036
-same	src/runtime/protocol.mbt:536-557	pub fn ComputationContext::require_own_timer(	TR-036
-same	src/runtime/protocol.mbt:564-578	pub fn ComputationContext::own_timer(	TR-036
-same	src/runtime/protocol.mbt:2261-2265	impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {	TR-122,TR-123
-same	src/runtime/write_authorization.mbt:27-35	pub fn ComputationOwner::of_handle(	TR-036
-same	src/runtime/write_authorization.mbt:141-335	pub fn authorize_computation_write(	TR-036
-same	src/storage/computation_timer_key.mbt:21-40	pub fn ComputationTimer::key(self : ComputationTimer) -> String {	TR-036
 same	src/storage/global_state.mbt:6-41	async fn setup_real_dictionary_table(	TR-018,TR-019
 same	src/storage/internal_state_key.mbt:514-517	pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"	TR-018,TR-019
 same	src/storage/sql_compiler.mbt:250-310	fn ERStorage::compile_create_table_sql(	TR-018,TR-019
-# batch c54-a2.py: rows 26, adjudicated 26, declarations cited 103, text not found on 4219524: 13
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 4219524: 10
