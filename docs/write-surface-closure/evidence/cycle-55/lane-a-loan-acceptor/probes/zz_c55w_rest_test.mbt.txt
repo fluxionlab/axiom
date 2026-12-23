@@ -1,0 +1,417 @@
+// Acceptance probes, cycle 55 lane A, groups 2, 3 and 4.
+
+///|
+/// Refuses `before_commit` while `on`.
+priv struct ZwLate {
+  on : Ref[Bool]
+}
+
+///|
+impl @runtime.RuntimeHook for ZwLate with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZwLate with fn before_commit(self, _tx, _e) {
+  if self.on.val {
+    raise Unsupported("refused at the commit")
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZwLate with fn after_commit(_self, _id, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZwLate with fn on_async_scheduled(
+  _self,
+  _c,
+  _id,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+async test "c55w timers: a retry, a refused commit, a cancelled delivery, a move and a removal" {
+  let cells : Array[(String, String, String)] = []
+  css_on_both("zwt", async fn(driver) {
+    let on = if driver.dialect() is Sqlite { "sqlite, " } else { "pg, " }
+    let phase = Ref("retry")
+    let runs = Ref(0)
+    let refuse = Ref(false)
+    let (ctrl, engine, triggers) = tar_run(
+      driver,
+      {
+        target: Property(record="Host", property="n"),
+        at_once: false,
+        returns: async fn(ctx, host_id) {
+          runs.val += 1
+          match phase.val {
+            "remove" =>
+              ctx.schedule_timer(host_id~, due_at_ms=4_000L, cancel=true)
+            "move" => ctx.schedule_timer(host_id~, due_at_ms=6_000L)
+            _ => ctx.schedule_timer(host_id~, due_at_ms=4_000L)
+          }
+          if phase.val == "retry" && runs.val == 1 {
+            raise @runtime.RuntimeError::RequireSerializableRetry(reason="again")
+          }
+          if phase.val == "cancelled" {
+            @async.sleep(5_000)
+          }
+        },
+        ticks: [],
+      },
+      timers=true,
+    )
+    ctrl.register_hook(ZwLate::{ on: refuse, })
+    let shows = async fn() { tsm_waiting(driver).join(" / ") }
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let next = async fn(name : String) {
+      let _ = writer.create_fact(
+        "Src",
+        Map([("id", css_text(name)), ("name", css_text(name))]),
+      )
+    }
+    // The one task of `tar_run`.
+    phase.val = "cancelled"
+    let ended = @async.with_timeout_opt(150, async fn() {
+      tar_deliver(driver, ctrl, engine)
+    })
+    cells.push((on + "cancelled", "\{ended is None}; \{shows()}", "true; "))
+    phase.val = "plain"
+    refuse.val = true
+    let delivered = tar_deliver(driver, ctrl, engine)
+    cells.push(
+      (on + "refused at the commit", "\{delivered}; \{shows()}", "failed Success; "),
+    )
+    refuse.val = false
+    phase.val = "retry"
+    runs.val = 0
+    let delivered = tar_deliver(driver, ctrl, engine)
+    cells.push(
+      (
+        on + "retried",
+        "\{delivered}; runs \{runs.val}; \{shows()}",
+        "accepted Applied; runs 2; later - Host h due 4000 fence 0 {}",
+      ),
+    )
+    phase.val = "move"
+    next("s2")
+    let _ = tar_deliver(driver, ctrl, engine)
+    cells.push(
+      (on + "moved", shows(), "later - Host h due 6000 fence 0 {}"),
+    )
+    // The superseded delivery of an applied task sets nothing.
+    phase.val = "plain"
+    runs.val = 0
+    for task in engine.list_tasks(driver, "later") {
+      let _ = engine.handle_async_return(ctrl, "later", task.id) catch {
+        _ => Applied
+      }
+    }
+    cells.push(
+      (
+        on + "delivered again",
+        "runs \{runs.val}; \{shows()}",
+        "runs 0; later - Host h due 6000 fence 0 {}",
+      ),
+    )
+    phase.val = "remove"
+    next("s3")
+    let _ = tar_deliver(driver, ctrl, engine)
+    cells.push((on + "removed", shows(), ""))
+    // An older task that is no longer the newest is skipped, and its timer is not set.
+    phase.val = "plain"
+    next("s4")
+    next("s5")
+    runs.val = 0
+    let pending = engine
+      .list_tasks(driver, "later")
+      .filter(t => t.status is Pending)
+    let _ = engine.complete_task_as_worker(
+      driver,
+      "later",
+      pending[0].id,
+      Json::string("r"),
+    )
+    let out = engine.handle_async_return(ctrl, "later", pending[0].id)
+    cells.push(
+      (
+        on + "stale of \{pending.length()}",
+        "\{out is Skipped(_)}; runs \{runs.val}; \{shows()}",
+        "true; runs 0; ",
+      ),
+    )
+    ignore(triggers)
+  })
+  for c in cells {
+    println("TIMER \{c.0} | \{c.1}")
+  }
+  assert_eq(htc_differing(cells), "")
+}
+
+///|
+/// Tells `on` of every `begin_transaction` too.
+priv struct ZwBegin {
+  inner : ArmDriver
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn dialect(self) {
+  (self.inner : &@driver.DatabaseDriver).dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn capabilities(self) {
+  (self.inner : &@driver.DatabaseDriver).capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn query(self, sql, params) {
+  (self.inner : &@driver.DatabaseDriver).query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn execute(self, sql, params) {
+  (self.inner : &@driver.DatabaseDriver).execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn begin_transaction(self, iso) {
+  (self.inner.on)("begin")
+  (self.inner : &@driver.DatabaseDriver).begin_transaction(iso)
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn commit(self, tx) {
+  (self.inner.on)("commit")
+  (self.inner : &@driver.DatabaseDriver).commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn rollback(self, tx) {
+  (self.inner : &@driver.DatabaseDriver).rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZwBegin with fn close(self) {
+  (self.inner : &@driver.DatabaseDriver).close()
+}
+
+///|
+priv struct ZwAsk {
+  on : (String) -> Unit
+}
+
+///|
+impl @runtime.RuntimeHook for ZwAsk with fn on_setup(self, _s, _d) {
+  (self.on)("hook setup")
+}
+
+///|
+impl @runtime.RuntimeHook for ZwAsk with fn before_commit(self, _tx, _e) {
+  (self.on)("before_commit")
+}
+
+///|
+impl @runtime.RuntimeHook for ZwAsk with fn after_commit(self, _id, _e) {
+  (self.on)("after_commit")
+}
+
+///|
+impl @runtime.RuntimeHook for ZwAsk with fn on_async_scheduled(
+  _self,
+  _c,
+  _id,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+/// The other definition comes at `at` during a cleanup; `declared` when the schema declares it.
+async fn zw_cleanup(
+  inner : &@driver.DatabaseDriver,
+  at : String,
+  declared : Bool,
+) -> (String, String) raise Error {
+  let engine = @async_computations.AsyncComputationEngine::new()
+  let armed = Ref("")
+  let came = Ref(0)
+  let on = (asked : String) => {
+    if armed.val != "" && asked.contains(armed.val) {
+      armed.val = ""
+      came.val += 1
+      engine.register(ltr_late_def("", "TkTasks")) catch {
+        _ => came.val += 100
+      }
+    }
+  }
+  let driver : &@driver.DatabaseDriver = ZwBegin::{
+    inner: ArmDriver::{ inner, on, },
+  }
+  let schema = if declared {
+    ltr_schema(true, late_task_table="TkTasks")
+  } else {
+    ltr_schema(true)
+  }
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some({
+        let cbs = @computations.ComputationCallbacks::new()
+        cbs.register_custom_handlers(
+          "late",
+          @computations.CustomComputationHandlers::new(
+            compute_full=Some((_c, _h, _d) => Skip),
+          ),
+        )
+        cbs
+      }),
+    ),
+  )
+  engine.register(
+    ltr_def(ltr_summary_id, Property(entity="Hst", property="summary"), ""),
+  )
+  if !declared {
+    engine.attach(ctrl)
+  } else {
+    engine.attach(ctrl) catch {
+      _ => ()
+    }
+  }
+  ctrl.register_hook(ZwAsk::{ on, })
+  ctrl.setup()
+  let _ = driver.execute(
+    "INSERT INTO \{inner.dialect().quote_identifier(engine.task_table_name(ltr_summary_id))} (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('applied', '{}', 'k', 'h')",
+    [],
+  )
+  ltr_create_own_task_table(driver)
+  for status in ["applied", "pending"] {
+    let _ = driver.execute(
+      "INSERT INTO \"TkTasks\" (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('\{status}', '{}', '\{status}', 'h')",
+      [],
+    )
+  }
+  let own = engine.task_table_name(ltr_summary_id)
+  let left = async fn() {
+    inner
+    .query("SELECT 1 FROM \{inner.dialect().quote_identifier(own)}", [])
+    .length()
+  }
+  let once = async fn() {
+    let r = css_outcome(async fn() raise Error {
+      let _ = engine.cleanup_async_tasks(ctrl)
+    })
+    if r.contains("declares no asynchronous") { "refused" } else { r }
+  }
+  let before = left()
+  armed.val = at
+  let first = once()
+  let a = "came \{came.val}, \{first}, own \{before} to \{left()}, other \{ltr_own_rows(inner).join(" ")}"
+  let second = once()
+  (a, "\{second}, other \{ltr_own_rows(inner).join(" ")}")
+}
+
+///|
+async test "c55w cleanup: a definition that comes at other times during a cleanup" {
+  let cells : Array[(String, String, String)] = []
+  for at in ["capabilities", "begin", "SELECT", "DELETE", "before_commit", "commit", "after_commit"] {
+    for declared in [false, true] {
+      css_on_both("zwk", async fn(driver) {
+        let on = if driver.dialect() is Sqlite { "sqlite" } else { "pg" }
+        let (first, second) = zw_cleanup(driver, at, declared)
+        println("CLEANUP \{on} | \{at} | declared \{declared} | \{first} | next: \{second}")
+        cells.push(
+          (
+            "\{on} \{at} \{declared}",
+            first,
+            "came 1, accepted, own 1 to 0, other applied pending",
+          ),
+        )
+        cells.push(
+          (
+            "\{on} \{at} \{declared} next",
+            second,
+            if declared {
+              "accepted, other pending"
+            } else {
+              "refused, other applied pending"
+            },
+          ),
+        )
+      })
+    }
+  }
+  assert_eq(htc_differing(cells), "")
+}
+
+///|
+/// The constructors an error is made of, and its last words.
+fn zw_shape(err : Error, table : String) -> String {
+  let text = @debug.to_string(err).replace_all(old=table, new="T")
+  let head = text
+    .split("is also ")
+    .to_array()
+    .get(0)
+    .map(v => v.to_string())
+    .unwrap_or("")
+  head.replace_all(old="\n", new=" ")
+}
+
+///|
+async test "c55w names: the same time and the same error as the name of a table" {
+  let shapes = []
+  css_on_both("zwn", async fn(driver) {
+    let on = if driver.dialect() is Sqlite { "sqlite" } else { "pg" }
+    for table in ["Box", "BoxTag", "BoxLid", "OpenBox", "Pet", "n_Pet", "_ClockTick_", "_InteractionEvent_", "_RealDictionary_"] {
+      let says : Array[String] = []
+      let note = async fn(what : String, f : async () -> Unit raise Error) noraise {
+        let r = try {
+          f()
+          "accepted"
+        } catch {
+          e => zw_shape(e, table)
+        }
+        says.push("\{what}: \{r}")
+      }
+      let ctrl = arn_controller(driver, Some(table), [])
+      note("attach", async fn() {
+        let engine = @async_computations.AsyncComputationEngine::new()
+        engine.register(arn_def(table))
+        engine.attach(ctrl)
+      })
+      let engine = @async_computations.AsyncComputationEngine::new()
+      engine.attach(ctrl)
+      engine.register(arn_def(table))
+      note("list", async fn() { let _ = engine.list_tasks(driver, "later") })
+      note("setup", async fn() { ctrl.setup() })
+      note("cleanup", async fn() { let _ = engine.cleanup_async_tasks(ctrl) })
+      note("find", async fn() {
+        let _ = engine.find_task(driver, "later", 1L)
+      })
+      note("return", async fn() {
+        let _ = engine.handle_async_return(ctrl, "later", 1L)
+      })
+      note("invalidate", async fn() {
+        let _ = engine.invalidate_unapplied_tasks(ctrl, "later", All)
+      })
+      note("migration", async fn() {
+        let _ = @migration.MigrationEngine::new().setup(
+          arn_controller(driver, Some(table), []),
+          options=@migration.SetupMigrationOptions::install(),
+        )
+      })
+      println("NAME \{on} | \{table}\n    " + says.join("\n    "))
+      shapes.push((on + " " + table, says.join("\n")))
+    }
+  })
+  for s in shapes {
+    let box = if s.0.has_prefix("sqlite") { shapes[0].1 } else { shapes[9].1 }
+    assert_eq((s.0, s.1), (s.0, box))
+  }
+}

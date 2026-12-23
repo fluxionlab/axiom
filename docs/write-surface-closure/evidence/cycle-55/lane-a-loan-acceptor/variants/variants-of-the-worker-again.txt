@@ -1,0 +1,64 @@
+== none native: Total tests: 14, passed: 14, failed: 0.
+== none js: Total tests: 14, passed: 14, failed: 0.
+== L2 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L2 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L5 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L5 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L8 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L8 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L9 native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+== L9 js: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+== T1 native: Total tests: 3, passed: 0, failed: 3.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+== T1 js: Total tests: 3, passed: 0, failed: 3.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+== C2 native: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C2 js: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== N3 native: Total tests: 3, passed: 2, failed: 1.
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== N3 js: Total tests: 3, passed: 2, failed: 1.
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== N5 native: Total tests: 3, passed: 0, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== N5 js: Total tests: 3, passed: 0, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== N8 native: Total tests: 3, passed: 2, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== N8 js: Total tests: 3, passed: 2, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== P-handle.apply_event native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed after every callback that is given one") failed
+== P-callback.keyed_projection native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: closed after every callback that is given one") failed
+== P-async.return native: Total tests: 7, passed: 5, failed: 2.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: closed after every callback that is given one") failed
+== P-hook.after_propagation native: Total tests: 7, passed: 4, failed: 3.
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== M-find_page native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: every method is closed") failed
+== M-lock_internal_state native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: every method is closed") failed
+== M-atomic_delta_owned native: Total tests: 7, passed: 6, failed: 1.
+     ("kept computation context: every method is closed") failed
+exit 0

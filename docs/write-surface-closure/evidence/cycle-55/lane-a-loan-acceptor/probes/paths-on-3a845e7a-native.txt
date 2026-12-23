@@ -1,0 +1,379 @@
+KEPT SQLite | dispatch | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | dispatch @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | dispatch @ resolve | reached true | done | unchanged false
+KEPT PostgreSQL | dispatch | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | dispatch @ compute | reached true | done | unchanged false
+KEPT SQLite | event source | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | dispatch @ compute | reached true | done | unchanged false
+KEPT PostgreSQL | event source | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 1; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+KEPT SQLite | settle | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | dispatch @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | dispatch @ timer | reached true | done | unchanged false
+KEPT PostgreSQL | settle | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("running") Text("completed") Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+KEPT SQLite | due patch | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | dispatch @ phase1 | reached true | done | unchanged false
+LEFT PostgreSQL | dispatch @ phase1 | reached true | done | unchanged false
+KEPT PostgreSQL | due patch | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("patch") Null Text("expired") Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | event source @ resolve | reached true | done | unchanged false
+KEPT SQLite | due interaction | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "at end resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "at end compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "at end timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "at end phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | event source @ resolve | reached true | done | unchanged false
+KEPT PostgreSQL | due interaction | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "at end resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "at end compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "at end timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "at end phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("inter") Null Null Text("by interaction") Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+KEPT SQLite | due tick | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | event source @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | event source @ compute | reached true | done | unchanged false
+KEPT PostgreSQL | due tick | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | event source @ timer | reached true | done | unchanged false
+KEPT SQLite | cleanup | done [2] | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 0; own timers [Some(Int(77))]
+LEFT PostgreSQL | event source @ timer | reached true | done | unchanged false
+KEPT PostgreSQL | cleanup | done [2] | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 0; own timers [Some(Int(77))]
+LEFT SQLite | event source @ phase1 | reached true | done | unchanged false
+KEPT SQLite | retention ttl | done 1 | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs []; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | event source @ phase1 | reached true | done | unchanged false
+KEPT PostgreSQL | retention ttl | done 1 | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs []; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+KEPT SQLite | retention cap | done 1 | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | settle @ resolve | reached true | done | unchanged false
+KEPT PostgreSQL | retention cap | done 1 | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [k Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | settle @ resolve | reached true | done | unchanged false
+KEPT SQLite | erase | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs []; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | settle @ compute | reached true | done | unchanged false
+KEPT PostgreSQL | erase | done | places timer,phase1,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] phase1=[
+  "at end phase1/read: USED; phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+  "after phase1/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); phase1/write: DerivedFieldWriteForbidden(entity=\"Watch\", field=\"seen\"); phase1/timer: DerivedFieldWriteForbidden(entity=\"_ScheduledTrigger_\", field=\"*\")",
+] | changed true leak true 77 true | jobs []; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | settle @ compute | reached true | done | unchanged false
+KEPT SQLite | recompute | done | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | settle @ timer | reached true | done | unchanged false
+KEPT PostgreSQL | recompute | done | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | settle @ timer | reached true | done | unchanged false
+KEPT SQLite | propagate | done | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT SQLite | settle @ phase1 | reached true | done | unchanged false
+KEPT PostgreSQL | propagate | done | places timer,compute,resolve | bad resolve=[
+  "at end resolve/read: USED; resolve/write: USED; resolve/timer: USED",
+  "after resolve/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); resolve/timer: transaction is no longer active",
+] compute=[
+  "at end compute/read: USED; compute/write: USED; compute/timer: USED",
+  "after compute/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); compute/timer: transaction is no longer active",
+] timer=[
+  "at end timer/read: USED; timer/write: USED; timer/timer: USED",
+  "after timer/read: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/write: Storage(Driver(TransactionCapability(\"transaction is no longer active\"))); timer/timer: transaction is no longer active",
+] | changed true leak true 77 true | jobs [j Text("idle") Null Null Null Text("m")]; evts 0; seen [Some(Text("leak"))]; tasks 1; own timers [Some(Int(77))]
+LEFT PostgreSQL | settle @ phase1 | reached true | done | unchanged false
+LEFT SQLite | due patch @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | due patch @ resolve | reached true | done | unchanged false
+LEFT SQLite | due patch @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | due patch @ compute | reached true | done | unchanged false
+LEFT SQLite | due patch @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | due patch @ timer | reached true | done | unchanged false
+LEFT SQLite | due patch @ phase1 | reached true | done | unchanged false
+LEFT PostgreSQL | due patch @ phase1 | reached true | done | unchanged false
+LEFT SQLite | due interaction @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | due interaction @ resolve | reached true | done | unchanged false
+LEFT SQLite | due interaction @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | due interaction @ compute | reached true | done | unchanged false
+LEFT SQLite | due interaction @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | due interaction @ timer | reached true | done | unchanged false
+LEFT SQLite | due interaction @ phase1 | reached true | done | unchanged false
+LEFT PostgreSQL | due interaction @ phase1 | reached true | done | unchanged false
+LEFT SQLite | due tick @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | due tick @ resolve | reached true | done | unchanged false
+LEFT SQLite | due tick @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | due tick @ compute | reached true | done | unchanged false
+LEFT SQLite | due tick @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | due tick @ timer | reached true | done | unchanged false
+LEFT SQLite | due tick @ phase1 | reached true | done | unchanged false
+LEFT PostgreSQL | due tick @ phase1 | reached true | done | unchanged false
+LEFT SQLite | cleanup @ resolve | reached true | done [2] | unchanged false
+LEFT PostgreSQL | cleanup @ resolve | reached true | done [2] | unchanged false
+LEFT SQLite | cleanup @ compute | reached true | done [2] | unchanged false
+LEFT PostgreSQL | cleanup @ compute | reached true | done [2] | unchanged false
+LEFT SQLite | cleanup @ timer | reached true | done [2] | unchanged false
+LEFT PostgreSQL | cleanup @ timer | reached true | done [2] | unchanged false
+LEFT SQLite | retention ttl @ resolve | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention ttl @ resolve | reached true | done 1 | unchanged false
+LEFT SQLite | retention ttl @ compute | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention ttl @ compute | reached true | done 1 | unchanged false
+LEFT SQLite | retention ttl @ timer | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention ttl @ timer | reached true | done 1 | unchanged false
+LEFT SQLite | retention cap @ resolve | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention cap @ resolve | reached true | done 1 | unchanged false
+LEFT SQLite | retention cap @ compute | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention cap @ compute | reached true | done 1 | unchanged false
+LEFT SQLite | retention cap @ timer | reached true | done 1 | unchanged false
+LEFT PostgreSQL | retention cap @ timer | reached true | done 1 | unchanged false
+LEFT SQLite | erase @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | erase @ resolve | reached true | done | unchanged false
+LEFT SQLite | erase @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | erase @ compute | reached true | done | unchanged false
+LEFT SQLite | erase @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | erase @ timer | reached true | done | unchanged false
+LEFT SQLite | erase @ phase1 | reached true | done | unchanged false
+LEFT PostgreSQL | erase @ phase1 | reached true | done | unchanged false
+LEFT SQLite | recompute @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | recompute @ resolve | reached true | done | unchanged false
+LEFT SQLite | recompute @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | recompute @ compute | reached true | done | unchanged false
+LEFT SQLite | recompute @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | recompute @ timer | reached true | done | unchanged false
+LEFT SQLite | propagate @ resolve | reached true | done | unchanged false
+LEFT PostgreSQL | propagate @ resolve | reached true | done | unchanged false
+LEFT SQLite | propagate @ compute | reached true | done | unchanged false
+LEFT PostgreSQL | propagate @ compute | reached true | done | unchanged false
+LEFT SQLite | propagate @ timer | reached true | done | unchanged false
+LEFT PostgreSQL | propagate @ timer | reached true | done | unchanged false
+Total tests: 2, passed: 0, failed: 2.
+exit 2
+

@@ -1,0 +1,102 @@
+# loan-nearest
+$ bash scripts/escape-proof.sh --target native src 3a845e7a 'computation write events*'
+Total tests: 34, passed: 34, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 3a845e7a 'computation write events*'
+Total tests: 34, passed: 34, failed: 0.
+ESCAPE-PROOF: green
+# loan-red
+$ bash scripts/escape-proof.sh --target native src 3a845e7a 'kept computation context: *'
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: src/computation_context_kept_test.mbt:1140:9-1143:10@fluxionlab/axiom FAILED: `"SQLite, cu
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1259 ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed: src/computation_context_kept_test.mbt:1281:7-1284:8@fluxionlab/ax
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: src/computation_context_kept_test.mbt:1248:11-1251:12@fluxionlab/axiom FAILED: `"SQLite, Put
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1388 ("kept computation context: closed for the callback of another computation it was handed on to") failed: src/computation_context_kept_test.mbt:1425:5-1425:71@fluxionlab/axiom FA
+Total tests: 7, passed: 0, failed: 7.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 3a845e7a 'kept computation context: *'
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: src/computation_context_kept_test.mbt:1140:9-1143:10@fluxionlab/axiom FAILED: `"SQLite, cu
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1259 ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed: src/computation_context_kept_test.mbt:1281:7-1284:8@fluxionlab/ax
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: src/computation_context_kept_test.mbt:1248:11-1251:12@fluxionlab/axiom FAILED: `"SQLite, Put
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1388 ("kept computation context: closed for the callback of another computation it was handed on to") failed: src/computation_context_kept_test.mbt:1425:5-1425:71@fluxionlab/axiom FA
+Total tests: 7, passed: 0, failed: 7.
+ESCAPE-PROOF: red [test-failure]
+# loan-green
+$ bash scripts/escape-proof.sh --target native src 0631731a 'kept computation context: *'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 0631731a 'kept computation context: *'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green
+# timer-nearest
+$ bash scripts/escape-proof.sh --target native src 0631731a 'a computation on the database as a whole keeps several timers*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 0631731a 'a computation on the database as a whole keeps several timers*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# timer-red
+$ bash scripts/escape-proof.sh --target native src 0631731a '*async_return*dispatch'
+[fluxionlab/axiom] test timer_set_in_async_return_test.mbt:176 ("a timer set in async_return waits and fires as one set in a dispatch") failed: src/timer_set_in_async_return_test.mbt:209:9-218:10@fluxionlab/axiom FAILED: `("Host h, at once 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 0631731a '*async_return*dispatch'
+[fluxionlab/axiom] test timer_set_in_async_return_test.mbt:176 ("a timer set in async_return waits and fires as one set in a dispatch") failed: src/timer_set_in_async_return_test.mbt:209:9-218:10@fluxionlab/axiom FAILED: `("Host h, at once 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# timer-green
+$ bash scripts/escape-proof.sh --target native src fe10764b '*async_return*dispatch'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src fe10764b '*async_return*dispatch'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# cleanup-nearest
+$ bash scripts/escape-proof.sh --target native src fe10764b 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src fe10764b 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+# cleanup-red
+$ bash scripts/escape-proof.sh --target native src fe10764b 'a definition registered while the engine waits*'
+[fluxionlab/axiom] test async_definition_registered_meanwhile_test.mbt:213 ("a definition registered while the engine waits is not acted on by what was going on") failed: src/async_definition_registered_meanwhile_test.mbt:234:3-234:38@fluxi
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src fe10764b 'a definition registered while the engine waits*'
+[fluxionlab/axiom] test async_definition_registered_meanwhile_test.mbt:213 ("a definition registered while the engine waits is not acted on by what was going on") failed: src/async_definition_registered_meanwhile_test.mbt:234:3-234:38@fluxi
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+# cleanup-green
+$ bash scripts/escape-proof.sh --target native src 0a3efcc5 'a definition registered while the engine waits*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 0a3efcc5 'a definition registered while the engine waits*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# names-nearest
+$ bash scripts/escape-proof.sh --target native src 0c1529e9 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 0c1529e9 'async task table late registration*'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+# names-red
+$ bash scripts/escape-proof.sh --target native src 0c1529e9 '*task table*named as a*'
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:275 ("a definition that comes after attach is not used with a task table named as a record") failed: src/async_task_table_record_name_test.mbt:297:5-297:59@fluxionlab/axiom FAILE
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:302 ("a migration makes no task table named as a record, and leaves one that has such a name") failed: src/async_task_table_record_name_test.mbt:314:5-314:63@fluxionlab/axiom FAI
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: src/async_task_table_record_name_test.mbt:271:3-271:38@fluxionlab/axiom FAILED: `"sqlite '
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src 0c1529e9 '*task table*named as a*'
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:275 ("a definition that comes after attach is not used with a task table named as a record") failed: src/async_task_table_record_name_test.mbt:297:5-297:59@fluxionlab/axiom FAILE
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:302 ("a migration makes no task table named as a record, and leaves one that has such a name") failed: src/async_task_table_record_name_test.mbt:314:5-314:63@fluxionlab/axiom FAI
+[fluxionlab/axiom] test async_task_table_record_name_test.mbt:251 ("a task table is not named as anything events have another meaning under") failed: src/async_task_table_record_name_test.mbt:271:3-271:38@fluxionlab/axiom FAILED: `"sqlite '
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+# names-green
+$ bash scripts/escape-proof.sh --target native src e0e917a9 '*task table*named as a*'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src e0e917a9 '*task table*named as a*'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
