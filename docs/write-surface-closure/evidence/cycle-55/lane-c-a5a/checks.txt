@@ -15,3 +15,22 @@ $ unadjudicated.py, a copy whose mark takes 9b829e7 and 8efac75 in place of the 
 WORKTREE: unadjudicated-m04-rows: 287
 8f2cb097: unadjudicated-m04-rows: 300
 $ the bases of the 13 rows with every `file:line` replaced by one mark: 11 different texts; OV-007, OV-010 and OV-013 are equal
+
+# Rework after the first acceptance: 13 rows changed, starting from a387a3a7. src/ is still that of 8efac751.
+$ git diff --stat 8efac751 -- src
+
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+$ positions.py (last line)
+rows 87 errors 0
+$ changed_rows.py a387a3a7 WORKTREE OV-003,OV-006,OV-008,OV-009,OV-010,OV-017,SC-001,SC-002,SC-003,SC-004,SC-005,TR-155,TR-156 (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ the lines of OV-001, OV-004, OV-007 and OV-013 in population.md, against 12c372c0: identical
+$ facts.sh 8efac751: sections 1 to 8 byte-identical to those before, 9 to 11 added
+$ unadjudicated.py, the same copy
+WORKTREE: unadjudicated-m04-rows: 285
+a387a3a7: unadjudicated-m04-rows: 287
+$ the bases of the 12 rows other than OV-003, OV-010 and OV-017 with every `file:line` replaced by one mark: 11 different texts; OV-007 and OV-013 are equal

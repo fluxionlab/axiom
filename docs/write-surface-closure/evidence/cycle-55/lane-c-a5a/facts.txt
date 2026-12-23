@@ -196,3 +196,41 @@ src/runtime/scheduler.mbt:2304:                ComputationOutput::FullRecomputeF
 src/runtime/protocol.mbt:358:    RecordPatch(patch) => RecordPatch(patch.copy())
 src/runtime/protocol.mbt:359:    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
 src/runtime/protocol.mbt:360:    Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
+## 9. every place of src that tells the variants of AsyncReturnApplyResult apart, and who applies one
+src/async_computations/handle.mbt:214:    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
+src/async_computations/handle.mbt:215:    AsyncReturnApplyResult::EntityRecords(records) =>
+src/async_computations/handle.mbt:226:    AsyncReturnApplyResult::RelationLinks(links) =>
+src/async_computations/handle.mbt:237:    AsyncReturnApplyResult::Value(new_val) =>
+src/async_computations/handle.mbt:335:        AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+src/async_computations/handle.mbt:336:        AsyncReturnApplyResult::EntityRecords(_)
+src/async_computations/handle.mbt:337:        | AsyncReturnApplyResult::RelationLinks(_) => {
+src/async_computations/handle.mbt:341:        AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+src/async_computations/handle.mbt:186:    EntityRecords(records) => EntityRecords(records.map(fn(r) { r.copy() }))
+src/async_computations/handle.mbt:187:    RelationLinks(links) =>
+src/async_computations/handle.mbt:197:    Value(_) | Mutations | NoOp => self
+src/async_computations/engine.mbt:1270:      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
+src/async_computations/engine.mbt:1273:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:206:async fn apply_return_result_in_tx(
+src/async_computations/handle.mbt:305:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:315:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:331:      let applied = (def.async_return)(rctx, Some(result), args) catch {
+src/async_computations/handle.mbt:338:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+## 10. which computations the migration calls asynchronous, where it leaves them to a handler, and every place it takes or runs a handle
+src/migration/keyset_batch.mbt:794:      let handle_opt = meta.handle_by_id.get(owner.id)
+src/migration/keyset_batch.mbt:985:      if comp_manifest.is_async {
+src/migration/keyset_batch.mbt:1588:              let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/keyset_batch.mbt:1690:                  let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+src/migration/manifest.mbt:1627:  let is_async = spec.async_config() is Some(_)
+src/migration/recompute_executor.mbt:3517:    let handle_opt = handle_by_id.get(owner.id)
+src/migration/recompute_executor.mbt:3657:    if comp_manifest.is_async {
+src/migration/recompute_executor.mbt:4089:        let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/recompute_executor.mbt:4134:              let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+## 11. the exception of the rule for the columns of other declarations, and where a method takes such a column out of a patch
+src/runtime/protocol.mbt:883:fn ComputationContext::take_settled_values(
+src/runtime/protocol.mbt:890:    if self.storage.schema.accepts_manual_value(record_name, column) &&
+src/runtime/protocol.mbt:943:  let settled = self.take_settled_values(entity_name, patch)
+src/runtime/protocol.mbt:991:  let settled = self.take_settled_values(entity_name, fields)
+src/runtime/protocol.mbt:1108:  let settled = self.take_settled_values(relation_name, patch)
+src/runtime/write_authorization.mbt:190:    !schema.accepts_manual_value(record, column)
+src/runtime/write_authorization.mbt:229:            if mapping.is_foreign_key || owned_by_other(entity, column) {
+src/runtime/write_authorization.mbt:242:        if owned_by_other(relation, column) {
