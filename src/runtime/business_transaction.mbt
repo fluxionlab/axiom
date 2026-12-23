@@ -907,7 +907,7 @@ pub async fn BusinessTransactionScope::find_records(
     for rec in rows {
       append_record_secret_values(
         self.controller.schema.plan(),
-        self.controller.storage.table_map,
+        self.controller.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.known_secret_values,
@@ -941,7 +941,7 @@ pub async fn BusinessTransactionScope::find_one(
       Some(rec) =>
         append_record_secret_values(
           self.controller.schema.plan(),
-          self.controller.storage.table_map,
+          self.controller.storage.table_map(@kernel.Cap::mint()),
           entity_name,
           rec,
           self.known_secret_values,
@@ -988,7 +988,7 @@ pub async fn BusinessTransactionScope::find_relations(
     for rec in rows {
       append_record_secret_values(
         self.controller.schema.plan(),
-        self.controller.storage.table_map,
+        self.controller.storage.table_map(@kernel.Cap::mint()),
         relation_name,
         rec,
         self.known_secret_values,
@@ -1065,7 +1065,7 @@ pub async fn BusinessTransactionScope::find_page(
     for rec in page_res.items {
       append_record_secret_values(
         self.controller.schema.plan(),
-        self.controller.storage.table_map,
+        self.controller.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.known_secret_values,

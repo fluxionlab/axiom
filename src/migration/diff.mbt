@@ -1695,14 +1695,16 @@ fn plan_migration_schema(
 
   // 2. Managed constraint reconciliation against the live database catalog
   let constraint_changes : Array[MigrationConstraintChange] = []
-  let declared_specs = next_storage.table_map.managed_constraints()
+  let declared_specs = next_storage
+    .table_map(@kernel.Cap::mint())
+    .managed_constraints()
   let declared_index_keys : Map[String, Bool] = Map([])
   let declared_check_keys : Map[String, Bool] = Map([])
 
   for spec in declared_specs {
     let key = spec.table_name + "\u0000" + spec.physical_name
     let col_map = resolve_column_map_for_constraint(
-      next_storage.table_map,
+      next_storage.table_map(@kernel.Cap::mint()),
       spec,
     )
     let next_ddl = @storage.compile_managed_constraint_ddl(

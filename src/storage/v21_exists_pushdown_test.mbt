@@ -195,7 +195,10 @@ async fn run_exists_pushdown_suite(
   storage.setup(raw_driver)
 
   // Verify local match eval rejects Exists/NotExists
-  let doc_mapping = storage.table_map.get_entity("ExsDoc").unwrap()
+  let doc_mapping = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("ExsDoc")
+    .unwrap()
   let sample_exists = @storage.MatchExp::exists(target_entity="ExsGrant", join_pairs=[
     @core.KeyEquiJoinPair::new(
       host_property="folder_id",

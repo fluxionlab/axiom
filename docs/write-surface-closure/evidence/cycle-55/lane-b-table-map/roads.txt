@@ -1,0 +1,21 @@
+the mapping or the graph, and its parts: ColumnMapping EntityMapping EntityToTableMap IdentityMapping ManagedConstraintSpec ManagedIndexSpec MergedInputMapping RelationEndpoint RelationMapping ViewDepPath ViewMapping
+types that reach one by a public field: none
+with Cap	src/runtime/pkg.generated.mbti:247	pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
+with Cap	src/storage/pkg.generated.mbti:328	pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+WITHOUT	src/storage/pkg.generated.mbti:374	pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
+of a value one has	src/storage/pkg.generated.mbti:375	pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
+of a value one has	src/storage/pkg.generated.mbti:376	pub fn EntityToTableMap::get_merged_entity_input(Self, String) -> MergedInputMapping?
+of a value one has	src/storage/pkg.generated.mbti:377	pub fn EntityToTableMap::get_merged_relation_input(Self, String) -> MergedInputMapping?
+of a value one has	src/storage/pkg.generated.mbti:378	pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
+of a value one has	src/storage/pkg.generated.mbti:379	pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
+of a value one has	src/storage/pkg.generated.mbti:380	pub fn EntityToTableMap::get_view(Self, String) -> ViewMapping?
+of a value one has	src/storage/pkg.generated.mbti:386	pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
+of a value one has	src/storage/pkg.generated.mbti:387	pub fn EntityToTableMap::managed_indexes(Self) -> Array[ManagedIndexSpec]
+of a value one has	src/storage/pkg.generated.mbti:392	pub fn EntityToTableMap::resolve_merged_entity_input(Self, String) -> MergedInputMapping?
+of a value one has	src/storage/pkg.generated.mbti:393	pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedInputMapping?
+the mapping or the graph, and its parts: ComputationNode ComputationSourceMap
+types that reach one by a public field: none
+WITHOUT	src/runtime/pkg.generated.mbti:327	pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
+WITHOUT	src/runtime/pkg.generated.mbti:328	pub fn ComputationSourceMap::build_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+of a value one has	src/runtime/pkg.generated.mbti:329	pub fn ComputationSourceMap::find_node(Self, String) -> ComputationNode?
+WITHOUT	src/runtime/pkg.generated.mbti:397	pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError

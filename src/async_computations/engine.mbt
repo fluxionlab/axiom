@@ -1183,9 +1183,10 @@ pub async fn AsyncComputationEngine::handle_async_return(
               )
             }
             Some(rid) => {
-              let host_row = if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
-                  entity,
-                ) {
+              let host_row = if controller
+                .storage(@kernel.Cap::mint())
+                .table_map(@kernel.Cap::mint())
+                .is_relation_or_relation_view(entity) {
                 controller
                 .storage(@kernel.Cap::mint())
                 .find_relation_by_id_in_tx(tx, entity, rid) catch {

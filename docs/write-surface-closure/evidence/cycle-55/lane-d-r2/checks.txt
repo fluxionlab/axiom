@@ -1,0 +1,68 @@
+SC-027	- 带能力
+SC-027	+ 
+SC-027	- 
+SC-027	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-027	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-028	- 带能力
+SC-028	+ 
+SC-028	- 
+SC-028	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-028	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-036	- 带能力
+SC-036	+ 
+SC-036	- 
+SC-036	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-036	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-039	- 带能力
+SC-039	+ 
+SC-039	- 
+SC-039	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-039	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+SC-040	- 带能力
+SC-040	+ 
+SC-040	- 
+SC-040	+ 与从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:241`）都带能力，借用的与原来的同一个属主
+SC-040	  src/runtime/pkg.generated.mbti:241	None	pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise 
+rows 16; positions moved 275, unmoved 69, in changed text 5; errors 0
+== docs/write-surface-closure/population-additions.md against f921c81e
++| HX-230 | 
++| HX-231 | 
+HX-230	src/computations/scoped_sequence.mbt:2353	active_owner=Some(owner),
+HX-230	src/computations/scoped_sequence.mbt:2348	let ctx = @runtime.ComputationContext::new(
+HX-230	src/computations/scoped_sequence.mbt:2353	active_owner=Some(owner),
+HX-230	src/computations/scoped_sequence.mbt:2338	let owner = owner_of_declared_sequence(
+HX-230	src/computations/scoped_sequence.mbt:2303	guard @runtime.ComputationOwner::of_sequence(schema, spec) is Some(owner) else {
+HX-230	src/runtime/write_authorization.mbt:31	pub fn ComputationOwner::of_sequence(
+HX-230	src/runtime/write_authorization.mbt:11	pub fn ComputationOwner::of_binding(
+HX-230	src/computations/scoped_sequence.mbt:2304	raise @runtime.RuntimeError::ComputationFailed(
+HX-230	src/computations/scoped_sequence.mbt:2347	return @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+HX-230	src/computations/scoped_sequence.mbt:2209	async fn allocate_reserved_range_in_tx(
+HX-230	src/computations/scoped_sequence.mbt:2103	async fn allocate_steps_in_tx_for_spec(
+HX-230	src/runtime/protocol.mbt:197	hooks~ : Array[&RuntimeHook] = [],
+HX-230	src/computations/scoped_sequence.mbt:2161	let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+HX-230	src/computations/scoped_sequence.mbt:2174	let next_val = ctx.atomic_increment_internal_state(
+HX-230	src/computations/scoped_sequence.mbt:2110	let declared = ctx.declared_sequence()
+HX-230	src/computations/scoped_sequence.mbt:2111	guard declared is Some(spec) && declared == Some(given) else {
+HX-230	src/runtime/protocol.mbt:822	fn ComputationContext::own_state_key(
+HX-230	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-230	src/runtime/write_authorization.mbt:298	(InternalState(family~), _) =>
+HX-231	src/computations/scoped_sequence.mbt:2415	active_owner=Some(owner),
+HX-231	src/computations/scoped_sequence.mbt:2410	let ctx = @runtime.ComputationContext::new(
+HX-231	src/computations/scoped_sequence.mbt:2415	active_owner=Some(owner),
+HX-231	src/computations/scoped_sequence.mbt:2405	let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
+HX-231	src/computations/scoped_sequence.mbt:2404	let storage = controller.storage(@kernel.Cap::mint())
+HX-231	src/computations/scoped_sequence.mbt:2303	guard @runtime.ComputationOwner::of_sequence(schema, spec) is Some(owner) else {
+HX-231	src/runtime/write_authorization.mbt:31	pub fn ComputationOwner::of_sequence(
+HX-231	src/runtime/write_authorization.mbt:11	pub fn ComputationOwner::of_binding(
+HX-231	src/computations/scoped_sequence.mbt:2304	raise @runtime.RuntimeError::ComputationFailed(
+HX-231	src/computations/scoped_sequence.mbt:2406	let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+HX-231	src/computations/scoped_sequence.mbt:2209	async fn allocate_reserved_range_in_tx(
+HX-231	src/computations/scoped_sequence.mbt:2103	async fn allocate_steps_in_tx_for_spec(
+HX-231	src/runtime/protocol.mbt:197	hooks~ : Array[&RuntimeHook] = [],
+HX-231	src/computations/scoped_sequence.mbt:2161	let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+HX-231	src/computations/scoped_sequence.mbt:2174	let next_val = ctx.atomic_increment_internal_state(
+HX-231	src/computations/scoped_sequence.mbt:2110	let declared = ctx.declared_sequence()
+HX-231	src/computations/scoped_sequence.mbt:2111	guard declared is Some(spec) && declared == Some(given) else {
+HX-231	src/runtime/protocol.mbt:822	fn ComputationContext::own_state_key(
+HX-231	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-231	src/runtime/write_authorization.mbt:298	(InternalState(family~), _) =>

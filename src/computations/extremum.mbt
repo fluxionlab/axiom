@@ -1229,7 +1229,9 @@ async fn resolve_equi_join_host_key_values(
   let host_rec_opt : @storage.Record? = match locked_host_rec {
     Some(r) => Some(r)
     None =>
-      if ctx.table_map().is_relation_or_relation_view(host_entity) {
+      if ctx
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(host_entity) {
         ctx.find_relation_by_id(host_entity, host_id)
       } else {
         ctx.find_one(
@@ -1547,7 +1549,9 @@ async fn ExtremumCore::elect_winner_for_host(
       best
     }
     AggRelationBinding::Unbound =>
-      if !ctx.table_map().is_relation_or_relation_view(self.record_name) {
+      if !ctx
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(self.record_name) {
         if self.sql_limit1_eligible {
           self.query_extremum_limit1(ctx, self.record_name, None)
         } else {
@@ -2027,7 +2031,7 @@ async fn ExtremumCore::compute_incremental(
         )
       }
       let is_rel = ctx
-        .table_map()
+        .table_map(@kernel.Cap::mint())
         .is_relation_or_relation_view(self.record_name)
       let src_id = if is_rel {
         match event.record {

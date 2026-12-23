@@ -254,7 +254,7 @@ pub async fn ConditionCheckContext::find_records(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -280,7 +280,7 @@ pub async fn ConditionCheckContext::find_one(
     Some(rec) =>
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -306,7 +306,7 @@ pub async fn ConditionCheckContext::find_relations(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       rec,
       self.touched_secret_values,
@@ -367,7 +367,7 @@ pub async fn ConditionCheckContext::find_page(
   for rec in page_res.items {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -481,7 +481,7 @@ pub struct ActionWriteContext {
   priv supports_for_update : Bool
   priv interaction_name : String
   priv interaction_visibility : @core.InteractionVisibility
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
@@ -530,7 +530,7 @@ async fn[T] ActionWriteContext::write(
       // The error may show what the statements have met.
       collect_secret_values_from_events(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         written,
         self.touched_secret_values,
       )
@@ -552,7 +552,7 @@ pub async fn ActionWriteContext::create_fact(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       data,
     ) {
@@ -589,7 +589,7 @@ pub async fn ActionWriteContext::create_facts_batch(
     for
       sv in collect_secret_values_from_fields(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         data,
       ) {
@@ -627,7 +627,7 @@ pub async fn ActionWriteContext::update_fact(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       patch,
     ) {
@@ -717,7 +717,7 @@ pub async fn ActionWriteContext::create_relation(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
@@ -749,7 +749,7 @@ pub async fn ActionWriteContext::update_relation(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
@@ -815,7 +815,7 @@ pub async fn ActionWriteContext::find_records(
     for rec in rows {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -849,7 +849,7 @@ pub async fn ActionWriteContext::find_one(
       Some(rec) =>
         append_record_secret_values(
           self.storage.schema.plan(),
-          self.storage.table_map,
+          self.storage.table_map(@kernel.Cap::mint()),
           entity_name,
           rec,
           self.touched_secret_values,
@@ -896,7 +896,7 @@ pub async fn ActionWriteContext::find_relations(
     for rec in rows {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         relation_name,
         rec,
         self.touched_secret_values,
@@ -973,7 +973,7 @@ pub async fn ActionWriteContext::find_page(
     for rec in page_res.items {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -1186,7 +1186,7 @@ pub struct Controller {
     async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
   ]
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv async_hooks : Array[&AsyncTaskLifecycleHook]
   priv setup_hooks : Array[&SetupAcceptanceHook]
   priv pii_erasure_hooks : Array[&PiiErasureHook]
@@ -1232,7 +1232,7 @@ pub fn Controller::new(
     transactional_audit_callbacks: [],
     side_effect_handlers: Map([]),
     extra_side_effects: [],
-    hooks: [],
+    hooks: RuntimeHooks::of_application([]),
     async_hooks: [],
     setup_hooks: [],
     pii_erasure_hooks: [],
@@ -1408,12 +1408,28 @@ pub fn Controller::register_custom_computation_binding_factory(
 
 ///|
 /// Registers `hook` and tells it the schema it runs for (`on_registered`).
+///
+/// It is a hook of the application, whatever it hands its calls on to: once its
+/// `on_schedule_timer` has given way to another task, every other use of the context
+/// the timer is asked of is refused until it ends.
 pub fn Controller::register_hook(
   self : Controller,
   hook : &RuntimeHook,
 ) -> Unit {
   hook.on_registered(self.schema)
-  self.hooks.push(hook)
+  self.hooks.push(hook, of_kernel=false)
+}
+
+///|
+/// As `register_hook`, for an engine of the kernel, whose `on_schedule_timer` runs no code of the
+/// application: what else is asked of the context waits for it, as for any statement of a write.
+pub fn Controller::register_engine_hook(
+  self : Controller,
+  _cap : @kernel.Cap,
+  hook : &RuntimeHook,
+) -> Unit {
+  hook.on_registered(self.schema)
+  self.hooks.push(hook, of_kernel=true)
 }
 
 ///|
@@ -1469,13 +1485,15 @@ fn Controller::compute_dynamic_full_old_record_entities(
   }
   let mark = fn(rec_name : String) -> Unit {
     if rec_name == "*" {
-      for ename in self.storage.table_map.entity_order {
+      for ename in self.storage.table_map(@kernel.Cap::mint()).entity_order {
         full_map.set(ename, true)
       }
       return
     }
     full_map.set(rec_name, true)
-    let base = self.storage.table_map.resolve_base_entity_name(rec_name)
+    let base = self.storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(rec_name)
     full_map.set(base, true)
   }
   for se in self.extra_side_effects {
@@ -1606,14 +1624,16 @@ pub fn Controller::rebuild_context(
   now_ms~ : Int64,
   owner~ : ComputationOwner,
 ) -> ComputationContext {
-  ComputationContext::new(
-    cap,
-    storage=self.storage,
-    tx~,
-    now_ms~,
-    hooks=self.hooks,
-    active_owner=Some(owner),
-  )
+  {
+    ..ComputationContext::new(
+      cap,
+      storage=self.storage,
+      tx~,
+      now_ms~,
+      active_owner=Some(owner),
+    ),
+    hooks: self.hooks,
+  }
 }
 
 ///|
@@ -1737,7 +1757,6 @@ pub async fn Controller::propagate_mutations_in_tx(
     None => 0
   }
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     now_ms,
@@ -1788,7 +1807,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
   let dyn_full = self.compute_dynamic_full_old_record_entities()
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     effective_now,
@@ -1826,7 +1844,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         events.push(phase1_wave[i])
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         effective_now,
@@ -1907,7 +1924,6 @@ pub async fn Controller::recompute_time_dependent(
       )
       let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -1965,12 +1981,14 @@ fn Controller::ensure_scheduler(
 ///|
 /// Builds and validates the acyclic `ComputationSourceMap` for this controller,
 /// raising `RuntimeError::CyclicComputationDependency` on any cycle.
+///
+/// It is made anew by each call and is the caller's own: this controller does not run by it.
 pub fn Controller::build_source_map(
   self : Controller,
   strict~ : Bool = false,
 ) -> ComputationSourceMap raise RuntimeError {
   let sched = self.ensure_scheduler(strict~)
-  sched.source_map
+  ComputationSourceMap::build_with_schema(sched.handles, self.schema)
 }
 
 ///|
@@ -2264,7 +2282,6 @@ pub async fn Controller::setup_with_mode(
     let now_ms = self.clock.now_ms()
     self.with_hooked_transaction(async fn(tx) {
       sched.initialize_all_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -2302,7 +2319,6 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   let now_ms = self.clock.now_ms()
   self.with_hooked_transaction(async fn(tx) {
     sched.initialize_all_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3124,7 +3140,7 @@ fn Controller::collect_event_source_secret_columns(
 ) -> Array[String] {
   let secret_set = collect_secret_columns(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     es.entity_name,
   )
   let schema_secrets = collect_all_schema_secret_keys(self.schema)
@@ -3195,7 +3211,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
   if phase1_wave.length() > 0 {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3413,7 +3428,7 @@ async fn[T] Controller::with_attempt_events(
     err => {
       collect_secret_values_from_events(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         events,
         secret_values,
       )
@@ -3558,7 +3573,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   )
   collect_secret_values_from_snapshot(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     snapshot,
     secret_values,
   )
@@ -3672,7 +3687,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     self.registry.registered_handles().length() == 0
   if !should_skip_propagation {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3793,7 +3807,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active.
   if persist_event && capture_result_ids && ev_id.length() > 0 {
     let has_result_ids_col = match
-      self.storage.table_map.entities.get(interaction.event_entity_name) {
+      self.storage.table_map(@kernel.Cap::mint()).entities.get(
+        interaction.event_entity_name,
+      ) {
       Some(m) => m.column_by_property.contains("result_ids_json")
       None => false
     }
@@ -3863,7 +3879,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   collect_secret_values_from_events(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     events,
     secret_values,
   )
@@ -4343,13 +4359,13 @@ fn Controller::build_event_source_row_data(
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
     return event_data
   }
-  let base_name = self.storage.table_map.resolve_base_entity_name(
-    es.entity_name,
-  )
+  let base_name = self.storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(es.entity_name)
   let entity_mapping_opt = match
-    self.storage.table_map.get_entity(es.entity_name) {
+    self.storage.table_map(@kernel.Cap::mint()).get_entity(es.entity_name) {
     Some(m) => Some(m)
-    None => self.storage.table_map.get_entity(base_name)
+    None => self.storage.table_map(@kernel.Cap::mint()).get_entity(base_name)
   }
   let has_col = fn(col : String) -> Bool {
     match entity_mapping_opt {
@@ -4624,7 +4640,6 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             self.registry.registered_handles().length() == 0
           if !should_skip_propagation {
             sched.propagate_with_async_hooks(
-              @kernel.Cap::mint(),
               self.storage,
               tx,
               now_ms,
@@ -4663,7 +4678,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
           collect_secret_values_from_events(
             self.schema.plan(),
-            self.storage.table_map,
+            self.storage.table_map(@kernel.Cap::mint()),
             events,
             secret_values,
           )

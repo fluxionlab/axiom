@@ -1,0 +1,50 @@
+allocate_reserved_range_in_tx src/computations/scoped_sequence.mbt:2209
+    2212 ctx : @runtime.ComputationContext,
+    2217 handle_id, spec, ctx, canonical_scope_json, count,
+allocate_steps_in_tx_for_spec src/computations/scoped_sequence.mbt:2103
+    2106 ctx : @runtime.ComputationContext,
+    2110 let declared = ctx.declared_sequence()
+    2122 let existing = ctx.get_internal_state(counter)
+    2140 handle_id, spec, ctx, init, canonical_scope_json,
+    2161 let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+    2174 let next_val = ctx.atomic_increment_internal_state(
+compute_seed_from_initializer_for_spec src/computations/scoped_sequence.mbt:1971
+    1974 ctx : @runtime.ComputationContext,
+    1978 let tm = ctx.table_map()
+    1987 ctx,
+    1994 ctx,
+filter_relation_records_in_tx src/computations/deps_common.mbt:1433
+    1434 ctx : @runtime.ComputationContext,
+    1439 let tm = ctx.table_map()
+    1440 let links = ctx.find_relations(record_name)
+    1456 ctx, record_name, links, all_paths,
+    1477 ctx, source_entity, src_ids, target_entity, tgt_ids, expr,
+filter_entity_records_in_tx src/computations/deps_common.mbt:1375
+    1376 ctx : @runtime.ComputationContext,
+    1381 let tm = ctx.table_map()
+    1384 None => ctx.find_records(record_name, query=q)
+    1388 ctx.find_records(record_name, match_exp=compiled_match, query=q)
+    1390 let all_rows = ctx.find_records(record_name, query=q)
+    1401 let pre = precompute_entity_atoms(ctx, record_name, ids, expr)
+hydrate_relation_records_in_tx src/computations/deps_common.mbt:305
+    306 ctx : @runtime.ComputationContext,
+    314 let tm = ctx.table_map()
+    353 let src_rows = ctx.find_records(
+    378 let tgt_rows = ctx.find_records(
+precompute_unbound_relation_nested_atoms src/computations/agg_common.mbt:3490
+    3491 ctx : @runtime.ComputationContext,
+    3507 ctx,
+    3520 ctx,
+precompute_entity_atoms src/computations/agg_common.mbt:3425
+    3426 ctx : @runtime.ComputationContext,
+    3438 ctx,
+precompute_single_entity_atom src/computations/agg_common.mbt:3345
+    3346 ctx : @runtime.ComputationContext,
+    3356 let tm = ctx.table_map()
+    3365 let matched_rows = ctx.find_records(
+    3378 let negated_rows = ctx.find_records(
+    3402 ctx, entity_name, ids, hop_segs, leaf_column, leaf_column, has_to_many,
+    3416 ctx, entity_name, ids, hop_segs, leaf_column, leaf_json_path, has_to_many,
+hydrate_relation_path_atom src/computations/agg_common.mbt:3198
+    3199 ctx : @runtime.ComputationContext,
+    3234 let hydrated = ctx.find_records(

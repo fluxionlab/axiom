@@ -1,0 +1,340 @@
+===== TR-094 8efac75
+   migration/run_state.mbt 1086 -> 1086 | pub async fn discard_unfinished_migration_run(
+   migration/run_state.mbt 1160 -> 1160 | }
+   migration/run_state.mbt 1096 -> 1096 | @driver.with_transaction(
+   migration/run_state.mbt 7 -> 7 | let migration_op_log_table_name : String = "_MigrationOpLog_"
+   migration/run_state.mbt 1126 -> 1126 | let del_ops = "DELETE FROM " +
+   migration/run_state.mbt 1132 -> 1132 | let _ = tx.execute(del_ops, [@driver.SqlValue::Text(migration_id)]) catch {
+   migration/run_state.mbt 1125 -> 1125 | if catalog.tables.contains(migration_op_log_table_name) {
+   migration/run_state.mbt 3 -> 3 | let migration_run_state_table_name : String = "_MigrationRunState_"
+   migration/run_state.mbt 1136 -> 1136 | let del_run = "DELETE FROM " +
+   migration/run_state.mbt 1142 -> 1142 | let _ = tx.execute(del_run, [@driver.SqlValue::Text(migration_id)]) catch {
+   migration/run_state.mbt 241 -> 241 | dialect.quote_identifier("id") +
+   migration/run_state.mbt 1112 -> 1112 | if rows.length() == 0 {
+   migration/run_state.mbt 1116 -> 1116 | Some(@driver.SqlValue::Text(st)) if st ==
+   runtime/pkg.generated.mbti 411 -> 411 | pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+~  runtime/pkg.generated.mbti 884 -> 883 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/pkg.generated.mbti 931 -> 930 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/pkg.generated.mbti 942 -> 941 | async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, Set
+~  runtime/pkg.generated.mbti 943 -> 942 | async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, Setu
+===== TR-097 8efac75
+   migration/setup_acceptance.mbt 1480 -> 1480 | pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(
+   migration/setup_acceptance.mbt 1505 -> 1505 | }
+   migration/setup_acceptance.mbt 1487 -> 1487 | if self.last_mode is None {
+   migration/setup_acceptance.mbt 1094 -> 1094 | async fn ensure_v2_port_system_tables(
+   migration/setup_acceptance.mbt 1101 -> 1101 | let _ = driver.execute(sql, []) catch {
+   migration/setup_acceptance.mbt 1108 -> 1108 | let _ = driver.execute(sql, []) catch {
+   async_computations/managed_effects_ddl.mbt 3 -> 3 | pub let outbox_table_name : String = "_Outbox_"
+   async_computations/managed_effects_ddl.mbt 7 -> 7 | pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+   async_computations/managed_effects_ddl.mbt 32 -> 32 | pub fn compile_outbox_ddl(
+   async_computations/managed_effects_ddl.mbt 179 -> 179 | pub fn compile_scheduled_trigger_ddl(
+   migration/ddl_executor.mbt 196 -> 196 | fn schema_needs_outbox_table(schema : @core.Schema) -> Bool {
+   migration/ddl_executor.mbt 205 -> 205 | fn schema_needs_scheduled_trigger_table(schema : @core.Schema) -> Bool {
+   migration/setup_acceptance.mbt 1498 -> 1498 | save_migration_manifest(driver, declared, @driver.current_time_ms()) catch {
+   migration/setup_acceptance.mbt 1494 -> 1494 | let declared = build_migration_manifest(
+~  runtime/controller.mbt 2208 -> 2279 | shook.after_setup(self.schema, self.storage, self.driver, mode)
+   runtime/pkg.generated.mbti 411 -> 411 | pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+~  runtime/pkg.generated.mbti 884 -> 883 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/pkg.generated.mbti 931 -> 930 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/pkg.generated.mbti 942 -> 941 | async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, Set
+~  runtime/pkg.generated.mbti 943 -> 942 | async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, Setu
+===== TR-100 fb0990e
+~  runtime/business_transaction.mbt 269 -> 434 | self.dispatch(
+~  runtime/business_transaction.mbt 275 -> 440 | )
+~  runtime/business_transaction.mbt 325 -> 519 | enforce_internal_visibility_gate(interaction, internal_credential)
+===== TR-101 fb0990e
+~  runtime/business_transaction.mbt 289 -> 469 | pub async fn BusinessTransactionScope::dispatch(
+!! runtime/business_transaction.mbt 297 -> None | self.assert_usable()
+~  runtime/business_transaction.mbt 321 -> 515 | self.controller.schema.find_interaction(interaction_name) {
+~  runtime/business_transaction.mbt 323 -> 517 | None => raise RuntimeError::UnknownInteraction(interaction_name)
+~  runtime/business_transaction.mbt 325 -> 519 | enforce_internal_visibility_gate(interaction, internal_credential)
+~  runtime/business_transaction.mbt 326 -> 520 | validate_payload(interaction, ctx)
+~  runtime/business_transaction.mbt 333 -> 527 | Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+~  runtime/business_transaction.mbt 341 -> 535 | let ro_res = self.controller.execute_readonly_get_dispatch(
+~  runtime/business_transaction.mbt 398 -> 580 | let required = self.controller.resolve_dispatch_isolation(
+~  runtime/controller.mbt 3841 -> 3972 | fn Controller::resolve_dispatch_isolation(
+~  runtime/business_transaction.mbt 403 -> 585 | if !isolation_satisfies(self.isolation, required) {
+~  runtime/business_transaction.mbt 404 -> 586 | raise RuntimeError::InsufficientIsolation(
+~  runtime/business_transaction.mbt 433 -> 614 | self.tx.savepoint(sp_name) catch {
+~  runtime/business_transaction.mbt 437 -> 628 | let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+~  runtime/controller.mbt 4043 -> 4174 | self.execute_dispatch_attempt_in_tx(
+~  runtime/controller.mbt 3382 -> 3505 | let claim = self.storage.claim_dispatch_idempotency_in_tx(
+~  runtime/controller.mbt 3770 -> 3901 | let ok = self.storage.finish_dispatch_idempotency_in_tx(
+~  runtime/controller.mbt 3458 -> 3581 | raise RuntimeError::AdmissionDenied(
+~  runtime/controller.mbt 3489 -> 3612 | let event_rec = insert_entity_row_in_tx(
+~  runtime/controller.mbt 3472 -> 3595 | let payload_json = self.serialize_interaction_payload_json(
+~  runtime/controller.mbt 2970 -> 3069 | let desc = store.put(raw) catch {
+~  runtime/controller.mbt 2982 -> 3081 | let desc = store.put(b) catch {
+~  runtime/controller.mbt 2994 -> 3093 | let desc = store.put(raw) catch {
+~  runtime/business_transaction.mbt 355 -> 549 | let payload_json = self.controller.serialize_interaction_payload_json(
+~  runtime/business_transaction.mbt 532 -> 714 | self.controller.serialize_interaction_payload_json(
+~  runtime/controller.mbt 3688 -> 3819 | let _ = self.storage.update_in_tx(
+~  runtime/controller.mbt 3573 -> 3703 | match interaction.auto_erase_subject {
+~  runtime/controller.mbt 3623 -> 3753 | self.erase_subject_in_tx(
+!! runtime/controller.mbt 3534 -> None | action_fn(write_ctx, ctx) catch {
+~  runtime/controller.mbt 3546 -> 3674 | sched.propagate_with_async_hooks(
+~  runtime/controller.mbt 3560 -> 3689 | self.run_phase1_hooks_and_propagate_once(
+~  runtime/controller.mbt 3799 -> 3930 | self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+~  runtime/business_transaction.mbt 450 -> 641 | defer_transactional_audit=true,
+===== TR-111 b7c9f6c
+~  runtime/pkg.generated.mbti 191 -> 192 | pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) 
+~  runtime/pkg.generated.mbti 210 -> 211 | pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T rai
+~  runtime/pkg.generated.mbti 195 -> 196 | pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retr
+~  runtime/pkg.generated.mbti 196 -> 197 | pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext,
+   runtime/business_transaction.mbt 140 -> 140 | priv controller : Controller
+   runtime/business_transaction.mbt 141 -> 141 | priv tx : &@driver.TransactionConn
+   runtime/business_transaction.mbt 1139 -> 1139 | let bt : BusinessTransactionScope = {
+   runtime/business_transaction.mbt 848 -> 848 | let inner : BusinessTransactionScope = {
+~  runtime/pkg.generated.mbti 461 -> 463 | pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, 
+~  runtime/pkg.generated.mbti 209 -> 210 | pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionO
+~  runtime/pkg.generated.mbti 210 -> 211 | pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T rai
+   runtime/business_transaction.mbt 1168 -> 1168 | bt.state.active = false
+   runtime/business_transaction.mbt 484 -> 484 | self.occupy(Dispatch)
+   runtime/business_transaction.mbt 828 -> 828 | self.occupy(Savepoint)
+   runtime/business_transaction.mbt 210 -> 210 | if !self.state.active || self.state.aborted {
+   runtime/business_transaction.mbt 1172 -> 1172 | if bt.is_running() {
+   runtime/business_transaction.mbt 230 -> 230 | Some(Dispatch) =>
+   runtime/business_transaction.mbt 238 -> 238 | Some(Savepoint) =>
+   runtime/business_transaction.mbt 258 -> 258 | if self.state.reading > 0 {
+   runtime/business_transaction.mbt 1105 -> 1105 | pub async fn[T] Controller::run_in_business_transaction(
+   runtime/business_transaction.mbt 1136 -> 1136 | let value : T = self.with_hooked_transaction(isolation=options.isolation, async fn(
+   runtime/business_transaction.mbt 1170 -> 1170 | f(bt)
+   runtime/business_transaction.mbt 1181 -> 1181 | if bt.state.aborted {
+   runtime/business_transaction.mbt 1214 -> 1214 | self.run_transactional_audit_callbacks_in_tx(
+   runtime/business_transaction.mbt 1283 -> 1283 | self.reclaim_committed_external_blobs(pending_blobs)
+   runtime/compliance.mbt 1297 -> 1297 | let _ = store.delete(desc.uri) catch {
+   runtime/business_transaction.mbt 1291 -> 1291 | let (phase, se_results) = self.run_post_commit_phase(
+   runtime/business_transaction.mbt 1321 -> 1321 | let report = self.maintain_entity_retention()
+===== HX-058 fb0990e
+   runtime/pkg.generated.mbti 863 -> 863 | pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest)
+   runtime/pkg.generated.mbti 873 -> 873 | pub fn TransactionalAuditContext::now_ms(Self) -> Int64
+   runtime/audit.mbt 160 -> 160 | pub fn TransactionalAuditContext::dispatch(
+   runtime/audit.mbt 32 -> 32 | priv reader : ReadExecutor
+   runtime/audit.mbt 33 -> 33 | priv storage : @storage.ERStorage
+   runtime/audit.mbt 566 -> 566 | let audit_ctx : TransactionalAuditContext = {
+~  runtime/controller.mbt 3746 -> 3877 | self.run_transactional_audit_callbacks_in_tx(
+~  runtime/business_transaction.mbt 970 -> 1214 | self.run_transactional_audit_callbacks_in_tx(
+   runtime/pkg.generated.mbti 458 -> 458 | pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditCo
+   runtime/audit.mbt 545 -> 545 | let deltas = self.aggregate_audit_deltas(
+   runtime/audit.mbt 555 -> 555 | interaction_names.copy()
+   runtime/audit.mbt 564 -> 564 | event_ids.copy()
+   runtime/audit.mbt 549 -> 549 | let clean_ctx = redact_interaction_context_secrets(
+   runtime/compliance.mbt 351 -> 351 | if secret_keys.is_empty() {
+~  runtime/controller.mbt 3454 -> 3577 | let (admitted, fail_info) = self.evaluate_conditions(
+~  runtime/controller.mbt 3955 -> 4086 | validate_payload(interaction, ctx)
+===== HX-062 8efac75
+~  runtime/pkg.generated.mbti 884 -> 883 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/controller.mbt 2190 -> 2261 | ahook.on_setup(self.storage, self.driver)
+~  runtime/controller.mbt 2228 -> 2299 | ahook.on_setup(self.storage, self.driver)
+===== HX-073 8efac75
+~  runtime/pkg.generated.mbti 931 -> 930 | async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise Runtime
+~  runtime/controller.mbt 2187 -> 2258 | hook.on_setup(self.storage, self.driver)
+~  runtime/controller.mbt 2225 -> 2296 | hook.on_setup(self.storage, self.driver)
+===== HX-079 8efac75
+~  runtime/pkg.generated.mbti 943 -> 942 | async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, Setu
+~  runtime/controller.mbt 2208 -> 2279 | shook.after_setup(self.schema, self.storage, self.driver, mode)
+===== HX-085 fb0990e
+~  runtime/pkg.generated.mbti 193 -> 192 | pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) 
+~  runtime/pkg.generated.mbti 212 -> 211 | pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T rai
+~  runtime/pkg.generated.mbti 197 -> 196 | pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retr
+~  runtime/pkg.generated.mbti 198 -> 197 | pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext,
+~  runtime/business_transaction.mbt 184 -> 349 | pub fn[T] BusinessTransactionScope::run_in_business_transaction(
+~  runtime/business_transaction.mbt 196 -> 361 | }
+~  runtime/business_transaction.mbt 190 -> 355 | code=BusinessTransactionBoundaryCode::Reentrant,
+~  runtime/business_transaction.mbt 187 -> 352 | _f : async (BusinessTransactionScope) -> T,
+~  runtime/business_transaction.mbt 105 -> 140 | priv controller : Controller
+~  runtime/business_transaction.mbt 106 -> 141 | priv tx : &@driver.TransactionConn
+~  runtime/business_transaction.mbt 917 -> 1139 | let bt : BusinessTransactionScope = {
+   runtime/pkg.generated.mbti 463 -> 463 | pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, 
+~  runtime/pkg.generated.mbti 211 -> 210 | pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionO
+~  runtime/pkg.generated.mbti 212 -> 211 | pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T rai
+===== HX-088 8efac75
+   facade.mbt 636 -> 636 | outbox : OutboxEngine?
+   pkg.generated.mbti 223 -> 223 | outbox : @async_computations.OutboxEngine?
+   facade.mbt 675 -> 675 | let eng = OutboxEngine::new(schema, clock~)
+   facade.mbt 667 -> 667 | let need_outbox = schema.outboxes.length() > 0 ||
+   async_computations/outbox.mbt 101 -> 101 | priv schema : EngineSchema
+   async_computations/outbox.mbt 104 -> 104 | priv tx_erasure_guards : Map[Int64, Array[OutboxTxErasureGuard]]
+~  runtime/protocol.mbt 2262 -> 2421 | impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+   async_computations/outbox.mbt 136 -> 136 | pub fn OutboxEngine::attach(
+~  async_computations/outbox.mbt 3811 -> 3812 | pub async fn OutboxEngine::find_entry(
+~  async_computations/outbox.mbt 3840 -> 3841 | pub async fn OutboxEngine::list_entries(
+   async_computations/outbox.mbt 1971 -> 1971 | pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+   async_computations/outbox.mbt 1989 -> 1989 | pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_finalize(
+   async_computations/outbox.mbt 2005 -> 2005 | pub impl @runtime.RuntimeHook for OutboxEngine with fn requires_full_old_record(
+   async_computations/outbox.mbt 2386 -> 2386 | pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+   async_computations/outbox.mbt 2395 -> 2395 | pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+   async_computations/outbox.mbt 2408 -> 2408 | pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+~  runtime/protocol.mbt 2153 -> 2312 | impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+~  runtime/protocol.mbt 2160 -> 2319 | impl RuntimeHook with fn on_rollback(_self, _tx_id) {
+   async_computations/managed_effects_ddl.mbt 3 -> 3 | pub let outbox_table_name : String = "_Outbox_"
+   async_computations/managed_effects_ddl.mbt 32 -> 32 | pub fn compile_outbox_ddl(
+===== HX-122 8efac75
+   computations/lookup.mbt 468 -> 468 | pub fn LookupHandle::new(
+   computations/lookup.mbt 486 -> 486 | }
+   computations/lookup.mbt 476 -> 476 | ignore(callbacks)
+   computations/agg_common.mbt 2062 -> 2062 | async fn find_all_host_ids(
+   computations/agg_common.mbt 2815 -> 2815 | async fn fetch_join_links_for_host(
+   computations/lookup.mbt 828 -> 828 | None => return @runtime.ComputationOutput::Skip
+   computations/lookup.mbt 967 -> 967 | @runtime.ComputationOutput::Skip
+   computations/lookup.mbt 969 -> 969 | @runtime.ComputationOutput::RecordPatch(patch)
+   computations/lookup.mbt 1212 -> 1212 | _ => @runtime.ComputationOutput::Skip
+   computations/lookup.mbt 1227 -> 1227 | _ => @runtime.ComputationOutput::Skip
+   computations/lookup.mbt 1240 -> 1240 | @runtime.ComputationOutput::Skip
+~  runtime/protocol.mbt 1755 -> 1895 | pub fn ComputationRegistry::build_handle_from_binding(
+~  runtime/pkg.generated.mbti 451 -> 450 | pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/protocol.mbt 1773 -> 1913 | let pinned = if reported.source_key() == declared.source_key() {
+~  runtime/protocol.mbt 1776 -> 1916 | state_machine_target(reported, declared, state_machine_owned)
+~  runtime/protocol.mbt 2030 -> 2189 | guard declared_async_computation(schema, key) is Some(declared) else {
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/scheduler.mbt 1437 -> 1437 | authorize_output_write(
+   migration/computation_writes.mbt 61 -> 61 | authorize_rebuild_write(
+~  runtime/write_authorization.mbt 170 -> 163 | pub fn authorize_computation_write(
+===== OV-001 8efac75
+   runtime/protocol.mbt 104 -> 104 | Value(@driver.SqlValue)
+   runtime/pkg.generated.mbti 276 -> 276 | Value(@driver.SqlValue)
+~  runtime/scheduler.mbt 1590 -> 1606 | ComputationOutput::Value(new_val) => {
+~  runtime/scheduler.mbt 1604 -> 1620 | let change = ctx.storage.change_global_value_in_tx(
+~  runtime/scheduler.mbt 1603 -> 1619 | authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+~  runtime/scheduler.mbt 1617 -> 1633 | apply_record_patch_in_tx(
+~  runtime/scheduler.mbt 1627 -> 1643 | apply_record_patch_in_tx(
+   runtime/scheduler.mbt 1437 -> 1437 | authorize_output_write(
+~  runtime/scheduler.mbt 1636 -> 1652 | raise RuntimeError::ComputationFailed(
+~  runtime/scheduler.mbt 1641 -> 1657 | ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
+~  runtime/scheduler.mbt 1594 -> 1610 | notify_sync_output_produced(
+   runtime/async_hook.mbt 88 -> 88 | async fn notify_sync_output_produced(
+   migration/recompute_executor.mbt 2712 -> 2712 | @runtime.ComputationOutput::Value(new_val) =>
+   migration/recompute_executor.mbt 2600 -> 2600 | async fn write_migration_scalar_value_in_tx(
+   migration/recompute_executor.mbt 2611 -> 2611 | authorize_rebuild_write(storage, owner, GlobalValue(key~))
+   migration/recompute_executor.mbt 2612 -> 2612 | let change = storage.change_global_value_in_tx(
+   migration/recompute_executor.mbt 2626 -> 2626 | write_computation_columns_in_tx(
+   migration/computation_writes.mbt 61 -> 61 | authorize_rebuild_write(
+   migration/recompute_executor.mbt 2636 -> 2636 | @runtime.ComputationTarget::Properties(..)
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+   migration/computation_writes.mbt 5 -> 5 | fn rebuilt_computation_owner(
+~  runtime/write_authorization.mbt 170 -> 163 | pub fn authorize_computation_write(
+   storage/global_state.mbt 255 -> 255 | ("key", "TEXT"),
+   storage/global_state.mbt 260 -> 260 | ("value_bytes", "BYTEA"),
+   runtime/scheduler.mbt 1444 -> 1444 | hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+   migration/computation_writes.mbt 79 -> 79 | if patch.get(@core.hard_deletion_property_name) is Some(value) &&
+===== OV-002 39cf46a
+   runtime/protocol.mbt 105 -> 105 | RecordPatch(Map[String, @driver.SqlValue])
+~  runtime/pkg.generated.mbti 283 -> 277 | RecordPatch(Map[String, @driver.SqlValue])
+~  runtime/scheduler.mbt 1520 -> 1546 | async fn apply_computation_output(
+~  runtime/scheduler.mbt 1562 -> 1580 | ComputationOutput::RecordPatch(patch) => {
+~  runtime/scheduler.mbt 1416 -> 1418 | async fn apply_record_patch_in_tx(
+~  runtime/scheduler.mbt 1435 -> 1437 | authorize_output_write(
+~  migration/recompute_executor.mbt 2699 -> 2700 | @runtime.ComputationOutput::RecordPatch(patch) =>
+~  migration/computation_writes.mbt 61 -> 52 | async fn write_computation_columns_in_tx(
+~  migration/computation_writes.mbt 70 -> 61 | authorize_rebuild_write(
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/protocol.mbt 170 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 184 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 256 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 1971 -> 2171 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1998 -> 2198 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2014 -> 2214 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+~  runtime/pkg.generated.mbti 311 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 450 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 317 -> 430 | fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
+~  runtime/protocol.mbt 1843 -> 2033 | self.inner.plan_incremental(event).settled()
+!! runtime/protocol.mbt 1857 -> None | self.inner.compute_full(ctx, id).settled()
+!! runtime/protocol.mbt 1868 -> None | self.inner.compute_incremental(ctx, event, id, last).settled()
+!! runtime/protocol.mbt 1889 -> None | self.inner.apply_event(ctx, event, id, last).settled()
+===== OV-004 8efac75
+   runtime/protocol.mbt 107 -> 107 | Skip
+   runtime/pkg.generated.mbti 279 -> 279 | Skip
+~  runtime/scheduler.mbt 1534 -> 1558 | ComputationOutput::Skip => ()
+   migration/recompute_executor.mbt 2660 -> 2660 | @runtime.ComputationOutput::Skip =>
+   migration/recompute_executor.mbt 2670 -> 2670 | write_computation_columns_in_tx(
+   migration/recompute_executor.mbt 2677 -> 2677 | write_migration_scalar_value_in_tx(
+   migration/recompute_executor.mbt 2626 -> 2626 | write_computation_columns_in_tx(
+   migration/recompute_executor.mbt 4100 -> 4100 | false,
+   migration/keyset_batch.mbt 1600 -> 1600 | false,
+   migration/recompute_executor.mbt 3516 -> 3516 | let target = owner.target
+   migration/keyset_batch.mbt 793 -> 793 | let target = owner.target
+   migration/recompute_executor.mbt 4145 -> 4145 | is_prop_takeover && comp_manifest.computation_type != "Lookup",
+   migration/keyset_batch.mbt 1701 -> 1701 | is_prop_takeover &&
+   migration/computation_writes.mbt 61 -> 61 | authorize_rebuild_write(
+~  runtime/write_authorization.mbt 170 -> 163 | pub fn authorize_computation_write(
+   migration/computation_writes.mbt 5 -> 5 | fn rebuilt_computation_owner(
+   runtime/scheduler.mbt 1333 -> 1333 | _ => false
+===== OV-006 8efac75
+   runtime/protocol.mbt 109 -> 109 | FullRecomputeFallback(String)
+   runtime/pkg.generated.mbti 281 -> 281 | FullRecomputeFallback(String)
+~  runtime/scheduler.mbt 2280 -> 2295 | ComputationOutput::FullRecomputeFallback(_) => {
+~  runtime/scheduler.mbt 2304 -> 2319 | ComputationOutput::FullRecomputeFallback(_) =>
+~  runtime/scheduler.mbt 2281 -> 2296 | out = handle.compute_full(handle_ctx, host_id)
+~  runtime/scheduler.mbt 2305 -> 2320 | out = handle.compute_full(handle_ctx, host_id)
+~  runtime/scheduler.mbt 1535 -> 1559 | ComputationOutput::FullRecomputeFallback(_) => ()
+   migration/recompute_executor.mbt 2688 -> 2688 | @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+~  runtime/scheduler.mbt 1532 -> 1556 | emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+   migration/recompute_executor.mbt 2658 -> 2658 | emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+===== OV-007 8efac75
+~  async_computations/pkg.generated.mbti 110 -> 113 | SyncValue(@driver.SqlValue)
+~  async_computations/handle.mbt 302 -> 320 | AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
+~  async_computations/handle.mbt 519 -> 537 | execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+~  async_computations/handle.mbt 533 -> 551 | execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+===== OV-008 8efac75
+~  async_computations/handle.mbt 304 -> 322 | AsyncComputeOutcome::SyncEntityRecords(records) => {
+~  async_computations/pkg.generated.mbti 111 -> 114 | SyncEntityRecords(Array[Map[String, @driver.SqlValue]])
+~  async_computations/handle.mbt 305 -> 323 | apply_return_result_in_tx(
+   async_computations/handle.mbt 133 -> 133 | async fn replace_entity_records_in_tx(
+   async_computations/handle.mbt 222 -> 222 | raise @runtime.RuntimeError::Unsupported(
+   async_computations/handle.mbt 139 -> 139 | let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+   async_computations/handle.mbt 141 -> 141 | let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+~  async_computations/handle.mbt 312 -> 330 | @runtime.ComputationOutput::Mutations
+!! runtime/protocol.mbt 1048 -> None | self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+!! runtime/protocol.mbt 863 -> None | self.authorize_write(
+~  runtime/write_authorization.mbt 223 -> 216 | (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+~  runtime/write_authorization.mbt 229 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 188 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+===== OV-009 8efac75
+~  async_computations/handle.mbt 314 -> 332 | AsyncComputeOutcome::SyncRelationLinks(links) => {
+~  async_computations/pkg.generated.mbti 112 -> 115 | SyncRelationLinks(Array[AsyncRelationLink])
+~  async_computations/handle.mbt 315 -> 333 | apply_return_result_in_tx(
+   async_computations/handle.mbt 147 -> 147 | async fn replace_relation_links_in_tx(
+   async_computations/handle.mbt 232 -> 232 | _ =>
+   async_computations/handle.mbt 153 -> 153 | let existing = ctx.find_relations(relation_name)
+   async_computations/handle.mbt 161 -> 161 | let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
+   async_computations/handle.mbt 168 -> 168 | let _ = ctx.create_owned_relation(
+~  async_computations/handle.mbt 322 -> 340 | @runtime.ComputationOutput::Mutations
+!! runtime/protocol.mbt 1141 -> None | self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+!! runtime/protocol.mbt 1075 -> None | self.authorize_write(
+~  runtime/write_authorization.mbt 237 -> 230 | ) if relation == owned =>
+~  runtime/write_authorization.mbt 242 -> 235 | if owned_by_other(relation, column) {
+~  runtime/write_authorization.mbt 188 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+===== OV-013 8efac75
+~  async_computations/pkg.generated.mbti 116 -> 119 | Skip
+~  async_computations/handle.mbt 301 -> 319 | AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
+~  async_computations/handle.mbt 519 -> 537 | execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+~  async_computations/handle.mbt 533 -> 551 | execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+~  runtime/protocol.mbt 1789 -> 1929 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2198 | out.push(PinnedHandle::{
+   runtime/pkg.generated.mbti 305 -> 305 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+~  runtime/pkg.generated.mbti 445 -> 444 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit

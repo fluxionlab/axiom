@@ -1,0 +1,171 @@
+///|
+/// Probes of the acceptance of lane D, third step: TR-101, TR-111, HX-085, HX-086. SQLite only.
+async fn r3_controller() -> @runtime.Controller {
+  let put = fn(name : String) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=@core.ActionKind::Create),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "r3",
+      entities=[
+        @core.Entity::new("R3Box", properties=[@core.Property::string("name")]),
+      ],
+      interactions=[put("Put"), put("Slow")],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    @driver.SqliteDriver::open_memory(),
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+    config=@runtime.ControllerConfig::new(run_retention_after_dispatch=true),
+  )
+  for name in ["Put", "Slow"] {
+    ctrl.register_action(name, async fn(write, _ctx) {
+      if name == "Slow" {
+        @async.sleep(200)
+      }
+      let _ = write.create_fact(
+        "R3Box",
+        Map([("name", @driver.SqlValue::Text(name))]),
+      )
+    })
+  }
+  ctrl.setup()
+  ctrl
+}
+
+///|
+async fn r3_said(f : async () -> Unit) -> String {
+  try {
+    f()
+    "ok"
+  } catch {
+    @runtime.RuntimeError::BusinessTransactionBoundary(code~, message~, ..) =>
+      (match code {
+        Aborted => "Aborted"
+        Reentrant => "Reentrant"
+        _ => "other code"
+      }) +
+      " (" +
+      message +
+      ")"
+    _ => "another error"
+  }
+}
+
+///|
+async fn r3_rows(ctrl : @runtime.Controller) -> String {
+  let names : Array[String] = []
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="count"),
+    async fn(bt) {
+      for r in bt.find_records("R3Box") {
+        if r.get("name") is Some(@driver.SqlValue::Text(s)) {
+          names.push(s)
+        }
+      }
+    },
+  )
+  "rows of R3Box [" + names.join(",") + "]"
+}
+
+///|
+async test "r3: when a dispatch of a scope is refused, and what is written" {
+  let none = @runtime.InteractionContext::new()
+  for case_ in ["dispatch running", "savepoint open", "transaction ended", "savepoint ended"] {
+    let ctrl = r3_controller()
+    let kept : Ref[@runtime.BusinessTransactionScope?] = Ref(None)
+    let said = Ref("")
+    let try_ = async fn(scope : @runtime.BusinessTransactionScope) {
+      said.val = r3_said(async fn() { let _ = scope.dispatch("Put", none) })
+    }
+    let _ = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(
+        name="r3",
+        on_dispatch_error=Continue,
+      ),
+      async fn(bt) {
+        kept.val = Some(bt)
+        match case_ {
+          "dispatch running" =>
+            @async.with_task_group(fn(group) {
+              group.spawn_bg(async fn() { let _ = bt.dispatch("Slow", none) })
+              group.spawn_bg(async fn() {
+                @async.sleep(50)
+                try_(bt)
+              })
+            })
+          "savepoint open" => bt.with_savepoint(async fn(_sp) { try_(bt) })
+          "savepoint ended" => {
+            bt.with_savepoint(async fn(sp) { kept.val = Some(sp) })
+            try_(kept.val.unwrap())
+          }
+          _ => ()
+        }
+      },
+    )
+    if case_ == "transaction ended" {
+      try_(kept.val.unwrap())
+    }
+    println(case_ + " | " + said.val + " | " + r3_rows(ctrl))
+  }
+}
+
+///|
+async test "r3: the callback of scope.run_in_business_transaction is not called; the scope of a savepoint is another one" {
+  let none = @runtime.InteractionContext::new()
+  let ctrl = r3_controller()
+  let called = Ref(false)
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="r3", on_dispatch_error=Continue),
+    async fn(bt) {
+      let said = r3_said(async fn() {
+        bt.run_in_business_transaction(
+          @runtime.BusinessTransactionOptions::new(name="inner"),
+          async fn(_b) { called.val = true },
+        )
+        |> ignore
+      })
+      println("inner transaction | " + said + " | called " + called.val.to_string())
+      bt.with_savepoint(async fn(sp) {
+        let outer = r3_said(async fn() { let _ = bt.dispatch("Put", none) })
+        let inner = r3_said(async fn() { let _ = sp.dispatch("Put", none) })
+        println("in a savepoint | outer " + outer + " | given " + inner)
+      })
+    },
+  )
+  println(r3_rows(ctrl))
+}
+
+///|
+async test "r3: retention after a dispatch, alone and in a business transaction" {
+  let none = @runtime.InteractionContext::new()
+  let ctrl = r3_controller()
+  println(
+    "alone | retention " +
+    (ctrl.dispatch("Put", none).entity_retention is Some(_)).to_string(),
+  )
+  let done = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="r3"),
+    async fn(bt) {
+      for _i in 0..<2 {
+        let r = bt.dispatch("Put", none)
+        println(
+          "in a transaction | retention " +
+          (r.entity_retention is Some(_)).to_string(),
+        )
+      }
+    },
+  )
+  println(
+    "the transaction | retention " +
+    (done.entity_retention is Some(_)).to_string() +
+    " | of its dispatches " +
+    done.dispatch_results
+    .map(r => (r.entity_retention is Some(_)).to_string())
+    .join(","),
+  )
+}

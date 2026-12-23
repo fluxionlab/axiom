@@ -12,7 +12,10 @@ test "decode_row_to_fields normalizes non-zero SQLite Bool ints and falls back t
   ])
   let schema = @core.Schema::new(entities=[item])
   let storage = ERStorage::new(schema, @driver.Dialect::Sqlite)
-  let mapping = storage.table_map.get_entity("DecodeWbItem").unwrap()
+  let mapping = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("DecodeWbItem")
+    .unwrap()
 
   // Simulate an unaliased raw SQLite SqlRow carrying physical column names
   let col_active = mapping.column_by_property.get("isActive").unwrap()

@@ -622,7 +622,10 @@ async test "unsupported index method graceful degradation on SQLite vs strict de
     @driver.Dialect::Sqlite,
   )
   graceful_storage.setup(drv2)
-  let tbl_name = graceful_storage.table_map.get_entity("SearchDoc").unwrap().table_name
+  let tbl_name = graceful_storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("SearchDoc")
+    .unwrap().table_name
   let expected_btree_idx = @storage.managed_index_name(tbl_name, "idx_title")
   let expected_gin_idx = @storage.managed_index_name(tbl_name, "idx_tags_gin")
   let expected_hnsw_idx = @storage.managed_index_name(tbl_name, "idx_emb_hnsw")
@@ -673,7 +676,10 @@ async test "unsupported index method graceful degradation on SQLite vs strict de
       ignore_unsupported_index_methods=true,
     )
     pg_storage.setup(pg_drv)
-    let pg_tbl_name = pg_storage.table_map.get_entity("SearchDoc").unwrap().table_name
+    let pg_tbl_name = pg_storage
+      .table_map(@kernel.Cap::mint())
+      .get_entity("SearchDoc")
+      .unwrap().table_name
     let pg_gin_idx = @storage.managed_index_name(pg_tbl_name, "idx_tags_gin")
     let pg_hnsw_idx = @storage.managed_index_name(pg_tbl_name, "idx_emb_hnsw")
     let pg_idxs = pg_drv.query(

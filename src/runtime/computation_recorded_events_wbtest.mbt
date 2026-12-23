@@ -169,7 +169,7 @@ async test "computation recorded events: scoped contexts share one list, taking 
       storage~,
       tx~,
       now_ms=0L,
-      hooks=[],
+      hooks=RuntimeHooks::of_application([]),
     )
     let returned : Array[@storage.RecordMutationEvent] = []
     let _ = hook_ctx.advance_external_process_fence(

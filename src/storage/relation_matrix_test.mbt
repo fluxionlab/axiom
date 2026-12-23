@@ -151,22 +151,37 @@ async fn verify_complete_relation_matrix(
   storage.setup(driver)
 
   // 1. Verify EntityToTableMap layouts and is_target_reliance flags
-  let r_pass = storage.table_map.get_relation("PersonPassport").unwrap()
+  let r_pass = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("PersonPassport")
+    .unwrap()
   assert_false(r_pass.is_target_reliance)
   assert_true(r_pass.layout is @storage.RelationLayout::InlineForeignKey(..))
 
-  let r_sec = storage.table_map.get_relation("PersonSecret").unwrap()
+  let r_sec = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("PersonSecret")
+    .unwrap()
   assert_true(r_sec.is_target_reliance)
   assert_true(r_sec.layout is @storage.RelationLayout::InlineForeignKey(..))
 
-  let r_lock = storage.table_map.get_relation("PersonLocker").unwrap()
+  let r_lock = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("PersonLocker")
+    .unwrap()
   assert_true(r_lock.layout is @storage.RelationLayout::JoinTable(..))
   assert_true(r_lock.column_by_property.contains("pin"))
 
-  let r_pt = storage.table_map.get_relation("ProjectTasks").unwrap()
+  let r_pt = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("ProjectTasks")
+    .unwrap()
   assert_true(r_pt.layout is @storage.RelationLayout::JoinTable(..))
 
-  let r_tl = storage.table_map.get_relation("TaskLead").unwrap()
+  let r_tl = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("TaskLead")
+    .unwrap()
   assert_true(r_tl.layout is @storage.RelationLayout::JoinTable(..))
 
   let events : Array[@storage.RecordMutationEvent] = []

@@ -4003,7 +4003,7 @@ async fn run_df_fuzz_seed(
     @driver.SqlValue::Int(pg_seq_offset),
   ])
 
-  let bijection = DfIdBijection::new(sql_storage.table_map)
+  let bijection = DfIdBijection::new(sql_storage.table_map(@kernel.Cap::mint()))
   let seq_ref : Ref[Int64] = { val: 1L, }
   let mut sql_snap = take_df_snapshot(
     sql_storage,

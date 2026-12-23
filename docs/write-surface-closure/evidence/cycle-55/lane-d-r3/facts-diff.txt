@@ -1,0 +1,28 @@
+=== lane-c-a5a/facts.sh (OV rows)
+> src/async_computations/engine.mbt:: (entry.def.async_return)(rctx, task.result, task.args)
+< src/async_computations/engine.mbt:: let apply_res = (entry.def.async_return)(rctx, task.result, task.args) cat
+> src/async_computations/handle.mbt:: (def.async_return)(rctx, Some(result), args)
+< src/async_computations/handle.mbt:: let applied = (def.async_return)(rctx, Some(result), args) catch {
+> src/runtime/protocol.mbt: pub async fn ComputationContext::schedule_timer line 
+=== lane-c-a6a/facts.sh (HX-062, HX-073, HX-079, HX-122)
+< src/computations/scoped_sequence.mbt:: driver.commit(tx) catch {
+< src/computations/scoped_sequence.mbt:: let _ = driver.rollback(tx) catch { _ => () }
+=== lane-c-a7a/facts.sh (HX-088)
+> src/computations/scoped_sequence.mbt:: return @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(t
+> src/computations/trace_and_callbacks.mbt:: ctx.lend(@kernel.Cap::mint(), "callback", name, callback)
+=== lane-c-a6a/reached.py (TR-094, TR-097)
+>  capability : task_table_event_name_collision
+>  ddl_executor.mbt:- require_distinct_async_task_tables
+=== lane-b-m06/premises.sh (TR-111; lane-b-savepoint/premises.txt)
+< == (1) the methods and types M- deleted: lines of the interface files on b7c9f6ca that name them, and the comm
+> == (1) the methods and types M- deleted: lines of the interface files on 36265844 that name them, and the comm
+=== lane-b-m06/premises.sh (TR-100, TR-101, HX-058, HX-085)
+< == (1) the methods and types M- deleted: lines of the interface files on fb0990e that name them, and the commi
+> == (1) the methods and types M- deleted: lines of the interface files on 36265844 that name them, and the comm
+< business_transaction.mbt 3 self.tx.rollback_to_savepoint(
+> business_transaction.mbt 1 self.tx.rollback_to_savepoint(
+> business_transaction.mbt 1 self.tx.tx_id(
+< business_transaction.mbt 3 self.tx.tx_id(
+< business_transaction.mbt 6 self.tx.release_savepoint(
+> business_transaction.mbt 4 self.tx.release_savepoint(
+> src/runtime/business_transaction.mbt:: let inner : BusinessTransactionScope = {

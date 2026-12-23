@@ -572,7 +572,9 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
         }
         Some(hid) =>
           if current_value is None {
-            let exists = if ctx.table_map().is_relation_or_relation_view(entity) {
+            let exists = if ctx
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity) {
               ctx.find_relation_by_id(entity, hid)
             } else {
               ctx.find_one(

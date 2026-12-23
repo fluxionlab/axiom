@@ -1,0 +1,27 @@
+///|
+#cfg(target="js")
+#external
+type AccJs
+
+///|
+#cfg(target="js")
+fn[T] acc_js(x : T) -> AccJs = "%identity"
+
+///|
+#cfg(target="js")
+extern "js" fn acc_report_(a : AccJs, b : AccJs) -> Unit =
+  #| (a, b) => {
+  #|   const walk = root => { const seen = new Map(); const st = [[root, '']]; while (st.length) { const [o, p] = st.pop(); if (o === null || typeof o !== 'object' || seen.has(o)) continue; seen.set(o, p); if (ArrayBuffer.isView(o)) continue; for (const k of Object.keys(o)) st.push([o[k], p + '.' + k]); } return seen; };
+  #|   const x = walk(a), y = walk(b); const out = []; let m = 0;
+  #|   const mutable = o => Array.isArray(o) || ArrayBuffer.isView(o) || ('entries' in o && 'head' in o) || ('entries' in o && 'size' in o);
+  #|   for (const [o, p] of x) if (mutable(o)) { m++; if (y.has(o)) out.push(p + ' = ' + y.get(o)); }
+  #|   console.log('ACCMAP containers ' + m + ' shared ' + out.length + ' ' + out.slice(0, 5).join(' ; '));
+  #| }
+
+///|
+#cfg(target="js")
+fn acc_report(m : EntityToTableMap, s : @core.Schema) -> Unit { acc_report_(acc_js(m), acc_js(s)) }
+
+///|
+#cfg(not(target="js"))
+fn acc_report(_m : EntityToTableMap, _s : @core.Schema) -> Unit { () }
