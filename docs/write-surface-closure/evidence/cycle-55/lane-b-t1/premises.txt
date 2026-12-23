@@ -1,0 +1,111 @@
+commit 3292a25a
+
+## 1 ActionWriteContext: private fields, points of construction, where handlers are kept
+16
+2
+src/runtime/controller.mbt:3657:        let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:1336:  self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3653:    match self.action_handlers.get(interaction_name) {
+
+## 2 who calls the private functions a dispatch runs in
+src/runtime/business_transaction.mbt:628:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/post_commit.mbt:388:  self.controller.dispatch_with_post_commit_depth(
+src/runtime/post_commit.mbt:418:  self.controller.dispatch_event_source_with_post_commit_depth(
+src/runtime/compliance.mbt:1341:async fn Controller::erase_subject_in_tx(
+src/runtime/compliance.mbt:2364:      let (rep, blobs) = self.erase_subject_in_tx(
+src/runtime/controller.mbt:3372:async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3394:    self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3441:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3767:        self.erase_subject_in_tx(
+src/runtime/controller.mbt:4075:  self.dispatch_with_post_commit_depth(
+src/runtime/controller.mbt:4084:async fn Controller::dispatch_with_post_commit_depth(
+src/runtime/controller.mbt:4190:        self.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:4418:  self.dispatch_event_source_with_post_commit_depth(
+src/runtime/controller.mbt:4427:async fn Controller::dispatch_event_source_with_post_commit_depth(
+
+## 3 PostCommitContext: points of construction, who calls run_post_commit_handlers, who calls the phase
+src/runtime/business_transaction.mbt:1291:    let (phase, se_results) = self.run_post_commit_phase(
+src/runtime/post_commit.mbt:670:async fn Controller::run_post_commit_handlers(
+src/runtime/post_commit.mbt:687:      let pc_ctx : PostCommitContext = {
+src/runtime/post_commit.mbt:837:async fn Controller::run_post_commit_phase(
+src/runtime/post_commit.mbt:850:  self.run_post_commit_handlers(
+src/runtime/post_commit.mbt:937:  self.run_post_commit_handlers(
+src/runtime/controller.mbt:4276:    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4783:    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+
+## 4 own calls of storage writes and of the blob store, in each private function
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3520:       let claim = self.storage.claim_dispatch_idempotency_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3627:     let event_rec = insert_entity_row_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3835:       let _ = self.storage.update_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3917:       let ok = self.storage.finish_dispatch_idempotency_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4576:               let claim = self.storage.claim_dispatch_idempotency_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4622:               let event_rec = insert_entity_row_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4699:               let ok = self.storage.finish_dispatch_idempotency_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:1875:             let deleted = self.storage.delete_relation_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:1926:                 let _ = self.storage.update_relation_by_id_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2086:         let deleted = self.storage.delete_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2140:               let updated = self.storage.update_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2281:   let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
+reclaim_committed_external_blobs src/runtime/compliance.mbt:1319:           let _ = store.delete(desc.uri) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:3085:                   let desc = store.put(raw) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:3097:               let desc = store.put(b) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:3109:               let desc = store.put(raw) catch {
+raw .execute( and .query( in the three files: 0
+
+## 5 who serializes a payload, thus puts blobs
+src/runtime/business_transaction.mbt:549:            let payload_json = self.controller.serialize_interaction_payload_json(
+src/runtime/business_transaction.mbt:714:            self.controller.serialize_interaction_payload_json(
+src/runtime/controller.mbt:3610:    let payload_json = self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:4138:          let payload_json = self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:4249:          self.serialize_interaction_payload_json(
+
+## 6 each write method of ActionWriteContext: guard, storage call, the array its events go to
+create_fact src/runtime/controller.mbt:562:     self.derived_guard.check_action_create(
+create_fact src/runtime/controller.mbt:567:     insert_entity_row_in_tx(
+create_fact src/runtime/controller.mbt:572:       written,
+create_facts_batch src/runtime/controller.mbt:601:       self.derived_guard.check_action_create(
+create_facts_batch src/runtime/controller.mbt:607:     insert_entity_rows_in_tx(
+create_facts_batch src/runtime/controller.mbt:612:       written,
+update_fact src/runtime/controller.mbt:640:       written,
+update_fact src/runtime/controller.mbt:645:     self.derived_guard.check_action_update(
+update_fact src/runtime/controller.mbt:665:     self.storage.update_in_tx(
+update_fact src/runtime/controller.mbt:671:       written,
+delete_fact src/runtime/controller.mbt:690:       written,
+delete_fact src/runtime/controller.mbt:695:     self.derived_guard.check_delete(entity_name)
+delete_fact src/runtime/controller.mbt:696:     self.storage.delete_in_tx(
+delete_fact src/runtime/controller.mbt:701:       written,
+create_relation src/runtime/controller.mbt:727:     self.derived_guard.check_relation_write(relation_name, properties)
+create_relation src/runtime/controller.mbt:728:     insert_relation_link_in_tx(
+create_relation src/runtime/controller.mbt:735:       written,
+update_relation src/runtime/controller.mbt:759:     self.derived_guard.check_relation_write(relation_name, properties)
+update_relation src/runtime/controller.mbt:760:     self.storage.update_relation_by_id_in_tx(
+update_relation src/runtime/controller.mbt:766:       written,
+delete_relation src/runtime/controller.mbt:781:     self.derived_guard.check_relation_delete(relation_name)
+delete_relation src/runtime/controller.mbt:782:     self.storage.delete_relation_in_tx(
+delete_relation src/runtime/controller.mbt:788:       written,
+atomic_increment src/runtime/controller.mbt:1008:     record_tx_baseline_after_atomic(
+atomic_increment src/runtime/controller.mbt:1016:     let pre_read = pre_read_tx_baseline_if_needed(
+atomic_increment src/runtime/controller.mbt:1023:     let next_val = self.storage.atomic_increment_in_tx(
+atomic_compare_and_set src/runtime/controller.mbt:1046:       record_tx_baseline_after_atomic(
+atomic_compare_and_set src/runtime/controller.mbt:1055:     let pre_read = pre_read_tx_baseline_if_needed(
+atomic_compare_and_set src/runtime/controller.mbt:1062:     let ok = self.storage.atomic_compare_and_set_in_tx(
+
+## 7 contexts that only read: methods other than reads and the refusing dispatch
+0
+
+## 8 retention: propagation and deletion
+81:fn Controller::can_use_direct_window_cap_delete(
+191:      let deleted = self.storage.delete_in_tx(
+200:      sched.propagate_with_async_hooks(
+242:  if self.can_use_direct_window_cap_delete(sched, entity_name) {
+244:      self.storage.delete_beyond_cap_window_in_tx(
+281:      let deleted = self.storage.delete_in_tx(
+290:      sched.propagate_with_async_hooks(
+365:      let deleted = self.storage.delete_in_tx(
+374:      sched.propagate_with_async_hooks(
+
+## 9 DerivedFieldGuard: checksum of its functions, with this commit and the ones of the last adjudication
+3292a25a 8530cac2bd0c
+de04ad1 8530cac2bd0c
+7a7b9b8 8530cac2bd0c
+0a81e35 8530cac2bd0c
