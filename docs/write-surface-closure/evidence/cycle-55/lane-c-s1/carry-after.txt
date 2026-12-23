@@ -1,0 +1,21 @@
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+TR-007	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-008	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-009	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-010	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-011	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-012	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-015	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-017	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-018	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-019	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-022	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-025	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-031	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-032	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-035	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-037	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-054	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-071	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+# 重裁 0: 
+# 沿用 18: TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-015 TR-017 TR-018 TR-019 TR-022 TR-025 TR-031 TR-032 TR-035 TR-037 TR-054 TR-071

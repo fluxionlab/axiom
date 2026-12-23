@@ -1,0 +1,26 @@
+declaration	reason read on	there	on ccf1a69	text
+mark_task_status_in_tx	5031a92	src/async_computations/engine.mbt:584	src/async_computations/engine.mbt:1016	same
+detach_host_tasks_on_delete_in_tx	d7035e6	src/async_computations/engine.mbt:300	src/async_computations/engine.mbt:677	same
+cancel_pending_external_process_timeouts_in_tx	d7035e6	src/async_computations/external_process.mbt:904	src/async_computations/external_process.mbt:947	same
+insert_outbox_entry_in_tx	d7035e6	src/async_computations/outbox.mbt:1789	src/async_computations/outbox.mbt:1808	same
+refresh_pending_trigger_payload_in_tx	d7035e6	src/async_computations/scheduled_trigger.mbt:566	src/async_computations/scheduled_trigger.mbt:576	same
+apply_pre_recompute_constraint_cleanup_in_tx	d7035e6	src/migration/ddl_executor.mbt:1533	src/migration/ddl_executor.mbt:1656	same
+ensure_entity_identity_index_for_entity_in_tx	d7035e6	src/migration/ddl_executor.mbt:1593	src/migration/ddl_executor.mbt:1716	same
+ensure_entity_identity_indexes_in_tx	d7035e6	src/migration/ddl_executor.mbt:1624	src/migration/ddl_executor.mbt:1747	same
+MigrationLockGuard::heartbeat	d7035e6	src/migration/lock.mbt:387	src/migration/lock.mbt:387	same
+invalidate_async_task_table_by_name_in_tx	d7035e6	src/migration/recompute_executor.mbt:1630	src/migration/recompute_executor.mbt:1634	same
+apply_fact_backfill_row_in_tx	d7035e6	src/migration/recompute_executor.mbt:172	src/migration/recompute_executor.mbt:173	same
+mark_migration_op_complete_in_tx	d7035e6	src/migration/run_state.mbt:651	src/migration/run_state.mbt:651	same
+update_migration_run_phase_in_tx	d7035e6	src/migration/run_state.mbt:923	src/migration/run_state.mbt:923	same
+update_migration_run_checkpoint_in_tx	d7035e6	src/migration/run_state.mbt:965	src/migration/run_state.mbt:965	same
+try_backfill_fact_property_set_sql_in_tx	6ccb8df	src/migration/set_backfill.mbt:842	src/migration/set_backfill.mbt:842	same
+impl @driver.TransactionConn for FaultInjectingTxConn :: query	6ccb8df	src/migration/fault_injector.mbt:489	src/migration/fault_injector.mbt:489	same
+impl @driver.TransactionConn for FaultInjectingTxConn :: execute	6ccb8df	src/migration/fault_injector.mbt:501	src/migration/fault_injector.mbt:501	same
+impl @driver.DatabaseDriver for FaultInjectingDriver :: query	6ccb8df	src/migration/fault_injector.mbt:549	src/migration/fault_injector.mbt:549	same
+impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	6ccb8df	src/migration/fault_injector.mbt:564	src/migration/fault_injector.mbt:564	same
+insert_pending_task_in_tx	c74be0f	src/async_computations/engine.mbt:529	src/async_computations/engine.mbt:543	same
+invalidate_unapplied_in_tx	c74be0f	src/async_computations/engine.mbt:476	src/async_computations/engine.mbt:490	same
+upsert_scheduled_trigger_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:372	src/async_computations/scheduled_trigger.mbt:382	same
+cancel_scheduled_trigger_by_key_in_tx	c74be0f	src/async_computations/scheduled_trigger.mbt:518	src/async_computations/scheduled_trigger.mbt:528	same
+clear_waiting_timers_in_tx	ccf1a69	src/migration/computation_succession.mbt:85	src/migration/computation_succession.mbt:85	same
+# not the same: 0 (positions are those of the normalised trees)

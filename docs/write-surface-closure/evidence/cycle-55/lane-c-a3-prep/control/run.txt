@@ -1,0 +1,20 @@
+# batch A3 on b1e39fd, cycle 55, documents of b1e39fdd
+exclusion added for this run, not accepted yet: clear_waiting_timers_in_tx	evidence/cycle-55/lane-c-a3-prep/exclusion.md
+step (7) took 407 s; every part exits 0 but: batches exit 1
+ok    every part of step (7) but the batches exits 0
+FAIL  P1 from all entries reports nothing, every exclusion is used once
+ok    every excluded declaration reads as when its reason was read
+ok    no closing row fails
+FAIL  every row left is in one batch, batches in order (a batch over the limit is printed below and not a failure here)
+P1: REPORT	src/runtime/protocol.mbt:1353	ComputationContext::atomic_delta_owned
+P1: REPORT	src/runtime/protocol.mbt:1353	ComputationContext::atomic_delta_owned
+unadjudicated-m04-rows: 357
+# over the limit: A8 31 20
+# condition (1): entries 268 reached 407 guarded-stops 31 unguarded write declarations 1 excluded 24 -> False
+# condition (2): 6 probe files on native and js, all passed -> False
+declarations the wording rests on that have changed since it was read: atomic_delta_owned: ComputationContext::atomic_delta_owned
+planned 106, in batches.py now 0; with a group 0 in 0 groups, left 106
+planned rows that are not B3 any more: 106 AD-009 HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 
+FAIL  a3_rows.py: rows go with a group
+took 408 s
+result: not to be handed in
