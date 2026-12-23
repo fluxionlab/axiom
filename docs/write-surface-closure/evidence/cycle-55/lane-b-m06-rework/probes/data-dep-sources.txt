@@ -1,5 +1,5 @@
 The probe of the acceptor of lane D (../../lane-d-acceptor/probes/zz_own_async_test.mbt.txt), run again at 7ede67cd, where the three lanes are merged.
-Lines of the test "zq secrets"; the other two tests of the file gave the lines of ../../lane-d-acceptor/probes/own-async.txt.
+Lines of the test "zq secrets"; the lines of all three tests are compared with ../../lane-d-acceptor/probes/own-async.txt in data-dep-sources-compare.txt.
 == native, 7ede67cd
 ZQ secrets | sqlite | the action read it; reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_own_async_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0
 ZQ secrets | pg | the action read it; reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_own_async_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0

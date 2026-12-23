@@ -1,0 +1,14 @@
+$ python3 -I docs/write-surface-closure/evidence/cycle-55/lane-b-m06-rework/probes/data-dep-sources-compare.py <output of the run at 7ede67cd>
+native: kept 624, printed 622
+  only kept (1): ZQ idempotency record of the update of Extra.y | sqlite | not changed | \"$old_record\":null,\"$changed_keys\"
+  only kept (1): ZQ idempotency record of the update of Extra.y | sqlite | Extra added after setup | \"$old_record\":{\"$fields\":{\"id\":{\"$t\":\"text\",\"$v\":\"r1\"},\"x\":{\"$t\":\"text\",\"$v\":\"v3\"},\"y\":{\"$t\":\"text\",\"$v\":\"y0\"}}},\"$change
+  update of Extra.y, idempotency record, BASE (2): $old_record":null,"
+  update of Extra.y, idempotency record, row (28): $old_record":null,"
+  update of Extra.y, idempotency record, row (24): $old_record":{"$fields":{"id":{"$t":"text","$v":"r1"},"x":{"$t":"text","$v":"v3"},"y":{"$t":"text","$v":"y0"}}},"
+js: kept 624, printed 622
+  only kept (1): ZQ idempotency record of the update of Extra.y | sqlite | not changed | \"$old_record\":null,\"$changed_keys\"
+  only kept (1): ZQ idempotency record of the update of Extra.y | sqlite | Extra added after setup | \"$old_record\":{\"$fields\":{\"id\":{\"$t\":\"text\",\"$v\":\"r1\"},\"x\":{\"$t\":\"text\",\"$v\":\"v3\"},\"y\":{\"$t\":\"text\",\"$v\":\"y0\"}}},\"$change
+  update of Extra.y, idempotency record, BASE (2): $old_record":null,"
+  update of Extra.y, idempotency record, row (28): $old_record":null,"
+  update of Extra.y, idempotency record, row (24): $old_record":{"$fields":{"id":{"$t":"text","$v":"r1"},"x":{"$t":"text","$v":"v3"},"y":{"$t":"text","$v":"y0"}}},"
+# The two lines only kept are printed by no statement of the probe file; the uncut idempotency rows of this run hold the same two values.

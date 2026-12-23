@@ -64,11 +64,13 @@
 | `src/runtime/business_transaction.mbt:1073` | `aborted` 不置位，几个清单不清空 | 作用域已由 `defer` 关闭，不能再用；事务由 `with_transaction` 回滚 |
 | `src/runtime/retention.mbt:49` | 不重试 | 没有 |
 
-没有一处留下未回滚的写入或还能写的对象。第一行的内存一项没有用探针试。业务事务里的三处回滚（派发、只读派发、`with_savepoint`）已改由 `errdefer` 运行，不在表里。
+读码没有查到哪一处会留下未回滚的写入或还能写的对象，没有用探针试。第一行留在内存里的东西以事务 id 为键：四个自带驱动的 id 都由进程内一个计数器发，读码看不会被后一个事务读到；应用自己的驱动可以自己定 id，这一种会怎样没有查。业务事务里的三处回滚（派发、只读派发、`with_savepoint`）已改由 `errdefer` 运行，不在表里。
 
 ## 4. `data_dep_sources` 与报错里的旧机密值
 
-C 路验收者的探针在 `7ede67cd`（三路合并后的代码）上重跑，两库、native 与 js，结果与 `2a58aec5` 上的逐行相同（每行比前 240 个字符；`probes/data-dep-sources.txt`）：
+C 路验收者的探针在 `7ede67cd`（三路合并后的代码）上重跑，两库、native 与 js（`probes/data-dep-sources.txt`）。探针打印的 622 行都与 `2a58aec5` 上留下的相同，每行比前 240 个字符，不比次序（`probes/data-dep-sources-compare.txt`）。留下的多两行，关于幂等记录；探针文件里没有打印它们的语句，改从这次没有截断的幂等记录里核对，值相同：更新 `Extra.y` 时旧行由 `null` 变成 `id`、`x`、`y` 三列。
+
+机密值一半：
 
 - 计算不读 `Extra`：更新 `Extra.token` 的派发，提交后回调的错误里旧值 `PLAIN-OLD` 照原样出现，新值被清除。
 - 计算读 `Extra`，或建库之后才往定义的 `data_dep_sources` 里加上 `Extra`：旧值也被清除。
@@ -76,7 +78,7 @@ C 路验收者的探针在 `7ede67cd`（三路合并后的代码）上重跑，�
 - 动作自己读过这一行的：读到的就是已脱敏的，不受影响。
 - 四种情形里，没有一张框架表留下旧值。
 
-所以 N-162 (6) 要更正的在合并后的代码上仍成立：`data_dep_sources` 之后被改，还改变更新事件的旧行带哪些列，因而改变派发结果、幂等记录与报错里哪些旧机密值被清除。不改变写到哪里。
+所以 N-162 (6) 要更正的在合并后的代码上仍成立：`data_dep_sources` 之后被改，还改变更新事件的旧行带哪些列，因而改变派发结果、幂等记录与报错里哪些旧机密值被清除。「不改变写到哪里」是那位验收者的结论，我只复跑，没有另外试。
 
 另有一个与「之后被改」无关的事实，第一条已经说明：没有计算读这个实体时，应用从别处知道的旧机密值写进自己的错误，框架认不出它。
 
@@ -89,16 +91,17 @@ C 路验收者的探针在 `7ede67cd`（三路合并后的代码）上重跑，�
 ## 6. 检查
 
 - 整个包：`src/runtime` 158、`src/async_computations` 94，native 与 js，在 `91f8dd48`，全过（`tests/runs.txt`）。
-- 动到的别的包只跑了点名的文件，同一文件。`src/computations`、`src/migration` 的整个包没有跑。
+- 动到的别的包只跑了点名的文件，同一文件。`src/computations`、`src/migration` 的整个包没有跑。调用 `reserve_sequence_range` 的测试文件都跑了。
 - 与 lane-a `95b15ee7` 试合并没有冲突；试合并的树上 `moon check --deny-warn` 两个目标通过，lane-a 新加的三个测试文件与这里的两个通过。与任务分支 `37a43de2` 试合并也没有冲突。
 - `moon fmt --check` 通过；`moon info` 不改变接口文件，两个目标。
+- M-06 的完成条件重跑（`../lane-b-m06/completion.sh`，输出 `tests/completion.txt`）：除行号外只有一处不同，契约 1 B (5) 的命令报 `ActionWriteContext::schedule_erase_subject` 没有行，因为它的签名加了 `raise RuntimeError`。
 
 ## 7. 请主 agent 登记或定
 
 1. N-162 (6) 的更正与 OOS-09 的后果：第 4 节。
 2. 清理回调的上下文并入 OOS-03：第 2 节，已用探针试过。
 3. 归并时要动的行：TR-122、TR-123、HX-169、HX-200。怎么动写在 `derive-changes.txt` 第 2 条。
-4. 第 3 节的第一行（取消时 `on_rollback` 不运行）要不要另立一项。它不影响写入，我没有试它的内存一项。
+4. 第 3 节的第一行（取消时 `on_rollback` 不运行）要不要另立一项。它影不影响写入没有定论：只读了码，见那一行下面的说明。
 5. 升级说明：
    - 留下的作用域与动作的写上下文，用过期限就报错；
    - `ActionWriteContext::schedule_erase_subject` 会抛 `RuntimeError`；
