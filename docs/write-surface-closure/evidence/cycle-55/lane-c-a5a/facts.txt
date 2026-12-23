@@ -1,0 +1,118 @@
+# 8efac751
+## 1. where an output of a computation is applied, and with which last arguments the migration applies it
+src/async_computations/engine.mbt:1273:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:206:async fn apply_return_result_in_tx(
+src/async_computations/handle.mbt:294:async fn execute_compute_outcome_in_tx(
+src/async_computations/handle.mbt:305:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:315:      apply_return_result_in_tx(
+src/async_computations/handle.mbt:338:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+src/async_computations/handle.mbt:519:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+src/async_computations/handle.mbt:533:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+src/migration/keyset_batch.mbt:1592:              apply_migration_computation_output_in_tx(
+src/migration/keyset_batch.mbt:1693:                  apply_migration_computation_output_in_tx(
+src/migration/recompute_executor.mbt:2647:async fn apply_migration_computation_output_in_tx(
+src/migration/recompute_executor.mbt:4092:        apply_migration_computation_output_in_tx(
+src/migration/recompute_executor.mbt:4137:              apply_migration_computation_output_in_tx(
+src/runtime/scheduler.mbt:1522:async fn apply_computation_output(
+src/runtime/scheduler.mbt:1699:          apply_computation_output(
+src/runtime/scheduler.mbt:1726:                  apply_computation_output(
+src/runtime/scheduler.mbt:1770:                apply_computation_output(
+src/runtime/scheduler.mbt:1790:        apply_computation_output(
+src/runtime/scheduler.mbt:1948:                apply_computation_output(
+src/runtime/scheduler.mbt:2005:                apply_computation_output(
+src/runtime/scheduler.mbt:2234:                  apply_computation_output(
+src/runtime/scheduler.mbt:2252:                      apply_computation_output(
+src/runtime/scheduler.mbt:2286:                  apply_computation_output(
+src/runtime/scheduler.mbt:2308:              apply_computation_output(
+src/migration/recompute_executor.mbt:4100:          false,
+src/migration/recompute_executor.mbt:4145:                is_prop_takeover && comp_manifest.computation_type != "Lookup",
+src/migration/keyset_batch.mbt:1600:                false,
+src/migration/keyset_batch.mbt:1701:                    is_prop_takeover &&
+src/migration/keyset_batch.mbt:1702:                    comp_manifest.computation_type != "Lookup",
+## 2. the branches of the two functions that apply ComputationOutput, and of the one that turns AsyncComputeOutcome into it
+src/runtime/scheduler.mbt:1534:    ComputationOutput::Skip => ()
+src/runtime/scheduler.mbt:1535:    ComputationOutput::FullRecomputeFallback(_) => ()
+src/runtime/scheduler.mbt:1536:    ComputationOutput::AsyncScheduled(payload) => {
+src/runtime/scheduler.mbt:1556:    ComputationOutput::Mutations =>
+src/runtime/scheduler.mbt:1564:    ComputationOutput::RecordPatch(patch) => {
+src/runtime/scheduler.mbt:1590:    ComputationOutput::Value(new_val) => {
+src/migration/recompute_executor.mbt:2660:    @runtime.ComputationOutput::Skip =>
+src/migration/recompute_executor.mbt:2688:    @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+src/migration/recompute_executor.mbt:2689:    @runtime.ComputationOutput::AsyncScheduled(_) =>
+src/migration/recompute_executor.mbt:2699:    @runtime.ComputationOutput::Mutations => ()
+src/migration/recompute_executor.mbt:2700:    @runtime.ComputationOutput::RecordPatch(patch) =>
+src/migration/recompute_executor.mbt:2712:    @runtime.ComputationOutput::Value(new_val) =>
+src/async_computations/handle.mbt:301:    AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
+src/async_computations/handle.mbt:302:    AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
+src/async_computations/handle.mbt:303:    AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
+src/async_computations/handle.mbt:304:    AsyncComputeOutcome::SyncEntityRecords(records) => {
+src/async_computations/handle.mbt:314:    AsyncComputeOutcome::SyncRelationLinks(links) => {
+src/async_computations/handle.mbt:324:    AsyncComputeOutcome::Resolved(result~, args~) => {
+src/async_computations/handle.mbt:347:    AsyncComputeOutcome::Async(args~, freshness_key~) => {
+## 3. the variants in the interface files
+src/runtime/pkg.generated.mbti:275:pub(all) enum ComputationOutput {
+src/runtime/pkg.generated.mbti:276:  Value(@driver.SqlValue)
+src/runtime/pkg.generated.mbti:277:  RecordPatch(Map[String, @driver.SqlValue])
+src/runtime/pkg.generated.mbti:278:  Mutations
+src/runtime/pkg.generated.mbti:279:  Skip
+src/runtime/pkg.generated.mbti:280:  AsyncScheduled(@json.Json)
+src/runtime/pkg.generated.mbti:281:  FullRecomputeFallback(String)
+src/runtime/pkg.generated.mbti:282:}
+src/async_computations/pkg.generated.mbti:109:pub(all) enum AsyncComputeOutcome {
+src/async_computations/pkg.generated.mbti:110:  SyncValue(@driver.SqlValue)
+src/async_computations/pkg.generated.mbti:111:  SyncEntityRecords(Array[Map[String, @driver.SqlValue]])
+src/async_computations/pkg.generated.mbti:112:  SyncRelationLinks(Array[AsyncRelationLink])
+src/async_computations/pkg.generated.mbti:113:  SyncMutations
+src/async_computations/pkg.generated.mbti:114:  Resolved(result~ : @json.Json, args~ : @json.Json)
+src/async_computations/pkg.generated.mbti:115:  Async(args~ : @json.Json, freshness_key~ : String?)
+src/async_computations/pkg.generated.mbti:116:  Skip
+src/async_computations/pkg.generated.mbti:117:}
+src/async_computations/pkg.generated.mbti:134:pub(all) enum AsyncReturnApplyResult {
+src/async_computations/pkg.generated.mbti:135:  Value(@driver.SqlValue)
+src/async_computations/pkg.generated.mbti:136:  EntityRecords(Array[Map[String, @driver.SqlValue]])
+src/async_computations/pkg.generated.mbti:137:  RelationLinks(Array[AsyncRelationLink])
+src/async_computations/pkg.generated.mbti:138:  Mutations
+src/async_computations/pkg.generated.mbti:139:  NoOp
+src/async_computations/pkg.generated.mbti:140:}
+## 4. how a handle reaches the scheduler: the entries, who calls them, where a scheduler is made
+src/runtime/pkg.generated.mbti:303:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:305:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:307:pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+src/runtime/pkg.generated.mbti:445:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:451:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:739:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:740:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/async_computations/engine.mbt:165:    controller.register_declared_computation(
+src/runtime/controller.mbt:1255:pub fn Controller::register_computation(
+src/runtime/controller.mbt:1260:  self.registry.register_handle(cap, handle)
+src/runtime/controller.mbt:1269:pub fn Controller::register_declared_computation(
+src/runtime/controller.mbt:1273:  self.registry.register_declared_handle(handle)
+src/runtime/controller.mbt:1555:  self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1867:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+src/runtime/controller.mbt:1881:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1882:      let sched = Scheduler::new_with_schema(
+src/runtime/protocol.mbt:1627:pub fn ComputationRegistry::register_handle(
+src/runtime/protocol.mbt:1669:pub fn ComputationRegistry::register_declared_handle(
+src/runtime/protocol.mbt:2012:pub fn ComputationRegistry::resolve_schema_handles(
+src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(
+## 5. writes to the two private arrays of the registry, and to the private handles of the scheduler
+src/runtime/protocol.mbt:1559:  priv handles : Array[&ComputationHandle]
+src/runtime/protocol.mbt:1563:  priv needs_declaration : Array[Bool]
+src/runtime/protocol.mbt:1573:    handles: [],
+src/runtime/protocol.mbt:1574:    needs_declaration: [],
+src/runtime/protocol.mbt:1632:  self.handles.push(handle)
+src/runtime/protocol.mbt:1633:  self.needs_declaration.push(false)
+src/runtime/protocol.mbt:1673:  self.handles.push(handle)
+src/runtime/protocol.mbt:1674:  self.needs_declaration.push(true)
+src/runtime/scheduler.mbt:1169:  priv handles : Array[&ComputationHandle]
+src/runtime/scheduler.mbt:1183:    handles: handles.copy(),
+src/runtime/scheduler.mbt:1199:    handles: handles.copy(),
+## 6. the owner of the contexts the scheduler runs a handle with
+src/migration/keyset_batch.mbt:1586:                owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/keyset_batch.mbt:1682:                  owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/recompute_executor.mbt:4066:    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+src/runtime/scheduler.mbt:1686:      Some(ComputationOwner::of_handle(handle)),
+src/runtime/scheduler.mbt:1914:        Some(ComputationOwner::of_handle(t_handle)),
+src/runtime/scheduler.mbt:2039:        Some(ComputationOwner::of_handle(handle)),
+src/runtime/write_authorization.mbt:30:pub fn ComputationOwner::of_handle(

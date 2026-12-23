@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Facts the bases of the first part of batch A5 use. usage (repository root): facts.sh COMMIT
+set -uo pipefail
+R=$1
+code() { git grep -n -E "$1" "$R" -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | sed "s/^$R://" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; }
+face() { git grep -n -E "$1" "$R" -- '*pkg.generated.mbti' | sed "s/^$R://" | cut -c1-230; }
+body() { git show "$R:$1" | awk -v a="$2" -v b="$3" 'NR>=a && NR<=b && /'"$4"'/ {printf "%s:%d:%s\n", "'"$1"'", NR, $0}'; }
+echo "# $(git rev-parse --short=8 "$R")"
+echo '## 1. where an output of a computation is applied, and with which last arguments the migration applies it'
+code '(apply_computation_output|apply_migration_computation_output_in_tx|execute_compute_outcome_in_tx|apply_return_result_in_tx)\('
+for p in src/migration/recompute_executor.mbt src/migration/keyset_batch.mbt; do
+  git show "$R:$p" | awk -v p="$p" '/apply_migration_computation_output_in_tx\($/ && !/async fn/ {on=1} on && /^ *(false|is_prop_takeover &&.*|comp_manifest.computation_type != "Lookup"),?( *&&)?,?$/ {printf "%s:%d:%s\n", p, NR, $0} on && /^ *\) *$/ {on=0}'
+done
+echo '## 2. the branches of the two functions that apply ComputationOutput, and of the one that turns AsyncComputeOutcome into it'
+body src/runtime/scheduler.mbt 1522 1644 'ComputationOutput::[A-Za-z]+(\([a-z_]+\))? =>'
+body src/migration/recompute_executor.mbt 2647 2723 'ComputationOutput::[A-Za-z]+(\([a-z_]+\))? =>'
+body src/async_computations/handle.mbt 294 358 'AsyncComputeOutcome::[A-Za-z]+(\(.*\))? =>'
+echo '## 3. the variants in the interface files'
+for p in runtime async_computations; do git show "$R:src/$p/pkg.generated.mbti" | awk -v p="$p" '/enum (ComputationOutput|AsyncComputeOutcome|AsyncReturnApplyResult) /{on=1} on{printf "src/%s/pkg.generated.mbti:%d:%s\n",p,NR,$0} /^}/{on=0}'; done
+echo '## 4. how a handle reaches the scheduler: the entries, who calls them, where a scheduler is made'
+face '^pub (async )?fn .*(::register_handle|::register_declared_handle|::register_computation|::register_declared_computation|Scheduler::new|Scheduler::new_with_schema|::resolve_schema_handles)\('
+code '(register_handle|register_declared_handle|register_computation|register_declared_computation|resolve_schema_handles|Scheduler::new|Scheduler::new_with_schema)\('
+echo '## 5. writes to the two private arrays of the registry, and to the private handles of the scheduler'
+git show "$R:src/runtime/protocol.mbt" | grep -nE '(self\.)?(handles|needs_declaration)(\.push|:| :)' | sed 's/^/src\/runtime\/protocol.mbt:/'
+git show "$R:src/runtime/scheduler.mbt" | grep -nE 'priv handles|handles: handles' | sed 's/^/src\/runtime\/scheduler.mbt:/'
+echo '## 6. the owner of the contexts the scheduler runs a handle with'
+code 'ComputationOwner::of_handle\('
