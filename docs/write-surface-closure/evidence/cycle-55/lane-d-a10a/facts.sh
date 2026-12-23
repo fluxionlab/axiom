@@ -39,6 +39,7 @@ face "^pub (async )?fn ($PURE|$REST)\(|^  fn keeps_tasks_of\(" | while IFS= read
   n=$(sed -E 's/^[^:]+:[0-9]+: *(pub )?(async )?fn ([A-Za-z_:]+)\(.*/\3/' <<< "$l"); s=${l#*"$n"}
   echo "$n: $(grep -oE '[A-Z][A-Za-z]+' <<< "$s" | sort -u | grep -xFf "$H" | paste -sd, -)"; done
 echo "ComputationTimer in base: $(grep -cx ComputationTimer "$H")"
+git show "$R:src/storage/pkg.generated.mbti" | awk '/^pub\(all\) struct ComputationTimer /{on=1} on{printf "src/storage/pkg.generated.mbti:%d:%s\n",NR,$0} on&&/^}/{exit}'
 echo '## 8. the F-15 lists: lines that name one of these symbols (none = no output), and the public functions the climb from the minted capabilities reaches'
 bash docs/write-surface-closure/evidence/cycle-42/lane-a/f15_lists.sh "$R" | grep -nE "$PURE|$REST|keeps_tasks_of|settlement_prefix|ComputationTimer"
 grep -E "^($PURE|$REST)	|keeps_tasks_of" "$B7/functions.tsv"

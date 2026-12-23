@@ -602,6 +602,11 @@ ERStorage::clear_internal_state_in_tx: TransactionConn
 ERStorage::match_foreign_key_hosts: 
 InternalStateSlot::family: 
 ComputationTimer in base: 0
+src/storage/pkg.generated.mbti:215:pub(all) struct ComputationTimer {
+src/storage/pkg.generated.mbti:216:  computation_id : String
+src/storage/pkg.generated.mbti:217:  name : String?
+src/storage/pkg.generated.mbti:218:  host_id : String?
+src/storage/pkg.generated.mbti:219:}
 ## 8. the F-15 lists: lines that name one of these symbols (none = no output), and the public functions the climb from the minted capabilities reaches
 ManagedRuntime::close	src/facade.mbt:1062	1	HX-196	HX-196
 ComputationContext::require_own_timer	src/runtime/protocol.mbt:635	1	HX-174	HX-174

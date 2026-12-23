@@ -92,14 +92,10 @@ $ regen.sh WORKTREE
 population.md: identical to WORKTREE
 violations 0
 $ positions.py
-src/facade.mbt:1065	self.controller.driver(@kernel.Cap::mint()).close()
-src/runtime/controller.mbt:1621	pub fn Controller::driver(
 rows 163 errors 0
-$ closing_rows.py, the two gated rows; its rows with FAIL: 0
+$ closing_rows.py: lines with FAIL 0; the two gated rows
 HX-183	ERStorage::clear_internal_state_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:277
 HX-193	ERStorage::change_global_value_in_tx	加闸	附加文件	ok	src/storage/pkg.generated.mbti:275
-HX-081	ERStorage::with_blob_store	M-04 末	symbol present	premise rows 44, closing 44, not closed yet: none; other: none
-SC-005	Controller::register_computation 内的注册调用	M-04 末	symbol absent	premise rows 2, closing 2, not closed yet: none; other: none
 $ rows of the dispatched range a closing disposition was already written in at faac7a62 (none = no output)
 $ HX-152: git diff --word-diff of 946a1510
 -；变体的载荷是记录名、列名、键、宿主 id 与 `InternalStateFamily`
