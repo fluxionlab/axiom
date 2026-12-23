@@ -15,7 +15,7 @@
 
 ## 2. 改了有后果的（除 schema）
 
-探针：`probes/zz_c55u_test.mbt.txt`，输出 `out-native.txt`、`out-js.txt`。SQLite 与 PostgreSQL、native 与 js 四种组合，结果逐行相同（排序后比较）。每种改动都有不改的对照。
+探针：`probes/zz_c55u_test.mbt.txt`，输出 `out-native.txt`、`out-js.txt`。SQLite 与 PostgreSQL、native 与 js 四种组合，结果逐行相同（排序后比较）。对照是同一段代码不改对象时的结果。
 
 | | 从哪里拿到（同一个对象） | 改了什么 | 结果 | 影响 |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@
 
 - **能力拿得到**：这五个包与根包的 `moon.pkg` 都已引入 `internal/kernel`；测试也能取到。逐处加参数是机械改动。
 - **应用一侧会失去的**：README 与 `docs/architecture` 没有用法。像应用代码的只有两处测试：`src/async_computations/async_lifecycle_test.mbt:90`（计算里问一个名字是不是关系）与 `src/facade_test.mbt:1875`（看受管索引）。两者都能改用 `EntityToTableMap::from_schema`；内核自己的那份也是用它、只由 schema 算出的（`src/storage/er_storage.mbt:49`）。
-- **别的路**：没有找到。改后不带能力而能得到映射的只剩 `from_schema`，它每次新算。计算句柄、守卫、异步引擎、清单各有自己算的一份，都是私有字段；`RecordStateMachineHandle::from_table_map` 是收入调用方的映射，不交出。驱动上的裸 SQL 是 OOS-03。
+- **别的路**：没有找到。改后不带能力而能得到映射的只剩 `from_schema`，它每次新算。`ERStorage` 其余不带能力、返回容器的方法逐个看过方法体，都不交出映射里的数组：`entity_creation_order` 新排一份（`src/storage/sql_compiler.mbt:162`），`match_foreign_key_hosts` 新造条件，其余是查询结果。计算回调里不带能力的 `ctx.table_map()` 改后编译不过（`trial-table-map.txt` 末尾）。计算句柄、守卫、异步引擎、清单各有自己算的一份，都是私有字段；`RecordStateMachineHandle::from_table_map` 是收入调用方的映射，不交出。驱动上的裸 SQL 是 OOS-03。
 - **一个前提**：`from_schema` 读的是可改的 schema 对象。schema 若在造控制器之前就被改过，两份映射都照改后的算；这属于 OOS-09。
 - **比较过的别的做法**：把映射的各类型改成只读视图，要连同 `EntityMapping` 等 9 个公开结构一起改，规模更大，得不到更多。建议按拟定的做。
 
@@ -106,11 +106,11 @@
 | 驱动的行与参数 | 9 | 一条语句用完即弃 |
 | 异步：任务行、出箱行、报告 | 64 | 每次从库里读；此后内核只用不可变的 id。例外见下 |
 | 计算回调的参数与返回值 | 63 | 记录与事件是副本或刚读出的行；改动只影响这个计算自己的值 |
-| 存储的查询、记录、结果 | 132 | 查询条件是调用方的，记录是新读出或复制的 |
+| 存储的查询、记录、结果 | 132 | 查询条件是调用方的，记录是新读出或复制的，名单与 SQL 是现算的 |
 | 钩子收到的事件、目标、载荷 | 18 | `detached_events`、`owned_copy`、`detached_json`；`after_commit` 不在此列，见 C |
-| 审计与 `after_dispatch` | 21 | 交出副本。**探针 zu11**：清空 `deltas` 与 `AfterDispatchContext.mutations`，返回值、重放结果与传播都不变 |
+| 审计与 `after_dispatch` | 21 | 交出副本。**探针 zu11**：清空 `deltas` 之后，返回值与幂等重放的结果不变；清空 `AfterDispatchContext.mutations`（7 条）之后，返回值仍是 7 条，派生行、副作用与 `after_commit` 照常 |
 | 句柄与目标 | 35 | 目标与 id 固定或复制，数组是副本。**探针 zu11**：清空 `resolved_handles()` 之后计算照常 |
-| 读接口、动作的写结果、错误、选项 | 199 | **探针 zu11**：改动作拿到的记录（含 `id`），落库的行与派生行不变；条件处理器改 `get_locked_record(s)` 的属主，后面的属主守卫仍拒绝 |
+| 读接口、动作的写结果、错误、选项 | 199 | **探针 zu11**：改动作拿到的记录（含 `id`），落库的行与派生行不变；条件处理器改 `get_locked_record(s)` 交出的那条记录的属主，后面的属主守卫仍以 403 拒绝 |
 
 派发里点名、没有后果的：`derived_guard` 字段全私有，`co_owned_guard_columns` 交副本；`config` 只有标量；`property_types` 由控制器造时是空表；`registered_handles` 交副本。`LookupHandle` 的公开字段与 schema 共用规格，归在 schema 一组。
 

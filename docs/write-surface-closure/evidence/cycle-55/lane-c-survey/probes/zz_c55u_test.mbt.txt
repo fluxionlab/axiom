@@ -281,7 +281,11 @@ async fn zu_case(
 
 ///|
 async test "zu01 control" {
-  zu_case("control", async fn(_ctx) { () })
+  zu_case("control", async fn(_ctx) { () }, after=async fn(app, label) {
+    println("  \{label}: events \{app.ctrl.find_records(@core.interaction_event_entity_name).length()}")
+    let rep = app.ctrl.maintain_entity_retention()
+    println("  \{label}: retention removed \{rep.removed}; Note left \{app.ctrl.find_records("Note").length()}")
+  })
 }
 
 ///|
@@ -736,7 +740,9 @@ async fn zu_copies() -> Unit {
       let page = w.update_fact("Note", All, Map([("other", zu_t("o"))]))
       page[0].fields.set("text", zu_t("changed"))
     })
+    let had = Ref(0)
     app.ctrl.register_after_dispatch("add", async fn(c) {
+      had.val = c.mutations.length()
       for m in c.mutations {
         if m.record is Some(r) {
           r.fields.clear()
@@ -745,8 +751,9 @@ async fn zu_copies() -> Unit {
       c.mutations.clear()
       Map([])
     })
-    let r = app.run("add")
-    println("\{db} records and handles: \{r}; \{zu_rows(driver, zu_tables)}")
+    app.said.clear()
+    let res = app.ctrl.dispatch("add", @runtime.InteractionContext::new())
+    println("\{db} records and handles: after_dispatch had \{had.val}, result has \{res.mutations.length()}; \{zu_rows(driver, zu_tables)}; \{app.said.join(", ")}")
   })
   zu_both(async fn(driver, db) {
     let schema = @core.Schema::compile([
@@ -788,7 +795,9 @@ async fn zu_copies() -> Unit {
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     let _ = tw.create_fact("Acct", Map([("id", zu_t("u2")), ("owner", zu_t("u2"))]))
     let opens = Ref(false)
+    let locked : Array[String] = []
     ctrl.register_condition("first", fn(ctx) {
+      locked.push("\{ctx.get_locked_records("Acct").length()} and \{ctx.get_locked_record("Acct", "u2") is Some(_)}")
       for r in ctx.get_locked_records("Acct") {
         r.fields.set("owner", zu_t("u1"))
       }
@@ -822,11 +831,11 @@ async fn zu_copies() -> Unit {
         .map(m => @debug.to_string(m.record.unwrap().get("text")))
         .join(",")
       } catch {
-        _ => "denied"
+        e => "raised " + (@debug.to_string(e)).replace_all(old="\n", new=" ")
       }
     }
     ignore(opens)
-    println("\{db} locked record changed before the guard: \{ask("u1", "k1")}")
+    println("\{db} locked record changed before the guard: \{ask("u1", "k1")}; handler saw \{locked.join(",")}")
     println("\{db} audit deltas changed: first \{ask("u2", "k2")}, again \{ask("u2", "k2")}")
   })
 }

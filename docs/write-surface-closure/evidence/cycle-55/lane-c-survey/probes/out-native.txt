@@ -1,4 +1,6 @@
 sqlite control: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+  sqlite control: events 2
+  sqlite control: retention removed 0; Note left 1
 sqlite table_map column: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=?}] ViewCopy[]; side effect, after_commit 4
   turns=false write of the foreign key src: refused DerivedFieldWriteForbidden(entity="Made", field="src")
 sqlite table_map foreign key turns=false: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
@@ -17,78 +19,80 @@ sqlite schema target: returned; Ledger[{text=not mine}] Made[]
 sqlite schema sequence turns=false: Num[{no=1 text=x},{no=2 text=x}]
 sqlite mutations turns=false: side effect, after_commit 5; result has 5; Note[{text=n}]
 sqlite payload turns=false: returned; Acct[{text=- owner=u2 mail=u2@x}]; event {"id":"u1","who":"u1"}
+pg payload turns=false: returned; Acct[{text=- owner=u2 mail=u2@x}]; event {"id":"u1","who":"u1"}
+pg graph control: add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; routed copy,vcopy
+  turns=false write of the foreign key src: refused DerivedFieldWriteForbidden(entity="Made", field="src")
   pg target before: refused DerivedFieldWriteForbidden(entity="Ledger", field="*")
   pg target same run: refused DerivedFieldWriteForbidden(entity="Ledger", field="*")
-pg payload turns=false: returned; Acct[{text=- owner=u2 mail=u2@x}]; event {"id":"u1","who":"u1"}
+pg schema policy turns=false: guarded raised AdmissionDenied(   interaction="guarded",   condition="never",   reason="admission condition evaluated to false",   code=Some("no"),   status_hint=None,   params=None, ); Note[]
   pg target next dispatch: refused DerivedFieldWriteForbidden(entity="Ledger", field="*")
   pg target scheduler built again: accepted
-pg schema target: returned; Ledger[{text=not mine}] Made[]
-  turns=false write of the foreign key src: refused DerivedFieldWriteForbidden(entity="Made", field="src")
-pg schema policy turns=false: guarded raised AdmissionDenied(   interaction="guarded",   condition="never",   reason="admission condition evaluated to false",   code=Some("no"),   status_hint=None,   params=None, ); Note[]
   pg sequence turns=false: refused DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:0::", )
-pg graph control: add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; routed copy,vcopy
-pg schema sequence turns=false: Num[{no=1 text=x},{no=2 text=x}]
-pg table_map foreign key turns=false: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-pg table_map column: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=?}] ViewCopy[]; side effect, after_commit 4
+pg schema target: returned; Ledger[{text=not mine}] Made[]
 pg mutations turns=false: side effect, after_commit 5; result has 5; Note[{text=n}]
+pg table_map foreign key turns=false: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
 pg control: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+pg table_map column: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=?}] ViewCopy[]; side effect, after_commit 4
+  pg control: events 2
+  pg control: retention removed 0; Note left 1
 pg schema retention: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+pg schema sequence turns=false: Num[{no=1 text=x},{no=2 text=x}]
   pg schema retention: retention removed 1; Note left 0
   pg schema retention: maintenance accepted
 pg schema policy turns=true: guarded returned; Note[{text=n}]
 sqlite payload turns=true: returned; Acct[{text=- owner=u1 mail=u1@x}]; event {"id":"u2","who":"u2"}
-sqlite mutations in a business transaction turns=false: side effect, after_commit 5
 sqlite table_map columns written: touch returned, add returned; Note[{other=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite records and handles: returned; Note[{text=n other=o}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]
-sqlite graph subscribers removed: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
-  turns=true write of the foreign key src: accepted
-sqlite table_map foreign key turns=true: touch returned, add returned; Note[{text=n}] Ledger[] Made[{text=m fk_src_id=rec_2}] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite schema default: touch returned, add returned; Note[{text=n at=1700000000000}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite schema names exchanged: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite schema side effects: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; after_commit 5
-pg payload turns=true: returned; Acct[{text=- owner=u1 mail=u1@x}]; event {"id":"u2","who":"u2"}
   sqlite sequence turns=true: accepted
 sqlite schema sequence turns=true: Num[{no=1 text=x},{no=102 text=x}]
   turns=true write of the foreign key src: accepted
-pg table_map columns written: touch returned, add returned; Note[{other=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-pg mutations in a business transaction turns=false: side effect, after_commit 5
-pg graph subscribers removed: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
-pg records and handles: returned; Note[{text=n other=o}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]
-pg table_map foreign key turns=true: touch returned, add returned; Note[{text=n}] Ledger[] Made[{text=m fk_src_id=rec_2}] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+sqlite table_map foreign key turns=true: touch returned, add returned; Note[{text=n}] Ledger[] Made[{text=m fk_src_id=rec_2}] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+sqlite schema names exchanged: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+sqlite schema side effects: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; after_commit 5
+sqlite mutations in a business transaction turns=false: side effect, after_commit 5
+sqlite schema default: touch returned, add returned; Note[{text=n at=1700000000000}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+pg payload turns=true: returned; Acct[{text=- owner=u1 mail=u1@x}]; event {"id":"u2","who":"u2"}
+sqlite graph subscribers removed: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
+sqlite records and handles: after_dispatch had 7, result has 7; Note[{text=n other=o}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 7
 sqlite cleanup hook turns=false ran 1: Note[{text=n}] Ledger[] Host[{text=h answer=done}]
-pg schema default: touch returned, add returned; Note[{text=n at=1700000000000}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-pg schema side effects: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; after_commit 5
-sqlite graph subscribers removed by the scheduler: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
-pg schema names exchanged: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+  turns=true write of the foreign key src: accepted
+pg table_map foreign key turns=true: touch returned, add returned; Note[{text=n}] Ledger[] Made[{text=m fk_src_id=rec_2}] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
   pg sequence turns=true: accepted
-sqlite locked record changed before the guard: denied
-sqlite audit deltas changed: first Some(Applied) Some(Text("n")), again Some(Replayed) Some(Text("n"))
+pg table_map columns written: touch returned, add returned; Note[{other=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
+pg schema default: touch returned, add returned; Note[{text=n at=1700000000000}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
 pg schema sequence turns=true: Num[{no=1 text=x},{no=102 text=x}]
+pg graph subscribers removed: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
+pg mutations in a business transaction turns=false: side effect, after_commit 5
+pg schema side effects: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; after_commit 5
+pg schema names exchanged: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
 sqlite table_map views: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite mutations turns=true: after_commit 0; result has 0; Note[{text=n}]
+pg cleanup hook turns=false ran 1: Note[{text=n}] Ledger[] Host[{text=h answer=done}]
+pg records and handles: after_dispatch had 7, result has 7; Note[{text=n other=o}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 7
+sqlite schema state machine on Note.other: touch returned, add returned; Note[{text=n other=put in}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
 sqlite schema event not kept: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 4
   sqlite schema event not kept: events 1
-pg cleanup hook turns=false ran 1: Note[{text=n}] Ledger[] Host[{text=h answer=done}]
-pg locked record changed before the guard: denied
-pg graph subscribers removed by the scheduler: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
-sqlite schema state machine on Note.other: touch returned, add returned; Note[{text=n other=put in}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-pg audit deltas changed: first Some(Applied) Some(Text("n")), again Some(Replayed) Some(Text("n"))
-sqlite cleanup hook turns=true ran 1: Note[] Ledger[{text=n}] Host[{text=h answer=done}]
+sqlite mutations turns=true: after_commit 0; result has 0; Note[{text=n}]
+sqlite graph subscribers removed by the scheduler: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
 pg table_map views: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite graph order emptied: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
-pg mutations turns=true: after_commit 0; result has 0; Note[{text=n}]
+sqlite cleanup hook turns=true ran 1: Note[] Ledger[{text=n}] Host[{text=h answer=done}]
+sqlite locked record changed before the guard: raised AdmissionDenied(   interaction="change",   condition="mine",   reason="record_guard failed: caller is not owner of 'Acct' id='u2' via 'owner'",   code=Some("not yours"),   status_hint=Some(403),   params=None, ); handler saw 1 and true
+sqlite audit deltas changed: first Some(Applied) Some(Text("n")), again Some(Replayed) Some(Text("n"))
+sqlite table_map views of the entity: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[]; side effect, after_commit 3
+pg graph subscribers removed by the scheduler: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
+pg schema state machine on Note.other: touch returned, add returned; Note[{text=n other=put in}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
 pg schema event not kept: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 4
   pg schema event not kept: events 1
+pg mutations turns=true: after_commit 0; result has 0; Note[{text=n}]
+pg locked record changed before the guard: raised AdmissionDenied(   interaction="change",   condition="mine",   reason="record_guard failed: caller is not owner of 'Acct' id='u2' via 'owner'",   code=Some("not yours"),   status_hint=Some(403),   params=None, ); handler saw 1 and true
+pg audit deltas changed: first Some(Applied) Some(Text("n")), again Some(Replayed) Some(Text("n"))
 pg cleanup hook turns=true ran 1: Note[] Ledger[{text=n}] Host[{text=h answer=done}]
-pg schema state machine on Note.other: touch returned, add returned; Note[{text=n other=put in}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; side effect, after_commit 5
-sqlite table_map views of the entity: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[]; side effect, after_commit 3
-pg graph order emptied: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
+pg table_map views of the entity: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[]; side effect, after_commit 3
+sqlite graph order emptied: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
 sqlite schema read only: touch returned, add returned; Note[] Ledger[] Made[] Copy[] ViewCopy[]; 
 sqlite mutations in a business transaction turns=true: after_commit 0
-sqlite graph all routed to made: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed made
-pg table_map views of the entity: touch returned, add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[]; side effect, after_commit 3
+pg graph order emptied: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed 
 pg schema read only: touch returned, add returned; Note[] Ledger[] Made[] Copy[] ViewCopy[]; 
 pg mutations in a business transaction turns=true: after_commit 0
+sqlite graph all routed to made: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed made
 pg graph all routed to made: add returned; Note[{text=n}] Ledger[] Made[] Copy[] ViewCopy[]; routed made
 sqlite graph ranks reversed: add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; routed copy,vcopy
 pg graph ranks reversed: add returned; Note[{text=n}] Ledger[] Made[] Copy[{text=n}] ViewCopy[{text=n}]; routed copy,vcopy
