@@ -129,6 +129,15 @@ fn known_secrets_schema() -> @core.Schema raise @core.SchemaError {
   let list_readers = @core.Interaction::new(
     name="ListReaders",
     action=@core.Action::new("list_readers", kind=@core.ActionKind::Get),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "token",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          sensitivity=@core.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
     data=Some(
       @core.Data::new(
         "VaultReader",
@@ -251,6 +260,17 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
       )
     }
     admits.val
+  })
+  ctrl.register_after_dispatch("ListReaders", actx => {
+    match actx.interaction_ctx.payload.get("token") {
+      Some(@driver.SqlValue::Text(token)) =>
+        Map([
+          ("given", Json::string(token)),
+          ("read", Json::string(seen.val)),
+          ("token", Json::string("known by its name")),
+        ])
+      _ => Map([])
+    }
   })
   ctrl.register_transactional_audit_callback(
     _actx => raise_told(audit_tells.val),
@@ -605,11 +625,35 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
 }
 
 ///|
+/// What a read-only Get hands back from its `after_dispatch` handler, dispatched alone and
+/// inside a transaction: the value in its payload, the value its condition read, and one that
+/// only its name tells to be secret, which is left out altogether.
+async fn check_get_hands_back_no_secret(env : KnownSecrets) -> Unit {
+  let ctx = @runtime.InteractionContext::new(
+    payload=Map([("token", @driver.SqlValue::Text("paid-in-88"))]),
+  )
+  let redacted = Json::string("[REDACTED]")
+  let expected = Map([("given", redacted), ("read", redacted)])
+  let alone = env.ctrl.dispatch("ListReaders", ctx)
+  assert_true(alone.read_only)
+  assert_eq(alone.after_dispatch_context, expected)
+  let _ = env.ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="known_secrets_get"),
+    async fn(bt) {
+      let inside = bt.dispatch("ListReaders", ctx)
+      assert_true(inside.read_only)
+      assert_eq(inside.after_dispatch_context, expected)
+    },
+  )
+}
+
+///|
 async fn run_known_secrets_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let env = open_known_secrets(driver)
   let leaks = leaking_cells(env, known_secret_sources(env))
   leaks.append(leaking_callbacks(env))
   assert_eq(leaks, [])
+  check_get_hands_back_no_secret(env)
 }
 
 ///|
