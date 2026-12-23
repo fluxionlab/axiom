@@ -254,7 +254,7 @@ pub async fn ConditionCheckContext::find_records(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -280,7 +280,7 @@ pub async fn ConditionCheckContext::find_one(
     Some(rec) =>
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -306,7 +306,7 @@ pub async fn ConditionCheckContext::find_relations(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       rec,
       self.touched_secret_values,
@@ -367,7 +367,7 @@ pub async fn ConditionCheckContext::find_page(
   for rec in page_res.items {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -530,7 +530,7 @@ async fn[T] ActionWriteContext::write(
       // The error may show what the statements have met.
       collect_secret_values_from_events(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         written,
         self.touched_secret_values,
       )
@@ -552,7 +552,7 @@ pub async fn ActionWriteContext::create_fact(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       data,
     ) {
@@ -589,7 +589,7 @@ pub async fn ActionWriteContext::create_facts_batch(
     for
       sv in collect_secret_values_from_fields(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         data,
       ) {
@@ -627,7 +627,7 @@ pub async fn ActionWriteContext::update_fact(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       patch,
     ) {
@@ -717,7 +717,7 @@ pub async fn ActionWriteContext::create_relation(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
@@ -749,7 +749,7 @@ pub async fn ActionWriteContext::update_relation(
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
@@ -815,7 +815,7 @@ pub async fn ActionWriteContext::find_records(
     for rec in rows {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -849,7 +849,7 @@ pub async fn ActionWriteContext::find_one(
       Some(rec) =>
         append_record_secret_values(
           self.storage.schema.plan(),
-          self.storage.table_map,
+          self.storage.table_map(@kernel.Cap::mint()),
           entity_name,
           rec,
           self.touched_secret_values,
@@ -896,7 +896,7 @@ pub async fn ActionWriteContext::find_relations(
     for rec in rows {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         relation_name,
         rec,
         self.touched_secret_values,
@@ -973,7 +973,7 @@ pub async fn ActionWriteContext::find_page(
     for rec in page_res.items {
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -1469,13 +1469,15 @@ fn Controller::compute_dynamic_full_old_record_entities(
   }
   let mark = fn(rec_name : String) -> Unit {
     if rec_name == "*" {
-      for ename in self.storage.table_map.entity_order {
+      for ename in self.storage.table_map(@kernel.Cap::mint()).entity_order {
         full_map.set(ename, true)
       }
       return
     }
     full_map.set(rec_name, true)
-    let base = self.storage.table_map.resolve_base_entity_name(rec_name)
+    let base = self.storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(rec_name)
     full_map.set(base, true)
   }
   for se in self.extra_side_effects {
@@ -3124,7 +3126,7 @@ fn Controller::collect_event_source_secret_columns(
 ) -> Array[String] {
   let secret_set = collect_secret_columns(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     es.entity_name,
   )
   let schema_secrets = collect_all_schema_secret_keys(self.schema)
@@ -3413,7 +3415,7 @@ async fn[T] Controller::with_attempt_events(
     err => {
       collect_secret_values_from_events(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         events,
         secret_values,
       )
@@ -3558,7 +3560,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   )
   collect_secret_values_from_snapshot(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     snapshot,
     secret_values,
   )
@@ -3793,7 +3795,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active.
   if persist_event && capture_result_ids && ev_id.length() > 0 {
     let has_result_ids_col = match
-      self.storage.table_map.entities.get(interaction.event_entity_name) {
+      self.storage.table_map(@kernel.Cap::mint()).entities.get(
+        interaction.event_entity_name,
+      ) {
       Some(m) => m.column_by_property.contains("result_ids_json")
       None => false
     }
@@ -3863,7 +3867,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   collect_secret_values_from_events(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     events,
     secret_values,
   )
@@ -4343,13 +4347,13 @@ fn Controller::build_event_source_row_data(
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
     return event_data
   }
-  let base_name = self.storage.table_map.resolve_base_entity_name(
-    es.entity_name,
-  )
+  let base_name = self.storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(es.entity_name)
   let entity_mapping_opt = match
-    self.storage.table_map.get_entity(es.entity_name) {
+    self.storage.table_map(@kernel.Cap::mint()).get_entity(es.entity_name) {
     Some(m) => Some(m)
-    None => self.storage.table_map.get_entity(base_name)
+    None => self.storage.table_map(@kernel.Cap::mint()).get_entity(base_name)
   }
   let has_col = fn(col : String) -> Bool {
     match entity_mapping_opt {
@@ -4663,7 +4667,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
           collect_secret_values_from_events(
             self.schema.plan(),
-            self.storage.table_map,
+            self.storage.table_map(@kernel.Cap::mint()),
             events,
             secret_values,
           )

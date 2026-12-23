@@ -24,8 +24,10 @@ async fn pre_read_tx_baseline_if_needed(
 ) -> @storage.Record? raise RuntimeError {
   match target {
     @storage.AtomicTarget::RecordField(entity~, record_id~, ..) => {
-      let base_entity = storage.table_map.resolve_base_entity_name(entity)
-      if !storage.table_map.entities.contains(base_entity) {
+      let base_entity = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(entity)
+      if !storage.table_map(@kernel.Cap::mint()).entities.contains(base_entity) {
         return None
       }
       let key = tx_baseline_key(base_entity, record_id)
@@ -61,7 +63,9 @@ fn record_tx_baseline_after_atomic(
 ) -> Unit {
   match target {
     @storage.AtomicTarget::RecordField(entity~, record_id~, property~) => {
-      let base_entity = storage.table_map.resolve_base_entity_name(entity)
+      let base_entity = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(entity)
       let key = tx_baseline_key(base_entity, record_id)
       match baselines.get(key) {
         Some((_, fields)) =>
@@ -88,7 +92,9 @@ fn has_tx_baseline_for_entity(
   if baselines.length() == 0 {
     return false
   }
-  let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
+  let base_entity = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
   let prefix = base_entity + "\u0000"
   let mut found = false
   baselines.each(fn(k, _v) { if k.has_prefix(prefix) { found = true } })
@@ -118,7 +124,9 @@ fn merge_tx_baseline_snapshots_into_events(
     if ev.kind != @core.MutationEventKind::Update {
       continue
     }
-    let ev_base = storage.table_map.resolve_base_entity_name(ev.record_name)
+    let ev_base = storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(ev.record_name)
     let key = tx_baseline_key(ev_base, ev.record_id)
     match baselines.get(key) {
       Some((baseline_rec, atomic_fields)) => {
@@ -186,7 +194,9 @@ fn clear_tx_baselines_for_deleted_events(
   for i = start_index; i < events.length(); i = i + 1 {
     let ev = events[i]
     if ev.kind == @core.MutationEventKind::Delete {
-      let ev_base = storage.table_map.resolve_base_entity_name(ev.record_name)
+      let ev_base = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(ev.record_name)
       baselines.remove(tx_baseline_key(ev_base, ev.record_id))
     }
   }

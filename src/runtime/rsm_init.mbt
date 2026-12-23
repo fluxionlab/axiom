@@ -561,7 +561,8 @@ fn apply_rsm_initial_materialization(
   }
   // Overlay literal default values declared on the record so `initial_state_rules`
   // sees the exact row values that will be inserted.
-  match storage.table_map.get_merged_entity_input(record_name) {
+  match
+    storage.table_map(@kernel.Cap::mint()).get_merged_entity_input(record_name) {
     Some(inp) =>
       inp.default_values.each(fn(k, dv) {
         if !eval_fields.contains(k) {
@@ -569,7 +570,7 @@ fn apply_rsm_initial_materialization(
         }
       })
     None =>
-      match storage.table_map.get_entity(record_name) {
+      match storage.table_map(@kernel.Cap::mint()).get_entity(record_name) {
         Some(mapping) =>
           for col in mapping.columns {
             if !eval_fields.contains(col.property_name) {
@@ -580,7 +581,10 @@ fn apply_rsm_initial_materialization(
             }
           }
         None =>
-          match storage.table_map.get_merged_relation_input(record_name) {
+          match
+            storage
+            .table_map(@kernel.Cap::mint())
+            .get_merged_relation_input(record_name) {
             Some(inp) =>
               inp.default_values.each(fn(k, dv) {
                 if !eval_fields.contains(k) {
@@ -588,7 +592,8 @@ fn apply_rsm_initial_materialization(
                 }
               })
             None =>
-              match storage.table_map.get_relation(record_name) {
+              match
+                storage.table_map(@kernel.Cap::mint()).get_relation(record_name) {
                 Some(rmap) =>
                   for col in rmap.columns {
                     if !eval_fields.contains(col.property_name) {

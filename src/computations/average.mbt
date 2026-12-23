@@ -381,7 +381,9 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
       match (self.target_scope, last_value) {
         (@runtime.ComputationTarget::Property(entity~, ..), _) if ctx.dialect() ==
           @driver.Dialect::Postgres &&
-          ctx.table_map().is_relation_or_relation_view(entity) =>
+          ctx
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(entity) =>
           match host_id {
             Some(rid) =>
               match ctx.find_relation_by_id(entity, rid) {

@@ -2001,10 +2001,10 @@ async fn check_spec_match_exp_in_tx(
   match spec.match_exp {
     None => true
     Some(expr) => {
-      let base_entity = storage.table_map.resolve_base_entity_name(
-        spec.host_entity,
-      )
-      match storage.table_map.get_entity(base_entity) {
+      let base_entity = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(spec.host_entity)
+      match storage.table_map(@kernel.Cap::mint()).get_entity(base_entity) {
         Some(mapping) => {
           let mexp = @storage.bool_exp_to_match_exp(expr)
           if @storage.is_local_only_match_exp(mapping, mexp) {
@@ -2041,13 +2041,15 @@ async fn check_spec_match_exp_outside_tx(
   match spec.match_exp {
     None => true
     Some(expr) => {
-      let base_entity = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
-        spec.host_entity,
-      )
+      let base_entity = controller
+        .storage(@kernel.Cap::mint())
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(spec.host_entity)
       match
-        controller.storage(@kernel.Cap::mint()).table_map.get_entity(
-          base_entity,
-        ) {
+        controller
+        .storage(@kernel.Cap::mint())
+        .table_map(@kernel.Cap::mint())
+        .get_entity(base_entity) {
         Some(mapping) => {
           let mexp = @storage.bool_exp_to_match_exp(expr)
           if @storage.is_local_only_match_exp(mapping, mexp) {
@@ -2451,12 +2453,14 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
               entry.host_entity != "__global__" &&
               entry.record_id.length() > 0 &&
               entry.record_id != "__global__" {
-              let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
-                entry.host_entity,
-              )
-              if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
-                  base_ent,
-                )
+              let base_ent = controller
+                .storage(@kernel.Cap::mint())
+                .table_map(@kernel.Cap::mint())
+                .resolve_base_entity_name(entry.host_entity)
+              if controller
+                .storage(@kernel.Cap::mint())
+                .table_map(@kernel.Cap::mint())
+                .get_entity(base_ent)
                 is Some(_) {
                 let host_opt = controller
                   .storage(@kernel.Cap::mint())
@@ -2592,7 +2596,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
       let all_secrets = secret_values.copy()
       collect_target_record_secrets_in_tx(
         controller.schema,
-        controller.storage(@kernel.Cap::mint()).table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         tx,
         entry.host_entity,
         entry.record_id,
@@ -2979,7 +2983,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
         event_json=Some(entry.payload),
       )
       let patch = eval_field_patches(
-        controller.storage(@kernel.Cap::mint()).table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         spec.host_entity,
         spec.on_due_patches,
         eval_ctx,
@@ -3656,7 +3660,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
     Some(es_name) if !progress.es_done => {
       let es_ctx = build_trigger_event_source_context(
         controller.schema,
-        controller.storage(@kernel.Cap::mint()).table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         es_name,
         spec,
         entry,
@@ -3935,7 +3939,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           event_json=Some(entry.payload),
         )
         let patch = eval_field_patches(
-          controller.storage(@kernel.Cap::mint()).table_map,
+          controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
           spec.host_entity,
           spec.on_due_patches,
           eval_ctx,
@@ -4125,7 +4129,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
       // The row the timer is for must still be there, at the fence the payload
       // names, if it names one.
       let storage = controller.storage(@kernel.Cap::mint())
-      let table_map = storage.table_map
+      let table_map = storage.table_map(@kernel.Cap::mint())
       if timer.host_id is Some(host_id) &&
         (
           table_map.is_entity_or_entity_view(entry.host_entity) ||
@@ -4526,7 +4530,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         event_json=Some(entry.payload),
       )
       let patch = eval_field_patches(
-        controller.storage(@kernel.Cap::mint()).table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         proc.host_entity,
         proc.on_expired,
         eval_ctx,

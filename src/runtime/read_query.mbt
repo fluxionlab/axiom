@@ -300,7 +300,7 @@ async fn ReadExecutor::hydrate_lookups(
   }
   redact_equi_join_lookups(
     storage.schema.plan(),
-    storage.table_map,
+    storage.table_map(@kernel.Cap::mint()),
     hydrated,
     lookups,
   )
@@ -872,7 +872,9 @@ async fn Controller::execute_get_query_with_audit_ids(
     None => return ([], [])
   }
   let record_name = data_spec.record_name
-  if self.storage.table_map.is_relation_or_relation_view(record_name) {
+  if self.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     match caller_query {
       Some(q) if q.include_distance_as is Some(_) =>
         raise RuntimeError::Storage(
@@ -894,7 +896,7 @@ async fn Controller::execute_get_query_with_audit_ids(
     }
     let redacted = redact_secret_columns_from_records(
       self.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       record_name,
       rels,
     )
@@ -941,7 +943,7 @@ async fn Controller::execute_get_query_with_audit_ids(
           @storage.OrderByExpr::Distance(property~, ..) =>
             if is_property_path_secret(
                 self.schema.plan(),
-                self.storage.table_map,
+                self.storage.table_map(@kernel.Cap::mint()),
                 record_name,
                 property,
               ) {
@@ -990,7 +992,7 @@ async fn Controller::execute_get_query_with_audit_ids(
   }
   let redacted = redact_secret_columns_from_records(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     record_name,
     visible_rows,
   )

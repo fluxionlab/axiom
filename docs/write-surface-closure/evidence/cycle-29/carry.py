@@ -67,10 +67,13 @@
 #     summary.txt lists the 沿用 rows that cite one.
 #   * Backticked paths outside src/ (evidence files, the review ledger) are not declarations; they are counted.
 #
-# Normalisation (design contract 3 class B rules 1 and 2 in this order, then dropping the capability
-# parameter), applied to every `.mbt` file under src/ except src/internal/, followed by `moon fmt` on the tree:
+# Normalisation (design contract 3 class B rules 1 and 2 in this order, then rule 3, then dropping the
+# capability parameter), applied to every `.mbt` file under src/ except src/internal/, followed by `moon fmt` on the tree:
 #   rule 1: `.storage(@kernel.Cap::mint())` -> `.storage` (newline and trailing comma inside the parentheses allowed)
 #   rule 2: `@kernel.Cap::mint()` is dropped together with the comma and whitespace that follow it
+#   rule 3: `.table_map()` -> `.table_map` (added in cycle 55): the mapping of a storage was a field and that of a
+#     computation's context a method without a parameter; both are read by an accessor that takes the capability
+#     now. Any other call that is put in their place still reads as a change (cycle-55/lane-b-table-map/tests/carry-controls.sh).
 #   param : `_cap : @kernel.Cap` is dropped together with an adjacent comma
 #   `.mbti`: `@kernel.Cap` is dropped from parameter lists (`(Self, @kernel.Cap, X)` -> `(Self, X)`)
 # The same normalisation is applied to the base and the target tree. Negative controls: --norm none skips it,
@@ -255,6 +258,10 @@ def rule2(s):
     return re.sub(r'@kernel\.Cap::mint\(\)', '', s)
 
 
+def rule3(s):
+    return re.sub(r'\.table_map\(\s*\)', '.table_map', s)
+
+
 def drop_param(s):
     s = re.sub(r'\n[ \t]*_cap : @kernel\.Cap,[ \t]*(?=\n)', '', s)
     s = re.sub(r'_cap : @kernel\.Cap,\s*', '', s)
@@ -278,7 +285,7 @@ def normalise_tree(root, mode, log):
             if f.endswith('.mbt'):
                 s = open(p, encoding='utf-8').read()
                 t = s
-                for r in order:
+                for r in order + [rule3]:
                     t = r(t)
                 t = drop_param(t)
             elif f.endswith('.mbti'):

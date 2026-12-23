@@ -1072,7 +1072,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     })
   }
 
-  // Dynamic view host constructed without schema still rejected at reserve time via storage.table_map
+  // Dynamic view host constructed without schema still rejected at reserve time via storage.table_map(@kernel.Cap::mint())
   let bad_view_handle = @computations.ScopedSequenceHandle::new(
     "SrRushInvoice.org_seq",
     @runtime.ComputationTarget::Property(

@@ -362,7 +362,10 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   storage.setup(driver)
 
   // Verify ColumnLogicalKind::Decimal(18, 6) replaced temporary Custom("decimal(...)")
-  let em = storage.table_map.get_entity("LedgerAccount").unwrap()
+  let em = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("LedgerAccount")
+    .unwrap()
   let col_a = em.column_by_property.get("a").unwrap()
   assert_eq(
     col_a.logical_kind,
@@ -806,7 +809,10 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   assert_true(has_pass5_inf)
 
   // KeyedProjection automatic unique index (idx_kp_*) on TransferSummary + deduplication of Pass 5 non-unique
-  let summary_mapping = storage.table_map.get_entity("TransferSummary").unwrap()
+  let summary_mapping = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("TransferSummary")
+    .unwrap()
   let mut kp_idx_count = 0
   let mut inf_dup_count = 0
   let mut kp_phys_name = ""
@@ -1058,7 +1064,10 @@ async test "Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation +
   ])
   let run_long_crud = async fn(drv : &@driver.DatabaseDriver) -> Unit {
     let store = @storage.ERStorage::new(long_schema, drv.dialect())
-    let em = store.table_map.get_entity(long_ascii_a).unwrap()
+    let em = store
+      .table_map(@kernel.Cap::mint())
+      .get_entity(long_ascii_a)
+      .unwrap()
     assert_true(c01_utf8_len(em.table_name) <= 63)
     assert_true(em.table_name.has_prefix("VeryLongEntityName"))
     let col = em.column_by_property.get(long_col).unwrap()

@@ -533,7 +533,7 @@ async fn run_managed_constraints_suite(
   let storage = @storage.ERStorage::new(schema, driver.dialect())
 
   // Inspect compiled managed constraints
-  let mcs = storage.table_map.managed_constraints()
+  let mcs = storage.table_map(@kernel.Cap::mint()).managed_constraints()
   assert_eq(mcs.length(), 5)
   for mc in mcs {
     assert_true(mc.physical_name.length() <= 63)

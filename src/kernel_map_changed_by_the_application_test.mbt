@@ -11,7 +11,7 @@ fn kmc_text(value : String) -> @driver.SqlValue {
 ///|
 /// The mapping a computation can get at.
 fn kmc_map_of(ctx : @runtime.ComputationContext) -> @storage.EntityToTableMap {
-  ctx.table_map()
+  @storage.EntityToTableMap::from_schema(ctx.schema())
 }
 
 ///|
@@ -19,7 +19,7 @@ fn kmc_map_of(ctx : @runtime.ComputationContext) -> @storage.EntityToTableMap {
 fn kmc_map_of_cleanup(
   ctx : @async_computations.AsyncCleanupHookContext,
 ) -> @storage.EntityToTableMap {
-  ctx.storage.table_map
+  @storage.EntityToTableMap::from_schema(ctx.storage.schema)
 }
 
 ///|

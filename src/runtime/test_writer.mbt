@@ -63,7 +63,7 @@ pub async fn TestWriter::create_fact(
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         data,
       )
@@ -152,7 +152,7 @@ pub async fn TestWriter::create_facts_batch(
         for
           sv in collect_secret_values_from_fields(
             self.schema.plan(),
-            self.storage.table_map,
+            self.storage.table_map(@kernel.Cap::mint()),
             entity_name,
             data,
           ) {
@@ -235,7 +235,7 @@ pub async fn TestWriter::update_fact(
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         patch,
       )
@@ -346,7 +346,7 @@ pub async fn TestWriter::create_relation(
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         relation_name,
         properties,
       )
@@ -411,7 +411,7 @@ pub async fn TestWriter::update_relation(
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         relation_name,
         properties,
       )

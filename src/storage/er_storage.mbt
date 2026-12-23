@@ -6,7 +6,7 @@ pub let postgres_id_sequence_name : String = "_axiom_id_seq"
 /// Entity-Relation SQL storage engine over an async `&DatabaseDriver`.
 pub struct ERStorage {
   schema : @core.Schema
-  table_map : EntityToTableMap
+  priv table_map : EntityToTableMap
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
@@ -56,6 +56,16 @@ pub fn ERStorage::new(
     id_synced: false,
     no_older_state: false,
   }
+}
+
+///|
+/// The mapping the kernel writes by. It can be changed in place, so it is for the kernel only;
+/// `EntityToTableMap::from_schema` makes one that anybody may have.
+pub fn ERStorage::table_map(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+) -> EntityToTableMap {
+  self.table_map
 }
 
 ///|

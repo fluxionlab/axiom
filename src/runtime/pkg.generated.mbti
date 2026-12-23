@@ -247,7 +247,7 @@ pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at
 pub fn ComputationContext::schema(Self) -> @core.Schema
 pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
 pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
-pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
+pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
 pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
 pub fn ComputationContext::tx_id(Self) -> Int64
 pub async fn ComputationContext::update_owned_entity(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], old_record_policy? : @storage.UpdateOldRecordPolicy) -> Array[@storage.Record] raise RuntimeError

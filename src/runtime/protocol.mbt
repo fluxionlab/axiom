@@ -499,20 +499,28 @@ fn resolve_runtime_update_policy(
   if full_map.contains("*") {
     return @storage.UpdateOldRecordPolicy::FullSnapshot
   }
-  let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
+  let base_entity = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
   let checked_names : Array[String] = [entity_name]
   if base_entity != entity_name {
     checked_names.push(base_entity)
   }
-  match storage.table_map.get_entity(base_entity) {
+  match storage.table_map(@kernel.Cap::mint()).get_entity(base_entity) {
     Some(mapping) if mapping.has_discriminator =>
-      match storage.table_map.resolve_merged_entity_input(entity_name) {
+      match
+        storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_merged_entity_input(entity_name) {
         Some(inp) =>
           if !checked_names.contains(inp.input_name) {
             checked_names.push(inp.input_name)
           }
         None =>
-          storage.table_map.merged_entity_inputs.each(fn(_k, inp) {
+          storage.table_map(@kernel.Cap::mint()).merged_entity_inputs.each(fn(
+            _k,
+            inp,
+          ) {
             if inp.physical_base_name == base_entity &&
               !checked_names.contains(inp.input_name) {
               checked_names.push(inp.input_name)
@@ -693,11 +701,13 @@ pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
 }
 
 ///|
-/// Returns the immutable `EntityToTableMap` metadata associated with this context.
+/// The mapping the kernel writes by, for the computations of the kernel (`ERStorage::table_map`).
+/// One of its own `EntityToTableMap::from_schema` makes from `schema()`.
 pub fn ComputationContext::table_map(
   self : ComputationContext,
+  _cap : @kernel.Cap,
 ) -> @storage.EntityToTableMap {
-  self.storage.table_map
+  self.storage.table_map(@kernel.Cap::mint())
 }
 
 ///|
@@ -1344,7 +1354,9 @@ pub async fn ComputationContext::update_owned_property(
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
-    if self.storage.table_map.is_relation_or_relation_view(record_name) {
+    if self.storage
+      .table_map(@kernel.Cap::mint())
+      .is_relation_or_relation_view(record_name) {
       let _ = self.storage.update_relation_by_id_in_tx(
         @kernel.Cap::mint(),
         tx,

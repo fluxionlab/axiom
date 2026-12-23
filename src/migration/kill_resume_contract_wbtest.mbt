@@ -988,7 +988,10 @@ async fn k1_capture_snapshot(
     catalog,
   )
   let join_tbl = match
-    ctrl.storage(@kernel.Cap::mint()).table_map.get_relation("KItemTags") {
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_relation("KItemTags") {
     Some(rm) =>
       match rm.layout {
         @storage.RelationLayout::JoinTable(table_name~, ..) => table_name

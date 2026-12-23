@@ -320,10 +320,10 @@ async fn wa_snapshot(
       }
     }
   }
-  for name, mapping in storage.table_map.entities {
+  for name, mapping in storage.table_map(@kernel.Cap::mint()).entities {
     read(name, mapping.table_name, mapping.columns, false)
   }
-  for name, mapping in storage.table_map.relations {
+  for name, mapping in storage.table_map(@kernel.Cap::mint()).relations {
     if mapping.layout is @storage.RelationLayout::JoinTable(table_name~, ..) {
       read(name, table_name, mapping.columns, true)
     }

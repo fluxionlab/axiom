@@ -1272,9 +1272,9 @@ async fn read_target_current_value(
     ComputationTarget::Property(entity~, property~) =>
       match host_id {
         Some(rid) => {
-          let row = if ctx.storage.table_map.is_relation_or_relation_view(
-              entity,
-            ) {
+          let row = if ctx.storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity) {
             ctx.storage.find_relation_by_id_in_tx(ctx.tx.conn, entity, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
@@ -1343,7 +1343,9 @@ async fn hard_delete_host_in_tx(
   rid : String,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+  if ctx.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
       ctx.tx.conn,
       record_name,
@@ -1446,7 +1448,9 @@ async fn apply_record_patch_in_tx(
     }
     _ => ()
   }
-  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+  if ctx.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
       ctx.tx.conn,
       record_name,
@@ -1724,7 +1728,9 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
         }
       }
       ComputationTarget::Property(entity~, property~) => {
-        let rows = if storage.table_map.is_relation_or_relation_view(entity) {
+        let rows = if storage
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(entity) {
           storage.find_relations_in_tx(tx, entity) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1756,7 +1762,9 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
         }
       }
       ComputationTarget::Properties(record~, properties~) => {
-        let rows = if storage.table_map.is_relation_or_relation_view(record) {
+        let rows = if storage
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(record) {
           storage.find_relations_in_tx(tx, record) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1937,9 +1945,9 @@ pub async fn Scheduler::propagate_with_async_hooks(
       let is_data_based = t_handle.kind() == ComputationKind::DataBased
       match t_target {
         ComputationTarget::Property(entity~, property~) => {
-          let existing = if storage.table_map.is_relation_or_relation_view(
-              entity,
-            ) {
+          let existing = if storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity) {
             storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
@@ -1990,9 +1998,9 @@ pub async fn Scheduler::propagate_with_async_hooks(
           }
         }
         ComputationTarget::Properties(record~, properties~) => {
-          let existing = if storage.table_map.is_relation_or_relation_view(
-              record,
-            ) {
+          let existing = if storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(record) {
             storage.find_relation_by_id_in_tx(tx, record, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
