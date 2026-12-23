@@ -4,127 +4,12 @@
 // it started is still using the context leaves nothing to commit.
 //
 // Every case runs on SQLite and on PostgreSQL, as a dispatch of its own and inside a business
-// transaction.
+// transaction. What holds back a statement, and what cancels, is in
+// `computation_context_kept_test.mbt`.
 
 ///|
 fn akc_text(s : String) -> @driver.SqlValue {
   @driver.SqlValue::Text(s)
-}
-
-///|
-/// Holds back the first insert of the row named `late`, once.
-priv struct AkcSlow {
-  mut armed : Bool
-  mut waiting : Bool
-}
-
-///|
-priv struct AkcTx {
-  inner : &@driver.TransactionConn
-  slow : AkcSlow
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn tx_id(self) {
-  self.inner.tx_id()
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn dialect(self) {
-  self.inner.dialect()
-}
-
-///|
-async fn AkcTx::hold(self : AkcTx, params : Array[@driver.SqlValue]) -> Unit {
-  if self.slow.armed && params.contains(akc_text("late")) {
-    self.slow.armed = false
-    self.slow.waiting = true
-    @async.sleep(150)
-  }
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn query(self, sql, params) {
-  self.hold(params) catch {
-    _ => ()
-  }
-  self.inner.query(sql, params)
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn execute(self, sql, params) {
-  self.hold(params) catch {
-    _ => ()
-  }
-  self.inner.execute(sql, params)
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn savepoint(self, name) {
-  self.inner.savepoint(name)
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn release_savepoint(self, name) {
-  self.inner.release_savepoint(name)
-}
-
-///|
-impl @driver.TransactionConn for AkcTx with fn rollback_to_savepoint(self, name) {
-  self.inner.rollback_to_savepoint(name)
-}
-
-///|
-priv struct AkcDriver {
-  inner : &@driver.DatabaseDriver
-  slow : AkcSlow
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn dialect(self) {
-  self.inner.dialect()
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn capabilities(self) {
-  self.inner.capabilities()
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn query(self, sql, params) {
-  self.inner.query(sql, params)
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn execute(self, sql, params) {
-  self.inner.execute(sql, params)
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn begin_transaction(
-  self,
-  isolation,
-) {
-  let tx : AkcTx = {
-    inner: self.inner.begin_transaction(isolation),
-    slow: self.slow,
-  }
-  tx
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn commit(self, tx) {
-  self.inner.commit(tx)
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn rollback(self, tx) {
-  self.inner.rollback(tx)
-}
-
-///|
-impl @driver.DatabaseDriver for AkcDriver with fn close(self) {
-  self.inner.close()
 }
 
 ///|
@@ -530,8 +415,8 @@ async test "kept action context: a write is running when the action ends" {
   for end in [AkcEnd::Returns, Fails, Cancelled] {
     for in_business in [false, true] {
       akc_on_both("akc_running", async fn(inner, on) {
-        let slow : AkcSlow = { armed: false, waiting: false, }
-        let driver : AkcDriver = { inner, slow, }
+        let driver = CckDriver::new(inner)
+        let gate = driver.gate
         let keeper : AkcKeeper = {
           site: Body,
           use_: _ => (),
@@ -544,44 +429,40 @@ async test "kept action context: a write is running when the action ends" {
         @async.with_task_group(async fn(group) {
           ctrl.register_action("PutBox", async fn(write, _ctx) {
             let _ = write.create_fact("Box", akc_box("box"))
-            slow.armed = true
-            group.spawn_bg(async fn() {
-              let _ = write.create_fact("Box", akc_box("late")) catch {
-                _ => return
-              }
+            gate.leaves_running(group, end, async fn() {
+              let _ = write.create_fact("Box", akc_box("late"))
             })
-            while !slow.waiting {
-              @async.sleep(5)
-            }
-            match end {
-              Returns => ()
-              Fails => fail("the action fails")
-              Cancelled => @async.sleep(5000)
-            }
           })
           ended.val = try {
-            @async.with_timeout(100, async fn() {
-              if in_business {
-                // Under `Continue` too: the write lands wherever the transaction is by then
-                let _ = ctrl.run_in_business_transaction(
-                  akc_options(Continue),
-                  async fn(bt) {
-                    let _ = bt.dispatch("PutOther", none)
-                    let _ = @async.with_timeout_opt(60, async fn() {
-                      bt.dispatch("PutBox", none)
-                    })
-                    // The write that was held back has come through by the end of this
-                    @async.protect_from_cancel(async fn() { @async.sleep(200) })
-                  },
-                )
-              } else {
-                let _ = ctrl.dispatch("PutBox", none)
-              }
-            })
-            "committed"
+            let committed = if in_business {
+              // Under `Continue` too: the write lands wherever the transaction is by then
+              let _ = ctrl.run_in_business_transaction(akc_options(Continue), async fn(
+                bt,
+              ) {
+                let _ = bt.dispatch("PutOther", none)
+                let _ = cck_cancelled_once(() => gate.cancel, async fn() {
+                  bt.dispatch("PutBox", none)
+                })
+                gate.let_through()
+              })
+              true
+            } else {
+              cck_cancelled_once(() => gate.cancel, async fn() {
+                ctrl.dispatch("PutBox", none)
+              })
+              is Some(_)
+            }
+            if committed {
+              "committed"
+            } else {
+              "failed"
+            }
           } catch {
             _ => "failed"
           }
+          gate.let_through()
+          // A write was running when the action ended.
+          assert_eq((gate.waiting, gate.cancel), (true, end is Cancelled))
         })
         let cell = "\{on}, the action \{end.text()}, in a business transaction \{in_business}: "
         assert_eq(
@@ -607,20 +488,26 @@ async test "kept action context: closed when the action failed or was cancelled"
       }
       let ctrl = akc_controller(db, keeper)
       let none = @runtime.InteractionContext::new()
+      let waits = Ref(false)
       ctrl.register_action("PutBox", async fn(write, _ctx) {
         keeper.kept = Some(write)
         let _ = write.create_fact("Box", akc_box("box"))
         match end {
-          Cancelled => @async.sleep(5000)
+          Cancelled => {
+            waits.val = true
+            cck_until(() => false)
+          }
           _ => fail("the action fails")
         }
       })
       let _ = ctrl.run_in_business_transaction(akc_options(Continue), async fn(
         bt,
       ) {
-        let _ = @async.with_timeout_opt(60, async fn() {
+        // Cancelled in the action and nowhere before
+        let done = cck_cancelled_once(() => waits.val, async fn() {
           bt.dispatch("PutBox", none)
         })
+        assert_eq(done is None, end is Cancelled)
         keeper.at(Body)
         let _ = bt.dispatch("PutOther", none)
       })

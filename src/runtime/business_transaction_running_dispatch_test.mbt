@@ -41,11 +41,12 @@ fn running_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 /// `Conflicts` writes a row and meets a conflict the first time, `Puts` writes a row, `Leaks`
-/// waits and then fails with the value `Tells` was given in its error. Counts the attempts of
-/// `Conflicts`.
+/// waits at `hold` and then fails with the value `Tells` was given in its error. Counts the
+/// attempts of `Conflicts`.
 async fn running_controller(
   driver : &@driver.DatabaseDriver,
   attempts : Ref[Int32],
+  hold~ : Hold = Hold::new(),
 ) -> @runtime.Controller {
   let ctrl = @runtime.Controller::new(running_schema(), driver)
   for name in ["Conflicts", "Puts"] {
@@ -69,7 +70,7 @@ async fn running_controller(
   }
   ctrl.register_action("Tells", (_write, _ctx) => ())
   ctrl.register_action("Leaks", async fn(_write, _ctx) {
-    @async.sleep(80)
+    hold.wait()
     raise @runtime.RuntimeError::ActionFailed(
       interaction="Leaks",
       message="leaked PLAIN-TOKEN",
@@ -80,94 +81,204 @@ async fn running_controller(
 }
 
 ///|
+/// Notes when a savepoint was last rolled back. A dispatch that is tried again begins its wait
+/// after that.
+priv struct RollbackClock {
+  mut at : Int64?
+}
+
+///|
+impl @runtime.RuntimeHook for RollbackClock with fn on_setup(
+  _self,
+  _storage,
+  _driver,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RollbackClock with fn before_commit(
+  _self,
+  _tx,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RollbackClock with fn after_commit(
+  _self,
+  _id,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RollbackClock with fn on_rollback(self, _tx_id) {
+  self.at = Some(@async.now())
+}
+
+///|
+impl @runtime.RuntimeHook for RollbackClock with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+async fn on_one_db(
+  name : String,
+  on_pg : Bool,
+  f : async (&@driver.DatabaseDriver) -> Unit,
+) -> Unit {
+  if on_pg {
+    @driver.with_isolated_pg_db(name, async fn(pg) { f(pg) })
+  } else {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    f(db)
+    db.close()
+  }
+}
+
+///|
+/// Whether a wait of `backoff` ms that began after the last rollback is certainly not over.
+fn RollbackClock::still_waits(self : RollbackClock, backoff : Int32) -> Bool {
+  self.at is Some(at) && @async.now() - at < backoff.to_int64() / 2L
+}
+
+///|
+/// Runs `cell` with a wait before the next attempt that `cell` found long enough for what it
+/// does in it. The wait goes by the clock and cannot be held; where the machine was too slow
+/// `cell` returns `false`, has asserted nothing, and is run again with a longer one.
+async fn in_the_backoff(cell : async (Int32) -> Bool) -> Unit {
+  for backoff in [200, 1000, 5000, 25000] {
+    if cell(backoff) {
+      return
+    }
+  }
+  fail("the dispatch was never found waiting for its next attempt")
+}
+
+///|
+/// Runs `Conflicts` and, while it waits for its next attempt, does `what` on the same scope: what
+/// that got, and how the transaction ended. `in_time` says whether it was done by then.
+async fn used_in_the_backoff(
+  ctrl : @runtime.Controller,
+  mode : @runtime.BusinessTransactionOnDispatchError,
+  what : String,
+  in_savepoint : Bool,
+  backoff : Int32,
+  attempts : Ref[Int32],
+  clock : RollbackClock,
+  in_time : Ref[Bool],
+) -> (String, String) {
+  let none = @runtime.InteractionContext::new()
+  let got = Ref("")
+  let ended = kept_said(async fn() {
+    let done = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(
+        name="running",
+        on_dispatch_error=mode,
+        retry_backoff_ms=[backoff],
+      ),
+      async fn(bt) {
+        let both = async fn(scope : @runtime.BusinessTransactionScope) {
+          @async.with_task_group(fn(group) {
+            group.spawn_bg(async fn() {
+              let _ = scope.dispatch("Conflicts", none)
+            })
+            group.spawn_bg(async fn() {
+              kept_until(() => clock.at is Some(_))
+              got.val = kept_said(async fn() {
+                match what {
+                  "a dispatch" => {
+                    let _ = scope.dispatch("Puts", none)
+                  }
+                  "a savepoint" => scope.with_savepoint(_ => ())
+                  _ => {
+                    let _ = scope.find_records("RunBox")
+                  }
+                }
+                "went through"
+              })
+              got.val = got.val + " at attempt " + attempts.val.to_string()
+              in_time.val = clock.still_waits(backoff)
+            })
+          })
+        }
+        if in_savepoint {
+          bt.with_savepoint(both)
+        } else {
+          both(bt)
+        }
+      },
+    )
+    "committed " +
+    done.dispatch_results
+    .map(r => r.interaction_name + " after " + r.attempts.to_string())
+    .join(",")
+  })
+  (got.val, ended)
+}
+
+///|
 /// A task that finds nothing running between two attempts could otherwise write there, and
 /// have that committed from the middle of the dispatch.
 async test "running dispatch: its scope is refused while it waits for the next attempt" {
-  let none = @runtime.InteractionContext::new()
   for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
     for what in ["a dispatch", "a savepoint", "a read"] {
       for in_savepoint in [false, true] {
-        on_both_dbs("running_backoff", async fn(db, on) {
-          let attempts = Ref(0)
-          let ctrl = running_controller(db, attempts)
-          let got = Ref("")
-          let ended = kept_said(async fn() {
-            let done = ctrl.run_in_business_transaction(
-              @runtime.BusinessTransactionOptions::new(
-                name="running",
-                on_dispatch_error=mode,
-                retry_backoff_ms=[400],
-              ),
-              async fn(bt) {
-                let both = async fn(scope : @runtime.BusinessTransactionScope) {
-                  @async.with_task_group(fn(group) {
-                    group.spawn_bg(async fn() {
-                      let _ = scope.dispatch("Conflicts", none)
-                    })
-                    group.spawn_bg(async fn() {
-                      while attempts.val == 0 {
-                        @async.sleep(2)
-                      }
-                      // The rollback of the first attempt is over well before the second
-                      @async.sleep(150)
-                      got.val = kept_said(async fn() {
-                        match what {
-                          "a dispatch" => {
-                            let _ = scope.dispatch("Puts", none)
-                          }
-                          "a savepoint" => scope.with_savepoint(_ => ())
-                          _ => {
-                            let _ = scope.find_records("RunBox")
-                          }
-                        }
-                        "went through"
-                      })
-                      got.val = got.val +
-                        " at attempt " +
-                        attempts.val.to_string()
-                    })
-                  })
-                }
-                if in_savepoint {
-                  bt.with_savepoint(both)
-                } else {
-                  both(bt)
-                }
-              },
-            )
-            "committed " +
-            done.dispatch_results
-            .map(r => r.interaction_name + " after " + r.attempts.to_string())
-            .join(",")
+        for on_pg in [false, true] {
+          in_the_backoff(async fn(backoff) {
+            let in_time = Ref(false)
+            on_one_db("running_backoff", on_pg, async fn(db) {
+              let attempts = Ref(0)
+              let clock : RollbackClock = { at: None, }
+              let ctrl = running_controller(db, attempts)
+              ctrl.register_hook(clock)
+              let (got, ended) = used_in_the_backoff(
+                ctrl, mode, what, in_savepoint, backoff, attempts, clock, in_time,
+              )
+              if !in_time.val {
+                return
+              }
+              let refused = what == "a dispatch" && mode == Abort
+              assert_eq(
+                (
+                  on_pg,
+                  what,
+                  in_savepoint,
+                  got,
+                  ended,
+                  ctrl.find_records("RunBox").length(),
+                ),
+                (
+                  on_pg,
+                  what,
+                  in_savepoint,
+                  "re-entered at attempt 1",
+                  if refused {
+                    "closed"
+                  } else {
+                    "committed Conflicts after 2"
+                  },
+                  if refused {
+                    0
+                  } else {
+                    1
+                  },
+                ),
+              )
+            })
+            in_time.val
           })
-          let refused = what == "a dispatch" && mode == Abort
-          assert_eq(
-            (
-              on,
-              what,
-              in_savepoint,
-              got.val,
-              ended,
-              ctrl.find_records("RunBox").length(),
-            ),
-            (
-              on,
-              what,
-              in_savepoint,
-              "re-entered at attempt 1",
-              if refused {
-                "closed"
-              } else {
-                "committed Conflicts after 2"
-              },
-              if refused {
-                0
-              } else {
-                1
-              },
-            ),
-          )
-        })
+        }
       }
     }
   }
@@ -214,7 +325,8 @@ async test "running dispatch: not tried again where its savepoint could not be r
 async test "running dispatch: left behind, it keeps the known secret values out of its error" {
   for left_by in ["the body", "a body that fails", "a savepoint"] {
     on_both_dbs("running_secrets", async fn(db, on) {
-      let ctrl = running_controller(db, Ref(0))
+      let hold = Hold::new()
+      let ctrl = running_controller(db, Ref(0), hold~)
       let got = Ref("")
       let ended = Ref("")
       @async.with_task_group(async fn(group) {
@@ -238,7 +350,7 @@ async test "running dispatch: left behind, it keeps the known secret values out 
                     "dispatched"
                   })
                 })
-                @async.sleep(20)
+                kept_until(() => hold.waiting)
               }
               match left_by {
                 "a savepoint" => bt.with_savepoint(leave)
@@ -253,6 +365,8 @@ async test "running dispatch: left behind, it keeps the known secret values out 
         } catch {
           _ => "refused"
         }
+        // The transaction has let go, and only now does the dispatch fail
+        hold.go = true
       })
       assert_eq(
         (on, left_by, ended.val, got.val),
@@ -267,53 +381,59 @@ async test "running dispatch: left behind, it keeps the known secret values out 
 async test "running dispatch: left behind by a savepoint while it waits for the next attempt" {
   for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
     for fails in [false, true] {
-      on_both_dbs("running_left_backoff", async fn(db, on) {
-        let attempts = Ref(0)
-        let ctrl = running_controller(db, attempts)
-        let savepoint = Ref("kept")
-        let ended = kept_said(async fn() {
-          let _ = ctrl.run_in_business_transaction(
-            @runtime.BusinessTransactionOptions::new(
-              name="running",
-              on_dispatch_error=mode,
-              retry_backoff_ms=[200],
-            ),
-            async fn(bt) {
-              @async.with_task_group(async fn(group) {
-                bt.with_savepoint(async fn(sp) {
-                  group.spawn_bg(allow_failure=true, async fn() {
-                    let _ = sp.dispatch(
-                      "Conflicts",
-                      @runtime.InteractionContext::new(),
-                    )
+      for on_pg in [false, true] {
+        in_the_backoff(async fn(backoff) {
+          let in_time = Ref(false)
+          on_one_db("running_left_backoff", on_pg, async fn(db) {
+            let clock : RollbackClock = { at: None, }
+            let ctrl = running_controller(db, Ref(0))
+            ctrl.register_hook(clock)
+            let savepoint = Ref("kept")
+            let ended = kept_said(async fn() {
+              let _ = ctrl.run_in_business_transaction(
+                @runtime.BusinessTransactionOptions::new(
+                  name="running",
+                  on_dispatch_error=mode,
+                  retry_backoff_ms=[backoff],
+                ),
+                async fn(bt) {
+                  @async.with_task_group(async fn(group) {
+                    bt.with_savepoint(async fn(sp) {
+                      group.spawn_bg(allow_failure=true, async fn() {
+                        let _ = sp.dispatch(
+                          "Conflicts",
+                          @runtime.InteractionContext::new(),
+                        )
+                      })
+                      kept_until(() => clock.at is Some(_))
+                      in_time.val = clock.still_waits(backoff)
+                      if fails {
+                        fail("the callback fails")
+                      }
+                    }) catch {
+                      _ => savepoint.val = "taken back"
+                    }
                   })
-                  while attempts.val == 0 {
-                    @async.sleep(2)
-                  }
-                  // The rollback of the first attempt is over
-                  @async.sleep(80)
-                  if fails {
-                    fail("the callback fails")
-                  }
-                }) catch {
-                  _ => savepoint.val = "taken back"
-                }
-              })
-            },
-          )
-          "committed"
+                },
+              )
+              "committed"
+            })
+            if in_time.val {
+              assert_eq(
+                (
+                  on_pg,
+                  fails,
+                  savepoint.val,
+                  ended,
+                  ctrl.find_records("RunBox").length(),
+                ),
+                (on_pg, fails, "taken back", "closed", 0),
+              )
+            }
+          })
+          in_time.val
         })
-        assert_eq(
-          (
-            on,
-            fails,
-            savepoint.val,
-            ended,
-            ctrl.find_records("RunBox").length(),
-          ),
-          (on, fails, "taken back", "closed", 0),
-        )
-      })
+      }
     }
   }
 }

@@ -14,11 +14,21 @@ priv struct ReadGate {
   mut go : Bool
   mut fail : Bool
   mut busy : Bool
+  /// Runs before the transaction is committed
+  mut before_commit : async () -> Unit raise @driver.DriverError
 }
 
 ///|
 fn ReadGate::new() -> ReadGate {
-  { skip: 0, hold: 0, waiting: 0, go: false, fail: false, busy: false, }
+  {
+    skip: 0,
+    hold: 0,
+    waiting: 0,
+    go: false,
+    fail: false,
+    busy: false,
+    before_commit: () => (),
+  }
 }
 
 ///|
@@ -161,6 +171,7 @@ impl @driver.DatabaseDriver for ReadGateDriver with fn begin_transaction(
 
 ///|
 impl @driver.DatabaseDriver for ReadGateDriver with fn commit(self, tx) {
+  (self.gate.before_commit)()
   self.inner.commit(tx)
 }
 
@@ -509,6 +520,55 @@ async test "running read: left behind by a savepoint" {
       )
     })
   }
+}
+
+///|
+/// The body has left a read behind, and it ends before the transaction does. The scope is closed
+/// by then, and what the read found is not handed out.
+async test "running read: left behind by the body" {
+  on_both_dbs("read_left_by_body", async fn(db, on) {
+    let gate = ReadGate::new()
+    let ctrl = read_controller(db, gate)
+    for method_ in read_methods(ctrl) {
+      let (name, read) = method_
+      let left = Ref("")
+      let ended_in_time = Ref(false)
+      let ended = Ref("")
+      @async.with_task_group(async fn(group) {
+        ended.val = kept_said(async fn() {
+          let _ = ctrl.run_in_business_transaction(read_options(Continue), async fn(
+            bt,
+          ) {
+            gate.stop(1)
+            group.spawn_bg(async fn() {
+              left.val = kept_said(async fn() {
+                read(bt)
+                "handed out"
+              })
+            })
+            gate.until_waiting(1)
+            gate.before_commit = async fn() raise @driver.DriverError {
+              gate.before_commit = () => ()
+              gate.go = true
+              kept_until(() => left.val != "") catch {
+                err =>
+                  raise @driver.DriverError::QueryFailed(
+                    sqlstate=None,
+                    message=err.to_string(),
+                  )
+              }
+              ended_in_time.val = true
+            }
+          })
+          "committed"
+        })
+      })
+      assert_eq(
+        (on, name, ended_in_time.val, left.val, ended.val),
+        (on, name, true, "closed", "committed"),
+      )
+    }
+  })
 }
 
 ///|

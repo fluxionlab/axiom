@@ -132,6 +132,52 @@ async fn KeptUse::by(
 }
 
 ///|
+/// Goes on once `reached`, however long that takes. Where it never is, this fails after a
+/// minute: no test here goes on without it.
+#callsite(autofill(loc))
+async fn kept_until(reached : () -> Bool, loc~ : SourceLoc) -> Unit {
+  let never = @runtime.RuntimeError::Unsupported("never reached: \{loc}")
+  @async.with_timeout(60000, error=never, async fn() {
+    while !reached() {
+      @async.sleep(1)
+    }
+  })
+}
+
+///|
+/// Where a callback or a statement waits until the test lets it go on.
+priv struct Hold {
+  mut waiting : Bool
+  mut go : Bool
+}
+
+///|
+fn Hold::new() -> Hold {
+  { waiting: false, go: false, }
+}
+
+///|
+async fn Hold::wait(self : Hold) -> Unit {
+  self.waiting = true
+  kept_until(() => self.go)
+}
+
+///|
+/// Cancels `f` as `@async.with_timeout_opt` does, not after a time but once `when` has returned.
+/// `None` where `f` was cancelled.
+async fn[X] cancelled_after(when : async () -> Unit, f : async () -> X) -> X? {
+  let mut result : X? = None
+  @async.with_task_group(async fn(group) {
+    group.spawn_bg(no_wait=true, async fn() {
+      when()
+      group.return_immediately()
+    })
+    result = Some(f())
+  })
+  result
+}
+
+///|
 /// Uses the kept scope, once, at the site it is told of.
 priv struct Keeper {
   site : KeptSite
@@ -141,11 +187,26 @@ priv struct Keeper {
   mut got : String
   audited : Array[String]
   announced : Array[String]
+  /// Where the slow actions wait
+  hold : Hold
 }
 
 ///|
-fn Keeper::new(site : KeptSite, use_ : KeptUse) -> Keeper {
-  { site, use_, scope: None, used: false, got: "", audited: [], announced: [], }
+fn Keeper::new(
+  site : KeptSite,
+  use_ : KeptUse,
+  hold~ : Hold = Hold::new(),
+) -> Keeper {
+  {
+    site,
+    use_,
+    scope: None,
+    used: false,
+    got: "",
+    audited: [],
+    announced: [],
+    hold,
+  }
 }
 
 ///|
@@ -247,8 +308,8 @@ fn kept_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 /// A controller whose callbacks all go through `keeper`. `PutBox`, `PutLate` and `PutSlow`
-/// write a row named after them; `FailLate` and `FailSlow` do and fail. The slow ones wait
-/// before they write.
+/// write a row named after them; `FailLate` and `FailSlow` do and fail. The slow ones wait at
+/// the `hold` of `keeper` before they write.
 async fn kept_controller(
   driver : &@driver.DatabaseDriver,
   keeper : Keeper,
@@ -257,7 +318,7 @@ async fn kept_controller(
   for name in ["PutBox", "PutLate", "FailLate", "PutSlow", "FailSlow"] {
     ctrl.register_action(name, async fn(write, _ctx) {
       if name.has_suffix("Slow") {
-        @async.sleep(100)
+        keeper.hold.wait()
       }
       let _ = write.create_fact(
         "KeptBox",
@@ -465,11 +526,17 @@ async test "kept scope: a task the body left behind" {
     ] {
     for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
       on_both_dbs("kept_task", async fn(db, on) {
-        let keeper = Keeper::new(AfterCommit, Read)
+        let hold = Hold::new()
+        let keeper = Keeper::new(AfterCommit, Read, hold~)
         let ctrl = kept_controller(db, keeper)
-        // So that the task finds the transaction still open
+        let task_ended = Ref(false)
+        // The body has returned and the transaction is still open: the task goes on here, and
+        // has ended before anything is committed
         ctrl.register_transactional_audit_callback(async fn(_ctx) {
-          @async.sleep(250)
+          hold.go = true
+          kept_until(() => task_ended.val) catch {
+            err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+          }
         })
         let none = @runtime.InteractionContext::new()
         let task_got = Ref("")
@@ -484,9 +551,12 @@ async test "kept scope: a task the body left behind" {
               async fn(bt) {
                 let _ = bt.dispatch("PutBox", none)
                 group.spawn_bg(async fn() {
+                  defer {
+                    task_ended.val = true
+                  }
                   match task {
                     StartsLater => {
-                      @async.sleep(100)
+                      hold.wait()
                       task_got.val = KeptUse::Dispatch.by(bt)
                     }
                     Dispatching(name) =>
@@ -497,18 +567,20 @@ async test "kept scope: a task the body left behind" {
                       }
                     InSavepoint =>
                       bt.with_savepoint(async fn(inner) {
-                        @async.sleep(100)
+                        hold.wait()
                         let _ = inner.dispatch("PutLate", none)
                       }) catch {
                         _ => ()
                       }
                   }
                 })
-                @async.sleep(30)
+                kept_until(() => hold.waiting)
               },
             )
             "committed"
           })
+          // Where the transaction was refused, nothing has let the task go on yet
+          hold.go = true
         })
         let cell = [on, task.text(), kept_mode(mode)].join(", ")
         let (got, end, state) = match task {
