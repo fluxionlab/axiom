@@ -1548,12 +1548,13 @@ pub fn Controller::storage(
 }
 
 ///|
-/// The context in which a migration makes the output of `owner` anew inside
-/// `tx`. A timer the computation asks for goes to the hooks of this controller,
-/// as in a dispatch, and so is stored in `tx` by whichever of them stores
-/// timers. The hooks hear of nothing else: a migration is no dispatch, and what
-/// they need of a row before it is updated is not asked, for a context made by
-/// `new` always reads the whole row.
+/// The context in which the output of `owner` is made inside `tx` outside the
+/// propagation of a dispatch: when a migration makes it anew, and when the
+/// result of an asynchronous task is applied. A timer the computation asks for
+/// goes to the hooks of this controller, as in a dispatch, and so is stored in
+/// `tx` by whichever of them stores timers. The hooks hear of nothing else
+/// through it, and what they need of a row before it is updated is not asked,
+/// for a context made by `new` always reads the whole row.
 pub fn Controller::rebuild_context(
   self : Controller,
   cap : @kernel.Cap,

@@ -1251,12 +1251,11 @@ pub async fn AsyncComputationEngine::handle_async_return(
       }
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
-      let comp_ctx = @runtime.ComputationContext::new(
+      let comp_ctx = controller.rebuild_context(
         @kernel.Cap::mint(),
-        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),
-        active_owner=Some(owner),
+        owner~,
       )
       let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
         let rctx : AsyncReturnContext = {
