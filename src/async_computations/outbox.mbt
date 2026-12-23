@@ -1981,8 +1981,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
   storage,
   driver,
 ) {
-  self.schema.registered_at(storage.schema)
-  let _ = self.schema.declared()
+  let _ = self.schema.declared_for(storage.schema)
   setup_outbox_table(storage.schema_dialect, driver)
 }
 

@@ -271,6 +271,15 @@ fn ErEngine::new(name : String, schema : @core.Schema) -> ErEngine {
 }
 
 ///|
+fn ErEngine::hook(self : ErEngine) -> &@runtime.RuntimeHook {
+  match self {
+    Outbox(e) => e as &@runtime.RuntimeHook
+    Triggers(e) => e as &@runtime.RuntimeHook
+    Processes(e) => e as &@runtime.RuntimeHook
+  }
+}
+
+///|
 fn ErEngine::given_to(
   self : ErEngine,
   ctrl : @runtime.Controller,
@@ -278,12 +287,10 @@ fn ErEngine::given_to(
 ) -> Unit {
   match (self, way) {
     (Outbox(e), "attach") => e.attach(ctrl)
-    (Outbox(e), "erasure") => ctrl.register_pii_erasure_hook(e)
-    (Outbox(e), _) => ctrl.register_hook(e)
     (Triggers(e), "attach") => e.attach(ctrl)
-    (Triggers(e), _) => ctrl.register_hook(e)
     (Processes(e), "attach") => e.attach(ctrl)
-    (Processes(e), _) => ctrl.register_hook(e)
+    (Outbox(e), "erasure") => ctrl.register_pii_erasure_hook(e)
+    _ => ctrl.register_hook(self.hook())
   }
 }
 
@@ -944,5 +951,93 @@ async test "engine registration: a trigger of the same name does not reach the r
       }
     }
     histories.length()
+  })
+}
+
+///|
+/// A hook of the application that asks an engine it holds in phase 1.
+priv struct ErAsks {
+  engine : &@runtime.RuntimeHook
+}
+
+///|
+impl @runtime.RuntimeHook for ErAsks with fn on_setup(_self, _storage, _db) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ErAsks with fn after_propagation_before_finalize(
+  self,
+  ctx,
+  events,
+) {
+  self.engine.after_propagation_before_finalize(ctx, events)
+}
+
+///|
+impl @runtime.RuntimeHook for ErAsks with fn before_commit(_self, _tx, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ErAsks with fn after_commit(_self, _id, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ErAsks with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _computation_id,
+  _target,
+  _record_id,
+  _args,
+) {
+  ()
+}
+
+///|
+/// Whoever holds an engine can call its hook methods, for a controller it was
+/// not given to. Those that can see that controller's schema look at it.
+async test "engine registration: called for another controller, an engine looks at the schema it can see" {
+  er_on_both(async fn(d) {
+    let mut cases = 0
+    for name in er_engines {
+      for way in ["attach", "hook"] {
+        for at_other in [false, true] {
+          cases += 1
+          let what = "\{name}, \{way} own, called for \{er_side(at_other)}"
+          let engine = ErEngine::new(name, d.own)
+          engine.given_to(er_controller(d.db, d.own), way)
+          let hook = engine.hook()
+          d.empty()
+          let judge = async fn(call : String, body : async () -> Unit) {
+            let before = d.rows()
+            let error = er_error(body)
+            let after = d.rows()
+            d.judge(
+              "\{what}: \{call}",
+              name,
+              at_other,
+              error,
+              before,
+              after,
+              after,
+            )
+          }
+          judge("on_setup", async fn() {
+            hook.on_setup(
+              @storage.ERStorage::new(d.schema(at_other), d.db.dialect()),
+              d.db,
+            )
+          })
+          let ctrl = er_controller(d.db, d.schema(at_other))
+          ctrl.register_hook(ErAsks::{ engine: hook, })
+          ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+          judge("phase 1", async fn() { er_make_host(ctrl, "j1") })
+        }
+      }
+    }
+    cases
   })
 }

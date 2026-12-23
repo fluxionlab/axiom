@@ -1073,8 +1073,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
   storage,
   driver,
 ) {
-  self.schema.registered_at(storage.schema)
-  let _ = self.schema.declared()
+  let _ = self.schema.declared_for(storage.schema)
   self.storage_cache = Some(storage)
   setup_outbox_table(storage.schema_dialect, driver)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)
