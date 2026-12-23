@@ -1687,7 +1687,8 @@ async fn invalidate_async_tasks_for_target_in_tx(
 
 ///|
 /// Invalidates old unapplied (`pending`/`success`) tasks for every v1 async computation that
-/// was removed, switched to synchronous, or moved to a different `task_record_name` in v2.
+/// was removed, switched to synchronous, moved to a different `task_record_name` or followed
+/// by a computation of another id on its target in v2: an answer goes to the one that asked.
 /// Runs even when `rebuild_plan` is empty (e.g., async computation removal).
 async fn invalidate_retired_async_task_tables_in_tx(
   tx : &@driver.TransactionConn,
@@ -1712,7 +1713,7 @@ async fn invalidate_retired_async_task_tables_in_tx(
     let should_invalidate = match next_by_ctx.get(prev_c.data_context) {
       None => true
       Some(next_c) =>
-        if !next_c.is_async {
+        if !next_c.is_async || next_manifest.lacks(prev_c) {
           true
         } else {
           extract_manifest_async_task_table(next_c) != Some(old_tbl)
