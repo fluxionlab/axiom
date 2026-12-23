@@ -11,6 +11,7 @@
 | | `a5ecbc5` | 修复：事件里的机密值在一处登记；业务事务里的派发用事务的名单 |
 | | `784c8fe` | 红测试：计算在失败的那一步里写的值 |
 | | `99ab94f` | 修复：失败的传播把最后一步的事件交给调用方（`scheduler.mbt`，主 agent 同意后改） |
+| | `faae9fb` | 只加测试：还没有开始尝试就被拒绝的派发，见第 5 节 AV1 |
 | 二：H-3 | `642ef32` | 红测试 |
 | | `aecb16b` | 修复 |
 | 二：N-116 (5) | `ace75ac` | `is_hard_deletion_truthy` 合成一处 |
@@ -62,16 +63,18 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 
 ## 5. 变体
 
-用 `variants.py` 在 native 上跑，都在 `ace75ac` 上，经锁；除下面写明的，都是 2 棵树。清单与结果在 `E/variants/`。
+用 `variants.py` 在 native 上跑，都在 `ace75ac` 上（`again4` 在 `faae9fb` 上），经锁；除下面写明的，都是 2 棵树。清单与结果在 `E/variants/`。
 
 **第一组（`group1.json` 25 个，`group1b.json` 3 个）。** 包括第 54 圈的 K1、K4、K5、H1–H3 与验收者的 AV1、AV2、AV6、AV7，原文变了的按现在的代码改写。24 个有测试抓到，4 个没有：
 
 | 变体 | 为什么 |
 |---|---|
 | G2 `with_attempt_events` 登记之后不脱敏错误 | 等价：调用方（业务事务的派发、顶层派发、事件源的派发）用同一份名单再脱敏一次 |
-| AV1 缺省的 `Abort` 之下，派发抛出的错误不脱敏 | 现在等价，理由反过来：错误在 `with_attempt_events` 里已经按事务的名单脱敏。两处同时去掉就被抓到（`group1b.json`：业务事务 G2+AV1，顶层 G2+T，事件源 G2+E） |
+| AV1 缺省的 `Abort` 之下，派发抛出的错误不脱敏 | 在 `ace75ac` 上没有抓到，补测试后抓到，见下 |
 | G8 失败时不交出自动建的宿主的事件 | 没有写出能单独看见它的测试。建宿主的写入口要内核凭证，只有内置的分组聚合用；宿主的分组键取自来源行，那一行的事件一般已带着同一个值。只读过代码，不敢说等价 |
 | H3 第 1 阶段一波不按「需要完整旧记录」的表取旧记录 | 与第 54 圈相同：没有那张表时一律取完整的旧记录，只多不少 |
+
+**AV1。** 从尝试里出来的错误，在 `with_attempt_events` 里已经按事务的名单脱敏过，所以外层这一处单独去掉，对它们没有影响；两处同时去掉就被抓到（`group1b.json`：业务事务 G2+AV1，顶层 G2+T，事件源 G2+E）。外层仍是唯一一处的，是尝试开始之前的错误。读过这一段的报错：找不到交互、可见性、载荷校验、保存点的驱动错误、隔离级、幂等键的解析。能带上应用给的任意文字的是找不到交互（事务体把已知的机密值当成交互名），`faae9fb` 为它加一格；此后单独去掉 AV1，两库都失败（`again4.txt`）。
 
 验收者的 AV5（处理器报错时不登记事件）现在就是 G1：登记只剩一处，去掉它，两份新测试的 4 块都失败。
 
@@ -92,7 +95,16 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 | H4 第 1 阶段的钩子不按表取旧记录 | 第 54 圈，与 H3 同一理由。这次没有跑整套 |
 | P1 传播一律从第一级开始 | 第 54 圈。这次没有跑整套 |
 
-以前没有测试抓到的 AV10（第 1 阶段一波不交给异步钩子），现在由 `dispatch_event_secrets_test.mbt` 抓到。
+以前没有测试抓到的 AV10（第 1 阶段一波不交给异步钩子），现在由 `dispatch_event_secrets_test.mbt` 抓到。O2、A4 在 js 上的行在 `crashed-on-js.txt`。
+
+**补漏（`again4.json`，6 个，在 `faae9fb` 上，全部抓到）。** 挑 `again.json` 时，原文因本次改动不再恰好出现一次的，脚本直接跳过；后来用 `lost.py` 拿 `aa2b533` 与现在比，并从差异的行号重新推出改过的声明，查出 14 个这样的，另有 2 个改过的声明没有列到：
+
+- K1、K4、K5、H1–H3、AV2 已改写在 `group1.json`，AV5 即 G1；
+- E1（1 也不删）与 P2（只有 1 才删）由 `group2.json` 的 D3、D1 包含；
+- E2、P1（`NULL` 也删）、H01、P1（计算的行按传播时的时钟）、W10 改写后在这里跑；
+- F1 是上一圈试着加上的 H-3 拒绝，现在就是产品的规则，不再是变体。
+
+各份结果都查过：没有一个是只靠墙钟断言或 `v2_hierarchy_retention_audit_test.mbt:395` 抓到的。
 
 ## 6. 验证
 
@@ -100,11 +112,12 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 |---|---|
 | `escape-proof.sh --target native\|js src/runtime <ref> 'known secret values*'` | `57e0032`：8 个测试 2 过 6 败，红；`ace75ac`：8 / 8，绿（`E/secrets/`）。`57e0032` 上通过的 2 个是原有的矩阵（`no error of a business transaction carries one`） |
 | `escape-proof.sh --target native\|js src <ref> 'business transaction dispatch below the required isolation*'` | `99ab94f`：0 / 2，红；`ace75ac`：2 / 2，绿（`E/isolation/`） |
-| 验收者的探针 `acceptor_probe_test.mbt.txt`，在 `a5ecbc5` 上，native 与 js | 卡片 1 的三种情形都已脱敏；余下的明文只有 OOS-44 的几类与作用域的读方法当场接住的错误（`E/secrets/acceptor-probe-a5ecbc5-*.txt`） |
-| `bash scripts/ci.sh`，在 `ace75ac`（末次改 `src/`）上一次 | wasm-gc 92 / 92，native 1219 / 1219，js 1186 中 10 败，退出码不是 0。见下（`E/ci.txt`） |
+| 验收者的探针 `acceptor_probe_test.mbt.txt`，在 `a5ecbc5` 与 `faae9fb` 上，native 与 js，两次输出相同 | 卡片 1 的三种情形都已脱敏；余下的明文只有 OOS-44 的几类与作用域的读方法当场接住的错误（`E/secrets/acceptor-probe-a5ecbc5-*.txt`） |
+| `bash scripts/ci.sh`，在 `faae9fb`（末次改 `src/`，与 `ace75ac` 只差一个测试文件）上 | **退出码 0**，92 / 1219 / 1186，没有失败（`E/ci.txt`） |
+| 同上，先在 `ace75ac` 上的一次 | 退出码不是 0：wasm-gc 92 / 92，native 1219 / 1219，js 1186 中 10 败，见下 |
 | `git merge-tree`，对 lane-a、lane-a-fix、lane-c、lane-d（`849bcf5`）与任务分支 | 都没有冲突 |
 
-**js 一段的 10 个失败**，逐个（都连 PostgreSQL；重跑是在同一提交上单独跑那个文件）：
+**第一次运行 js 一段的 10 个失败**，逐个（都连 PostgreSQL；重跑是在同一提交上单独跑那个文件）：
 
 | 测试 | 错误 | 重跑 |
 |---|---|---|
@@ -119,7 +132,7 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 | `migration/migration_generative_fuzz_wbtest.mbt:1473` | `DriverError.ConnectionFailed` | 2 / 2 |
 | 同一文件 `:3645` | `DriverError.ConnectionFailed` | 同上 |
 
-那一段时间里我自己的 `escape-proof.sh` 也在跑，可能加重了连接的负担，没有另行验证。按派发没有整套重来，所以没有一次退出码为 0 的 `ci.sh`。
+那一段时间里我自己的 `escape-proof.sh` 也在跑，可能加重了连接的负担，没有另行验证。第二次整套运行里这 10 个都通过。
 
 测试数：起点 92 / 1211 / 1178，现在 92 / 1219 / 1186，native 与 js 各加 8，没有减少。
 
@@ -128,4 +141,6 @@ InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel,
 1. **公开接口**：第 4 节的两项。
 2. **台账**：H-3 一条由 `open` 转 `closed`；机密值一条的 `fix-commit` 改为第二次修复的 `99ab94f`。没有新条目。`2026-12-20-handler-dispatch-isolation.md` 的入口表加了一句指引。
 3. **行号**：`controller.mbt` 有两百多行因为进了 `with_attempt_events` 的闭包而缩进改变，文档里引用这一段的行号随之失效；`Cap::mint()` 的非测试调用点在 `scheduler.mbt` 多 1 处。
-4. **业务事务里没有单次派发的隔离级选项**：顶层可以用 `isolation_override` 写明取更低的，事务里没有对应的写法，只能把事务开成 `Serializable`。按 P-7 (a) 就是这样，列出供知悉。
+4. **幂等键已经用过的重放，在隔离级不够的事务里也被拒绝**，不返回存下的结果。这是我定的：规则只看交互与事务，不先去读幂等记录。只读过代码，没有测试。
+5. **没有测试的两处**：I8（准入条件抛出 `InsufficientIsolation` 时保留种类）与 G8（失败时交出自动建的宿主的事件）。D2、H4、P1 这次只跑了指定的测试文件。
+6. **业务事务里没有单次派发的隔离级选项**：顶层可以用 `isolation_override` 写明取更低的，事务里没有对应的写法，只能把事务开成 `Serializable`。按 P-7 (a) 就是这样，列出供知悉。

@@ -42,7 +42,7 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：现有测试只有「`find_one` × 事务体报错」一格。值的来历与错误的出口各是一维，都没有枚举。
 - 第二次修复：
-  - 症状：派发失败，机密值只在它的变更事件里（更新、删除返回的旧行，钩子返回的事件，擦除删除的行，计算写下的值）时，下列情形的错误是明文。每一种在 `e225a67` 的行为见验收记录卡片 1（前两种），后三种没有在 `e225a67` 上试。
+  - 症状：派发失败，机密值只在它的变更事件里（更新、删除返回的旧行，钩子返回的事件，擦除删除的行，计算写下的值）时，下列情形的错误是明文。第 1、2、5 种在 `e225a67` 上相同（验收记录卡片 1 与「不阻塞的记录」3）；第 3、4 种没有在 `e225a67` 上试。
     1. `auto_erase_subject` 取不到主体；
     2. 尾段的擦除做到一半失败，擦除自己的事件随失败丢掉；
     3. 第 1 阶段后一个钩子失败，前一个钩子返回的事件丢掉；
@@ -53,10 +53,10 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   - 根因：「失败时登记事件里的机密值」由每个出口各写一遍，新加的出口默认是漏的。
   - 修复：`Controller::with_attempt_events` 建一个事件数组交给一次尝试，尝试在任何一处失败，都在这一处登记数组里的机密值，再脱敏错误；派发与事件源都用它，各出口自己的登记删去。会随失败丢掉的事件改为失败时也放进这个数组：第 1 阶段一波、擦除、传播中失败的那一步。业务事务里的派发直接用事务的名单，不再另建一份、结束时并入。
   - 逃逸类别：仍是 B1 缺维度。缺的两维是「值只在事件里」与「派发失败在哪一段」。证明：把「处理器报错时登记事件」去掉，第一次修复之后的全量测试没有一个失败（验收者的变体 AV5）。
-- 要补的覆盖（层、推导方法、目标文件）：runtime 包黑盒 `src/runtime/business_transaction_known_secrets_test.mbt`，SQLite 与 PostgreSQL 各一个测试块。来历由 `BusinessTransactionScope` 在 `src/runtime/pkg.generated.mbti` 里的方法与派发的各阶段推出，16 种；出口 4 种；逐格核对。另有由内核回调报错的出口：派发自己的准入条件、审计回调、`after_commit`、`post_commit`、保留清理。准入条件一格与只读 `Get` 返回值一项在修复之后加（`c55b5f8`、`ae42a46`），它们守的规则在修复之前就成立。第二次修复加三项，都是两库 × native 与 js：
+- 要补的覆盖（层、推导方法、目标文件）：runtime 包黑盒 `src/runtime/business_transaction_known_secrets_test.mbt`，SQLite 与 PostgreSQL 各一个测试块。第一次修复时，来历由 `BusinessTransactionScope` 在 `src/runtime/pkg.generated.mbti` 里的方法与派发的各阶段列出，16 种；出口 4 种；逐格核对。这样列只看得到应用经手过的值，看不到只在事件里的，也看不到从来不登记的读；现在按「值从哪里进来」列，见下面的普查表。另有由内核回调报错的出口：派发自己的准入条件、审计回调、`after_commit`、`post_commit`、保留清理。准入条件一格与只读 `Get` 返回值一项在修复之后加（`c55b5f8`、`ae42a46`），它们守的规则在修复之前就成立。第二次修复加三项，都是两库 × native 与 js：
   - `src/runtime/dispatch_event_secrets_test.mbt`：值怎样进到事件里（更新返回的行、删除返回的行、被替换的旧值、第 1 阶段钩子返回的事件、尾段擦除删除的行）× 派发失败在哪一段（处理器至 `before_commit` 12 段，加不失败），去掉不可能的组合；另有事件源的派发。看派发自己的错误与事务后来的错误。
   - `src/runtime/computation_step_secrets_test.mbt`：计算写下的值 × 这一步里之后失败的是什么。
-  - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back and keeps none`：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误。
+  - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back and keeps none`：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误，分尝试之中与尝试之前两格。
 - 类别普查（修复后）：机密值从哪里进到事务里。「covered」都有测试；只读过代码的写明。
 
   | 来历 | 状态 |

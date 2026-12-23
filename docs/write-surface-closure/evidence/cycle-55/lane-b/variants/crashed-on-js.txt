@@ -1,0 +1,54 @@
+O2 a new host is initialized under another id [cycle-52/lane-a-acceptor/variants52.json]
+-- native src/async_computations/scheduled_trigger_test.mbt
+    at ??? (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/__generated_driver_for_blackbox_test.mbt:0)
+    at impl @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Test_Driver for @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Test_Driver_Internal_Async_No_Args with run_test.anon(l694) (/private/tmp/claude-501/s/1896619
+    at impl @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests.*async_driver (/private/tmp/claude-501/s/189
+    at impl @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests.anon(l541) (/private/tmp/claude-501/s/189661
+    at @moonbitlang/core/async.TaskGroup::spawn_coroutine.worker (/Users/camus/.moon/lib/core/async/task_group.mbt:79)
+    at @moonbitlang/core/async/internal/coroutine.spawn.run (/Users/camus/.moon/lib/core/async/internal/coroutine/coroutine.mbt:193)
+    at @moonbitlang/core/async/internal/coroutine.reschedule (/Users/camus/.moon/lib/core/async/internal/coroutine/scheduler.mbt:62)
+    at @moonbitlang/core/async/internal/event_loop.EventLoop::run_forever (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:393)
+    at @moonbitlang/core/async/internal/event_loop.with_event_loop.inner (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:171)
+    at @moonbitlang/core/async.run_async_main (/Users/camus/.moon/lib/core/async/integration.mbt:22)
+    at impl @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/async_computations_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests (/private/tmp/claude-501/s/189661908435/scra
+Error: failed to run test for target Native
+-- js src/async_computations/scheduled_trigger_test.mbt
+$PanicError
+    at $panic (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/_build/js/debug/test/async_computations/async_computations.blackbox_test.js:101:9)
+    at Option::unwrap (/Users/camus/.moon/lib/core/builtin/option.mbt:40:13)
+    at _async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/scheduled_trigger_test.mbt:1832:15)
+    at run_c02_05_realtime_dual_clock_paths_suite (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/scheduled_trigger_test.mbt:1807:21)
+    at f (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/scheduled_trigger_test.mbt:2305:3)
+    at async_tests (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/__generated_driver_for_blackbox_test.mbt:696:11)
+    at *async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/__generated_driver_for_blackbox_test.mbt:545:13)
+    at group (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/async_computations/__generated_driver_for_blackbox_test.mbt:545:16)
+    at worker (/Users/camus/.moon/lib/core/async/task_group.mbt:79:5)
+    at run (/Users/camus/.moon/lib/core/async/internal/coroutine/coroutine.mbt:169:4)
+Error: failed to run test for target Js
+A4 a dispatch that is not audited keeps no full old record for the audit [cycle-53/lane-b-m06/m06/variants.json]
+-- native src/runtime/v21_transactional_audit_test.mbt
+    at ??? (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/__generated_driver_for_blackbox_test.mbt:0)
+    at impl @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Test_Driver for @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Test_Driver_Internal_Async_No_Args with run_test.anon(l789) (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-
+    at impl @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests.*async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c
+    at impl @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests.anon(l571) (/private/tmp/claude-501/s/189661908435/scratchpad/c55b
+    at @moonbitlang/core/async.TaskGroup::spawn_coroutine.worker (/Users/camus/.moon/lib/core/async/task_group.mbt:79)
+    at @moonbitlang/core/async/internal/coroutine.spawn.run (/Users/camus/.moon/lib/core/async/internal/coroutine/coroutine.mbt:193)
+    at @moonbitlang/core/async/internal/coroutine.reschedule (/Users/camus/.moon/lib/core/async/internal/coroutine/scheduler.mbt:62)
+    at @moonbitlang/core/async/internal/event_loop.EventLoop::run_forever (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:393)
+    at @moonbitlang/core/async/internal/event_loop.with_event_loop.inner (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:171)
+    at @moonbitlang/core/async.run_async_main (/Users/camus/.moon/lib/core/async/integration.mbt:22)
+    at impl @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/runtime_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/pro
+Error: failed to run test for target Native
+-- js src/runtime/v21_transactional_audit_test.mbt
+$PanicError
+    at $panic (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/_build/js/debug/test/runtime/runtime.blackbox_test.js:99:9)
+    at Option::unwrap (/Users/camus/.moon/lib/core/builtin/option.mbt:40:13)
+    at _async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/v21_transactional_audit_test.mbt:784:16)
+    at run_tx_audit_business_tx_suite (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/v21_transactional_audit_test.mbt:544:15)
+    at f (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/v21_transactional_audit_test.mbt:840:3)
+    at async_tests (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/__generated_driver_for_blackbox_test.mbt:791:11)
+    at *async_driver (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/__generated_driver_for_blackbox_test.mbt:575:13)
+    at group (/private/tmp/claude-501/s/189661908435/scratchpad/c55b-worker/probe/src/runtime/__generated_driver_for_blackbox_test.mbt:575:16)
+    at worker (/Users/camus/.moon/lib/core/async/task_group.mbt:79:5)
+    at run (/Users/camus/.moon/lib/core/async/internal/coroutine/coroutine.mbt:169:4)
+Error: failed to run test for target Js
