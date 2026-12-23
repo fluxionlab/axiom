@@ -1,0 +1,49 @@
+$ bash check-comments.sh <clone> acbb803d
+== comments only
+475 files compared, 28576 comment lines taken out; 16 differ in comments only, 0 beyond comments
+  comments only: src/async_computations/external_process.mbt
+  comments only: src/async_computations/outbox.mbt
+  comments only: src/async_computations/scheduled_trigger.mbt
+  comments only: src/core/dictionary_event.mbt
+  comments only: src/core/entity.mbt
+  comments only: src/core/interaction.mbt
+  comments only: src/core/plan.mbt
+  comments only: src/core/property.mbt
+  comments only: src/core/relation.mbt
+  comments only: src/core/schema.mbt
+  comments only: src/migration/manifest.mbt
+  comments only: src/runtime/async_hook.mbt
+  comments only: src/runtime/controller.mbt
+  comments only: src/runtime/protocol.mbt
+  comments only: src/runtime/scheduler.mbt
+  comments only: src/storage/types.mbt
+exit 0
+== one word of code changed
+differs beyond comments: src/runtime/protocol.mbt
+--- 
++++ 
+@@ -1788 +1788 @@
+-  self.handles.copy()
++  self.handles.clear()
+exit 1
+== restored
+475 files compared, 28576 comment lines taken out; 16 differ in comments only, 0 beyond comments
+exit 0
+== moon fmt --check
+Finished. moon: ran 2 tasks, now up to date
+exit 0
+== native moon check --deny-warn
+Finished. moon: ran 27 tasks, now up to date
+exit 0
+== native moon info
+Finished. moon: ran 11 tasks, now up to date
+exit 0
+interface files: 16, changed: 0
+== js moon check --deny-warn
+Finished. moon: ran 24 tasks, now up to date
+exit 0
+== js moon info
+Finished. moon: ran 11 tasks, now up to date
+exit 0
+interface files: 16, changed: 0
+== left changed in the clone: 0

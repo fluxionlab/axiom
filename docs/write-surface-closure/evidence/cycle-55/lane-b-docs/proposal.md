@@ -1,6 +1,6 @@
 # 第 55 圈 B 路 · M-07 第 (1) 步：文档同步与升级说明
 
-产品代码的基准是 M4 = `3292a25a`，对照的旧版是 `main` = `e225a675`；本分支的 `src/` 与 M4 相同（`git diff 3292a25a HEAD -- src` 为空）。
+产品代码的基准是 M4 = `3292a25a`，对照的旧版是 `main` = `e225a675`；第 1 到 7 节写成时（`acbb803d`），本分支的 `src/` 与 M4 相同；第 4.1 节的注释随后在 `cbe999ba` 改了，见第 8 节。
 
 ## 1. 怎样列的
 
@@ -120,3 +120,52 @@
 - 旧版的状态键必须以 `__axiom_` 开头，自定义计算的工厂按 `name` 查找，都是读码，没有跑。
 - 行为变化各条靠读码与账本、台账里已有的证据，没有逐条另跑。第 11 节的后果表照 `lane-c-survey/survey.md` 第 3 节，没有重跑。
 - 性能的数字照 `lane-b-half-write/proposal.md` 第 6 节。
+
+## 8. 公开接口的文档注释（`cbe999ba`，N-275 (2)）
+
+只动注释，16 个文件，单独一个提交。
+
+### 8.1 与 4.1 的建议不同的地方
+
+| 位置 | 不同 | 依据 |
+|---|---|---|
+| `controller.mbt` 两个原子写 | 多写一句：同一动作里随后对同一行 `update_fact`，那次更新的事件把这次改动也带上。「不触发读它的计算」因此只对原子写自己说 | `atomic_baseline.mbt:112` `merge_tx_baseline_snapshots_into_events` |
+| `protocol.mbt` `RuntimeHook` 第一阶段 | 不逐个列只走一轮的入口（派发、事件源派发，还有单独的主体擦除 `compliance.mbt:2229`），改为只说例外。上限的意思写准：走满 `max_chain_depth` 轮之后仍交回事件，事务失败；不是到数就停 | `controller.mbt` `propagate_mutations_with_phase1_in_tx` |
+| `property.mbt` `NowMs` | 写成 The storage layer has no clock, so the runtime resolves it before the insert. 前文已有「运行期的每次插入都解析它」 | `row_insert.mbt` |
+| `external_process.mbt` 第一阶段 | 写明由调用的一方接着传播 | 同第二行 |
+| `core/schema.mbt` `Schema` | 说明写在类型上：内核用的就是给它的这一份，不是副本；没有东西拦着改；它与编译它的各声明共用数组，两处都不要改 | `core/compile.mbt` 只另建最外一层数组，声明原样放入；`ERStorage::new`、`EngineSchema::new` 都不复制 |
+
+4.1 其余各行照建议改，个别字句按上下文调整。
+
+### 8.2 4.1 没有列、这次一并改的
+
+| 位置 | 原来的问题 |
+|---|---|
+| `scheduler.mbt` `last_routed_computation_ids` | 点名带能力参数的 `propagate`，与它前面一条同类 |
+| `controller.mbt` `compute_dynamic_full_old_record_entities`（私有） | 与 `effective_update_old_record_policy` 同一处不准：只提 `register_computation` |
+| `storage/types.mbt` `UpdateOldRecordPolicy` | 说默认值是为「低层存储的调用者」留的，应用已不能调用这些写方法；改为说明它是哪两个方法的默认值 |
+| `core` 的 `Entity`、`Relation`、`Property`、`Interaction`、`RealDictionary` | 写着 Immutable，而编译出的 `Schema` 与它们共用其中的数组；改为说明不要改 |
+| `migration/manifest.mbt` `build_migration_manifest` | an immutable `@core.Schema`，去掉 immutable |
+
+### 8.3 同类的核对
+
+`comments-naming-closed.py` 从 `interface-diff.tsv` 取已删除与带能力参数的符号，在非测试源码的注释里找名字；改之前的输出在 `comments-naming-closed.txt`，152 行，其中公开声明的文档注释 107 行。已改为包内的公开符号在差异里也是「已删除」。逐行看过，写得像应用能调用的都已在 8.1、8.2 或 4.1 里。其余是这几类，不改：
+
+- 名字相同而指别的符号，它仍能调用，例如 `Controller::dispatch`、动作上下文的 `create_fact`、`RecordReader::count`、参数 `driver`；
+- 带能力参数的函数互相提到，签名已经说明；
+- 说明内核自己怎样做，例如 `KeyedProjectionHandle`、`maintain_entity_retention`、`CasUpdateOutcome`；
+- `compliance.mbt`、`retention.mbt` 两处，理由见 4.1 末。
+
+命令只按名字找，不点名的说法找不到。还写着 immutable 而没有改的：`compiler_passes.mbt` 的两处（注释的不是公开声明），以及不是内核正在用的 schema 的几种类型，例如 `EntityToTableMap`、`AsyncComputationDef`、`ComputationNode`。
+
+### 8.4 检查（`check-comments.sh`、`check-comments.txt`）
+
+- `only-comments.py acbb803d`：`src/` 的 475 个文件去掉注释之后逐字相同，测试与非 `.mbt` 文件也在内；16 个文件只有注释不同。
+- 反对照：在克隆里把 `registered_handles` 的 `copy` 改成 `clear`，命令报出这一行并以 1 退出；还原后回到 0。
+- `moon fmt --check`、两个目标的 `moon check --deny-warn` 与 `moon info` 都通过，16 份接口文件不变。
+
+### 8.5 没有验证的
+
+- 没有跑测试：代码逐字未变。
+- 改成的话靠读码，没有为它们另写测试；其中「随后的 `update_fact` 把原子写也带上」与第一阶段的轮数，也只是读码。
+- 声明的文本若连注释一起比较，这 16 个文件里的声明会显示为变了；判「声明逐字未变」时要先去掉注释。
