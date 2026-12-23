@@ -1,0 +1,220 @@
+== a:A1 native: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== a:A1 js: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== a:A2 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== a:A2 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== a:A3 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== a:A3 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== a:A4 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== a:A4 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== a:A5 native: Total tests: 8, passed: 0, failed: 8.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== a:A5 js: Total tests: 8, passed: 0, failed: 8.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== a:A6 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== a:A6 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== a:A7 native: Total tests: 8, passed: 8, failed: 0.
+== a:A7 js: Total tests: 8, passed: 8, failed: 0.
+== a:A8 native: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== a:A8 js: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== a:C3 native: Total tests: 2, passed: 1, failed: 1.
+     ("a cleanup is refused for the second definition before it deletes tasks of the first") failed
+== a:C3 js: Total tests: 2, passed: 1, failed: 1.
+     ("a cleanup is refused for the second definition before it deletes tasks of the first") failed
+== a:C4 native: Total tests: 2, passed: 1, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== a:C4 js: Total tests: 2, passed: 1, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== a:D1 native: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as the framework names the rows of a merged entity or relation") failed
+== a:D1 js: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as the framework names the rows of a merged entity or relation") failed
+== a:D2 native: Total tests: 5, passed: 2, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== a:D2 js: Total tests: 5, passed: 2, failed: 3.
+     ("a definition that comes after attach is not used with a task table named as a record") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+     ("a task table is not named as anything events have another meaning under") failed
+== a:D3 native: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as the framework names the rows of a merged entity or relation") failed
+== a:D3 js: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as the framework names the rows of a merged entity or relation") failed
+== a:D4 native: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== a:D4 js: Total tests: 5, passed: 4, failed: 1.
+     ("a task table is not named as anything events have another meaning under") failed
+== a:D5 native: Total tests: 5, passed: 4, failed: 1.
+     ("a migration makes no task table named as a dictionary") failed
+== a:D5 js: Total tests: 5, passed: 4, failed: 1.
+     ("a migration makes no task table named as a dictionary") failed
+== a:D6 native: Total tests: 5, passed: 3, failed: 2.
+     ("a migration makes no task table named as a dictionary") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== a:D6 js: Total tests: 5, passed: 3, failed: 2.
+     ("a migration makes no task table named as a dictionary") failed
+     ("a migration makes no task table named as a record, and leaves one that has such a name") failed
+== b:A1-around-may-be-read native: Total tests: 35, passed: 31, failed: 4.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: every method is refused") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A1-around-may-be-read js: Total tests: 35, passed: 31, failed: 4.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: every method is refused") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A2-free-before-the-rollback native: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A2-free-before-the-rollback js: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A3-closed-after-the-savepoint native: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A3-closed-after-the-savepoint js: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A4-left-savepoint-not-seen native: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: a task its callback left behind") failed
+== b:A4-left-savepoint-not-seen js: Total tests: 35, passed: 34, failed: 1.
+     ("savepoint scope: a task its callback left behind") failed
+== b:A5-left-dispatch-not-seen native: Total tests: 35, passed: 33, failed: 2.
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+     ("savepoint scope: a task its callback left behind") failed
+== b:A5-left-dispatch-not-seen js: Total tests: 35, passed: 33, failed: 2.
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+     ("savepoint scope: a task its callback left behind") failed
+== b:A6-read-stops-dispatch-only native: Total tests: 35, passed: 31, failed: 4.
+     ("running read: every row it says is locked is") failed
+     ("running read: left behind by a savepoint") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+     ("running read: what a dispatch refused beside it leaves") failed
+== b:A6-read-stops-dispatch-only js: Total tests: 35, passed: 31, failed: 4.
+     ("running read: every row it says is locked is") failed
+     ("running read: left behind by a savepoint") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+     ("running read: what a dispatch refused beside it leaves") failed
+== b:A7-read-stops-savepoint-only native: Total tests: 35, passed: 32, failed: 3.
+     ("running read: left behind by a savepoint") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+     ("running read: what a dispatch refused beside it leaves") failed
+== b:A7-read-stops-savepoint-only js: Total tests: 35, passed: 32, failed: 3.
+     ("running read: left behind by a savepoint") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+     ("running read: what a dispatch refused beside it leaves") failed
+== b:A8-failed-rollback-not-aborted native: Total tests: 35, passed: 30, failed: 5.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("running dispatch: not tried again where its savepoint could not be rolled back") failed
+     ("savepoint scope: a transaction that cannot commit is so in every scope") failed
+== b:A8-failed-rollback-not-aborted js: Total tests: 35, passed: 31, failed: 4.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("running dispatch: not tried again where its savepoint could not be rolled back") failed
+     ("savepoint scope: a transaction that cannot commit is so in every scope") failed
+== b:A9-read-ends-after-the-body native: Total tests: 35, passed: 34, failed: 1.
+     ("running read: left behind by the body") failed
+== b:A9-read-ends-after-the-body js: Total tests: 35, passed: 34, failed: 1.
+     ("running read: left behind by the body") failed
+== b:A10-inner-always-continue native: Total tests: 35, passed: 30, failed: 5.
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+     ("running dispatch: its scope is refused while it waits for the next attempt") failed
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+     ("savepoint scope: a transaction that cannot commit is so in every scope") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+== b:A10-inner-always-continue js: Total tests: 35, passed: 30, failed: 5.
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+     ("running dispatch: its scope is refused while it waits for the next attempt") failed
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+     ("savepoint scope: a transaction that cannot commit is so in every scope") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+== b:A11-inner-no-retries native: Total tests: 35, passed: 33, failed: 2.
+     ("running dispatch: its scope is refused while it waits for the next attempt") failed
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+== b:A11-inner-no-retries js: Total tests: 35, passed: 33, failed: 2.
+     ("running dispatch: its scope is refused while it waits for the next attempt") failed
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+== b:A12-deferred-kept native: Total tests: 35, passed: 31, failed: 4.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A12-deferred-kept js: Total tests: 35, passed: 31, failed: 4.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A13-telemetry-kept native: Total tests: 35, passed: 33, failed: 2.
+     ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)") failed
+     ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)") failed
+== b:A13-telemetry-kept js: Total tests: 35, passed: 33, failed: 2.
+     ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)") failed
+     ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)") failed
+== b:A14-audit-events-kept native: Total tests: 35, passed: 35, failed: 0.
+== b:A14-audit-events-kept js: Total tests: 35, passed: 35, failed: 0.
+== b:A18-blobs-kept native: Total tests: 35, passed: 35, failed: 0.
+== b:A18-blobs-kept js: Total tests: 35, passed: 35, failed: 0.
+== b:A19-audit-entries-kept native: Total tests: 35, passed: 32, failed: 3.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A19-audit-entries-kept js: Total tests: 35, passed: 32, failed: 3.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== b:A15-secrets-forgotten native: Total tests: 35, passed: 33, failed: 2.
+     ("known secret values: no error of a business transaction carries one (PostgreSQL)") failed
+     ("known secret values: no error of a business transaction carries one (SQLite)") failed
+== b:A15-secrets-forgotten js: Total tests: 35, passed: 33, failed: 2.
+     ("known secret values: no error of a business transaction carries one (PostgreSQL)") failed
+     ("known secret values: no error of a business transaction carries one (SQLite)") failed
+== b:A16-inner-secrets-of-its-own native: Total tests: 35, passed: 33, failed: 2.
+     ("known secret values: no error of a business transaction carries one (PostgreSQL)") failed
+     ("known secret values: no error of a business transaction carries one (SQLite)") failed
+== b:A16-inner-secrets-of-its-own js: Total tests: 35, passed: 33, failed: 2.
+     ("known secret values: no error of a business transaction carries one (PostgreSQL)") failed
+     ("known secret values: no error of a business transaction carries one (SQLite)") failed
+== b:A17-is-active-of-the-transaction native: Total tests: 35, passed: 33, failed: 2.
+     ("running read: left behind by a savepoint") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+== b:A17-is-active-of-the-transaction js: Total tests: 35, passed: 33, failed: 2.
+     ("running read: left behind by a savepoint") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+== b:B1-only-40001-is-a-conflict native: Total tests: 5, passed: 4, failed: 1.
+     ("commit: every conflict stays one, and no text of the failure is repeated") failed
+== b:B1-only-40001-is-a-conflict js: Total tests: 5, passed: 4, failed: 1.
+     ("commit: every conflict stays one, and no text of the failure is repeated") failed
+== b:B2-not-released-after-a-rollback native: Error: failed to run test for target Native

@@ -36,149 +36,151 @@
      ("a task table is not named as anything events have another meaning under") failed
 == N8 js: Total tests: 3, passed: 2, failed: 1.
      ("a task table is not named as anything events have another meaning under") failed
-== P-handle.resolve_target_ids native: Total tests: 7, passed: 6, failed: 1.
+== P-handle.resolve_target_ids native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-handle.compute_full native: Total tests: 7, passed: 5, failed: 2.
+== P-handle.compute_full native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-handle.compute_incremental native: Total tests: 7, passed: 3, failed: 4.
+== P-handle.compute_incremental native: Total tests: 8, passed: 3, failed: 5.
      ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed for the callback of another computation it was handed on to") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-handle.compute_batch_incremental native: Total tests: 7, passed: 6, failed: 1.
+== P-handle.compute_batch_incremental native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-handle.apply_event native: Total tests: 7, passed: 6, failed: 1.
+== P-handle.apply_event native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.state_target native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.state_target native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.state_mutation native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.state_mutation native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.record_state_patch native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.record_state_patch native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.transform_data native: Total tests: 7, passed: 5, failed: 2.
+== P-callback.transform_data native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.transform_property native: Total tests: 7, passed: 5, failed: 2.
+== P-callback.transform_property native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.transform_event native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.transform_event native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.transform_event_property native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.transform_event_property native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.transform_event_target native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.transform_event_target native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.keyed_projection native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.keyed_projection native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.realtime_value native: Total tests: 7, passed: 5, failed: 2.
+== P-callback.realtime_value native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.realtime_next native: Total tests: 7, passed: 5, failed: 2.
+== P-callback.realtime_next native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.dictionary_compute native: Total tests: 7, passed: 5, failed: 2.
+== P-callback.dictionary_compute native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-callback.dictionary_incremental native: Total tests: 7, passed: 6, failed: 1.
+== P-callback.dictionary_incremental native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-custom.compute_full native: Total tests: 7, passed: 5, failed: 2.
+== P-custom.compute_full native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
-== P-custom.compute_incremental native: Total tests: 7, passed: 4, failed: 3.
+== P-custom.compute_incremental native: Total tests: 8, passed: 5, failed: 3.
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
      ("kept computation context: every method is closed") failed
-== P-custom.apply_event native: Total tests: 7, passed: 6, failed: 1.
+== P-custom.apply_event native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-custom.resolve_target_ids native: Total tests: 7, passed: 6, failed: 1.
+== P-custom.resolve_target_ids native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-hook.on_schedule_timer native: Total tests: 7, passed: 4, failed: 3.
+== P-hook.on_schedule_timer native: Total tests: 8, passed: 5, failed: 3.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-hook.on_async_scheduled native: Total tests: 7, passed: 4, failed: 3.
+== P-hook.on_async_scheduled native: Total tests: 8, passed: 5, failed: 3.
      ("kept computation context: an operation is running when the callback ends") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-hook.after_propagation native: Total tests: 7, passed: 4, failed: 3.
+== P-hook.after_propagation native: Total tests: 8, passed: 5, failed: 3.
      ("kept computation context: an operation is running when the callback ends") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-async.all native: Total tests: 7, passed: 4, failed: 3.
+== P-async.all native: Total tests: 8, passed: 5, failed: 3.
      ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-async.resolve_target_ids native: Total tests: 7, passed: 6, failed: 1.
+== P-async.resolve_target_ids native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-async.compute native: Total tests: 7, passed: 5, failed: 2.
+== P-async.compute native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
-== P-async.return_at_once native: Total tests: 7, passed: 6, failed: 1.
+== P-async.return_at_once native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed after every callback that is given one") failed
-== P-async.return native: Total tests: 7, passed: 5, failed: 2.
+== P-async.return native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
      ("kept computation context: closed after every callback that is given one") failed
-== M-schedule_timer native: Total tests: 7, passed: 6, failed: 1.
+== M-schedule_timer native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: closed for the callback of another computation it was handed on to") failed
-== M-get_global_value native: Total tests: 7, passed: 6, failed: 1.
+== M-get_global_value native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-find_records native: Total tests: 7, passed: 3, failed: 4.
+== M-find_records native: Total tests: 8, passed: 4, failed: 4.
      ("kept computation context: closed after every callback of a migration") failed
      ("kept computation context: closed after every callback that is given one") failed
      ("kept computation context: closed when the callback failed or was cancelled") failed
      ("kept computation context: every method is closed") failed
-== M-find_one native: Total tests: 7, passed: 5, failed: 2.
+== M-find_one native: Total tests: 8, passed: 6, failed: 2.
      ("kept computation context: an operation is running when the callback ends") failed
      ("kept computation context: every method is closed") failed
-== M-find_relations native: Total tests: 7, passed: 6, failed: 1.
+== M-find_relations native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-find_relation_by_id native: Total tests: 7, passed: 6, failed: 1.
+== M-find_relation_by_id native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-find_first_relation_by_fields_for_update native: Total tests: 7, passed: 6, failed: 1.
+== M-find_first_relation_by_fields_for_update native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-get_internal_state native: Total tests: 7, passed: 6, failed: 1.
+== M-get_internal_state native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-lock_internal_state native: Total tests: 7, passed: 6, failed: 1.
+== M-lock_internal_state native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-set_internal_state native: Total tests: 7, passed: 6, failed: 1.
+== M-set_internal_state native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-atomic_compare_and_set_internal_state native: Total tests: 7, passed: 6, failed: 1.
+== M-atomic_compare_and_set_internal_state native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-atomic_increment_internal_state native: Total tests: 7, passed: 6, failed: 1.
+== M-atomic_increment_internal_state native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-set_owned_global_value native: Total tests: 7, passed: 6, failed: 1.
+== M-set_owned_global_value native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-create_owned_entity native: Total tests: 7, passed: 6, failed: 1.
+== M-create_owned_entity native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-update_owned_entity native: Total tests: 7, passed: 6, failed: 1.
+== M-update_owned_entity native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-upsert_owned_entity_by_key native: Total tests: 7, passed: 6, failed: 1.
+== M-upsert_owned_entity_by_key native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-delete_owned_entity native: Total tests: 7, passed: 6, failed: 1.
+== M-delete_owned_entity native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-create_owned_relation native: Total tests: 7, passed: 6, failed: 1.
+== M-create_owned_relation native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-update_owned_relation_by_id native: Total tests: 7, passed: 6, failed: 1.
+== M-update_owned_relation_by_id native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-delete_owned_relation native: Total tests: 7, passed: 6, failed: 1.
+== M-delete_owned_relation native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-ensure_group_host_by_key native: Total tests: 7, passed: 6, failed: 1.
+== M-ensure_group_host_by_key native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-update_owned_property native: Total tests: 7, passed: 4, failed: 3.
+== M-update_owned_property native: Total tests: 8, passed: 4, failed: 4.
      ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
      ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
      ("kept computation context: every method is closed") failed
-== M-atomic_delta_owned native: Total tests: 7, passed: 6, failed: 1.
+== M-atomic_delta_owned native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-compare_and_set_owned native: Total tests: 7, passed: 6, failed: 1.
+== M-compare_and_set_owned native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-compare_and_set_relation_owned native: Total tests: 7, passed: 6, failed: 1.
+== M-compare_and_set_relation_owned native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-advance_external_process_fence native: Total tests: 7, passed: 6, failed: 1.
+== M-advance_external_process_fence native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-count native: Total tests: 7, passed: 6, failed: 1.
+== M-count native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-aggregate native: Total tests: 7, passed: 6, failed: 1.
+== M-aggregate native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
-== M-find_page native: Total tests: 7, passed: 6, failed: 1.
+== M-find_page native: Total tests: 8, passed: 7, failed: 1.
      ("kept computation context: every method is closed") failed
