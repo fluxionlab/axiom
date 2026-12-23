@@ -22,7 +22,7 @@ _FW = '任务表是框架表，算作写面（P-4 补充结论八），所以本
 GROUPS += [('M-04 第 (8) 步 A2b：触发器、外部过程与异步引擎余下的行（不含应用异步结果）', _G, '`evidence/cycle-55/lane-d-a2b/`（逐行语义裁定，位置取自 b6663a91）', '无：都不改源码', 12)]
 
 _READ = ('（`' + _EN + '{a}`–`:{z}`）按调用方给的定义 id 取条目，在调用方给的 driver 上发一条 `SELECT` 读它的任务表（`:{q}`），不写，也不交出句柄；'
-         '归类按这个 id 所指的任务表上的写，那些写归 TR-007 至 TR-012 与 TR-014；TR-013 由那一行裁定。'
+         '归类按这个 id 所指的任务表上的写。'
          '语句之前，`AsyncComputationEngine::bound_entry`（`:461`）把条目与引擎挂接过的每个控制器的声明各准入一次（`AsyncComputationEngine::bound_refusal`，`:425`），从没有挂接过即拒绝（`:416`；探针 zd3）。')
 
 ROWS.update({
@@ -52,6 +52,8 @@ ROWS.update({
         '探针 zd2 列出声明触发器的一次运行发出的写语句，其中也有下面各行的写。'
         '经别的人口行做的写归那些行：传播与提交前的钩子（`propagate_trigger_events_in_tx`，`:2231`、`:2250`；TR-125、TR-126），派发声明的目标交互（`:3582`，TR-131）与目标事件源（`:3665`，TR-132）。'
         '调用方给的是控制器、时刻、批量、租约的执行者与时长、重试选项与链深，选的是行与值；改期的时间来自派发结果里的信号（`:3593`），也是值。'
+        '生命周期后果：附录 F SW-013、SW-034 两行「由声明决定」的全部对象；SW-013 的 K4 在一般的调用方是由补丁选定的，在本行补丁的列全部出自声明，没有调用方选定的列，'
+        '编译也不让它们落到关系的外键上（`src/core/compile.mbt:1770`、`:1974`；`check_column_owners`，`:2521`；`evidence/cycle-55/lane-d-a2b-acceptor/probes/out.txt` 的 ze2、ze7）。'
         + _MUT + _FWT + _PA),
     'TR-039': (_G, 'drain_due_triggers', _CLS,
         _A + _E + '本行（`' + _ST + ':4831`–`:4850`）以 `controller.schema` 造一个 `ScheduledTriggerEngine`（`:4840`），把参数原样转给它的 `drain_due_triggers`（`:4841`，TR-038）。没有自己的写。'
@@ -68,9 +70,9 @@ ROWS.update({
         '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类：两行都是「由声明驱动的框架写」。不带前提。'),
     'TR-016': (_G, 'impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize', _CLS,
         _A + _E + '本行（`src/async_computations/external_process.mbt:1110`–`:1324`）的写有一处：调 `ComputationContext::advance_external_process_fence`（`:1272`；`' + _PR + ':1478`，TR-163），把外部过程的宿主行上的围栏列写成新的数。'
-        '过程在 schema 声明的外部过程里逐个取（`src/async_computations/external_process.mbt:1145`），宿主实体须等于事件的记录名（`:1146`）；触发条件是声明的，以事件里的记录为输入。'
+        '过程在 schema 声明的外部过程里逐个取（`src/async_computations/external_process.mbt:1145`），宿主实体须等于事件的记录名（`:1146`）；触发条件是声明的。'
         '实体与列由那份声明定：`host_entity` 与 `attempt_fence_property`，更新的补丁是这一列（`' + _PR + ':1517`–`:1519`）。'
-        '行与数取自调用方给的事件：行是事件的记录 id（`src/async_computations/external_process.mbt:1275`），数是事件记录里的围栏加一（`:1271`）。'
+        '行取自调用方给的事件：行是事件的记录 id（`src/async_computations/external_process.mbt:1275`）。'
         '放行不凭计算的属主，也不凭计算绑定：上下文须是给运行期钩子用的（`' + _PR + ':1488`；`ComputationContext::for_runtime_hook`，`:258`），'
         '规则 `authorize_computation_write` 要求没有计算属主，且实体与列就是所点名的外部过程声明的（`' + _WA + ':307`–`:317`）。'
         '控制器把这种上下文借给第一阶段的钩子，应用自己的钩子也在内（`Controller::ask_phase1_hooks`，`src/runtime/controller.mbt:3147`）：它可以连同自己造的事件交给本行，由此选定哪一个声明的过程、哪一行、写成几，写的仍是声明的围栏列（探针 zd1）。'
