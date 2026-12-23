@@ -28,6 +28,8 @@ pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_u
 
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
+pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
+
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub let max_post_commit_dispatch_depth : Int32

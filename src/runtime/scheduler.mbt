@@ -1324,7 +1324,9 @@ async fn resolve_target_hosts(
 }
 
 ///|
-fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: `true`, or
+/// an integer other than 0. The scheduler and a rebuild by the migration both ask here.
+pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
   match val {
     @driver.SqlValue::Bool(true) => true
     @driver.SqlValue::Int(n) => n != 0L
