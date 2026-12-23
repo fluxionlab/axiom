@@ -38,7 +38,7 @@ za2 Machine: [
 za2 declared target given to the factory: property:Machine.state
 za2 target of the custom handle: properties:Machine.[free,state]
 za2 Unsupported("computation handle for binding 'm_state' reports target 'properties:Machine.[free,state]' but the schema declares 'property:Machine.state'")
-za3 dialect Sqlite; now_ms (0); tx_id true; entities of the schema true; own_timer true; declared_sequence true
+za3 dialect Sqlite; now_ms false; tx_id true; entities of the schema true; own_timer true; declared_sequence true
 za3 count: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
 za3 get_internal_state: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
 za4 nodes 3 c_mark m_state global:tot
