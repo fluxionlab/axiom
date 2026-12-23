@@ -74,7 +74,7 @@
    - 引入 `SchemaModule`（可组合模块单元）、`ComputationBinding(target~, spec~)` 与 `PolicyBinding(interaction_name~, conditions~)`。
    - 基础模块（如 `drive`、`account`）只需导出纯净无依赖的 `Entity`、`Relation`、`Interaction` 值；上层特性模块（如 `project`、`billing`、`agent-permissions`）各自导出 `ComputationBinding` 与 `PolicyBinding`，由应用入口调用 `Schema::compile(modules)` 一次性闭合组装。单模块内联 `Property(computation=...)` 与 `Interaction(conditions=...)` 在编译入口自动脱糖为等价绑定。
 2. **`Schema::compile` 三大编译期安全不变量**：
-   - **派生目标唯一写者定理（含受控状态协同特例）**：若同一 `(entity, property)`（含 `Lookup` 与 `RecordStateMachine.owned_properties`）或派生实体/关系被超过一个计算声明管辖，编译期立即抛出 `SchemaError::DuplicateDerivedOwner`；唯一合法的受控协同特例是同一宿主实体的 `ExternalProcessSpec`（独占 `attempt_fence_property`）可与该宿主的 `RecordStateMachine` 协同驱动同一个 `state_property`（编译期强制验证 `ExternalProcessSpec` 的触发态与各终态均属于该状态机声明的合法状态节点）。
+   - **派生目标唯一写者定理（含受控状态协同特例）**：若同一 `(entity, property)`（含 `Lookup` 与 `RecordStateMachine.owned_properties`）或派生实体/关系被超过一个计算声明管辖，编译期立即抛出 `SchemaError::DuplicateDerivedOwner`；合法的受控协同特例是：同一宿主实体的 `ExternalProcessSpec`（独占 `attempt_fence_property`）可与该宿主的 `RecordStateMachine` 协同驱动同一个 `state_property`（编译期强制验证 `ExternalProcessSpec` 的触发态与各终态均属于该状态机声明的合法状态节点）；`ScheduledTriggerSpec.on_due_patches` 与该状态机同样可以共管，写状态列时受同样的验证；外部过程与定时触发器之间可以共管围栏以外的列。同一规则按存储列判定：一个存储列只有一个声明的属主，合并实体与其输入、视图与其基表、同一基表的各个视图所指的同一列算一列，关系存成外键时，外键列的属主是这条关系。两条都不由计算产出的关系，或这样的关系与一个没有声明管辖的属性，可以共用一列。
    - **分层无环依赖图（Stratified Acyclic DAG）**：跨模块汇聚全部数据依赖与同步事件触发边做拓扑分层，存在环路则在编译期直接报出精确环路路径。
    - **准入策略单调合取与默认 Fail-Closed**：`Interaction` 显式携带 `visibility: Public | Protected`（默认 `Protected`）。在 `Schema::compile` 中，多个模块对同一交互声明的 `PolicyBinding` 自动按 **`AND`（逻辑合取）** 组合（任何模块只能收紧权限，绝不能覆盖放宽前序模块权限）；任何 `Protected` 交互若有效准入条件为空，编译期直接抛出 `SchemaError::UnprotectedInteraction` 拒绝构建（保留 `Schema::new` 低层兼容入口可通过显式编译选项控制）。
 
