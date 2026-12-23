@@ -1,0 +1,212 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "r guard create_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_action_create(\n    entity_name,\n    data,\n    self.interaction_visibility,\n  )",
+     "new": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r secrets create_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    self.touched_secret_values.push(sv)",
+     "new": "pub async fn ActionWriteContext::create_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let data = data.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      data,\n    ) {\n    ignore(sv)"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/async_computations/v21_secret_pii_channels_test.mbt"
+   ]
+  },
+  {
+   "name": "r guard create_facts_batch",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      self.touched_secret_values.push(sv)\n    }\n    self.derived_guard.check_action_create(\n      entity_name,\n      data,\n      self.interaction_visibility,\n    )",
+     "new": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      self.touched_secret_values.push(sv)\n    }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r secrets create_facts_batch",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      self.touched_secret_values.push(sv)",
+     "new": "pub async fn ActionWriteContext::create_facts_batch(\n  self : ActionWriteContext,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let rows = rows.map(row => row.copy())\n  for data in rows {\n    for\n      sv in collect_secret_values_from_fields(\n        self.storage.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      ) {\n    ignore(sv)"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/async_computations/v21_secret_pii_channels_test.mbt"
+   ]
+  },
+  {
+   "name": "r guard update_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )",
+     "new": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r secrets update_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    self.touched_secret_values.push(sv)",
+     "new": "pub async fn ActionWriteContext::update_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  let patch = patch.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      entity_name,\n      patch,\n    ) {\n    ignore(sv)"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/async_computations/v21_secret_pii_channels_test.mbt"
+   ]
+  },
+  {
+   "name": "r guard delete_fact",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::delete_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)\n  self.derived_guard.check_delete(entity_name)",
+     "new": "pub async fn ActionWriteContext::delete_fact(\n  self : ActionWriteContext,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let match_exp = detached_match(match_exp)"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r guard create_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_relation_write(relation_name, properties)",
+     "new": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r secrets create_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)",
+     "new": "pub async fn ActionWriteContext::create_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n  properties~ : Map[String, @driver.SqlValue] = Map([]),\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    ignore(sv)"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/async_computations/v21_secret_pii_channels_test.mbt"
+   ]
+  },
+  {
+   "name": "r guard update_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }\n  self.derived_guard.check_relation_write(relation_name, properties)",
+     "new": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)\n  }"
+    }
+   ],
+   "killers": [
+    "src/given_values_changed_later_test.mbt",
+    "src/runtime/runtime_test.mbt",
+    "src/runtime/v2_runtime_contracts_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "r secrets update_relation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    self.touched_secret_values.push(sv)",
+     "new": "pub async fn ActionWriteContext::update_relation(\n  self : ActionWriteContext,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let properties = properties.copy()\n  for\n    sv in collect_secret_values_from_fields(\n      self.storage.schema.plan(),\n      self.storage.table_map,\n      relation_name,\n      properties,\n    ) {\n    ignore(sv)"
+    }
+   ],
+   "killers": [
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/async_computations/v21_secret_pii_channels_test.mbt"
+   ]
+  },
+  {
+   "name": "r sequence: another than the declared one",
+   "edits": [
+    {
+     "file": "src/computations/scoped_sequence.mbt",
+     "old": "guard declared is Some(spec) && declared == Some(given) else {",
+     "new": "guard declared is Some(spec) else {"
+    }
+   ],
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/given_values_changed_later_test.mbt",
+    "src/facade_test.mbt"
+   ]
+  },
+  {
+   "name": "r setup: the accepted hashes",
+   "edits": [
+    {
+     "file": "src/migration/setup_acceptance.mbt",
+     "old": "accept_model_hashes: options.accept_model_hashes.copy(),",
+     "new": "accept_model_hashes: options.accept_model_hashes,"
+    }
+   ],
+   "killers": [
+    "src/migration/setup_acceptance_contract_wbtest.mbt",
+    "src/migration/v2_modular_migration_contract_wbtest.mbt"
+   ]
+  }
+ ]
+}

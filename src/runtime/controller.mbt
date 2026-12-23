@@ -497,11 +497,15 @@ pub fn ActionWriteContext::current_isolation(
 }
 
 ///|
+/// As every write method of this context, it takes the columns and the
+/// condition as they are when it is called: what the rule is asked about is
+/// what is written, whatever the action does to its own maps and arrays later.
 pub async fn ActionWriteContext::create_fact(
   self : ActionWriteContext,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  let data = data.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -535,6 +539,7 @@ pub async fn ActionWriteContext::create_facts_batch(
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let rows = rows.map(row => row.copy())
   for data in rows {
     for
       sv in collect_secret_values_from_fields(
@@ -568,6 +573,8 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
+  let patch = patch.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -624,6 +631,7 @@ pub async fn ActionWriteContext::delete_fact(
   entity_name : String,
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   self.derived_guard.check_delete(entity_name)
   let start_idx = self.events.length()
   let deleted = self.storage.delete_in_tx(
@@ -652,6 +660,7 @@ pub async fn ActionWriteContext::create_relation(
   target_id : String,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
+  let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -681,6 +690,7 @@ pub async fn ActionWriteContext::update_relation(
   link_id : String,
   properties : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -1630,9 +1640,7 @@ pub async fn Controller::propagate_mutations_in_tx(
     start_rank~,
   )
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   }
 }
 
@@ -1697,10 +1705,11 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
       let phase1_wave : Array[@storage.RecordMutationEvent] = []
       for hook in self.hooks {
         let extra = hook.after_propagation_before_finalize(
-          phase1_ctx, wave_input,
+          phase1_ctx,
+          detached_events(wave_input),
         )
         for ev in extra {
-          phase1_wave.push(ev)
+          phase1_wave.push(detached_event(ev))
         }
       }
       if phase1_wave.length() == 0 {
@@ -1737,14 +1746,15 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
 
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   }
 }
 
 ///|
 /// Invokes all registered `RuntimeHook::before_commit` callbacks inside an active transaction `tx`.
+/// The only place that does. Each hook, the framework's own engines among them, is given
+/// events of its own: what it does to them reaches neither the next hook nor what is read
+/// from `events` afterwards.
 pub async fn Controller::notify_before_commit_in_tx(
   self : Controller,
   _cap : @kernel.Cap,
@@ -1752,7 +1762,7 @@ pub async fn Controller::notify_before_commit_in_tx(
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   for hook in self.hooks {
-    hook.before_commit(tx, events)
+    hook.before_commit(tx, detached_events(events))
   }
 }
 
@@ -1810,9 +1820,7 @@ pub async fn Controller::recompute_time_dependent(
       for i = 1; i < tx_events.length(); i = i + 1 {
         derived_events.push(tx_events[i])
       }
-      for hook in self.hooks {
-        hook.before_commit(tx, derived_events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
       derived_events
     },
   ) catch {
@@ -3034,13 +3042,13 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     insert_clock_ms~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
-  let snapshot_events = events.copy()
   for hook in self.hooks {
     let extra = hook.after_propagation_before_finalize(
-      phase1_ctx, snapshot_events,
+      phase1_ctx,
+      detached_events(events),
     )
     for ev in extra {
-      phase1_wave.push(ev)
+      phase1_wave.push(detached_event(ev))
     }
   }
   if phase1_wave.length() > 0 {
@@ -3133,7 +3141,9 @@ async fn Controller::execute_readonly_get_dispatch(
           let partial = handler(after_ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-          partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+          partial.each(fn(k, v) {
+            after_dispatch_context.set(k, detached_json(v))
+          })
         }
       }
       None => ()
@@ -3698,7 +3708,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         interaction_name,
         event_id: ev_id,
         interaction_ctx: ctx,
-        mutations: events.copy(),
+        mutations: detached_events(events),
       }
       for handler in handlers {
         let partial = handler(after_ctx) catch {
@@ -3716,7 +3726,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             )
           }
         }
-        partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+        partial.each(fn(k, v) {
+          after_dispatch_context.set(k, detached_json(v))
+        })
       }
     }
     None => ()
@@ -3788,9 +3800,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT.
-  for hook in self.hooks {
-    hook.before_commit(tx, events)
-  }
+  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   let outcome = match participation {
     Some(_) => Some(DispatchOutcome::Applied)
     None => None
@@ -4485,7 +4495,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
               interaction_name: event_source_name,
               event_id: ev_id,
               interaction_ctx: ctx,
-              mutations: events.copy(),
+              mutations: detached_events(events),
             }
             for handler in handlers {
               let partial = handler(after_ctx) catch {
@@ -4502,7 +4512,9 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                   )
                 }
               }
-              partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+              partial.each(fn(k, v) {
+                after_dispatch_context.set(k, detached_json(v))
+              })
             }
           }
           None => ()
@@ -4555,9 +4567,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
           None => ()
         }
 
-        for hook in self.hooks {
-          hook.before_commit(tx, events)
-        }
+        self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
         let outcome = match participation {
           Some(_) => Some(DispatchOutcome::Applied)
           None => None

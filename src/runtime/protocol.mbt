@@ -288,6 +288,102 @@ fn detached_event(
 }
 
 ///|
+/// Copies of `events` for the application: what it does to them reaches
+/// neither the other readers nor what the framework writes.
+fn detached_events(
+  events : Array[@storage.RecordMutationEvent],
+) -> Array[@storage.RecordMutationEvent] {
+  events.map(detached_event)
+}
+
+///|
+/// A copy of `json` that shares no object and no array with it, at any depth.
+fn detached_json(json : Json) -> Json {
+  match json {
+    Object(fields) => {
+      let copied : Map[String, Json] = Map([])
+      fields.each(fn(key, value) { copied.set(key, detached_json(value)) })
+      Json::object(copied)
+    }
+    Array(items) => Json::array(items.map(detached_json))
+    _ => json
+  }
+}
+
+///|
+/// A condition that shares no array with `match_exp`, at any depth.
+fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
+  match match_exp {
+    In(key, values) => In(key, values.copy())
+    NotIn(key, values) => NotIn(key, values.copy())
+    RelationMatch(relation, of_target) =>
+      RelationMatch(relation, detached_match(of_target))
+    RelationLinkMatch(relation, of_link, of_target) =>
+      RelationLinkMatch(
+        relation,
+        detached_match(of_link),
+        detached_match(of_target),
+      )
+    Exists(target_entity~, join_pairs~, filter~) =>
+      Exists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    NotExists(target_entity~, join_pairs~, filter~) =>
+      NotExists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    And(left, right) => And(detached_match(left), detached_match(right))
+    Or(left, right) => Or(detached_match(left), detached_match(right))
+    Not(inner) => Not(detached_match(inner))
+    All
+    | Eq(_, _)
+    | Ne(_, _)
+    | Gt(_, _)
+    | Gte(_, _)
+    | Lt(_, _)
+    | Lte(_, _)
+    | IsNull(_)
+    | IsNotNull(_)
+    | Like(_, _)
+    | NotLike(_, _)
+    | Contains(_, _)
+    | StartsWith(_, _)
+    | EndsWith(_, _)
+    | Between(_, _, _)
+    | FieldRef(_, _, _)
+    | HierarchyMatch(..)
+    | CustomOp(_, _, _) => match_exp
+  }
+}
+
+///|
+/// What `output` is at the moment the computation returns it. The computation
+/// can keep the patch or the payload it returned; from here on it cannot change
+/// what is asked about and written.
+fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
+  match self {
+    RecordPatch(patch) => RecordPatch(patch.copy())
+    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+    Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
+  }
+}
+
+///|
+/// What `plan` is at the moment the computation returns it; see
+/// `ComputationOutput::settled`.
+fn IncrementalPlan::settled(self : IncrementalPlan) -> IncrementalPlan {
+  match self {
+    Async(payload) => Async(detached_json(payload))
+    // The source names of an `Incremental` are not read.
+    Incremental(_, _) | FullRecompute(_) | Skip(_) => self
+  }
+}
+
+///|
 /// Records the events of one write (`written`, filled by the storage layer)
 /// and hands them to the caller of the write method through `emitted`. Runs
 /// when the write returns and when it raises: a statement that failed after
@@ -850,6 +946,7 @@ pub async fn ComputationContext::update_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   let patch = patch.copy()
   self.authorize_write(
     EntityRows(entity=entity_name, columns=given_columns(patch)),
@@ -958,6 +1055,7 @@ pub async fn ComputationContext::delete_owned_entity(
   match_exp : @storage.MatchExp,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   self.authorize_write(EntityRows(entity=entity_name, columns=[]))
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
@@ -1745,7 +1843,9 @@ fn state_machine_target(
 
 ///|
 /// A handle with the target and the id that were fixed when handles were
-/// resolved. Every other method is forwarded to the wrapped handle.
+/// resolved. Every other method is forwarded to the wrapped handle; what it
+/// returns is copied before anything else runs, so that the scheduler and the
+/// migration work on what was returned.
 priv struct PinnedHandle {
   inner : &ComputationHandle
   pinned : ComputationTarget
@@ -1792,7 +1892,7 @@ impl ComputationHandle for PinnedHandle with fn watched_fields_for_source(
 
 ///|
 impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
-  self.inner.plan_incremental(event)
+  self.inner.plan_incremental(event).settled()
 }
 
 ///|
@@ -1806,7 +1906,7 @@ impl ComputationHandle for PinnedHandle with fn resolve_target_ids(
 
 ///|
 impl ComputationHandle for PinnedHandle with fn compute_full(self, ctx, id) {
-  self.inner.compute_full(ctx, id)
+  self.inner.compute_full(ctx, id).settled()
 }
 
 ///|
@@ -1817,7 +1917,7 @@ impl ComputationHandle for PinnedHandle with fn compute_incremental(
   id,
   last,
 ) {
-  self.inner.compute_incremental(ctx, event, id, last)
+  self.inner.compute_incremental(ctx, event, id, last).settled()
 }
 
 ///|
@@ -1838,7 +1938,7 @@ impl ComputationHandle for PinnedHandle with fn apply_event(
   id,
   last,
 ) {
-  self.inner.apply_event(ctx, event, id, last)
+  self.inner.apply_event(ctx, event, id, last).settled()
 }
 
 ///|

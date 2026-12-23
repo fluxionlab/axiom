@@ -1,0 +1,59 @@
+///|
+/// What `on_setup` hands an application's hook, kept after `setup`.
+priv struct AccKeep {
+  got : Array[(@storage.ERStorage, &@driver.DatabaseDriver)]
+}
+
+///|
+impl @runtime.RuntimeHook for AccKeep with fn on_setup(self, s, d) {
+  self.got.push((s, d))
+}
+
+///|
+impl @runtime.RuntimeHook for AccKeep with fn before_commit(_self, _tx, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AccKeep with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AccKeep with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _target,
+  _host,
+  _payload,
+) {
+  ()
+}
+
+///|
+async test "TR-071 and TR-032 on the kernel's own storage and driver, kept by a hook" {
+  let schema = css_sequence_schema()
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers("css_cb", css_app(async fn(_ctx, _event) -> Unit raise @runtime.RuntimeError { () }))
+  let ctrl = @runtime.Controller::new(
+    schema,
+    @driver.SqliteDriver::open_memory(),
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let keep = AccKeep::{ got: [] }
+  ctrl.register_hook(keep)
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  ctrl.register_hook(outbox)
+  ctrl.setup()
+  let (s, d) = keep.got[0]
+  let key = @computations.encode_scoped_sequence_key(
+    css_sequence(),
+    Map([("tenant", css_text("A"))]),
+  )
+  let r = css_sequence_handle(css_sequence()).reserve_sequence_range(s, d, key, 5)
+  assert_eq(r.values(), [1L, 2L, 3L, 4L, 5L])
+  // The controller's own next number follows the reservation.
+  assert_eq(css_invoice(ctrl, "A"), Some(css_int(6L)))
+  assert_eq(outbox.reclaim_expired_leases(d), 0L)
+}

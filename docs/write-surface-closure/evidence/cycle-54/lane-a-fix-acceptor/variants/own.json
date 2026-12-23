@@ -1,0 +1,234 @@
+{
+ "files": [
+  "src/returned_output_changed_later_test.mbt",
+  "src/migration/returned_output_changed_later_wbtest.mbt",
+  "src/computation_callback_event_copy_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "x context create_owned_entity: fields",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.Record raise RuntimeError {\n  let fields = fields.copy()",
+     "new": ") -> @storage.Record raise RuntimeError {\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context update_owned_entity: patch",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> Array[@storage.Record] raise RuntimeError {\n  let patch = patch.copy()",
+     "new": ") -> Array[@storage.Record] raise RuntimeError {\n  let patch = patch"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context upsert_owned_entity_by_key: fields",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.UpsertOutcome raise RuntimeError {\n  let fields = fields.copy()",
+     "new": ") -> @storage.UpsertOutcome raise RuntimeError {\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context upsert_owned_entity_by_key: key_properties",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let fields = fields.copy()\n  let key_properties = key_properties.copy()",
+     "new": "  let fields = fields.copy()\n  let key_properties = key_properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context create_owned_relation: properties",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let properties = properties.copy()",
+     "new": "  let properties = properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context update_owned_relation_by_id: patch",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.Record raise RuntimeError {\n  let patch = patch.copy()",
+     "new": ") -> @storage.Record raise RuntimeError {\n  let patch = patch"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context ensure_group_host_by_key: key_properties",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> (@storage.Record, Bool) raise RuntimeError {\n  let key_properties = key_properties.copy()",
+     "new": ") -> (@storage.Record, Bool) raise RuntimeError {\n  let key_properties = key_properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context ensure_group_host_by_key: fields",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()",
+     "new": "  let key_properties = key_properties.copy()\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context atomic_delta_owned: deltas",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let deltas = deltas.copy()",
+     "new": "  let deltas = deltas"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context compare_and_set_owned: patch",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,\n) -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch.copy()",
+     "new": "  old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,\n) -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context compare_and_set_relation_owned: patch",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  expected_fence~ : (String, @driver.SqlValue)? = None,\n) -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch.copy()",
+     "new": "  expected_fence~ : (String, @driver.SqlValue)? = None,\n) -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x event: record",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    record=event.record.map(fn(r) { r.clone() })",
+     "new": "    record=event.record"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x event: old record",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    old_record=event.old_record.map(fn(r) { r.clone() })",
+     "new": "    old_record=event.old_record"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x event: keys",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    changed_keys=event.changed_keys.copy()",
+     "new": "    changed_keys=event.changed_keys"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x migrate: the diff of the options",
+   "edits": [
+    {
+     "file": "src/migration/migrate.mbt",
+     "old": "  let approved_diff = validated.diff",
+     "new": "  let approved_diff = options.approved_diff.unwrap_or(validated.diff)"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  }
+ ]
+}

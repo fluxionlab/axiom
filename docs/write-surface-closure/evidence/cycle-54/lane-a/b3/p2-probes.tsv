@@ -1,0 +1,48 @@
+# D-19 P2: the test blocks that cover each request kind of ComputationWriteRequest. kind TAB refused|accepted TAB file TAB block name
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: creating a row of an entity the computation does not own is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: updating rows of an entity the computation does not own is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: upserting a row of an entity the computation does not own is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: deleting rows of an entity the computation does not own is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: creating an owned row with the foreign key of a relation no computation owns is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: updating an owned row with the foreign key of a relation no computation owns is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: upserting an owned row with the foreign key of a relation no computation owns is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: creating an owned row with a column another computation owns is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: updating a column of an owned row another computation owns is refused
+EntityRows	refused	src/computation_write_authorization_test.mbt	computation write authorization: upserting an owned row with a column another computation owns is refused
+EntityRows	accepted	src/computation_write_authorization_test.mbt	computation write authorization: creating an owned row with its own columns and a manual sequence value is accepted
+EntityRows	accepted	src/computation_write_authorization_test.mbt	computation write authorization: updating an owned row with its own columns, and with the number it has, is accepted
+EntityRows	accepted	src/computation_write_authorization_test.mbt	computation write authorization: upserting owned rows with their own columns is accepted
+EntityRows	accepted	src/computation_write_authorization_test.mbt	computation write authorization: deleting an owned row is accepted
+RelationLinks	refused	src/computation_write_authorization_test.mbt	computation write authorization: writing links of a relation the computation does not own is refused
+RelationLinks	refused	src/computation_write_authorization_test.mbt	computation write authorization: creating a link with a column another computation owns is refused
+RelationLinks	refused	src/computation_write_authorization_test.mbt	computation write authorization: updating a column of an owned link another computation owns is refused
+RelationLinks	accepted	src/computation_write_authorization_test.mbt	computation write authorization: writing links of an owned relation with its own columns is accepted
+RelationLinks	accepted	src/computation_write_authorization_test.mbt	computation write authorization: the computation that owns a relation whose foreign key is on another entity writes its links
+RecordColumns	refused	src/computation_write_authorization_test.mbt	computation write authorization: a computation of one column writes no other column through any of its write methods
+RecordColumns	refused	src/computation_write_authorization_test.mbt	computation write authorization: a record patch with a column outside the declared target fails the computation
+RecordColumns	refused	src/computation_write_authorization_test.mbt	computation write authorization: a record patch with the foreign key of a relation fails the computation
+RecordColumns	refused	src/computation_write_authorization_test.mbt	computation write authorization: a record patch that deletes the row fails the computation when the target does not declare it
+RecordColumns	accepted	src/computation_write_authorization_test.mbt	computation write authorization: the computation of one column writes it on an entity and on a relation
+RecordColumns	accepted	src/computation_write_authorization_test.mbt	computation write authorization: outputs within the declared target are written
+GroupHost	refused	src/computation_write_authorization_test.mbt	computation write authorization: a grouped aggregate creates no host row when its declaration does not allow it
+GroupHost	refused	src/computation_write_authorization_test.mbt	computation write authorization: a grouped aggregate creates no host row by a key its declaration does not name
+GroupHost	accepted	src/computation_write_authorization_test.mbt	computation write authorization: a grouped aggregate creates the host row its declaration allows
+GlobalValue	refused	src/computation_write_authorization_test.mbt	computation write authorization: a computation of one dictionary entry writes no other entry
+GlobalValue	accepted	src/computation_write_authorization_test.mbt	computation write authorization: outputs within the declared target are written
+InternalState	refused	src/computation_state_scope_test.mbt	a computation reaches no state of another computation
+InternalState	refused	src/computation_state_scope_test.mbt	a hook, which runs for no computation, reaches no state
+InternalState	accepted	src/runtime/state_authorization_wbtest.mbt	state authorization: every method reaches the state of the computation that runs and no other
+Timer	refused	src/computation_state_scope_test.mbt	a computation sets and cancels no timer of another, and none on a host of another
+Timer	accepted	src/computation_timer_test.mbt	a computation on the database as a whole keeps several timers, and each fires for itself
+ProcessFence	refused	src/runtime/write_authorization_wbtest.mbt	write authorization: a dictionary entry and an attempt fence are written only by their owner
+ProcessFence	accepted	src/runtime/write_authorization_wbtest.mbt	write authorization: a dictionary entry and an attempt fence are written only by their owner
+EntityRows	refused	src/migration/recompute_write_authorization_wbtest.mbt	every write a rebuild makes itself is refused to a computation that does not own it
+EntityRows	accepted	src/migration/recompute_write_authorization_wbtest.mbt	a rebuild without a handle writes the declared targets, and state under the declared ids
+RelationLinks	refused	src/migration/recompute_write_authorization_wbtest.mbt	every write a rebuild makes itself is refused to a computation that does not own it
+RelationLinks	accepted	src/migration/recompute_write_authorization_wbtest.mbt	a rebuild without a handle writes the declared targets, and state under the declared ids
+RecordColumns	refused	src/migration/recompute_write_authorization_wbtest.mbt	every write a rebuild makes itself is refused to a computation that does not own it
+RecordColumns	accepted	src/migration/recompute_write_authorization_wbtest.mbt	a rebuild without a handle writes the declared targets, and state under the declared ids
+GlobalValue	refused	src/migration/recompute_write_authorization_wbtest.mbt	every write a rebuild makes itself is refused to a computation that does not own it
+GlobalValue	accepted	src/migration/recompute_write_authorization_wbtest.mbt	a rebuild without a handle writes the declared targets, and state under the declared ids
+InternalState	refused	src/migration/recompute_write_authorization_wbtest.mbt	every write a rebuild makes itself is refused to a computation that does not own it
+InternalState	accepted	src/migration/recompute_write_authorization_wbtest.mbt	a rebuild without a handle writes the declared targets, and state under the declared ids

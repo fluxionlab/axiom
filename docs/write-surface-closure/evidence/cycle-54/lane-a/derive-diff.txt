@@ -1,0 +1,51 @@
+# derive-m4.sh on a71651b against its results on 39cf46a (d15d7b3): lines that differ, and those that differ once positions and the commit are masked
+p1/p1.txt	96	0
+p1/exclusion-carry.txt	4	0
+p1/dispatch-log.txt	0	0
+p1/chain/stale-check.txt	0	0
+p1/chain/log.txt	30	24	(the seconds each command took, nothing else: 0 with them masked)
+closing-rows.txt	0	0
+gates/m04-initial.txt	0	0
+gates/ungated-storage-symbols.txt	2	0
+b7/summary.txt	0	0
+b7/run.txt	2	0
+b7/functions.tsv	80	0
+b7/trace.tsv	584	0
+b7/climb-edges.tsv	234	0
+b7/climb.log	0	0
+b7/cap-forms.txt	0	0
+b3/p2-run.txt	2	0
+f15/f15-lists-<M4>.txt	182	0
+b7/mint-sites.tsv	140	0	(its line columns masked too)
+b7/climb-seeds.tsv	14	0	(its line columns masked too)
+gates/new-public-lines.txt is not derived again: it lists changed lines of the interface files, and those did not change.
+
+# b3/b3.txt
+326a327
+> TR-115	other-writes	fn	src/runtime/controller.mbt:n	-	-	-	ActionWriteContext::update_fact
+359c360
+< # {'none-reached': 84, 'other-writes': 68, 'B3': 108, 'no-declaration': 64, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 26}
+---
+> # {'none-reached': 84, 'other-writes': 69, 'B3': 108, 'no-declaration': 64, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 26}
+
+# population/carry-segments.txt, id and verdict
+8c8
+< TR-115	沿用
+---
+> TR-115	重裁
+51,52c51,52
+< # 重裁 29: TR-001 TR-113 TR-114 TR-116 TR-117 TR-118 TR-
+< # 沿用 20: TR-004 TR-005 TR-112 TR-115 TR-130 TR-144 TR-
+---
+> # 重裁 30: TR-001 TR-113 TR-114 TR-115 TR-116 TR-117 TR-
+> # 沿用 19: TR-004 TR-005 TR-112 TR-130 TR-144 TR-164 HX-
+TR-115	重裁	不关闭	不再裁定	0a81e35	0a81e35	differs[own]:src/runtime{fn ActionWriteContext::update_fact}
+
+# population/batches.tsv, after TR-071 was adjudicated again on a71651b; ids cut
+11,12c11,12
+< A8 locked rows, in place	5	read	29	18	A1 A4 A6 A7	HX-002 HX-050 HX-051 HX-056 HX-057 HX-063 HX-064 HX-065 HX-071 HX-07
+< # rows left 347, in batches 347, missing 0 ; judgements 178; problems 0
+---
+> A8 locked rows, in place	5	read	30	18	A1 A4 A6 A7	HX-002 HX-050 HX-051 HX-056 HX-057 HX-063 HX-064 HX-065 HX-071 HX-07
+> # rows left 348, in batches 348, missing 0 ; judgements 178; problems 0
+ids: < 347, < 347, > 348, > 348, > TR-115 

@@ -1,0 +1,123 @@
+# Checks of the acceptor, cycle 54 lane A. Clones of d67ace4 in the scratch directory; nothing here ran in the lane's working copy.
+
+## 1. derive-m4.sh 39cf46a, run again
+p1 exit 0
+exclusion carry exit 0
+f15 exit 0
+b7 exit 0
+closing rows exit 0
+carry exit 0
+m04-initial exit 0
+ungated storage symbols exit 0
+p2 exit 0
+ids exit 0
+b3 exit 0
+batches exit 0
+files that differ from the committed ones:
+ .../evidence/cycle-54/lane-a/p1/chain/log.txt      | 22 +++++++++++-----------
+ 1 file changed, 11 insertions(+), 11 deletions(-)
+(paths of the clone and seconds only)
+
+## 2. population: own count, and each row in one batch (scripts/batchcheck.py)
+a 281 gated 16 b 59 c 29 overlap 0 initial 353 left 347
+in batches 347 twice [] missing [] extra []
+c rows HX-002 HX-050 HX-051 HX-056 HX-057 HX-063 HX-064 HX-065 HX-071 HX-072 HX-075 HX-120 HX-124 SN-007 TR-001 TR-113 TR-114 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 TR-128 TR-129 TR-131 TR-132 TR-142 TR-143
+
+## 3. rows carry_segments.py lets stand: every cited declaration compared by an own script (scripts/carrycheck.py)
+TR-004 locations 3 same 3 different []
+TR-005 locations 3 same 3 different []
+TR-112 locations 49 same 49 different []
+TR-115 locations 2 same 2 different []
+TR-130 locations 6 same 6 different []
+TR-144 locations 4 same 4 different []
+TR-164 locations 12 same 12 different []
+HX-042 locations 31 same 29 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-044 locations 20 same 18 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-045 locations 19 same 17 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-046 locations 19 same 17 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-047 locations 21 same 19 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-048 locations 20 same 18 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+HX-049 locations 20 same 18 different [('src/driver/moon.pkg', '1', None), ('src/driver/moon.pkg', '6', None)]
+SN-001 locations 15 same 15 different []
+SN-002 locations 15 same 15 different []
+SN-003 locations 11 same 11 different []
+SN-004 locations 11 same 11 different []
+SN-005 locations 16 same 16 different []
+SN-006 locations 14 same 14 different []
+src/driver/moon.pkg has no declarations; the file is the same on 2997531 and 39cf46a:
+same
+
+## 4. counter-examples
+### closing_rows.py: @kernel.Cap taken off ComputationContext::set_internal_state, Controller::set_blob_store put back
+before: FAIL 0, exit 0; after: exit 1, FAIL TR-147 (加闸) and HX-125 (删除)
+### f15_lists.sh, exclusion_carry.py: a new with_owner_scope call in scheduler.mbt, one line added to mark_task_status_in_tx
+list C names the new line (scheduler.mbt:2364), count 17 instead of 16; the exclusion of mark_task_status_in_tx differs
+### P1 and b3.py: ComputationContext::atomic_delta_owned builds the request but does not ask the rule (commit d2c6b94 of a clone)
+REPORT	src/runtime/protocol.mbt:1205	ComputationContext::atomic_delta_owned
+# condition (1): entries 268 reached 406 guarded-stops 31 unguarded write declarations 1 excluded 23 -> False
+# condition (2): 6 probe files on native and js, all passed -> True
+# request kinds covered by P2: EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer ProcessFence | not covered: none
+# public ComputationContext methods without a capability parameter: 33
+# {'none-reached': 84, 'other-writes': 121, 'conditions (1)(2) not met': 56, 'no-declaration': 64, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 25}
+# B3 0: 
+TR-054	other-writes	fn	src/computations/count.mbt:240	ComputationContext::set_internal_state	InternalState	-	ComputationContext::atomic_delta_owned
+TR-160	other-writes	fn	src/runtime/protocol.mbt:1205	-	-	-	ComputationContext::atomic_delta_owned
+### b3.py: the accepted probes of GroupHost taken out of p2-probes.tsv
+not covered: GroupHost; B3 90 rows, kind-not-covered 18
+### b3.py: one failing file in p2-run.txt
+condition (2) False; B3 0 rows
+### trace.sh (B (7)) against population-additions.md of e517a49
+two functions without a row: ManagedRuntime::close, Controller::build_source_map (HX-196, HX-197 of the step)
+### batches.py: TR-030 in two batches, TR-017 in none
+# twice: TR-030 A2 A4; missing 1 TR-017; problems 2; exit 1
+
+## 5. rows a basis cites that are decided in the same or a later round (scripts/cite_check.py)
+### batches.tsv as committed
+A1 TR-150 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-151 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-152 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-153 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-154 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-155 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-156 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-157 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-159 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-160 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-161 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A1 TR-162 cites SC-001(A5) SC-002(A5) SC-003(A5) SC-004(A5) SC-005(A5) SC-018(A7) SC-019(A7) SC-020(A7) SC-021(A7) SC-022(A7) SC-023(A7) SC-024(A7) SC
+A9 HX-145 cites SC-004(A5)
+A6 HX-001 cites HX-002(A8) SN-007(A8)
+A6 HX-080 cites SN-007(A8) TR-001(A8) TR-142(A8)
+A6 HX-081 cites SN-007(A8)
+A8 TR-131 cites HX-074(A7)
+A8 TR-132 cites HX-074(A7)
+# rows citing: 18
+### A7 with A8
+A8 TR-131 cites HX-074(A7)
+A8 TR-132 cites HX-074(A7)
+# rows citing: 2
+### A5 with A9
+A9 HX-145 cites SC-004(A5)
+# rows citing: 1
+### the first form of batches-reordered.tsv, pair by pair (section 7 moves HX-117; the pairs are 0 again)
+A1 A2: # rows citing: 0
+A3 A4: # rows citing: 0
+A5 A6: # rows citing: 0
+A9 A7: # rows citing: 0
+A10 A8: # rows citing: 0
+
+## 6. branch B2
+J = 353 rows x 1.0, no B3 group: 19 steps
+J = (353-108) x 1.0 + 8 for the B3 group = 253: 14 steps
+design section 7, J = 196: 11
+estimate of the batches without B3 / their rows: 0.71; J of the design / its rows: 0.67
+
+## 7. Added after the advisor's reading
+### cite_check.py reads only what is written now. Rows of the batches without any basis yet: A2, A3, A4, A5, A7 all; A1 14 of 26; A6 20 of 24. Its 0 says nothing about them.
+### Read by symbol instead: Controller::initialize_scheduler_only (HX-117) is one call of Controller::ensure_scheduler (controller.mbt:1534), and SC-001 is a position inside ensure_scheduler. HX-117 is moved from A6 to A5 in batches-reordered.tsv (347 rows, each once; at most 30 a batch read by hand). CustomHandle::new, LookupHandle::new and RealDictionaryHandle::new (HX-121 to HX-123) build a value and touch neither the registry nor the scheduler.
+### A6 and A8 cite each other: HX-001, HX-080, HX-081 cite HX-002, SN-007, TR-001, TR-142; TR-001 and TR-128 cite HX-062, HX-073, HX-078, HX-079. Two different rounds; the rows of A8 are locked.
+### B2, by the count of rows (ratio 1.0; B3 group = 8 judgements for 108 rows)
+rows 315 = 282 + 29 (locked rows to adjudicate again) + 4 (D-12): J = 215, 12 steps; without the B3 group 17
+rows 353 = all three sources less the 16 gated rows:                J = 253, 14 steps; without the B3 group 19
+### Isolated databases: the hashes of this role's clones (4c5e6adc, 0cb8a43e, 92794c5f, 01f34f97, db9e139e) have no database left. Others were not touched.
+### Steps counted for P-20 (ii): cycles 32, 34, 40, 41, 42, 43, 44, 45 (lane B), 46 (lane B, two), 51 (lane B, two); cycle 38 (one judgement, not a batch of rows) left out

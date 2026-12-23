@@ -1,0 +1,272 @@
+## native src/zz_given_test.mbt
+ZG sequence via controller, none unchanged: numbers [42]
+ZG sequence via controller, none at 1..9 of 9: numbers [42]
+ZG sequence via controller, scope unchanged: numbers [42]
+ZG sequence via controller, scope at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via controller, scope at 2..9 of 9: numbers [42]
+ZG sequence via controller, paths unchanged: numbers [42]
+ZG sequence via controller, paths at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via controller, paths at 2..9 of 9: numbers [42]
+ZG sequence via handle, none unchanged: numbers [42]
+ZG sequence via handle, none at 1..9 of 9: numbers [42]
+ZG sequence via handle, scope unchanged: numbers [42]
+ZG sequence via handle, scope at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via handle, scope at 2..9 of 9: numbers [42]
+ZG sequence via handle, paths unchanged: numbers [42]
+ZG sequence via handle, paths at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via handle, paths at 2..9 of 9: numbers [42]
+ZG claim, none unchanged: claimed a
+ZG claim, none at 1..3 of 3: claimed a
+ZG claim, topics unchanged: claimed a
+ZG claim, topics at 1..1 of 3: claimed b
+ZG claim, topics at 2..3 of 3: claimed a
+ZG fail_outbox, none unchanged: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 1..2 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 3..3 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 4..5 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets unchanged: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 1..1 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 2..2 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 3..4 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 5..5 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG dispatch with a secret, none unchanged: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, none at 1..19 of 19: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, payload unchanged: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, payload at 1..7 of 19: returned {"echo":"sent TOKEN-2"} TOKEN-1 stored nowhere TOKEN-2 stored _DispatchIdempotency_.context_json
+ZG dispatch with a secret, payload at 8..19 of 19: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+Total tests: 4, passed: 4, failed: 0.
+## native src/migration/zz_given_wbtest.mbt
+ZM batch=None none at 1..1: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None changes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None required at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None scopes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None scope ids at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None blocking at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None summary at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None handlers at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) none at 1..1: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) changes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) required at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) scopes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) scope ids at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) blocking at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) summary at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) handlers at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM decisions batch=None unchanged: migrated, left a,y1
+ZM decisions at 1..189 of 262: ERR DestructiveComputedOutput(   data_context="Out._isDeleted_",, left a,x1,y1
+ZM decisions at 190..262 of 262: migrated, left a,y1
+ZM decisions batch=Some(1) unchanged: migrated, left a,y1
+ZM decisions at 1..194 of 268: ERR DestructiveComputedOutput(   data_context="Out._isDeleted_",, left a,x1,y1
+ZM decisions at 195..268 of 268: migrated, left a,y1
+ZM manifest changed at 0 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 1 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 2 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 3 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 4 of 2: computations given 1, stored 1, same hash true
+ZM handlers batch=None unchanged: migrated, codes approved,approved
+ZM handlers at 1..178 of 178: migrated, codes approved,approved
+ZM handlers batch=Some(1) unchanged: migrated, codes approved,approved
+ZM handlers at 1..208 of 208: migrated, codes approved,approved
+Total tests: 4, passed: 4, failed: 0.
+## native src/zz_acc_test.mbt
+ZA policy | none | Some({ "v": String("returned") }) rows=0 events=0
+ZA settle | none | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA deps | none | [peer=q own=of Src q] links []
+ZA write | nothing | outbox=false | [peer=p own=-] links [code=c tagged=-]
+ZA state target | none | j=new k=new i=done
+ZA returned rows | none | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA after | none | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA match | none | a/n/- b/-/-
+ZA policy | changed | Some({ "v": String("returned") }) rows=0 events=0
+ZA deps | clear | [peer=q own=of Src q] links []
+ZA after | after_dispatch | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA settle | none direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA state target | changed | j=new k=new i=done
+ZA match | update | a/n/- b/-/-
+ZA write | nothing | outbox=true | [peer=p own=-] links [code=c tagged=-]
+ZA returned rows | changed | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA deps | push | [peer=q own=of Src q] links []
+ZA match | delete | b/-/-
+ZA after | audit | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA write | action forged at once | outbox=false | refused [peer=p own=-] links [code=c tagged=-]
+ZA settle | worker | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA deps | at write | [peer=q own=of Src q] links []
+ZA write | action forged at once | outbox=true | refused [peer=p own=-] links [code=c tagged=-]
+ZA after | post_commit | returned={"top":"CHANGED","list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA settle | keys only | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA write | action update | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA settle | direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA after | side effect | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA write | action update | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update value | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update value | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action create | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create link | outbox=false | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action create link | outbox=true | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action update link | outbox=false | [peer=p own=-] links [code=new tagged=-]
+ZA write | action update link | outbox=true | [peer=p own=-] links [code=new tagged=-]
+ZA write | action delete where | outbox=false | [peer=p2 own=-] links []
+ZA write | action delete where | outbox=true | [peer=p2 own=-] links []
+ZA write | action delete where unchanged | outbox=false | [] links []
+ZA write | action delete where unchanged | outbox=true | [] links []
+ZA write | action update where | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update where | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | storage tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create link | outbox=false | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx create link | outbox=true | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx update link | outbox=false | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update link | outbox=true | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update | outbox=false | [peer=q own=FORGED] links [code=c tagged=-]
+ZA write | business tx update | outbox=true | [peer=q own=FORGED] links [code=c tagged=-]
+Total tests: 8, passed: 8, failed: 0.
+## js src/zz_given_test.mbt
+ZG sequence via controller, none unchanged: numbers [42]
+ZG sequence via controller, none at 1..9 of 9: numbers [42]
+ZG sequence via controller, scope unchanged: numbers [42]
+ZG sequence via controller, scope at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via controller, scope at 2..9 of 9: numbers [42]
+ZG sequence via controller, paths unchanged: numbers [42]
+ZG sequence via controller, paths at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via controller, paths at 2..9 of 9: numbers [42]
+ZG sequence via handle, none unchanged: numbers [42]
+ZG sequence via handle, none at 1..9 of 9: numbers [42]
+ZG sequence via handle, scope unchanged: numbers [42]
+ZG sequence via handle, scope at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via handle, scope at 2..9 of 9: numbers [42]
+ZG sequence via handle, paths unchanged: numbers [42]
+ZG sequence via handle, paths at 1..1 of 9: ERR DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_state__:seq:2:no:", )
+ZG sequence via handle, paths at 2..9 of 9: numbers [42]
+ZG claim, none unchanged: claimed a
+ZG claim, none at 1..3 of 3: claimed a
+ZG claim, topics unchanged: claimed a
+ZG claim, topics at 1..1 of 3: claimed b
+ZG claim, topics at 2..3 of 3: claimed a
+ZG fail_outbox, none unchanged: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 1..1 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 2..2 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 3..3 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 4..4 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, none at 5..5 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets unchanged: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 1..1 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 2..3 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 4..4 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG fail_outbox, secrets at 5..5 of 5: last_error {"attempt":1,"failed_at_ms":<ms>,"lease_owner":"w","message":"refused [REDACTED]"}
+ZG dispatch with a secret, none unchanged: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, none at 1..19 of 19: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, payload unchanged: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+ZG dispatch with a secret, payload at 1..7 of 19: returned {"echo":"sent TOKEN-2"} TOKEN-1 stored nowhere TOKEN-2 stored _DispatchIdempotency_.context_json
+ZG dispatch with a secret, payload at 8..19 of 19: returned {"echo":"sent [REDACTED]"} TOKEN-1 stored nowhere TOKEN-2 stored nowhere
+Total tests: 4, passed: 4, failed: 0.
+## js src/migration/zz_given_wbtest.mbt
+ZM batch=None none at 1..1: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None changes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None required at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None scopes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None scope ids at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None blocking at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None summary at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=None handlers at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) none at 1..1: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) changes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) required at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) scopes at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) scope ids at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) blocking at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) summary at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM batch=Some(1) handlers at 1..365: migrated plan_hash_same=true stored_hash_same=[true] E1=two s
+ZM decisions batch=None unchanged: migrated, left a,y1
+ZM decisions at 1..189 of 262: ERR DestructiveComputedOutput(   data_context="Out._isDeleted_",, left a,x1,y1
+ZM decisions at 190..262 of 262: migrated, left a,y1
+ZM decisions batch=Some(1) unchanged: migrated, left a,y1
+ZM decisions at 1..194 of 268: ERR DestructiveComputedOutput(   data_context="Out._isDeleted_",, left a,x1,y1
+ZM decisions at 195..268 of 268: migrated, left a,y1
+ZM manifest changed at 0 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 1 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 2 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 3 of 2: computations given 1, stored 1, same hash true
+ZM manifest changed at 4 of 2: computations given 1, stored 1, same hash true
+ZM handlers batch=None unchanged: migrated, codes approved,approved
+ZM handlers at 1..178 of 178: migrated, codes approved,approved
+ZM handlers batch=Some(1) unchanged: migrated, codes approved,approved
+ZM handlers at 1..208 of 208: migrated, codes approved,approved
+Total tests: 4, passed: 4, failed: 0.
+## js src/zz_acc_test.mbt
+ZA policy | none | Some({ "v": String("returned") }) rows=0 events=0
+ZA deps | none | [peer=q own=of Src q] links []
+ZA state target | none | j=new k=new i=done
+ZA match | none | a/n/- b/-/-
+ZA settle | none | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA write | nothing | outbox=false | [peer=p own=-] links [code=c tagged=-]
+ZA after | none | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA returned rows | none | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA policy | changed | Some({ "v": String("returned") }) rows=0 events=0
+ZA deps | clear | [peer=q own=of Src q] links []
+ZA state target | changed | j=new k=new i=done
+ZA returned rows | changed | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA after | after_dispatch | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA match | update | a/n/- b/-/-
+ZA settle | none direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA write | nothing | outbox=true | [peer=p own=-] links [code=c tagged=-]
+ZA match | delete | b/-/-
+ZA after | audit | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA deps | push | [peer=q own=of Src q] links []
+ZA settle | worker | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA write | action forged at once | outbox=false | refused [peer=p own=-] links [code=c tagged=-]
+ZA deps | at write | [peer=q own=of Src q] links []
+ZA after | post_commit | returned={"top":"CHANGED","list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA write | action forged at once | outbox=true | refused [peer=p own=-] links [code=c tagged=-]
+ZA settle | keys only | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA after | side effect | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA write | action update | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA settle | direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA write | action update | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update value | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update value | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action create | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create link | outbox=false | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action create link | outbox=true | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action update link | outbox=false | [peer=p own=-] links [code=new tagged=-]
+ZA write | action update link | outbox=true | [peer=p own=-] links [code=new tagged=-]
+ZA write | action delete where | outbox=false | [peer=p2 own=-] links []
+ZA write | action delete where | outbox=true | [peer=p2 own=-] links []
+ZA write | action delete where unchanged | outbox=false | [] links []
+ZA write | action delete where unchanged | outbox=true | [] links []
+ZA write | action update where | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update where | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | storage tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create link | outbox=false | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx create link | outbox=true | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx update link | outbox=false | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update link | outbox=true | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update | outbox=false | [peer=q own=FORGED] links [code=c tagged=-]
+ZA write | business tx update | outbox=true | [peer=q own=FORGED] links [code=c tagged=-]
+Total tests: 8, passed: 8, failed: 0.

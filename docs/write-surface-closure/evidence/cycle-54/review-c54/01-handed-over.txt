@@ -1,0 +1,79 @@
+# 68b619d, native; js is identical (sorted lines compared with cmp)
+RV get | persistence Auto | iterative scan false | policy false | open
+RV get | persistence Auto | iterative scan false | policy true | open
+RV get | persistence Auto | iterative scan true | policy false | HIDDEN, open, open
+RV get | persistence Auto | iterative scan true | policy true | HIDDEN, open, open
+RV get | persistence TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None) | iterative scan false | policy false | refused, refused, refused, open, open, open
+RV get | persistence TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None) | iterative scan false | policy true | refused, refused, refused, open, open, open
+RV get | persistence TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None) | iterative scan true | policy false | refused, refused, refused, open, open, open, open
+RV get | persistence TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None) | iterative scan true | policy true | refused, refused, refused, open, open, open, open
+RV hydrate | ActionWriteContext | as given | c1/absent
+RV hydrate | ActionWriteContext | cleared | c1/TOKEN-1
+RV hydrate | ActionWriteContext | fields changed inside | c1/absent
+RV hydrate | ActionWriteContext | replaced | c1/TOKEN-1
+RV hydrate | AfterDispatchContext | as given | c1/absent
+RV hydrate | AfterDispatchContext | cleared | c1/TOKEN-1
+RV hydrate | AfterDispatchContext | fields changed inside | c1/absent
+RV hydrate | AfterDispatchContext | replaced | c1/TOKEN-1
+RV hydrate | BusinessTransactionScope | as given | c1/absent
+RV hydrate | BusinessTransactionScope | cleared | c1/TOKEN-1
+RV hydrate | BusinessTransactionScope | fields changed inside | c1/absent
+RV hydrate | BusinessTransactionScope | replaced | c1/TOKEN-1
+RV hydrate | ConditionCheckContext | as given | c1/absent
+RV hydrate | ConditionCheckContext | cleared | c1/TOKEN-1
+RV hydrate | ConditionCheckContext | fields changed inside | c1/absent
+RV hydrate | ConditionCheckContext | replaced | c1/TOKEN-1
+RV hydrate | Controller | as given | c1/absent
+RV hydrate | Controller | cleared | c1/TOKEN-1
+RV hydrate | Controller | fields changed inside | c1/absent
+RV hydrate | Controller | replaced | c1/TOKEN-1
+RV hydrate | ManagedRuntime | as given | c1/absent
+RV hydrate | ManagedRuntime | cleared | c1/TOKEN-1
+RV hydrate | ManagedRuntime | fields changed inside | c1/absent
+RV hydrate | ManagedRuntime | replaced | c1/TOKEN-1
+RV hydrate | PostCommitContext | as given | c1/absent
+RV hydrate | PostCommitContext | cleared | c1/TOKEN-1
+RV hydrate | PostCommitContext | fields changed inside | c1/absent
+RV hydrate | PostCommitContext | replaced | c1/TOKEN-1
+RV hydrate | SideEffectContext | as given | c1/absent
+RV hydrate | SideEffectContext | cleared | c1/TOKEN-1
+RV hydrate | SideEffectContext | fields changed inside | c1/absent
+RV hydrate | SideEffectContext | replaced | c1/TOKEN-1
+RV hydrate | StorageTransactionScope | as given | c1/absent
+RV hydrate | StorageTransactionScope | cleared | c1/TOKEN-1
+RV hydrate | StorageTransactionScope | fields changed inside | c1/absent
+RV hydrate | StorageTransactionScope | replaced | c1/TOKEN-1
+RV hydrate | TransactionalAuditContext | as given | c1/absent
+RV hydrate | TransactionalAuditContext | cleared | c1/TOKEN-1
+RV hydrate | TransactionalAuditContext | fields changed inside | c1/absent
+RV hydrate | TransactionalAuditContext | replaced | c1/TOKEN-1
+RV reads | find_one | statements 4, cells 52, read something else 14, refused 0, read a secret true, leaks none
+RV reads | find_page beyond | statements 4, cells 52, read something else 14, refused 0, read a secret false, leaks none
+RV reads | find_page keyset | statements 4, cells 52, read something else 14, refused 0, read a secret true, leaks none
+RV reads | find_page offset | statements 4, cells 52, read something else 14, refused 0, read a secret true, leaks none
+RV reads | find_records | statements 4, cells 52, read something else 14, refused 0, read a secret true, leaks none
+RV reads | lock_records | statements 2, cells 26, read something else 0, refused 0, read a secret true, leaks none
+
+# the same with 01-trial-fix.diff, native; js is identical. Only the lines that differ
+RV get | persistence Auto | iterative scan true | policy false | open, open, open
+RV get | persistence Auto | iterative scan true | policy true | open, open, open
+RV hydrate | ActionWriteContext | cleared | c1/absent
+RV hydrate | ActionWriteContext | replaced | c1/absent
+RV hydrate | AfterDispatchContext | cleared | c1/absent
+RV hydrate | AfterDispatchContext | replaced | c1/absent
+RV hydrate | BusinessTransactionScope | cleared | c1/absent
+RV hydrate | BusinessTransactionScope | replaced | c1/absent
+RV hydrate | ConditionCheckContext | cleared | c1/absent
+RV hydrate | ConditionCheckContext | replaced | c1/absent
+RV hydrate | Controller | cleared | c1/absent
+RV hydrate | Controller | replaced | c1/absent
+RV hydrate | ManagedRuntime | cleared | c1/absent
+RV hydrate | ManagedRuntime | replaced | c1/absent
+RV hydrate | PostCommitContext | cleared | c1/absent
+RV hydrate | PostCommitContext | replaced | c1/absent
+RV hydrate | SideEffectContext | cleared | c1/absent
+RV hydrate | SideEffectContext | replaced | c1/absent
+RV hydrate | StorageTransactionScope | cleared | c1/absent
+RV hydrate | StorageTransactionScope | replaced | c1/absent
+RV hydrate | TransactionalAuditContext | cleared | c1/absent
+RV hydrate | TransactionalAuditContext | replaced | c1/absent

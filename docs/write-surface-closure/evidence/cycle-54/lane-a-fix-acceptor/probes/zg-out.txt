@@ -1,0 +1,13 @@
+# probes/zz_gd_test.mbt.txt in a clone, native, SQLite and PostgreSQL the same
+== a71651b as is
+ZG batch | refused [peer=p own=-] links [code=c tagged=-] owned=1
+ZG create link | refused [peer=p own=-] links [code=c tagged=-] owned=1
+ZG update link | refused [peer=p own=-] links [code=c tagged=-] owned=1
+ZG delete owned | refused [peer=p own=-] links [code=c tagged=-] owned=1
+Total tests: 1, passed: 1, failed: 0.
+== the four guards of ActionWriteContext removed (r guard create_facts_batch, delete_fact, create_relation, update_relation)
+ZG batch | accepted [peer=p own=-; peer=n own=FORGED] links [code=c tagged=-] owned=1
+ZG create link | accepted [peer=p own=-] links [code=c tagged=-; code=- tagged=FORGED] owned=1
+ZG update link | accepted [peer=p own=-] links [code=c tagged=FORGED] owned=1
+ZG delete owned | accepted [peer=p own=-] links [code=c tagged=-] owned=0
+Total tests: 1, passed: 1, failed: 0.

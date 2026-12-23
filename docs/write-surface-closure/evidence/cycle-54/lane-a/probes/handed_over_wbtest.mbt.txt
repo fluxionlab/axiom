@@ -1,0 +1,77 @@
+///|
+fn zz_schema(v2 : Bool) -> @core.Schema raise Error {
+  let props = [@core.Property::string("name")]
+  if v2 { props.push(@core.Property::string("tag", nullable=true, default_value=Some(NamedGenerator("g")))) }
+  @core.Schema::compile([@core.SchemaModule::new("zz", entities=[@core.Entity::new("F", properties=props)])])
+}
+
+///|
+async test "zz records handed to migration callbacks" {
+  for on in [false, true] {
+    for bs in ([None, Some(1), Some(2)] : Array[Int32?]) {
+      iskm_on_both("zz_gen", async fn(driver) {
+        let e = MigrationEngine::new()
+        let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
+        let c1 = @runtime.Controller::new(zz_schema(false), driver, clock~)
+        let _ = e.setup(c1, options=SetupMigrationOptions::install())
+        for id in ["a", "b", "c", "d", "e"] {
+          let _ = c1.test_writer(@test_support.TestCap::mint()).create_fact("F", Map([("id", @driver.SqlValue::Text(id)), ("name", Text(id))]))
+        }
+        let c2 = @runtime.Controller::new(zz_schema(true), driver, clock~)
+        let g : DefaultGeneratorFn = (_r, _p, rec, _n) => {
+          let v = rec.get("name").unwrap_or(Null)
+          if on { rec.fields["id"] = Text("zzz") }
+          v
+        }
+        let handlers = MigrationHandlers::new(default_generators=Map([("g", g)]))
+        let out = try {
+          let diff = e.generate_migration_diff(c2, handlers~)
+          let _ = e.migrate(c2, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, sm_test_build_decisions(diff))), batch_size=bs, handlers~))
+          "ok"
+        } catch { err => @debug.to_string(err) }
+        let rows = driver.query("SELECT \"id\",\"tag\" FROM \"F\" ORDER BY \"id\"", []).map(r => @debug.to_string(r.get("tag"))) catch { _ => [] }
+        println("ZZGEN tamper=\{on} batch=\{@debug.to_string(bs)} \{@debug.to_string(driver.dialect())} " + out + " " + rows.join(","))
+      })
+    }
+  }
+}
+
+///|
+async test "zz records handed to a rebuild handler" {
+  for on in [false, true] {
+    for bs in ([None, Some(1), Some(2)] : Array[Int32?]) {
+      iskm_on_both("zz_reb", async fn(driver) {
+        let e = MigrationEngine::new()
+        let make = fn(version : String) -> @runtime.Controller raise Error {
+          let schema = @core.Schema::compile([@core.SchemaModule::new("zz", entities=[@core.Entity::new("F", properties=[@core.Property::string("name"), @core.Property::string("tag", nullable=true)]), @core.Entity::new("T", properties=[@core.Property::string("x")])],
+            computation_bindings=[@core.ComputationBinding::new(id=Some("w"), version=Some(version), target=Property(record="F", property="tag"),
+              spec=Custom(@core.CustomComputationSpec::new(name="w", event_deps=[@core.EventDepSpec::new("e", "T", mutation_type=Create)])))])])
+          let cbs = @computations.ComputationCallbacks::new()
+          cbs.register_custom_handlers("w", @computations.CustomComputationHandlers::new(compute_full=Some((_c, _h, _d) => Skip), apply_event=Some((_c, _e, _h, _v) => Skip)))
+          @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)), clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L))
+        }
+        let c1 = make("1")
+        let _ = e.setup(c1, options=SetupMigrationOptions::install())
+        for id in ["a", "b", "c", "d", "e"] {
+          let _ = c1.test_writer(@test_support.TestCap::mint()).create_fact("F", Map([("id", @driver.SqlValue::Text(id)), ("name", Text(id))]))
+        }
+        let c2 = make("2")
+        let h : EventRebuildHandlerFn = ctx => {
+          let v = ctx.record.bind(r => r.get("name"))
+          if on && ctx.record is Some(r) { r.fields["id"] = Text("zzz") }
+          v
+        }
+        let er : Map[String, EventRebuildHandlerFn] = Map([("default_event_handler", h)])
+        for c in e.build_manifest(c2.schema).computations { er[c.data_context] = h }
+        let handlers = MigrationHandlers::new(event_rebuild=er)
+        let out = try {
+          let diff = e.generate_migration_diff(c2, handlers~)
+          let _ = e.migrate(c2, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, exec_test_build_decisions(diff))), batch_size=bs, handlers~))
+          "ok"
+        } catch { err => @debug.to_string(err) }
+        let rows = driver.query("SELECT \"id\",\"tag\" FROM \"F\" ORDER BY \"id\"", []).map(r => @debug.to_string(r.get("tag")))
+        println("ZZREB tamper=\{on} batch=\{@debug.to_string(bs)} \{@debug.to_string(driver.dialect())} " + out + " " + rows.join(","))
+      })
+    }
+  }
+}

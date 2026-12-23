@@ -1,0 +1,414 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "M update_owned_entity is not authorized",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(patch)),\n  )\n  let settled = self.take_settled_values(entity_name, patch)\n",
+     "new": "  let settled = self.take_settled_values(entity_name, patch)\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "M delete_owned_entity is not authorized",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(EntityRows(entity=entity_name, columns=[]))\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "A update_owned_entity does not record",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  let rows = self.storage.update_in_tx(",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  let rows = self.storage.update_in_tx("
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "A delete_owned_entity does not record",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.delete_in_tx(\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.delete_in_tx(\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "n02 an update changes the number unseen",
+   "from": "cycle-53/lane-a/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    require_settled_values(entity_name, rows, settled)\n    if patch.is_empty() {",
+     "new": "    if patch.is_empty() {"
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "n03 an update does not look at rows that came to match",
+   "from": "cycle-53/lane-a/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  // Rows that came to match after they were compared.\n  require_settled_values(entity_name, rows, settled)\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "S12 rows without an account are refused only in the run",
+   "from": "cycle-53/lane-b/variants.json",
+   "edits": [
+    {
+     "file": "src/migration/diff_validation.mbt",
+     "old": "  require_account_of_replaced_rows(\n    controller, previous_manifest, next_manifest, rebuild_plan,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/migration/recompute_write_authorization_wbtest.mbt",
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "A2 a dispatch that is not audited runs the callbacks",
+   "from": "cycle-53/lane-b-m06/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if !defer_transactional_audit &&\n    is_tx_audit &&\n",
+     "new": "  if !defer_transactional_audit &&\n"
+    }
+   ],
+   "killers": [
+    "src/perceus_stress_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/v21_managed_worker_and_audit_facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "A8 a replay runs the callbacks",
+   "from": "cycle-53/lane-b-m06/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              return {\n",
+     "new": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              self.run_transactional_audit_callbacks_in_tx(\n                tx, interaction_name, replayed_event_id, ctx.user_id, ctx, now_ms, attempt_isolation,\n                raw_replayed_events, secret_keys, secret_values,\n              )\n              return {\n"
+    }
+   ],
+   "killers": [
+    "src/perceus_stress_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/v21_managed_worker_and_audit_facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "P1 the rows of a dispatch's computations take the clock at the propagation",
+   "from": "cycle-54/lane-b-acceptor/variants/own.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    ) catch {\n      err => {\n        collect_secret_values_from_events(",
+     "new": "      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      self.clock.now_ms(),\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    ) catch {\n      err => {\n        collect_secret_values_from_events("
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "P2 the phase 1 wave of a dispatch takes the clock at the wave",
+   "from": "cycle-54/lane-b-acceptor/variants/own.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    sched,\n    tx,\n    now_ms,\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n",
+     "new": "    sched,\n    tx,\n    self.clock.now_ms(),\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "P5 the async hooks are not told of a dispatch in a business transaction that deletes",
+   "from": "cycle-54/lane-b-acceptor/variants/own.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    events.iter().any(ev => ev.kind == @core.MutationEventKind::Delete) &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "P6 the writes of a dispatch in a business transaction are not propagated",
+   "from": "cycle-54/lane-b-acceptor/variants/own.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "P7 a Get in a business transaction leaves an interaction event",
+   "from": "cycle-54/lane-b-acceptor/variants/own.json",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    Some(p) => p.persist_interaction_event\n",
+     "new": "    Some(p) => p.persist_interaction_event || defer_transactional_audit\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "W2 a link a handler inserts takes another clock",
+   "from": "cycle-54/lane-b/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    target_id,\n    properties,\n    self.events,\n    self.current_ms,\n",
+     "new": "    target_id,\n    properties,\n    self.events,\n    self.current_ms + 1L,\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "W5 a handler may update a computed column",
+   "from": "cycle-54/lane-b/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "W14 the async hooks are not told of a dispatch of its own when there is no handle",
+   "from": "cycle-54/lane-b/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (!defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "W15 the async hooks are not told of a dispatch in a business transaction when there is no handle",
+   "from": "cycle-54/lane-b/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "S2 P6 the writes of a dispatch in a business transaction are not propagated",
+   "from": "cycle-54/lane-b-step3/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ],
+   "killers": [
+    "src/filtered_views_cascade_test.mbt",
+    "src/pg_full_stack_transactions_e2e_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/v21_related_record_lock_test.mbt"
+   ]
+  },
+  {
+   "name": "S6 a dispatch in a business transaction always reads the whole old record",
+   "from": "cycle-54/lane-b-step3/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot)\n",
+     "new": "  let need_audit_full_snapshot = defer_transactional_audit ||\n    (!self.transactional_audit_callbacks.is_empty() &&\n    (is_tx_audit || force_audit_full_snapshot))\n"
+    }
+   ],
+   "killers": [
+    "src/filtered_views_cascade_test.mbt",
+    "src/pg_full_stack_transactions_e2e_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/v21_related_record_lock_test.mbt"
+   ]
+  },
+  {
+   "name": "S7 W5 a handler may update a computed column",
+   "from": "cycle-54/lane-b-step3/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  self.derived_guard.check_action_update(\n    entity_name,\n    match_exp,\n    patch,\n    self.interaction_visibility,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/filtered_views_cascade_test.mbt",
+    "src/pg_full_stack_transactions_e2e_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/v21_related_record_lock_test.mbt"
+   ]
+  },
+  {
+   "name": "S11 a Public interaction dispatched in a business transaction counts as Protected",
+   "from": "cycle-54/lane-b-step3/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          interaction_visibility: interaction.visibility,\n",
+     "new": "          interaction_visibility: if defer_transactional_audit { @core.InteractionVisibility::Protected } else { interaction.visibility },\n"
+    }
+   ],
+   "killers": [
+    "src/filtered_views_cascade_test.mbt",
+    "src/pg_full_stack_transactions_e2e_test.mbt",
+    "src/runtime/external_process_coownership_guard_test.mbt",
+    "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+    "src/runtime/v2_update_policy_pushdown_test.mbt",
+    "src/v21_record_reader_and_policy_test.mbt",
+    "src/v21_related_record_lock_test.mbt"
+   ]
+  }
+ ]
+}

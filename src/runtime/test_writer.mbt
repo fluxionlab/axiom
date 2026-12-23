@@ -56,9 +56,7 @@ pub async fn TestWriter::create_fact(
         full_old_record_entities=Some(dyn_full),
       )
       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (rec, events)
     },
   ) catch {
@@ -144,9 +142,7 @@ pub async fn TestWriter::create_facts_batch(
         full_old_record_entities=Some(dyn_full),
       )
       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
     }
     (recs, events)
   }) catch {
@@ -233,9 +229,7 @@ pub async fn TestWriter::update_fact(
       full_old_record_entities=Some(dyn_full),
     )
     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
     (updated, events)
   }) catch {
     err => {
@@ -296,9 +290,7 @@ pub async fn TestWriter::delete_fact(
       full_old_record_entities=Some(dyn_full),
     )
     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
     (deleted, events)
   }) catch {
     err => raise lift_runtime_error("delete_fact", err)
@@ -347,9 +339,7 @@ pub async fn TestWriter::create_relation(
         self.async_hooks,
       )
       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (rec, events)
     },
   ) catch {
@@ -414,9 +404,7 @@ pub async fn TestWriter::update_relation(
         self.async_hooks,
       )
       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (rec, events)
     },
   ) catch {
@@ -481,9 +469,7 @@ pub async fn TestWriter::delete_relation(
       self.async_hooks,
     )
     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
     (deleted, events)
   }) catch {
     err => raise lift_runtime_error("delete_relation", err)
