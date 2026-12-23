@@ -1,0 +1,241 @@
+// Probe: the parts of an approved diff other than its decisions, the handlers and the accepted hashes, changed by the
+// application right before the n-th statement of a migration, for every n. ZM lines; nothing is asserted.
+
+///|
+priv struct ZmAt {
+  mut n : Int32
+  mut at : Int32
+  mut change : () -> Unit
+}
+
+///|
+fn ZmAt::step(self : ZmAt) -> Unit {
+  self.n += 1
+  if self.n == self.at { (self.change)() }
+}
+
+///|
+priv struct ZmTx { inner : &@driver.TransactionConn; when : ZmAt }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn tx_id(self) { self.inner.tx_id() }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn query(self, sql, params) { self.when.step(); self.inner.query(sql, params) }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn execute(self, sql, params) { self.when.step(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn savepoint(self, name) { self.inner.savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn release_savepoint(self, name) { self.inner.release_savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZmTx with fn rollback_to_savepoint(self, name) { self.inner.rollback_to_savepoint(name) }
+
+///|
+priv struct ZmDriver { inner : &@driver.DatabaseDriver; when : ZmAt }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn capabilities(self) { self.inner.capabilities() }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn query(self, sql, params) { self.when.step(); self.inner.query(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn execute(self, sql, params) { self.when.step(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn begin_transaction(self, isolation) {
+  self.when.step()
+  let tx : ZmTx = { inner: self.inner.begin_transaction(isolation), when: self.when }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn commit(self, tx) { self.when.step(); self.inner.commit(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn rollback(self, tx) { self.inner.rollback(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn close(self) { self.inner.close() }
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn try_acquire_advisory_lock(self, key) { self.inner.try_acquire_advisory_lock(key) }
+
+///|
+async fn zm_run(inner : &@driver.DatabaseDriver, how : String, at : Int32, batch_size : Int32?) -> (String, Int32) raise Error {
+  let when : ZmAt = { n: 0, at: -1, change: () => () }
+  let driver : ZmDriver = { inner, when }
+  let engine = MigrationEngine::new()
+  let rows = fn(to : String) { fn(id : String) -> Array[@computations.TransformRowOutput] { [EntityRow(Map([("name", @driver.SqlValue::Text(to + id))]))] } }
+  let first = crp_controller(driver, [crp_bind("t1", Entity("E1"), crp_rows_of_src()), crp_bind("h", Property(record="H1", property="a"), crp_own())], rows=rows("one "))
+  let _ = engine.setup(first, options=SetupMigrationOptions::install())
+  let _ = first.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("id", @driver.SqlValue::Text("s"))]))
+  let second = crp_controller(driver, [crp_bind("t2", Entity("E1"), crp_rows_of_src()), crp_bind("h", Property(record="H1", property="b"), crp_own())], rows=rows("two "))
+  let other : EventRebuildHandlerFn = _ => None
+  let event_rebuild = Map([("default_event_handler", other)])
+  let handlers = MigrationHandlers::new(event_rebuild~)
+  let diff = engine.generate_migration_diff(second, handlers~)
+  let approved = approve_migration_diff(diff, exec_test_build_decisions(diff))
+  let approved_hash = approved.diff_hash
+  when.n = 0
+  when.at = at
+  when.change = () => match how {
+    "changes" => approved.changes.clear()
+    "required" => approved.required_decisions.clear()
+    "scopes" => approved.safety.destructive_scopes.clear()
+    "scope ids" => for s in approved.safety.destructive_scopes { s.ids.push("later") }
+    "blocking" => approved.safety.blocking_changes.push({ kind: PhysicalPathMove, logical_path: "x", computation_id: None, old_physical_path: None, new_physical_path: None, reason: "later" })
+    "summary" => approved.summary.computation_takeovers.push({ data_context: "x", computation_id: "x", target_type: Entity, expected_existing_count: 1, expected_host_count: None })
+    "handlers" => event_rebuild.clear()
+    _ => ()
+  }
+  let outcome = try {
+    let plan = engine.migrate(second, options=MigrationOptions::new(approved_diff=Some(approved), handlers~, batch_size~))
+    "migrated plan_hash_same=\{plan.approved_diff_hash == approved_hash}"
+  } catch { e => { let s = @debug.to_string(e); "ERR " + s.unsafe_substring(start=0, end=if s.length() > 90 { 90 } else { s.length() }).replace_all(old="\n", new=" ") } }
+  let n = when.n
+  when.at = -1
+  let stored = (inner.query("SELECT \"approved_diff_hash\" FROM \"_MigrationRunState_\"", []) catch { _ => [] }).map(r => r.get("approved_diff_hash") == Some(Text(approved_hash)))
+  let left = inner.query("SELECT \"name\" FROM \"E1\"", []).map(r => r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("-")).join(",")
+  ("\{outcome} stored_hash_same=\{@debug.to_string(stored)} E1=\{left}", n)
+}
+
+///|
+async test "zz diff changed" {
+  for batch_size in rwa_batch_sizes {
+    for how in ["none", "changes", "required", "scopes", "scope ids", "blocking", "summary", "handlers"] {
+      let label = @debug.to_string(batch_size)
+      let total = if how == "none" { 1 } else {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let (_, n) = zm_run(db, "none", -1, batch_size)
+        db.close()
+        n
+      }
+      let last : Ref[String] = { val: "" }
+      let from : Ref[Int32] = { val: 1 }
+      let mut at = 1
+      while at <= total {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let (got, _) = zm_run(db, how, if how == "none" { -1 } else { at }, batch_size)
+        db.close()
+        if got != last.val {
+          if last.val != "" { println("ZM batch=\{label} \{how} at \{from.val}..\{at - 1}: \{last.val}") }
+          last.val = got
+          from.val = at
+        }
+        at += 1
+      }
+      println("ZM batch=\{label} \{how} at \{from.val}..\{at - 1}: \{last.val}")
+    }
+  }
+}
+
+///|
+/// The deletion of y1 is never approved; the application adds y1 to the approved ids right before the n-th statement.
+async test "zz decisions" {
+  for batch_size in rwa_batch_sizes {
+    let run = async fn(at : Int32) -> (String, Int32) raise Error {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let when : ZmAt = { n: 0, at: -1, change: () => () }
+      let driver : ZmDriver = { inner: db, when }
+      let target = ["_isDeleted_"]
+      let engine = MigrationEngine::new()
+      hdo_install(engine, driver, target)
+      let more : Ref[Bool] = { val: false }
+      let ctrl = rwa_controller(driver, "2", target, hdo_output(target, host => host == "x1" || (more.val && host == "y1")))
+      let diff = engine.generate_migration_diff(ctrl)
+      let decisions = sm_test_build_decisions(diff)
+      when.n = 0
+      when.at = at
+      when.change = () => { more.val = true; for d in decisions { if d is DestructiveScope(ids~, ..) { ids.push("y1") } } }
+      let outcome = try { let _ = engine.migrate(ctrl, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, decisions)), batch_size~)); "migrated" } catch { e => { let s = @debug.to_string(e); "ERR " + s.unsafe_substring(start=0, end=if s.length() > 60 { 60 } else { s.length() }).replace_all(old="\n", new=" ") } }
+      let n = when.n
+      when.at = -1
+      let left = hdo_ids(db).join(",")
+      db.close()
+      (outcome + ", left " + left, n)
+    }
+    let (plain, total) = run(-1)
+    println("ZM decisions batch=\{@debug.to_string(batch_size)} unchanged: \{plain}")
+    let mut last = ""
+    let mut from = 1
+    for at in 1..<=total {
+      let (got, _) = run(at)
+      if got != last { if last != "" { println("ZM decisions at \{from}..\{at - 1} of \{total}: \{last}") }; last = got; from = at }
+    }
+    println("ZM decisions at \{from}..\{total} of \{total}: \{last}")
+  }
+}
+
+///|
+async test "zz manifest" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let when : ZmAt = { n: 0, at: -1, change: () => () }
+  let driver : ZmDriver = { inner: db, when }
+  let c = crp_controller(driver, [crp_bind("t1", Entity("E1"), crp_rows_of_src())])
+  for at in 0..<=4 {
+    let m = MigrationEngine::new().build_manifest(c.schema)
+    let kept = m.computations.length()
+    when.n = 0
+    when.at = at
+    when.change = () => m.computations.clear()
+    save_migration_manifest(driver, m, 1L)
+    let stored = load_migration_manifest(db).unwrap()
+    println("ZM manifest changed at \{at} of \{when.n}: computations given \{kept}, stored \{stored.computations.length()}, same hash \{stored.model_hash == m.model_hash}")
+  }
+}
+
+///|
+/// Two rows get their value from a named generator; the application gives the name another function right before the n-th statement.
+async test "zz handlers" {
+  for batch_size in rwa_batch_sizes {
+    let run = async fn(at : Int32) -> (String, Int32) raise Error {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let when : ZmAt = { n: 0, at: -1, change: () => () }
+      let driver : ZmDriver = { inner: db, when }
+      let schema = fn(more : Bool) -> @core.Schema raise Error {
+        let ps = [@core.Property::string("name")]
+        if more { ps.push(@core.Property::string("code", nullable=true, default_value=Some(@core.DefaultValueSpec::NamedGenerator("g")))) }
+        @core.Schema::compile([@core.SchemaModule::new("zm", entities=[@core.Entity::new("F", properties=ps)])])
+      }
+      let first = @runtime.Controller::new(schema(false), driver)
+      let engine = MigrationEngine::new()
+      let _ = engine.setup(first, options=SetupMigrationOptions::install())
+      for n in ["a", "b"] { let _ = first.test_writer(@test_support.TestCap::mint()).create_fact("F", Map([("name", @driver.SqlValue::Text(n))])) }
+      let second = @runtime.Controller::new(schema(true), driver)
+      let named = fn(v : String) -> DefaultGeneratorFn { fn(_, _, _, _) { @driver.SqlValue::Text(v) } }
+      let gens = Map([("g", named("approved"))])
+      let handlers = MigrationHandlers::new(default_generators=gens)
+      let diff = engine.generate_migration_diff(second, handlers~)
+      when.n = 0
+      when.at = at
+      when.change = () => { gens["g"] = named("later") }
+      let outcome = try { let _ = engine.migrate(second, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, sm_test_build_decisions(diff))), handlers~, batch_size~)); "migrated" } catch { e => "ERR " + @debug.to_string(e) }
+      let n = when.n
+      when.at = -1
+      let left = db.query("SELECT \"code\" FROM \"F\" ORDER BY \"name\"", []).map(r => r.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-")).join(",")
+      db.close()
+      (outcome + ", codes " + left, n)
+    }
+    let (plain, total) = run(-1)
+    println("ZM handlers batch=\{@debug.to_string(batch_size)} unchanged: \{plain}")
+    let mut last = ""
+    let mut from = 1
+    for at in 1..<=total {
+      let (got, _) = run(at)
+      if got != last { if last != "" { println("ZM handlers at \{from}..\{at - 1} of \{total}: \{last}") }; last = got; from = at }
+    }
+    println("ZM handlers at \{from}..\{total} of \{total}: \{last}")
+  }
+}

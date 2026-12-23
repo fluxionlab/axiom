@@ -1,0 +1,10 @@
+# the four test files on a71651b: moon test --target <target> <file>
+native src/given_values_changed_later_test.mbt Total tests: 7, passed: 7, failed: 0.
+native src/migration/given_values_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.
+native src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+native src/migration/returned_output_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.
+js src/given_values_changed_later_test.mbt Total tests: 7, passed: 7, failed: 0.
+js src/migration/given_values_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.
+js src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+js src/migration/returned_output_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.
+# git diff --stat 39cf46a a71651b -- the two locked test files: 0 lines; -- '*.mbti': 0 lines

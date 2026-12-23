@@ -10,3 +10,26 @@ variants.py <tree> <clone> [name...]
 red-first.txt          escape-proof.sh of every new test on 5f3fc84, native and js.
 nearest-5f3fc84.txt    escape-proof.sh of the nearest tests there were: green on 5f3fc84.
 green.txt              The two test files on 39cf46a. ci.txt: the last lines of scripts/ci.sh on it.
+
+The rework after the acceptance (lane-a-fix-acceptor/acceptance.md): red tests aa457b1, ee15767; fix 0738710; two cells added 0145ea2, a71651b.
+inputs.py [tree] [list]
+                       Derives from the .mbti files every parameter of a public function through which an application hands over something
+                       changeable; inputs.tsv has the verdict for each. A row that says 副本 names the text the declaration must have, so a copy
+                       that is taken out makes it exit 1; so does a parameter without a row. Output: inputs.txt.
+                       What a verdict of reading rests on is written in the row: 没有用探针试 where no probe was run.
+boundary.tsv           The two rows that said 登记 (external process handlers, after_dispatch) now say 副本.
+green-given.txt        The four test files on a71651b, and that the locked ones and the interface files did not change.
+red-first-given.txt    escape-proof.sh of the twelve new tests on 39cf46a, native and js. ci-given.txt: scripts/ci.sh on a71651b.
+nearest-5f3fc84.txt    now has the nearest test of the write methods too.
+variants-given.txt     65 variants, all caught. variants-again.txt: ten of earlier steps whose edit lies in a declaration this rework changed.
+
+What is left open and only registered (N-128, OOS-38; the first is one row for the ledger):
+  entry                                           what happens                                                         output
+  OutboxEngine::claim_outbox_batch, topics        changed before the first of 3 statements: the changed topic is       probes/given-39cf46a.txt, ZG claim
+                                                  claimed (claimed b). Only which rows this call takes.                (the same after the fix)
+  Controller::dispatch and dispatch_internal      a payload item declared secret, changed before statements 1 to 7     probes/given-39cf46a.txt, ZG dispatch
+    (dispatch_with_post_commit_depth)             of 19: the changed value is stored in clear in                       with a secret (the same after the fix)
+                                                  _DispatchIdempotency_.context_json and returned; the audit row
+                                                  is not affected.
+  Controller::dispatch_event_source               the same code (dispatch_event_source_with_post_commit_depth)         none: read only
+  Controller::run_in_business_transaction         the same order of collecting secrets and running the action          none: read only
