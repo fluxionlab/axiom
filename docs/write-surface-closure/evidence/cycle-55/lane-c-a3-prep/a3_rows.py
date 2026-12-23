@@ -130,7 +130,7 @@ KIND = {
     'InternalState': ('set_internal_state lock_internal_state atomic_compare_and_set_internal_state atomic_increment_internal_state', '`_RealDictionary_` 里这个计算的内部状态',
                       at(WA, r'^\s+\(InternalState\(family~\), _\)'), '键的命名空间由 `state_namespace_owner`（' + decl('src/runtime', 'fn state_namespace_owner') + '）从属主得出；状态的种类、键的其余部分与值由计算的代码定'),
     'Timer': ('schedule_timer', '`_ScheduledTrigger_` 里这个计算的计时器', at(WA, r'^\s+\(Timer\(host_id=None\), Some'),
-              '计算的 id 与记录名取自属主；名字、时间与载荷由计算的代码定，给不给宿主由规则按目标核对，哪一行由计算的代码定。请求连同这笔事务交给登记的每个钩子：内建的触发器引擎据它新建或更新表里的一行，或取消还在等的一行（`on_schedule_timer` ' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '），应用登记的钩子也拿到这笔事务，它写什么由它的代码定，不算本行的写'),
+              '计算的 id 与记录名取自属主；名字、时间与载荷由计算的代码定，给不给宿主由规则按目标核对，哪一行由计算的代码定。请求连同这笔事务交给登记的每个钩子：内建的触发器引擎据它新建或更新表里的一行，或取消还在等的一行（`on_schedule_timer` ' + at('src/async_computations/scheduled_trigger.mbt', r'with fn on_schedule_timer\(') + '），应用登记的钩子也拿到这笔事务，它写什么由它的代码定'),
 }
 VERB = dict(create_owned_entity='新建', update_owned_entity='更新', upsert_owned_entity_by_key='按键新建或更新', delete_owned_entity='删除',
             create_owned_relation='新建', update_owned_relation_by_id='更新', delete_owned_relation='删除', update_owned_property='写一列', atomic_delta_owned='按增量更新',

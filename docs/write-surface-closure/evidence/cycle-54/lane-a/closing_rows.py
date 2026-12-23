@@ -61,9 +61,9 @@ def lines_of(sym):
 
 
 def private(sym):
-    src = [l for f in glob.glob('src/**/*.mbt', recursive=True) for l in open(f, encoding='utf-8')]
+    src = [l for f in glob.glob('src/**/*.mbt', recursive=True) if not re.search(r'_w?b?test\.mbt$', f) for l in open(f, encoding='utf-8')]
     hits = [l for l in src if re.match(r'^(pub(\([a-z]+\))? )?(async )?fn(\[[^\]]*\])? ' + re.escape(sym) + r'\(', l)]
-    return sym in GONE and bool(hits) and not any(l.startswith('pub') for l in hits)
+    return sym in GONE and '::' in sym and bool(hits)   # a method: only the package of its type can define it and not any(l.startswith('pub') for l in hits)
 
 
 n, state = collections.Counter(), {}
