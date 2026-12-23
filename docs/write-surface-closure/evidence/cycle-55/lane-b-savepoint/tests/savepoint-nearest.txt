@@ -1,8 +1,6 @@
 $ bash scripts/escape-proof.sh --target native src/runtime 1a72a1b9 'kept scope: *'
 Total tests: 5, passed: 5, failed: 0.
 ESCAPE-PROOF: green
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
 $ bash scripts/escape-proof.sh --target js src/runtime 1a72a1b9 'kept scope: *'
 Total tests: 5, passed: 5, failed: 0.
 ESCAPE-PROOF: green
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

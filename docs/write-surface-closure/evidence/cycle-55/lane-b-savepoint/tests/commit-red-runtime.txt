@@ -3,10 +3,8 @@ $ bash scripts/escape-proof.sh --target native src/runtime 1a72a1b9 'lost commit
 [fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81@fluxionlab/axiom FAILED: `("committed Put applied", 1, 1) != ("a conflict", 1, 1)`
 Total tests: 3, passed: 1, failed: 2.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
 $ bash scripts/escape-proof.sh --target js src/runtime 1a72a1b9 'lost commit: *'
 [fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_test.mbt:188:7-188:66@fluxionlab/axiom FAILED: `false != true`
 [fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81@fluxionlab/axiom FAILED: `("committed Put applied", 1, 1) != ("a conflict", 1, 1)`
 Total tests: 3, passed: 1, failed: 2.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

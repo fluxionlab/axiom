@@ -1,8 +1,6 @@
 $ bash scripts/escape-proof.sh --target native src/driver 1a72a1b9 'single-process multi-task non-blocking PG lock wait*'
 Total tests: 1, passed: 1, failed: 0.
 ESCAPE-PROOF: green
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
 $ bash scripts/escape-proof.sh --target js src/driver 1a72a1b9 'single-process multi-task non-blocking PG lock wait*'
 Total tests: 1, passed: 1, failed: 0.
 ESCAPE-PROOF: green
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

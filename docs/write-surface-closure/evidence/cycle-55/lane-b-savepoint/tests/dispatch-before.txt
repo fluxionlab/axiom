@@ -2,9 +2,7 @@ $ bash scripts/escape-proof.sh --target native src/runtime 1a72a1b9 'running dis
 [fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test.mbt:306:9-315:10@fluxionlab/axiom FAILED: `("SQLite", false, "kept", "committed", 1) != ("SQLite", false, "taken back", "closed", 0)`
 Total tests: 4, passed: 3, failed: 1.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
 $ bash scripts/escape-proof.sh --target js src/runtime 1a72a1b9 'running dispatch: *'
 [fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test.mbt:306:9-315:10@fluxionlab/axiom FAILED: `("SQLite", false, "kept", "committed", 1) != ("SQLite", false, "taken back", "closed", 0)`
 Total tests: 4, passed: 3, failed: 1.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

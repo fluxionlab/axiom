@@ -5,7 +5,7 @@ issue: #23
 tier: full
 mechanism: transaction-boundary
 module: runtime
-lanes: contract, pg
+lanes: contract, pg, concurrency
 status: closed
 fix-commit: b7c9f6cad460164f633df1fb7cd8416deeea65eb
 ```

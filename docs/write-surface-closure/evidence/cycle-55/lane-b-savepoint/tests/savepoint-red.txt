@@ -9,7 +9,6 @@ $ bash scripts/escape-proof.sh --target native src/runtime 1a72a1b9 'savepoint s
 [fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"SQLite, Abort, PutSlow, the savepoint returns: kept; closed; rows [] events [] audited [] announced [] (want taken back; closed; rows [] events [] audited [] announced [])\nPostgreSQL, Abor
 Total tests: 8, passed: 2, failed: 6.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
 $ bash scripts/escape-proof.sh --target js src/runtime 1a72a1b9 'savepoint scope: *'
 [fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:413 ("savepoint scope: every method is refused") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"around, find_records: ok (want re-entered)\naround, find_one: ok (want re-entered)\naround, lock_records: ok (want re-entered)\naround, find_relations: another error (want re-entered)\naround, get_
 -"around, find_records: ok (want re-entered)\naround, find_one: ok (want re-entered)\naround, lock_records: ok (want re-entered)\naround, find_relations: another error (want re-entered)\naround, get_global_value: ok (want re-entered)\naround, count: ok (want re-entered)\naround, aggregate: ok (want re-entered)\naround, find_page: ok (want re-entered)\naround, hydrate_lookups: ok (want re-entered)\naround, with_savepoint: ok (w
@@ -21,4 +20,3 @@ $ bash scripts/escape-proof.sh --target js src/runtime 1a72a1b9 'savepoint scope
 [fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"SQLite, Abort, PutSlow, the savepoint returns: kept; closed; rows [] events [] audited [] announced [] (want taken back; closed; rows [] events [] audited [] announced [])\nPostgreSQL, Abor
 Total tests: 8, passed: 2, failed: 6.
 ESCAPE-PROOF: red [test-failure]
-shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
