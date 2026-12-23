@@ -1,0 +1,95 @@
+{
+ "variants": [
+  {
+   "name": "O1 only the timers of ids that moved",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "for c in [..moved, ..gone]",
+     "new": "for c in moved"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O5 the table is taken to be missing",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "if !catalog.tables.contains(table)",
+     "new": "if catalog.tables.contains(table)"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O7 no table for either kind",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "  schema.external_processes.length() > 0 ||\n  schema.computation_bindings\n  .iter()\n  .any(binding => binding.spec is (RealTime(_) | Custom(_)))",
+     "new": "  schema.external_processes.length() > 0"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O9 an answer is judged by the target alone when the table stays",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "if !next_c.is_async || next_manifest.lacks(prev_c)",
+     "new": "if !next_c.is_async || (next_manifest.lacks(prev_c) && extract_manifest_async_task_table(next_c) != Some(old_tbl))"
+    }
+   ],
+   "killers": [
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "W left: a leased timer stays",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "::Pending, Leased]",
+     "new": "::Pending]"
+    }
+   ],
+   "killers": [
+    "src/computation_timer_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "W stored: a simulation tells of timers",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "audit is Some({ mode: Simulate, .. })",
+     "new": "false"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "W tasks: only an id that is no more",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "next_manifest.lacks(prev_c)",
+     "new": "!next_manifest.computations.iter().any(n => n.id == prev_c.id)"
+    }
+   ],
+   "killers": [
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  }
+ ]
+}

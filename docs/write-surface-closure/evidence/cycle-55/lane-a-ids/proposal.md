@@ -26,15 +26,15 @@ A 路工作者，2026-12-23，第 55 圈。起点 `5edd212c`。两组分开判�
 台账：`docs/escaped-defects/2026-12-23-binding-id-hides-a-view-in-the-plan.md`。
 
 - **改动**：只在 `src/core/compile.mbt` 与 `src/core/compiler_passes.mbt`。节点的标识由文本改为带种类的私有类型。公开类型与接口文件没有变化。
-- **三样结论**：隔离级与可达的计算原来错，现在对；无环检查的结论原来就对。
+- **三样结论**：隔离级、可达的计算与无环检查原来都有错，现在都对。原来被接受的环：甲算记录的 `_isDeleted_`、id 写成视图的文本，乙算同一记录另一列并读该视图，甲读乙的列。本提案起初写「无环检查的结论原来就对」，不准：只试了乙写全局值的环，那种环另有一条直接的边。验收退回后改正，补了测试（`plan-red-first-2.txt`、`plan-variants-2.txt`）。
 - **运行时**：计算没有漏跑，只是派发的隔离级低了（`probes/view-node-id.txt`）。
-- **验证**：`plan-red-first.txt`、`plan-nearest.txt`、`plan-variants.txt`、`plans-unchanged.txt`。
+- **验证**：`plan-red-first.txt`、`plan-nearest.txt`、`plan-variants.txt`、`plans-unchanged.txt`，验收之后补的见上。
 
 ## 同类普查
 
 表在第一条台账的「类别普查」。成立的只有第二组这一处。另两处只列不修：
 
-- 迁移排先后的 `rank_by_ctx` 把三种文本放进一张表（`src/migration/recompute_executor.mbt:2922`–`:2924`）。只影响没有依赖的计算之间的先后，读码，没有试。
+- 迁移排先后的 `rank_by_ctx` 把三种文本放进一张表（`src/migration/recompute_executor.mbt:2922`–`:2924`）。起初写「只影响没有依赖的计算之间的先后」，不准：自定义计算的 handle 报告的依赖多于声明时，次序会错，由验收试出，登记为 OOS-49。
 - 只差大小写的两个实体在 SQLite 上共用一张表。试过，成立；就是已登记的 OOS-24（N-78 定为另立任务）。
 
 ## 要主 agent 定或登记的

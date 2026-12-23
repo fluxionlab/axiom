@@ -1,16 +1,16 @@
 ///|
-/// Whether `c` is on its target for the first time: the version `self`
-/// describes has no computation of the same id on the same target. State is of
-/// an id together with a target, so what is stored under the id of such a
-/// computation is not its own, and it starts without any. The one definition
-/// of which computations follow another and not themselves.
-fn MigrationManifest::has_no_earlier(
+/// Whether the version `self` describes has no computation of the id of `c` on
+/// the target of `c`. State and timers are of an id together with a target: a
+/// computation the version before lacks starts without any, and one the version
+/// after lacks leaves none. The one definition of which computations follow
+/// another and not themselves.
+fn MigrationManifest::lacks(
   self : MigrationManifest,
   c : ComputationManifest,
 ) -> Bool {
   self.computations
   .iter()
-  .all(earlier => earlier.id != c.id || earlier.data_context != c.data_context)
+  .all(same => same.id != c.id || same.data_context != c.data_context)
 }
 
 ///|
@@ -50,24 +50,64 @@ fn computation_state_families() -> Array[@storage.InternalStateFamily] {
 }
 
 ///|
-/// Clears what is stored under the ids of the computations of `next` that have
-/// no earlier one in `previous`. To be done once in a migration, before
+/// Clears what computations of `previous` left under their ids and what a
+/// computation of `next` on another target would take for its own: the state
+/// under the ids `next` has on a target anew, and the timers that wait, also
+/// under the ids `next` has no more. To be done once in a migration, before
 /// anything is rebuilt.
-async fn clear_state_of_earlier_targets_in_tx(
+async fn clear_leavings_of_earlier_targets_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   previous : MigrationManifest,
   next : MigrationManifest,
+  catalog : DatabaseCatalog,
 ) -> Unit raise MigrationError {
   let storage = controller.storage(@kernel.Cap::mint())
-  for c in next.computations {
-    if previous.has_no_earlier(c) {
-      clear_computation_state_in_tx(
-        storage,
-        tx,
-        rebuilt_computation_owner(controller.schema, c),
-        computation_state_families(),
-      )
+  let moved = next.computations.filter(c => previous.lacks(c))
+  for c in moved {
+    clear_computation_state_in_tx(
+      storage,
+      tx,
+      rebuilt_computation_owner(controller.schema, c),
+      computation_state_families(),
+    )
+  }
+  let gone = previous.computations.filter(c => next.lacks(c))
+  let ids : Array[String] = []
+  for c in [..moved, ..gone] {
+    if !ids.contains(c.id) {
+      ids.push(c.id)
+    }
+  }
+  clear_waiting_timers_in_tx(tx, catalog, ids)
+}
+
+///|
+/// Deletes the timers set by the computations `ids` that have yet to fire, also
+/// those a worker has leased: a lease that ends without an outcome is taken up
+/// again. What has fired or was given up stays, as a record of the past. Timers
+/// under the older key format, which the engine refuses to run beside, are not
+/// touched.
+async fn clear_waiting_timers_in_tx(
+  tx : &@driver.TransactionConn,
+  catalog : DatabaseCatalog,
+  ids : Array[String],
+) -> Unit raise MigrationError {
+  let table = @async_computations.scheduled_trigger_table_name
+  // The table is there once something that sets triggers has been set up.
+  if !catalog.tables.contains(table) {
+    return
+  }
+  let d = tx.dialect()
+  let column = name => d.quote_identifier(name)
+  let waiting = [@async_computations.ScheduledTriggerStatus::Pending, Leased]
+    .map(status => "'" + status.to_db_string() + "'")
+    .join(", ")
+  // A declared trigger may have the name of a computation, but no such key.
+  let sql = "DELETE FROM \{column(table)} WHERE \{column("spec_name")} = \{d.placeholder(1)} AND \{column("status")} IN (\{waiting}) AND NOT (\{@storage.not_computation_timer_sql(column("trigger_key"))})"
+  for id in ids {
+    let _ = tx.execute(sql, [Text(id)]) catch {
+      err => raise MigrationError::Driver(err)
     }
   }
 }

@@ -1,0 +1,14 @@
+$ [var a2c35218] moon test --target native src/zz_acc_table_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [var a2c35218] moon test --target native src/timers_set_in_migration_test.mbt
+  Total tests: 3, passed: 3, failed: 0. exit 0
+$ [var a2c35218] moon test --target js src/zz_acc_table_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [var a2c35218] moon test --target js src/timers_set_in_migration_test.mbt
+  Total tests: 3, passed: 3, failed: 0. exit 0
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: accepted, a table true, waiting [tf - r1 4000]
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: accepted, a table true, waiting [tf - r1 4000]
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: accepted, a table true, waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: accepted, a table true, waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - r1 4000]

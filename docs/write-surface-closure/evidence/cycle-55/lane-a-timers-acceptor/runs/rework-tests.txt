@@ -1,0 +1,45 @@
+# 94db01e2
+$ [fix 94db01e2] moon test --target native src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target native src/engine_registration_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target native src/async_task_table_target_key_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target js src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target js src/engine_registration_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+exit 0
+$ [fix 94db01e2] moon test --target js src/async_task_table_target_key_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+exit 0
+
+# d87df8c4 with the two test files of 94db01e2
+$ [base d87df8c4] moon test --target native src/timers_set_in_migration_test.mbt
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:490 ("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed: src/timers_set_in_migration_test.mbt:505:9-505:74@fluxionlab/axiom FAILED: `(
+  "Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)",
+  -"Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)"
+Total tests: 4, passed: 3, failed: 1.
+exit 2
+$ [base d87df8c4] moon test --target native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ [base d87df8c4] moon test --target js src/timers_set_in_migration_test.mbt
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:490 ("a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one") failed: src/timers_set_in_migration_test.mbt:505:9-505:74@fluxionlab/axiom FAILED: `(
+  "Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)",
+  -"Runtime(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"no such table: _ScheduledTrigger_\",\n    ),\n  ),\n)"
+Total tests: 4, passed: 3, failed: 1.
+exit 2
+$ [base d87df8c4] moon test --target js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0

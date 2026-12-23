@@ -65,6 +65,7 @@ fn cio_schema(
           target="Made",
           target_property="items",
           cardinality=ManyToMany,
+          properties=[@core.Property::string("note", nullable=true)],
         ),
       ],
       dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::Float)],
@@ -118,6 +119,38 @@ test "an explicit id that a computation on one column has by default does not co
     }
   }
   assert_eq(accepted, [])
+}
+
+///|
+test "the default id of a column of a relation is taken as well" {
+  let column : @core.BindingTarget = Property(record="Rel", property="note")
+  let default = cio_binding(column)
+  let explicit = cio_binding(Entity("Made"), id="Rel.note")
+  for bindings in [[default, explicit], [explicit, default]] {
+    guard cio_refused(bindings) is Some(name) else {
+      fail("two computations by the id Rel.note")
+    }
+    assert_true(name.contains(column.canonical_key()), msg=name)
+  }
+  assert_eq(cio_refused([default, cio_binding(Entity("Made"))]), None)
+}
+
+///|
+test "two bindings by one computation id are found wherever they stand among others" {
+  let explicit = cio_binding(Entity("Made"), id="Acct.name")
+  let default = cio_binding(cio_column)
+  let others = [
+    cio_binding(Global("g")),
+    cio_binding(Property(record="Made", property="p")),
+  ]
+  for
+    bindings in [
+      [explicit, ..others, default],
+      [default, ..others, explicit],
+      [others[0], explicit, others[1], default],
+    ] {
+    assert_true(cio_refused(bindings) is Some(_))
+  }
 }
 
 ///|
