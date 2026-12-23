@@ -1,0 +1,40 @@
+== the fix, native
+ZZ 6 A then B | sqlite | erase: went through: hook rows 1
+ZZ 6 A then B | sqlite | holder in the outbox: false
+ZZ 6 A then B | pg | erase: went through: hook rows 1
+ZZ 6 A then B | pg | holder in the outbox: false
+ZZ 6 B then A | sqlite | erase: went through: hook rows 1
+ZZ 6 B then A | sqlite | holder in the outbox: false
+ZZ 6 B then A | pg | erase: went through: hook rows 1
+ZZ 6 B then A | pg | holder in the outbox: false
+Total tests: 1, passed: 1, failed: 0.
+== the fix, js
+ZZ 6 A then B | sqlite | erase: went through: hook rows 1
+ZZ 6 A then B | sqlite | holder in the outbox: false
+ZZ 6 A then B | pg | erase: went through: hook rows 1
+ZZ 6 A then B | pg | holder in the outbox: false
+ZZ 6 B then A | sqlite | erase: went through: hook rows 1
+ZZ 6 B then A | sqlite | holder in the outbox: false
+ZZ 6 B then A | pg | erase: went through: hook rows 1
+ZZ 6 B then A | pg | holder in the outbox: false
+Total tests: 1, passed: 1, failed: 0.
+== variant: the erasure hook is the engine itself, native
+ZZ 6 A then B | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `cont
+ZZ 6 A then B | sqlite | holder in the outbox: true
+ZZ 6 A then B | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `controll
+ZZ 6 A then B | pg | holder in the outbox: true
+ZZ 6 B then A | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `cont
+ZZ 6 B then A | sqlite | holder in the outbox: true
+ZZ 6 B then A | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `controll
+ZZ 6 B then A | pg | holder in the outbox: true
+Total tests: 1, passed: 1, failed: 0.
+== variant: the erasure hook is the engine itself, js
+ZZ 6 A then B | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `cont
+ZZ 6 A then B | sqlite | holder in the outbox: true
+ZZ 6 A then B | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `controll
+ZZ 6 A then B | pg | holder in the outbox: true
+ZZ 6 B then A | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `cont
+ZZ 6 B then A | sqlite | holder in the outbox: true
+ZZ 6 B then A | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of its controller, and would write by declarations the controller does not have: build it from `controll
+ZZ 6 B then A | pg | holder in the outbox: true
+Total tests: 1, passed: 1, failed: 0.

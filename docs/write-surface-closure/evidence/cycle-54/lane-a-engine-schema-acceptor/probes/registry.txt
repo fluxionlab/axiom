@@ -1,0 +1,195 @@
+## registry from A (pg differs)
+   sqlite: entries: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   sqlite: group: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     Group {Text("g1"), Text("c"), Int(0), Int(0), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   sqlite: own: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(250), Int(2), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   sqlite: change: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(375), Int(2), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("3.75"), Null}
+   sqlite: drop: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(250), Int(1), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   pg: entries: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   pg: group: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 0, scale: 2 }), Int(0), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   pg: own: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Int(2), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+   pg: change: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 375, scale: 2 }), Int(2), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("3.75"), Null}
+   pg: drop: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Int(1), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("decimal"), Null, Null, Text("2.50"), Null}
+## registry from B (pg differs)
+   sqlite: entries: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: group: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     Group {Text("g1"), Text("c"), Int(0), Int(0), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: own: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(0), Int(0), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: change: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(300), Int(0), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(3.75), Null, Null}
+   sqlite: drop: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(300), Int(0), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: entries: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: group: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 0, scale: 2 }), Int(0), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: own: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 0, scale: 2 }), Int(0), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: change: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 300, scale: 2 }), Int(0), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(3.75), Null, Null}
+   pg: drop: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 300, scale: 2 }), Int(0), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+## registry from nothing in common (pg differs)
+   sqlite: entries: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: group: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Null}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Null}
+   sqlite:     Group {Text("g1"), Text("c"), Int(250), Int(2), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: own: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(250), Int(2), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   sqlite: change: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Entry {Text("e2"), Text("c"), Int(125), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(375), Int(2), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(3.75), Null, Null}
+   sqlite: drop: went through: 
+   sqlite:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   sqlite:     Entry {Text("e1"), Text("c"), Int(250), Text("g1")}
+   sqlite:     Group {Text("g1"), Text("c"), Int(250), Int(1), Text("e1")}
+   sqlite:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: entries: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: group: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry {Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Entry {Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Null}
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Int(2), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: own: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Int(2), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
+   pg: change: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_2"), Text("e2")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Entry { Text("e2"), Text("c"), Decimal({ unscaled: 125, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 375, scale: 2 }), Int(2), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(3.75), Null, Null}
+   pg: drop: went through: 
+   pg:     Copy { columns: ["id", "of"], values: [Text("rec_1"), Text("e1")] }
+   pg:     Entry { Text("e1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Text("g1"), }
+   pg:     Group { Text("g1"), Text("c"), Decimal({ unscaled: 250, scale: 2 }), Int(1), Text("e1"), }
+   pg:     _RealDictionary_ {Text("all"), Text("float"), Null, Float(2.5), Null, Null}
