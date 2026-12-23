@@ -3075,6 +3075,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
 /// without persisting `_InteractionEvent_`, waking `Scheduler`, or running retention.
 /// - Top-level `Controller::dispatch` passes `ReadExecutor::Driver(self.driver)` (zero SQL transaction).
 /// - `BusinessTransactionScope::dispatch` passes `ReadExecutor::Tx(self.tx)` (reusing outer transaction).
+/// The secret values its conditions read are added to the caller's `secret_values`.
 async fn Controller::execute_readonly_get_dispatch(
   self : Controller,
   reader : ReadExecutor,
@@ -3083,13 +3084,10 @@ async fn Controller::execute_readonly_get_dispatch(
   query_opt : GetQueryOptions?,
   now_ms : Int64,
   isolation : @driver.IsolationLevel,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
 ) -> DispatchResult raise RuntimeError {
   let interaction_name = interaction.name
-  let secret_keys = collect_interaction_secret_keys(
-    self.schema,
-    interaction_name,
-  )
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   try {
     match self.schema.effective_conditions(interaction_name) {
       Some(conds) => {
@@ -3954,6 +3952,8 @@ async fn Controller::dispatch_with_post_commit_depth(
           options.query,
           now_ms,
           @driver.IsolationLevel::ReadCommitted,
+          secret_keys,
+          secret_values,
         )
         if emit_telemetry && self.telemetry_sink is Some(_) {
           let payload_json = self.serialize_interaction_payload_json(
