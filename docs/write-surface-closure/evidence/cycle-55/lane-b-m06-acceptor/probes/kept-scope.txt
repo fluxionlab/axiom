@@ -1,0 +1,24 @@
+== native
+KEPT SQLite use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT SQLite use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT PostgreSQL use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT SQLite use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+Total tests: 1, passed: 1, failed: 0.
+== js
+KEPT SQLite use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT SQLite use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT PostgreSQL use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT SQLite use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+Total tests: 1, passed: 1, failed: 0.
+== e225a67 native
+KEPT SQLite use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=none | committed, results PutBox | audit of PutBox deltas 1 ; then ; active false aborted false: boundary true | rows in body | event rows PutBox
+KEPT SQLite use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT PostgreSQL use=PutLate | committed, results PutBox,PutLate | audit of PutBox deltas 1 ; active true aborted false: dispatched PutLate ; then ; active false aborted false: boundary true | rows in body,late | event rows PutBox,PutLate
+KEPT SQLite use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+KEPT PostgreSQL use=FailLate | committed, results PutBox | audit of PutBox deltas 1 ; active true aborted true: action failed ; then ; active false aborted true: boundary true | rows in body | event rows PutBox
+Total tests: 1, passed: 1, failed: 0.
