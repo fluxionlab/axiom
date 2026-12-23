@@ -1,0 +1,364 @@
+{
+ "variants": [
+  {
+   "name": "i01 a handle on an undeclared target may take a declared id",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "          if taken_ids.contains(id) {\n            raise RuntimeError::DuplicateComputation(id)\n          }\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/runtime/computation_taken_id_test.mbt"
+   ]
+  },
+  {
+   "name": "i02 two handles may have one id",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    if resolved_ids.contains(id) {\n      raise RuntimeError::DuplicateComputation(id)\n    }\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/runtime/computation_taken_id_test.mbt"
+   ]
+  },
+  {
+   "name": "A1 an explicit id on one column is passed over",
+   "edits": [
+    {
+     "file": "src/core/open_schema.mbt",
+     "old": "    Property(record~, property~) if self.id == self.target.canonical_key() =>",
+     "new": "    Property(record~, property~) =>"
+    }
+   ],
+   "killers": [
+    "src/core/computation_id_owner_test.mbt",
+    "src/computation_id_shared_test.mbt"
+   ]
+  },
+  {
+   "name": "A2 the default id of a column is its canonical key",
+   "edits": [
+    {
+     "file": "src/core/open_schema.mbt",
+     "old": "      record + \".\" + property\n    _ => self.id",
+     "new": "      \"property:\" + record + \".\" + property\n    _ => self.id"
+    }
+   ],
+   "killers": [
+    "src/core/computation_id_owner_test.mbt",
+    "src/computation_id_shared_test.mbt"
+   ]
+  },
+  {
+   "name": "A3 only a later binding on a column is compared",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    if computation_ids.get(id) is Some(first) {",
+     "new": "    if b.target is Property(..) && computation_ids.get(id) is Some(first) {"
+    }
+   ],
+   "killers": [
+    "src/core/computation_id_owner_test.mbt"
+   ]
+  },
+  {
+   "name": "A4 only next to each other in the list",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    computation_ids[id] = b\n",
+     "new": "    computation_ids.clear()\n    computation_ids[id] = b\n"
+    }
+   ],
+   "killers": [
+    "src/core/computation_id_owner_test.mbt",
+    "src/core/zz_acc_ids_test.mbt"
+   ]
+  },
+  {
+   "name": "A5 the runtime derives the id again, without the default",
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "  binding.computation_id()\n",
+     "new": "  binding.id\n"
+    }
+   ],
+   "killers": [
+    "src/computation_id_shared_test.mbt",
+    "src/runtime/computation_taken_id_test.mbt",
+    "src/computation_state_scope_test.mbt"
+   ]
+  },
+  {
+   "name": "A6 columns of a relation are left out",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    let id = b.computation_id()\n",
+     "new": "    let id = match b.target {\n      Property(record~, ..) if schema.find_relation(record) is Some(_) => b.id\n      _ => b.computation_id()\n    }\n"
+    }
+   ],
+   "killers": [
+    "src/core/computation_id_owner_test.mbt",
+    "src/core/zz_acc_ids_test.mbt"
+   ]
+  },
+  {
+   "name": "P1 a reached node counts by its text",
+   "edits": [
+    {
+     "file": "src/core/compiler_passes.mbt",
+     "old": "      dep_graph.nodes[i].key is Binding(id) &&\n      binding_by_id.get(id) is Some(b) {",
+     "new": "      binding_by_id.get(dep_graph.nodes[i].key.shown()) is Some(b) {\n      let id = b.id"
+    }
+   ],
+   "killers": [
+    "src/core/plan_node_identity_test.mbt"
+   ]
+  },
+  {
+   "name": "P2 nodes are equal when their texts are",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "#derive(Eq, Hash)\npriv enum DepGraphKey {",
+     "new": "priv enum DepGraphKey {"
+    },
+    {
+     "file": "src/core/compile.mbt",
+     "old": "/// The text by which the plan and a refusal show the node.",
+     "new": "impl Eq for DepGraphKey with fn equal(a, b) { a.shown() == b.shown() }\n\n///|\nimpl Hash for DepGraphKey with fn hash_combine(self, hasher) { self.shown().hash_combine(hasher) }\n\n///|\n/// The text by which the plan and a refusal show the node."
+    }
+   ],
+   "killers": [
+    "src/core/plan_node_identity_test.mbt"
+   ]
+  },
+  {
+   "name": "P4 the order shows views only by name",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    EntityView(name) => \"entity:\" + name",
+     "new": "    EntityView(name) => name"
+    }
+   ],
+   "killers": [
+    "src/core/plan_node_identity_test.mbt",
+    "src/core/zz_acc_plan_test.mbt",
+    "src/core/compiler_passes_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "P5 a view over a watched record is not a place to start from",
+   "edits": [
+    {
+     "file": "src/core/compiler_passes.mbt",
+     "old": "      match node_idx_by_key.get(RelationView(r.name)) {\n        Some(i) => seeds.push(i)",
+     "new": "      match node_idx_by_key.get(RelationView(r.name)) {\n        Some(_) => ()"
+    }
+   ],
+   "killers": [
+    "src/core/plan_node_identity_test.mbt",
+    "src/core/zz_acc_plan_test.mbt"
+   ]
+  },
+  {
+   "name": "k02 a foreign key on a view is of the view only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      let owner = { label: \"relation:\" + r.name, hold: ForeignKey(computed~), }\n      if schema.find_entity(host) is Some({ filtered: Some(_), .. }) {\n        claim_one(host, column, owner)\n      } else {\n        claim(host, column, owner)\n      }"
+    }
+   ]
+  },
+  {
+   "name": "k03 a foreign key on a merged entity is of that entity only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      let owner = { label: \"relation:\" + r.name, hold: ForeignKey(computed~), }\n      if schema.find_entity(host) is Some({ merged: Some(_), .. }) {\n        claim_one(host, column, owner)\n      } else {\n        claim(host, column, owner)\n      }"
+    }
+   ]
+  },
+  {
+   "name": "c02 a column of a computation is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(pair.0, pair.1, { label, hold: Computation(b.spec), })",
+     "new": "      claim_one(pair.0, pair.1, { label, hold: Computation(b.spec), })"
+    }
+   ]
+  },
+  {
+   "name": "c04 a fence is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    claim(ep.host_entity, ep.attempt_fence_property, {",
+     "new": "    claim_one(ep.host_entity, ep.attempt_fence_property, {"
+    }
+   ]
+  },
+  {
+   "name": "c05 the results of a process are one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "          claim(ep.host_entity, column, { label, hold: ProcessPatch(ep), })",
+     "new": "          claim_one(ep.host_entity, column, { label, hold: ProcessPatch(ep), })"
+    }
+   ]
+  },
+  {
+   "name": "c06 the columns of a trigger are one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(st.host_entity, patch.property, {",
+     "new": "      claim_one(st.host_entity, patch.property, {"
+    }
+   ]
+  },
+  {
+   "name": "c23 a declared property is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    for shared in expand_derived_field_owners(schema, e.name) {\n      let made_by",
+     "new": "    for shared in [e.name] {\n      let made_by"
+    }
+   ]
+  },
+  {
+   "name": "c24 the rows of a computation count as those of applications",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      let made_by = made_rows.get(shared)",
+     "new": "      let made_by : String? = None"
+    }
+   ]
+  },
+  {
+   "name": "k06 a foreign key is of its own record only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      claim_one(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })"
+    }
+   ]
+  },
+  {
+   "name": "w17 a computed relation is compared as an ordinary one",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      let computed = owner_map.contains(\"relation:\" + r.name)",
+     "new": "      let computed = false && owner_map.contains(\"relation:\" + r.name)"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w18 only the first owner of a column is compared",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    for first in owners {\n      check_column_owners(record, column, first, owner)\n    }",
+     "new": "    for first in owners.iter().take(1) {\n      check_column_owners(record, column, first, owner)\n    }"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "P3 a producer is the consumer when the texts are the same",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "  let is_same_node = producer.key == consumer.key",
+     "new": "  let is_same_node = producer.key.shown() == consumer.key.shown()"
+    }
+   ],
+   "killers": [
+    "src/core/zz_acc_ids_test.mbt src/core/zz_acc_cycle_test.mbt",
+    "src/core/plan_node_identity_test.mbt"
+   ]
+  },
+  {
+   "name": "P6 only the two lookups of a view of the event record take the key of a binding",
+   "edits": [
+    {
+     "file": "src/core/compiler_passes.mbt",
+     "old": "node_idx_by_key.get(EntityView(e.name)) {\n              Some(ni)",
+     "new": "node_idx_by_key.get(Binding(\"entity:\" + e.name)) {\n              Some(ni)"
+    },
+    {
+     "file": "src/core/compiler_passes.mbt",
+     "old": "node_idx_by_key.get(EntityView(e.name)) {\n                Some(ni)",
+     "new": "node_idx_by_key.get(Binding(\"entity:\" + e.name)) {\n                Some(ni)"
+    }
+   ],
+   "killers": [
+    "src/core/plan_node_identity_test.mbt"
+   ]
+  }
+ ]
+}

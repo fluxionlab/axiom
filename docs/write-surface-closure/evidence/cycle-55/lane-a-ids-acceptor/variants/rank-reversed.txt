@@ -1,0 +1,31 @@
+== native src/migration
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4846 ("Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4781:3-4781:69@fluxionlab/axiom FAILED: `0 != 2`
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_wbtest.mbt:1131:3-1131:39@fluxionlab/axiom FAILED: `true` is not false
+Total tests: 144, passed: 142, failed: 2.
+== native src/computations
+Total tests: 181, passed: 181, failed: 0.
+== native src
+Total tests: 440, passed: 440, failed: 0.
+
+# edges of the runtime's source map the order went against
+ 290 ZZINV consumer Transform event=false async=false entity:KSummary before producer StateMachine KItem.stage
+ 290 ZZINV consumer Transform event=false async=false entity:KSummary before producer ScopedSequence KItem.seq_no
+ 290 ZZINV consumer Count event=false async=false KAccount.itemCount before producer StateMachine KItem.stage
+ 290 ZZINV consumer Count event=false async=false KAccount.itemCount before producer ScopedSequence KItem.seq_no
+ 130 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Summation V2Account.order_sum
+ 130 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Lookup properties:V2Account:profile_tag,profile_tier
+ 130 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Count V2Account.order_cnt
+  92 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Min V2Account.order_min
+  92 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Max V2Account.order_max
+  92 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer LatestBy V2Account.latest_amt
+  46 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Count V2Account.manual_cnt
+  34 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer Lookup V2Account.manual_profile_tag
+  28 ZZINV consumer Count event=false async=false global:v2_active_acct_cnt before producer RecordStateMachine properties:V2Account:job_state,job_version
+   6 ZZINV consumer Transform event=false async=false entity:ZParent2 before producer Count AOwner2.goldGrandCount
+   6 ZZINV consumer Transform event=false async=false entity:ZParent before producer Count AA_Host.cnt
+   6 ZZINV consumer Transform event=false async=false entity:ZDerivedParent before producer Count AOwner.childCount
+   4 ZZINV consumer Average event=false async=false PTeam.adminAvgScore before producer Count PUser.adminTeamCount
+   2 ZZINV consumer Summation event=false async=false global:mg_sum_0 before producer Count MgB.pcnt1
+   2 ZZINV consumer Summation event=false async=false K8Account.total_value before producer Custom K8Item.computed_sig
+   2 ZZINV consumer Max event=false async=false K8Account.max_qty before producer Custom K8Item.computed_sig
+   2 ZZINV consumer Count event=false async=false global:mg_cnt_1 before producer Count MgB.pcnt2

@@ -1,0 +1,196 @@
+$ [fix dec3adfb] moon test --target native src/zz_acc_timer_move_test.mbt
+control: first stays t, second is u on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Text("first fired for rec_1 under t")) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+control: first stays t, second is u on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Text("first fired for rec_1 under t")) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is gone, second is t on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is gone, second is t on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+a version without either between [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+a version without either between [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzOther.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzOther.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on the entry zz_g [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=Some(Text("second fired for rec_1 under t"))
+first is renamed, second is t on the entry zz_g [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=Some(Text("second fired for rec_1 under t"))
+first is renamed, second is a RealTime t on ZzHost.n [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+first is renamed, second is a RealTime t on ZzHost.n [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+first is renamed, no second [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, no second [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+Total tests: 1, passed: 1, failed: 0.
+$ [fix dec3adfb] moon test --target js src/zz_acc_timer_move_test.mbt
+control: first stays t, second is u on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Text("first fired for rec_1 under t")) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+control: first stays t, second is u on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Text("first fired for rec_1 under t")) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is gone, second is t on ZzHost.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is gone, second is t on ZzHost.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+a version without either between [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+a version without either between [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Text("second fired for rec_1 under t")) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzOther.b [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on ZzOther.b [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, second is t on the entry zz_g [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=Some(Text("second fired for rec_1 under t"))
+first is renamed, second is t on the entry zz_g [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=Some(Text("second fired for rec_1 under t"))
+first is renamed, second is a RealTime t on ZzHost.n [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+first is renamed, second is a RealTime t on ZzHost.n [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Int(100)) other.b=Some(Null) g=None
+first is renamed, no second [sqlite]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+first is renamed, no second [pg]
+    same row id in both records: false
+    waiting after the migration: ["computation_timer:1:t:0:1:rec_1 ZzHost due 1000"]
+    before: a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+    drain:  [("rec_1", "fired")]
+    after:  a=Some(Null) b=Some(Null) n=Some(Null) other.b=Some(Null) g=None
+Total tests: 1, passed: 1, failed: 0.
