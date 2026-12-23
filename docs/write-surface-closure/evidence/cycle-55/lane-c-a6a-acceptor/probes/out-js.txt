@@ -1,0 +1,61 @@
+sqlite output start: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite output diff without the scope: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite output diff: put 2, held 2, tables and rows unchanged true, sequence -
+sqlite output diff again: put 4, held 2, tables and rows unchanged true, sequence -
+sqlite output validate: put 6, held 2, tables and rows unchanged true, sequence -
+sqlite output: held 'version 2 of the text of a' true
+sqlite output: held 'a default longer than sixteen bytes' false
+sqlite default start: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite default diff without the scope: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite default diff: put 2, held 1, tables and rows unchanged true, sequence -
+sqlite default diff again: put 4, held 1, tables and rows unchanged true, sequence -
+sqlite default validate: put 6, held 1, tables and rows unchanged true, sequence -
+sqlite default: held 'version 2 of the text of a' false
+sqlite default: held 'a default longer than sixteen bytes' true
+sqlite neither start: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite neither diff without the scope: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite neither diff: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite neither diff again: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite neither validate: put 0, held 0, tables and rows unchanged true, sequence -
+sqlite neither: held 'version 2 of the text of a' false
+sqlite neither: held 'a default longer than sixteen bytes' false
+sqlite fails=yes: raised, rows 0, put 1, held 1
+sqlite fails=no: returned, rows 1, put 2, held 2
+sqlite none: returned; rows Note=1 Ledger=0 _DispatchIdempotency_=0
+sqlite: rows 1
+sqlite: callback ran 1, tables and rows unchanged true, sequence - then -
+sqlite: next id rec_3
+pg: rows 1
+pg none: returned; rows Note=1 Ledger=0 _DispatchIdempotency_=0
+pg fails=yes: raised, rows 0, put 1, held 1
+pg fails=no: returned, rows 1, put 2, held 2
+pg output start: put 0, held 0, tables and rows unchanged true, sequence 4
+pg output diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 4
+sqlite before_setup: returned; rows Ledger=1 _DispatchIdempotency_=0
+pg: callback ran 1, tables and rows unchanged true, sequence 1 then 2
+pg: next id rec_3
+pg output diff: put 2, held 2, tables and rows unchanged true, sequence 4
+pg before_setup: returned; rows Ledger=1 _DispatchIdempotency_=0
+pg output diff again: put 4, held 2, tables and rows unchanged true, sequence 4
+sqlite after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+pg output validate: put 6, held 2, tables and rows unchanged true, sequence 4
+pg output: held 'version 2 of the text of a' true
+pg output: held 'a default longer than sixteen bytes' false
+pg after_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+sqlite on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+pg default start: put 0, held 0, tables and rows unchanged true, sequence 8
+pg default diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 8
+pg on_setup: returned; rows Note=0 Ledger=1 _DispatchIdempotency_=0
+pg default diff: put 2, held 1, tables and rows unchanged true, sequence 8
+pg default diff again: put 4, held 1, tables and rows unchanged true, sequence 8
+pg default validate: put 6, held 1, tables and rows unchanged true, sequence 8
+pg default: held 'version 2 of the text of a' false
+pg default: held 'a default longer than sixteen bytes' true
+pg neither start: put 0, held 0, tables and rows unchanged true, sequence 12
+pg neither diff without the scope: put 0, held 0, tables and rows unchanged true, sequence 12
+pg neither diff: put 0, held 0, tables and rows unchanged true, sequence 12
+pg neither diff again: put 0, held 0, tables and rows unchanged true, sequence 12
+pg neither validate: put 0, held 0, tables and rows unchanged true, sequence 12
+pg neither: held 'version 2 of the text of a' false
+pg neither: held 'a default longer than sixteen bytes' false
+Total tests: 5, passed: 5, failed: 0.

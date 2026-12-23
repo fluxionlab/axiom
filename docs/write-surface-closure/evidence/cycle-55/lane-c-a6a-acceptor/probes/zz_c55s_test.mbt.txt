@@ -1,0 +1,459 @@
+// Probes of the acceptance of the first part of batch A6 (cycle 55, lane C). Not part of the product; run in a clone only.
+
+///|
+fn zs_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+async fn zs_both(body : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  body(lite, "sqlite")
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("c55s", async fn(pg) { body(pg, "pg") })
+}
+
+///|
+fn zs_blob(name : String, default_value? : @core.DefaultValueSpec) -> @core.Property {
+  @core.Property::string(
+    name,
+    nullable=true,
+    default_value~,
+    storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+  )
+}
+
+///|
+/// `Copy` is made by a transform of `Src`; the second version has another callback and, when asked, a new column of `Src` with a default.
+fn zs_schema(
+  version : Int,
+  fill : Bool,
+) -> @core.Schema raise @core.SchemaError {
+  let src = [@core.Property::string("label")]
+  if fill {
+    src.push(
+      zs_blob(
+        "extra",
+        default_value=@core.DefaultValueSpec::Literal(
+          @json.Json::string("a default longer than sixteen bytes"),
+        ),
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zs",
+      entities=[
+        @core.Entity::new("Src", properties=src),
+        @core.Entity::new("Copy", properties=[
+          @core.Property::string("label"),
+          zs_blob("body"),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("copies"),
+          target=@core.BindingTarget::Entity("Copy"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::DataTrack(record_name="Src", attribute_query=[
+                "label",
+              ]),
+              callback_name="copy_v\{version}",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zs_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+  store : @storage.InMemoryBlobStore,
+  version : Int,
+  long : Bool,
+) -> @runtime.Controller {
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("copy_v\{version}", fn(_ctx, rec) {
+    let label = match rec.get("label") {
+      Some(Text(s)) => s
+      _ => "?"
+    }
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("label", zs_t(label)),
+          (
+            "body",
+            zs_t(
+              if long {
+                "version \{version} of the text of \{label}"
+              } else {
+                "short"
+              },
+            ),
+          ),
+        ]),
+      ),
+    ]
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    blob_store=Some(store),
+  )
+}
+
+///|
+async fn zs_state(driver : &@driver.DatabaseDriver) -> String {
+  let tables = driver.query(
+    if driver.dialect() is Sqlite {
+      "SELECT name AS \"n\" FROM sqlite_master WHERE type='table' ORDER BY name"
+    } else {
+      "SELECT table_name::text AS \"n\" FROM information_schema.tables WHERE table_schema='public' ORDER BY 1"
+    },
+    [],
+  )
+  let out : Array[String] = []
+  for t in tables {
+    let n = t.get("n").bind(@driver.SqlValue::as_text).unwrap()
+    let rows = driver.query("SELECT * FROM \"\{n}\"", [])
+    let texts = rows.map(r => @debug.to_string(r))
+    texts.sort()
+    out.push("\{n}:\{texts.join(",")}")
+  }
+  out.join("|")
+}
+
+///|
+async fn zs_sequence(driver : &@driver.DatabaseDriver) -> String {
+  if driver.dialect() is Sqlite {
+    return "-"
+  }
+  let r = driver.query(
+    "SELECT last_value AS \"n\" FROM \"\{@storage.postgres_id_sequence_name}\"",
+    [],
+  )
+  match r[0].get("n") {
+    Some(Int(n)) => n.to_string()
+    other => @debug.to_string(other)
+  }
+}
+
+///|
+fn zs_decide(asked : @migration.MigrationDecisionRequirement) -> @migration.MigrationDecision raise {
+  match asked {
+    Computation(id~, data_context~, reason~, ..) =>
+      Computation(id~, data_context~, decision=Changed, reason~)
+    DestructiveScope(data_context~, record_name~, ids~, reason~) =>
+      DestructiveScope(data_context~, record_name~, ids~, reason~)
+    other => fail(@debug.to_string(other))
+  }
+}
+
+///|
+async test "zs1 the simulation leaves payloads behind" {
+  zs_both(async fn(driver, db) {
+    // (what, the second version writes long text, a new column with a long default)
+    for i, c in [("output", true, false), ("default", false, true), ("neither", false, false)] {
+      let (what, long, fill) = c
+      if i > 0 {
+        let names = if driver.dialect() is Sqlite {
+          driver.query("SELECT name AS \"n\" FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", [])
+        } else {
+          driver.query("SELECT table_name::text AS \"n\" FROM information_schema.tables WHERE table_schema='public'", [])
+        }
+        for t in names {
+          let n = t.get("n").bind(@driver.SqlValue::as_text).unwrap()
+          let _ = driver.execute("DROP TABLE \"\{n}\"", [])
+        }
+      }
+      let store = @storage.InMemoryBlobStore::new()
+      let engine = @migration.MigrationEngine::new()
+      let v1 = zs_controller(driver, zs_schema(1, false), store, 1, false)
+      let _ = engine.setup(v1, options=@migration.SetupMigrationOptions::install())
+      let writer = v1.test_writer(@test_support.TestCap::mint())
+      for label in ["a", "b"] {
+        let _ = writer.create_fact("Src", Map([("label", zs_t(label))]))
+      }
+      let v2 = zs_controller(driver, zs_schema(2, fill), store, 2, long)
+      let before = zs_state(driver)
+      let line = fn(step : String, seq : String, same : Bool) {
+        println("\{db} \{what} \{step}: put \{store.put_count()}, held \{store.len()}, tables and rows unchanged \{same}, sequence \{seq}")
+      }
+      line("start", zs_sequence(driver), true)
+      let _ = engine.generate_migration_diff(
+        v2,
+        options=@migration.GenerateMigrationDiffOptions::new(include_destructive_scope=false),
+      )
+      line("diff without the scope", zs_sequence(driver), zs_state(driver) == before)
+      let diff = engine.generate_migration_diff(v2)
+      line("diff", zs_sequence(driver), zs_state(driver) == before)
+      let _ = engine.generate_migration_diff(v2)
+      line("diff again", zs_sequence(driver), zs_state(driver) == before)
+      let approved = @migration.approve_migration_diff(
+        diff,
+        diff.required_decisions.map(a => zs_decide(a)),
+      )
+      let _ = engine.validate_approved_diff(v2, Some(approved))
+      line("validate", zs_sequence(driver), zs_state(driver) == before)
+      for text in ["version 2 of the text of a", "a default longer than sixteen bytes"] {
+        let held = store.contains(
+          @storage.external_blob_uri_prefix + @core.sha256_hex(text),
+        )
+        println("\{db} \{what}: held '\{text}' \{held}")
+      }
+    }
+  })
+}
+
+///|
+async test "zs2 a dispatch that fails after its write leaves its payload behind" {
+  zs_both(async fn(driver, db) {
+    let schema = @core.Schema::new(
+      entities=[@core.Entity::new("Doc", properties=[@core.Property::string("name"), zs_blob("body")])],
+      interactions=[
+        @core.Interaction::public(
+          name="add",
+          action=@core.Action::new("add", kind=@core.ActionKind::Create),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new("fails", @core.PayloadItemType::Scalar(@core.ScalarType::String)),
+            ]),
+          ),
+        ),
+      ],
+    )
+    let store = @storage.InMemoryBlobStore::new()
+    let ctrl = @runtime.Controller::new(schema, driver, blob_store=Some(store))
+    ctrl.setup()
+    ctrl.register_action("add", async fn(w, ctx) {
+      let fails = ctx.payload.get("fails") is Some(Text("yes"))
+      let _ = w.create_fact(
+        "Doc",
+        Map([("name", zs_t("d")), ("body", zs_t("a text longer than sixteen, fails \{fails}"))]),
+      )
+      if fails {
+        raise @runtime.RuntimeError::Unsupported("after the write")
+      }
+    })
+    for fails in ["yes", "no"] {
+      let r = try {
+        let _ = ctrl.dispatch("add", @runtime.InteractionContext::new(payload=Map([("fails", zs_t(fails))])))
+        "returned"
+      } catch {
+        _ => "raised"
+      }
+      println("\{db} fails=\{fails}: \{r}, rows \{ctrl.find_records("Doc").length()}, put \{store.put_count()}, held \{store.len()}")
+    }
+  })
+}
+
+///|
+priv struct ZsHook {
+  way : String
+}
+
+///|
+/// Points the entity `Note` at the table of `Ledger`, through the storage the kernel hands over and without the driver.
+fn ZsHook::turn(self : ZsHook, storage : @storage.ERStorage) -> Unit {
+  let map = storage.table_map.entities
+  if map.get("Ledger") is Some(m) {
+    map.set("Note", { ..m, entity_name: "Note" })
+  }
+  ignore(self)
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for ZsHook with fn before_setup(self, _s, storage, _d, _m) {
+  if self.way == "before_setup" {
+    self.turn(storage)
+  }
+  @runtime.SetupAction::Proceed
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for ZsHook with fn after_setup(self, _s, storage, _d, _m) {
+  if self.way == "after_setup" {
+    self.turn(storage)
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZsHook with fn on_setup(self, storage, _d) {
+  if self.way == "on_setup" {
+    self.turn(storage)
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZsHook with fn before_commit(_self, _tx, _e) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZsHook with fn after_commit(_self, _s, _e) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZsHook with fn on_async_scheduled(_self, _a, _b, _c, _d, _e) {
+
+}
+
+///|
+async test "zs3 a hook turns a declared write to another table through the storage alone" {
+  for way in ["none", "before_setup", "after_setup", "on_setup"] {
+    zs_both(async fn(driver, db) {
+      let schema = @core.Schema::new(
+        entities=[
+          @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+          @core.Entity::new("Ledger", properties=[@core.Property::string("text")]),
+        ],
+        interactions=[
+          @core.Interaction::public(
+            name="add",
+            action=@core.Action::new("add", kind=@core.ActionKind::Create),
+          ),
+        ],
+      )
+      let ctrl = @runtime.Controller::new(schema, driver)
+      let hook : ZsHook = { way, }
+      if way == "on_setup" {
+        ctrl.register_hook(hook)
+      } else {
+        ctrl.register_setup_hook(hook)
+      }
+      let r = try {
+        ctrl.setup()
+        ctrl.register_action("add", async fn(w, _ctx) {
+          let _ = w.create_fact("Note", Map([("text", zs_t("n"))]))
+        })
+        let _ = ctrl.dispatch("add", @runtime.InteractionContext::new())
+        "returned"
+      } catch {
+        e => "raised \{@debug.to_string(e)}"
+      }
+      let names = driver.query(
+        if driver.dialect() is Sqlite {
+          "SELECT name AS \"n\" FROM sqlite_master WHERE type='table'"
+        } else {
+          "SELECT table_name::text AS \"n\" FROM information_schema.tables WHERE table_schema='public'"
+        },
+        [],
+      )
+      let counts : Array[String] = []
+      for t in names {
+        let n = t.get("n").bind(@driver.SqlValue::as_text).unwrap()
+        if n.contains("ote") || n.contains("edger") {
+          counts.push("\{n}=\{driver.query("SELECT * FROM \"\{n}\"", []).length()}")
+        }
+      }
+      counts.sort()
+      println("\{db} \{way}: \{r}; rows \{counts.join(" ")}")
+    })
+  }
+}
+
+///|
+priv struct ZsWrapHook {
+  mut kept : @migration.FaultInjectingDriver?
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for ZsWrapHook with fn before_setup(_self, _s, _st, _d, _m) {
+  @runtime.SetupAction::Proceed
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for ZsWrapHook with fn after_setup(self, _s, _st, driver, _m) {
+  self.kept = Some(@migration.FaultInjectingDriver::wrap(driver))
+}
+
+///|
+async test "zs4 an application wraps the driver the kernel handed to its hook" {
+  zs_both(async fn(driver, db) {
+    let schema = @core.Schema::new(entities=[
+      @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+    ])
+    let ctrl = @runtime.Controller::new(schema, driver)
+    let hook : ZsWrapHook = { kept: None }
+    ctrl.register_setup_hook(hook)
+    ctrl.setup()
+    let wrapped = hook.kept.unwrap()
+    let _ = @driver.DatabaseDriver::execute(
+      wrapped,
+      "INSERT INTO \"Note\" (\"id\", \"text\") VALUES ('x', 'raw')",
+      [],
+    )
+    println("\{db}: rows \{ctrl.find_records("Note").length()}")
+  })
+}
+
+///|
+async test "zs5 the counter of ids after a simulation" {
+  zs_both(async fn(driver, db) {
+    let schema = fn(version : String) -> @core.Schema raise @core.SchemaError {
+      @core.Schema::compile([
+        @core.SchemaModule::new(
+          "zs5",
+          entities=[
+            @core.Entity::new("Src", properties=[@core.Property::string("label")]),
+            @core.Entity::new("Made", properties=[@core.Property::string("label")]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("made"),
+              target=@core.BindingTarget::Entity("Made"),
+              spec=Custom(@core.CustomComputationSpec::new(name="made")),
+              version=Some(version),
+            ),
+          ],
+        ),
+      ])
+    }
+    let runs = Ref(0)
+    let make = fn(version : String) -> @runtime.Controller raise @core.SchemaError {
+      let s = schema(version)
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_custom_handlers(
+        "made",
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some(async fn(ctx, _host, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+            runs.val += 1
+            let _ = ctx.create_owned_entity("Made", Map([("label", zs_t("m"))]), [])
+            @runtime.ComputationOutput::Mutations
+          }),
+        ),
+      )
+      @runtime.Controller::new(
+        s,
+        driver,
+        registry=@computations.builtin_computation_registry(s, callbacks=Some(cbs)),
+      )
+    }
+    let engine = @migration.MigrationEngine::new()
+    let v1 = make("1")
+    let _ = engine.setup(v1, options=@migration.SetupMigrationOptions::install())
+    let v2 = make("2")
+    let before = zs_state(driver)
+    let seq = zs_sequence(driver)
+    let ran = runs.val
+    let _ = engine.generate_migration_diff(v2)
+    println("\{db}: callback ran \{runs.val - ran}, tables and rows unchanged \{zs_state(driver) == before}, sequence \{seq} then \{zs_sequence(driver)}")
+    let r = v2.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("label", zs_t("s"))]))
+    println("\{db}: next id \{zs_first(r)}")
+  })
+}
+
+///|
+fn zs_first(r : @storage.Record) -> String {
+  r.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+}
