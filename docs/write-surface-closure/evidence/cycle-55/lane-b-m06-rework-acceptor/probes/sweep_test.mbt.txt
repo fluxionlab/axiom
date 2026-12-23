@@ -1,0 +1,1164 @@
+// Acceptor's probes: a driver that hangs, or fails, at its k-th call, for every k.
+
+///|
+priv struct ZzGate {
+  mut n : Int32
+  mut at : Int32
+  mut before : Bool
+  mut fails : Bool
+  mut hit : Bool
+  mut what : String
+  mut begun : Int32
+  mut ended : Int32
+  mut conflicts : Int32
+  mut conflict_at : String
+  mut conflict_retryable : Bool
+  mut asked : Int32
+}
+
+///|
+fn zz_kind(e : @driver.DriverError) -> String {
+  match e {
+    @driver.DriverError::RetryableConflict(message~, ..) =>
+      "RetryableConflict " + message
+    @driver.DriverError::QueryFailed(message~, ..) => "QueryFailed " + message
+    _ => "other"
+  }
+}
+
+///|
+fn ZzGate::new() -> ZzGate {
+  { conflicts: 0, conflict_at: "", conflict_retryable: true, asked: 0, n: 0, at: -1, before: true, fails: false, hit: false, what: "", begun: 0, ended: 0, }
+}
+
+///|
+fn ZzGate::arm(self : ZzGate, k : Int32, before : Bool, fails : Bool) -> Unit {
+  self.n = 0
+  self.at = k
+  self.before = before
+  self.fails = fails
+  self.hit = false
+  self.what = ""
+}
+
+///|
+async fn ZzGate::pass(self : ZzGate, before : Bool, what : String) -> Unit {
+  if before && what == "BEGIN" {
+    self.asked = self.asked + 1
+  }
+  if before && self.conflicts > 0 && what.contains(self.conflict_at) {
+    self.conflicts = self.conflicts - 1
+    raise (if self.conflict_retryable {
+      @driver.DriverError::RetryableConflict(sqlstate=Some("40001"), message="c")
+    } else {
+      @driver.DriverError::QueryFailed(sqlstate=None, message="q")
+    })
+  }
+  if before && self.at > 0 {
+    self.n = self.n + 1
+  }
+  if self.at > 0 && self.n == self.at && !self.hit && before == self.before {
+    self.hit = true
+    self.what = what
+    if self.fails {
+      raise @driver.DriverError::QueryFailed(sqlstate=None, message="gate")
+    }
+    @async.sleep(5000)
+  }
+}
+
+///|
+priv struct ZzTx {
+  inner : &@driver.TransactionConn
+  gate : ZzGate
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+fn zz_driver_error(err : Error) -> @driver.DriverError {
+  match err {
+    @driver.DriverError::_ as e => e
+    e => @driver.DriverError::QueryFailed(sqlstate=None, message=e.to_string())
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn query(self, sql, params) {
+  try {
+    self.gate.pass(true, sql)
+    let r = self.inner.query(sql, params)
+    self.gate.pass(false, sql)
+    r
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn execute(self, sql, params) {
+  try {
+    self.gate.pass(true, sql)
+    let r = self.inner.execute(sql, params)
+    self.gate.pass(false, sql)
+    r
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn savepoint(self, name) {
+  try {
+    self.gate.pass(true, "SAVEPOINT")
+    self.inner.savepoint(name)
+    self.gate.pass(false, "SAVEPOINT")
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn release_savepoint(self, name) {
+  try {
+    self.gate.pass(true, "RELEASE")
+    self.inner.release_savepoint(name)
+    self.gate.pass(false, "RELEASE")
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZzTx with fn rollback_to_savepoint(self, name) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+priv struct ZzDriver {
+  inner : &@driver.DatabaseDriver
+  gate : ZzGate
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  try {
+    self.gate.pass(true, "BEGIN")
+    let inner = self.inner.begin_transaction(isolation)
+    self.gate.begun = self.gate.begun + 1
+    let tx : ZzTx = { inner, gate: self.gate, }
+    tx
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn commit(self, tx) {
+  try {
+    self.gate.pass(true, "COMMIT")
+    self.inner.commit(tx)
+    self.gate.ended = self.gate.ended + 1
+    self.gate.pass(false, "COMMIT")
+  } catch {
+    e => raise zz_driver_error(e)
+  }
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+  self.gate.ended = self.gate.ended + 1
+}
+
+///|
+impl @driver.DatabaseDriver for ZzDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+fn zz_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn zz_seq() -> @core.ScopedSequenceSpec {
+  @core.ScopedSequenceSpec::new(name="zz_reserved", scope=[
+    ScalarScope(name="shop", scalar_type=String, path="shop"),
+  ])
+}
+
+///|
+fn zz_schema() -> @core.Schema raise @core.SchemaError {
+  let interaction = fn(name : String) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=@core.ActionKind::Create),
+      persistence=@core.EventPersistence::TransactionalAudit(
+        capture_result_ids=true,
+        retention_ttl_ms=None,
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("Box", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("code"),
+        ]),
+        @core.Entity::new("Shelf", properties=[
+          @core.Property::string("code"),
+          @core.Property::int("boxes", nullable=true),
+        ]),
+        @core.Entity::new("Row", properties=[
+          @core.Property::string("shop"),
+          @core.Property::int(
+            "no",
+            nullable=true,
+            computation=Some(@core.ComputationSpec::ScopedSequence(zz_seq())),
+          ),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("boxes"),
+          target=@core.BindingTarget::Property(record="Shelf", property="boxes"),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="Box"),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="code",
+              ),
+            ]),
+          ),
+        ),
+      ],
+      interactions=[
+        interaction("Shelve"),
+        interaction("First"),
+        interaction("Step"),
+        interaction("Step2"),
+        interaction("Last"),
+        interaction("Edit"),
+        interaction("Conflict"),
+        interaction("Fails"),
+        @core.Interaction::new(
+          name="Hidden",
+          action=@core.Action::new("Hidden", kind=@core.ActionKind::Create),
+          visibility=@core.InteractionVisibility::Internal,
+        ),
+        @core.Interaction::public(
+          name="Needs",
+          action=@core.Action::new("Needs", kind=@core.ActionKind::Create),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "must",
+                @core.PayloadItemType::Scalar(@core.ScalarType::String),
+                required=true,
+              ),
+            ]),
+          ),
+        ),
+        @core.Interaction::public(
+          name="List",
+          action=@core.Action::new("List", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("Box")),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zz_box(name : String) -> Map[String, @driver.SqlValue] {
+  Map([("name", zz_text(name)), ("code", zz_text("s"))])
+}
+
+///|
+priv struct ZzLog {
+  announced : Array[String]
+  audited : Array[String]
+}
+
+///|
+async fn zz_controller(
+  driver : &@driver.DatabaseDriver,
+  log : ZzLog,
+) -> @runtime.Controller {
+  let schema = zz_schema()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_action("Shelve", async fn(w, _ctx) {
+    let _ = w.create_fact("Shelf", Map([("code", zz_text("s"))]))
+  })
+  for name in ["First", "Step", "Step2", "Last"] {
+    ctrl.register_action(name, async fn(w, _ctx) {
+      let _ = w.create_fact("Box", zz_box(name))
+      if name == "Step" {
+        let _ = w.create_fact("Box", zz_box("Step-b"))
+        let _ = w.update_fact(
+          "Box",
+          @storage.MatchExp::Eq("name", zz_text("Step-b")),
+          Map([("name", zz_text("Step-c"))]),
+        )
+      }
+    })
+    ctrl.register_post_commit(name, fn(_ctx) {
+      log.announced.push(name)
+      None
+    })
+  }
+  ctrl.register_action("Fails", async fn(w, _ctx) {
+    let _ = w.create_fact("Box", zz_box("Fails"))
+    fail("the action fails")
+  })
+  ctrl.register_transactional_audit_callback(async fn(audit) {
+    log.audited.append(audit.interaction_names)
+  })
+  ctrl.setup()
+  let _ = ctrl.dispatch("Shelve", @runtime.InteractionContext::new())
+  log.audited.clear()
+  ctrl
+}
+
+///|
+async fn zz_state(ctrl : @runtime.Controller, log : ZzLog) -> String {
+  let names = async fn(record : String, column : String) -> String {
+    let found = ctrl
+      .find_records(record)
+      .map(r => {
+        match r.get(column) {
+          Some(@driver.SqlValue::Text(name)) => name
+          Some(@driver.SqlValue::Int(n)) => n.to_string()
+          _ => "-"
+        }
+      })
+    found.sort()
+    found.join(",")
+  }
+  "rows [\{names("Box", "name")}] counted \{names("Shelf", "boxes")} events [\{names(@core.interaction_event_entity_name, "interaction_name")}] audited [\{log.audited.join(",")}] announced [\{log.announced.join(",")}]"
+}
+
+///|
+fn zz_short(err : Error) -> String {
+  let s = err.to_string()
+  let n = if s.length() > 110 { 110 } else { s.length() }
+  s.unsafe_substring(start=0, end=n)
+}
+
+///|
+fn zz_options(
+  mode : @runtime.BusinessTransactionOnDispatchError,
+) -> @runtime.BusinessTransactionOptions {
+  @runtime.BusinessTransactionOptions::new(
+    name="zz",
+    isolation=@driver.IsolationLevel::Serializable,
+    on_dispatch_error=mode,
+    retry_backoff_ms=[80],
+  )
+}
+
+///|
+fn zz_mode(mode : @runtime.BusinessTransactionOnDispatchError) -> String {
+  match mode {
+    Abort => "Abort"
+    Continue => "Continue"
+  }
+}
+
+///|
+/// Prints each outcome with the calls it was seen at.
+fn zz_print(head : String, seen : Map[String, Array[String]]) -> Unit {
+  println("ZZ " + head)
+  seen.each(fn(k, v) {
+    println("ZZ    \{v.length()} x \{k}")
+    println("ZZ      at " + v.join(" "))
+  })
+}
+
+///|
+fn zz_add(
+  seen : Map[String, Array[String]],
+  key : String,
+  k : Int32,
+  what : String,
+) -> Unit {
+  let n = if what.length() > 7 { 7 } else { what.length() }
+  let at = k.to_string() + ":" + what.unsafe_substring(start=0, end=n)
+  match seen.get(key) {
+    Some(xs) => xs.push(at)
+    None => seen.set(key, [at])
+  }
+}
+
+///|
+async test "zz sweep: business transaction, cancelled or failing at call k" {
+  let none = @runtime.InteractionContext::new()
+  for fails in [false, true] {
+    for step in ["Step", "List", "savepoint"] {
+      for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+        for before in [true, false] {
+          let seen : Map[String, Array[String]] = Map([])
+          for k = 1; k < 200; k = k + 1 {
+            let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+            let gate = ZzGate::new()
+            let driver : ZzDriver = { inner, gate, }
+            let log : ZzLog = { announced: [], audited: [], }
+            let ctrl = zz_controller(driver, log)
+            let told = Ref("")
+            let ended = try {
+              let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(
+                bt,
+              ) {
+                let _ = bt.dispatch("First", none)
+                gate.arm(k, before, fails)
+                told.val = try {
+                  let r = @async.with_timeout_opt(if fails { 4000 } else { 15 }, async fn() {
+                    if step == "savepoint" {
+                      bt.with_savepoint(async fn(sp) {
+                        let a = sp.dispatch("Step", none)
+                        let b = sp.dispatch("Step2", none)
+                        if a.error is Some(e) {
+                          raise e
+                        }
+                        if b.error is Some(e) {
+                          raise e
+                        }
+                        "ok"
+                      })
+                    } else {
+                      let r = bt.dispatch(step, none)
+                      if r.error is None {
+                        "ok"
+                      } else {
+                        "error"
+                      }
+                    }
+                  })
+                  r.unwrap_or("timed out")
+                } catch {
+                  _ => "raised"
+                }
+                gate.at = -1
+                if mode == Continue {
+                  let _ = bt.dispatch("Last", none)
+                }
+              })
+              "committed [" +
+              done.dispatch_results.map(r => r.interaction_name).join(",") +
+              "]"
+            } catch {
+              e => "refused"
+            }
+            zz_add(
+              seen,
+              "told \{told.val}; \{ended}; \{zz_state(ctrl, log)} open=\{gate.begun - gate.ended}",
+              k,
+              gate.what,
+            )
+            let hit = gate.hit || gate.n >= k
+            inner.close()
+            if !hit {
+              break
+            }
+          }
+          zz_print(
+            "bt step=\{step} \{zz_mode(mode)} \{if before { "before" } else { "after" }} \{if fails { "fails" } else { "cancelled" }}",
+            seen,
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+async test "zz sweep: ordinary dispatch, cancelled or failing at call k" {
+  let none = @runtime.InteractionContext::new()
+  for fails in [false, true] {
+    for before in [true, false] {
+      let seen : Map[String, Array[String]] = Map([])
+      for k = 1; k < 200; k = k + 1 {
+        let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let gate = ZzGate::new()
+        let driver : ZzDriver = { inner, gate, }
+        let log : ZzLog = { announced: [], audited: [], }
+        let ctrl = zz_controller(driver, log)
+        gate.arm(k, before, fails)
+        let told = try {
+          let r = @async.with_timeout_opt(if fails { 4000 } else { 15 }, async fn() {
+            let _ = ctrl.dispatch("Step", none)
+            "ok"
+          })
+          r.unwrap_or("timed out")
+        } catch {
+          _ => "raised"
+        }
+        gate.at = -1
+        let state = zz_state(ctrl, log)
+        let next = try {
+          let _ = ctrl.dispatch("Last", none)
+          "next ok"
+        } catch {
+          e => "next " + zz_short(e)
+        }
+        zz_add(
+          seen,
+          "told \{told}; \{state}; \{next} open=\{gate.begun - gate.ended}",
+          k,
+          gate.what,
+        )
+        let hit = gate.hit || gate.n >= k
+        inner.close()
+        if !hit {
+          break
+        }
+      }
+      zz_print(
+        "ctrl.dispatch \{if before { "before" } else { "after" }} \{if fails { "fails" } else { "cancelled" }}",
+        seen,
+      )
+    }
+  }
+}
+
+///|
+/// The action gives up one of its own writes, by a timeout or because it failed, and goes on.
+async test "zz sweep: a write given up inside the action" {
+  let none = @runtime.InteractionContext::new()
+  let ops : Array[(String, async (@runtime.ActionWriteContext) -> Unit)] = [
+    (
+      "create_fact",
+      async fn(w) { let _ = w.create_fact("Box", zz_box("late")) },
+    ),
+    (
+      "create_facts_batch",
+      async fn(w) {
+        let _ = w.create_facts_batch("Box", [zz_box("l1"), zz_box("l2")])
+      },
+    ),
+    (
+      "update_fact",
+      async fn(w) {
+        let _ = w.update_fact(
+          "Box",
+          @storage.MatchExp::Eq("name", zz_text("First")),
+          Map([("code", zz_text("t"))]),
+        )
+      },
+    ),
+    (
+      "delete_fact",
+      async fn(w) {
+        let _ = w.delete_fact(
+          "Box",
+          @storage.MatchExp::Eq("name", zz_text("First")),
+        )
+      },
+    ),
+  ]
+  for fails in [false, true] {
+    for op in ops {
+      let (name, use_) = op
+      for before in [true, false] {
+        let seen : Map[String, Array[String]] = Map([])
+        for k = 1; k < 60; k = k + 1 {
+          let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          let gate = ZzGate::new()
+          let driver : ZzDriver = { inner, gate, }
+          let log : ZzLog = { announced: [], audited: [], }
+          let ctrl = zz_controller(driver, log)
+          let _ = ctrl.dispatch("First", none)
+          let hit = Ref(false)
+          let what = Ref("")
+          ctrl.register_action("Edit", async fn(w, _ctx) {
+            gate.arm(k, before, fails)
+            let _ = @async.with_timeout_opt(if fails { 4000 } else { 15 }, async fn() {
+              use_(w)
+            }) catch {
+              _ => None
+            }
+            hit.val = gate.hit || gate.n >= k
+            what.val = gate.what
+            gate.at = -1
+          })
+          let told = try {
+            let _ = ctrl.dispatch("Edit", none)
+            "ok"
+          } catch {
+            e => "raised " + zz_short(e)
+          }
+          let with_code = ctrl
+            .find_records(
+              "Box",
+              match_exp=@storage.MatchExp::Eq("code", zz_text("s")),
+            )
+            .length()
+          let shelf = ctrl.find_records("Shelf")[0].get("boxes")
+          let agree = shelf == Some(@driver.SqlValue::Int(with_code.to_int64()))
+          zz_add(
+            seen,
+            "told \{told}; boxes with the code \{with_code}, agrees with the count: \{agree}",
+            k,
+            what.val,
+          )
+          inner.close()
+          if !hit.val {
+            break
+          }
+        }
+        zz_print(
+          "in action \{name} \{if before { "before" } else { "after" }} \{if fails { "fails" } else { "cancelled" }}",
+          seen,
+        )
+      }
+    }
+  }
+}
+
+///|
+async test "zz overlap: two tasks, each with a savepoint" {
+  let none = @runtime.InteractionContext::new()
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for which in ["the later one fails first", "the earlier one fails last", "the earlier one fails first", "both end, earlier first"] {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let log : ZzLog = { announced: [], audited: [], }
+      let ctrl = zz_controller(db, log)
+      let a_got = Ref("-")
+      let b_got = Ref("-")
+      let ended = try {
+        let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(bt) {
+          @async.with_task_group(async fn(group) {
+            group.spawn_bg(async fn() {
+              a_got.val = try {
+                bt.with_savepoint(async fn(sp) {
+                  @async.sleep(40)
+                  let r = sp.dispatch("First", none)
+                  let _ = r
+                  match which {
+                    "the later one fails first" => @async.sleep(80)
+                    "the earlier one fails last" => {
+                      @async.sleep(80)
+                      fail("A fails")
+                    }
+                    "the earlier one fails first" => fail("A fails")
+                    _ => ()
+                  }
+                  "A ok"
+                })
+              } catch {
+                e => "A " + zz_short(e)
+              }
+            })
+            group.spawn_bg(async fn() {
+              @async.sleep(20)
+              b_got.val = try {
+                bt.with_savepoint(async fn(sp) {
+                  @async.sleep(60)
+                  if which == "the later one fails first" {
+                    fail("B fails")
+                  }
+                  let _ = sp.dispatch("Last", none)
+                  "B ok"
+                })
+              } catch {
+                e => "B " + zz_short(e)
+              }
+            })
+          })
+        })
+        "committed [" +
+        done.dispatch_results.map(r => r.interaction_name).join(",") +
+        "]"
+      } catch {
+        e => "refused"
+      }
+      println(
+        "ZZ overlap \{zz_mode(mode)}, \{which}: \{a_got.val} | \{b_got.val} | \{ended} | \{zz_state(ctrl, log)}",
+      )
+      db.close()
+    }
+  }
+}
+
+///|
+async test "zz unsuccessful under Abort, and Continue" {
+  let none = @runtime.InteractionContext::new()
+  let cells : Array[(String, async (@runtime.BusinessTransactionScope) -> Unit)] = [
+    ("unknown name", async fn(bt) { let _ = bt.dispatch("Nope", none) }),
+    ("payload missing", async fn(bt) { let _ = bt.dispatch("Needs", none) }),
+    ("internal", async fn(bt) { let _ = bt.dispatch("Hidden", none) }),
+    (
+      "negative retries",
+      async fn(bt) { let _ = bt.dispatch("Last", none, max_retries=Some(-1)) },
+    ),
+    ("action fails", async fn(bt) { let _ = bt.dispatch("Fails", none) }),
+    (
+      "dispatch_internal, unknown",
+      async fn(bt) { let _ = bt.dispatch_internal("Nope", none) },
+    ),
+    (
+      "inside a savepoint that catches it",
+      async fn(bt) {
+        bt.with_savepoint(async fn(sp) {
+          let _ = sp.dispatch("Fails", none) catch { _ => return }
+        })
+      },
+    ),
+    (
+      "two at once",
+      async fn(bt) {
+        @async.with_task_group(async fn(g) {
+          for name in ["Slow", "Last"] {
+            g.spawn_bg(async fn() {
+              let _ = bt.dispatch(if name == "Slow" { "Edit" } else { name }, none) catch {
+                _ => return
+              }
+            })
+          }
+        })
+      },
+    ),
+  ]
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for cell in cells {
+      let (name, f) = cell
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let log : ZzLog = { announced: [], audited: [], }
+      let ctrl = zz_controller(db, log)
+      ctrl.register_action("Edit", async fn(w, _ctx) {
+        let _ = w.create_fact("Box", zz_box("Edit"))
+        @async.sleep(30)
+      })
+      let raised = Ref("no error")
+      let ended = try {
+        let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(bt) {
+          let _ = bt.dispatch("First", none)
+          f(bt) catch {
+            _ => raised.val = "error caught"
+          }
+          if mode == Continue {
+            // proper uses go on
+            let _ = bt.find_records("Box")
+            bt.with_savepoint(async fn(a) {
+              a.with_savepoint(async fn(b) { let _ = b.dispatch("Step2", none) })
+              let _ = a.count("Box")
+            })
+          }
+        })
+        "committed [" +
+        done.dispatch_results.map(r => r.interaction_name).join(",") +
+        "]"
+      } catch {
+        e => "refused"
+      }
+      println(
+        "ZZ unsuccessful \{zz_mode(mode)}, \{name}: \{raised.val} | \{ended} | \{zz_state(ctrl, log)}",
+      )
+      db.close()
+    }
+    // isolation too low
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let log : ZzLog = { announced: [], audited: [], }
+    let ctrl = zz_controller(db, log)
+    let ended = try {
+      let done = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(
+          name="zz",
+          on_dispatch_error=mode,
+        ),
+        async fn(bt) {
+          let _ = bt.dispatch("Last", none) catch { _ => return "caught" }
+          "returned"
+        },
+      )
+      "committed \{done.value}"
+    } catch {
+      _ => "refused"
+    }
+    println("ZZ unsuccessful \{zz_mode(mode)}, isolation: \{ended} | \{zz_state(ctrl, log)}")
+    db.close()
+  }
+}
+
+///|
+async test "zz backoff: the scope between two attempts" {
+  let none = @runtime.InteractionContext::new()
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for use_ in ["dispatch", "savepoint", "read", "cancel"] {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let log : ZzLog = { announced: [], audited: [], }
+      let ctrl = zz_controller(db, log)
+      let tries = Ref(0)
+      ctrl.register_action("Conflict", async fn(w, _ctx) {
+        let _ = w.create_fact("Box", zz_box("Conflict"))
+        tries.val = tries.val + 1
+        if tries.val == 1 {
+          raise @runtime.RuntimeError::RetryableWriteConflict(reason="once")
+        }
+      })
+      let got = Ref("-")
+      let main = Ref("-")
+      let ended = try {
+        let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(bt) {
+          let _ = bt.dispatch("First", none)
+          @async.with_task_group(async fn(g) {
+            g.spawn_bg(async fn() {
+              main.val = try {
+                let r = @async.with_timeout_opt(
+                  if use_ == "cancel" { 40 } else { 4000 },
+                  async fn() { bt.dispatch("Conflict", none).error is None },
+                )
+                match r {
+                  Some(true) => "ok"
+                  Some(false) => "error"
+                  None => "timed out"
+                }
+              } catch {
+                e => zz_short(e)
+              }
+            })
+            g.spawn_bg(async fn() {
+              @async.sleep(40)
+              got.val = try {
+                match use_ {
+                  "dispatch" => { let _ = bt.dispatch("Last", none) }
+                  "savepoint" => bt.with_savepoint(_ => ())
+                  "read" => { let _ = bt.count("Box") }
+                  _ => return
+                }
+                "went through"
+              } catch {
+                @runtime.RuntimeError::BusinessTransactionBoundary(code~, ..) =>
+                  match code {
+                    @runtime.BusinessTransactionBoundaryCode::Reentrant => "re-entered"
+                    _ => "closed"
+                  }
+                e => zz_short(e)
+              }
+            })
+          })
+        })
+        "committed [" +
+        done.dispatch_results.map(r => r.interaction_name).join(",") +
+        "]"
+      } catch {
+        _ => "refused"
+      }
+      println(
+        "ZZ backoff \{zz_mode(mode)}, \{use_}: \{got.val} | dispatch \{main.val} tries \{tries.val} | \{ended} | \{zz_state(ctrl, log)}",
+      )
+      db.close()
+    }
+  }
+}
+
+///|
+async test "zz two business transactions at once on one controller (PostgreSQL)" {
+  let none = @runtime.InteractionContext::new()
+  @driver.with_isolated_pg_db("zz_two", async fn(pg) {
+    let log : ZzLog = { announced: [], audited: [], }
+    let ctrl = zz_controller(pg, log)
+    ctrl.register_action("Edit", async fn(w, _ctx) {
+      let _ = w.count("Row")
+      @async.sleep(60)
+    })
+    let got : Array[String] = []
+    @async.with_task_group(async fn(g) {
+      for i in [1, 2] {
+        g.spawn_bg(async fn() {
+          let done = ctrl.run_in_business_transaction(zz_options(Abort), async fn(bt) {
+            let _ = bt.dispatch("Edit", none)
+          })
+          got.push(
+            i.to_string() +
+            done.dispatch_results.map(r => r.interaction_name).join(","),
+          )
+        })
+      }
+    })
+    got.sort()
+    println("ZZ two at once: " + got.join(" "))
+  })
+}
+
+///|
+async test "zz sweep: reservation, cancelled or failing at call k" {
+  let none = @runtime.InteractionContext::new()
+  // How often, and which error: conflicts at one of the three places
+  for place in ["BEGIN", "UPDATE", "COMMIT"] {
+    for retryable in [true, false] {
+      for count in [1, 5, 6, 9] {
+        let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let gate = ZzGate::new()
+        let driver : ZzDriver = { inner, gate, }
+        let schema = zz_schema()
+        let storage = @storage.ERStorage::new(schema, inner.dialect())
+        storage.setup(driver)
+        let handle = @computations.ScopedSequenceHandle::new(
+          "Row.no",
+          @runtime.ComputationTarget::Property(entity="Row", property="no"),
+          zz_seq(),
+          schema=Some(schema),
+        )
+        let scope = handle.encode_scope_key(Map([("shop", zz_text("a"))]))
+        gate.conflicts = count
+        gate.conflict_at = place
+        gate.conflict_retryable = retryable
+        gate.asked = 0
+        let got = try {
+          "got " +
+          handle.reserve_sequence_range(storage, driver, scope, 1).start.to_string()
+        } catch {
+          @runtime.RuntimeError::Driver(e) => "Driver " + zz_kind(e)
+          @runtime.RuntimeError::Storage(@storage.StorageError::Driver(e)) =>
+            "Storage(Driver) " + zz_kind(e)
+          e => zz_short(e)
+        }
+        println(
+          "ZZ conflicts \{count} at \{place}, retryable \{retryable}: \{got}, begins asked \{gate.asked}, open \{gate.begun - gate.ended}",
+        )
+        inner.close()
+      }
+    }
+  }
+  for fails in [false, true] {
+    for before in [true, false] {
+      let seen : Map[String, Array[String]] = Map([])
+      for k = 1; k < 60; k = k + 1 {
+        let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let gate = ZzGate::new()
+        let driver : ZzDriver = { inner, gate, }
+        let log : ZzLog = { announced: [], audited: [], }
+        let ctrl = zz_controller(driver, log)
+        let schema = zz_schema()
+        let storage = @storage.ERStorage::new(schema, inner.dialect())
+        let handle = @computations.ScopedSequenceHandle::new(
+          "Row.no",
+          @runtime.ComputationTarget::Property(entity="Row", property="no"),
+          zz_seq(),
+          schema=Some(schema),
+        )
+        let scope = handle.encode_scope_key(Map([("shop", zz_text("a"))]))
+        let reserve = async fn() -> Int64 {
+          handle.reserve_sequence_range(storage, driver, scope, 1).start
+        }
+        let first = reserve()
+        gate.arm(k, before, fails)
+        let begun = gate.begun
+        let told = try {
+          match @async.with_timeout_opt(if fails { 4000 } else { 15 }, reserve) {
+            Some(n) => "got " + n.to_string()
+            None => "timed out"
+          }
+        } catch {
+          e => "raised " + zz_short(e)
+        }
+        gate.at = -1
+        let tries = gate.begun - begun
+        let next = try {
+          let _ = ctrl.dispatch("Last", none)
+          "next ok, reserves " + reserve().to_string()
+        } catch {
+          e => "next " + zz_short(e)
+        }
+        zz_add(
+          seen,
+          "first \{first} told \{told}; begun \{tries}; \{next}; open=\{gate.begun - gate.ended}",
+          k,
+          gate.what,
+        )
+        let hit = gate.hit || gate.n >= k
+        inner.close()
+        if !hit {
+          break
+        }
+      }
+      zz_print(
+        "reserve \{if before { "before" } else { "after" }} \{if fails { "fails" } else { "cancelled" }}",
+        seen,
+      )
+    }
+  }
+}
+
+///|
+async test "zz PostgreSQL sweep: business transaction, cancelled after call k" {
+  let none = @runtime.InteractionContext::new()
+  for step in ["Step", "savepoint"] {
+    for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+      let seen : Map[String, Array[String]] = Map([])
+      let last = Ref(false)
+      for k = 1; k < 60 && !last.val; k = k + 1 {
+        @driver.with_isolated_pg_db("zz_pg_sweep", async fn(inner) {
+          let gate = ZzGate::new()
+          let driver : ZzDriver = { inner, gate, }
+          let log : ZzLog = { announced: [], audited: [], }
+          let ctrl = zz_controller(driver, log)
+          let told = Ref("")
+          let ended = try {
+            let done = ctrl.run_in_business_transaction(zz_options(mode), async fn(
+              bt,
+            ) {
+              let _ = bt.dispatch("First", none)
+              gate.arm(k, false, false)
+              told.val = @async.with_timeout_opt(300, async fn() {
+                if step == "savepoint" {
+                  bt.with_savepoint(async fn(sp) {
+                    let _ = sp.dispatch("Step", none)
+                    let _ = sp.dispatch("Step2", none)
+                  })
+                } else {
+                  let _ = bt.dispatch(step, none)
+                }
+                "ok"
+              }).unwrap_or("timed out") catch {
+                _ => "raised"
+              }
+              last.val = !gate.hit
+              gate.at = -1
+              if mode == Continue {
+                let _ = bt.dispatch("Last", none)
+              }
+            })
+            "committed [" +
+            done.dispatch_results.map(r => r.interaction_name).join(",") +
+            "]"
+          } catch {
+            _ => "refused"
+          }
+          zz_add(
+            seen,
+            "told \{told.val}; \{ended}; \{zz_state(ctrl, log)} open=\{gate.begun - gate.ended}",
+            k,
+            gate.what,
+          )
+        })
+      }
+      zz_print("PostgreSQL bt step=\{step} \{zz_mode(mode)} after cancelled", seen)
+    }
+  }
+}
+
+///|
+/// Without a driver of ours: a long batch whose last row is refused, given up by the action.
+async test "zz a batch refused half way, SQLite as it is" {
+  let none = @runtime.InteractionContext::new()
+  for n in [3, 20000] {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let log : ZzLog = { announced: [], audited: [], }
+    let ctrl = zz_controller(db, log)
+    ctrl.register_action("Edit", async fn(w, _ctx) {
+      let rows : Array[Map[String, @driver.SqlValue]] = []
+      for i = 0; i < n; i = i + 1 {
+        let row = zz_box("b")
+        row.set("id", zz_text(if i == n - 1 { "id0" } else { "id\{i}" }))
+        rows.push(row)
+      }
+      let _ = w.create_facts_batch("Box", rows) catch { _ => return }
+      fail("the batch was expected to be refused")
+    })
+    let told = try {
+      let _ = ctrl.dispatch("Edit", none)
+      "ok"
+    } catch {
+      e => "raised " + zz_short(e)
+    }
+    println(
+      "ZZ batch of \{n}: \{told}, rows \{ctrl.count("Box")}, counted \{ctrl.find_records("Shelf")[0].get("boxes") is Some(@driver.SqlValue::Int(0L))}",
+    )
+    db.close()
+  }
+}
+
+///|
+/// The action gives up a write that waits for a lock (PostgreSQL as it is).
+async test "zz a write given up inside the action while it waits for a lock (PostgreSQL)" {
+  let none = @runtime.InteractionContext::new()
+  @driver.with_isolated_pg_db("zz_lock", async fn(pg) {
+    let log : ZzLog = { announced: [], audited: [], }
+    let ctrl = zz_controller(pg, log)
+    let _ = ctrl.dispatch("First", none)
+    ctrl.register_action("Edit", async fn(w, _ctx) {
+      let _ = @async.with_timeout_opt(100, async fn() {
+        w.update_fact(
+          "Box",
+          @storage.MatchExp::Eq("name", zz_text("First")),
+          Map([("code", zz_text("t"))]),
+        )
+      }) catch {
+        _ => None
+      }
+    })
+    @async.with_task_group(async fn(g) {
+      let holds = Ref(false)
+      g.spawn_bg(async fn() {
+        @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
+          let _ = tx.query("SELECT * FROM \"Box\" FOR UPDATE", [])
+          holds.val = true
+          @async.sleep(400)
+        })
+      })
+      while !holds.val {
+        @async.sleep(10)
+      }
+      let told = try {
+        let _ = ctrl.dispatch("Edit", none)
+        "ok"
+      } catch {
+        e => "raised"
+      }
+      let with_code = ctrl
+        .find_records(
+          "Box",
+          match_exp=@storage.MatchExp::Eq("code", zz_text("s")),
+        )
+        .length()
+      let agrees = ctrl.find_records("Shelf")[0].get("boxes") ==
+        Some(@driver.SqlValue::Int(with_code.to_int64()))
+      println(
+        "ZZ given up on the wire: \{told}, boxes with the code \{with_code}, agrees \{agrees}",
+      )
+    })
+  })
+}

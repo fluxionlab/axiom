@@ -1,0 +1,116 @@
+== S3 | native | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action,
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:412 ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed: src/runtime/business_transaction_scope_kept_test.mbt:435:5-435:70@fluxionlab/axiom FAILED: `["Pu
+Total tests: 5, passed: 3, failed: 2.
+== S3 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S3 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== S3 | js | business_transaction_scope_kept_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: src/runtime/business_transaction_scope_kept_test.mbt:401:11-404:12@fluxionlab/axiom FAILED: `"SQLite, action,
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:412 ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed: src/runtime/business_transaction_scope_kept_test.mbt:435:5-435:70@fluxionlab/axiom FAILED: `["Pu
+Total tests: 5, passed: 3, failed: 2.
+== S3 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== S3 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D5 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D5 | native | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:434:7-434:55@fluxionlab/axiom FAILED: `("SQLite", f
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:388:7-391:8@fluxionlab/axiom FAILED: `"SQLit
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 5, passed: 2, failed: 3.
+== D5 | native | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== D5 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== D5 | js | business_transaction_cancelled_test.mbt
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/business_transaction_cancelled_test.mbt:434:7-434:55@fluxionlab/axiom FAILED: `("SQLite", f
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/runtime/business_transaction_cancelled_test.mbt:388:7-391:8@fluxionlab/axiom FAILED: `"SQLit
+Total tests: 5, passed: 3, failed: 2.
+== D5 | js | action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== E2 | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: done; rows [late,o
+Total tests: 4, passed: 3, failed: 1.
+== E2 | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== E2 | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: src/action_context_kept_test.mbt:628:7-631:8@fluxionlab/axiom FAILED: `"SQLite, the action is cancelled: done; rows [late,o
+Total tests: 4, passed: 3, failed: 1.
+== Q2 | native | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+== Q2 | js | sequence_reserve_transaction_test.mbt
+[fluxionlab/axiom] test computations/sequence_reserve_transaction_test.mbt:254 ("sequence reservation: what is retried and what is raised") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 3, passed: 2, failed: 1.
+== R3 | native | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== R3 | js | engine_registration_test.mbt
+[fluxionlab/axiom] test engine_registration_test.mbt:1109 ("engine registration: handed a transaction and not told whose, an engine refuses") failed: src/engine_registration_test.mbt:778:5-778:32@fluxionlab/axiom FAILED: 
+Total tests: 7, passed: 6, failed: 1.
+== M:create_facts_batch | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:create_facts_batch | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:create_facts_batch | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_facts_batch: done; rows [box,late] counted 1 events [PutBox
+Total tests: 4, passed: 3, failed: 1.
+== M:create_facts_batch | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:create_facts_batch | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:create_facts_batch | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, create_facts_batch: done; rows [box,late] counted 1 events [PutBox
+Total tests: 4, passed: 3, failed: 1.
+== M:lock_records | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:lock_records | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:lock_records | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, lock_records: done; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:lock_records | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:lock_records | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:lock_records | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, lock_records: done; rows [box] counted 1 events [PutBox,PutShelf]"
+Total tests: 4, passed: 3, failed: 1.
+== M:hydrate_lookups | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:hydrate_lookups | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:hydrate_lookups | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, hydrate_lookups: done; rows [box] counted 1 events [PutBox,PutShel
+Total tests: 4, passed: 3, failed: 1.
+== M:hydrate_lookups | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:hydrate_lookups | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:hydrate_lookups | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, hydrate_lookups: done; rows [box] counted 1 events [PutBox,PutShel
+Total tests: 4, passed: 3, failed: 1.
+== M:defer_scheduled_trigger | native | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:defer_scheduled_trigger | native | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:defer_scheduled_trigger | native | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, defer_scheduled_trigger: done; rows [box] counted 1 events [PutBox
+Total tests: 4, passed: 3, failed: 1.
+== M:defer_scheduled_trigger | js | business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:defer_scheduled_trigger | js | business_transaction_cancelled_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== M:defer_scheduled_trigger | js | action_context_kept_test.mbt
+[fluxionlab/axiom] test action_context_kept_test.mbt:495 ("kept action context: every method is closed") failed: src/action_context_kept_test.mbt:506:7-506:72@fluxionlab/axiom FAILED: `"SQLite, defer_scheduled_trigger: done; rows [box] counted 1 events [PutBox
+Total tests: 4, passed: 3, failed: 1.
+same 26 diff 0 missing 20
