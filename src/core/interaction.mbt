@@ -362,7 +362,8 @@ pub fn AutoEraseSubjectSpec::new(
 }
 
 ///|
-/// Immutable declarative user/system interaction specification.
+/// Declarative user/system interaction specification.
+/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Interaction {
   name : String

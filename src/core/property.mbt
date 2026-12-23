@@ -98,9 +98,8 @@ pub(all) enum PropertyKind {
 ///   A supplied value, explicit `Null` included, is kept. On a concrete input of
 ///   a merged record, the input's own declaration of the property takes
 ///   precedence over the merged record's common declaration, as for `Literal`.
-///   The storage layer has no clock: a row inserted by calling `ERStorage`
-///   directly does not receive it. Schema migration backfills existing rows
-///   with the migration clock.
+///   The storage layer has no clock, so the runtime resolves it before the
+///   insert. Schema migration backfills existing rows with the migration clock.
 /// - `NamedGenerator`: a registered generator, applied by schema migration
 ///   backfill.
 #derive(Eq, Debug)
@@ -111,7 +110,8 @@ pub(all) enum DefaultValueSpec {
 }
 
 ///|
-/// Immutable property declaration on an `Entity` or `Relation`.
+/// Property declaration on an `Entity` or `Relation`.
+/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Property {
   name : String

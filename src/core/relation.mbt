@@ -60,7 +60,8 @@ pub fn MergedRelationSpec::new(
 }
 
 ///|
-/// Immutable declarative relation connecting two entities (or relations) by name.
+/// Declarative relation connecting two entities (or relations) by name.
+/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Relation {
   name : String

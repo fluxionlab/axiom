@@ -465,7 +465,8 @@ priv struct ScheduledSubjectErasure {
 
 ///|
 /// Guarded transactional write context passed to interaction action handlers.
-/// Enforces `DerivedFieldGuard` on every fact and relation mutation.
+/// Enforces `DerivedFieldGuard` on every fact and relation mutation except `atomic_increment`
+/// and `atomic_compare_and_set`.
 /// Lent to the action: once the action has returned, failed or been cancelled, every method that
 /// reads, writes or leaves something to be done raises
 /// `Driver(DriverError::TransactionCapability(_))`. If a task the action started is still inside
@@ -999,6 +1000,10 @@ pub async fn ActionWriteContext::hydrate_lookups(
 
 ///|
 /// Atomically increments a record field or `_RealDictionary_` key inside the active dispatch transaction.
+///
+/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
+/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
+/// the event of that update covers this change too.
 pub async fn ActionWriteContext::atomic_increment(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -1034,6 +1039,10 @@ pub async fn ActionWriteContext::atomic_increment(
 
 ///|
 /// Atomically compares and sets a record field or `_RealDictionary_` key inside the active dispatch transaction.
+///
+/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
+/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
+/// the event of that update covers this change too.
 pub async fn ActionWriteContext::atomic_compare_and_set(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -1470,10 +1479,10 @@ fn extract_dep_source_record_name(src : String) -> String? {
 /// dynamically registered runtime consumers not visible to `Schema::compile` Pass 3:
 /// - `RecordMutationSideEffect`s registered via `register_record_mutation_side_effect`
 ///   matching `Update`/`Any`.
-/// - ALL imperative `ComputationHandle`s registered via `register_computation` (regardless
-///   of whether their target overlaps a `Schema` declaration such as a `Custom(...)`
-///   placeholder), covering all `data_dep_sources`, `event_dep_sources`, and the host
-///   entity of `Property`/`Properties` targets.
+/// - ALL `ComputationHandle`s registered via `register_computation` or
+///   `register_declared_computation` (regardless of whether their target overlaps a `Schema`
+///   declaration such as a `Custom(...)` placeholder), covering all `data_dep_sources`,
+///   `event_dep_sources`, and the host entity of `Property`/`Properties` targets.
 fn Controller::compute_dynamic_full_old_record_entities(
   self : Controller,
   force_full_old_record~ : Bool = false,
@@ -1529,9 +1538,9 @@ fn Controller::compute_dynamic_full_old_record_entities(
 /// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` from compiled column liveness:
 /// returns `FullSnapshot` when any registered `RuntimeHook` returns
 /// `requires_full_old_record == true`, when a dynamically registered `RecordMutationSideEffect`
-/// watches `Update`/`Any` on `entity_name`, or when any imperatively registered
-/// `ComputationHandle` (`register_computation`) targets a property on `entity_name` or
-/// subscribes to `entity_name`; otherwise returns `PlanDriven`.
+/// watches `Update`/`Any` on `entity_name`, or when any `ComputationHandle` registered with
+/// `register_computation` or `register_declared_computation` targets a property on
+/// `entity_name` or subscribes to `entity_name`; otherwise returns `PlanDriven`.
 pub fn Controller::effective_update_old_record_policy(
   self : Controller,
   entity_name : String,

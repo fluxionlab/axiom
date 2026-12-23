@@ -731,7 +731,7 @@ pub fn WriteWithRelations::add_nested(
 ///|
 /// Controls how `ERStorage::update*` reads pre-mutation row state (`old_record`):
 /// - `FullSnapshot`: always pre-selects full rows and computes exact diff `changed_keys`
-///   and full `old_record` (default for backward-compatible low-level storage callers).
+///   and full `old_record` (the default of `ERStorage::update` and `update_in_tx`).
 /// - `PlanDriven`: consults `CompiledSchemaPlan` Pass 3 (`live_old_columns` and
 ///   `requires_full_old_record_snapshot`) to push down a single blind set-level
 ///   `UPDATE ... RETURNING` (0 pre-SELECTs) whenever safe, or project only the minimal
