@@ -1,0 +1,13 @@
+rework of card 4: Controller::execute_get_query_with_audit_ids ReadExecutor::hydrate_lookups
+M-06 step (5), the seven methods left out: BusinessTransactionScope BusinessTransactionScope::with_savepoint ComputationContext ComputationContext::create_owned_entity ComputationContext::create_owned_relation ComputationContext::ensure_group_host_by_key ComputationContext::for_runtime_hook ComputationContext::new ComputationContext::upsert_owned_entity_by_key ComputationContext::with_full_old_record_entities ComputationContext::with_owner_scope Controller::run_in_business_transaction Controller::run_phase1_hooks_and_propagate_once Scheduler::propagate_with_async_hooks Scheduler::propagate_with_insert_clock clone_tx_baseline_snapshots restore_tx_baseline_snapshots
+A1 26 | rework: is -, names - | step (5): is TR-151 TR-153 TR-155, names TR-150 TR-152 TR-154 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+A2 26 | rework: is -, names - | step (5): is -, names -
+A3 106 | rework: is -, names - | step (5): is -, names -
+A4 25 | rework: is -, names - | step (5): is -, names -
+A5 23 | rework: is -, names - | step (5): is -, names -
+A6 24 | rework: is -, names - | step (5): is -, names HX-080
+A9 30 | rework: is -, names - | step (5): is HX-154, names HX-150 HX-165
+A7 29 | rework: is -, names - | step (5): is -, names -
+A10 29 | rework: is -, names - | step (5): is HX-185, names -
+A8 29 | rework: is -, names - | step (5): is -, names TR-001 TR-142
+rows 347
