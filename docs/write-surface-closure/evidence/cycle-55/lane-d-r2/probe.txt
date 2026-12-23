@@ -1,1 +1,4 @@
 ## src/computation_state_scope_test.mbt :: numbers are reserved by the declaration*
+Total tests: 1, passed: 1, failed: 0.
+## src/given_values_changed_later_test.mbt :: a sequence changed after it was compared*
+Total tests: 1, passed: 1, failed: 0.
