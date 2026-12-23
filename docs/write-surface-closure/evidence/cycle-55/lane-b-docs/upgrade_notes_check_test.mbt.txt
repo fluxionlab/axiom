@@ -27,6 +27,15 @@ async fn upgrade_notes_snippets(
 }
 
 ///|
+/// Never run, as above.
+fn upgrade_notes_custom_factory(
+  ctrl : @axiom.Controller,
+  make : (String, @axiom.ComputationTarget, @axiom.ComputationSpec) -> &@axiom.ComputationHandle raise @axiom.RuntimeError,
+) -> Unit {
+  ctrl.register_custom_computation_factory("mine", make)
+}
+
+///|
 async test "upgrade notes: the queries find the old rows and only those, and the interaction snippet runs" {
   let schema = @axiom.Schema::compile(
     [

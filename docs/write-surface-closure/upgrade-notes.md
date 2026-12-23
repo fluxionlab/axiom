@@ -112,7 +112,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 
 | 原来 | 现在 |
 |---|---|
-| `Controller::register_computation(handle)`、`ComputationRegistry::register_handle(handle)` | 在 schema 里声明 `Custom` 计算，用 `ComputationCallbacks::register_custom_handlers` 登记回调，或用 `register_computation_factory("Custom", …)`、`register_computation_binding_factory` 登记工厂 |
+| `Controller::register_computation(handle)`、`ComputationRegistry::register_handle(handle)` | 在 schema 里声明 `Custom` 计算，用 `ComputationCallbacks::register_custom_handlers` 登记回调，或用 `Controller::register_custom_computation_factory(名字, 工厂)`（要读绑定的用 `register_custom_computation_binding_factory`）登记工厂；名字是 `CustomComputationSpec` 的 `name` |
 | 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation` 或 `ComputationRegistry::register_declared_handle`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
 
@@ -135,10 +135,12 @@ let _ = ctrl.dispatch("createItem", ctx)
 
 ```moonbit
 // 原来
-let _ = ctx.atomic_increment_internal_state("my_counter", Int(1L))
+let _ = ctx.atomic_increment_internal_state("__axiom_my_counter", Int(1L))
 // 现在
 let _ = ctx.atomic_increment_internal_state(Application(name="my_counter"), Int(1L))
 ```
+
+旧版要求键以 `__axiom_` 开头，所以这些行都在第 1.1 节的查询结果里；要留着的，改写成 `internal_state_key(声明的计算 id, Application(name=…))`。
 
 键由内核加上计算的 id，两个计算用同样的名字也不会相撞，一个计算读不到别的计算的状态。
 
@@ -174,7 +176,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 每个异步定义，在 schema 里要有目标相同、异步配置也相同的声明，否则 `setup`、送达结果与清理都会报错。一个计算只能有一个异步定义，两个引擎各持一个也不行，报 `DuplicateComputation`。
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
-- 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。转给异步引擎一类的钩子，还有新增的 `keeps_tasks_of`。
+- 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读。
 - 钩子收到的事件与目标、工厂收到的声明是副本，改它们不再影响内核。
@@ -198,6 +200,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 由数据产出行的 `Transform` 换了 id，旧行的删除要批准。由事件驱动的计算、`Custom`、`KeyedProjection` 或异步计算换成这种 `Transform`，要分两次迁移：先去掉前一个，再加新的。
 - 计算接管合并实体的一个输入时，待批准的行只列这个输入的，比以前短；以前的批准要重做。
 - 换了计算 id 或换了计算的列，前一个计算没有应用的异步任务会作废。
+- 重算交回的值与行上的全都相同时，不再有更新事件。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除

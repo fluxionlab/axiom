@@ -82,10 +82,12 @@
 | `src/runtime/controller.mbt:1532` `effective_update_old_record_policy` | any imperatively registered `ComputationHandle` (`register_computation`) | any handle registered with `register_computation` or `register_declared_computation` |
 | `src/runtime/protocol.mbt:2160` `registered_handles` | Returns a copy of directly registered handles. | Returns a copy of the list of handles registered directly or offered through `register_declared_handle`. |
 | `src/runtime/protocol.mbt:2271` `RuntimeHook` 第一阶段 | Returned events trigger a single non-reentrant propagation wave (never re-invoking Phase 1). | 限定为派发与事件源派发；另加：Where an engine settles a process or fires a trigger, Phase 1 runs again for the events of the wave before, up to `max_chain_depth` times. |
+| `src/async_computations/external_process.mbt:1111` `after_propagation_before_finalize` | returns the controlled `Update` events for a single non-reentrant propagation wave | returns the controlled `Update` events, which are propagated next（几轮由调用的一方定，见上一行） |
+| `src/core/property.mbt` `DefaultValueSpec::NowMs` | The storage layer has no clock: a row inserted by calling `ERStorage` directly does not receive it. | 去掉后半句：应用已不能经 `ERStorage` 建行。改为 The storage layer has no clock; the runtime resolves it before every insert. |
 | `src/runtime/scheduler.mbt:1207` `last_routed_candidate_count` | the most recent `propagate` / `propagate_with_async_hooks` execution | the most recent propagation |
 | `src/runtime/async_hook.mbt:2` `AsyncTaskLifecycleHook` | Purely additive … strictly backward-compatible across parallel worktrees. | 去掉 so existing … 一句；加：An application attaches an `AsyncComputationEngine` with its `attach`, not here. |
 | `src/runtime/protocol.mbt:710` `ComputationContext::schema` | the immutable compiled `Schema` | the compiled `Schema` the kernel goes by. It is the kernel's own: do not change the arrays in it. |
-| `src/core/schema.mbt:2`、`src/core/plan.mbt:120` | Immutable validated container … / Immutable, strictly acyclic … | 同上，写明其中的数组仍能改、不要改；OOS-09 做完之后再写 Immutable |
+| `src/core/schema.mbt:2`、`:37`、`:68`，`src/core/plan.mbt:120`，与三个引擎的 `new`：`src/async_computations/outbox.mbt:108`、`scheduled_trigger.mbt:177`、`external_process.mbt:454` | Immutable validated container … / Immutable, strictly acyclic … / bound to an immutable compiled `Schema` | 同上，写明其中的数组仍能改、不要改；OOS-09 做完之后再写 Immutable |
 
 `src/runtime/compliance.mbt:1283`、`retention.mbt:230` 提到 `propagate_with_async_hooks`，它们注释的是包内函数，名字也还在，不改。带 `Cap` 的方法多数没有在注释里说应用调用不到；签名已经说明，没有逐个列。
 
@@ -96,7 +98,7 @@
 | D-03，`write-surface-closure.md:82` | 写方法加闸之后，句柄只剩读与建表，从哪里拿到都无害，构造函数加闸不再增加保护。 | 写方法加闸之后，经句柄的方法只能读与建表，构造函数加闸不再增加保护。句柄交出的可变值要另外关：`table_map` 已收回，应用得不到内核正在用的映射（N-235 (3)）；`schema` 仍是内核在用的那一份，改它能改变内核写什么，归 OOS-09。 |
 | D-11 (iv)，`:109` 起 | 一个物理列只有一条声明拥有，点名写它的声明在编译期核对 …「两条绑定拥有同一个物理列。合并实体与它的输入（含多层合并）、视图与它的基表、同一基表上的两个视图，都算同一列。」 | 在「都算同一列」之后加：关系存成外键时，外键列的属主是这条关系；由计算产出的关系不与别的声明共用它。状态机与外部过程、定时触发器的共管是仅有的例外，围栏列没有例外。「同一列」按逻辑名认定，不同的逻辑名得出同一个物理名归 OOS-24（N-118 (1)）。 |
 | D-11 (iv)，「要成立的性质」 | 编译接受的声明，它点名的列在运行期都写得进去。 | 编译接受的声明，它点名的列在运行期不会被授权规则拒绝。写语句自己的失败（例如宿主是合并实体的输入时，`ON CONFLICT` 与唯一约束不匹配）不在内，归 OOS-30 (4)（N-108 (4)）。 |
-| D-19 的 P1，或「回测」末尾 | （没有写） | 加一条：**验证限度。** P1 与 P2 都拦不住「先写后问」：停止点里规则在写之后才被调用时，P1 仍报 0；P2 只看越出的写最后有没有留下，写了再问、问不过而回滚的，也是通过（反例 V3）。这一点靠读码：M4 上现有的停止点都读过，都是先问后写（N-263 (4)）。改动停止点的步要再读一遍次序。 |
+| D-19 的 P1，或「回测」末尾 | （没有写） | 加一条：**验证限度。** P1 与 P2 都拦不住「先写后问」：停止点里规则在写之后才被调用时，P1 仍报 0；P2 的探针也全过（反例 V3），原因应是被拒的写随保存点退回了，这一句是读码推断，没有另做探针。这一点靠读码：M4 上现有的停止点都读过，都是先问后写（N-263 (4)）。改动停止点的步要再读一遍次序。 |
 | D-11 (ii)，`:101` 一带 | `Scheduler` 的公开方法 8 个 … 这 4 个都接收存储句柄与事务 | 只改数目：M4 上带 `_with_async_hooks` 的两个已收为包内函数，构造两个与 `initialize_all`、`propagate` 都带能力参数。 |
 
 ## 5. 查出的问题
@@ -108,12 +110,13 @@
 ## 6. 验证
 
 - README 的 7 个文档测试，native 与 js 都通过，不需要 PostgreSQL。
-- 升级说明里的代码编译得过；交互的一段、查旧键与旧计时器的两句 SQL、见到旧键时的拒绝，在 SQLite 上、native 与 js 都跑过（`upgrade_notes_check_test.mbt.txt`、`check-docs.txt`）。
+- 升级说明里现在的写法都编译得过；交互的一段、查旧键与旧计时器的两句 SQL、见到旧键时的拒绝，在 SQLite 上、native 与 js 都跑过（`upgrade_notes_check_test.mbt.txt`、`check-docs.txt`）。
 - `moon info` 在 native 与 js 上都不改变已提交的接口文件。
 
 ## 7. 没有验证的
 
 - 两句 SQL 没有在 PostgreSQL 上跑：容器停着。用到的只有 `substr`、比较与带引号的标识符。
 - 把旧库升上来的整个过程没有走过，包括改写旧键；说明里写明了没有工具。各种状态改写键之后，值的格式是否仍读得懂，没有逐种核对。
+- 旧版的状态键必须以 `__axiom_` 开头，自定义计算的工厂按 `name` 查找，都是读码，没有跑。
 - 行为变化各条靠读码与账本、台账里已有的证据，没有逐条另跑。第 11 节的后果表照 `lane-c-survey/survey.md` 第 3 节，没有重跑。
 - 性能的数字照 `lane-b-half-write/proposal.md` 第 6 节。

@@ -12,5 +12,5 @@ for t in native js; do
   echo "== $t notes"; moon test --target $t src/upgrade_notes_check_test.mbt 2>&1 | tail -40
 done
 for t in native js; do
-  moon info --target $t 2>&1 | tail -2; echo "== $t interface files changed:"; git status --short -- 'src/**/pkg.generated.mbti' | wc -l
+  moon info --target $t 2>&1 | tail -2; echo "== $t interface files changed:"; git status --short -- src/pkg.generated.mbti 'src/**/pkg.generated.mbti' | wc -l
 done
