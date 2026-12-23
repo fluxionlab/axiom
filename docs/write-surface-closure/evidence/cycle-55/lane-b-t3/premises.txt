@@ -1,0 +1,221 @@
+src/ against 3292a25a: 0 lines of difference
+
+## 1. who calls the five methods (HX-066 to HX-070); PinnedHandle forwards, extremum.mbt and handles of src/computations pass to an inner handle
+src/runtime/protocol.mbt:2057:    self.inner.resolve_target_ids(lent, event)
+src/runtime/protocol.mbt:2064:    self.inner.compute_full(lent, id).settled()
+src/runtime/protocol.mbt:2077:    self.inner.compute_incremental(lent, event, id, last).settled()
+src/runtime/protocol.mbt:2089:    self.inner.compute_batch_incremental(lent, events, seen)
+src/runtime/protocol.mbt:2102:    self.inner.apply_event(lent, event, id, last).settled()
+src/runtime/scheduler.mbt:1312:      let ids = handle.resolve_target_ids(ctx, event)
+src/runtime/scheduler.mbt:1715:          let out = handle.compute_full(handle_ctx, None)
+src/runtime/scheduler.mbt:1744:                  let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:1790:                let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:1810:        let out = handle.compute_full(handle_ctx, None)
+src/runtime/scheduler.mbt:1969:                let out = t_handle.compute_full(t_ctx, Some(rid))
+src/runtime/scheduler.mbt:2026:                let out = t_handle.compute_full(t_ctx, Some(rid))
+src/runtime/scheduler.mbt:2185:          let processed = handle.compute_batch_incremental(
+src/runtime/scheduler.mbt:2246:                  let out = handle.compute_full(handle_ctx, host_id)
+src/runtime/scheduler.mbt:2267:                      let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:2294:                  let mut out = handle.compute_incremental(
+src/runtime/scheduler.mbt:2299:                      out = handle.compute_full(handle_ctx, host_id)
+src/runtime/scheduler.mbt:2318:              let mut out = handle.apply_event(
+src/runtime/scheduler.mbt:2323:                  out = handle.compute_full(handle_ctx, host_id)
+src/computations/extremum.mbt:2327:  self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2336:  self.core.compute_full(ctx, host_id)
+src/computations/extremum.mbt:2347:  self.core.compute_incremental(ctx, event, host_id, last_value)
+src/computations/extremum.mbt:2474:  self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2483:  self.core.compute_full(ctx, host_id)
+src/computations/extremum.mbt:2494:  self.core.compute_incremental(ctx, event, host_id, last_value)
+src/computations/extremum.mbt:2624:  self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2633:  self.core.compute_full(ctx, host_id)
+src/computations/extremum.mbt:2644:  self.core.compute_incremental(ctx, event, host_id, last_value)
+src/migration/recompute_executor.mbt:4108:        let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/recompute_executor.mbt:4154:              let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+src/migration/keyset_batch.mbt:1595:              let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/keyset_batch.mbt:1698:                  let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+
+## 2. where the contexts of those calls get their owner
+src/runtime/write_authorization.mbt:23:pub fn ComputationOwner::of_handle(
+src/runtime/scheduler.mbt:1703:      Some(ComputationOwner::of_handle(handle)),
+src/runtime/scheduler.mbt:1938:        Some(ComputationOwner::of_handle(t_handle)),
+src/runtime/scheduler.mbt:2063:        Some(ComputationOwner::of_handle(handle)),
+src/migration/recompute_executor.mbt:4085:    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+src/migration/keyset_batch.mbt:1593:                owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/keyset_batch.mbt:1690:                  owner=@runtime.ComputationOwner::of_handle(handle),
+
+## 3. what a holder of a ComputationContext can call without a capability: its methods
+216:pub async fn ComputationContext::aggregate
+217:pub async fn ComputationContext::atomic_compare_and_set_internal_state
+218:pub async fn ComputationContext::atomic_delta_owned
+219:pub async fn ComputationContext::atomic_increment_internal_state
+220:pub async fn ComputationContext::compare_and_set_owned
+221:pub async fn ComputationContext::compare_and_set_relation_owned
+222:pub async fn ComputationContext::count
+223:pub async fn ComputationContext::create_owned_entity
+224:pub async fn ComputationContext::create_owned_relation
+225:pub fn ComputationContext::declared_sequence
+226:pub async fn ComputationContext::delete_owned_entity
+227:pub async fn ComputationContext::delete_owned_relation
+228:pub fn ComputationContext::dialect
+230:pub async fn ComputationContext::find_first_relation_by_fields_for_update
+231:pub async fn ComputationContext::find_one
+232:pub async fn ComputationContext::find_page
+233:pub async fn ComputationContext::find_records
+234:pub async fn ComputationContext::find_relation_by_id
+235:pub async fn ComputationContext::find_relations
+236:pub async fn ComputationContext::get_global_value
+237:pub async fn ComputationContext::get_internal_state
+239:pub async fn ComputationContext::lock_internal_state
+241:pub fn ComputationContext::own_timer
+242:pub fn ComputationContext::require_own_timer
+243:pub async fn ComputationContext::schedule_timer
+244:pub fn ComputationContext::schema
+246:pub async fn ComputationContext::set_owned_global_value
+249:pub fn ComputationContext::tx_id
+250:pub async fn ComputationContext::update_owned_entity
+251:pub async fn ComputationContext::update_owned_property
+252:pub async fn ComputationContext::update_owned_relation_by_id
+253:pub async fn ComputationContext::upsert_owned_entity_by_key
+
+## 4. its methods with a capability
+215:pub async fn ComputationContext::advance_external_process_fence
+229:pub async fn ComputationContext::ensure_group_host_by_key
+238:pub async fn[T] ComputationContext::lend
+240:pub fn ComputationContext::new
+245:pub async fn ComputationContext::set_internal_state
+247:pub fn ComputationContext::table_map
+248:pub fn ComputationContext::take_recorded_events
+
+## 5. where the rule is asked in the write methods of the context
+591:pub async fn ComputationContext::schedule_timer(
+609:    self.authorize_write(Timer(host_id~))
+657:pub fn ComputationContext::require_own_timer(
+665:  self.authorize_write(Timer(host_id~))
+820:pub async fn ComputationContext::find_first_relation_by_fields_for_update(
+844:fn ComputationContext::own_state_key(
+849:  self.authorize_write(InternalState(family~))
+859:pub async fn ComputationContext::get_internal_state(
+864:    let key = self.own_state_key(slot)
+876:pub async fn ComputationContext::lock_internal_state(
+881:    let key = self.own_state_key(slot)
+890:pub async fn ComputationContext::set_internal_state(
+897:    let key = self.own_state_key(slot)
+908:pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+916:    let key = self.own_state_key(slot)
+933:pub async fn ComputationContext::atomic_increment_internal_state(
+939:    let key = self.own_state_key(slot)
+968:pub async fn ComputationContext::set_owned_global_value(
+975:    self.authorize_write(GlobalValue(key~))
+994:pub async fn ComputationContext::create_owned_entity(
+1003:    self.authorize_write(
+1069:pub async fn ComputationContext::update_owned_entity(
+1081:    self.authorize_write(
+1117:pub async fn ComputationContext::upsert_owned_entity_by_key(
+1128:    self.authorize_write(
+1186:pub async fn ComputationContext::delete_owned_entity(
+1195:    self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+1212:pub async fn ComputationContext::create_owned_relation(
+1223:    self.authorize_write(
+1244:pub async fn ComputationContext::update_owned_relation_by_id(
+1254:    self.authorize_write(
+1288:pub async fn ComputationContext::delete_owned_relation(
+1297:    self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+1319:pub async fn ComputationContext::ensure_group_host_by_key(
+1334:    self.authorize_write(
+1356:pub async fn ComputationContext::update_owned_property(
+1368:    self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+1400:pub async fn ComputationContext::atomic_delta_owned(
+1411:    self.authorize_write(
+1431:pub async fn ComputationContext::compare_and_set_owned(
+1445:    self.authorize_write(
+1468:pub async fn ComputationContext::compare_and_set_relation_owned(
+1481:    self.authorize_write(
+1504:pub async fn ComputationContext::advance_external_process_fence(
+1535:    self.authorize_write(
+
+## 6. ensure_group_host_by_key: callers outside tests
+src/runtime/protocol.mbt:1319:pub async fn ComputationContext::ensure_group_host_by_key(
+src/computations/agg_common.mbt:2268:                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2328:              let (ensured, _created) = ctx.ensure_group_host_by_key(
+
+## 7. RuntimeHook::on_async_scheduled: the one call, the two callers of tell_async_scheduled, the implementations of the kernel
+src/runtime/async_hook.mbt:75:    ahook.on_async_scheduled(
+src/runtime/scheduler.mbt:1524:async fn tell_async_scheduled(
+src/runtime/scheduler.mbt:1535:      hook.on_async_scheduled(
+src/runtime/scheduler.mbt:1566:      tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+src/runtime/scheduler.mbt:2223:                  tell_async_scheduled(
+src/async_computations/outbox.mbt:2395:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+src/async_computations/scheduled_trigger.mbt:1486:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled(
+src/async_computations/external_process.mbt:1611:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled(
+-- src/async_computations/outbox.mbt:2395
+pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+-- src/async_computations/external_process.mbt:1611
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _args,
+) {
+  ()
+}
+-- src/async_computations/scheduled_trigger.mbt:1486
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+## 8. reserve_sequence_range (TR-072): callers, and what it calls
+src/computations/scoped_sequence.mbt:2387:pub async fn reserve_sequence_range(
+12:  let canonical_scope_json = normalize_scope_key_for_spec(
+17:  let _ = validate_sequence_reserve_params(handle_id, spec, count)
+18:  let storage = controller.storage(@kernel.Cap::mint())
+19:  let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
+20:  let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+28:        now_ms=controller.now_ms(),
+31:      allocate_reserved_range_in_tx(
+
+## 9. execute_compute_outcome_in_tx (AD-009): callers, and every use of the id of the definition in handle.mbt
+src/async_computations/handle.mbt:314:async fn execute_compute_outcome_in_tx(
+src/async_computations/handle.mbt:541:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+src/async_computations/handle.mbt:555:  execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+326:        def.id,
+336:        def.id,
+345:      let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+358:          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+400:  self.def.id
+498:      lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+538:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+552:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+16:    @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
+17:      @runtime.RuntimeError::ComputationFailed(computation~, message~)
+125:        computation=comp_id,
+204:/// `computation`, the one that returned `result`, may not write are its own failure; a
+207:  computation : String,
+219:            err => raise @runtime.output_write_error(computation, err)
+230:            err => raise @runtime.output_write_error(computation, err)
+294:/// that computation.
+487:  @runtime.IncrementalPlan::FullRecompute("async computation trigger")
+340:pub fn output_write_error(
+346:      computation~,
+347:      message="output attempted to write \{what} property '\{property}' on '\{record}'",
+
+## 10. set_internal_state and advance_external_process_fence, the other two gated write methods: callers outside tests
+src/async_computations/external_process.mbt:1274:      let updated_recs = ctx.advance_external_process_fence(
+src/computations/agg_common.mbt:2928:  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)

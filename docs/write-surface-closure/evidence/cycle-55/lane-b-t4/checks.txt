@@ -1,0 +1,31 @@
+## the rework: check.sh 9dbe33cd fd563c46 AD-009 HX-067
+## HX-067
+  - 内核运行 handle 时的调用处，在调度器有十处（`src/runtime/scheduler.mbt:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）；宿主 id 由内核给。
+  + 内核运行 handle 时的调用处，在调度器有十处（`src/runtime/scheduler.mbt:1715`、`:1744`、`:1790`、`:1810`、`:1969`、`:2026`、`:2246`、`:2267`、`:2299`、`:2323`），在迁移有四处（`src/migration/recompute_executor.mbt:4108`、`:4154`，`src/migration/keyset_batch.mbt:1595`、`:1698`）。
+## AD-009
+  - 内部状态、计时器与任务行用的是解析 handle 时固定的 id（`src/runtime/protocol.mbt:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。
+  + 内部状态、计时器用的是解析 handle 时固定的 id（`src/runtime/protocol.mbt:2212`），即绑定的 id（同一探针：状态的键在绑定的 id 之下）。
+  - 
+  + 上下文不带能力的写方法有十六个（premises.txt 第 3 节），归 TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162；P1 把它们都列为 GUARDED（`evidence/cycle-54/lane-a/p1/p1.txt`，位置见 premises.txt 第 5 节）：写之前以上下文的属主问规则 `authorize_computation_write`（`src/runtime/write_authorization.mbt:163`），不符即抛错。规则许可的是：目标实体的行（`:216`），其中外键列与归别的声明的列不许可（`:222`）；目标关系的连接（`:228`），其中归别的声明的列不许可（`:235`），外键存在实体上的关系，写的是那一行的外键列；两处都除开许可手填的序列列（`:181`）；目标的各列（`:239`）；目标的字典项（`:296`）；这个计算自己的内部状态（`:298`）与计时器（`:302`）；绑定声明了 `auto_create_host` 时宿主实体的行（`:257`、`:263`）。最后一种要经 `ensure_group_host_by_key`（`src/runtime/pkg.generated.mbti:229`），写内部状态另有 `set_internal_state`（`:245`），两个都带 `@kernel.Cap`，应用不能直接调；应用把收到的上下文转给内建的 handle 时，由后者调用（`src/computations/agg_common.mbt:2268`、`:2328`、`:2928`），同样先问规则。宿主实体的行，规则查的仍是属主的绑定有没有这条声明（探针 tv5：有则建行，没有则拒绝）。`schedule_timer` 问过规则（`src/runtime/protocol.mbt:609`）之后把事务与上下文交给登记的每个 `RuntimeHook::on_schedule_timer`，钩子在那里做的写归 HX-077。
+  - P2 覆盖请求种类 `EntityRows` 与 `RelationLinks`，各有拒绝与接受的探针（`evidence/cycle-54/lane-a/b3/p2-probes.tsv`）。生命周期后果：附录 F SW-027、`insert_entity_row_in_tx`、`insert_relation_link_in_tx` 各行「由声明决定」的全部对象。
+  + P2 覆盖规则许可的这七种请求，每一种都有拒绝与接受的探针（`evidence/cycle-54/lane-a/b3/p2-probes.tsv`）。生命周期后果：附录 F SW-013、SW-015、SW-027、SW-036、SW-039、`insert_entity_row_in_tx`、`insert_relation_link_in_tx`、`upsert_entity_row_by_key_in_tx`、`ensure_entity_row_by_key_in_tx` 各行「由声明决定」的全部对象。
+rows 2; positions 114; errors 0
+
+## the second part: check.sh fd563c46 WORKTREE SC-002 SC-006 SC-012 OV-005
+## SC-002
+  - 
+  + 计算族保留行的依据（D-19）：handle 经上下文写时，写声明是上下文不带能力的十六个写方法（TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162），与要经内建的 handle 才调得到的 `ComputationContext::set_internal_state`（TR-147）；按输出写时，是调度器的 `apply_computation_output`，迁移的 `write_computation_columns_in_tx` 与 `write_migration_scalar_value_in_tx`；P1 都列为 GUARDED（`evidence/cycle-54/lane-a/p1/p1.txt`）。属主取自哪条绑定见上文。第 (1) 种的绑定是异步的，不能声明 `auto_create_host`（`src/core/compile.mbt:1471`），同一个目标又只能有一条绑定（`:2591`），所以规则不许可它建宿主实体的行；第 (2) 种在非测试源码里没有登记它的调用处。P2 对这里许可的六种请求（目标实体的行、目标关系的连接、目标的各列、目标的字典项、内部状态、计时器）各有拒绝与接受的探针，对建宿主行有拒绝的探针（`evidence/cycle-54/lane-a/b3/p2-probes.tsv`）。生命周期后果：附录 F SW-013、SW-015、SW-027、SW-036、SW-039、`insert_entity_row_in_tx`、`insert_relation_link_in_tx`、`upsert_entity_row_by_key_in_tx` 各行「由声明决定」的全部对象。
+## SC-006
+  - 绑定声明了 `auto_create_host` 时规则还许可建宿主实体的行，问它的 `ComputationContext::ensure_group_host_by_key` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:229`），这条路上没有调用。
+  + 建宿主实体的行要绑定声明了 `auto_create_host` 才许可（`src/runtime/write_authorization.mbt:263`），在这条路上不许可：能这样声明的只有内建的分组聚合（`src/core/compile.mbt:1460`、`:1471`），都不是异步的（`src/core/computation.mbt:1106`），同一个目标又只能有一条绑定（`src/core/compile.mbt:2591`）。问它的 `ComputationContext::ensure_group_host_by_key` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:229`），内核自己在这条路上没有调用；`async_return` 不能直接调它，把借到的上下文转给内建的 handle 时由后者调用（`src/computations/agg_common.mbt:2268`、`:2328`），被规则拒绝（探针 `evidence/cycle-55/lane-b-t4/probe.txt` 的 tx2）。
+  - 
+  + 计算族保留行的依据（D-19）：写声明是上下文不带能力的十六个写方法（TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162），与要经内建的 handle 才调得到的 `ComputationContext::set_internal_state`（TR-147），P1 都列为 GUARDED（`evidence/cycle-54/lane-a/p1/p1.txt`）；交回的结果也经前者写。属主取自上文准入所核对的那条绑定。P2 对这里许可的六种请求（目标实体的行、目标关系的连接、目标的各列、目标的字典项、内部状态、计时器）各有拒绝与接受的探针，对建宿主行有拒绝的探针（`evidence/cycle-54/lane-a/b3/p2-probes.tsv`）。生命周期后果：附录 F SW-013、SW-015、SW-027、SW-036、SW-039、`insert_entity_row_in_tx`、`insert_relation_link_in_tx`、`upsert_entity_row_by_key_in_tx` 各行「由声明决定」的全部对象。
+## SC-012
+  - 发这个请求的是 `advance_external_process_fence`（`src/runtime/protocol.mbt:1504`），它带 `@kernel.Cap`，应用的钩子调不到，非测试的调用方是外部过程引擎（`src/async_computations/external_process.mbt:1274`）。
+  + 发这个请求的是 `advance_external_process_fence`（`src/runtime/protocol.mbt:1504`），它带 `@kernel.Cap`，应用的钩子不能直接调，非测试的调用方是外部过程引擎的公开钩子方法（`src/async_computations/external_process.mbt:1274`，TR-016）；应用的钩子把上下文连同自己造的事件转给它，由它调就到得了，写的仍是声明的围栏列（探针 `evidence/cycle-55/lane-b-t4/probe.txt` 的 vu6）。
+## OV-005
+  - 交给钩子的 id 与目标取自 handle，宿主 id 由调度器给，载荷由计算给。
+  + 交给钩子的 id 与目标取自 handle，载荷由计算给；宿主 id 只在目标是一列或几列时有，取自 HX-066 交回的，或是内核读到的行的 id（探针 `evidence/cycle-55/lane-b-t4/probe.txt` 的 tx1）。
+  - 
+  + 计算族保留行的依据（D-19）的四样，即写声明、属主取自哪条绑定、P2 的探针与附录 F 的行，HX-076 已写全，情形相同：本变体借给钩子的就是那一行所说的上下文。
+rows 4; positions 92; errors 0
