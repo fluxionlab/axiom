@@ -5,6 +5,7 @@
 # M-05 step (11) or in M-06: its state is printed (gone / present) and not counted.
 # A 加闸 row whose symbol is no longer public is closed when population-additions.md has a row for the removal (「…（删去）」) and the function is still
 # there without `pub`: nobody outside the package can call it. It is printed as `ok (private)`.
+# A method with disposition 改为私有 is asked in the source too: no declaration of it that is left is public.
 # One-off evidence tool. usage (repository root): python3 -B closing_rows.py
 import collections, glob, re, sys
 D = 'docs/write-surface-closure/evidence/cycle-6/derive'
@@ -63,7 +64,8 @@ def lines_of(sym):
 def private(sym):
     src = [l for f in glob.glob('src/**/*.mbt', recursive=True) if not re.search(r'_w?b?test\.mbt$', f) for l in open(f, encoding='utf-8')]
     hits = [l for l in src if re.match(r'^(pub(\([a-z]+\))? )?(async )?fn(\[[^\]]*\])? ' + re.escape(sym) + r'\(', l)]
-    return sym in GONE and '::' in sym and bool(hits)   # a method: only the package of its type can define it and not any(l.startswith('pub') for l in hits)
+    # a method: only the package of its type can define it
+    return '::' in sym and bool(hits), any(l.startswith('pub') for l in hits)
 
 
 n, state = collections.Counter(), {}
@@ -72,8 +74,9 @@ for i, sym, disp, step, r in todo:
         continue
     hits = lines_of(sym)
     ok = (bool(hits) and all('@kernel.Cap' in t for _, _, t in hits)) if disp == '加闸' else not hits
-    made_private = disp == '加闸' and not hits and private(sym)
-    ok = ok or made_private
+    there, public = private(sym)
+    made_private = not hits and there and not public and (disp == '改为私有' or disp == '加闸' and sym in GONE)
+    ok = made_private or ok and not (disp == '改为私有' and there and public)
     later = disp == '删除' and ('D-06' in dec.get(i, ()) or '设计 D-06 删除' in r.get('basis', ''))   # HX-061: its type goes, D-06 does not name it
     state[i] = ok
     v = ('gone' if ok else 'present') + ' (D-06, not counted)' if later else 'ok (private)' if made_private else 'ok' if ok else 'FAIL'

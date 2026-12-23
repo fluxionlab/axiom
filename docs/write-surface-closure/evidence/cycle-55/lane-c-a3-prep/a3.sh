@@ -34,7 +34,8 @@ if [ "${REDO:-}" = 1 ]; then
 fi
 git -c user.name=a3 -c user.email=a3@localhost commit -q --allow-empty --no-verify -am "src of $M4"
 [ -d "$NM/node_modules" ] && ln -s "$NM/node_modules" node_modules
-bash $O/derive-m4.sh "$M4" "$W/work" > "$W/derive.log" 2>&1; cp "$W/derive.log" "$OUT/derive.log"
+bash $O/derive-m4.sh "$M4" "$W/work" > "$W/derive.log" 2>&1; r=$?; cp "$W/derive.log" "$OUT/derive.log"
+[ $r = 0 ] || { say "step (7) stopped, exit $r:"; cat "$W/derive.log"; say "result: not to be handed in"; exit 1; }
 say "step (7) took $(( $(date +%s) - T0 )) s; every part exits 0 but: $(grep -vE ' exit 0$' "$W/derive.log" | paste -sd ';' - | grep . || echo none)"
 for f in p1/p1.txt b3/p2-run.txt b3/b3.txt closing-rows.txt population/unadjudicated.txt population/batches.tsv population/carry-segments.txt population/carry-calibration.txt; do
   mkdir -p "$OUT/step7/$(dirname $f)"; cp $O/$f "$OUT/step7/$f"; done

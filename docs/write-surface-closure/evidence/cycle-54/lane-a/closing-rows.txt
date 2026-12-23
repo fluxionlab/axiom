@@ -28,9 +28,9 @@ TR-141	Controller::finish_idempotency_in_tx	加闸	不再裁定	ok	src/runtime/p
 TR-147	ComputationContext::set_internal_state	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:245
 TR-158	ComputationContext::ensure_group_host_by_key	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:229
 TR-163	ComputationContext::advance_external_process_fence	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:215
-TR-165	Scheduler::initialize_all_with_async_hooks	改为私有	不再裁定	ok	-
+TR-165	Scheduler::initialize_all_with_async_hooks	改为私有	不再裁定	ok (private)	-
 TR-166	Scheduler::initialize_all	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:731
-TR-167	Scheduler::propagate_with_async_hooks	加闸	M-04 末	ok (private)	-
+TR-167	Scheduler::propagate_with_async_hooks	改为私有	M-04 末	ok (private)	-
 TR-168	Scheduler::propagate	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:736
 HX-043	with_transaction	加闸	不再裁定	ok	src/driver/pkg.generated.mbti:23
 HX-052	ComputationContext::new	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:240
@@ -105,8 +105,8 @@ HX-193	ERStorage::change_global_value_in_tx	加闸	附加文件	ok	src/storage/p
 # 删除 gone (D-06, not counted) 22
 # 删除 ok 7
 # 加闸 ok 72
-# 加闸 ok (private) 1
-# 改为私有 ok 2
+# 改为私有 ok 1
+# 改为私有 ok (private) 2
 ## contract 1 B (3a): rows with disposition 保留 and the closing rows among their premises
 HX-001	AsyncCleanupHookContext.storage	M-04 末	symbol present	premise rows 44, closing 44, not closed yet: none; other: none
 HX-058	Controller::register_transactional_audit_callback	不再裁定	symbol present	premise rows 0, closing 0, not closed yet: none; other: none

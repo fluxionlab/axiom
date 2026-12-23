@@ -9,6 +9,9 @@ E=docs/write-surface-closure/evidence; O=$E/cycle-54/lane-a; M4=$1; W=$2
 git diff --quiet "$M4" -- src || { echo "src/ of the checkout is not $M4"; exit 2; }
 mkdir -p "$W/p1" "$W/b7" "$W/seg"
 git rev-parse --short=7 "$M4" > $O/population/m4.txt
+# P2 first: B3 rests on it, and when a probe fails the rest is not run (exit 3)
+${P2_LOCK:+lockf -k "$P2_LOCK"} bash $O/b3/p2-run.sh "$M4" "$W" > "$W/p2.log" 2>&1; r=$?; echo "p2 exit $r"
+[ $r = 0 ] || { sed -n '/^P2 FAILED/,$p' "$W/p2.log"; echo "stopped: P2 did not pass"; exit 3; }
 TMPDIR=$W/p1 bash $O/p1/run.sh "$M4" > "$W/p1.log" 2>&1; echo "p1 exit $?"
 python3 -B $O/p1/exclusion_carry.py "$M4" "$W/seg" > $O/p1/exclusion-carry.txt; echo "exclusion carry exit $?"
 bash $E/cycle-42/lane-a/f15_lists.sh "$M4" > $O/f15/f15-lists-$M4.txt; echo "f15 exit $?"
@@ -21,7 +24,6 @@ DONE=$(python3 -B $O/population/unadjudicated.py HEAD marked)
 python3 -B $O/population/carry_segments.py HEAD $E/cycle-34/bases.tsv "$M4" "$W/seg" "$DONE" > $O/population/carry-calibration.txt; echo "carry of the rows of step (8) exit $?"
 bash $E/cycle-34/acceptor/m04-initial.sh > $O/gates/m04-initial.txt; echo "m04-initial exit $?"
 bash $E/cycle-25/gate/07-ungated-storage-symbols.sh "$M4" > $O/gates/ungated-storage-symbols.txt; echo "ungated storage symbols exit $?"
-${P2_LOCK:+lockf -k "$P2_LOCK"} bash $O/b3/p2-run.sh "$M4" "$W" > "$W/p2.log" 2>&1; echo "p2 exit $?"
 # ids: what is left; ids-all: that and the rows of step (8) already done, so that B3 is judged for both
 python3 -B $O/population/unadjudicated.py HEAD ids "$W/ids.txt" all "$W/ids-all.txt" > $O/population/unadjudicated.txt; echo "ids exit $?"
 python3 -B $O/b3/b3.py "$M4" "$W/p1/p1-$M4/tv" "$W/seg" "$W/ids-all.txt" > $O/b3/b3.txt; echo "b3 exit $?"
