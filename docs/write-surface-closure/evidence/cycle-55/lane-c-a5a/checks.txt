@@ -7,11 +7,11 @@ population.md: identical to WORKTREE
 violations 0
 $ positions.py (last line)
 rows 85 errors 0
-$ changed_rows.py 8f2cb097 WORKTREE OV-001,OV-003,OV-004,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-002,SC-003,SC-004,SC-005 (last line)
+$ changed_rows.py 8f2cb097 12c372c0 OV-001,OV-003,OV-004,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-002,SC-003,SC-004,SC-005 (last line)
 # rows compared 416, not dispatched 0, dispatched but not changed 0: 
 exit 0
 $ facts.sh 8efac751: run again, byte-identical to facts.txt
 $ unadjudicated.py, a copy whose mark takes 9b829e7 and 8efac75 in place of the content of m4.txt
 WORKTREE: unadjudicated-m04-rows: 287
 8f2cb097: unadjudicated-m04-rows: 300
-$ OV-007, OV-010, OV-013 with the positions, the name of the output and the number of the row it goes to replaced by one mark: the three bases are equal
+$ the bases of the 13 rows with every `file:line` replaced by one mark: 11 different texts; OV-007, OV-010 and OV-013 are equal
