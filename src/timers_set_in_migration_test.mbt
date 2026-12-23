@@ -7,7 +7,8 @@
 ///|
 /// `Host` and the relation `Link` have a `due` in every row; the RealTime
 /// computations of `timed` tick when it has come, and the one named "own", of
-/// an application, sets a timer for it by itself.
+/// an application, sets a timer for it by itself, as do the callbacks of the
+/// Transforms "column" and "rows".
 fn tsm_schema(
   timed : Array[(String, @core.BindingTarget)],
   version? : String,
@@ -26,6 +27,7 @@ fn tsm_schema(
       entities=[
         @core.Entity::new("Host", properties=columns()),
         @core.Entity::new("End"),
+        @core.Entity::new("Made", properties=[@core.Property::int("a")]),
       ],
       relations=[
         @core.Relation::new(
@@ -46,6 +48,13 @@ fn tsm_schema(
           target~,
           spec=match id {
             "own" | "gone" => Custom(@core.CustomComputationSpec::new(name=id))
+            "column" | "rows" =>
+              Transform(
+                @core.TransformSpec::new(
+                  track=DataTrack(record_name="Host", attribute_query=["due"]),
+                  callback_name=id,
+                ),
+              )
             _ =>
               RealTime(
                 @core.RealTimeSpec::new(
@@ -104,6 +113,14 @@ fn tsm_controller(
       }),
     ),
   )
+  callbacks.register_transform_property("column", (ctx, row) => {
+    ctx.schedule_timer(host_id=row.bind(@storage.Record::id), due_at_ms=4_000L)
+    Some(css_int(7L))
+  })
+  callbacks.register_transform_data("rows", (ctx, row) => {
+    ctx.schedule_timer(host_id=row.id(), due_at_ms=4_000L)
+    []
+  })
   // Says of no row that it is deleted.
   callbacks.register_custom_handlers(
     "gone",
@@ -466,5 +483,34 @@ async test "a timer set in a migration that fails is gone with the row it is for
         Some(css_int(5_000L)),
       ])
     })
+  }
+}
+
+///|
+async test "a callback of a built-in computation sets a timer in a migration as in a dispatch, though there was no table for one" {
+  let cases : Array[(String, @core.BindingTarget)] = [
+    ("column", ctm_column("Host", "n")),
+    ("rows", Entity("Made")),
+  ]
+  for computation in cases {
+    for batch_size in ctm_batch_sizes {
+      css_on_both("tsm_builtin", async fn(driver) {
+        let _ = tsm_installed(driver, [], engine=false)
+        assert_eq(tsm_waiting(driver), ["no table"])
+        let v2 = tsm_controller(driver, tsm_schema([computation]))
+        let _ = tsm_engine(v2)
+        let migrated = css_outcome(async fn() raise Error {
+          ctm_migrate(v2, batch_size)
+        })
+        assert_eq((computation.0, migrated), (computation.0, "accepted"))
+        let made_anew = tsm_waiting(driver)
+        assert_eq(made_anew.length(), 2)
+        // The same rows, created where the computation is there already.
+        css_on_both("tsm_dispatch", async fn(driver) {
+          let _ = tsm_installed(driver, [computation])
+          assert_eq(made_anew, tsm_waiting(driver))
+        })
+      })
+    }
   }
 }
