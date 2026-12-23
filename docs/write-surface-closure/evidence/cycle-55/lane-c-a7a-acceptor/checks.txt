@@ -32,6 +32,12 @@ $ src/runtime/controller.mbt, the loop that starts at :1397, printed
 :1398 h.target(), :1405 h.data_dep_sources(), :1411 h.event_dep_sources()
 $ grep of population.md and population-additions.md for registered_handles
 SC-027, HX-141
+$ grep of write-surface-closure-review.md (the ledger) and of the design for the 20 row numbers and their symbols
+ledger: N-168 names SC-032 to SC-036 (part of the premise of HX-082, HX-083), N-159 names registered_handles; no entry gives one of the 20 rows a disposition
+$ src/async_computations/outbox.mbt: every statement and its table
+11 that write: INSERT 1827; UPDATE 2552, 2794 (WITH ... UPDATE), 2930, 3141, 3467, 3524, 3616, 3702; DELETE 2602, 3802: the table is always outbox_table_name, the only table constant of the file
+$ src/computations/agg_common.mbt: every use of the flag that lets a host row be made
+:2351 can_auto_create = auto_create_host && ...; passed at :2359 and :2368, the only calls; tested at :2253 and :2321, before ensure_group_host_by_key at :2266 and :2326
 $ probes: probes/zz_c55aa_probe_test.mbt.txt, put in src/ of the clone for the run
 lockf -k <variants.lock> moon test --target native src/zz_c55aa_probe_test.mbt; NODE_PATH=<worktree>/node_modules ... --target js ...
 both: Total tests: 3, passed: 3, failed: 0 (they print, they do not assert)
