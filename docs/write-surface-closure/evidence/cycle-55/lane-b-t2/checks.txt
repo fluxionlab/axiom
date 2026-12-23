@@ -1,0 +1,336 @@
+## TR-101 on 3292a25
+src/runtime/business_transaction.mbt:469	pub async fn BusinessTransactionScope::dispatch(
+src/runtime/business_transaction.mbt:484	self.occupy(Dispatch)
+src/runtime/business_transaction.mbt:210	if !self.state.active || self.state.aborted {
+src/runtime/business_transaction.mbt:219	if self.closed {
+src/runtime/business_transaction.mbt:228	match self.occupant {
+src/runtime/business_transaction.mbt:258	if self.state.reading > 0 {
+src/runtime/business_transaction.mbt:515	self.controller.schema.find_interaction(interaction_name) {
+src/runtime/business_transaction.mbt:517	None => raise RuntimeError::UnknownInteraction(interaction_name)
+src/runtime/business_transaction.mbt:519	enforce_internal_visibility_gate(interaction, internal_credential)
+src/runtime/business_transaction.mbt:520	validate_payload(interaction, ctx)
+src/runtime/business_transaction.mbt:527	Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+src/runtime/business_transaction.mbt:535	let ro_res = self.controller.execute_readonly_get_dispatch(
+src/runtime/business_transaction.mbt:580	let required = self.controller.resolve_dispatch_isolation(
+src/runtime/controller.mbt:3988	fn Controller::resolve_dispatch_isolation(
+src/runtime/business_transaction.mbt:585	if !isolation_satisfies(self.isolation, required) {
+src/runtime/business_transaction.mbt:586	raise RuntimeError::InsufficientIsolation(
+src/runtime/business_transaction.mbt:614	self.tx.savepoint(sp_name) catch {
+src/runtime/business_transaction.mbt:628	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:4190	self.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3520	let claim = self.storage.claim_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:3917	let ok = self.storage.finish_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:3596	raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:3627	let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:3610	let payload_json = self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:3085	let desc = store.put(raw) catch {
+src/runtime/controller.mbt:3097	let desc = store.put(b) catch {
+src/runtime/controller.mbt:3109	let desc = store.put(raw) catch {
+src/runtime/business_transaction.mbt:549	let payload_json = self.controller.serialize_interaction_payload_json(
+src/runtime/business_transaction.mbt:714	self.controller.serialize_interaction_payload_json(
+src/runtime/controller.mbt:3835	let _ = self.storage.update_in_tx(
+src/runtime/controller.mbt:3717	match interaction.auto_erase_subject {
+src/runtime/controller.mbt:3767	self.erase_subject_in_tx(
+src/runtime/controller.mbt:3676	action_fn(write_ctx, ctx) catch {
+src/runtime/controller.mbt:3689	sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3703	self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:3946	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+src/runtime/business_transaction.mbt:641	defer_transactional_audit=true,
+## TR-164 on 3292a25
+src/runtime/retention.mbt:464	for entity in self.schema.entities {
+src/runtime/retention.mbt:529	for ip in self.schema.plan().interaction_plans {
+src/runtime/retention.mbt:200	sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:290	sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:374	sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:208	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+src/runtime/retention.mbt:298	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+src/runtime/retention.mbt:382	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+src/runtime/retention.mbt:86	if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
+src/runtime/retention.mbt:121	}
+src/runtime/retention.mbt:191	let deleted = self.storage.delete_in_tx(
+src/runtime/retention.mbt:281	let deleted = self.storage.delete_in_tx(
+src/runtime/retention.mbt:365	let deleted = self.storage.delete_in_tx(
+src/runtime/retention.mbt:244	self.storage.delete_beyond_cap_window_in_tx(
+src/runtime/retention.mbt:122	if mapping.has_discriminator || mapping.relation_endpoints.length() > 0 {
+src/runtime/retention.mbt:143	!has_incoming_fk
+src/runtime/retention.mbt:440	let filter_set : Map[String, Bool]? = match entity_names {
+## HX-002 on 3292a25
+src/async_computations/pkg.generated.mbti:60	pub(all) struct AsyncCleanupHookContext {
+src/async_computations/pkg.generated.mbti:62	tx : &@driver.TransactionConn
+src/async_computations/engine.mbt:1687	pub async fn AsyncComputationEngine::cleanup_async_tasks(
+src/async_computations/engine.mbt:1726	) = controller.run_in_retryable_framework_transaction(
+src/async_computations/engine.mbt:1730	cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1380	async fn cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1576	tx,
+src/async_computations/engine.mbt:1583	cb(hook_ctx) catch {
+## HX-042 on 3292a25
+src/driver/pkg.generated.mbti:21	pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (PostgresDriver) -> T) -> T
+src/driver/pg_common.mbt:484	pub async fn[T] with_isolated_pg_db(
+src/driver/pg_common.mbt:489	let base_url = test_pg_base_url()
+src/driver/pg_common.mbt:492	let db_name = "axiom_test_" +
+src/driver/pg_common.mbt:516	"CREATE DATABASE " + Dialect::Postgres.quote_identifier(db_name),
+src/driver/pg_common.mbt:526	let db = PostgresDriver::open(db_url, max_connections~)
+src/driver/pg_common.mbt:532	let result = f(db)
+src/driver/pg_common.mbt:536	drop_isolated_pg_db(base_url, wt_hash, db_name)
+src/runtime/pkg.generated.mbti:425	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, 
+src/pkg.generated.mbti:216	pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (@driver.PostgresDriver) -> T) -> T
+## HX-044 on 3292a25
+src/driver/pkg.generated.mbti:94	pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self raise DriverError
+src/driver/pg_native.mbt:537	pub async fn PostgresDriver::open(
+src/driver/pg_js.mbt:666	pub async fn PostgresDriver::open(
+src/runtime/pkg.generated.mbti:425	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig,
+## HX-045 on 3292a25
+src/driver/pkg.generated.mbti:130	pub fn SqliteDriver::open(String) -> Self raise DriverError
+src/driver/sqlite_native.mbt:162	pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+src/driver/sqlite_js.mbt:307	pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+src/runtime/pkg.generated.mbti:425	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig,
+## HX-046 on 3292a25
+src/driver/pkg.generated.mbti:131	pub fn SqliteDriver::open_memory() -> Self raise DriverError
+src/driver/sqlite_native.mbt:156	pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+src/driver/sqlite_js.mbt:301	pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+src/runtime/pkg.generated.mbti:425	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig,
+## HX-047 on 3292a25
+src/driver/traits.mbt:25	pub(open) trait DatabaseDriver {
+src/driver/traits.mbt:30	async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+src/driver/pkg.generated.mbti:148	async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+src/driver/pkg.generated.mbti:146	async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/pkg.generated.mbti:147	async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+## HX-048 on 3292a25
+src/driver/traits.mbt:25	pub(open) trait DatabaseDriver {
+src/driver/traits.mbt:35	async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti:149	async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti:146	async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/pkg.generated.mbti:147	async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/pkg.generated.mbti:148	async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+## HX-049 on 3292a25
+src/driver/traits.mbt:25	pub(open) trait DatabaseDriver {
+src/driver/traits.mbt:36	async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti:150	async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti:146	async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/pkg.generated.mbti:147	async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/pkg.generated.mbti:148	async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+## HX-050 on 3292a25
+src/migration/pkg.generated.mbti:359	pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver
+src/migration/fault_injector.mbt:473	pub fn FaultInjectingDriver::inner(
+src/migration/fault_injector.mbt:477	}
+src/migration/fault_injector.mbt:381	priv inner : &@driver.DatabaseDriver
+src/migration/fault_injector.mbt:380	pub struct FaultInjectingDriver {
+src/migration/fault_injector.mbt:383	}
+src/migration/fault_injector.mbt:394	pub fn FaultInjectingDriver::wrap(
+src/migration/fault_injector.mbt:405	inner,
+## HX-051 on 3292a25
+src/migration/pkg.generated.mbti:363	pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32, armed? : Bool, intercept_queries? : Bool, intercept_execut
+src/migration/fault_injector.mbt:394	pub fn FaultInjectingDriver::wrap(
+src/migration/fault_injector.mbt:405	inner,
+src/migration/fault_injector.mbt:538	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn dialect(self) {
+src/migration/fault_injector.mbt:627	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {
+src/facade.mbt:506	type FaultInjectingDriver,
+src/pkg.generated.mbti:589	pub using @migration {type FaultInjectingDriver}
+## HX-056 on 3292a25
+src/runtime/pkg.generated.mbti:438	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1322	pub fn Controller::register_action(
+src/runtime/controller.mbt:1337	}
+src/runtime/controller.mbt:1336	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:1328	Some(inter) if inter.action.kind == @core.ActionKind::Get =>
+src/runtime/controller.mbt:1333	)
+src/runtime/controller.mbt:3441	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3653	match self.action_handlers.get(interaction_name) {
+src/runtime/controller.mbt:3657	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3676	action_fn(write_ctx, ctx) catch {
+src/runtime/controller.mbt:4190	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:628	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/pkg.generated.mbti:82	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:85	pub async fn ActionWriteContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:108	pub async fn ActionWriteContext::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:106	pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:93	pub fn ActionWriteContext::defer_scheduled_trigger(Self, Int64) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:96	pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+## HX-057 on 3292a25
+src/runtime/pkg.generated.mbti:452	pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+src/runtime/post_commit.mbt:601	pub fn Controller::register_post_commit(
+src/runtime/post_commit.mbt:612	}
+src/pkg.generated.mbti:847	pub using @runtime {type PostCommitContext}
+src/runtime/pkg.generated.mbti:661	pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:672	pub fn PostCommitContext::now_ms(Self) -> Int64
+src/runtime/post_commit.mbt:247	pub fn PostCommitContext::now_ms(self : PostCommitContext) -> Int64 {
+src/runtime/post_commit.mbt:364	}
+src/runtime/post_commit.mbt:359	ReadExecutor::Driver(self.driver).hydrate_lookups(
+src/runtime/pkg.generated.mbti:673	pub impl RecordReader for PostCommitContext
+src/runtime/pkg.generated.mbti:912	pub(open) trait RecordReader {
+src/runtime/post_commit.mbt:687	let pc_ctx : PostCommitContext = {
+src/runtime/post_commit.mbt:670	async fn Controller::run_post_commit_handlers(
+src/runtime/post_commit.mbt:889	pub async fn Controller::rerun_post_commit(
+src/runtime/post_commit.mbt:937	self.run_post_commit_handlers(
+src/runtime/post_commit.mbt:948	let phase : PostCommitPhase = {
+src/runtime/post_commit.mbt:956	{ effects: [], side_effect_results: results, post_commit_phase: phase, }
+src/runtime/post_commit.mbt:837	async fn Controller::run_post_commit_phase(
+src/runtime/post_commit.mbt:850	self.run_post_commit_handlers(
+src/runtime/controller.mbt:4276	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4783	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/business_transaction.mbt:1291	let (phase, se_results) = self.run_post_commit_phase(
+src/runtime/post_commit.mbt:862	self.run_record_mutation_side_effects(
+src/runtime/post_commit.mbt:870	hook.after_commit(event_id, mutations) catch {
+src/async_computations/external_process.mbt:1602	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+src/async_computations/outbox.mbt:2386	pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+src/async_computations/scheduled_trigger.mbt:1477	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+src/runtime/controller.mbt:4312	mutations: redacted_events,
+src/runtime/controller.mbt:4819	mutations: redacted_events,
+src/runtime/business_transaction.mbt:1303	mutations: item.mutations,
+src/runtime/controller.mbt:88	pub fn DispatchResult::latest_record(
+src/runtime/controller.mbt:150	pub fn DispatchResult::final_records(
+src/async_computations/scheduled_trigger.mbt:3593	let (mutated_due_opt, host_control_rearmed) = inspect_target_interaction_host_reschedule(
+src/async_computations/scheduled_trigger.mbt:3594	res.mutations,
+src/async_computations/scheduled_trigger.mbt:3627	match mutated_due_opt {
+src/async_computations/scheduled_trigger.mbt:3628	Some(new_due) if new_due > effective_now => {
+src/async_computations/scheduled_trigger.mbt:3387	async fn confirm_trigger_rescheduled_pending(
+src/async_computations/scheduled_trigger.mbt:3394	let sql = "SELECT " +
+src/async_computations/scheduled_trigger.mbt:3408	let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+src/async_computations/scheduled_trigger.mbt:3210	async fn reschedule_trigger_via_defer_signal(
+src/async_computations/scheduled_trigger.mbt:3298	if host_control_rearmed {
+src/async_computations/scheduled_trigger.mbt:3650	total_mutations = total_mutations + res.mutations.length()
+src/async_computations/scheduled_trigger.mbt:3676	total_mutations = total_mutations + res.mutations.length()
+src/runtime/controller.mbt:4321	after_dispatch_context: redacted_after_ctx,
+src/runtime/controller.mbt:4828	after_dispatch_context: redacted_after_ctx,
+src/runtime/business_transaction.mbt:1312	after_dispatch_context: item.after_dispatch_context,
+src/runtime/controller.mbt:440	pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
+src/runtime/controller.mbt:441	match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+src/async_computations/scheduled_trigger.mbt:3601	match @runtime.extract_deferred_trigger_due_at_ms(res) {
+src/runtime/post_commit.mbt:234	priv driver : &@driver.DatabaseDriver
+src/runtime/post_commit.mbt:236	priv controller : Controller
+## HX-063 on 3292a25
+src/runtime/pkg.generated.mbti:880	async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/async_hook.mbt:97	ahook.on_sync_output_produced(
+src/runtime/async_hook.mbt:100	target.owned_copy(),
+## HX-064 on 3292a25
+src/runtime/pkg.generated.mbti:881	async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/async_hook.mbt:75	ahook.on_async_scheduled(
+src/runtime/async_hook.mbt:78	target.owned_copy(),
+src/runtime/async_hook.mbt:80	detached_json(payload),
+## HX-065 on 3292a25
+src/runtime/pkg.generated.mbti:882	async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/scheduler.mbt:2340	ahook.on_mutations_propagated(tx, detached_events(events))
+src/runtime/protocol.mbt:356	fn detached_events(
+## HX-071 on 3292a25
+src/runtime/pkg.generated.mbti:908	async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/protocol.mbt:2474	self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+## HX-072 on 3292a25
+src/runtime/pkg.generated.mbti:909	async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/controller.mbt:1595	total = total + hook.on_erase_subject_with_context(tx, ctx)
+src/runtime/compliance.mbt:2300	let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+## HX-075 on 3292a25
+src/runtime/pkg.generated.mbti:927	async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:877	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:906	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:923	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:440	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:449	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:450	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:448	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/controller.mbt:1881	hook.before_commit(tx, detached_events(events))
+src/runtime/controller.mbt:1874	pub async fn Controller::notify_before_commit_in_tx(
+src/runtime/protocol.mbt:356	fn detached_events(
+## HX-120 on 3292a25
+src/storage/pkg.generated.mbti:487	pub fn InMemoryBlobStore::new() -> Self
+src/storage/blob_store.mbt:379	pub fn InMemoryBlobStore::new() -> InMemoryBlobStore {
+src/storage/blob_store.mbt:381	}
+src/storage/blob_store.mbt:373	pub struct InMemoryBlobStore {
+src/storage/blob_store.mbt:376	}
+src/storage/blob_store.mbt:402	pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, data) {
+src/storage/blob_store.mbt:416	pub impl ExternalBlobStore for InMemoryBlobStore with fn delete(self, uri) {
+src/storage/pkg.generated.mbti:323	pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsu
+src/storage/pkg.generated.mbti:339	pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsuppo
+src/runtime/pkg.generated.mbti:425	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, 
+src/pkg.generated.mbti:148	pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbac
+src/storage/er_storage.mbt:42	Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+src/storage/blob_store.mbt:481	let s : &ExternalBlobStore = InMemoryBlobStore::new()
+src/runtime/pkg.generated.mbti:396	pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:273	pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:298	pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/pkg.generated.mbti:631	pub using @storage {type InMemoryBlobStore}
+## HX-124 on 3292a25
+src/runtime/pkg.generated.mbti:463	pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
+src/runtime/controller.mbt:1245	pub fn Controller::set_read_replica_driver(
+src/runtime/controller.mbt:1250	}
+src/runtime/controller.mbt:1163	priv mut read_replica_driver : &@driver.DatabaseDriver?
+src/runtime/controller.mbt:1249	self.read_replica_driver = driver
+src/runtime/controller.mbt:1221	read_replica_driver,
+src/runtime/controller.mbt:1258	self.read_replica_driver
+src/runtime/pkg.generated.mbti:434	pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+src/runtime/controller.mbt:4113	match self.read_replica_driver {
+src/runtime/controller.mbt:4111	Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+src/runtime/controller.mbt:4112	let target_driver : &@driver.DatabaseDriver = if plan.route_to_read_replica {
+src/runtime/controller.mbt:4115	if replica.dialect() != self.driver.dialect() {
+src/runtime/controller.mbt:4128	ReadExecutor::Driver(target_driver),
+src/runtime/controller.mbt:4127	let ro_res = self.execute_readonly_get_dispatch(
+src/runtime/controller.mbt:3232	async fn Controller::execute_readonly_get_dispatch(
+src/runtime/read_query.mbt:5	priv enum ReadExecutor {
+src/runtime/controller.mbt:192	priv reader : ReadExecutor
+src/runtime/audit.mbt:32	priv reader : ReadExecutor
+src/runtime/post_commit.mbt:87	priv reader : ReadExecutor
+## SN-007 on 3292a25
+src/storage/pkg.generated.mbti:327	pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
+src/storage/er_storage.mbt:543	pub async fn ERStorage::setup(
+src/storage/er_storage.mbt:634	}
+src/storage/er_storage.mbt:561	let _ = driver.execute(ddl, [])
+src/storage/er_storage.mbt:571	let _ = driver.execute(fk_ddl, [])
+src/storage/er_storage.mbt:583	let _ = driver.execute(idx_ddl, [])
+src/storage/er_storage.mbt:598	let _ = driver.execute(ddl, [])
+src/storage/er_storage.mbt:606	setup_real_dictionary_table(driver)
+src/storage/global_state.mbt:37	let _ = driver.execute(sql, []) catch {
+src/storage/er_storage.mbt:607	setup_dispatch_idempotency_table(driver)
+src/storage/idempotency.mbt:81	let _ = driver.execute(sql, []) catch {
+src/storage/er_storage.mbt:614	let _ = driver.execute(seq_ddl, [])
+src/storage/er_storage.mbt:622	self.advance_pg_sequence_if_needed(
+src/storage/er_storage.mbt:251	let sql = "SELECT CASE WHEN NOT is_called OR last_value < $1::bigint THEN setval('" +
+src/storage/er_storage.mbt:630	self.sync_next_id_with_query(async fn(sql, params) {
+src/storage/sql_compiler.mbt:237	") THEN ALTER TABLE " +
+src/storage/er_storage.mbt:49	table_map: EntityToTableMap::from_schema(schema),
+src/storage/er_storage.mbt:9	priv table_map : EntityToTableMap
+src/storage/er_storage.mbt:64	pub fn ERStorage::table_map(
+src/storage/er_storage.mbt:67	) -> EntityToTableMap {
+src/async_computations/pkg.generated.mbti:61	storage : @storage.ERStorage
+src/runtime/pkg.generated.mbti:878	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:925	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:936	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/pkg.generated.mbti:937	async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:240	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&
+src/runtime/pkg.generated.mbti:467	pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+src/runtime/pkg.generated.mbti:731	pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit 
+src/runtime/pkg.generated.mbti:736	pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent
+src/computations/pkg.generated.mbti:222	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSeque
+rows of the step 23, of the deletion 4; positions 312; errors 0
