@@ -1,0 +1,10 @@
+# rows of batch A3 left to be read one by one, on 3292a25
+AD-009	execute_compute_outcome_in_tx	列入人口是因为用到异步定义的 id：id 在这里定不定写到哪里，要另外说明
+HX-066	trait ComputationHandle::resolve_target_ids	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+HX-067	trait ComputationHandle::compute_full	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+HX-068	trait ComputationHandle::compute_incremental	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+HX-069	trait ComputationHandle::compute_batch_incremental	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+HX-070	trait ComputationHandle::apply_event	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+HX-076	trait RuntimeHook::on_async_scheduled	开放 trait 的方法：写什么由实现它的代码定，归类要单独说明（acceptance.md「口径」2）
+TR-016	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	到达 `ProcessFence`：这处写没有计算属主，声明是外部过程，不是计算绑定（acceptance.md「口径」2）
+TR-072	reserve_sequence_range	签名收控制器、存储、driver 或事务：两种来源都要说明（acceptance.md「口径」1），属主由它自己从给的规格找出

@@ -1,0 +1,54 @@
+ExternalProcessEngine::attach	src/async_computations/external_process.mbt:490
+OutboxEngine::attach	src/async_computations/outbox.mbt:136
+ScheduledTriggerEngine::attach	src/async_computations/scheduled_trigger.mbt:216
+impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	src/computations/custom.mbt:235
+impl @runtime.ComputationHandle for LookupHandle :: resolve_target_ids	src/computations/lookup.mbt:1099
+impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids	src/computations/real_time.mbt:348
+impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	src/computations/transform.mbt:958
+impl @runtime.ComputationHandle for CustomHandle :: compute_full	src/computations/custom.mbt:286
+impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	src/computations/custom.mbt:353
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	src/computations/real_dictionary.mbt:225
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	src/computations/real_dictionary.mbt:245
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: apply_event	src/computations/scoped_sequence.mbt:2616
+impl @runtime.ComputationHandle for LookupHandle :: compute_full	src/computations/lookup.mbt:1204
+impl @runtime.ComputationHandle for LookupHandle :: compute_incremental	src/computations/lookup.mbt:1217
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids	src/computations/record_state_machine.mbt:676
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: compute_full	src/computations/record_state_machine.mbt:767
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: resolve_target_ids	src/computations/scoped_sequence.mbt:2482
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_incremental	src/computations/scoped_sequence.mbt:2563
+impl @runtime.ComputationHandle for CustomHandle :: plan_incremental	src/computations/custom.mbt:169
+impl @runtime.ComputationHandle for CustomHandle :: apply_event	src/computations/custom.mbt:409
+impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental	src/computations/real_dictionary.mbt:179
+impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids	src/computations/state_machine.mbt:466
+impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup	src/migration/setup_acceptance.mbt:1334
+BusinessTransactionScope::find_records	src/runtime/business_transaction.mbt:888
+BusinessTransactionScope::find_one	src/runtime/business_transaction.mbt:921
+BusinessTransactionScope::find_relations	src/runtime/business_transaction.mbt:973
+BusinessTransactionScope::find_page	src/runtime/business_transaction.mbt:1040
+Controller::redact_mutation_events	src/runtime/compliance.mbt:312
+ConditionCheckContext::find_records	src/runtime/controller.mbt:242
+ConditionCheckContext::find_one	src/runtime/controller.mbt:267
+ConditionCheckContext::find_relations	src/runtime/controller.mbt:294
+ConditionCheckContext::find_page	src/runtime/controller.mbt:345
+ActionWriteContext::find_records	src/runtime/controller.mbt:796
+ActionWriteContext::find_one	src/runtime/controller.mbt:829
+ActionWriteContext::find_relations	src/runtime/controller.mbt:881
+ActionWriteContext::find_page	src/runtime/controller.mbt:948
+Controller::effective_update_old_record_policy	src/runtime/controller.mbt:1535
+Controller::rerun_post_commit	src/runtime/post_commit.mbt:889
+Controller::rerun_create_mutation_side_effects	src/runtime/post_commit.mbt:965
+impl ComputationHandle for PinnedHandle :: resolve_target_ids	src/runtime/protocol.mbt:2051
+impl ComputationHandle for PinnedHandle :: compute_full	src/runtime/protocol.mbt:2062
+impl ComputationHandle for PinnedHandle :: compute_incremental	src/runtime/protocol.mbt:2069
+impl ComputationHandle for PinnedHandle :: compute_batch_incremental	src/runtime/protocol.mbt:2082
+impl ComputationHandle for PinnedHandle :: apply_event	src/runtime/protocol.mbt:2094
+TransactionalAuditContext::hydrate_lookups	src/runtime/audit.mbt:109
+BusinessTransactionScope::hydrate_lookups	src/runtime/business_transaction.mbt:1082
+ConditionCheckContext::hydrate_lookups	src/runtime/controller.mbt:382
+ActionWriteContext::hydrate_lookups	src/runtime/controller.mbt:990
+Controller::hydrate_lookups	src/runtime/controller.mbt:4940
+AfterDispatchContext::hydrate_lookups	src/runtime/post_commit.mbt:198
+PostCommitContext::hydrate_lookups	src/runtime/post_commit.mbt:354
+SideEffectContext::hydrate_lookups	src/runtime/post_commit.mbt:566
+BusinessTransactionScope::lock_records	src/runtime/business_transaction.mbt:956
+ActionWriteContext::lock_records	src/runtime/controller.mbt:864

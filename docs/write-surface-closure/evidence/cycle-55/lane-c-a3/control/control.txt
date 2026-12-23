@@ -1,0 +1,5 @@
+verdicts without the change: {'B3': 107} ; with it: {'conditions (1)(2) not met': 55, 'other-writes': 52}
+rows that reach atomic_delta_owned: 52; rows that drop out by themselves: 52; the same rows: True
+HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-100 HX-111 HX-113 HX-150 TR-055 TR-078 TR-079 TR-082
+rows that still go with a group: 0 ; exit of a3.sh: 1
+control: passed

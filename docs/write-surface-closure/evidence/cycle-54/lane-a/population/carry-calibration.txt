@@ -1,30 +1,227 @@
 id	verdict	disposition	step	last adjudicated on	parts	reasons
-TR-032	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-TR-054	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
-TR-071	沿用	不关闭	不再裁定	4219524	a71651b,4219524	-
-TR-145	沿用	不关闭	不再裁定	4219524	4219524	-
-TR-146	沿用	不关闭	不再裁定	4219524	4219524	-
-TR-148	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
-TR-149	沿用	不关闭	不再裁定	4219524	4219524	-
-TR-150	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-151	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-152	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-153	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-154	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-155	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-156	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-157	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
-TR-163	沿用	加闸	不再裁定	4219524	4219524	-
-SC-007	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-008	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-009	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-011	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-012	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-013	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-014	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-015	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{fn Controller::propagate_mutations_with_phase1_in_tx} ; gone[cite]:src/runtime{fn Scheduler::propagate_with_insert_clock} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
-SC-016	沿用	不关闭	不再裁定	4219524	4219524	-
-SC-017	沿用	不关闭	不再裁定	4219524	4219524	-
-OV-002	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; gone[cite]:src/runtime{fn Scheduler::propagate_with_insert_clock} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
-# 重裁 4: TR-054 TR-148 SC-015 OV-002
-# 沿用 23: TR-032 TR-071 TR-145 TR-146 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-163 SC-007 SC-008 SC-009 SC-011 SC-012 SC-013 SC-014 SC-016 SC-017
+TR-006	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-007	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type Controller}
+TR-008	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type Controller}
+TR-009	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type Controller}
+TR-010	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type Controller}
+TR-011	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-012	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-013	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{type Controller} ; differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext}
+TR-014	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-015	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-016	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook}
+TR-017	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{fn Controller::register_hook}
+TR-018	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-019	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-022	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-023	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-024	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-025	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-026	重裁	不关闭	不再裁定	9b829e7	9b829e7	differs[cite]:src/runtime{fn Controller::register_hook}
+TR-027	重裁	不关闭	不再裁定	9b829e7	9b829e7	differs[cite]:src/runtime{fn Controller::register_hook}
+TR-028	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-029	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-030	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-031	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-032	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-033	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-034	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-035	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-036	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}
+TR-037	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type Controller} ; differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{fn Controller::register_hook}
+TR-038	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-039	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-040	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-041	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-042	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-054	重裁	不关闭	不再裁定	62b9c9b	62b9c9b	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Controller::rebuild_context}
+TR-071	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-086	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-087	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-088	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-089	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-090	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-091	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-092	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-093	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::schedule_timer} ; gone[cite]:src/runtime{fn schema_declares_async_computation_on} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{type ActionWriteContext}
+TR-094	沿用	不关闭	不再裁定	3626584	3626584	-
+TR-095	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-096	重裁	不关闭	不再裁定	8efac75	8efac75	differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{type Controller}
+TR-097	沿用	不关闭	不再裁定	3626584	3626584	-
+TR-100	沿用	不关闭	M-06 末	3626584	3626584	-
+TR-101	重裁	不关闭	M-06 末	3626584	3626584	differs[cite]:src/runtime{type ActionWriteContext} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+TR-111	沿用	不关闭	M-06 末	3626584	3626584	-
+TR-122	重裁	加闸	不再裁定	29859a5	29859a5	differs[cite]:src/runtime{fn Controller::erase_subject_in_tx}
+TR-123	沿用	删除	不再裁定	29859a5	29859a5	-
+TR-124	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-125	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-126	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-127	重裁	不关闭	不再裁定	b6663a9	b6663a9	gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::propagate_with_async_hooks] ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+TR-140	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-141	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-145	重裁	不关闭	不再裁定	4219524	4219524	differs[own]:src/runtime{fn ComputationContext::schedule_timer} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/async_computations{fn admission_refusal} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/async_computations{fn ScheduledTriggerEngine::attach} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::create_owned_relation}
+TR-146	重裁	不关闭	不再裁定	4219524	4219524	differs[own]:src/runtime{fn ComputationContext::lock_internal_state} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn sequence_of_owner} ; differs[cite]:src/runtime/pkg.generated.mbti[type RuntimeError] ; differs[cite]:src/runtime{type RuntimeError} ; gone[cite]:src/runtime{fn declared_computation_id} ; differs[cite]:src/async_computations{type DeclaredTables} ; differs[cite]:src/core{fn enforce_theorem_1_unique_owners} ; differs[cite]:src/async_computations{fn admission_refusal}
+TR-148	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[own]:src/runtime{fn ComputationContext::atomic_compare_and_set_internal_state} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn ComputationContext::table_map} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return}
+TR-149	重裁	不关闭	不再裁定	4219524	4219524	differs[own]:src/runtime{fn ComputationContext::atomic_increment_internal_state} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn sequence_of_owner} ; differs[cite]:src/runtime/pkg.generated.mbti[type RuntimeError] ; differs[cite]:src/runtime{type RuntimeError} ; gone[cite]:src/runtime{fn declared_computation_id} ; differs[cite]:src/async_computations{type DeclaredTables} ; differs[cite]:src/core{fn enforce_theorem_1_unique_owners}
+TR-150	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/async_computations{impl ComputationHandle for AsyncComputationHandle :: resolve_target_ids} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write}
+TR-151	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	differs[own]:src/runtime{fn ComputationContext::create_owned_entity} ; differs[cite]:src/storage{fn EntityToTableMap::from_schema} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-006]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[row SC-011]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[row SC-012]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{fn BusinessTransactionScope::find_page}
+TR-152	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::update_owned_entity} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/storage{fn EntityToTableMap::from_schema} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{fn BusinessTransactionScope::find_page}
+TR-153	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::upsert_owned_entity_by_key} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/storage{fn EntityToTableMap::from_schema} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{fn BusinessTransactionScope::find_page}
+TR-154	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::report_write}
+TR-155	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::create_owned_relation} ; gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::initialize_all_with_async_hooks] ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/runtime{fn Scheduler::initialize_all} ; differs[cite]:src/runtime{fn ComputationContext::update_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::upsert_owned_entity_by_key} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{fn BusinessTransactionScope::find_page}
+TR-156	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::update_owned_relation_by_id} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write} ; differs[cite]:src/runtime{fn BusinessTransactionScope::find_page}
+TR-157	重裁	不关闭	不再裁定	4219524	0a81e35,4219524	premise-differs[sec (viii)-9]:grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`Comp ; differs[own]:src/runtime{fn ComputationContext::delete_owned_relation} ; differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/migration{fn run_batched_short_tx_phase2} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/migration{fn run_migration_recomputations_in_tx} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn BusinessTransactionScope::is_aborted} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-004]:src/async_computations{fn AsyncComputationEngine::attach} ; differs[row SC-002]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/async_computations{fn controller_tables} ; differs[cite]:src/runtime{fn ComputationContext::set_owned_global_value} ; differs[cite]:src/async_computations{fn collision_refusal} ; differs[cite]:src/runtime{fn ComputationContext::find_relations} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[cite]:src/runtime{fn ComputationContext::delete_owned_entity} ; differs[cite]:src/runtime{fn ComputationContext::report_write}
+TR-163	重裁	加闸	不再裁定	4219524	4219524	differs[own]:src/runtime{fn ComputationContext::advance_external_process_fence} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn ComputationContext::get_global_value}
+TR-165	重裁	加闸	不再裁定	b6663a9	b6663a9	differs[own]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::initialize_all_with_async_hooks]
+TR-166	重裁	加闸	不再裁定	b6663a9	b6663a9	differs[own]:src/runtime{fn Scheduler::initialize_all}
+TR-168	重裁	加闸	不再裁定	b6663a9	b6663a9	differs[own]:src/runtime{fn Scheduler::propagate}
+HX-058	沿用	保留	不再裁定	3626584	0a81e35,3626584	-
+HX-062	沿用	不关闭	M-04 末	3626584	3626584	-
+HX-073	沿用	不关闭	M-04 末	3626584	3626584	-
+HX-079	沿用	不关闭	M-04 末	3626584	3626584	-
+HX-085	沿用	不关闭	不再裁定	3626584	0a81e35,3626584	-
+HX-086	沿用	不关闭	不再裁定	b7c9f6c	0a81e35,b7c9f6c	-
+HX-088	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/async_computations{fn OutboxEngine::attach}
+HX-089	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/async_computations{fn ScheduledTriggerEngine::attach}
+HX-090	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/async_computations{fn ExternalProcessEngine::attach} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+HX-091	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-092	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-094	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/async_computations{fn ExternalProcessEngine::attach} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+HX-095	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-096	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/async_computations{fn OutboxEngine::attach}
+HX-097	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/async_computations{fn ScheduledTriggerEngine::attach} ; differs[cite]:src/async_computations{fn ExternalProcessEngine::attach}
+HX-114	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-115	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-122	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+SC-001	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{type Scheduler} ; differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{type Controller}
+SC-002	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+SC-003	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+SC-004	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{type Controller}
+SC-005	沿用	保留	M-04 末	21e7066	21e7066	-
+SC-006	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ActionWriteContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+SC-007	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+SC-008	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+SC-009	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+SC-010	重裁	加闸	不再裁定	b6663a9	b6663a9	differs[own]:src/runtime{fn ComputationContext::new}
+SC-011	重裁	不关闭	不再裁定	21e7066	21e7066	differs[own]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+SC-012	重裁	不关闭	不再裁定	21e7066	21e7066	differs[own]:src/runtime{fn ComputationContext::for_runtime_hook}
+SC-013	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+SC-014	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+SC-015	重裁	不关闭	不再裁定	21e7066	21e7066	differs[own]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::initialize_all_with_async_hooks]
+SC-016	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{type Scheduler} ; differs[cite]:src/runtime{type Controller} ; gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::propagate_with_async_hooks]
+SC-017	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{type Scheduler} ; differs[cite]:src/runtime{type Controller} ; gone[cite]:src/runtime/pkg.generated.mbti[fn Scheduler::propagate_with_async_hooks]
+SC-018	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+SC-019	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+SC-020	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-021	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-022	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-023	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-024	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-025	重裁	不关闭	不再裁定	21e7066	21e7066	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-026	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+SC-027	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-028	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-031	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+SC-032	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-033	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-034	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-035	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-036	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-037	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+SC-038	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+SC-039	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-040	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities}
+SC-041	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{type Scheduler} ; differs[cite]:src/runtime{type Controller} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+SC-042	重裁	不关闭	不再裁定	f921c81	f921c81	differs[cite]:src/runtime{fn Controller::new} ; differs[cite]:src/runtime{type Scheduler} ; differs[cite]:src/runtime{type Controller} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+OV-001	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+OV-002	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+OV-003	重裁	删除	不再裁定	8efac75	8efac75	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-004	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn apply_computation_output}
+OV-005	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn tell_async_scheduled} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+OV-006	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+OV-007	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-008	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext}
+OV-009	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext}
+OV-010	重裁	删除	不再裁定	8efac75	8efac75	differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/async_computations{impl ComputationHandle for AsyncComputationHandle :: compute_full} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer} ; differs[cite]:src/async_computations{impl ComputationHandle for AsyncComputationHandle :: compute_incremental} ; differs[cite]:src/runtime{fn ComputationRegistry::resolve_schema_handles} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-011	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-012	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-013	重裁	不关闭	不再裁定	3626584	3626584	differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+OV-014	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn ComputationContext::table_map}
+OV-015	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext}
+OV-016	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{type ComputationContext}
+OV-017	重裁	删除	不再裁定	8efac75	8efac75	differs[cite]:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs[cite]:src/async_computations{fn execute_compute_outcome_in_tx} ; differs[cite]:src/async_computations{fn admission_refusal} ; differs[cite]:src/runtime{fn apply_computation_output}
+OV-018	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+AD-001	沿用	不关闭	不再裁定	f921c81	f921c81	-
+AD-002	沿用	不关闭	不再裁定	f921c81	f921c81	-
+AD-003	沿用	不关闭	不再裁定	f921c81	f921c81	-
+AD-004	沿用	不关闭	不再裁定	f921c81	f921c81	-
+AD-005	沿用	不关闭	不再裁定	f921c81	f921c81	-
+AD-006	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+AD-007	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+AD-008	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+AD-010	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks}
+AD-011	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy}
+# 重裁 91: TR-007 TR-008 TR-009 TR-010 TR-013 TR-016 TR-017 TR-026 TR-027 TR-036 TR-037 TR-054 TR-093 TR-096 TR-101 TR-122 TR-127 TR-145 TR-146 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-163 TR-165 TR-166 TR-168 HX-088 HX-089 HX-090 HX-094 HX-096 HX-097 HX-122 SC-001 SC-002 SC-003 SC-004 SC-006 SC-007 SC-008 SC-009 SC-010 SC-011 SC-012 SC-013 SC-014 SC-015 SC-016 SC-017 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-027 SC-028 SC-036 SC-039 SC-040 SC-041 SC-042 OV-001 OV-002 OV-003 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-010 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 OV-017 OV-018 AD-010 AD-011
+# 沿用 71: TR-006 TR-011 TR-012 TR-014 TR-015 TR-018 TR-019 TR-022 TR-023 TR-024 TR-025 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-038 TR-039 TR-040 TR-041 TR-042 TR-071 TR-086 TR-087 TR-088 TR-089 TR-090 TR-091 TR-092 TR-094 TR-095 TR-097 TR-100 TR-111 TR-123 TR-124 TR-125 TR-126 TR-140 TR-141 HX-058 HX-062 HX-073 HX-079 HX-085 HX-086 HX-091 HX-092 HX-095 HX-114 HX-115 SC-005 SC-026 SC-031 SC-032 SC-033 SC-034 SC-035 SC-037 SC-038 AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 AD-008
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-131	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-140	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-141	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[cite]:src/runtime{fn apply_computation_output}
+HX-143	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-144	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-145	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-146	读不出	本项关闭（处置：删除）	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这一行；基线 e225a67 上是 `src/async_computations/
+HX-147	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-148	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-149	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-151	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-152	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-153	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-156	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这个自由函数（原在 21c9d46 的 `src/storage/pkg.gener
+HX-157	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-158	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-159	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-160	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-161	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-162	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-163	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-164	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-165	重裁	非人口成员	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Controller::rebuild_context}
+HX-166	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-167	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+HX-168	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-169	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这个函数（原在 8b7dec2 的 `src/runtime/pkg.generat
+HX-200	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-203	重裁	本项关闭（处置：加闸）	-	b6663a9	b6663a9	differs[own]:src/runtime{fn Controller::rebuild_context} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::schedule_timer} ; differs[row HX-052]:src/runtime{fn ComputationContext::new}
+HX-170	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-171	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-173	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-174	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn resolve_runtime_update_policy} ; differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}
+HX-175	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-176	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-177	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:unkeyed interface item at src/storage/pkg.generated.mbti:43
+HX-178	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-179	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-180	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-181	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-182	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-183	读不出	本项关闭（处置：加闸）	-	b6663a9	b6663a9	unresolved-row:HX-156:no position
+HX-184	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-191	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-192	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-193	沿用	本项关闭（处置：加闸）	-	b6663a9	b6663a9	-
+HX-194	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-195	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-196	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-201	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-202	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-204	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-206	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-198	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-199	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-230	重裁	由声明驱动的框架写	-	f921c81	f921c81	differs[cite]:src/runtime{fn ComputationContext::new}
+HX-231	重裁	由声明驱动的框架写	-	f921c81	f921c81	differs[cite]:src/runtime{fn ComputationContext::new}
+# 重裁 7: HX-141 HX-165 HX-167 HX-203 HX-174 HX-230 HX-231
+# 沿用 45: HX-131 HX-140 HX-143 HX-144 HX-145 HX-147 HX-148 HX-149 HX-151 HX-152 HX-153 HX-157 HX-158 HX-159 HX-160 HX-161 HX-162 HX-163 HX-164 HX-166 HX-168 HX-200 HX-170 HX-171 HX-173 HX-175 HX-176 HX-178 HX-179 HX-180 HX-181 HX-182 HX-184 HX-191 HX-192 HX-193 HX-194 HX-195 HX-196 HX-201 HX-202 HX-204 HX-206 HX-198 HX-199
+# 读不出 5: HX-146 HX-156 HX-169 HX-177 HX-183
