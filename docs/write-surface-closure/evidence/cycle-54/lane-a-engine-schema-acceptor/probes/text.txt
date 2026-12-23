@@ -1,0 +1,25 @@
+ZT 1 / "1": told apart true, `==` tells apart true
+ZT null / "null": told apart true, `==` tells apart true
+ZT true / "True": told apart true, `==` tells apart true
+ZT 0 / -0: told apart false, `==` tells apart false
+ZT 0.1 / nearest other: told apart true, `==` tells apart true
+ZT 2^53 / 2^53 with digits of 2^53+1: told apart true, `==` tells apart false
+ZT 1 / 1 written 1.0: told apart true, `==` tells apart false
+ZT 1e21 / other: told apart true, `==` tells apart true
+ZT [] / {}: told apart true, `==` tells apart true
+ZT [null] / []: told apart true, `==` tells apart true
+ZT [1,2] / [[1,2]]: told apart true, `==` tells apart true
+ZT key order: told apart true, `==` tells apart false
+ZT quote: told apart true, `==` tells apart true
+ZT an array of two strings / one string that looks like it: told apart true, `==` tells apart true
+ZT newline / backslash n: told apart true, `==` tells apart true
+ZT tab / spaces: told apart true, `==` tells apart true
+ZT nbsp / space: told apart true, `==` tells apart true
+ZT zero width: told apart true, `==` tells apart true
+ZT nul / \u{0}: told apart true, `==` tells apart true
+ZT composed / decomposed: told apart true, `==` tells apart true
+ZT nan / nan: told apart false, `==` tells apart true
+ZT nan / inf: told apart true, `==` tells apart true
+ZT long strings differing at the end: told apart true, `==` tells apart true
+ZT compiled twice: same true
+Total tests: 1, passed: 1, failed: 0.

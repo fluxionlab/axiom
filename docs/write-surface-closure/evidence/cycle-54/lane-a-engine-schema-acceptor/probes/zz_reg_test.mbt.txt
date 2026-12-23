@@ -1,0 +1,170 @@
+///|
+/// The registry of the built-in computations made from another schema: which
+/// objects are written, and with what.
+fn zr_schema(kind : String) -> @core.Schema raise {
+  let other = kind != "A"
+  let entry = @core.Entity::new("Entry", properties=[
+    @core.Property::string("code"),
+    @core.Property::decimal("amount", scale=if other { 0 } else { 2 }),
+  ])
+  let group = @core.Entity::new("Group", properties=[
+    @core.Property::string("code"),
+    @core.Property::decimal("total", scale=if other { 0 } else { 2 }),
+    @core.Property::int("n"),
+  ])
+  let copy = @core.Entity::new("Copy", properties=[@core.Property::string("of")])
+  let owns = @core.Relation::new(
+    name=Some("Owns"),
+    source="Group",
+    source_property="entries",
+    target="Entry",
+    target_property="group",
+    cardinality=if other {
+      @core.Cardinality::ManyToMany
+    } else {
+      @core.Cardinality::OneToMany
+    },
+  )
+  let link = @core.Relation::new(
+    name=Some("CopyLink"),
+    source="Group",
+    source_property="copies",
+    target="Entry",
+    target_property="copied_by",
+    cardinality=if other {
+      @core.Cardinality::ManyToMany
+    } else {
+      @core.Cardinality::ManyToOne
+    },
+  )
+  if kind == "nothing in common" {
+    return @core.Schema::compile([
+      @core.SchemaModule::new("zr", entities=[
+        @core.Entity::new("Elsewhere", properties=[@core.Property::string("x")]),
+      ]),
+    ])
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zr",
+      entities=[group, entry, copy],
+      relations=[owns, link],
+      dictionaries=[
+        @core.RealDictionary::new("all", if other {
+          @core.ScalarType::Float
+        } else {
+          @core.ScalarType::Decimal(precision=18, scale=2)
+        }),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("total"),
+          target=@core.BindingTarget::Property(record="Group", property="total"),
+          join_key=Some(
+            @core.JoinKeySpec::relation_path("Owns"),
+          ),
+          spec=@core.ComputationSpec::Summation(
+            @core.SummationSpec::new(record_name="Entry", value_field="amount"),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("n"),
+          target=@core.BindingTarget::Property(record="Group", property="n"),
+          join_key=Some(@core.JoinKeySpec::relation_path("Owns")),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="Entry"),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("all"),
+          target=@core.BindingTarget::Global("all"),
+          spec=@core.ComputationSpec::Summation(
+            @core.SummationSpec::new(record_name="Entry", value_field="amount"),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rows"),
+          target=@core.BindingTarget::Entity("Copy"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::DataTrack(record_name="Entry", attribute_query=[]),
+              callback_name="rows",
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("links"),
+          target=@core.BindingTarget::Relation("CopyLink"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::DataTrack(record_name="Group", attribute_query=[]),
+              callback_name="links",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "zz registry" {
+  for kind in ["A", "B", "nothing in common"] {
+    zz_both("registry from \{kind}", async fn(db, say) {
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_transform_data("rows", (_ctx, row) => {
+        [
+          EntityRow(Map([("of", zt(row.id().unwrap()))])),
+        ]
+      })
+      cbs.register_transform_data("links", (_ctx, row) => {
+        [RelationLink(source_id=row.id().unwrap(), target_id="e1", properties=Map([]))]
+      })
+      let ctrl = @runtime.Controller::new(
+        zr_schema("A"),
+        db,
+        registry=@computations.builtin_computation_registry(
+          zr_schema(kind),
+          callbacks=Some(cbs),
+        ),
+      )
+      ctrl.setup()
+      let w = ctrl.test_writer(@test_support.TestCap::mint())
+      let dec = (x : String) => @driver.SqlValue::Decimal(
+        @core.DecimalValue::from_string(x),
+      )
+      let steps : Array[(String, async () -> Unit)] = [
+        ("entries", async fn() {
+          for e in ["e1", "e2"] {
+            let _ = w.create_fact(
+              "Entry",
+              Map([("id", zt(e)), ("code", zt("c")), ("amount", dec("1.25"))]),
+            )
+          }
+        }),
+        ("group", async fn() {
+          let _ = w.create_fact("Group", Map([("id", zt("g1")), ("code", zt("c"))]))
+        }),
+        ("own", async fn() {
+          let _ = w.create_relation("Owns", "g1", "e1")
+          let _ = w.create_relation("Owns", "g1", "e2")
+        }),
+        ("change", async fn() {
+          let _ = w.update_fact("Entry", @storage.MatchExp::Eq("id", zt("e1")), Map([("amount", dec("2.50"))]))
+        }),
+        ("drop", async fn() {
+          let _ = w.delete_fact("Entry", @storage.MatchExp::Eq("id", zt("e2")))
+        }),
+      ]
+      for s in steps {
+        let how = zz_try(async fn() { s.1(); "" })
+        say("\{s.0}: \{how}")
+        for l in zz_dump(db) {
+          if !l.has_prefix("_RealDictionary_") || l.contains("Text(\"all\")") {
+            say("    " + l)
+          }
+        }
+      }
+    })
+  }
+}

@@ -1,0 +1,51 @@
+# a51f414: types of the package that keep a schema, a table map or a storage
+  AsyncCleanupHookContext (types.mbt): storage : @storage.ERStorage
+  ExternalProcessEngine (external_process.mbt): priv schema : @core.Schema; priv table_map : @storage.EntityToTableMap; priv mut storage_cache : @storage.ERStorage?
+  OutboxEngine (outbox.mbt): priv schema : @core.Schema; priv table_map : @storage.EntityToTableMap
+  ScheduledTriggerEngine (scheduled_trigger.mbt): priv schema : @core.Schema; priv table_map : @storage.EntityToTableMap; priv mut storage_cache : @storage.ERStorage?
+# a51f414: reads of the fields ['schema', 'storage_cache', 'table_map']
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: after_propagation_before_finalize	5	1097:self.schema 1103:self.schema 1151:self.table_map 1187:self.table_map 1219:self.table_map
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: before_commit	8	1333:self.schema 1344:self.table_map 1349:self.schema 1388:self.schema 1389:self.table_map 1405:self.schema 1406:self.table_map 1496:self.table_map
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: on_setup	1	1056:self.storage_cache
+  external_process.mbt	ExternalProcessEngine::resolve_storage_for_tx	2	502:self.storage_cache 504:self.schema
+  outbox.mbt	OutboxEngine as PiiErasureHook: on_erase_subject	3	2405:self.schema 2500:self.table_map 2512:self.table_map
+  outbox.mbt	OutboxEngine as RuntimeHook: before_commit	14	2005:self.schema 2010:self.table_map 2136:self.schema 2178:self.schema 2179:self.table_map 2192:self.schema 2193:self.table_map 2220:self.schema 2221:self.table_map 2247:self.schema 2248:self.table_map 2263:self.schema 2301:self.table_map 2313:self.table_map
+  outbox.mbt	OutboxEngine::fail_outbox	2	3417:self.schema 3418:self.table_map
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: before_commit	18	1102:self.schema 1109:self.schema 1114:self.table_map 1141:self.schema 1142:self.table_map 1169:self.table_map 1178:self.schema 1179:self.table_map 1280:self.schema 1281:self.table_map 1302:self.schema 1303:self.table_map 1322:self.schema 1323:self.table_map 1332:self.table_map 1339:self.table_map 1425:self.schema 1426:self.table_map
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: on_setup	1	947:self.storage_cache
+  scheduled_trigger.mbt	ScheduledTriggerEngine::resolve_storage_for_tx	2	674:self.storage_cache 676:self.schema
+# a51f414: 10 functions, 56 reads
+# 2725e66: types of the package that keep a schema, a table map or a storage
+  AsyncCleanupHookContext (types.mbt): storage : @storage.ERStorage
+  EngineSchema (engine_schema.mbt): mut schema : @core.Schema; table_map : @storage.EntityToTableMap
+  ExternalProcessEngine (external_process.mbt): priv schema : EngineSchema; priv mut storage_cache : @storage.ERStorage?
+  OutboxEngine (outbox.mbt): priv schema : EngineSchema
+  ScheduledTriggerEngine (scheduled_trigger.mbt): priv schema : EngineSchema; priv mut storage_cache : @storage.ERStorage?
+# 2725e66: reads of the fields ['schema', 'storage_cache', 'table_map']
+  engine_schema.mbt	EngineSchema::compare	2	65:self.schema 66:self.schema
+  engine_schema.mbt	EngineSchema::declared	2	120:self.schema 120:self.table_map
+  engine_schema.mbt	EngineSchema::require	2	145:self.schema 145:self.table_map
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: after_propagation_before_finalize	1	1107:self.schema
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: before_commit	1	1328:self.schema
+  external_process.mbt	ExternalProcessEngine as RuntimeHook: on_setup	3	1067:self.schema 1068:self.schema 1069:self.storage_cache
+  external_process.mbt	ExternalProcessEngine::attach	1	494:self.schema
+  external_process.mbt	ExternalProcessEngine::bound_to	1	504:self.schema
+  external_process.mbt	ExternalProcessEngine::resolve_storage_for_tx	1	513:self.storage_cache
+  external_process.mbt	ExternalProcessEngine::settle_external_process	1	2017:self.schema
+  managed_worker.mbt	ManagedWorker::require_own_engines	3	342:self.outbox.schema 344:engine.schema 347:engine.schema
+  outbox.mbt	OutboxEngine as PiiErasureHook: on_erase_subject	1	2408:self.schema
+  outbox.mbt	OutboxEngine as RuntimeHook: after_propagation_before_finalize	1	1981:self.schema
+  outbox.mbt	OutboxEngine as RuntimeHook: before_commit	1	2005:self.schema
+  outbox.mbt	OutboxEngine as RuntimeHook: on_setup	2	1970:self.schema 1971:self.schema
+  outbox.mbt	OutboxEngine::attach	1	135:self.schema
+  outbox.mbt	OutboxEngine::bound_to	1	146:self.schema
+  outbox.mbt	OutboxEngine::fail_outbox	1	3333:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: after_propagation_before_finalize	1	990:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: before_commit	1	1108:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: on_schedule_timer	1	1072:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine as RuntimeHook: on_setup	3	958:self.schema 959:self.schema 960:self.storage_cache
+  scheduled_trigger.mbt	ScheduledTriggerEngine::attach	1	216:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine::bound_to	1	226:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine::drain_due_triggers	1	4698:self.schema
+  scheduled_trigger.mbt	ScheduledTriggerEngine::resolve_storage_for_tx	1	685:self.storage_cache
+# 2725e66: 26 functions, 36 reads

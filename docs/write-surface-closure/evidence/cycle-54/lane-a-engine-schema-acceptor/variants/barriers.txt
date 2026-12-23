@@ -1,0 +1,24 @@
+as it is | after | native | Total tests: 2, passed: 2, failed: 0.
+as it is | after | js | Total tests: 2, passed: 2, failed: 0.
+T1 3 s late | after | native | Total tests: 2, passed: 2, failed: 0.
+T1 3 s late | after | js | Total tests: 2, passed: 2, failed: 0.
+T2 3 s late | after | native | Total tests: 2, passed: 2, failed: 0.
+T2 3 s late | after | js | Total tests: 2, passed: 2, failed: 0.
+s2 3 s late | after | native | Total tests: 2, passed: 2, failed: 0.
+s2 3 s late | after | js | Total tests: 2, passed: 2, failed: 0.
+T2 takes 1.5 s to the lock | after | native | Total tests: 2, passed: 2, failed: 0.
+T2 takes 1.5 s to the lock | after | js | Total tests: 2, passed: 2, failed: 0.
+T1 late and T2 slow to the lock | after | native | Total tests: 2, passed: 2, failed: 0.
+T1 late and T2 slow to the lock | after | js | Total tests: 2, passed: 2, failed: 0.
+fault: no FOR UPDATE | after | native | line 777 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: no FOR UPDATE | after | js | line 777 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: no FOR UPDATE, T2 slow | after | native | line 778 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: no FOR UPDATE, T2 slow | after | js | line 778 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: no FOR UPDATE, T1 late, T2 slow | after | native | line 779 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: no FOR UPDATE, T1 late, T2 slow | after | js | line 779 `assert_eq(toctou_apply_order, ["T1", "T2"])`: `["T2", "T1"] != ["T1", "T2"]`
+fault: not SERIALIZABLE, s2 late | after | native | line 1632 `assert_true(round_serializable_calls.val >= 3)`: `false` is not true
+fault: not SERIALIZABLE, s2 late | after | js | line 1632 `assert_true(round_serializable_calls.val >= 3)`: `false` is not true
+T2 does not come | after | native | line 771 `fail("Scenario 4 round " + r.to_string() + " error: " + msg)`: Scenario 4 round 1 error: t1: fluxionlab/axiom/async_computations.AsyncError.Runtime: the delivery of T2 did not come, so there is no race to judge
+T2 does not come | after | js | line 771 `fail("Scenario 4 round " + r.to_string() + " error: " + msg)`: Scenario 4 round 1 error: t1: fluxionlab/axiom/async_computations.AsyncError.Runtime: the delivery of T2 did not come, so there is no race to judge
+s2 does not come | after | native | line 1625 `Some(msg) => fail("PG SSI round " + r.to_string() + " error: " + msg)`: PG SSI round 1 error: s1: fluxionlab/axiom/async_computations.AsyncError.Runtime: the other delivery did not come, so there is no race to judge
+s2 does not come | after | js | line 1625 `Some(msg) => fail("PG SSI round " + r.to_string() + " error: " + msg)`: PG SSI round 1 error: s1: fluxionlab/axiom/async_computations.AsyncError.Runtime: the other delivery did not come, so there is no race to judge

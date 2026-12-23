@@ -1,0 +1,168 @@
+# python3 -B variants.py <clone of 38350ea>, native and js
+the fix	native	green	Total tests: 20, passed: 20, failed: 0
+the fix	js	green	Total tests: 20, passed: 20, failed: 0
+OutboxEngine: on_setup does not look	native	caught	Total tests: 20, passed: 17, failed: 3
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+	setup with an engine of another schema is refused before its table is made
+OutboxEngine: on_setup does not look	js	caught	Total tests: 20, passed: 17, failed: 3
+OutboxEngine: on_setup does not compare	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+OutboxEngine: on_setup does not compare	js	caught	Total tests: 20, passed: 18, failed: 2
+OutboxEngine: on_setup compares and goes on	native	caught	Total tests: 20, passed: 19, failed: 1
+	setup with an engine of another schema is refused before its table is made
+OutboxEngine: on_setup compares and goes on	js	caught	Total tests: 20, passed: 19, failed: 1
+OutboxEngine: before_commit does not look	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine nobody compared with a controller writes nothing
+	every commit is refused, also one no phase 1 comes before
+OutboxEngine: before_commit does not look	js	caught	Total tests: 20, passed: 18, failed: 2
+OutboxEngine: attach registers the engine itself	native	caught	Total tests: 20, passed: 19, failed: 1
+	engines attached to two controllers work for the one of their schema
+OutboxEngine: attach registers the engine itself	js	caught	Total tests: 20, passed: 19, failed: 1
+OutboxEngine: attach compares nothing	native	caught	Total tests: 20, passed: 17, failed: 3
+	an engine refused by a controller scrubs no error text either
+	an engine that was never attached stores no error text
+	the engines' schema value changed after it was compared
+OutboxEngine: attach compares nothing	js	caught	Total tests: 20, passed: 17, failed: 3
+ScheduledTriggerEngine: on_setup does not look	native	caught	Total tests: 20, passed: 17, failed: 3
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+	setup with an engine of another schema is refused before its table is made
+ScheduledTriggerEngine: on_setup does not look	js	caught	Total tests: 20, passed: 17, failed: 3
+ScheduledTriggerEngine: on_setup does not compare	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+ScheduledTriggerEngine: on_setup does not compare	js	caught	Total tests: 20, passed: 18, failed: 2
+ScheduledTriggerEngine: on_setup compares and goes on	native	caught	Total tests: 20, passed: 19, failed: 1
+	setup with an engine of another schema is refused before its table is made
+ScheduledTriggerEngine: on_setup compares and goes on	js	caught	Total tests: 20, passed: 19, failed: 1
+ScheduledTriggerEngine: before_commit does not look	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine nobody compared with a controller writes nothing
+	every commit is refused, also one no phase 1 comes before
+ScheduledTriggerEngine: before_commit does not look	js	caught	Total tests: 20, passed: 18, failed: 2
+ScheduledTriggerEngine: attach registers the engine itself	native	caught	Total tests: 20, passed: 19, failed: 1
+	engines attached to two controllers work for the one of their schema
+ScheduledTriggerEngine: attach registers the engine itself	js	caught	Total tests: 20, passed: 19, failed: 1
+ScheduledTriggerEngine: attach compares nothing	native	caught	Total tests: 20, passed: 18, failed: 2
+	a computation's timer is not stored by an engine of another schema
+	the engines' schema value changed after it was compared
+ScheduledTriggerEngine: attach compares nothing	js	caught	Total tests: 20, passed: 18, failed: 2
+ExternalProcessEngine: on_setup does not look	native	caught	Total tests: 20, passed: 17, failed: 3
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+	setup with an engine of another schema is refused before its table is made
+ExternalProcessEngine: on_setup does not look	js	caught	Total tests: 20, passed: 17, failed: 3
+ExternalProcessEngine: on_setup does not compare	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine of the controller's schema works, attached or set up
+	an engine registered on two controllers is refused on both
+ExternalProcessEngine: on_setup does not compare	js	caught	Total tests: 20, passed: 18, failed: 2
+ExternalProcessEngine: on_setup compares and goes on	native	caught	Total tests: 20, passed: 19, failed: 1
+	setup with an engine of another schema is refused before its table is made
+ExternalProcessEngine: on_setup compares and goes on	js	caught	Total tests: 20, passed: 19, failed: 1
+ExternalProcessEngine: before_commit does not look	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine nobody compared with a controller writes nothing
+	every commit is refused, also one no phase 1 comes before
+ExternalProcessEngine: before_commit does not look	js	caught	Total tests: 20, passed: 18, failed: 2
+ExternalProcessEngine: attach registers the engine itself	native	caught	Total tests: 20, passed: 19, failed: 1
+	engines attached to two controllers work for the one of their schema
+ExternalProcessEngine: attach registers the engine itself	js	caught	Total tests: 20, passed: 19, failed: 1
+ExternalProcessEngine: attach compares nothing	native	caught	Total tests: 20, passed: 19, failed: 1
+	the engines' schema value changed after it was compared
+ExternalProcessEngine: attach compares nothing	js	caught	Total tests: 20, passed: 19, failed: 1
+OutboxEngine: phase 1 does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine registered on two controllers is refused on both
+OutboxEngine: phase 1 does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+ScheduledTriggerEngine: phase 1 does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine registered on two controllers is refused on both
+ScheduledTriggerEngine: phase 1 does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+ExternalProcessEngine: phase 1 does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine registered on two controllers is refused on both
+ExternalProcessEngine: phase 1 does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+ExternalProcessEngine: phase 1 does not compare	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine registered on two controllers is refused on both
+ExternalProcessEngine: phase 1 does not compare	js	caught	Total tests: 20, passed: 19, failed: 1
+a timer is stored without a look	native	caught	Total tests: 20, passed: 19, failed: 1
+	a computation's timer is not stored by an engine of another schema
+a timer is stored without a look	js	caught	Total tests: 20, passed: 19, failed: 1
+a timer is stored without comparing	native	caught	Total tests: 20, passed: 19, failed: 1
+	a computation's timer is not stored by an engine of another schema
+a timer is stored without comparing	js	caught	Total tests: 20, passed: 19, failed: 1
+an erasure does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	an erasure hook nobody compared with a controller erases nothing
+an erasure does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+fail_outbox does not look	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine refused by a controller scrubs no error text either
+	an engine that was never attached stores no error text
+fail_outbox does not look	js	caught	Total tests: 20, passed: 18, failed: 2
+fail_outbox refuses only another schema	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine that was never attached stores no error text
+fail_outbox refuses only another schema	js	caught	Total tests: 20, passed: 19, failed: 1
+drain_due_triggers does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	the methods that take a controller refuse another schema
+drain_due_triggers does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+settle_external_process does not look	native	caught	Total tests: 20, passed: 19, failed: 1
+	the methods that take a controller refuse another schema
+settle_external_process does not look	js	caught	Total tests: 20, passed: 19, failed: 1
+drain_due_triggers goes by what the engine was found to be	native	caught	Total tests: 20, passed: 19, failed: 1
+	the methods that take a controller refuse another schema
+drain_due_triggers goes by what the engine was found to be	js	caught	Total tests: 20, passed: 19, failed: 1
+settle_external_process goes by what the engine was found to be	native	caught	Total tests: 20, passed: 19, failed: 1
+	the methods that take a controller refuse another schema
+settle_external_process goes by what the engine was found to be	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: the outbox is not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	a worker with an engine of another schema claims nothing
+	engines attached to two controllers work for the one of their schema
+the worker: the outbox is not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+the worker: the triggers are not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	a worker with an engine of another schema claims nothing
+	engines attached to two controllers work for the one of their schema
+the worker: the triggers are not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+the worker: the processes are not compared with its controller	native	caught	Total tests: 20, passed: 18, failed: 2
+	a worker with an engine of another schema claims nothing
+	engines attached to two controllers work for the one of their schema
+the worker: the processes are not compared with its controller	js	caught	Total tests: 20, passed: 18, failed: 2
+the worker: the outbox is not looked at	native	caught	Total tests: 20, passed: 19, failed: 1
+	a worker with an engine of another schema claims nothing
+the worker: the outbox is not looked at	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: the triggers are not looked at	native	caught	Total tests: 20, passed: 19, failed: 1
+	a worker with an engine of another schema claims nothing
+the worker: the triggers are not looked at	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: the processes are not looked at	native	caught	Total tests: 20, passed: 19, failed: 1
+	a worker with an engine of another schema claims nothing
+the worker: the processes are not looked at	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: not before the outbox	native	caught	Total tests: 20, passed: 19, failed: 1
+	a worker with an engine of another schema claims nothing
+the worker: not before the outbox	js	caught	Total tests: 20, passed: 19, failed: 1
+the worker: not before the triggers	native	caught	Total tests: 20, passed: 19, failed: 1
+	a worker with an engine of another schema claims nothing
+the worker: not before the triggers	js	caught	Total tests: 20, passed: 19, failed: 1
+an engine is not compared when attached	native	caught	Total tests: 20, passed: 17, failed: 3
+	a computation's timer is not stored by an engine of another schema
+	an engine refused by a controller scrubs no error text either
+	an engine that was never attached stores no error text
+an engine is not compared when attached	js	caught	Total tests: 20, passed: 17, failed: 3
+a refusal is not final	native	caught	Total tests: 20, passed: 19, failed: 1
+	an engine refused by a controller scrubs no error text either
+a refusal is not final	js	caught	Total tests: 20, passed: 19, failed: 1
+a hook that was never compared is let in by phase 1	native	caught	Total tests: 20, passed: 18, failed: 2
+	a computation's timer is not stored by an engine of another schema
+	an engine nobody compared with a controller writes nothing
+a hook that was never compared is let in by phase 1	js	caught	Total tests: 20, passed: 18, failed: 2
+the engine keeps the application's value	native	caught	Total tests: 20, passed: 19, failed: 1
+	the engines' schema value changed after it was compared
+the engine keeps the application's value	js	caught	Total tests: 20, passed: 19, failed: 1
+a copy starts from what the engine was found to be	native	caught	Total tests: 20, passed: 19, failed: 1
+	engines attached to two controllers work for the one of their schema
+a copy starts from what the engine was found to be	js	caught	Total tests: 20, passed: 19, failed: 1
+the same is ==	native	caught	Total tests: 20, passed: 19, failed: 1
+	a difference that does not show at first sight
+the same is ==	js	caught	Total tests: 20, passed: 19, failed: 1
+the same is one value	native	caught	Total tests: 20, passed: 18, failed: 2
+	an engine of the controller's schema works, attached or set up
+	the engines' schema value changed after it was compared
+the same is one value	js	caught	Total tests: 20, passed: 18, failed: 2
+written out to the usual depth	native	caught	Total tests: 20, passed: 19, failed: 1
+	a difference that does not show at first sight
+written out to the usual depth	js	caught	Total tests: 20, passed: 19, failed: 1
+# 47 variants on native and js, not caught or not compiled: 0

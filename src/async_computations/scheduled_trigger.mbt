@@ -164,8 +164,7 @@ pub(all) enum DrainTriggerOutcome {
 /// Durable `_ScheduledTrigger_` engine.
 /// Strictly Perceus cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct ScheduledTriggerEngine {
-  priv schema : @core.Schema
-  priv table_map : @storage.EntityToTableMap
+  priv schema : EngineSchema
   priv clock : &@runtime.Clock
   priv lease_timeout_ms : Int64
   priv max_retries : Int32
@@ -184,8 +183,7 @@ pub fn ScheduledTriggerEngine::new(
   retry_backoff_ms~ : Int64 = 1000L,
 ) -> ScheduledTriggerEngine {
   {
-    schema,
-    table_map: @storage.EntityToTableMap::from_schema(schema),
+    schema: EngineSchema::new("ScheduledTriggerEngine", schema),
     clock,
     lease_timeout_ms: if lease_timeout_ms > 0L {
       lease_timeout_ms
@@ -209,11 +207,23 @@ pub fn ScheduledTriggerEngine::new(
 
 ///|
 /// Attaches this `ScheduledTriggerEngine` to `controller` as a `@runtime.RuntimeHook`.
+/// An engine whose schema does not say the same as `controller.schema` is
+/// registered to refuse, as described at `OutboxEngine::attach`.
 pub fn ScheduledTriggerEngine::attach(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
 ) -> Unit {
-  controller.register_hook(self)
+  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.register_hook(bound)
+}
+
+///|
+/// This engine as it works for `controller` alone.
+fn ScheduledTriggerEngine::bound_to(
+  self : ScheduledTriggerEngine,
+  controller : @runtime.Controller,
+) -> ScheduledTriggerEngine {
+  { ..self, schema: self.schema.bound_to(controller.schema), }
 }
 
 ///|
@@ -670,10 +680,11 @@ fn collect_bool_exp_root_keys(
 fn ScheduledTriggerEngine::resolve_storage_for_tx(
   self : ScheduledTriggerEngine,
   tx : &@driver.TransactionConn,
+  schema : @core.Schema,
 ) -> @storage.ERStorage {
   match self.storage_cache {
     Some(s) if s.dialect == tx.dialect() => s
-    _ => @storage.ERStorage::new(self.schema, tx.dialect())
+    _ => @storage.ERStorage::new(schema, tx.dialect())
   }
 }
 
@@ -944,6 +955,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
   storage,
   driver,
 ) {
+  self.schema.compare(storage.schema)
+  let _ = self.schema.declared()
   self.storage_cache = Some(storage)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)
 }
@@ -974,6 +987,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagati
   ctx,
   _events,
 ) {
+  let _ = self.schema.declared_for(ctx.schema())
   self.tx_timestamps.set(ctx.tx_id(), ctx.now_ms)
   []
 }
@@ -1055,7 +1069,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
   ctx,
   request,
 ) {
-  let _ = self
+  let _ = self.schema.declared_for(ctx.schema())
   ctx.require_own_timer(request)
   refuse_older_timer_on_host_in_tx(tx, request)
   if request.cancel {
@@ -1091,6 +1105,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
   tx,
   events,
 ) {
+  let (schema, table_map) = self.schema.declared()
   let tx_id = tx.tx_id()
   let now_ms = match self.tx_timestamps.get(tx_id) {
     Some(ts) => {
@@ -1099,19 +1114,19 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
     }
     None => self.clock.now_ms()
   }
-  if self.schema.scheduled_triggers.length() == 0 || events.length() == 0 {
+  if schema.scheduled_triggers.length() == 0 || events.length() == 0 {
     return
   }
 
-  let storage = self.resolve_storage_for_tx(tx)
+  let storage = self.resolve_storage_for_tx(tx, schema)
 
   for ev in events {
-    for spec in self.schema.scheduled_triggers {
+    for spec in schema.scheduled_triggers {
       if spec.host_entity != ev.record_name {
         continue
       }
       let trigger_key = scheduled_trigger_spec_key(spec.name, ev.record_id)
-      let is_non_local = spec_has_non_local_match_exp(self.table_map, spec)
+      let is_non_local = spec_has_non_local_match_exp(table_map, spec)
       match ev.kind {
         @core.MutationEventKind::Delete => {
           let _ = cancel_scheduled_trigger_by_key_in_tx(tx, trigger_key, now_ms)
@@ -1138,8 +1153,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
                       spec.fence_property,
                     )
                     let payload_json = build_scheduled_trigger_payload_json(
-                      self.schema,
-                      self.table_map,
+                      schema,
+                      table_map,
                       spec,
                       rec.fields,
                     )
@@ -1166,7 +1181,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
           match ev.record {
             Some(rec) => {
               let control_changed = any_trigger_control_key_changed(
-                self.table_map,
+                table_map,
                 spec,
                 ev.changed_keys,
               )
@@ -1175,8 +1190,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
               if is_non_local && !control_changed {
                 if any_trigger_payload_key_changed(spec, ev.changed_keys) {
                   let payload_json = build_scheduled_trigger_payload_json(
-                    self.schema,
-                    self.table_map,
+                    schema,
+                    table_map,
                     spec,
                     rec.fields,
                   )
@@ -1277,8 +1292,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
                   }
                   if entered_or_rearmed {
                     let payload_json = build_scheduled_trigger_payload_json(
-                      self.schema,
-                      self.table_map,
+                      schema,
+                      table_map,
                       spec,
                       rec.fields,
                     )
@@ -1299,8 +1314,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
                       ev.changed_keys,
                     ) {
                     let payload_json = build_scheduled_trigger_payload_json(
-                      self.schema,
-                      self.table_map,
+                      schema,
+                      table_map,
                       spec,
                       rec.fields,
                     )
@@ -1319,8 +1334,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
 
   // Reconcile specs with non-local relation-path `match_exp` when a related entity
   // (e.g., `Org` in `org.tier == "vip"`) was mutated in this transaction.
-  for spec in self.schema.scheduled_triggers {
-    if !spec_has_non_local_match_exp(self.table_map, spec) {
+  for spec in schema.scheduled_triggers {
+    if !spec_has_non_local_match_exp(table_map, spec) {
       continue
     }
     let expr = match spec.match_exp {
@@ -1329,14 +1344,14 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
     }
     let related_records : Array[String] = []
     collect_bool_exp_related_entities(
-      self.table_map,
+      table_map,
       spec.host_entity,
       expr,
       related_records,
     )
     let mut related_mutated = false
     for ev in events {
-      let ev_base = self.table_map.resolve_base_entity_name(ev.record_name)
+      let ev_base = table_map.resolve_base_entity_name(ev.record_name)
       if related_records.contains(ev.record_name) ||
         related_records.contains(ev_base) {
         related_mutated = true
@@ -1422,8 +1437,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
         None | Some(ScheduledTriggerStatus::Cancelled) => {
           let fence = read_fence_field_val(h.fields, spec.fence_property)
           let payload_json = build_scheduled_trigger_payload_json(
-            self.schema,
-            self.table_map,
+            schema,
+            table_map,
             spec,
             h.fields,
           )
@@ -4667,6 +4682,9 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
 /// expired leases) with multi-replica safety (PostgreSQL `FOR UPDATE SKIP LOCKED`,
 /// SQLite atomic CAS) and executes each trigger under generation-fence protection
 /// across due trigger rows.
+///
+/// Raises `AsyncError::InvalidConfiguration`, before anything is claimed, when
+/// the engine's schema does not say the same as `controller.schema`.
 pub async fn ScheduledTriggerEngine::drain_due_triggers(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -4677,6 +4695,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
   max_chain_depth~ : Int32 = 8,
 ) -> Array[DrainTriggerOutcome] raise AsyncError {
+  let _ = self.schema.bound_to(controller.schema).require()
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "drain_due_triggers requires a non-empty lease_owner",
