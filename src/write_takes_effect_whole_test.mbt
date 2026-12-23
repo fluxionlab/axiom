@@ -46,6 +46,8 @@ priv struct WtwStop {
   mut message : String
   /// The next rollback to a savepoint fails.
   mut no_undo : Bool
+  /// The next release of a savepoint fails.
+  mut no_release : Bool
   /// Given one by the statement whose answer does not come.
   waiting : @async.Semaphore
   /// The answer to the next savepoint, or to the next release of one, comes late.
@@ -66,6 +68,7 @@ fn WtwStop::new() -> WtwStop {
     how: Refused,
     message: "stopped",
     no_undo: false,
+    no_release: false,
     waiting: @async.Semaphore(1, initial_value=0),
     late_savepoint: false,
     late_release: false,
@@ -161,6 +164,13 @@ impl @driver.TransactionConn for WtwTx with fn savepoint(self, name) {
 
 ///|
 impl @driver.TransactionConn for WtwTx with fn release_savepoint(self, name) {
+  if self.stop.no_release {
+    self.stop.no_release = false
+    raise @driver.DriverError::QueryFailed(
+      sqlstate=None,
+      message="not released",
+    )
+  }
   self.inner.release_savepoint(name)
   // It takes those opened after it away too.
   while self.stop.open.pop() is Some(last) && last != name {
@@ -1114,9 +1124,30 @@ async test "a write of an action: what an atomic write keeps for the next update
       app.stop.set(0, Refused)
       ignore(w.update_fact("Box", a, patch(8L)))
     }
-    let result = app.ctrl.dispatch("Write", @runtime.InteractionContext::new())
-    let updates = result.mutations.filter(ev => ev.record_name == "Box")
-    let keys = updates.map(ev => ev.changed_keys)
-    assert_eq((on, keys, app.astray()), (on, [["uses"]], ""))
+    let changed = async fn() {
+      let context = @runtime.InteractionContext::new()
+      let result = app.ctrl.dispatch("Write", context)
+      let updates = result.mutations.filter(ev => ev.record_name == "Box")
+      updates.map(ev => {
+        ev.changed_keys.sort()
+        ev.changed_keys
+      })
+    }
+    assert_eq((on, changed(), app.astray()), (on, [["uses"]], ""))
+    // It is still kept after an update and a deletion that failed at the very end.
+    app.action = async fn(w) {
+      ignore(w.atomic_increment(column("hits"), wtw_int(5L)))
+      app.stop.no_release = true
+      ignore(w.update_fact("Box", a, patch(9L))) catch {
+        _ => ()
+      }
+      app.stop.no_release = true
+      ignore(w.delete_fact("Box", a)) catch {
+        _ => ()
+      }
+      ignore(w.update_fact("Box", a, patch(10L)))
+    }
+    assert_eq((on, changed(), app.astray()), (on, [["hits", "uses"]], ""))
+    assert_true(!app.stop.no_release)
   })
 }
