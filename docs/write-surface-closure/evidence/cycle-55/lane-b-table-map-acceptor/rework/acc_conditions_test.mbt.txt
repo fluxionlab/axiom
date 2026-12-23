@@ -1,0 +1,106 @@
+///|
+/// `Shelf.boxes` counts the boxes with its code; `Full` are the shelves whose `boxes` a grant names; `Seen` copies
+/// them, `full` counts them. `seen` and `full` are declared before `boxes`, on which they depend through the view only.
+fn acc_order_schema() -> @core.Schema raise {
+  let int = (name : String) => @core.Property::int(name, nullable=true)
+  let text = (name : String) => @core.Property::string(name, nullable=true)
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc_order",
+      entities=[
+        @core.Entity::new("Box", properties=[text("code")]),
+        @core.Entity::new("Grant", properties=[int("num")]),
+        @core.Entity::new("Seen", properties=[text("text")]),
+        @core.Entity::new(
+          "Shelf",
+          properties=[text("code"), int("boxes"), int("other"), int("age"), text("name")],
+          constraints=[@core.UniqueConstraint::new("one", ["name"], violation_code=Some("ONE"),
+            where_clause=Some(@core.BoolExp::atom("name", In([Json::string("x")]))))],
+          check_constraints=[@core.CheckConstraint::new("ck", Compare(op=Gte, lhs=Coalesce([Column("age"), IntLit(0L)]), rhs=IntLit(0L)))],
+        ),
+        @core.Entity::filtered("Full", base_entity="Shelf", match_exp=@core.BoolExp::exists(
+          target_entity="Grant", join_pairs=[@core.KeyEquiJoinPair::new(host_property="boxes", source_property="num")])),
+      ],
+      dictionaries=[@core.RealDictionary::new("full", Int)],
+      interactions=[@core.Interaction::public(name="act", action=@core.Action::new("act", kind=@core.ActionKind::Create))],
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some("a_seen"), target=@core.BindingTarget::Entity("Seen"),
+          spec=@core.ComputationSpec::Transform(@core.TransformSpec::new(track=DataTrack(record_name="Full", attribute_query=["code"]), callback_name="copy"))),
+        @core.ComputationBinding::new(id=Some("b_full"), target=@core.BindingTarget::Global("full"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Full"))),
+        @core.ComputationBinding::new(id=Some("c_boxes"), target=@core.BindingTarget::Property(record="Shelf", property="boxes"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Box")),
+          join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="code", source_property="code")]))),
+      ],
+    ),
+  ])
+}
+
+///|
+/// All three kinds are changed at once.
+fn acc_change_own(schema : @core.Schema) -> Unit {
+  let map = @storage.EntityToTableMap::from_schema(schema)
+  for exp in [map.views.get("Full").unwrap().resolved_match_exp, map.views.get("Full").unwrap().raw_match_exp] {
+    if exp is Exists(join_pairs~, ..) { join_pairs[0] = @core.KeyEquiJoinPair::new(host_property="other", source_property="num") }
+  }
+  for spec in map.entities.get("Shelf").unwrap().managed_constraints {
+    if spec.check_expr is Some(Compare(lhs=Coalesce(items), ..)) { items[0] = IntLit(-1L) }
+    if spec.where_clause is Some(Atom({ op: In(values), .. })) { values[0] = Json::string("z") }
+  }
+}
+
+///|
+fn acc_change_schema(schema : @core.Schema, pairs~ : Bool, others~ : Bool) -> Unit {
+  for e in schema.entities {
+    if pairs && e.filtered is Some({ match_exp: Exists(join_pairs~, ..), .. }) {
+      join_pairs[0] = @core.KeyEquiJoinPair::new(host_property="other", source_property="num")
+    }
+    if others {
+      for c in e.check_constraints { if c.expr is Compare(lhs=Coalesce(items), ..) { items[0] = IntLit(-1L) } }
+      for c in e.constraints { if c.where_clause is Some(Atom({ op: In(values), .. })) { values[0] = Json::string("z") } }
+    }
+  }
+}
+
+///|
+async test "acc conditions: changed in a mapping of its own, and in the schema, at three moments" {
+  for what in ["nothing", "its own mapping", "the schema's pairs", "the schema's check and where"] {
+    for moment in ["before the setup", "after the setup", "after the setup, the scheduler reset"] {
+      kmc_on_both("acc_cond", async fn(driver, on) {
+        let schema = acc_order_schema()
+        let callbacks = @computations.ComputationCallbacks::new()
+        callbacks.register_transform_data("copy", (_ctx, row) => [@computations.TransformRowOutput::entity(Map([("text", row.get("code").unwrap_or(kmc_text("none")))]))])
+        let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(callbacks)))
+        let act : Ref[async (@runtime.ActionWriteContext) -> Unit] = Ref(_ => ())
+        ctrl.register_action("act", async fn(w, _c) { (act.val)(w) })
+        let change = () => match what {
+          "its own mapping" => acc_change_own(ctrl.schema)
+          "the schema's pairs" => acc_change_schema(ctrl.schema, pairs=true, others=false)
+          "the schema's check and where" => acc_change_schema(ctrl.schema, pairs=false, others=true)
+          _ => ()
+        }
+        if moment == "before the setup" { change() }
+        ctrl.setup()
+        if moment != "before the setup" { change() }
+        if moment == "after the setup, the scheduler reset" { ctrl.reset_scheduler() }
+        let told : Array[String] = []
+        let go = async fn(name : String, code : async (@runtime.ActionWriteContext) -> Unit) {
+          act.val = code
+          told.push(name + (try { ignore(ctrl.dispatch("act", @runtime.InteractionContext::new())); "+" } catch { err => " refused(" + @debug.to_string(err).replace_all(old="\n", new="")[:46].to_owned() + ")" }))
+        }
+        let shelf = (fields : Array[(String, @driver.SqlValue)]) => async fn(w : @runtime.ActionWriteContext) { ignore(w.create_fact("Shelf", Map::from_array(fields))) }
+        go("grant", async fn(w) { ignore(w.create_fact("Grant", Map([("num", Int(1L))]))) })
+        go("a", shelf([("code", kmc_text("a")), ("other", Int(9L)), ("age", Int(3L))]))
+        go("b", shelf([("code", kmc_text("b")), ("other", Int(1L))]))
+        go("age", shelf([("code", kmc_text("c")), ("age", Int(-2L))]))
+        go("x", shelf([("code", kmc_text("x")), ("name", kmc_text("x"))]))
+        go("x again", shelf([("code", kmc_text("x")), ("name", kmc_text("x"))]))
+        go("z", shelf([("code", kmc_text("z")), ("name", kmc_text("z"))]))
+        go("z again", shelf([("code", kmc_text("z")), ("name", kmc_text("z"))]))
+        go("box", async fn(w) { ignore(w.create_fact("Box", Map([("code", kmc_text("a"))]))) })
+        let full = ctrl.find_records("Full").map(r => @debug.to_string(r.get("code"))).join(",")
+        println("ACC | \{on} | \{what} | \{moment} | \{told.join(" ")} | the view has \{full} | \{kmc_rows(driver, ["Seen"])} | full \{@debug.to_string(ctrl.get_global_value("full"))}")
+      })
+    }
+  }
+}
