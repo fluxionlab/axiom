@@ -45,5 +45,6 @@ for m, k in (("create_fact", "C"), ("create_facts_batch", "B"), ("update_fact", 
     var("l", "names another operation in its error", f'lift_runtime_error("{m}", err)', 'lift_runtime_error("other", err)')
     r = {"create_facts_batch": "recs", "update_fact": "updated", "delete_fact": "deleted", "delete_relation": "deleted"}.get(m)
     if r: var("r", "returns no rows", f"\n  {r}\n}}\n", f"\n  let _ = {r}\n  []\n}}\n")
+    else: var("r", "returns an empty record", "\n  rec\n}\n", "\n  let _ = rec\n  @storage.Record::new()\n}\n")
 (here / "methods-own.json").write_text(json.dumps({"files": load("lane-b-step4/m06/methods.json")["files"], "variants": V}, indent=1, ensure_ascii=False) + "\n")
 print(len(own), len(V))
