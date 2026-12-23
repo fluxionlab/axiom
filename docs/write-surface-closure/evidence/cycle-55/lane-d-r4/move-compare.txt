@@ -186,3 +186,17 @@ OTHER: +    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
 
 allowed removed lines 14, allowed added lines 21, OTHER 45
 Controller definitions of the seven methods left at 87702f60: 0
+
+# the changed lines of all seven, each kind counted
+   7 + let self = self.controller
+   7 + self : TestWriter,
+   7 + self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+   5 + self.storage.table_map(@kernel.Cap::mint()),
+   7 +pub async fn TestWriter::<M>(
+   7 - @kernel.Cap::mint(),
+   7 - for hook in self.hooks {
+   7 - hook.before_commit(tx, events)
+   7 - self : Controller,
+   5 - self.storage.table_map,
+   7 - }
+   7 -pub async fn Controller::<M>(

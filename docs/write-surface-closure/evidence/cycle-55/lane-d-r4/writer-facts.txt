@@ -36,6 +36,16 @@ src/runtime/pkg.generated.mbti:468:pub fn Controller::test_writer(Self, @test_su
 returns TestCap, or has a field of either type, or takes either inside a function type:
 ## (v) the seven signatures against those of Controller on 652d219, the receiver type dropped
 identical
+## the storage of a controller is a private field (HX-127)
+pub struct Controller {
+  schema : @core.Schema
+  priv storage : @storage.ERStorage
+pub fn Controller::storage(
+  self : Controller,
+  _cap : @kernel.Cap,
+) -> @storage.ERStorage {
+  self.storage
+}
 ## callers of notify_before_commit_in_tx, and calls of before_commit
 87702f60:src/async_computations/engine.mbt:1311:      controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
 87702f60:src/async_computations/scheduled_trigger.mbt:2256:    controller.notify_before_commit_in_tx(
