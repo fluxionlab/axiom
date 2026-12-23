@@ -20,7 +20,7 @@
 | 6 | SC-018 至 SC-025 | 造上下文的两个公开入口带能力 | 新增公开的 `ComputationContext::lend`，也交出一个上下文，也带能力，属主相同 |
 
 - 判断 5 的话不是被这次的代码改动弄错的：相关代码在 `39cf46a` 上已经如此，第 54 圈校准时没有写出例外。归类不受影响。
-- 探针（`probe.sh`、`probe.txt`，仓库已有的测试，native）：判断 2、3 由 `src/timers_set_in_migration_test.mbt` 的一个测试证明，两种批大小、两种库，先有一次模拟，钩子对每个计时器仍恰好听到一次；判断 5 由 `src/runtime/computation_declared_target_pinning_test.mbt` 的一个测试证明。
+- 探针（`probe.sh`、`probe.txt`，仓库已有的测试，native）：判断 2、3 由 `src/timers_set_in_migration_test.mbt` 的一个测试证明，两种批大小、两种库，先有一次模拟，钩子对每个计时器仍恰好听到一次（连不上 PostgreSQL 时 `with_isolated_pg_db` 抛错，测试不会通过）；判断 5 由 `src/runtime/computation_declared_target_pinning_test.mbt` 的一个测试证明。
 
 ## 3. 只有位置变了的：每处改动为什么不影响依据里的话
 
@@ -38,11 +38,19 @@
 | 两处调用第一阶段钩子的地方改经 `ask_phase1_hooks`；`RuntimeHook` 多一个 `on_registered` | SC-012 | 钩子收到的是借出的一份，没有属主与许可围栏两点不变；`on_registered` 只收 schema |
 | `AsyncComputationEngine::attach`、`rebuild_context` | SC-004、SC-018 至 SC-025 | 只有注释变了 |
 
-依据没有引到、命令按裸行号找到的声明（`ComputationContext` 的各读写方法、`PinnedHandle` 的方法、`ActionWriteContext` 的读方法、`lift_runtime_error`、`BusinessTransactionScope`、派发的两个函数、`reserve_sequence_range`、`handle_async_return` 等）也读了差异。与依据有关的有一点：handle 与回调现在收到借出的上下文，上下文的写都在 `ComputationContext::write` 里先问规则再发语句。属主照抄自原来的上下文，拒绝时抛错，所以「都先以这个属主问规则，不符即抛错」成立，一字未动。问规则的方法与 `8efac751` 上相同：那时的 `facts.sh`（A5、A7 两份）在 `21e7066f` 上重跑，去掉行号后比较，没有影响依据的差别。
+依据没有引到、命令按裸行号找到的声明（`ComputationContext` 的各读写方法、`PinnedHandle` 的方法、`ActionWriteContext` 的读方法、`lift_runtime_error`、`BusinessTransactionScope`、派发的两个函数、`reserve_sequence_range`、`handle_async_return` 等）也读了差异。与依据有关的有一点：handle 与回调现在收到借出的上下文，上下文的写都在 `ComputationContext::write` 里先问规则再发语句。迁移的 `clear_waiting_timers_in_tx`（`src/migration/computation_succession.mbt:91`）是 P1 新报的写声明，由 C 路登记（`../lane-c-a3-prep/exclusion.md`，在 C 路的分支上）；它只由迁移自己调用，不经上下文，所以「这个上下文放行的写就是各 GUARDED 声明的写」不受影响。属主照抄自原来的上下文，拒绝时抛错，所以「都先以这个属主问规则，不符即抛错」成立，一字未动。问规则的方法与 `8efac751` 上相同：那时的 `facts.sh`（A5、A7 两份）在 `21e7066f` 上重跑，去掉行号后比较，没有影响依据的差别。
 
 ## 4. 查出的问题
 
 没有「应当关闭」的行，没有新的产品缺陷。
+
+**定属主位置的枚举命令已经认不全。** `population.md` 1 节 (iii) 第 4 条的命令只找 `active_owner` 与 `with_owner_scope(`。在 `21e7066f` 上：
+
+- SC-007、SC-008 的两处（`src/migration/keyset_batch.mbt:1586`、`:1682`）与 SC-009 不是模拟的一支（`src/migration/recompute_executor.mbt:4081`）写的是 `rebuild_context(… owner=…)`，命令找不到。
+- 命令多出 `src/runtime/controller.mbt:1615`，它在 `Controller::rebuild_context` 里，该方法已是 HX-203（本项关闭，处置：加闸）。
+- 命令还给出 `src/computations/scoped_sequence.mbt:2353`、`:2415` 两处，提交 `8b7dec24` 加的，两张人口表里都没有这两个位置。属主由 `owner_of_declared_sequence` 从 schema 得出；它们该不该另成行，本步没有裁。
+
+不影响本步各行的归类。M-07 (2) 重新派生之前，要把 `rebuild_context(` 的调用处加进命令，并给这几处定行。
 
 ## 5. 核对
 
@@ -51,6 +59,7 @@
 | 恰好变本步的行，且只变依据栏；没有改的话里，每个位置在 `21e7066f` 上与上次裁定的提交上是同一声明里的同一行文字；改了的话与其中的位置逐条列出 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-r1/check.py 21e7066f` | 23 行，位置 685 个，错误 0（`checks.txt`） |
 | 重新生成 | `bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <目录>` | 再生成一次相同，违例 0 |
 | 沿用判定 | 派发给的命令；改前 `carry-before.txt`，改后 `carry-after.txt` | 改前 23 行重裁，改后 23 行沿用 |
+| 依据里的名字 | 逐个取反引号里的标识符，在 `21e7066f` 的 `src/` 里 `git grep -w` | 只有 `propagate_with_insert_clock` 不在（SC-016、SC-017）；那一句说的是人口派生时的声明，并写明已并回，仍成立 |
 | 已裁各行的位置 | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py` | 218 行，错误 0 |
 
 ## 6. 没有验证的
