@@ -195,6 +195,34 @@ fn BusinessTransactionScope::assert_usable(
 }
 
 ///|
+/// Undoes what was written since `SAVEPOINT sp_name`; `false` where the database refused. What is
+/// left in the transaction is then not known, so it can no longer commit. For an `errdefer`: a
+/// cancellation passes every `catch`, and must not reach the rollback itself.
+async fn BusinessTransactionScope::undo_savepoint(
+  self : BusinessTransactionScope,
+  sp_name : String,
+) -> Bool nocancel {
+  let undone = @async.protect_from_cancel(async fn() -> Bool noraise {
+    try {
+      self.tx.rollback_to_savepoint(sp_name)
+      // Left in place it holds nothing: the next savepoint or the end of the transaction
+      // takes it away
+      self.tx.release_savepoint(sp_name) catch {
+        _ => ()
+      }
+      true
+    } catch {
+      _ => false
+    }
+  })
+  if !undone {
+    self.aborted = true
+  }
+  self.controller.notify_rollback(self.tx.tx_id())
+  undone
+}
+
+///|
 /// Whether something that writes through the scope has not ended.
 fn BusinessTransactionScope::is_running(
   self : BusinessTransactionScope,
@@ -335,6 +363,11 @@ pub async fn BusinessTransactionScope::dispatch(
   defer {
     self.dispatching = false
   }
+  // Under `Continue` a failure is returned, so only a cancellation, or nothing, leaves here
+  errdefer (if self.on_dispatch_error ==
+    BusinessTransactionOnDispatchError::Abort {
+    self.aborted = true
+  })
   let effective_max_retries = match max_retries {
     Some(r) => r
     None => self.max_retries
@@ -378,6 +411,7 @@ pub async fn BusinessTransactionScope::dispatch(
           err => raise RuntimeError::Driver(err)
         }
         try {
+          errdefer self.undo_savepoint(sp_name) |> ignore
           let ro_res = self.controller.execute_readonly_get_dispatch(
             ReadExecutor::Tx(self.tx),
             interaction,
@@ -417,19 +451,7 @@ pub async fn BusinessTransactionScope::dispatch(
           }
           return ro_res
         } catch {
-          err => {
-            let mut sp_rb_ok = true
-            self.tx.rollback_to_savepoint(sp_name) catch {
-              _ => sp_rb_ok = false
-            }
-            if sp_rb_ok {
-              self.tx.release_savepoint(sp_name) catch {
-                _ => ()
-              }
-            }
-            self.controller.notify_rollback(self.tx.tx_id())
-            raise lift_runtime_error(interaction_name, err)
-          }
+          err => raise lift_runtime_error(interaction_name, err)
         }
       }
       _ => ()
@@ -473,7 +495,11 @@ pub async fn BusinessTransactionScope::dispatch(
       self.tx.savepoint(sp_name) catch {
         err => raise RuntimeError::Driver(err)
       }
+      let mut undone = true
       try {
+        errdefer {
+          undone = self.undo_savepoint(sp_name)
+        }
         let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
           self.tx,
           interaction,
@@ -503,18 +529,8 @@ pub async fn BusinessTransactionScope::dispatch(
         break
       } catch {
         err => {
-          let mut sp_rollback_ok = true
-          self.tx.rollback_to_savepoint(sp_name) catch {
-            _ => sp_rollback_ok = false
-          }
-          if sp_rollback_ok {
-            self.tx.release_savepoint(sp_name) catch {
-              _ => ()
-            }
-          }
-          self.controller.notify_rollback(self.tx.tx_id())
           let lifted = lift_runtime_error(interaction_name, err)
-          if sp_rollback_ok && is_bt_savepoint_retryable_error(lifted) {
+          if undone && is_bt_savepoint_retryable_error(lifted) {
             if attempts_done < max_attempts {
               let delay = retry_backoff_delay_ms(
                 self.retry_backoff_ms,
@@ -631,10 +647,7 @@ pub async fn BusinessTransactionScope::dispatch(
         secret_values,
       )
       match self.on_dispatch_error {
-        BusinessTransactionOnDispatchError::Abort => {
-          self.aborted = true
-          raise lifted
-        }
+        BusinessTransactionOnDispatchError::Abort => raise lifted
         BusinessTransactionOnDispatchError::Continue =>
           {
             event_id: "",
@@ -688,34 +701,26 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
     err => raise RuntimeError::Driver(err)
   }
   try {
+    errdefer {
+      let _ = self.undo_savepoint(sp_name)
+      truncate_array(self.deferred, saved_deferred_len)
+      truncate_array(self.deferred_telemetry, saved_telemetry_len)
+      truncate_array(self.pending_blobs_to_delete, saved_blobs_len)
+      truncate_array(self.audit_entries, saved_audit_entries_len)
+      truncate_array(self.audit_events, saved_audit_events_len)
+    }
     let value = f(self)
     self.tx.release_savepoint(sp_name) catch {
       err => raise RuntimeError::Driver(err)
     }
     value
   } catch {
-    err => {
-      let mut sp_rb_ok = true
-      self.tx.rollback_to_savepoint(sp_name) catch {
-        _ => sp_rb_ok = false
-      }
-      if sp_rb_ok {
-        self.tx.release_savepoint(sp_name) catch {
-          _ => ()
-        }
-      }
-      truncate_array(self.deferred, saved_deferred_len)
-      truncate_array(self.deferred_telemetry, saved_telemetry_len)
-      truncate_array(self.pending_blobs_to_delete, saved_blobs_len)
-      truncate_array(self.audit_entries, saved_audit_entries_len)
-      truncate_array(self.audit_events, saved_audit_events_len)
-      self.controller.notify_rollback(self.tx.tx_id())
+    err =>
       raise sanitize_runtime_error_with_keys(
         lift_runtime_error(self.name, err),
         collect_all_schema_secret_keys(self.controller.schema),
         self.known_secret_values,
       )
-    }
   }
 }
 
@@ -1006,7 +1011,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         business_transaction_name=Some(bt.name),
         message="business transaction '" +
           bt.name +
-          "' was aborted by a failed dispatch and cannot commit",
+          "' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
       )
     }
     if !bt.audit_entries.is_empty() &&
