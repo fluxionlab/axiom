@@ -1,0 +1,544 @@
+// Probes of the acceptance of the first part of batch A4 (cycle 55, lane C). Not part of the product; run in a clone only.
+
+///|
+fn zq_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+/// Forwards to `inner`, keeps every statement, and calls `seen` before each and `asked` when the capabilities are read.
+priv struct ZqDriver {
+  inner : &@driver.DatabaseDriver
+  statements : Array[String]
+  transactions : Map[Int64, &@driver.TransactionConn]
+  mut seen : (String) -> Unit
+  mut asked : () -> Unit
+}
+
+///|
+priv struct ZqTx {
+  inner : &@driver.TransactionConn
+  owner : ZqDriver
+}
+
+///|
+fn ZqDriver::over(inner : &@driver.DatabaseDriver) -> ZqDriver {
+  {
+    inner,
+    statements: [],
+    transactions: Map([]),
+    seen: _ => (),
+    asked: () => (),
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn query(self, sql, params) {
+  self.owner.statements.push(sql)
+  (self.owner.seen)(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn execute(self, sql, params) {
+  self.owner.statements.push(sql)
+  (self.owner.seen)(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZqTx with fn rollback_to_savepoint(self, name) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn capabilities(self) {
+  (self.asked)()
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn query(self, sql, params) {
+  self.statements.push(sql)
+  (self.seen)(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn execute(self, sql, params) {
+  self.statements.push(sql)
+  (self.seen)(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let tx = self.inner.begin_transaction(isolation)
+  self.transactions.set(tx.tx_id(), tx)
+  ({ inner: tx, owner: self } : ZqTx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn commit(self, tx) {
+  self.inner.commit(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn rollback(self, tx) {
+  self.inner.rollback(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for ZqDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+///|
+async fn zq_both(body : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  body(lite, "sqlite")
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("c55q", async fn(pg) { body(pg, "pg") })
+}
+
+///|
+fn zq_val(v : @driver.SqlValue?) -> String {
+  match v {
+    None => "none"
+    Some(Text(s)) => s
+    Some(Int(n)) => n.to_string()
+    Some(Float(f)) => f.to_string()
+    Some(Bool(b)) => b.to_string()
+    Some(Null) => "null"
+    Some(_) => "?"
+  }
+}
+
+///|
+/// `Job.mark` is asynchronous with task table `table` ("" is the default name). Everything else reads the relation
+/// `CustTag` or the filtered entity `ActiveDoc`, never `Job`.
+fn zq_schema(table : String) -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zq",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::string("mark", nullable=true),
+          @core.Property::string("other", nullable=true),
+        ]),
+        @core.Entity::new("Cust", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::int(
+            "n_tags",
+            computation=Some(
+              @core.ComputationSpec::Count(
+                @core.CountSpec::new(
+                  record_name="CustTag",
+                  property_name=Some("tags"),
+                ),
+              ),
+            ),
+          ),
+        ]),
+        @core.Entity::new("Tag", properties=[
+          @core.Property::string("label", nullable=true),
+        ]),
+        @core.Entity::new("Doc", properties=[
+          @core.Property::boolean("active", nullable=false),
+          @core.Property::int("score", nullable=true),
+        ]),
+        @core.Entity::filtered(
+          "ActiveDoc",
+          base_entity="Doc",
+          match_exp=@core.BoolExp::atom(
+            "active",
+            @core.MatchOp::Eq(Json::boolean(true)),
+          ),
+        ),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("CustTag"),
+          source="Cust",
+          source_property="tags",
+          target="Tag",
+          target_property="custs",
+          cardinality=@core.Cardinality::ManyToMany,
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new(
+          "g_links",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="CustTag"),
+            ),
+          ),
+        ),
+        @core.RealDictionary::new(
+          "g_docs",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="ActiveDoc"),
+            ),
+          ),
+        ),
+        @core.RealDictionary::new(
+          "g_avg",
+          @core.ScalarType::Float,
+          computation=Some(
+            @core.ComputationSpec::Average(
+              @core.AverageSpec::new(
+                record_name="ActiveDoc",
+                value_field="score",
+              ),
+            ),
+          ),
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="doc_gone",
+          topic="doc.gone",
+          source_record="ActiveDoc",
+          mutation_types=[@core.MutationEventKind::Delete],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("mark_async"),
+          target=@core.BindingTarget::Property(record="Job", property="mark"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="mark_async",
+              async_config=Some(@core.AsyncConfig::new(task_record_name=table)),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// A name that begins with "sync" is computed at once; any other schedules a task. The result is what the worker gave,
+/// after `before_result`, which sees the value the host has now.
+fn zq_def(
+  id : String,
+  property : String,
+  table : String,
+  apply : async (@async_computations.AsyncReturnContext, String) -> String,
+) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    @runtime.ComputationTarget::Property(entity="Job", property~),
+    data_dep_sources=["Job"],
+    config=@core.AsyncConfig::new(task_record_name=table),
+    skip_setup_init=Some(true),
+    compute=async fn(ctx, host) {
+      let row = ctx.find_one("Job", @storage.MatchExp::Eq("id", zq_t(host.unwrap_or(""))))
+      let name = zq_val(row.unwrap().get("name"))
+      if name.has_prefix("sync") {
+        SyncValue(zq_t(name))
+      } else {
+        Async(args=Json::string(name), freshness_key=None)
+      }
+    },
+    async_return=async fn(rc, result, _args) {
+      let given = match result {
+        Some(String(s)) => s
+        _ => "?"
+      }
+      Value(zq_t(apply(rc, given)))
+    },
+  )
+}
+
+///|
+priv struct ZqSet {
+  ctrl : @runtime.Controller
+  engine : @async_computations.AsyncComputationEngine
+  spy : ZqDriver
+}
+
+///|
+async fn zq_make(
+  db : &@driver.DatabaseDriver,
+  table : String,
+  apply : async (@async_computations.AsyncReturnContext, String) -> String,
+) -> ZqSet {
+  let schema = zq_schema(table)
+  let spy = ZqDriver::over(db)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    spy,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(zq_def("mark_async", "mark", table, apply))
+  engine.attach(ctrl)
+  @async_computations.OutboxEngine::new(schema).attach(ctrl)
+  { ctrl, engine, spy }
+}
+
+///|
+fn ZqSet::write(self : ZqSet) -> @runtime.TestWriter {
+  self.ctrl.test_writer(@test_support.TestCap::mint())
+}
+
+///|
+async fn ZqSet::mark(self : ZqSet, id : String) -> String {
+  match self.ctrl.find_one("Job", @storage.MatchExp::Eq("id", zq_t(id))) {
+    Some(row) => zq_val(row.get("mark"))
+    None => "no row"
+  }
+}
+
+///|
+async fn ZqSet::derived(self : ZqSet) -> String {
+  let c = self.ctrl.find_one("Cust", @storage.MatchExp::Eq("id", zq_t("c1")))
+  let out = self.spy.inner.query("SELECT \"record_id\" FROM \"_Outbox_\" ORDER BY \"id\"", [])
+  "g_links " +
+  zq_val(self.ctrl.get_global_value("g_links")) +
+  " (rows \{self.ctrl.find_relations("CustTag").length()}), c1.n_tags " +
+  zq_val(c.unwrap().get("n_tags")) +
+  ", g_docs " +
+  zq_val(self.ctrl.get_global_value("g_docs")) +
+  " (rows \{self.ctrl.count("ActiveDoc")}), g_avg " +
+  zq_val(self.ctrl.get_global_value("g_avg")) +
+  ", outbox " +
+  out.map(r => zq_val(r.get("record_id"))).join(",")
+}
+
+///|
+/// The task table is named like the relation, like the filtered entity, or left to its default (the control).
+async test "c55q cleanup and logical names" {
+  zq_both(async fn(db, dbname) {
+    for table in ["", "CustTag", "ActiveDoc"] {
+      let run = async fn(inner : &@driver.DatabaseDriver) {
+        let label = "Q1 \{dbname} task table \"\{table}\""
+        let z = zq_make(inner, table, async fn(_rc, s) { s }) catch {
+          err => {
+            println("\{label}: refused before setup: \{@debug.to_string(err)}")
+            return
+          }
+        }
+        z.ctrl.setup() catch {
+          err => {
+            println("\{label}: setup refused: \{@debug.to_string(err)}")
+            return
+          }
+        }
+        let w = z.write()
+        let _ = w.create_fact("Cust", Map([("id", zq_t("c1"))]))
+        for t in ["t1", "t2", "t3"] {
+          let _ = w.create_fact("Tag", Map([("id", zq_t(t))]))
+          let _ = w.create_relation("CustTag", "c1", t)
+        }
+        for i in 0..<3 {
+          let _ = w.create_fact(
+            "Doc",
+            Map([
+              ("active", @driver.SqlValue::Bool(true)),
+              ("score", @driver.SqlValue::Int(10L)),
+            ]),
+          )
+          let _ = i
+        }
+        for j in ["j1", "j2"] {
+          let _ = w.create_fact("Job", Map([("id", zq_t(j)), ("name", zq_t("n"))]))
+        }
+        for task in z.engine.list_tasks(z.spy, "mark_async") {
+          let _ = z.engine.complete_task_as_worker(
+            z.spy, "mark_async", task.id, Json::string("done"),
+          )
+          let _ = z.engine.handle_async_return(z.ctrl, "mark_async", task.id)
+        }
+        println("\{label} before: " + z.derived())
+        let report = z.engine.cleanup_async_tasks(z.ctrl) catch {
+          err => {
+            println("\{label} cleanup raised \{@debug.to_string(err)}; after: " + z.derived())
+            return
+          }
+        }
+        println("\{label} cleaned \{report[0].removed}: " + z.derived())
+        let _ = w.create_fact("Tag", Map([("id", zq_t("t4"))]))
+        let _ = w.create_relation("CustTag", "c1", "t4")
+        let _ = w.create_fact(
+          "Doc",
+          Map([
+            ("active", @driver.SqlValue::Bool(true)),
+            ("score", @driver.SqlValue::Int(10L)),
+          ]),
+        )
+        println("\{label} one more of each: " + z.derived())
+      }
+      if dbname == "pg" {
+        @driver.with_isolated_pg_db("c55q", async fn(pg) { run(pg) })
+      } else {
+        let lite = @driver.SqliteDriver::open_memory()
+        run(lite)
+        @driver.DatabaseDriver::close(lite)
+      }
+      let _ = db
+    }
+  })
+}
+
+///|
+/// A task that is already applied, completed again and handed in again.
+async test "c55q completed twice" {
+  for how in ["same result", "other result", "adds to the host's value", "a synchronous value since", "a newer task since", "control: handed in again only"] {
+    zq_both(async fn(db, dbname) {
+      let label = "Q2 \{dbname} \{how}"
+      let adds = how == "adds to the host's value"
+      let z = zq_make(db, "", async fn(rc, s) {
+        if !adds {
+          return s
+        }
+        let row = rc.comp_ctx.find_one("Job", @storage.MatchExp::Eq("id", zq_t("j1")))
+        let was = match row.unwrap().get("mark") {
+          Some(Text(m)) => m
+          _ => ""
+        }
+        was + "+" + s
+      })
+      z.ctrl.setup()
+      let w = z.write()
+      let _ = w.create_fact("Job", Map([("id", zq_t("j1")), ("name", zq_t("n"))]))
+      let id = z.engine.list_tasks(z.spy, "mark_async")[0].id
+      let _ = z.engine.complete_task_as_worker(z.spy, "mark_async", id, Json::string("A"))
+      let first = z.engine.handle_async_return(z.ctrl, "mark_async", id)
+      let mark1 = z.mark("j1")
+      if how == "a synchronous value since" {
+        let _ = w.update_fact("Job", @storage.MatchExp::Eq("id", zq_t("j1")), Map([("name", zq_t("sync-B"))]))
+      }
+      if how == "a newer task since" {
+        let _ = w.update_fact("Job", @storage.MatchExp::Eq("id", zq_t("j1")), Map([("name", zq_t("m"))]))
+        let tasks = z.engine.list_tasks(z.spy, "mark_async")
+        let newer = tasks[tasks.length() - 1].id
+        let _ = z.engine.complete_task_as_worker(z.spy, "mark_async", newer, Json::string("C"))
+        let _ = z.engine.handle_async_return(z.ctrl, "mark_async", newer)
+      }
+      let mark2 = z.mark("j1")
+      let changed = if how.has_prefix("control") {
+        0L
+      } else {
+        z.engine.complete_task_as_worker(
+          z.spy, "mark_async", id, Json::string(if how == "other result" { "B" } else { "A" }),
+        )
+      }
+      let again = z.engine.handle_async_return(z.ctrl, "mark_async", id)
+      println(
+        "\{label}: first \{@debug.to_string(first)} mark \{mark1}; then mark \{mark2}; completed again, rows \{changed}; second \{@debug.to_string(again)} mark " +
+        z.mark("j1"),
+      )
+    })
+  }
+}
+
+///|
+/// A definition registered while the engine is going through its entries. `late_tasks` is declared by nothing.
+async test "c55q registered on the way" {
+  for place in ["setup", "delete of a host", "cleanup, at capabilities"] {
+    zq_both(async fn(db, dbname) {
+      let label = "Q3 \{dbname} \{place}"
+      let z = zq_make(db, "", async fn(_rc, s) { s })
+      let mut registered = false
+      let late = () => {
+        if !registered {
+          registered = true
+          z.engine.register(zq_def("late", "other", "late_tasks", async fn(_rc, s) { s })) catch {
+            err => println("\{label} register raised \{@debug.to_string(err)}")
+          }
+        }
+      }
+      let on_task_table = (sql : String) => {
+        if sql.contains("_AsyncTask_Job_mark") {
+          late()
+        }
+      }
+      if place == "setup" {
+        z.spy.seen = on_task_table
+      }
+      let mut end = "ok"
+      z.ctrl.setup() catch {
+        err => end = "setup raised \{@debug.to_string(err)}"
+      }
+      if place != "setup" {
+        let w = z.write()
+        let _ = w.create_fact("Job", Map([("id", zq_t("j1")), ("name", zq_t("n"))]))
+        z.spy.statements.clear()
+        if place == "delete of a host" {
+          z.spy.seen = on_task_table
+          let _ = w.delete_fact("Job", @storage.MatchExp::Eq("id", zq_t("j1"))) catch {
+            err => {
+              end = "delete raised \{@debug.to_string(err)}"
+              []
+            }
+          }
+        } else {
+          z.spy.asked = late
+          let _ = z.engine.cleanup_async_tasks(z.ctrl) catch {
+            err => {
+              end = "cleanup raised \{@debug.to_string(err)}"
+              []
+            }
+          }
+        }
+      }
+      z.spy.seen = _ => ()
+      z.spy.asked = () => ()
+      let on_late = z.spy.statements.filter(s => s.contains("late_tasks")).length()
+      let after = try {
+        let _ = z.engine.cleanup_async_tasks(z.ctrl)
+        "accepted"
+      } catch {
+        InvalidConfiguration(_) => "refused"
+        err => "raised \{@debug.to_string(err)}"
+      }
+      println(
+        "\{label}: registered \{registered}, \{end}; statements on late_tasks \{on_late}; the next use of the engine \{after}",
+      )
+    })
+  }
+}

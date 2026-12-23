@@ -1,0 +1,83 @@
+// Probe. Copy to src/zz_probe_rt_test.mbt and run it alone; it uses helpers of
+// computation_timer_migration_test.mbt.
+// Does a RealTime computation still tick after a migration that makes it anew?
+
+///|
+fn zr_schema(
+  bindings : Array[(String, String, String?)],
+) -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zr",
+      entities=[
+        @core.Entity::new("Host", properties=[
+          @core.Property::int("due"),
+          @core.Property::int("n", nullable=true),
+          @core.Property::int("m", nullable=true),
+        ]),
+      ],
+      computation_bindings=bindings.map(b => {
+        @core.ComputationBinding::new(
+          id=Some(b.0),
+          target=ctm_column("Host", b.1),
+          spec=RealTime(
+            @core.RealTimeSpec::new(
+              callback_name="now",
+              next_recompute_name=Some("due"),
+              attribute_query=["due"],
+            ),
+          ),
+          version=b.2,
+        )
+      }),
+    ),
+  ])
+}
+
+///|
+async test "zz probe: RealTime after a migration" {
+  let cases : Array[(String, Array[(String, String, String?)])] = [
+    ("nothing changes", [("rt", "n", None), ("other", "m", None)]),
+    ("another version", [("rt", "n", Some("2"))]),
+    ("another id on the target", [("rt2", "n", None)]),
+    ("another target", [("rt", "m", None)]),
+  ]
+  for moved_before in [false, true] {
+  for case in cases {
+    for batch_size in ctm_batch_sizes {
+      css_on_both("zr", async fn(driver) {
+        let (v1, _) = ctm_controller(driver, zr_schema([("rt", "n", None)]), [])
+        let _ = @migration.MigrationEngine::new().setup(
+          v1,
+          options=@migration.SetupMigrationOptions::install(),
+        )
+        let _ = v1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "Host",
+            Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+          )
+        if moved_before {
+          // The timer has been moved once, so that its fence is not the first.
+          let _ = v1
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "Host",
+              Eq("id", css_text("r1")),
+              Map([("due", css_int(4_000L))]),
+            )
+        }
+        let before = ctm_waiting(driver)
+        let (v2, engine) = ctm_controller(driver, zr_schema(case.1), [])
+        ctm_migrate(v2, batch_size)
+        let after = ctm_waiting(driver)
+        let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+        let row = v2.find_records("Host")[0]
+        println(
+          "\{case.0} [\{if driver.dialect() is Sqlite { "sqlite" } else { "pg" }}, batches \{batch_size is Some(_)}, moved before \{moved_before}]: waiting \{Debug::to_repr(before)} -> \{Debug::to_repr(after)}; after the drain at 5000 n=\{Debug::to_repr(row.get("n"))} m=\{Debug::to_repr(row.get("m"))}",
+        )
+      })
+    }
+  }
+  }
+}

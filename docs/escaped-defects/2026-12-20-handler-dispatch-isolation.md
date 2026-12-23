@@ -55,7 +55,7 @@ fix-commit: 3b5e706
     | 调用方 | 事务 | 本修复 |
     |---|---|---|
     | `Controller::dispatch`（`controller.mbt`） | 自开事务，经 `run_with_transaction_retry` | 适用 |
-    | `BusinessTransactionScope::dispatch`（`business_transaction.mbt`） | 在外层业务事务内以 `SAVEPOINT` 执行，隔离级由外层事务决定 | 不适用：按本修复所属任务的范围判定，业务事务内写入的隔离级不在范围内 |
+    | `BusinessTransactionScope::dispatch`（`business_transaction.mbt`） | 在外层业务事务内以 `SAVEPOINT` 执行，隔离级由外层事务决定 | 不适用：按本修复所属任务的范围判定，业务事务内写入的隔离级不在范围内；后来由 `2026-12-20-business-transaction-dispatch-isolation.md` 修复：低于要求时拒绝 |
 
     `dispatch_event_source` 不执行处理器（事件源没有处理器注册入口），隔离级不变。`Get` 交互不能注册处理器（`register_action` 拒绝）。
 - red-first 证明（修复后；命令与结果）：

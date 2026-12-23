@@ -1,0 +1,50 @@
+# git merge-tree --write-tree
+## a7ce5371 with lane-b 2795fdfa
+2ed6753d9ecf16290743bc7de62f60c8cf0109ed
+
+Auto-merging docs/write-surface-closure/population-additions.md
+Auto-merging src/runtime/controller.mbt
+Auto-merging src/runtime/pkg.generated.mbti
+exit 0
+## a7ce5371 with lane-d 762edcfb
+f75224e9631be538073f7aa1bf0db007a0f5ae17
+
+Auto-merging docs/write-surface-closure/population-additions.md
+Auto-merging src/runtime/controller.mbt
+Auto-merging src/runtime/pkg.generated.mbti
+Auto-merging src/runtime/protocol.mbt
+exit 0
+
+# 261d8e58, lane-d 762edcfb and lane-b ac98f230 together, in a clone; one conflict, in docs/write-surface-closure/population-additions.md between lane-d and lane-b
+$ moon test --target native src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+$ moon test --target native src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+$ moon test --target native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+$ moon test --target native src/computation_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target native src/async_computations/scheduled_trigger_test.mbt
+Total tests: 13, passed: 13, failed: 0.
+$ moon test --target native src/async_computations/engine_schema_mismatch_test.mbt
+Total tests: 20, passed: 20, failed: 0.
+$ moon test --target native src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target native src/migration/computation_replaced_wbtest.mbt
+Total tests: 14, passed: 14, failed: 0.
+$ moon test --target js src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+$ moon test --target js src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+$ moon test --target js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+$ moon test --target js src/computation_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target js src/async_computations/scheduled_trigger_test.mbt
+Total tests: 13, passed: 13, failed: 0.
+$ moon test --target js src/async_computations/engine_schema_mismatch_test.mbt
+Total tests: 20, passed: 20, failed: 0.
+$ moon test --target js src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ moon test --target js src/migration/computation_replaced_wbtest.mbt
+Total tests: 14, passed: 14, failed: 0.

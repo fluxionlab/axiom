@@ -1,9 +1,30 @@
 id	verdict	disposition	step	last adjudicated on	parts	reasons
 TR-032	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-TR-054	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-TR-071	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/computations{fn allocate_steps_in_tx_for_spec}
-TR-148	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-SC-015	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-OV-002	沿用	不关闭	不再裁定	39cf46a	39cf46a	-
-# 重裁 1: TR-071
-# 沿用 5: TR-032 TR-054 TR-148 SC-015 OV-002
+TR-054	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
+TR-071	沿用	不关闭	不再裁定	4219524	a71651b,4219524	-
+TR-145	沿用	不关闭	不再裁定	4219524	4219524	-
+TR-146	沿用	不关闭	不再裁定	4219524	4219524	-
+TR-148	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
+TR-149	沿用	不关闭	不再裁定	4219524	4219524	-
+TR-150	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-151	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-152	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-153	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-154	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-155	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-156	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-157	沿用	不关闭	不再裁定	4219524	0a81e35,4219524	-
+TR-163	沿用	加闸	不再裁定	4219524	4219524	-
+SC-007	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-008	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-009	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-011	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-012	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-013	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-014	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-015	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{fn Controller::propagate_mutations_with_phase1_in_tx} ; gone[cite]:src/runtime{fn Scheduler::propagate_with_insert_clock} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope}
+SC-016	沿用	不关闭	不再裁定	4219524	4219524	-
+SC-017	沿用	不关闭	不再裁定	4219524	4219524	-
+OV-002	重裁	不关闭	不再裁定	39cf46a	39cf46a	differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{type ComputationContext} ; differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn ComputationContext::with_owner_scope} ; gone[cite]:src/runtime{fn Scheduler::propagate_with_insert_clock} ; differs[cite]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+# 重裁 4: TR-054 TR-148 SC-015 OV-002
+# 沿用 23: TR-032 TR-071 TR-145 TR-146 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-163 SC-007 SC-008 SC-009 SC-011 SC-012 SC-013 SC-014 SC-016 SC-017

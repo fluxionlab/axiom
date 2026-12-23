@@ -1,0 +1,44 @@
+same	src/async_computations/external_process.mbt:936-1000	async fn cancel_pending_external_process_timeouts_in_tx(	TR-018,TR-019
+same	src/async_computations/external_process.mbt:1603-1990	async fn settle_external_process_impl(	TR-018,TR-019
+same	src/async_computations/external_process.mbt:1991-2011	pub async fn ExternalProcessEngine::settle_external_process(	TR-018
+same	src/async_computations/external_process.mbt:2012-2030	pub async fn settle_external_process(	TR-019
+same	src/async_computations/field_patch_eval.mbt:1218-1240	fn eval_field_patches(	TR-018,TR-019
+same	src/async_computations/managed_effects_ddl.mbt:1-4	pub let outbox_table_name : String = "_Outbox_"	TR-028,TR-029,TR-030,TR-033,TR-034
+same	src/async_computations/managed_effects_ddl.mbt:5-8	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"	TR-036,TR-040,TR-041,TR-042
+same	src/async_computations/managed_effects_ddl.mbt:27-173	pub fn compile_outbox_ddl(	TR-028,TR-029,TR-030,TR-033,TR-034
+same	src/async_computations/managed_effects_ddl.mbt:174-313	pub fn compile_scheduled_trigger_ddl(	TR-036,TR-040,TR-041,TR-042
+same	src/async_computations/outbox.mbt:34-42	pub fn OutboxStatus::is_terminal(self : OutboxStatus) -> Bool {	TR-034
+same	src/async_computations/outbox.mbt:2669-2990	pub async fn OutboxEngine::claim_outbox_batch_in_tx(	TR-028,TR-029
+same	src/async_computations/outbox.mbt:3041-3095	pub async fn OutboxEngine::claim_outbox_batch(	TR-029
+same	src/async_computations/outbox.mbt:3096-3165	pub async fn OutboxEngine::ack_outbox(	TR-030
+same	src/async_computations/outbox.mbt:3622-3707	pub async fn OutboxEngine::replay_dead_letter(	TR-033
+same	src/async_computations/outbox.mbt:3708-3779	pub async fn OutboxEngine::cleanup_terminal_entries(	TR-034
+same	src/async_computations/pkg.generated.mbti:59-59	tx : &@driver.TransactionConn	TR-028,TR-036
+same	src/async_computations/scheduled_trigger.mbt:45-56	pub fn ScheduledTriggerStatus::is_terminal(	TR-042
+same	src/async_computations/scheduled_trigger.mbt:372-517	async fn upsert_scheduled_trigger_in_tx(	TR-036
+same	src/async_computations/scheduled_trigger.mbt:518-565	async fn cancel_scheduled_trigger_by_key_in_tx(	TR-036
+same	src/async_computations/scheduled_trigger.mbt:1048-1083	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(	TR-036
+same	src/async_computations/scheduled_trigger.mbt:4263-4271	fn external_process_settled_dict_key(	TR-018,TR-019
+same	src/async_computations/scheduled_trigger.mbt:4959-5004	pub async fn ScheduledTriggerEngine::reclaim_expired_leases(	TR-040
+same	src/async_computations/scheduled_trigger.mbt:5005-5054	pub async fn ScheduledTriggerEngine::cancel_trigger(	TR-041
+same	src/async_computations/scheduled_trigger.mbt:5055-5121	pub async fn ScheduledTriggerEngine::cleanup_terminal_triggers(	TR-042
+same	src/core/compile.mbt:1805-1994	fn validate_external_processes(	TR-018,TR-019
+same	src/runtime/pkg.generated.mbti:417-417	pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver	TR-029,TR-030,TR-033,TR-034,TR-040,TR-041,TR-042
+same	src/runtime/pkg.generated.mbti:906-906	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-029,TR-030,TR-033,TR-034,TR-040,TR-041,TR-042
+same	src/runtime/pkg.generated.mbti:908-908	async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit r	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:909-909	async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) ->	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:910-910	async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit 	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:935-935	async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise Runti	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:936-936	async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise R	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:951-951	async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError	TR-029,TR-030,TR-033,TR-034,TR-040,TR-041,TR-042
+same	src/runtime/pkg.generated.mbti:953-953	async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise Runt	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:956-956	async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit r	TR-028,TR-036
+same	src/runtime/pkg.generated.mbti:962-962	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupActi	TR-029,TR-030,TR-033,TR-034,TR-040,TR-041,TR-042
+same	src/runtime/pkg.generated.mbti:963-963	async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise	TR-029,TR-030,TR-033,TR-034,TR-040,TR-041,TR-042
+same	src/runtime/protocol.mbt:182-205	pub fn ComputationContext::new(	TR-036
+same	src/runtime/protocol.mbt:547-568	pub fn ComputationContext::require_own_timer(	TR-036
+same	src/runtime/protocol.mbt:575-589	pub fn ComputationContext::own_timer(	TR-036
+same	src/runtime/write_authorization.mbt:36-44	pub fn ComputationOwner::of_handle(	TR-036
+same	src/runtime/write_authorization.mbt:150-344	pub fn authorize_computation_write(	TR-036
+same	src/storage/internal_state_key.mbt:514-517	pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"	TR-018,TR-019
+# batch A2: rows 26, adjudicated 11, declarations cited 43, text not found on a71651b: 0

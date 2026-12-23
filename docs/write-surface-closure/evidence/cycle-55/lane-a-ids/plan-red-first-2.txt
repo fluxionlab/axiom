@@ -1,0 +1,45 @@
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c 'a cycle of two columns*'
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c 'a cycle of two columns*'
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 5edd212c 'a cycle of two columns*'
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c 'the order of a plan shows each view*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c 'the order of a plan shows each view*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 5edd212c 'the order of a plan shows each view*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c '*column of a relation is taken*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c '*column of a relation is taken*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 5edd212c '*column of a relation is taken*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target native src/core 5edd212c '*wherever they stand*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src/core 5edd212c '*wherever they stand*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target wasm-gc src/core 5edd212c '*wherever they stand*'
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

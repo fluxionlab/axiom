@@ -1,0 +1,134 @@
+// A callback of a built-in Transform sets a timer through the context it is
+// given; the version before had no engine for timers on the database. The next
+// version adds the Transform together with the engine.
+
+///|
+fn zq_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+  engine : Bool,
+) -> @runtime.Controller {
+  let clock = @runtime.ManualClock::new(initial_ms=100L)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_transform_property("tf", fn(ctx, row) {
+    if row is Some(row) && row.id() is Some(id) {
+      ctx.schedule_timer(host_id=Some(id), due_at_ms=4_000L)
+    }
+    Some(css_int(7))
+  })
+  callbacks.register_transform_data("rows", fn(ctx, row) {
+    ctx.schedule_timer(host_id=row.id(), due_at_ms=4_000L)
+    []
+  })
+  callbacks.register_keyed_projection("keyed", fn(ctx, _alias, row, _deps) {
+    ctx.schedule_timer(host_id=row.id(), due_at_ms=4_000L)
+    [@computations.TransformRowOutput::entity(Map([("a", css_text("x"))]))]
+  })
+  callbacks.register_state_mutation("begin", fn(ctx, _host, _state, _event) {
+    ctx.schedule_timer(host_id=None, due_at_ms=4_000L)
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  if engine {
+    @axiom.ScheduledTriggerEngine::new(schema, clock~).attach(ctrl)
+  }
+  ctrl
+}
+
+///|
+async test "zq a Transform that sets a timer" {
+  let spec = (name : String) => {
+    @core.ComputationSpec::Transform(
+      @core.TransformSpec::new(
+        track=DataTrack(record_name="Host", attribute_query=["due"]),
+        callback_name=name,
+      ),
+    )
+  }
+  let shapes : Array[(String, @core.ComputationBinding)] = [
+    ("a column", @core.ComputationBinding::new(id=Some("tf"), target=ctm_column("Host", "n"), spec=spec("tf"))),
+    ("an entity", @core.ComputationBinding::new(id=Some("tf"), target=Entity("Made"), spec=spec("rows"))),
+    (
+      "a keyed projection",
+      @core.ComputationBinding::new(
+        id=Some("tf"),
+        target=Entity("Made"),
+        spec=KeyedProjection(
+          @core.KeyedProjectionSpec::single_source(
+            record_name="Host",
+            key_properties=["a"],
+            callback_name="keyed",
+            attribute_query=["due"],
+          ),
+        ),
+      ),
+    ),
+    (
+      "a state machine",
+      @core.ComputationBinding::new(
+        id=Some("tf"),
+        target=Entity("Made"),
+        spec=StateMachine(
+          @core.StateMachineSpec::new(
+            states=[@core.StateNodeSpec::new("on", compute_value_name=Some("begin"))],
+            initial_state="on",
+            transfers=[
+              @core.StateTransferSpec::new(
+                current="on",
+                next="on",
+                trigger_record=@core.interaction_event_entity_name,
+                target_id_path="id",
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ]
+  let tables = async fn(driver : &@driver.DatabaseDriver) -> Bool {
+    css_outcome(async fn() raise Error {
+      let _ = driver.query("SELECT 1 FROM \"_ScheduledTrigger_\"", [])
+    }) ==
+    "accepted"
+  }
+  for shape in shapes {
+    for batch in zz_batches {
+      css_on_both("zz_q", async fn(driver) {
+        let name = "Q \{shape.0}"
+        let bare = zz_schema([])
+        let v1 = zq_controller(driver, bare, false)
+        let options = @migration.SetupMigrationOptions::install()
+        let _ = @migration.MigrationEngine::new().setup(v1, options~)
+        let _ = v1.test_writer(@test_support.TestCap::mint()).create_fact(
+          "Host", Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+        )
+        let next = zz_schema([shape.1])
+        // Once more after a failure, as an operator would.
+        for attempt in ["first", "again"] {
+          let outcome = css_outcome(async fn() raise Error {
+            ctm_migrate(zq_controller(driver, next, true), batch)
+          })
+          let there = tables(driver)
+          zz_say(name, batch, driver, "\{attempt}: \{outcome.replace_all(old="\n", new=" ")}, a table \{there}\{if there { ", waiting \{ctm_waiting(driver)}" } else { "" }}")
+        }
+        // The same in a dispatch, on a database the engine was set up on.
+        let sqlite = @driver.SqliteDriver::open_memory()
+        let d2 : &@driver.DatabaseDriver = sqlite
+        let c2 = zq_controller(d2, next, true)
+        let _ = @migration.MigrationEngine::new().setup(c2, options=@migration.SetupMigrationOptions::install())
+        let _ = c2.test_writer(@test_support.TestCap::mint()).create_fact(
+          "Host", Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+        )
+        zz_say(name, batch, driver, "in a dispatch: waiting \{ctm_waiting(d2)}")
+        d2.close()
+      })
+    }
+  }
+}

@@ -1,0 +1,88 @@
+$ [base 5edd212c] moon test --target native src/core/zz_acc_ids_test.mbt src/core/zz_acc_cycle_test.mbt
+pairs: accepted 6510, refused 588, of them only for the computation id 0; wrong 72
+(
+  Global("g"),
+  Some("Acct.name"),
+  Property(record="Acct", property="name"),
+  None,
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.name"),
+  Property(record="Acct", property="name"),
+  Some("property:Acct.name"),
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.note"),
+  Property(record="Acct", property="note"),
+  None,
+  true,
+)
+(
+  Global("g"),
+  Some("Acct.note"),
+  Property(record="Acct", property="note"),
+  Some("property:Acct.note"),
+  true,
+)
+(
+  Global("g"),
+  Some("Tie.note"),
+  Property(record="Tie", property="note"),
+  None,
+  true,
+)
+entity, id gone: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "gone", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> gone -> entity:ItemView",)
+entity, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+entity, id entity:ItemView: the cycle is accepted
+entity, id entity:ItemView: no cycle, Do runs under ReadCommitted, reaches [entity:ItemView, entity:ItemView]
+relation, id gone: refused CyclicDependency(  cycle_path=["relation:LinkView", "behind", "gone", "relation:LinkView"],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> gone -> relation:LinkView",)
+relation, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+relation, id relation:LinkView: the cycle is accepted
+relation, id relation:LinkView: no cycle, Do runs under ReadCommitted, reaches [relation:LinkView, relation:LinkView]
+[fluxionlab/axiom] test core/zz_acc_ids_test.mbt:87 ("zz ids: a pair of bindings compiles exactly when both kinds of id differ") failed: src/core/zz_acc_ids_test.mbt:140:3-140:31@fluxionlab/axiom FAILED: `72 != 0`
+diff:
+-72 +0
+[fluxionlab/axiom] test core/zz_acc_ids_test.mbt:144 ("zz ids: inline declarations, three bindings, several modules") failed: src/core/zz_acc_ids_test.mbt:156:9-156:97@fluxionlab/axiom FAILED: `("Acct.name", "Acct.name", true) != ("Acct.name", "Acct.name", false)`
+diff:
+("Acct.name", "Acct.name", -true +false)
+[fluxionlab/axiom] test core/zz_acc_cycle_test.mbt:87 ("zz cycle: through a view, from the column that says a row is deleted") failed: src/core/zz_acc_cycle_test.mbt:111:3-111:72@fluxionlab/axiom FAILED: `2 != 0`
+diff:
+-2 +0
+Total tests: 3, passed: 0, failed: 3.
+$ [fix dec3adfb] moon test --target native src/core/zz_acc_ids_test.mbt src/core/zz_acc_cycle_test.mbt
+pairs: accepted 6438, refused 660, of them only for the computation id 72; wrong 0
+entity, id gone: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "gone", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> gone -> entity:ItemView",)
+entity, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+entity, id entity:ItemView: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "entity:ItemView", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> entity:ItemView -> entity:ItemView",)
+entity, id entity:ItemView: no cycle, Do runs under Serializable, reaches [entity:ItemView, behind]
+relation, id gone: refused CyclicDependency(  cycle_path=["relation:LinkView", "behind", "gone", "relation:LinkView"],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> gone -> relation:LinkView",)
+relation, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+relation, id relation:LinkView: refused CyclicDependency(  cycle_path=[    "relation:LinkView",    "behind",    "relation:LinkView",    "relation:LinkView",  ],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> relation:LinkView -> relation:LinkView",)
+relation, id relation:LinkView: no cycle, Do runs under Serializable, reaches [relation:LinkView, behind]
+Total tests: 3, passed: 3, failed: 0.
+$ [fix dec3adfb] moon test --target js src/core/zz_acc_ids_test.mbt src/core/zz_acc_cycle_test.mbt
+pairs: accepted 6438, refused 660, of them only for the computation id 72; wrong 0
+entity, id gone: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "gone", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> gone -> entity:ItemView",)
+entity, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+entity, id entity:ItemView: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "entity:ItemView", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> entity:ItemView -> entity:ItemView",)
+entity, id entity:ItemView: no cycle, Do runs under Serializable, reaches [entity:ItemView, behind]
+relation, id gone: refused CyclicDependency(  cycle_path=["relation:LinkView", "behind", "gone", "relation:LinkView"],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> gone -> relation:LinkView",)
+relation, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+relation, id relation:LinkView: refused CyclicDependency(  cycle_path=[    "relation:LinkView",    "behind",    "relation:LinkView",    "relation:LinkView",  ],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> relation:LinkView -> relation:LinkView",)
+relation, id relation:LinkView: no cycle, Do runs under Serializable, reaches [relation:LinkView, behind]
+Total tests: 3, passed: 3, failed: 0.
+$ [fix dec3adfb] moon test --target wasm-gc src/core/zz_acc_ids_test.mbt src/core/zz_acc_cycle_test.mbt
+pairs: accepted 6438, refused 660, of them only for the computation id 72; wrong 0
+entity, id gone: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "gone", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> gone -> entity:ItemView",)
+entity, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+entity, id entity:ItemView: refused CyclicDependency(  cycle_path=["entity:ItemView", "behind", "entity:ItemView", "entity:ItemView"],  detail="cyclic computation dependency detected: entity:ItemView -> behind -> entity:ItemView -> entity:ItemView",)
+entity, id entity:ItemView: no cycle, Do runs under Serializable, reaches [entity:ItemView, behind]
+relation, id gone: refused CyclicDependency(  cycle_path=["relation:LinkView", "behind", "gone", "relation:LinkView"],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> gone -> relation:LinkView",)
+relation, id gone: no cycle, Do runs under Serializable, reaches [gone, behind]
+relation, id relation:LinkView: refused CyclicDependency(  cycle_path=[    "relation:LinkView",    "behind",    "relation:LinkView",    "relation:LinkView",  ],  detail="cyclic computation dependency detected: relation:LinkView -> behind -> relation:LinkView -> relation:LinkView",)
+relation, id relation:LinkView: no cycle, Do runs under Serializable, reaches [relation:LinkView, behind]
+Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,90 @@
+$ [fix 94db01e2] moon test --target native src/zz_acc_table_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target native src/zz_acc_timers_test.mbt
+  Total tests: 5, passed: 5, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target native src/zz_acc_tasks_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target native src/zz_acc_swap_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target js src/zz_acc_table_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target js src/zz_acc_timers_test.mbt
+  Total tests: 5, passed: 5, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target js src/zz_acc_tasks_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+$ [fix 94db01e2] moon test --target js src/zz_acc_swap_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: accepted, a table true, waiting [tf - r1 4000]
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: accepted, a table true, waiting [tf - r1 4000]
+Q a column | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: accepted, a table true, waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: accepted, a table true, waiting [tf - r1 4000]
+Q an entity | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - r1 4000]
+Q a keyed projection | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: UnrebuildableComputation( data_context="entity:Made", computation_id="tf", reason="entity/relation computed output 'entity:Made' requires a data-based Transform or an approved event-rebuild-handler", ), a table false
+Q a keyed projection | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: UnrebuildableComputation( data_context="entity:Made", computation_id="tf", reason="entity/relation computed output 'entity:Made' requires a data-based Transform or an approved event-rebuild-handler", ), a table false
+Q a keyed projection | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - r1 4000]
+Q a state machine | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | first: Failure("src/computation_timer_migration_test.mbt:196:16-196:45@fluxionlab/axiom FAILED: EventRebuildHandler(\n data_context=\"entity:Made\",\n reason=\"event-based computation needs an external migration rebuild handler\",\n)"), a table false
+Q a state machine | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | again: Failure("src/computation_timer_migration_test.mbt:196:16-196:45@fluxionlab/axiom FAILED: EventRebuildHandler(\n data_context=\"entity:Made\",\n reason=\"event-based computation needs an external migration rebuild handler\",\n)"), a table false
+Q a state machine | 8 runs: native, one tx, sqlite; native, one tx, pg; native, batches, sqlite; native, batches, pg; js, one tx, sqlite; js, one tx, pg; js, batches, sqlite; js, batches, pg | in a dispatch: waiting [tf - - 4000]
+T1 default id of a column, taken by another column | 8 runs | [still - r1 2000, Host.a - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T7 RealTime, another column, changed | 8 runs | [rt - r1 3000] -> [rt - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt - r1 6000]
+S RealTime in a binding | 8 runs | a table before false; same as in a dispatch true
+S5 engine built from the earlier schema | 4 runs: native, one tx, sqlite; native, one tx, pg; js, one tx, sqlite; js, one tx, pg | Runtime(Unsupported("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does not have. It cannot tell its controllers apart, so it is refused at each of them: give | [rt - r1 3000]
+S5 engine built from the earlier schema | 4 runs: native, batches, sqlite; native, batches, pg; js, batches, sqlite; js, batches, pg | Runtime(Unsupported("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does not have. It cannot tell its controllers apart, so it is refused at each of them: give | []
+S4 no next time any more | 8 runs | [rt - r1 3000], value Some(Int(100)) then Some(Int(100)), drain accepted, left []
+S RealTime inline | 8 runs | a table before false; same as in a dispatch true
+T1 default id of columns, gone | 8 runs | [still - r1 2000, properties:Host.[a,b] - r1 2000] -> [], received []
+T7 RealTime, another id, changed | 8 runs | [rt - r1 3000] -> [rt2 - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt2 - r1 6000]
+S an application's Custom | 8 runs | a table before false; same as in a dispatch true
+T1 default id, renamed | 8 runs | [still - r1 2000, Host.a - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T7 RealTime, the same, another version, changed | 8 runs | [rt - r1 3000] -> [rt - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt - r1 6000]
+S an application's factory for Count | 8 runs | a table before false; same as in a dispatch true
+T2 default id written out | 8 runs | [still - r1 2000, Host.a - r1 2000] -> [still - r1 2000, Host.a - r1 2000], received [still@property:Host.c/r1, Host.a@property:Host.a/r1]
+T7 RealTime, another column, state-only | 8 runs | InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for rt")
+T7 RealTime, another id, state-only | 8 runs | [rt - r1 3000] -> [], value Some(Int(100)) then Some(Int(100)), after a write of the row [rt2 - r1 6000]
+T2 default id by the canonical key | 8 runs | [still - r1 2000, Host.a - r1 2000] -> [still - r1 2000, Host.a - r1 2000], received [still@property:Host.c/r1, Host.a@property:Host.a/r1]
+T7 RealTime, the same, another version, state-only | 8 runs | [rt - r1 3000] -> [rt - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt - r1 6000]
+T3 columns in another order | 8 runs | [t - r1 2000, still - r1 2000] -> [t - r1 2000, still - r1 2000], received [still@property:Host.c/r1, t@properties:Host.[a,b]/r1]
+T7 RealTime, another column, unchanged | 8 runs | InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for rt")
+T4 column of a relation, to an entity | 8 runs | [t - r1 2000, still - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T7 RealTime, another id, unchanged | 8 runs | InvalidApprovedDiff(message="New computation 'rt2' (Host.n) requires an approved 'changed' computation decision")
+T4 column of a relation, stays | 8 runs | [t - r1 2000, still - r1 2000] -> [t - r1 2000, still - r1 2000], received [still@property:Host.c/r1]
+T7 RealTime, the same, another version, unchanged | 8 runs | [rt - r1 3000] -> [rt - r1 3000], value Some(Int(100)) then Some(Int(5000)), after a write of the row [rt - r1 6000]
+T6 moved, state-only | 8 runs | InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for t")
+T6 moved, unchanged | 8 runs | InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for t")
+T6 moved, changed | 8 runs | [t - r1 2000, still - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T6 stays, state-only | 8 runs | [t - r1 2000, still - r1 2000] -> [t - r1 2000, still - r1 2000], received [t@property:Host.a/r1, still@property:Host.c/r1]
+T6 stays, unchanged | 8 runs | [t - r1 2000, still - r1 2000] -> [t - r1 2000, still - r1 2000], received [t@property:Host.a/r1, still@property:Host.c/r1]
+T6 stays, changed | 8 runs | [t - r1 2000, still - r1 2000] -> [t - r1 2000, still - r1 2000], received [t@property:Host.a/r1, still@property:Host.c/r1]
+T1 global:g goes to a column | 8 runs | [still - r1 2000, global:g - - 1000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 global:g is gone | 8 runs | [still - r1 2000, global:g - - 1000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T1 entity:Made goes to a column | 8 runs | [still - r1 2000, entity:Made - - 1000, entity:Made - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 entity:Made is gone | 8 runs | [still - r1 2000, entity:Made - - 1000, entity:Made - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T1 relation:Tie goes to a column | 8 runs | [still - r1 2000, relation:Tie - - 1000, relation:Tie - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 relation:Tie is gone | 8 runs | [still - r1 2000, relation:Tie - - 1000, relation:Tie - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T1 Link.a goes to a column | 8 runs | [still - r1 2000, Link.a - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 Link.a is gone | 8 runs | [still - r1 2000, Link.a - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T1 properties:Host.[a,b] goes to a column | 8 runs | [still - r1 2000, properties:Host.[a,b] - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 properties:Host.[a,b] is gone | 8 runs | [still - r1 2000, properties:Host.[a,b] - r1 2000] -> [still - r1 2000], received [still@property:Host.c/r1]
+T4 entity, stays, state-only | 8 runs | [t - - 1000, t - r1 2000, still - r1 2000] -> [t - - 1000, t - r1 2000, still - r1 2000], received [t@entity:Made/-, still@property:Host.c/r1]
+T4 entity, stays, unchanged | 8 runs | [t - - 1000, t - r1 2000, still - r1 2000] -> [t - - 1000, t - r1 2000, still - r1 2000], received [t@entity:Made/-, still@property:Host.c/r1]
+A1 another id, a table by name | 8 runs | [Jobs 2 -> 0], a late worker writes [0, 0], applied []
+A1 the table goes to another target | 8 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
+A1 the same id moves with the table | 8 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
+A2 one of three | 8 runs | [J1 2 -> 0, J2 2 -> 2, J3 2 -> 2], a late worker writes [0, 0, 1, 1, 1, 1], applied ["k" to k, "k" to k, "v" to v, "v" to v]
+A2 one of three is gone | 8 runs | [J1 2 -> 0, J2 2 -> 2, J3 2 -> 2], a late worker writes [0, 0, 1, 1, 1, 1], applied ["k" to k, "k" to k, "v" to v, "v" to v]
+A3 entry | 8 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 entity | 8 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 relation | 8 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 columns | 8 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 entity stays | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t]
+A3 columns in another order | 8 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
+A3 columns, default table, in another order | 8 runs | [_AsyncTask_Host_a_b 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
+A2 one of three, as recommended | 8 runs | [J1 2 -> 0, J2 2 -> 0, J3 2 -> 2], a late worker writes [0, 0, 0, 0, 1, 1], applied ["v" to v, "v" to v]
+A2 only a version, unchanged | 8 runs | [J1 2 -> 2, J2 2 -> 2, J3 2 -> 2], a late worker writes [1, 1, 1, 1, 1, 1], applied ["t" to t, "t" to t, "k" to k, "k" to k, "v" to v, "v" to v]
+W timed, state-only | 8 runs | [t - r1 2000, u - r1 2000] -> [], received []
+W RealTime, state-only | 8 runs | [t - r1 3000, u - r1 3000] -> [], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(100)) m Some(Int(100)), after a write of the row [t - r1 9000, u - r1 9000]
+W timed, unchanged | 8 runs | [t - r1 2000, u - r1 2000] -> [], received []
+W RealTime, unchanged | 8 runs | [t - r1 3000, u - r1 3000] -> [], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(100)) m Some(Int(100)), after a write of the row [t - r1 9000, u - r1 9000]
+W timed, changed | 8 runs | [t - r1 2000, u - r1 2000] -> [], received []
+W RealTime, changed | 8 runs | [t - r1 3000, u - r1 3000] -> [t - r1 3000, u - r1 3000], n Some(Int(100)) m Some(Int(100)), at 5000 n Some(Int(5000)) m Some(Int(5000)), after a write of the row [t - r1 9000, u - r1 9000]

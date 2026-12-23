@@ -1,0 +1,157 @@
+{
+ "files": [
+  "src/business_transaction_dispatch_isolation_test.mbt",
+  "src/handler_dispatch_isolation_test.mbt",
+  "src/migration/hard_delete_output_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "I1 a dispatch is never refused",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if !isolation_satisfies(self.isolation, required) && false {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I2 only the compiled plan is compared, not the raise for a handler",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let required = self.controller.resolve_dispatch_isolation(\n        interaction,\n        plan_opt,\n        DispatchOptions::default(),\n      ).isolation\n",
+     "new": "    let required = match plan_opt {\n      Some(plan) =>\n        resolve_plan_isolation(plan.isolation, DispatchOptions::default()).isolation\n      None => DispatchOptions::default().isolation\n    }\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I3 a dispatch that needs just the isolation there is is refused",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    (Serializable, _) | (_, ReadCommitted) => true\n    (ReadCommitted, Serializable) => false",
+     "new": "    (Serializable, ReadCommitted) => true\n    (a, b) => a == ReadCommitted && b == ReadCommitted"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I4 every dispatch in a ReadCommitted transaction is refused",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    (Serializable, _) | (_, ReadCommitted) => true\n    (ReadCommitted, Serializable) => false",
+     "new": "    (Serializable, _) => true\n    (ReadCommitted, _) => false"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I5 the two isolations of the error are exchanged",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        required~,\n        actual=self.isolation,",
+     "new": "        required=self.isolation,\n        actual=required,"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I6 the error has the interaction for the name of the transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        business_transaction_name=self.name,\n      )\n    }\n\n    let participation",
+     "new": "        business_transaction_name=interaction_name,\n      )\n    }\n\n    let participation"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I7 the kind of the error is lost on the way out of a dispatch",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    RuntimeError::InsufficientIsolation(\n      interaction~,\n      required~,\n      actual~,\n      business_transaction_name~,\n    ) =>\n      RuntimeError::InsufficientIsolation(\n        interaction~,\n        required~,\n        actual~,\n        business_transaction_name~,\n      )\n    RuntimeError::PostCommitRerun(\n      code~,\n      record_name~,\n      record_id~,\n      business_transaction_name~,\n      message~,\n    ) =>\n      RuntimeError::PostCommitRerun(\n        code~,\n        record_name~,\n        record_id~,\n        business_transaction_name~,\n        message~,\n      )\n    @storage.StorageError::UnknownEntity(e) =>\n      RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))\n    @storage.StorageError::UnknownProperty(entity~, property~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UnknownProperty(entity~, property~),\n      )\n    @storage.StorageError::UnknownRelation(owner~, relation~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UnknownRelation(owner~, relation~),\n      )\n    @storage.StorageError::RecordNotFound(entity~, id~) =>\n      RuntimeError::Storage(@storage.StorageError::RecordNotFound(entity~, id~))\n    @storage.StorageError::UniqueConstraintViolation(\n      entity~,\n      constraint~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UniqueConstraintViolation(\n          entity~,\n          constraint~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::NonNullConstraintViolation(\n      entity~,\n      constraint~,\n      property~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::NonNullConstraintViolation(\n          entity~,\n          constraint~,\n          property~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::CheckConstraintViolation(\n      entity~,\n      constraint~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::CheckConstraintViolation(\n          entity~,\n          constraint~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)\n    @storage.StorageError::OlderInternalState(key~, message~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::OlderInternalState(key~, message~),\n      )\n    @storage.StorageError::InvalidRecord(s) =>\n      RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))\n    @storage.StorageError::InvalidQuery(s) =>\n      RuntimeError::Storage(@storage.StorageError::InvalidQuery(s))\n    @storage.StorageError::Unsupported(s) =>\n      RuntimeError::Storage(@storage.StorageError::Unsupported(s))\n    @driver.DriverError::ConnectionFailed(s) =>\n      RuntimeError::Driver(@driver.DriverError::ConnectionFailed(s))\n    @driver.DriverError::QueryFailed(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::QueryFailed(sqlstate~, message~),\n      )\n    @driver.DriverError::UniqueViolation(constraint~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::UniqueViolation(constraint~, message~),\n      )\n    @driver.DriverError::CheckViolation(constraint~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::CheckViolation(constraint~, message~),\n      )\n    @driver.DriverError::ForeignKeyViolation(message~) =>\n      RuntimeError::Driver(@driver.DriverError::ForeignKeyViolation(message~))\n    @driver.DriverError::NotNullViolation(column~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::NotNullViolation(column~, message~),\n      )\n    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::RetryableConflict(sqlstate~, message~),\n      )\n    @driver.DriverError::TransactionCapability(s) =>\n      RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))\n    @driver.DriverError::Closed =>\n      RuntimeError::Driver(@driver.DriverError::Closed)\n    @driver.DriverError::Unsupported(s) =>\n      RuntimeError::Driver(@driver.DriverError::Unsupported(s))\n    other =>\n      RuntimeError::ActionFailed(interaction=op_name, message=other.to_string())\n  }\n}\n\n///|\n/// Executes controller setup under an explicit `SetupMode` (`Default`, `Install`, or `Attach`),\n/// coordinating any registered `SetupAcceptanceHook`s wh",
+     "new": "    RuntimeError::PostCommitRerun(\n      code~,\n      record_name~,\n      record_id~,\n      business_transaction_name~,\n      message~,\n    ) =>\n      RuntimeError::PostCommitRerun(\n        code~,\n        record_name~,\n        record_id~,\n        business_transaction_name~,\n        message~,\n      )\n    @storage.StorageError::UnknownEntity(e) =>\n      RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))\n    @storage.StorageError::UnknownProperty(entity~, property~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UnknownProperty(entity~, property~),\n      )\n    @storage.StorageError::UnknownRelation(owner~, relation~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UnknownRelation(owner~, relation~),\n      )\n    @storage.StorageError::RecordNotFound(entity~, id~) =>\n      RuntimeError::Storage(@storage.StorageError::RecordNotFound(entity~, id~))\n    @storage.StorageError::UniqueConstraintViolation(\n      entity~,\n      constraint~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::UniqueConstraintViolation(\n          entity~,\n          constraint~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::NonNullConstraintViolation(\n      entity~,\n      constraint~,\n      property~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::NonNullConstraintViolation(\n          entity~,\n          constraint~,\n          property~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::CheckConstraintViolation(\n      entity~,\n      constraint~,\n      violation_code~,\n      message~,\n    ) =>\n      RuntimeError::Storage(\n        @storage.StorageError::CheckConstraintViolation(\n          entity~,\n          constraint~,\n          violation_code~,\n          message~,\n        ),\n      )\n    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)\n    @storage.StorageError::OlderInternalState(key~, message~) =>\n      RuntimeError::Storage(\n        @storage.StorageError::OlderInternalState(key~, message~),\n      )\n    @storage.StorageError::InvalidRecord(s) =>\n      RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))\n    @storage.StorageError::InvalidQuery(s) =>\n      RuntimeError::Storage(@storage.StorageError::InvalidQuery(s))\n    @storage.StorageError::Unsupported(s) =>\n      RuntimeError::Storage(@storage.StorageError::Unsupported(s))\n    @driver.DriverError::ConnectionFailed(s) =>\n      RuntimeError::Driver(@driver.DriverError::ConnectionFailed(s))\n    @driver.DriverError::QueryFailed(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::QueryFailed(sqlstate~, message~),\n      )\n    @driver.DriverError::UniqueViolation(constraint~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::UniqueViolation(constraint~, message~),\n      )\n    @driver.DriverError::CheckViolation(constraint~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::CheckViolation(constraint~, message~),\n      )\n    @driver.DriverError::ForeignKeyViolation(message~) =>\n      RuntimeError::Driver(@driver.DriverError::ForeignKeyViolation(message~))\n    @driver.DriverError::NotNullViolation(column~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::NotNullViolation(column~, message~),\n      )\n    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::RetryableConflict(sqlstate~, message~),\n      )\n    @driver.DriverError::TransactionCapability(s) =>\n      RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))\n    @driver.DriverError::Closed =>\n      RuntimeError::Driver(@driver.DriverError::Closed)\n    @driver.DriverError::Unsupported(s) =>\n      RuntimeError::Driver(@driver.DriverError::Unsupported(s))\n    other =>\n      RuntimeError::ActionFailed(interaction=op_name, message=other.to_string())\n  }\n}\n\n///|\n/// Executes controller setup under an explicit `SetupMode` (`Default`, `Install`, or `Attach`),\n/// coordinating any registered `SetupAcceptanceHook`s wh"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I8 the kind of the error is lost when a condition raises it",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    RuntimeError::InsufficientIsolation(\n      interaction~,\n      required~,\n      actual~,\n      business_transaction_name~,\n    ) =>\n      RuntimeError::InsufficientIsolation(\n        interaction~,\n        required~,\n        actual~,\n        business_transaction_name~,\n      )\n    RuntimeError::PostCommitRerun(\n      code~,\n      record_name~,\n      record_id~,\n      business_transaction_name~,\n      message~,\n    ) =>\n      RuntimeError::PostCommitRerun(\n        code~,\n        record_name~,\n        record_id~,\n        business_transaction_name~,\n        message~,\n      )\n    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::RetryableConflict(sqlstate~, message~),\n      )\n    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)\n    other =>\n      RuntimeError::AdmissionDenied(\n        interaction=interaction_name,\n        condition=cond.name,\n        reason=other.to_string(),\n        code=cond.violation_code,\n        status_hint=cond.status_hint,\n        params=None,\n      )\n  }\n}\n\n/",
+     "new": "    RuntimeError::PostCommitRerun(\n      code~,\n      record_name~,\n      record_id~,\n      business_transaction_name~,\n      message~,\n    ) =>\n      RuntimeError::PostCommitRerun(\n        code~,\n        record_name~,\n        record_id~,\n        business_transaction_name~,\n        message~,\n      )\n    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>\n      RuntimeError::Driver(\n        @driver.DriverError::RetryableConflict(sqlstate~, message~),\n      )\n    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)\n    other =>\n      RuntimeError::AdmissionDenied(\n        interaction=interaction_name,\n        condition=cond.name,\n        reason=other.to_string(),\n        code=cond.violation_code,\n        status_hint=cond.status_hint,\n        params=None,\n      )\n  }\n}\n\n/"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I9 the refusal comes after the handler has run",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if false {"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        if !isolation_satisfies(self.isolation, required) {\n          self.tx.release_savepoint(sp_name) catch {\n            err => raise RuntimeError::Driver(err)\n          }\n          raise RuntimeError::InsufficientIsolation(\n            interaction=interaction_name,\n            required~,\n            actual=self.isolation,\n            business_transaction_name=self.name,\n          )\n        }\n        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "I10 a top-level dispatch does not raise the isolation for a handler",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      resolve_plan_isolation(\n        self.dispatch_static_isolation(interaction, plan.isolation),\n        options,\n      )",
+     "new": "      resolve_plan_isolation(plan.isolation, options)"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "D1 only 1 deletes a row (both)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    @driver.SqlValue::Int(n) => n != 0L\n    _ => false",
+     "new": "    @driver.SqlValue::Int(n) => n == 1L\n    _ => false"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "D2m a rebuild has a rule of its own: only 1 deletes a row",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "@runtime.is_hard_deletion_truthy(value) {",
+     "new": "(value is (Bool(true) | Int(1L))) {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "D3 no integer deletes a row (both)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    @driver.SqlValue::Int(n) => n != 0L\n    _ => false",
+     "new": "    _ => false"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}

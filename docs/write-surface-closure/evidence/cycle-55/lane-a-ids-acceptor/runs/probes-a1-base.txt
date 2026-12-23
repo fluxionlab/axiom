@@ -1,0 +1,43 @@
+$ [base 5edd212c] moon test --target native src/zz_acceptor_id_probe_test.mbt
+tasks 1
+compile accepts
+attached setup: DuplicateComputation("Acct.name")
+return: Applied
+average of 4 and 6: Some(Float(503))
+seen ["Some(Text(\"{\\\"sum\\\":4,\\\"count\\\":1}\"))"]
+Total tests: 1, passed: 1, failed: 0.
+$ [base 5edd212c] moon test --target native src/zz_acceptor_id_probe2_test.mbt
+setup of a: accepted
+setup of b: accepted
+a counts Int(1)
+  timer [
+  Text("computation_timer:9:Acct.name:1:1:t:1:h"),
+  Text("Acct.name"),
+  Text("Made"),
+  Int(1000),
+]
+b counts Int(2)
+  timer [
+  Text("computation_timer:9:Acct.name:1:1:t:1:h"),
+  Text("Acct.name"),
+  Text("Acct"),
+  Int(2000),
+]
+Total tests: 1, passed: 1, failed: 0.
+$ [base 5edd212c] moon test --target native src/zz_acceptor_id_probe3_test.mbt
+global inline=false explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+entity inline=false explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+relation inline=false explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+column inline=false explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+columns inline=false explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+global inline=false explicit first=false: accepted, declared ids ["Acct.name", "Acct.name"]
+entity inline=false explicit first=false: accepted, declared ids ["Acct.name", "Acct.name"]
+relation inline=false explicit first=false: accepted, declared ids ["Acct.name", "Acct.name"]
+column inline=false explicit first=false: accepted, declared ids ["Acct.name", "Acct.name"]
+columns inline=false explicit first=false: accepted, declared ids ["Acct.name", "Acct.name"]
+global inline=true explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+entity inline=true explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+relation inline=true explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+column inline=true explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+columns inline=true explicit first=true: accepted, declared ids ["Acct.name", "Acct.name"]
+Total tests: 1, passed: 1, failed: 0.

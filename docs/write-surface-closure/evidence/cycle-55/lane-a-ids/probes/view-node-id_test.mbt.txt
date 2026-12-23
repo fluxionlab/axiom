@@ -1,0 +1,19 @@
+///|
+test "probe" {
+  for id in ["other", "entity:V"] {
+    let s = @core.Schema::compile([
+      @core.SchemaModule::new("m",
+        entities=[ @core.Entity::new("DoEvent", properties=[@core.Property::string("interaction_name")]),
+          @core.Entity::new("V", filtered=Some(@core.FilteredEntitySpec::new(base_entity="DoEvent", match_exp=@core.BoolExp::atom("interaction_name", @core.MatchOp::Eq(Json::string("Do")))))),
+          @core.Entity::new("Item", properties=[@core.Property::float("v")]),
+        ],
+        interactions=[@core.Interaction::public(name="Do", action=@core.Action::new("Do"), event_entity_name="DoEvent"), @core.Interaction::public(name="Other", action=@core.Action::new("Other"))],
+        dictionaries=[@core.RealDictionary::new("n", @core.ScalarType::Int), @core.RealDictionary::new("g", @core.ScalarType::Float)],
+        computation_bindings=[
+          @core.ComputationBinding::new(id=Some("count"), target=Global("n"), requires_serializable=true, spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="V"))),
+          @core.ComputationBinding::new(id=Some(id), target=Global("g"), spec=@core.ComputationSpec::Average(@core.AverageSpec::new(record_name="Item", value_field="v"))),
+        ])])
+    println("== " + id)
+    println(s.explain_plan())
+  }
+}

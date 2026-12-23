@@ -1,0 +1,23 @@
+   23.1  unchanged source: PASSES, 0 failing of 47 in the 4 selected files
+   23.8  1 trees ready, 6 variants
+   36.2  caught P1 the rows of a dispatch's computations take the clock at the propagation [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 2 failing of 30 (killers, 12s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:701 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)")
+   54.6  caught E2 a false value deletes too [cycle-53/lane-b-acceptor/variants/variants-own.json]: 4 failing of 13 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+            migration/hard_delete_output_wbtest.mbt:266 ("a rebuild that would delete a row nobody approved deletes nothing")
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+   72.9  caught P1m NULL deletes [cycle-53/lane-b-m06-acceptor/variants/own-migration.json]: 1 failing of 13 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+   91.0  caught H01 a patch with _isDeleted_ sets the column [cycle-53/lane-b/variants.json]: 5 failing of 13 (killers, 18s)
+            migration/recompute_write_authorization_wbtest.mbt:550 ("mapping the states of a machine deletes the jobs approved, if the target has their existence")
+            migration/recompute_write_authorization_wbtest.mbt:586 ("a mapping that would delete a job nobody approved deletes nothing, in short transactions too")
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+  109.1  caught W10 a refusal is not that of the computation [cycle-53/lane-b/variants.json]: 4 failing of 13 (killers, 18s)
+            migration/recompute_write_authorization_wbtest.mbt:496 ("the columns a machine's handle reports are not those its mapping may write")
+            migration/recompute_write_authorization_wbtest.mbt:841 ("every write a rebuild makes itself is refused to a computation that does not own it")
+            migration/recompute_write_authorization_wbtest.mbt:459 ("mapping the states of a machine writes no column its target does not have")
+  114.1  caught AV1 an aborted dispatch hands the body its error unredacted: 2 failing of 4 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  114.1  done: 6 caught

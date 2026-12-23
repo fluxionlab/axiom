@@ -1,0 +1,13 @@
+   14.9  unchanged source: PASSES, 0 failing of 10 in the 4 selected files
+   16.2  2 trees ready, 3 variants
+   22.1  caught G2+T a top-level dispatch hands out its error unredacted, neither inside nor outside: 4 failing of 10 (files, 6s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+   22.1  caught G2+AV1 an aborted dispatch hands the body its error unredacted, neither inside nor outside: 2 failing of 10 (files, 6s)
+            runtime/business_transaction_known_secrets_test.mbt:818 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:825 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+   27.1  caught G2+E the same for an event source: 2 failing of 10 (files, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   27.1  done: 3 caught

@@ -8,19 +8,10 @@ pub(all) struct ComputationOwner {
 }
 
 ///|
-/// The id a binding declares for its computation: the explicit one, or the
-/// default name of the target.
+/// The id a binding declares for its computation
+/// (`@core.ComputationBinding::computation_id`).
 pub fn declared_computation_id(binding : @core.ComputationBinding) -> String {
-  if binding.id != binding.target.canonical_key() {
-    return binding.id
-  }
-  match binding.target {
-    Global(name) => "global:" + name
-    Entity(name) => "entity:" + name
-    Relation(name) => "relation:" + name
-    Property(record~, property~) => record + "." + property
-    Properties(..) => binding.id
-  }
+  binding.computation_id()
 }
 
 ///|

@@ -1,0 +1,41 @@
+ctx sqlite | replaced value, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | replaced value, replay | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | replaced value, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | replaced value, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | event of a hook, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | event of a hook, replay | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | event of a hook, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx sqlite | event of a hook, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx sqlite | event source | ok | held="told [REDACTED]"
+ctx sqlite | event source, replay | ok | held="told [REDACTED]"
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx sqlite | kept result_json | ok | ...
+ctx sqlite | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx pg | replaced value, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | replaced value, replay | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | replaced value, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | replaced value, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | event of a hook, top level | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | event of a hook, replay | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | event of a hook, in a transaction | ok | held="told [REDACTED]" Some(Applied)
+ctx pg | event of a hook, replay in it | ok | held="told [REDACTED]" Some(Replayed)
+ctx pg | event source | ok | held="told [REDACTED]"
+ctx pg | event source, replay | ok | held="told [REDACTED]"
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | ok | {"held":"told [REDACTED]"}
+ctx pg | kept result_json | ok | ...
+ctx pg | kept context_json | ok | {"held":"told [REDACTED]"}
+Total tests: 2, passed: 2, failed: 0.

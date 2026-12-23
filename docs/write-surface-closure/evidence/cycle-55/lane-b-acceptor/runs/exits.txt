@@ -1,0 +1,85 @@
+# who calls the body of an attempt, and the one place that registers
+business_transaction.mbt:437:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+controller.mbt:3237:async fn Controller::execute_dispatch_attempt_in_tx(
+controller.mbt:3255:  self.with_attempt_events(secret_keys, secret_values, async fn(
+controller.mbt:3258:    self.execute_dispatch_attempt_in_tx_inner(
+controller.mbt:3283:async fn[T] Controller::with_attempt_events(
+controller.mbt:3304:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+controller.mbt:4043:        self.execute_dispatch_attempt_in_tx(
+controller.mbt:4383:        self.with_attempt_events(secret_keys, secret_values, async fn(
+# execute_dispatch_attempt_in_tx_inner: lines that raise or hand an error on
+3321: ) -> DispatchAttemptOutput raise RuntimeError {
+3338:       let stored = self.storage.load_dispatch_idempotency_in_tx(
+3343:       ) catch {
+3344:         err => raise RuntimeError::Storage(err)
+3368:               raise RuntimeError::Idempotency(
+3382:       let claim = self.storage.claim_dispatch_idempotency_in_tx(
+3389:       ) catch {
+3390:         err => raise RuntimeError::Storage(err)
+3413:           raise RuntimeError::Idempotency(
+3458:         raise RuntimeError::AdmissionDenied(
+3489:     let event_rec = insert_entity_row_in_tx(
+3534:         action_fn(write_ctx, ctx) catch {
+3535:           err => raise lift_runtime_error(interaction_name, err)
+3546:     sched.propagate_with_async_hooks(
+3560:   self.run_phase1_hooks_and_propagate_once(
+3579:           raise RuntimeError::InvalidPayload(
+3623:         self.erase_subject_in_tx(
+3688:       let _ = self.storage.update_in_tx(
+3696:       ) catch {
+3697:         err => raise RuntimeError::Storage(err)
+3722:         let partial = handler(after_ctx) catch {
+3723:           err => raise lift_runtime_error(interaction_name, err)
+3746:     self.run_transactional_audit_callbacks_in_tx(
+3770:       let ok = self.storage.finish_dispatch_idempotency_in_tx(
+3778:       ) catch {
+3779:         err => raise RuntimeError::Storage(err)
+3782:         raise RuntimeError::Idempotency(
+3799:   self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+# execute_dispatch_attempt_in_tx_inner: arrays of events of its own
+3619:       let erase_events : Array[@storage.RecordMutationEvent] = []
+3622:         defer events.append(erase_events)
+3687:       let audit_events : Array[@storage.RecordMutationEvent] = []
+# run_phase1_hooks_and_propagate_once: lines that raise or hand an error on
+3046: async fn Controller::run_phase1_hooks_and_propagate_once(
+3053: ) -> Unit raise RuntimeError {
+3080:     sched.propagate_with_async_hooks(
+# run_phase1_hooks_and_propagate_once: arrays of events of its own
+3067:   let phase1_wave : Array[@storage.RecordMutationEvent] = []
+3069:   defer events.append(phase1_wave)
+# dispatch_event_source_with_post_commit_depth: the same, inside the function given to with_attempt_events
+4385:         ) raise RuntimeError {
+4388:               let stored = self.storage.load_dispatch_idempotency_in_tx(
+4393:               ) catch {
+4394:                 err => raise RuntimeError::Storage(err)
+4415:                       raise RuntimeError::Idempotency(
+4429:               let claim = self.storage.claim_dispatch_idempotency_in_tx(
+4436:               ) catch {
+4437:                 err => raise RuntimeError::Storage(err)
+4457:                   raise RuntimeError::Idempotency(
+4475:               let event_rec = insert_entity_row_in_tx(
+4495:             sched.propagate_with_async_hooks(
+4506:           self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+4522:                 let partial = handler(after_ctx) catch {
+4523:                   err => raise lift_runtime_error(event_source_name, err)
+4553:               let ok = self.storage.finish_dispatch_idempotency_in_tx(
+4561:               ) catch {
+4562:                 err => raise RuntimeError::Storage(err)
+4565:                 raise RuntimeError::Idempotency(
+4581:           self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+# Scheduler::propagate_with_async_hooks: arrays of events and what is done with them when it fails
+1846:   let auto_created_events : Array[@storage.RecordMutationEvent] = []
+1855:   errdefer {
+1856:     events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+1946:                 let emitted : Array[@storage.RecordMutationEvent] = []
+1947:                 errdefer events.append(emitted)
+2003:                 let emitted : Array[@storage.RecordMutationEvent] = []
+2004:                 errdefer events.append(emitted)
+2105:         for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
+2148:         let batch_events : Array[@storage.RecordMutationEvent] = []
+2164:           let written = handle_ctx.take_recorded_events(@kernel.Cap::mint())
+2165:           errdefer events.append(written)
+2189:         let emitted : Array[@storage.RecordMutationEvent] = []
+2190:         errdefer events.append(emitted)
+2209:                     handle_ctx.take_recorded_events(@kernel.Cap::mint()),
+2295:             emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))

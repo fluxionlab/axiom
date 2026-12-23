@@ -1,0 +1,69 @@
+{
+ "variants": [
+  {
+   "name": "R1 a table only for RealTime and Custom",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "schema.computation_bindings.length() > 0",
+     "new": "schema.computation_bindings.iter().any(b => b.spec is (RealTime(_) | Custom(_)))"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "R2 no table for computations",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "schema.computation_bindings.length() > 0",
+     "new": "false"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "R3 a table only for a computation on a column",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "schema.computation_bindings.length() > 0",
+     "new": "schema.computation_bindings.iter().any(b => b.target is (Property(..) | Properties(..)))"
+    }
+   ],
+   "killers": [
+    "src/timers_set_in_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "O8 every task table goes once one does",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    if should_invalidate {\n      total = total +",
+     "new": "    if should_invalidate || total > 0L {\n      total = total +"
+    }
+   ],
+   "killers": [
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  },
+  {
+   "name": "R4 every task table goes once any computation is replaced",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    if should_invalidate {\n      total = total +",
+     "new": "    if should_invalidate || previous_manifest.computations.iter().any(c => next_manifest.lacks(c)) {\n      total = total +"
+    }
+   ],
+   "killers": [
+    "src/async_tasks_after_migration_test.mbt"
+   ]
+  }
+ ]
+}

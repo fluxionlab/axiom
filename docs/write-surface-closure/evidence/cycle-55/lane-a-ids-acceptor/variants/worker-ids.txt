@@ -1,0 +1,46 @@
+== none
+-- native src/core/computation_id_owner_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+-- native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+-- js src/core/computation_id_owner_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+-- js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== the check of the computation ids removed
+-- native src/core/computation_id_owner_test.mbt
+("an explicit id that a computation on one column has by default does not compile") failed
+("an explicit id equal to the canonical key of its column does not hide the default one") failed
+Total tests: 4, passed: 2, failed: 2.
+-- native src/computation_id_shared_test.mbt
+("computations of two controllers share no state and no timer") failed
+("an asynchronous return reaches no state of another computation, whichever controller takes it") failed
+Total tests: 2, passed: 0, failed: 2.
+-- js src/core/computation_id_owner_test.mbt
+("an explicit id that a computation on one column has by default does not compile") failed
+("an explicit id equal to the canonical key of its column does not hide the default one") failed
+Total tests: 4, passed: 2, failed: 2.
+-- js src/computation_id_shared_test.mbt
+("computations of two controllers share no state and no timer") failed
+("an asynchronous return reaches no state of another computation, whichever controller takes it") failed
+Total tests: 2, passed: 0, failed: 2.
+== the check of the ids as written removed
+-- native src/core/computation_id_owner_test.mbt
+("the ids of two bindings as written stay distinct as well") failed
+Total tests: 4, passed: 3, failed: 1.
+-- native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+-- js src/core/computation_id_owner_test.mbt
+("the ids of two bindings as written stay distinct as well") failed
+Total tests: 4, passed: 3, failed: 1.
+-- js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== the default id of a column spelt Record#column in the one place it is derived; the tests ask for that id and change in nothing else
+-- native src/core/computation_id_owner_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+-- native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+-- js src/core/computation_id_owner_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+-- js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.

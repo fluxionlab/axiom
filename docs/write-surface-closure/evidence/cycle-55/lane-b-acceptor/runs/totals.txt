@@ -1,0 +1,57 @@
+# a4ecbf72, whole packages
+native src/runtime: Total tests: 142, passed: 142, failed: 0.
+native src/migration: Total tests: 144, passed: 144, failed: 0.
+js src/runtime: Total tests: 142, passed: 142, failed: 0.
+js src/migration: Total tests: 144, passed: 144, failed: 0.
+
+# new and changed test files, a4ecbf72; probes; variants (exit codes)
+probe clone native exit 0
+probe base native exit 0
+probe noerr native exit 0
+probe g8 native exit 0
+probe clone js exit 0
+new native business_transaction_dispatch_isolation_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new native business_transaction_known_secrets_test.mbt exit 0 Total tests: 4, passed: 4, failed: 0.
+new native computation_step_secrets_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new native dispatch_event_secrets_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new native hard_delete_output_wbtest.mbt exit 0 Total tests: 4, passed: 4, failed: 0.
+new js business_transaction_dispatch_isolation_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new js business_transaction_known_secrets_test.mbt exit 0 Total tests: 4, passed: 4, failed: 0.
+new js computation_step_secrets_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new js dispatch_event_secrets_test.mbt exit 0 Total tests: 2, passed: 2, failed: 0.
+new js hard_delete_output_wbtest.mbt exit 0 Total tests: 4, passed: 4, failed: 0.
+oldprobe native exit 0
+oldprobe js exit 0
+sched2 clone exit 0
+sched2 noerr exit 0
+host clone exit 0
+host g8 exit 0
+host base exit 0
+own exit 0
+worker group1 done
+ctx clone native exit 0
+ctx g8 native exit 0
+ctx base native exit 0
+context clone js exit 0
+host clone js exit 0
+scheduler clone js exit 0
+worker group2 exit 0
+worker again exit 0
+worker again1 exit 0
+sched2 base exit 127
+
+# whole native suite with B5, B6 and J5 together
+Total tests: 1243, passed: 1243, failed: 0.
+
+# whole native suite with B2 and B8 together
+Total tests: 1243, passed: 1243, failed: 0.
+
+# later runs (exit codes)
+worker again exit 0
+worker again1 exit 0
+surv2 exit 255
+sched2 base exit 0
+b7 js exit 0
+surv3 (B2+B8) exit 0
+b7 root js exit 255
+surv2 = B2, B7 and B8 together: the process aborted; B7 alone on js: B7-root-js.txt

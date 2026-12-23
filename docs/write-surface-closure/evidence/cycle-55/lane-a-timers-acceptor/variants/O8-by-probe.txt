@@ -1,0 +1,16 @@
+$ [var a2c35218] moon test --target native src/zz_acc_tasks_test.mbt
+  Total tests: 1, passed: 1, failed: 0. exit 0
+A1 another id, a table by name | 4 runs | [Jobs 2 -> 0], a late worker writes [0, 0], applied []
+A1 the table goes to another target | 4 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
+A1 the same id moves with the table | 4 runs | Runtime(Unsupported("async task table 'Jobs' of computation 'Host.a' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Host.b'"))
+A2 one of three | 4 runs | [J1 2 -> 0, J2 2 -> 2, J3 2 -> 0], a late worker writes [0, 0, 1, 1, 0, 0], applied ["k" to k, "k" to k]
+A2 one of three is gone | 4 runs | [J1 2 -> 0, J2 2 -> 2, J3 2 -> 0], a late worker writes [0, 0, 1, 1, 0, 0], applied ["k" to k, "k" to k]
+A3 entry | 4 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 entity | 4 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 relation | 4 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 columns | 4 runs | [J1 2 -> 0], a late worker writes [0, 0], applied []
+A3 entity stays | 4 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t]
+A3 columns in another order | 4 runs | [J1 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
+A3 columns, default table, in another order | 4 runs | [_AsyncTask_Host_a_b 2 -> 2], a late worker writes [1, 1], applied ["t" to t, "t" to t]
+A2 one of three, as recommended | 4 runs | [J1 2 -> 0, J2 2 -> 0, J3 2 -> 0], a late worker writes [0, 0, 0, 0, 0, 0], applied []
+A2 only a version, unchanged | 4 runs | InvalidApprovedDiff(message="Async completion handler decision does not match a required review item: Host.b")

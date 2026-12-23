@@ -1,0 +1,39 @@
+$ [red0 5edd212c] moon test --target native src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:168 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:209:3-209:29@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:332 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:404:3-404:29@fluxionlab/axiom FAILED: `[
+Total tests: 5, passed: 2, failed: 3.
+exit 2
+$ [red0 5edd212c] moon test --target native src/core/computation_id_owner_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:94 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:121:3-121:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:158 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:161:3-161:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 6, passed: 2, failed: 4.
+exit 2
+$ [red0 5edd212c] moon test --target js src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:168 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:209:3-209:29@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:332 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:404:3-404:29@fluxionlab/axiom FAILED: `[
+Total tests: 5, passed: 2, failed: 3.
+exit 2
+$ [red0 5edd212c] moon test --target js src/core/computation_id_owner_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:94 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:121:3-121:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:158 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:161:3-161:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 6, passed: 2, failed: 4.
+exit 2
+$ [red0 5edd212c] moon test --target wasm-gc src/core/plan_node_identity_test.mbt
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:168 ("a computation behind a view is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:209:3-209:29@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:294 ("a cycle of two columns of one record through a view is refused whatever id its computation has") failed: src/core/plan_node_identity_test.mbt:309:3-309:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/plan_node_identity_test.mbt:332 ("a computation behind a view of the events is reached whatever id another computation has") failed: src/core/plan_node_identity_test.mbt:404:3-404:29@fluxionlab/axiom FAILED: `[
+Total tests: 5, passed: 2, failed: 3.
+exit 2
+$ [red0 5edd212c] moon test --target wasm-gc src/core/computation_id_owner_test.mbt
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:94 ("an explicit id that a computation on one column has by default does not compile") failed: src/core/computation_id_owner_test.mbt:121:3-121:26@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:125 ("the default id of a column of a relation is taken as well") failed: src/core/computation_id_owner_test.mbt:131:7-131:50@fluxionlab/axiom FAILED: two computations by the id Rel.note
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:139 ("two bindings by one computation id are found wherever they stand among others") failed: src/core/computation_id_owner_test.mbt:152:5-152:50@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/computation_id_owner_test.mbt:158 ("an explicit id equal to the canonical key of its column does not hide the default one") failed: src/core/computation_id_owner_test.mbt:161:3-161:56@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 6, passed: 2, failed: 4.
+exit 2
