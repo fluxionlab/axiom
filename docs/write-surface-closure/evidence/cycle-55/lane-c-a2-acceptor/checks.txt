@@ -1,0 +1,66 @@
+# Run in a clean clone of 126714bb; src/ is that of 9b829e7b (tree a48258a3). E = docs/write-surface-closure/evidence
+$ git rev-parse 9b829e7b:src 126714bb:src
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+$ E/cycle-30/regen.sh 126714bb <dir>
+population.md: identical to 126714bb; violations 0; exit 0
+$ E/cycle-54/lane-a/population/positions.py (last line)
+rows 46 errors 0
+$ changed_rows.py 75ca85c1 126714bb <19>,TR-036
+TR-015	未归类	由声明驱动的框架写	basis kept	
+TR-017	未归类	由声明驱动的框架写	basis kept	
+TR-018	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-019	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-022	未归类	由声明驱动的框架写	basis kept	
+TR-025	未归类	由声明驱动的框架写	basis kept	
+TR-026	未归类	由声明驱动的框架写	basis kept	
+TR-027	未归类	由声明驱动的框架写	basis kept	
+TR-028	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-029	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-030	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-031	未归类	由声明驱动的框架写	basis kept	
+TR-033	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-034	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-035	未归类	由声明驱动的框架写	basis kept	
+TR-036	由声明驱动的框架写	未归类	BASIS REPLACED	
+TR-037	未归类	由声明驱动的框架写	basis kept	
+TR-040	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-041	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+TR-042	由声明驱动的框架写	由声明驱动的框架写	BASIS REPLACED	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ the same without TR-036
+# rows compared 416, not dispatched 1, dispatched but not changed 0: 
+$ TR-016 (not changed) added
+# rows compared 416, not dispatched 0, dispatched but not changed 1: TR-016
+$ f0fcb8b4 -> 126714bb
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+$ the 7 rows held, each line against 2d87783b^
+TR-023 same TR-024 same TR-036 same TR-038 same TR-039 same TR-122 same TR-123 same 
+$ E/cycle-55/lane-a/cited_decls.py E/cycle-6/derive/classified.d/c54-a2.py 4219524 | diff - E/cycle-55/lane-c-a2/cited-4219524.txt
+same (71 declarations, 10 with another text); 978c3e8: same (71, 21)
+$ E/cycle-55/lane-c-a2/reached.py 9b829e7b | diff - E/cycle-55/lane-c-a2/reached.txt
+same
+$ cite_check.py, A2 A1 and A1 A2
+# rows citing: 0, 0
+$ unadjudicated.py with 9b829e7 in m4.txt
+unadjudicated-m04-rows: 325 (all 19 counted as adjudicated; with the 10 rows sent back: 335)
+$ git grep -n -E "[.]schema[.](schema|table_map)" 9b829e7b -- src/async_computations, without tests
+0 lines; of [.]schema of an engine outside engine_schema.mbt: 27 lines
+$ every place in the nine .mbti that gives the application a TransactionConn or a DatabaseDriver without a capability
+src/async_computations/pkg.generated.mbti:59:  tx : &@driver.TransactionConn
+src/runtime/pkg.generated.mbti:883:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:885:  async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit rais
+src/runtime/pkg.generated.mbti:886:  async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Un
+src/runtime/pkg.generated.mbti:887:  async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit rai
+src/runtime/pkg.generated.mbti:913:  async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeE
+src/runtime/pkg.generated.mbti:914:  async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise Runt
+src/runtime/pkg.generated.mbti:930:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:932:  async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise Runtime
+src/runtime/pkg.generated.mbti:935:  async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit rais
+src/runtime/pkg.generated.mbti:941:  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction 
+src/runtime/pkg.generated.mbti:942:  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise Ru
+$ rows of the two population files that cite an entry
+OOS-18: TR-017 TR-026 TR-037 
+OOS-23: TR-017 TR-026 TR-037 
+OOS-39: TR-028 TR-029 
