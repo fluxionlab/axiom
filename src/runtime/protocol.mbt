@@ -622,7 +622,8 @@ pub async fn ComputationContext::schedule_timer(
       cancel~,
     )
     // The hooks write inside this write, with turns of their own. What else is asked of this
-    // context waits for a statement of the kernel, but not for code of the application.
+    // context waits for a statement of the kernel, but not for code of the application that gives
+    // way.
     for entry in self.hooks.entries {
       let { hook, of_kernel, } = entry
       let call = async fn(inside : ContextTx) raise RuntimeError {
