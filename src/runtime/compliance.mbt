@@ -2259,9 +2259,7 @@ async fn Controller::erase_subject_in_tx(
   )
 
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, fact_events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)
   }
 
   let rep : SubjectErasureReport = {

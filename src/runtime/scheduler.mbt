@@ -2331,8 +2331,9 @@ async fn Scheduler::propagate_with_insert_clock(
       }
     }
   }
+  // Each hook is given events of its own: the caller goes on with `events`.
   for ahook in async_hooks {
-    ahook.on_mutations_propagated(tx, events)
+    ahook.on_mutations_propagated(tx, detached_events(events))
   }
 }
 

@@ -57,6 +57,8 @@ fn require_one_task_keeper(
 }
 
 ///|
+/// Each hook is given a payload of its own: the one that keeps the task stores
+/// it as the computation returned it, whatever another did to its own.
 async fn notify_async_scheduled(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   tx : &@driver.TransactionConn,
@@ -67,7 +69,13 @@ async fn notify_async_scheduled(
 ) -> Unit raise RuntimeError {
   require_one_task_keeper(async_hooks, computation_id, target)
   for ahook in async_hooks {
-    ahook.on_async_scheduled(tx, computation_id, target, host_id, payload)
+    ahook.on_async_scheduled(
+      tx,
+      computation_id,
+      target,
+      host_id,
+      detached_json(payload),
+    )
   }
 }
 

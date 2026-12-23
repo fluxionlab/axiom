@@ -1640,9 +1640,7 @@ pub async fn Controller::propagate_mutations_in_tx(
     start_rank~,
   )
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   }
 }
 
@@ -1748,14 +1746,15 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
 
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   }
 }
 
 ///|
 /// Invokes all registered `RuntimeHook::before_commit` callbacks inside an active transaction `tx`.
+/// The only place that does. Each hook, the framework's own engines among them, is given
+/// events of its own: what it does to them reaches neither the next hook nor what is read
+/// from `events` afterwards.
 pub async fn Controller::notify_before_commit_in_tx(
   self : Controller,
   _cap : @kernel.Cap,
@@ -1763,7 +1762,7 @@ pub async fn Controller::notify_before_commit_in_tx(
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   for hook in self.hooks {
-    hook.before_commit(tx, events)
+    hook.before_commit(tx, detached_events(events))
   }
 }
 
@@ -1821,9 +1820,7 @@ pub async fn Controller::recompute_time_dependent(
       for i = 1; i < tx_events.length(); i = i + 1 {
         derived_events.push(tx_events[i])
       }
-      for hook in self.hooks {
-        hook.before_commit(tx, derived_events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
       derived_events
     },
   ) catch {
@@ -3803,9 +3800,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT.
-  for hook in self.hooks {
-    hook.before_commit(tx, events)
-  }
+  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
   let outcome = match participation {
     Some(_) => Some(DispatchOutcome::Applied)
     None => None
@@ -4572,9 +4567,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
           None => ()
         }
 
-        for hook in self.hooks {
-          hook.before_commit(tx, events)
-        }
+        self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
         let outcome = match participation {
           Some(_) => Some(DispatchOutcome::Applied)
           None => None

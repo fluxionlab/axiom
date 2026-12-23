@@ -205,9 +205,7 @@ async fn Controller::delete_expired_by_ttl(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (expired.length(), deleted.length(), events)
     })
     if events.length() > 0 {
@@ -298,9 +296,7 @@ async fn Controller::delete_beyond_cap(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (excess_ids.length(), deleted.length(), events)
     })
     if events.length() > 0 {
@@ -385,9 +381,7 @@ async fn Controller::delete_expired_audit_for_interaction(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (expired.length(), deleted.length(), events)
     })
     if events.length() > 0 {
