@@ -1,6 +1,6 @@
-# batch A3 on 3292a25, cycle 55, documents of 65b74830
+# batch A3 on 3292a25, cycle 55, documents of 875c2f87
 taken out: HX-150
-step (7) took 318 s; every part exits 0 but: none
+step (7) took 355 s; every part exits 0 but: none
 ok    every part of step (7) but the batches exits 0
 ok    P1 from all entries reports nothing, every exclusion is used once
 ok    every excluded declaration reads as when its reason was read
@@ -30,9 +30,11 @@ ok    population.md generated again is the same, violations 0
 rows of population.md that changed: 97; not of A3: []; bases without the one sentence that cites appendix F, or that cite another row: 0
 rows of population-additions.md that changed: HX-150
 ok    the rows that changed are the rows of the groups, and each cites rows of appendix F in one sentence and no other row
-rows 366 errors 0
+bases 98; the sentence on P2 missing or not what the basis cites: 0
+ok    each basis says once which request kinds P2 covers: those of the rule branches it cites, and those of a context it lends and of the output
+rows 420 errors 0
 ok    every position in a basis of step (8) names a line of code
 unadjudicated-m04-rows: 48 with these bases in place
-took 331 s
-applied to /private/tmp/claude-501/s/189661908435/scratchpad/c55bg-worker/gen
+took 369 s
+applied to /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-c
 result: every check passed

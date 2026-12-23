@@ -93,12 +93,13 @@ print(f'rows of population-additions.md that changed: {" ".join(map(str, sorted(
 sys.exit(changed != set(g['ROWS']) or bool(cited) or chga != adds)
 PY
   check $? "the rows that changed are the rows of the groups, and each cites rows of appendix F in one sentence and no other row"
+  python3 -B $H/a3_p2.py "$OUT/$F" "$OUT/a3-additions.tsv"; check $? "each basis says once which request kinds P2 covers: those of the rule branches it cites, and those of a context it lends and of the output"
   python3 -B $O/population/positions.py > "$W/positions.txt"; r=$?; tail -1 "$W/positions.txt"; check $r "every position in a basis of step (8) names a line of code"
   python3 -B $O/population/unadjudicated.py WORKTREE | grep '^unadjudicated-m04-rows' | sed 's/$/ with these bases in place/'
 fi
 say "took $(( $(date +%s) - T0 )) s"
 if [ "${APPLY:-}" = 1 ]; then
-  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$OUT/a3-appendix-f.tsv" "$OUT/a3-via.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md $D/population-additions.md "$R/$D/"; say "applied to $R"
+  if [ $bad = 0 ] && [ $added = 0 ]; then cp -R $O/. "$R/$O/"; mkdir -p "$R/$H/m4"; cp "$OUT/a3-left.txt" "$OUT/a3-rows.txt" "$OUT/a3-appendix-f.tsv" "$OUT/a3-via.txt" "$OUT/a3-hosts.txt" "$R/$H/m4/"; cp "$OUT/$F" "$R/$E/cycle-6/derive/classified.d/"; cp $D/population.md $D/population-additions.md "$R/$D/"; say "applied to $R"
   else say "NOT applied: failed checks $bad, exclusions not accepted yet $added"; bad=1; fi
 fi
 [ $bad = 0 ] && say "result: every check passed$([ $added = 0 ] || echo ", with $added exclusion(s) that are not accepted yet")" || say "result: not to be handed in"

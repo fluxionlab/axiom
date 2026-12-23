@@ -11,7 +11,7 @@
 # Every position is looked up on the target by the text of its line; a text that is not there exactly once stops the command.
 # usage (repository root, src/ = target, tables of derive-m4.sh in place):
 #   python3 -B a3_rows.py <target, 7 characters> <cycle> <tables dir> <work dir> <planned ids file> <out dir>
-# writes c55-a3.py, a3-additions.tsv, a3-rows.txt, a3-left.txt, a3-appendix-f.tsv, a3-via.txt into <out dir>
+# writes c55-a3.py, a3-additions.tsv, a3-rows.txt, a3-left.txt, a3-appendix-f.tsv, a3-via.txt, a3-hosts.txt into <out dir>
 import contextlib, io, os, re, sys
 E = 'docs/write-surface-closure/evidence'
 O = f'{E}/cycle-54/lane-a'
@@ -148,7 +148,51 @@ FOLLOWED = {'create_owned_entity', 'upsert_owned_entity_by_key', 'delete_owned_e
 CLASS = '能写哪张表、哪些列、作哪种变更由绑定与源码定，所以归「由声明驱动的框架写」（P-1 口径 (a)）。'
 OUTPUT = ('调度器另把 handle 交回的输出写进目标，硬删除列为真时删除那一行，也先以同一个属主问规则（`apply_computation_output` ' + decl('src/runtime', 'fn apply_computation_output') + '，`hard_delete_host_in_tx` ' + decl('src/runtime', 'fn hard_delete_host_in_tx') +
           '）。应用输出时通知异步钩子：目标上有异步定义时，引擎在这个定义的任务表里新建一行，同一宿主的旧行先清掉宿主一列（`insert_pending_task_in_tx` ' + decl('src/async_computations', 'fn insert_pending_task_in_tx') +
-          '），或删除还没有应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，宿主与载荷由计算的代码定。交回的是排入任务时，还把上下文借给登记的每个钩子（`tell_async_scheduled` ' + decl('src/runtime', 'fn tell_async_scheduled') + '）：应用的钩子能用它写这个计算能写的，属主与规则同一。')
+          '），或删除还没有应用的行（`invalidate_unapplied_in_tx` ' + decl('src/async_computations', 'fn invalidate_unapplied_in_tx') + '），表由定义定，载荷由计算的代码定；宿主只在目标是一列或几列时有，取自 handle 的 `resolve_target_ids` 交回的，或是内核读到的行的 id。交回的是排入任务时，还把上下文借给登记的每个钩子（`tell_async_scheduled` ' + decl('src/runtime', 'fn tell_async_scheduled') + '）：应用的钩子能用它写这个计算能写的，属主与规则同一。')
+# --- who gives the host id. `compute_incremental` and `apply_event` get only what `resolve_target_ids` of the handle gave, which is code of the computation. The host of
+# `compute_full` the kernel takes from the rows it reads as well: at setup, for a new row and in a migration; and code of the application that hands its context on to a
+# built-in handle gives it itself. So a row that stands for `compute_full` of a handle that keeps state by host does not say that the computation decides the host.
+BY_CODE = {'InternalState': ('状态的种类、键的其余部分与值由计算的代码定',
+                             '状态的种类与值由计算的代码定；键的其余部分也由它定，但其中的宿主，内核运行 handle 时取自 handle 的 `resolve_target_ids` 交回的，或是内核读到的行的 id，应用的代码自己把上下文转给 handle 时由那段代码给'),
+           'Timer': ('给不给宿主由规则按目标核对，哪一行由计算的代码定', '给不给宿主由规则按目标核对；哪一行由名字与宿主定，宿主的来处同上')}
+assert all(KIND[k][3].count(a) == 1 for k, (a, _) in BY_CODE.items())
+slots = re.search(r'pub\(all\) enum InternalStateSlot \{(.*?)\n\}', '\n'.join(new.lines('src/storage/internal_state_key.mbt')), re.S)[1]
+HOST_SLOT = re.compile(r'(?<!\w)(' + '|'.join(re.findall(r'(\w+)\([^)\n]*host_id~', slots)) + r')\((?:part=\w+, )?host_id~')
+
+
+def host_by_kernel(ats):
+    """the declarations `compute_full` reaches that keep state by host"""
+    seen = {k for k in ats if decls[k][0].endswith(' :: compute_full')}
+    st = list(seen)
+    while st:
+        for x in callees(st.pop()):
+            if x not in seen and os.path.dirname(x.rsplit(':', 1)[0]) == CP:
+                seen.add(x)
+                st.append(x)
+    return sorted(k for k in seen if HOST_SLOT.search(re.sub(r'//.*', '', decls[k][1].split('\n', 1)[-1])))
+
+
+# --- P2: the request kinds of the writes the basis names, each with a refused and an accepted probe
+ORDER = 'EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer'.split()      # as in the rule
+assert set(ORDER) == set(KIND)
+P2_AT = 'evidence/cycle-54/lane-a/b3/p2-probes.tsv'
+sides = {}
+for l in open(f'docs/write-surface-closure/{P2_AT}', encoding='utf-8'):
+    if l[0] != '#':
+        sides.setdefault(l.split('\t')[0], set()).add(l.split('\t')[1])
+assert all(sides[k] == {'refused', 'accepted'} for k in KIND)
+
+
+def p2(text, lent_on, output):
+    """the kinds of the rule branches `text` cites; besides, for a write the text names without a branch: all of them for a context lent to a callback, those of an output"""
+    kinds = [k for k in ORDER if '规则 ' + KIND[k][2] in text]
+    rest = [k for k in ORDER if k not in kinds and (lent_on or output and k in ('RecordColumns', 'GlobalValue'))]
+    names = lambda ks: '、'.join(f'`{k}`' for k in ks)
+    assert kinds
+    return (f'P2 覆盖本行这些写的请求（{names(kinds)}），每一种都有拒绝与接受的探针（`{P2_AT}`）。' +
+            ((f'借给回调的上下文另能写的（{names(rest)}）' if lent_on else f'调度器写输出时另问的（{names(rest)}）') + '也各有拒绝与接受的探针。' if rest else ''))
+
+
 # --- appendix F of population.md: what each write method writes besides the record named. The row of a stop is read from the calls in its body.
 F = {}
 for l in open('docs/write-surface-closure/population.md', encoding='utf-8').read().split('\n## 附录 F.')[1].split('\n## 附录 G.')[0].split('\n'):
@@ -280,7 +324,7 @@ WHY = {'fence': '到达 `ProcessFence`：这处写没有计算属主，声明是
        'id': '列入人口是因为用到异步定义的 id：id 在这里定不定写到哪里，要另外说明',
        'done': '已在第 (8) 步的别的批裁过',
        'wording': '到达的停止点里有一个没有写好的说法', 'batch': '不在 batches.py 的 A3 里：判为 B3，但归别的批'}
-group, basis, left, facts, cites = {}, {}, {}, [], {}
+group, basis, left, facts, cites, hosts = {}, {}, {}, [], {}, []
 for rid in rows:
     r, v = pop[rid], verdict[rid]
     sym = r['sym'].split('（')[0]
@@ -310,6 +354,9 @@ for rid in rows:
     else:
         names = {decls[k][0].split('::')[-1] for k in stops} - CHECKS
         use = {'all'} | names | {k for k, v in KIND.items() if names & set(v[0].split())} | ({'handle'} if kind == 'handle' else set()) | ({'sequence'} if names == SEQ else set()) | ({'outcome'} if never else set())
+        by_kernel = host_by_kernel(k_at) if kind != 'context' else []
+        if by_kernel or kind == 'handle':
+            use |= {'host'}
         if res or kind == 'context':
             use |= VIA | {'GroupHost', 'InternalState', 'via'}
         if res:                                          # the callback reaches every write method
@@ -322,6 +369,13 @@ for rid in rows:
     names = {decls[k][0].split('::')[-1] for k in stops} - CHECKS
     more, cites[rid], LIFE = follows_f(stops, kind == 'handle', bool(res) or kind == 'context')
     cites[rid] = ('declared' if more else 'none', cites[rid])
+    if by_kernel:
+        assert BY_CODE['InternalState'][0] in text, rid
+        for a, b in BY_CODE.values():
+            text = text.replace(a, b)
+    if by_kernel or kind == 'handle':
+        hosts.append((rid, 'A' if kind == 'handle' else '-', 'B' if by_kernel else '-', 'C' if by_kernel and BY_CODE['Timer'][1] in text else '-', ' '.join(sorted({outer(k) for k in by_kernel})) or '-'))
+    LIFE = p2(text + (via_text('') if kind == 'context' else lent(res)), bool(res), kind == 'handle') + LIFE
     if kind == 'context':
         g = 'A3 交出上下文'
         f, n = r['loc'].rsplit(':', 1)
@@ -381,6 +435,10 @@ with open(f'{out}/a3-via.txt', 'w', encoding='utf-8') as h:
         h.write('\t'.join(f) + '\n')
     h.write('# rows whose context comes to code of the application: ' + ' '.join(sorted((i for i, sym, v, kind, st, ln in facts if kind == 'context' or ln != '-'), key=key)) + '\n')
     h.write('# of the rows without an object besides the record named: ' + (' '.join(sorted(i for i, sym, v, kind, st, ln in facts if (kind == 'context' or ln != '-') and cites.get(i, ('',))[0] == 'none')) or 'none') + '\n')
+with open(f'{out}/a3-hosts.txt', 'w', encoding='utf-8') as h:
+    h.write(f'# rows on {target} that say where a host id comes from: id, A the task table, B internal state, C the timer, the declarations `compute_full` reaches that keep state by host\n')
+    for f in sorted(hosts, key=lambda f: key(f[0])):
+        h.write('\t'.join(f) + '\n')
 with open(f'{out}/a3-left.txt', 'w', encoding='utf-8') as h:
     h.write(f'# rows of batch A3 left to be read one by one, on {target}\n')
     for i in sorted(left, key=key):

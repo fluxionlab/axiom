@@ -46,3 +46,9 @@ src/async_computations	fn cancel_scheduled_trigger_by_key_in_tx	3292a25	Timer
 src/async_computations	fn execute_compute_outcome_in_tx	3292a25	outcome
 src/async_computations	fn apply_return_result_in_tx	3292a25	outcome
 src/runtime	fn apply_record_patch_in_tx	3292a25	handle
+src/runtime	fn resolve_target_hosts	3292a25	host
+src/runtime	fn apply_computation_output	3292a25	host
+src/runtime	fn Scheduler::initialize_all_with_async_hooks	3292a25	host
+src/runtime	fn Scheduler::propagate_with_async_hooks	3292a25	host
+src/migration	fn run_batched_short_tx_phase2	3292a25	host
+src/migration	fn run_migration_recomputations_in_tx	3292a25	host
