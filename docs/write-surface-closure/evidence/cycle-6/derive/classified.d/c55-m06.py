@@ -1,6 +1,7 @@
 # The end of M-06: the rows of appendix H with step 「M-06 末」, and what the deletions of M-06 made void.
 # Positions are those of fb0990e (its src/ is that of 352f6a6, as accepted). HX-082, HX-083 and HX-087 are left to M-04 step (8), see
 # evidence/cycle-55/lane-b-m06/derive-changes.txt.
+# TR-111 alone is that of 7ede67c, where the scope closes when the body returns: evidence/cycle-55/lane-b-m06-rework/derive-changes.txt.
 _A = '裁定：第 55 圈，位置取自 fb0990e。'
 _E = '（M-06 末；命令输出在 `evidence/cycle-55/lane-b-m06/premises.txt`）'
 _IN = '交互之内的写（属第 2、3 项）'
@@ -12,6 +13,22 @@ _LEFT = ('TR-102 至 TR-108 已在提交 8adf0d1 删除，九份非内部 `.mbti
          '`src/runtime/business_transaction.mbt` 全文没有铸造能力，没有原始语句，没有行写助手与大对象写入（第 (5) 节 none），对控制器存储的调用只有 7 个读方法（第 (6) 节）。')
 _WHERE = ('作用域的私有字段是 `controller` 与 `tx`（`src/runtime/business_transaction.mbt:105`、`:106`），模块之外造不出，也取不出事务；唯一的构造点是 `:917`（第 (4) 节）。'
           '接口文件里交出它的有三处（第 (2) 节）：`src/runtime/pkg.generated.mbti:463`（TR-111）、`:211`（HX-085）、`:212`（HX-086）；原先的第四处 HX-061 已随 `StorageTransactionScope` 删除（提交 1c2326a）。')
+
+# TR-111 on 7ede67c: the same two paragraphs, with the positions there.
+_A2 = '裁定：第 55 圈，位置取自 7ede67c。'
+_E2 = '（M-06 末；命令输出在 `evidence/cycle-55/lane-b-m06-rework/premises.txt`）'
+
+
+def _moved(text, moves):
+    for old, new in moves:
+        assert text.count(old) == 1, old
+        text = text.replace(old, '\0' + new)   # \0: a position already moved is not moved again
+    return text.replace('\0', '')
+
+
+_LEFT2 = _moved(_LEFT, [('`src/runtime/pkg.generated.mbti:193`–`:212`', '`src/runtime/pkg.generated.mbti:191`–`:210`'), ('（`:197`，', '（`:195`，'), ('（`:198`，', '（`:196`，')])
+_WHERE2 = _moved(_WHERE, [('`src/runtime/business_transaction.mbt:105`、`:106`', '`src/runtime/business_transaction.mbt:108`、`:109`'), ('`:917`', '`:984`'),
+                          ('`src/runtime/pkg.generated.mbti:463`', '`src/runtime/pkg.generated.mbti:461`'), ('`:211`', '`:209`'), ('`:212`', '`:210`')])
 
 GROUPS += [
     ('M-06 末', _G,
@@ -38,11 +55,11 @@ ROWS.update({
         '与 TR-131 不同的三处都推迟到外层事务的末尾，由 TR-111 做：审计回调（本行传入 `defer_transactional_audit=true`，`src/runtime/business_transaction.mbt:450`）、提交后阶段、被擦除行所引大对象的回收。'
         '调用方给的是交互名、载荷、幂等键、重试次数与查询，交互名须在 schema 里有声明；写哪些对象由被派发交互的声明决定。不带前提。与暂定类别（规则 C2）相同。'),
     'TR-111': (_G, 'Controller::run_in_business_transaction', _IN,
-        _A + _E + '本行既有自己的写，又经回调参数交出 `BusinessTransactionScope`，两部分分开裁。'
-        '**交出的作用域。** 按 1 节 (viii) 的归类口径，看它剩下的写。' + _LEFT + _WHERE +
-        '回调返回之后作用域即关闭（`src/runtime/business_transaction.mbt:1020`；出错时在 `:994`），留着它的代码再调 `dispatch` 或 `with_savepoint` 只得到 `Aborted`（`:297`、`:635`）。剩下的写都是交互派发，属一类：交互之内的写。'
-        '**自己的路径。** 方法体（`:883` 起）用调用方选的隔离级开一个事务（`:914`），在其中调用回调（`:936`）；作用域已作废则报错，整个事务回滚（`:937`）；有 `TransactionalAudit` 交互时调用审计回调（`:970`，HX-058）。'
-        '提交之后：删除派发里被擦除的行所引用的大对象（`:1038`；`src/runtime/compliance.mbt:1297`，汇点 S5），清单由各次派发的擦除得出，调用方给不了；按派发顺序运行提交后阶段（`src/runtime/business_transaction.mbt:1046`，经 HX-057 注册的回调与 TR-142 至 TR-144）；配置要求时运行留存维护（`:1076`，TR-164）。'
+        _A2 + _E2 + '本行既有自己的写，又经回调参数交出 `BusinessTransactionScope`，两部分分开裁。'
+        '**交出的作用域。** 按 1 节 (viii) 的归类口径，看它剩下的写。' + _LEFT2 + _WHERE2 +
+        '回调返回、抛错或被取消时作用域即关闭（`src/runtime/business_transaction.mbt:1009`，写在 `defer` 里），先于作废检查与审计回调；留着它的代码再调 `dispatch` 或 `with_savepoint` 只得到 `Aborted`（`:367`、`:702`，判在 `:177`）。那时回调启动的派发或保存点还在运行，则报错，整个事务回滚（`:1013`）。一次派发运行期间，作用域的派发与保存点也被拒绝（`:186`）。剩下的写都是交互派发，属一类：交互之内的写。'
+        '**自己的路径。** 方法体（`:950` 起）用调用方选的隔离级开一个事务（`:981`），在其中调用回调（`:1011`）；作用域已作废则报错，整个事务回滚（`:1022`）；有 `TransactionalAudit` 交互时调用审计回调（`:1055`，HX-058）。'
+        '提交之后：删除派发里被擦除的行所引用的大对象（`:1124`；`src/runtime/compliance.mbt:1297`，汇点 S5），清单由各次派发的擦除得出，调用方给不了；按派发顺序运行提交后阶段（`src/runtime/business_transaction.mbt:1132`，经 HX-057 注册的回调与 TR-142 至 TR-144）；配置要求时运行留存维护（`:1162`，TR-164）。'
         '后两项经别的人口行，只按编号引用，不作前提（契约 1 C 类「入口行」）。方法体不收实体名、记录或补丁，调用方在这里选不到写入对象。'
         '两部分都归交互之内的写。交出一半的前提在本提交上成立：TR-102 至 TR-108 已删除；TR-100、TR-101 在同一步裁定，归类相同。不再带前提。与暂定类别（规则 C2）相同。'),
 })

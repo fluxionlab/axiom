@@ -1,0 +1,9 @@
+$ python3 -I docs/write-surface-closure/evidence/cycle-55/lane-a-acceptor/scripts/changed_rows.py HEAD WORKTREE TR-111   (HEAD = 7ede67cd)
+TR-111	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+$ python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py | tail -1
+rows 33 errors 0
