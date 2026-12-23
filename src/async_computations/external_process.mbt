@@ -492,7 +492,7 @@ pub fn ExternalProcessEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
-  controller.register_hook(bound)
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
 }
 
 ///|

@@ -2217,7 +2217,6 @@ async fn Controller::erase_subject_in_tx(
   let before_prop_len = fact_events.length()
   if fact_events.length() > 0 {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,

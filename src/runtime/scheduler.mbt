@@ -1526,7 +1526,7 @@ async fn tell_async_scheduled(
   ctx : ComputationContext,
   host_id : String?,
   payload : Json,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
 ) -> Unit raise RuntimeError {
   for hook in hooks {
     ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
@@ -1553,7 +1553,7 @@ async fn apply_computation_output(
   ctx : ComputationContext,
   host_id : String?,
   output : ComputationOutput,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
@@ -1684,22 +1684,18 @@ fn any_async_hook_skips_setup(
 ///|
 /// Initializes all registered computations in Kahn topological order inside `tx`
 /// during `Controller::setup`, honoring `AsyncTaskLifecycleHook::should_skip_setup_init`.
-pub async fn Scheduler::initialize_all_with_async_hooks(
+async fn Scheduler::initialize_all_with_async_hooks(
   self : Scheduler,
-  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
 ) -> Unit raise RuntimeError {
-  let ctx = ComputationContext::new(
-    @kernel.Cap::mint(),
-    storage~,
-    tx~,
-    now_ms~,
-    hooks~,
-  )
+  let ctx = {
+    ..ComputationContext::new(@kernel.Cap::mint(), storage~, tx~, now_ms~),
+    hooks,
+  }
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
     let target = handle.target()
@@ -1838,11 +1834,10 @@ pub async fn Scheduler::initialize_all(
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
   self.initialize_all_with_async_hooks(
-    @kernel.Cap::mint(),
     storage,
     tx,
     now_ms,
-    hooks,
+    RuntimeHooks::of_application(hooks),
     [],
   )
 }
@@ -1858,14 +1853,13 @@ pub async fn Scheduler::initialize_all(
 /// seen, not what to go on with: the events of that step come last, in no particular order, and
 /// some of them twice. `left_running` then tells whether a callback has left an operation of its
 /// context running.
-pub async fn Scheduler::propagate_with_async_hooks(
+async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
-  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
   start_rank~ : Int32 = 0,
   full_old_record_entities~ : Map[String, Bool]? = None,
@@ -2360,12 +2354,11 @@ pub async fn Scheduler::propagate(
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
   self.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     storage,
     tx,
     now_ms,
     events,
-    hooks,
+    RuntimeHooks::of_application(hooks),
     [],
   )
 }

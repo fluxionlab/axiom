@@ -162,7 +162,7 @@ pub struct ComputationContext {
   priv storage : @storage.ERStorage
   priv tx : ContextTx
   now_ms : Int64
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]?
   /// The computation this context runs for; `None` for the context of a
   /// runtime hook, which may write and keep nothing for a computation.
@@ -201,7 +201,7 @@ pub fn ComputationContext::new(
     storage,
     tx: ContextTx::new(tx),
     now_ms,
-    hooks,
+    hooks: RuntimeHooks::of_application(hooks),
     full_old_record_entities: None,
     active_owner: active_owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
@@ -218,7 +218,7 @@ fn ComputationContext::with_full_old_record_entities(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
   left_running~ : Ref[Bool] = Ref(false),
@@ -244,7 +244,7 @@ fn ComputationContext::for_runtime_hook(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities~ : Map[String, Bool]? = None,
   left_running~ : Ref[Bool] = Ref(false),
 ) -> ComputationContext {
@@ -488,7 +488,7 @@ pub fn ComputationContext::take_recorded_events(
 ///|
 fn resolve_runtime_update_policy(
   storage : @storage.ERStorage,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   entity_name : String,
 ) -> @storage.UpdateOldRecordPolicy {
@@ -584,6 +584,9 @@ fn ComputationContext::effective_old_record_policy(
 /// it is on come from its binding. `host_id` is the row of that record the
 /// timer is for; `authorize_computation_write` says which computations give
 /// one. Two timers of a computation on one row differ by `name`.
+///
+/// While the hook of an application runs, everything else asked of this context
+/// is refused; an engine that was attached to the controller is waited for.
 pub async fn ComputationContext::schedule_timer(
   self : ComputationContext,
   host_id~ : String?,
@@ -618,9 +621,11 @@ pub async fn ComputationContext::schedule_timer(
       payload_json~,
       cancel~,
     )
-    // The hooks write inside this write, with turns of their own.
-    for hook in self.hooks {
-      self.tx.run_inside(async fn(inside) raise RuntimeError {
+    // The hooks write inside this write, with turns of their own. What else is asked of this
+    // context waits for a statement of the kernel, but not for code of the application.
+    for entry in self.hooks.entries {
+      let { hook, of_kernel, } = entry
+      let call = async fn(inside : ContextTx) raise RuntimeError {
         let ctx = {
           ..self,
           tx: inside,
@@ -632,7 +637,12 @@ pub async fn ComputationContext::schedule_timer(
         ) raise RuntimeError {
           hook.on_schedule_timer(tx, lent, request)
         })
-      })
+      }
+      if of_kernel {
+        call(self.tx.inside())
+      } else {
+        self.tx.run_inside(call)
+      }
     }
   })
 }
@@ -2306,6 +2316,44 @@ pub(open) trait RuntimeHook {
   ) -> Unit raise RuntimeError = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+}
+
+///|
+/// The hooks of a controller, in the order they were registered.
+priv struct RuntimeHooks {
+  entries : Array[RegisteredHook]
+}
+
+///|
+priv struct RegisteredHook {
+  hook : &RuntimeHook
+  /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
+  /// itself: one of the application that hands on to an engine would say it too.
+  of_kernel : Bool
+}
+
+///|
+fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
+  { entries: hooks.map(hook => { hook, of_kernel: false, }), }
+}
+
+///|
+fn RuntimeHooks::push(
+  self : RuntimeHooks,
+  hook : &RuntimeHook,
+  of_kernel~ : Bool,
+) -> Unit {
+  self.entries.push({ hook, of_kernel, })
+}
+
+///|
+fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[&RuntimeHook] {
+  self.entries.iter().map(entry => entry.hook)
+}
+
+///|
+fn RuntimeHooks::length(self : RuntimeHooks) -> Int32 {
+  self.entries.length()
 }
 
 ///|

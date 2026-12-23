@@ -481,7 +481,7 @@ pub struct ActionWriteContext {
   priv supports_for_update : Bool
   priv interaction_name : String
   priv interaction_visibility : @core.InteractionVisibility
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
@@ -1186,7 +1186,7 @@ pub struct Controller {
     async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
   ]
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv async_hooks : Array[&AsyncTaskLifecycleHook]
   priv setup_hooks : Array[&SetupAcceptanceHook]
   priv pii_erasure_hooks : Array[&PiiErasureHook]
@@ -1232,7 +1232,7 @@ pub fn Controller::new(
     transactional_audit_callbacks: [],
     side_effect_handlers: Map([]),
     extra_side_effects: [],
-    hooks: [],
+    hooks: RuntimeHooks::of_application([]),
     async_hooks: [],
     setup_hooks: [],
     pii_erasure_hooks: [],
@@ -1408,12 +1408,28 @@ pub fn Controller::register_custom_computation_binding_factory(
 
 ///|
 /// Registers `hook` and tells it the schema it runs for (`on_registered`).
+///
+/// It is a hook of the application, whatever it hands its calls on to: while its
+/// `on_schedule_timer` runs, every other use of the context the timer is asked of
+/// is refused.
 pub fn Controller::register_hook(
   self : Controller,
   hook : &RuntimeHook,
 ) -> Unit {
   hook.on_registered(self.schema)
-  self.hooks.push(hook)
+  self.hooks.push(hook, of_kernel=false)
+}
+
+///|
+/// As `register_hook`, for an engine of the kernel, whose `on_schedule_timer` runs no code of the
+/// application: what else is asked of the context waits for it, as for any statement of a write.
+pub fn Controller::register_engine_hook(
+  self : Controller,
+  _cap : @kernel.Cap,
+  hook : &RuntimeHook,
+) -> Unit {
+  hook.on_registered(self.schema)
+  self.hooks.push(hook, of_kernel=true)
 }
 
 ///|
@@ -1608,14 +1624,16 @@ pub fn Controller::rebuild_context(
   now_ms~ : Int64,
   owner~ : ComputationOwner,
 ) -> ComputationContext {
-  ComputationContext::new(
-    cap,
-    storage=self.storage,
-    tx~,
-    now_ms~,
-    hooks=self.hooks,
-    active_owner=Some(owner),
-  )
+  {
+    ..ComputationContext::new(
+      cap,
+      storage=self.storage,
+      tx~,
+      now_ms~,
+      active_owner=Some(owner),
+    ),
+    hooks: self.hooks,
+  }
 }
 
 ///|
@@ -1739,7 +1757,6 @@ pub async fn Controller::propagate_mutations_in_tx(
     None => 0
   }
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     now_ms,
@@ -1790,7 +1807,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
   let dyn_full = self.compute_dynamic_full_old_record_entities()
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     effective_now,
@@ -1828,7 +1844,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         events.push(phase1_wave[i])
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         effective_now,
@@ -1909,7 +1924,6 @@ pub async fn Controller::recompute_time_dependent(
       )
       let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -2268,7 +2282,6 @@ pub async fn Controller::setup_with_mode(
     let now_ms = self.clock.now_ms()
     self.with_hooked_transaction(async fn(tx) {
       sched.initialize_all_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -2306,7 +2319,6 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   let now_ms = self.clock.now_ms()
   self.with_hooked_transaction(async fn(tx) {
     sched.initialize_all_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3199,7 +3211,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
   if phase1_wave.length() > 0 {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3676,7 +3687,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     self.registry.registered_handles().length() == 0
   if !should_skip_propagation {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -4630,7 +4640,6 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             self.registry.registered_handles().length() == 0
           if !should_skip_propagation {
             sched.propagate_with_async_hooks(
-              @kernel.Cap::mint(),
               self.storage,
               tx,
               now_ms,

@@ -55,11 +55,17 @@ async fn[T] ContextTx::run_inside(
     ignore(to_the_end(() => self.turn.acquire()))
     self.lent_inside = false
   }
-  code({
+  code(self.inside())
+}
+
+///|
+/// One for what is done inside a write of this one.
+fn ContextTx::inside(self : ContextTx) -> ContextTx {
+  {
     ..ContextTx::new(self.conn),
     savepoint: self.savepoint + "_inside",
     around: Some(self),
-  })
+  }
 }
 
 ///|

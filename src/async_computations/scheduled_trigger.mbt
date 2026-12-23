@@ -209,12 +209,16 @@ pub fn ScheduledTriggerEngine::new(
 /// Attaches this `ScheduledTriggerEngine` to `controller` as a `@runtime.RuntimeHook`.
 /// An engine whose schema does not say the same as `controller.schema` is
 /// registered to refuse, as described at `OutboxEngine::attach`.
+///
+/// While it keeps a timer for a computation, the other writes and reads of that computation wait
+/// for it. Given to `register_hook` instead, by itself or in a hook that hands on to it, it is one
+/// hook of the application more, and they are refused.
 pub fn ScheduledTriggerEngine::attach(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
-  controller.register_hook(bound)
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
 }
 
 ///|

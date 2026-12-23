@@ -616,7 +616,12 @@ async fn wa_try(
           active_owner=owner.map(t => wa_owner(storage.schema, t)),
         )
       None =>
-        ComputationContext::for_runtime_hook(storage~, tx~, now_ms=0L, hooks=[])
+        ComputationContext::for_runtime_hook(
+          storage~,
+          tx~,
+          now_ms=0L,
+          hooks=RuntimeHooks::of_application([]),
+        )
     }
     let emitted : Array[@storage.RecordMutationEvent] = []
     let outcome = try {

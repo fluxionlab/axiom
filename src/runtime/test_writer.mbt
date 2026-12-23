@@ -46,7 +46,6 @@ pub async fn TestWriter::create_fact(
         now_ms,
       )
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -132,7 +131,6 @@ pub async fn TestWriter::create_facts_batch(
     )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -219,7 +217,6 @@ pub async fn TestWriter::update_fact(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -280,7 +277,6 @@ pub async fn TestWriter::delete_fact(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -330,7 +326,6 @@ pub async fn TestWriter::create_relation(
         now_ms,
       )
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -395,7 +390,6 @@ pub async fn TestWriter::update_relation(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -460,7 +454,6 @@ pub async fn TestWriter::delete_relation(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,

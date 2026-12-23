@@ -537,7 +537,7 @@ async fn cww_try(
     let before = cww_dump(inner, tables)
     let stop = CwwStop::new()
     let tx : CwwTx = { inner, stop, }
-    let hooks = hooks(stop)
+    let hooks = RuntimeHooks::of_application(hooks(stop))
     let created : Array[@storage.RecordMutationEvent] = []
     let ctx = match case_.target {
       Some(target) =>
