@@ -1,0 +1,212 @@
+rows that differ 87 gone []
+with changed words 11 TR-017 TR-026 TR-027 TR-037 TR-127 TR-165 SC-001 SC-015 SC-016 SC-017 HX-133
+READ	TR-017	src/async_computations/external_process.mbt:1333	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
+READ	TR-017	src/async_computations/external_process.mbt:1599	}
+READ	TR-017	src/async_computations/external_process.mbt:1432	insert_outbox_entry_in_tx(
+READ	TR-017	src/async_computations/external_process.mbt:1469	upsert_scheduled_trigger_in_tx(
+READ	TR-017	src/async_computations/external_process.mbt:1386	let _ = cancel_pending_external_process_timeouts_in_tx(
+READ	TR-017	src/async_computations/external_process.mbt:1451	let _ = cancel_pending_external_process_timeouts_in_tx(
+READ	TR-017	src/async_computations/external_process.mbt:1501	let _ = cancel_pending_external_process_timeouts_in_tx(
+READ	TR-017	src/async_computations/external_process.mbt:1587	let _ = cancel_pending_external_process_timeouts_in_tx(
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:3	pub let outbox_table_name : String = "_Outbox_"
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:7	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:32	pub fn compile_outbox_ddl(
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:179	pub fn compile_scheduled_trigger_ddl(
+READ	TR-017	src/async_computations/external_process.mbt:1435	topic=proc.outbox_topic,
+READ	TR-017	src/async_computations/external_process.mbt:1436	source_record=proc.host_entity,
+READ	TR-017	src/async_computations/external_process.mbt:1472	trigger_kind=ScheduledTriggerKind::ExternalProcessTimeout,
+READ	TR-017	src/async_computations/external_process.mbt:1474	host_entity=proc.host_entity,
+READ	TR-017	src/async_computations/external_process.mbt:1362	let coalesced = coalesce_host_events(events)
+READ	TR-017	src/async_computations/external_process.mbt:1371	for cmd in staged {
+READ	TR-017	src/async_computations/engine_schema.mbt:155	fn EngineSchema::declared(
+READ	TR-017	src/runtime/controller.mbt:1419	hook.on_registered(self.schema)
+READ	TR-017	src/runtime/controller.mbt:1431	hook.on_registered(self.schema)
+READ	TR-017	src/runtime/controller.mbt:1576	hook.on_registered(self.schema)
+READ	TR-017	src/async_computations/engine_schema.mbt:67	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
+READ	TR-017	src/async_computations/engine_schema.mbt:78	self.schema = controllers
+READ	TR-017	src/async_computations/external_process.mbt:526	"extproc:" + process_name + ":" + record_id + ":" + attempt_fence.to_string()
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:190	d.quote_identifier("trigger_key") +
+READ	TR-017	src/async_computations/managed_effects_ddl.mbt:191	" TEXT NOT NULL UNIQUE, " +
+READ	TR-017	src/core/compile.mbt:1813	if seen.contains(ep.name) {
+READ	TR-017	src/core/compile.mbt:1814	raise SchemaError::DuplicateName(kind="ExternalProcessSpec", name=ep.name)
+READ	TR-017	src/core/compile.mbt:1812	assert_valid_identifier("ExternalProcessSpec", ep.name)
+READ	TR-017	src/async_computations/external_process.mbt:978	" WHERE " +
+READ	TR-017	src/async_computations/external_process.mbt:997	d.placeholder(7)
+READ	TR-026	src/async_computations/outbox.mbt:2013	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
+READ	TR-026	src/async_computations/outbox.mbt:2383	}
+READ	TR-026	src/async_computations/outbox.mbt:2365	insert_outbox_entry_in_tx(
+READ	TR-026	src/async_computations/outbox.mbt:1809	async fn insert_outbox_entry_in_tx(
+READ	TR-026	src/async_computations/managed_effects_ddl.mbt:3	pub let outbox_table_name : String = "_Outbox_"
+READ	TR-026	src/async_computations/managed_effects_ddl.mbt:32	pub fn compile_outbox_ddl(
+READ	TR-026	src/async_computations/outbox.mbt:2367	spec_name=spec.name,
+READ	TR-026	src/async_computations/outbox.mbt:2378	lease_timeout_ms=spec.lease_timeout_ms,
+READ	TR-026	src/async_computations/engine_schema.mbt:155	fn EngineSchema::declared(
+READ	TR-026	src/runtime/controller.mbt:1419	hook.on_registered(self.schema)
+READ	TR-026	src/runtime/controller.mbt:1431	hook.on_registered(self.schema)
+READ	TR-026	src/runtime/controller.mbt:1576	hook.on_registered(self.schema)
+READ	TR-026	src/async_computations/engine_schema.mbt:67	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
+READ	TR-026	src/async_computations/engine_schema.mbt:78	self.schema = controllers
+READ	TR-027	src/async_computations/outbox.mbt:2423	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
+READ	TR-027	src/async_computations/outbox.mbt:2618	}
+READ	TR-027	src/async_computations/outbox.mbt:2480	let candidates = tx.query(select_sql, [
+READ	TR-027	src/async_computations/outbox.mbt:2524	if !outbox_row_matches_subject(
+READ	TR-027	src/async_computations/outbox.mbt:2602	let del_sql = "DELETE FROM " +
+READ	TR-027	src/async_computations/outbox.mbt:2609	let res = tx.execute(del_sql, params) catch {
+READ	TR-027	src/async_computations/outbox.mbt:2552	let upd_sql = "UPDATE " +
+READ	TR-027	src/async_computations/outbox.mbt:2574	let res = tx.execute(upd_sql, [
+READ	TR-027	src/async_computations/managed_effects_ddl.mbt:3	pub let outbox_table_name : String = "_Outbox_"
+READ	TR-027	src/async_computations/managed_effects_ddl.mbt:32	pub fn compile_outbox_ddl(
+READ	TR-027	src/async_computations/outbox.mbt:2555	d.quote_identifier("payload_json") +
+READ	TR-027	src/async_computations/outbox.mbt:2567	d.quote_identifier("updated_at_ms") +
+READ	TR-027	src/async_computations/managed_effects_ddl.mbt:18	fn managed_pk_column_ddl(dialect : @driver.Dialect) -> String {
+READ	TR-027	src/async_computations/outbox.mbt:2441	let (by_record, all_pii_cols, root_records) = build_subject_pii_maps(
+READ	TR-027	src/async_computations/outbox.mbt:1380	fn build_subject_pii_maps(
+READ	TR-027	src/async_computations/outbox.mbt:2436	match self.tx_erasure_guards.get(tx_id) {
+READ	TR-027	src/async_computations/outbox.mbt:2027	let guards : Array[OutboxTxErasureGuard] = match
+READ	TR-027	src/async_computations/outbox.mbt:2034	}
+READ	TR-027	src/async_computations/outbox.mbt:2319	if matched_guard {
+READ	TR-027	src/async_computations/outbox.mbt:2363	}
+READ	TR-027	src/async_computations/engine_schema.mbt:155	fn EngineSchema::declared(
+READ	TR-027	src/runtime/controller.mbt:1419	hook.on_registered(self.schema)
+READ	TR-027	src/runtime/controller.mbt:1431	hook.on_registered(self.schema)
+READ	TR-027	src/runtime/controller.mbt:1576	hook.on_registered(self.schema)
+READ	TR-027	src/async_computations/engine_schema.mbt:67	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
+READ	TR-027	src/async_computations/engine_schema.mbt:78	self.schema = controllers
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1115	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1474	}
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:390	async fn upsert_scheduled_trigger_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1173	upsert_scheduled_trigger_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1312	upsert_scheduled_trigger_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1457	upsert_scheduled_trigger_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:538	async fn cancel_scheduled_trigger_by_key_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1144	let _ = cancel_scheduled_trigger_by_key_in_tx(tx, trigger_key, now_ms)
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1233	let _ = cancel_scheduled_trigger_by_key_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1434	let _ = cancel_scheduled_trigger_by_key_in_tx(tx, tk, now_ms)
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:582	async fn refresh_pending_trigger_payload_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1210	refresh_pending_trigger_payload_in_tx(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1334	refresh_pending_trigger_payload_in_tx(
+READ	TR-037	src/async_computations/managed_effects_ddl.mbt:7	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+READ	TR-037	src/async_computations/managed_effects_ddl.mbt:179	pub fn compile_scheduled_trigger_ddl(
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1136	for spec in schema.scheduled_triggers {
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1398	let active_rows = tx.query(active_sql, [
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1410	let matching_hosts = storage.find_in_tx(
+READ	TR-037	src/async_computations/engine_schema.mbt:155	fn EngineSchema::declared(
+READ	TR-037	src/runtime/controller.mbt:1419	hook.on_registered(self.schema)
+READ	TR-037	src/runtime/controller.mbt:1431	hook.on_registered(self.schema)
+READ	TR-037	src/runtime/controller.mbt:1576	hook.on_registered(self.schema)
+READ	TR-037	src/async_computations/engine_schema.mbt:67	fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
+READ	TR-037	src/async_computations/engine_schema.mbt:78	self.schema = controllers
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:235	"spec:" + spec_name + ":" + record_id
+READ	TR-037	src/async_computations/managed_effects_ddl.mbt:190	d.quote_identifier("trigger_key") +
+READ	TR-037	src/async_computations/managed_effects_ddl.mbt:191	" TEXT NOT NULL UNIQUE, " +
+READ	TR-037	src/core/compile.mbt:1677	if seen.contains(st.name) {
+READ	TR-037	src/core/compile.mbt:1678	raise SchemaError::DuplicateName(
+READ	TR-037	src/core/compile.mbt:1676	assert_valid_identifier("ScheduledTriggerSpec", st.name)
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1434	let _ = cancel_scheduled_trigger_by_key_in_tx(tx, tk, now_ms)
+READ	TR-037	src/async_computations/scheduled_trigger.mbt:1398	let active_rows = tx.query(active_sql, [
+NOT MAPPED	TR-054	src/runtime/controller.mbt:1615	active_owner=Some(owner),	:1633	active_owner=Some(owner),
+NOT MAPPED	TR-093	src/runtime/protocol.mbt:624	hook.on_schedule_timer(tx, lent, request)	:640	hook.on_schedule_timer(tx, lent, request)
+READ	TR-127	src/runtime/scheduler.mbt:1856	async fn Scheduler::propagate_with_async_hooks(
+READ	TR-127	src/runtime/controller.mbt:1907	pub async fn Controller::recompute_time_dependent(
+READ	TR-127	src/runtime/controller.mbt:1949	}
+READ	TR-127	src/runtime/controller.mbt:1917	let tick_event = @storage.RecordMutationEvent::new(
+READ	TR-127	src/runtime/controller.mbt:1911	let now_ms = self.clock.now_ms()
+READ	TR-127	src/runtime/controller.mbt:1926	sched.propagate_with_async_hooks(
+READ	TR-127	src/runtime/controller.mbt:1938	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+READ	TR-127	src/runtime/controller.mbt:1935	for i = 1; i < tx_events.length(); i = i + 1 {
+READ	TR-127	src/runtime/controller.mbt:1938	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+READ	TR-127	src/runtime/controller.mbt:1968	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+READ	TR-165	src/runtime/scheduler.mbt:1687	async fn Scheduler::initialize_all_with_async_hooks(
+NOT MAPPED	HX-089	src/async_computations/scheduled_trigger.mbt:217	controller.register_hook(bound)	:221	controller.register_engine_hook(@kernel.Cap::mint(), bound)
+NOT MAPPED	HX-090	src/async_computations/external_process.mbt:495	controller.register_hook(bound)	:495	controller.register_engine_hook(@kernel.Cap::mint(), bound)
+NOT MAPPED	HX-094	src/async_computations/external_process.mbt:495	controller.register_hook(bound)	:495	controller.register_engine_hook(@kernel.Cap::mint(), bound)
+NOT MAPPED	HX-096	src/async_computations/outbox.mbt:141	controller.register_hook(bound)	:141	controller.register_engine_hook(@kernel.Cap::mint(), bound)
+NOT MAPPED	HX-097	src/async_computations/scheduled_trigger.mbt:217	controller.register_hook(bound)	:221	controller.register_engine_hook(@kernel.Cap::mint(), bound)
+READ	SC-001	src/runtime/controller.mbt:1969	let sched = Scheduler::new_with_schema(
+READ	SC-001	src/runtime/controller.mbt:1968	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+READ	SC-001	src/runtime/scheduler.mbt:1703	Some(ComputationOwner::of_handle(handle)),
+READ	SC-001	src/runtime/scheduler.mbt:1938	Some(ComputationOwner::of_handle(t_handle)),
+READ	SC-001	src/runtime/scheduler.mbt:2063	Some(ComputationOwner::of_handle(handle)),
+READ	SC-001	src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
+READ	SC-001	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+READ	SC-001	src/runtime/scheduler.mbt:1440	authorize_output_write(
+READ	SC-001	src/runtime/scheduler.mbt:1624	authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+READ	SC-001	src/runtime/async_hook.mbt:88	async fn notify_sync_output_produced(
+READ	SC-001	src/runtime/async_hook.mbt:65	async fn notify_async_scheduled(
+READ	SC-001	src/runtime/scheduler.mbt:1170	priv handles : Array[&ComputationHandle]
+READ	SC-001	src/runtime/scheduler.mbt:1200	handles: handles.copy(),
+READ	SC-001	src/runtime/protocol.mbt:2212	out.push(PinnedHandle::{
+READ	SC-001	src/runtime/protocol.mbt:1943	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+READ	SC-001	src/runtime/pkg.generated.mbti:302	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-001	src/runtime/pkg.generated.mbti:441	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+NOT MAPPED	SC-007	src/runtime/controller.mbt:1609	ComputationContext::new(	:1628	..ComputationContext::new(
+NOT MAPPED	SC-007	src/runtime/controller.mbt:1615	active_owner=Some(owner),	:1633	active_owner=Some(owner),
+NOT MAPPED	SC-007	src/runtime/controller.mbt:1614	hooks=self.hooks,	:1635	hooks: self.hooks,
+NOT MAPPED	SC-008	src/runtime/controller.mbt:1609	ComputationContext::new(	:1628	..ComputationContext::new(
+NOT MAPPED	SC-008	src/runtime/controller.mbt:1615	active_owner=Some(owner),	:1633	active_owner=Some(owner),
+NOT MAPPED	SC-008	src/runtime/controller.mbt:1614	hooks=self.hooks,	:1635	hooks: self.hooks,
+NOT MAPPED	SC-009	src/runtime/controller.mbt:1609	ComputationContext::new(	:1628	..ComputationContext::new(
+NOT MAPPED	SC-009	src/runtime/controller.mbt:1615	active_owner=Some(owner),	:1633	active_owner=Some(owner),
+NOT MAPPED	SC-009	src/runtime/controller.mbt:1614	hooks=self.hooks,	:1635	hooks: self.hooks,
+READ	SC-015	src/runtime/scheduler.mbt:1702	let handle_ctx = ctx.with_owner_scope(
+READ	SC-015	src/runtime/scheduler.mbt:1700	let handle = self.handles[node_idx]
+READ	SC-015	src/runtime/pkg.generated.mbti:734	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+READ	SC-015	src/runtime/pkg.generated.mbti:735	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+READ	SC-015	src/runtime/controller.mbt:1968	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+READ	SC-015	src/runtime/controller.mbt:1973	)
+READ	SC-015	src/runtime/protocol.mbt:1943	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+READ	SC-015	src/runtime/protocol.mbt:2212	out.push(PinnedHandle::{
+READ	SC-015	src/runtime/protocol.mbt:2228	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+READ	SC-015	src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
+READ	SC-015	src/runtime/protocol.mbt:276	active_owner: owner.map(fn(o) { o.owned_copy() }),
+READ	SC-015	src/runtime/protocol.mbt:1926	let reported = handle.target().owned_copy()
+READ	SC-015	src/runtime/protocol.mbt:1942	}
+READ	SC-015	src/runtime/protocol.mbt:1964	fn state_machine_target(
+READ	SC-015	src/runtime/pkg.generated.mbti:302	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-015	src/runtime/pkg.generated.mbti:441	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-015	src/runtime/scheduler.mbt:1687	async fn Scheduler::initialize_all_with_async_hooks(
+READ	SC-015	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+READ	SC-016	src/runtime/scheduler.mbt:1937	let t_ctx = ctx.with_owner_scope(
+READ	SC-016	src/runtime/scheduler.mbt:1935	let t_handle = self.handles[t_node_idx]
+READ	SC-016	src/runtime/scheduler.mbt:1170	priv handles : Array[&ComputationHandle]
+READ	SC-016	src/runtime/pkg.generated.mbti:734	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+READ	SC-016	src/runtime/pkg.generated.mbti:735	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+READ	SC-016	src/runtime/controller.mbt:1968	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+READ	SC-016	src/runtime/controller.mbt:1969	let sched = Scheduler::new_with_schema(
+READ	SC-016	src/runtime/protocol.mbt:1943	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+READ	SC-016	src/runtime/protocol.mbt:2212	out.push(PinnedHandle::{
+READ	SC-016	src/runtime/protocol.mbt:2228	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+READ	SC-016	src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
+READ	SC-016	src/runtime/protocol.mbt:276	active_owner: owner.map(fn(o) { o.owned_copy() }),
+READ	SC-016	src/runtime/protocol.mbt:1926	let reported = handle.target().owned_copy()
+READ	SC-016	src/runtime/protocol.mbt:1942	}
+READ	SC-016	src/runtime/protocol.mbt:1964	fn state_machine_target(
+READ	SC-016	src/runtime/pkg.generated.mbti:302	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-016	src/runtime/pkg.generated.mbti:441	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-016	src/runtime/scheduler.mbt:1856	async fn Scheduler::propagate_with_async_hooks(
+READ	SC-016	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+READ	SC-016	src/runtime/write_authorization.mbt:363	fn ComputationContext::authorize_write(
+READ	SC-017	src/runtime/scheduler.mbt:2062	let handle_ctx = ctx.with_owner_scope(
+READ	SC-017	src/runtime/scheduler.mbt:2060	let handle = self.handles[node_idx]
+READ	SC-017	src/runtime/scheduler.mbt:1170	priv handles : Array[&ComputationHandle]
+READ	SC-017	src/runtime/pkg.generated.mbti:734	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+READ	SC-017	src/runtime/pkg.generated.mbti:735	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+READ	SC-017	src/runtime/controller.mbt:1968	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+READ	SC-017	src/runtime/controller.mbt:1969	let sched = Scheduler::new_with_schema(
+READ	SC-017	src/runtime/protocol.mbt:1943	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+READ	SC-017	src/runtime/protocol.mbt:2212	out.push(PinnedHandle::{
+READ	SC-017	src/runtime/protocol.mbt:2228	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+READ	SC-017	src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
+READ	SC-017	src/runtime/protocol.mbt:276	active_owner: owner.map(fn(o) { o.owned_copy() }),
+READ	SC-017	src/runtime/protocol.mbt:1926	let reported = handle.target().owned_copy()
+READ	SC-017	src/runtime/protocol.mbt:1942	}
+READ	SC-017	src/runtime/protocol.mbt:1964	fn state_machine_target(
+READ	SC-017	src/runtime/pkg.generated.mbti:302	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-017	src/runtime/pkg.generated.mbti:441	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+READ	SC-017	src/runtime/scheduler.mbt:1856	async fn Scheduler::propagate_with_async_hooks(
+READ	SC-017	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+READ	SC-017	src/runtime/write_authorization.mbt:363	fn ComputationContext::authorize_write(
+NOT MAPPED	AD-011	src/async_computations/handle.mbt:509	let rows = if ctx.table_map().is_relation_or_relation_view(entity) {	:511	let rows = if ctx
+NOT MAPPED	HX-203	src/runtime/controller.mbt:1609	ComputationContext::new(	:1628	..ComputationContext::new(
+NOT MAPPED	HX-203	src/runtime/controller.mbt:1614	hooks=self.hooks,	:1635	hooks: self.hooks,
+positions compared 1833 same 1814

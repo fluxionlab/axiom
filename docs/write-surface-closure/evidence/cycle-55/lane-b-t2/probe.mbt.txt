@@ -1,0 +1,187 @@
+///|
+/// Keeps what its callbacks are given.
+priv struct T2Hook {
+  mut driver : &@driver.DatabaseDriver?
+  mut deletes : Int
+  mut erased : Int
+  wipe : Bool
+}
+
+///|
+impl @runtime.RuntimeHook for T2Hook with fn on_setup(self, _s, driver) {
+  self.driver = Some(driver)
+}
+
+///|
+impl @runtime.RuntimeHook for T2Hook with fn before_commit(self, _tx, events) {
+  for e in events {
+    if e.kind == @core.MutationEventKind::Delete {
+      self.deletes += 1
+    }
+  }
+  if self.wipe {
+    events.clear()
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for T2Hook with fn after_commit(_self, _id, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for T2Hook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp,
+  _target,
+  _host,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.PiiErasureHook for T2Hook with fn on_erase_subject(
+  self,
+  _tx,
+  _kind,
+  _id,
+  _mode,
+) {
+  self.erased += 1
+  0
+}
+
+///|
+fn T2Hook::new(wipe~ : Bool = false) -> T2Hook {
+  { driver: None, deletes: 0, erased: 0, wipe, }
+}
+
+///|
+fn t2_text(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+async test "t2 the driver a setup hook is given opens transactions after setup, wrapped or not" {
+  let item = @core.Entity::new("Box", properties=[@core.Property::string("label")])
+  let ctrl = @runtime.Controller::new(
+    @core.Schema::new(entities=[item]),
+    @driver.SqliteDriver::open_memory(),
+  )
+  let hook = T2Hook::new()
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  let given = hook.driver.unwrap()
+  let wrapped = @axiom.FaultInjectingDriver::wrap(given, armed=false)
+  let through = async fn(d : &@driver.DatabaseDriver, id : String) {
+    let tx = d.begin_transaction(@driver.IsolationLevel::Serializable)
+    let _ = tx.execute("INSERT INTO \"Box\" (\"id\", \"label\") VALUES (?1, ?1)", [
+      t2_text(id),
+    ])
+    d.commit(tx)
+    println("boxes=\{ctrl.count("Box")}")
+  }
+  through(given, "a")
+  through(wrapped, "b")
+  through(wrapped.inner(), "c")
+}
+
+///|
+async test "t2 retention calls before_commit" {
+  let item = @core.Entity::new(
+    "Box",
+    properties=[@core.Property::string("label")],
+    retention=Some(
+      @core.EntityRetention::Cap(
+        partition_by=[],
+        retain_latest=1,
+        order_by=["label"],
+        ttl=None,
+      ),
+    ),
+  )
+  let go = @core.Interaction::public(
+    name="Go",
+    action=@core.Action::new("Go", kind=@core.ActionKind::Create),
+  )
+  let ctrl = @runtime.Controller::new(
+    @core.Schema::new(entities=[item], interactions=[go]),
+    @driver.SqliteDriver::open_memory(),
+  )
+  let hook = T2Hook::new()
+  // the first hook empties the array it is given
+  ctrl.register_hook(T2Hook::new(wipe=true))
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  ctrl.register_action("Go", async fn(w, _) {
+    for l in ["a", "b", "c"] {
+      let _ = w.create_fact("Box", Map([("label", t2_text(l))]))
+    }
+  })
+  let _ = ctrl.dispatch("Go", @runtime.InteractionContext::new())
+  let before = hook.deletes
+  let _ = ctrl.maintain_entity_retention()
+  println(
+    "deletes seen by before_commit: before=\{before} after=\{hook.deletes} boxes=\{ctrl.count("Box")}",
+  )
+}
+
+///|
+async test "t2 a handler in a business transaction schedules an erasure" {
+  let person = @core.Entity::new("Person", properties=[
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="Person",
+        subject_key_path="id",
+      ),
+    ),
+  ])
+  let one = name => @core.Interaction::public(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Create),
+  )
+  let ctrl = @runtime.Controller::new(
+    @core.Schema::new(entities=[person], interactions=[one("Note"), one("Leave")]),
+    @driver.SqliteDriver::open_memory(),
+  )
+  let hook = T2Hook::new()
+  ctrl.register_pii_erasure_hook(hook)
+  ctrl.setup()
+  ctrl.register_action("Leave", async fn(w, ctx) {
+    w.schedule_erase_subject(
+      "Person",
+      ctx.metadata.get("who").unwrap().as_text().unwrap(),
+      @runtime.PiiErasureMode::Erase,
+    )
+  })
+  let by = u => @runtime.InteractionContext::new(user_id=Some(u))
+  let _ = ctrl.dispatch("Note", by("p1"))
+  let _ = ctrl.dispatch("Note", by("p2"))
+  let notes = async fn(u : String) {
+    ctrl.count(
+      @core.interaction_event_entity_name,
+      match_exp=@storage.MatchExp::And(
+        @storage.MatchExp::Eq("interaction_name", t2_text("Note")),
+        @storage.MatchExp::Eq("user_id", t2_text(u)),
+      ),
+    )
+  }
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::default(),
+    async fn(bt) {
+      bt.dispatch(
+        "Leave",
+        @runtime.InteractionContext::new(
+          user_id=Some("p2"),
+          metadata=Map([("who", t2_text("p1"))]),
+        ),
+      )
+    },
+  )
+  println(
+    "event rows of Note: p1=\{notes("p1")} p2=\{notes("p2")}; erasure hook called \{hook.erased}",
+  )
+}

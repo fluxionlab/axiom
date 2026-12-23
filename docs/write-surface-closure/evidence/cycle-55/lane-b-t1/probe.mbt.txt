@@ -1,0 +1,185 @@
+///|
+fn t1_text(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+fn t1_big(c : String) -> String {
+  c.repeat(200)
+}
+
+///|
+async test "t1 telemetry puts blobs outside a dispatch transaction" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let item = @core.Entity::new("Box", properties=[@core.Property::string("label")])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "raw",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=64),
+    ),
+  ])
+  let get = @core.Interaction::public(
+    name="ReadBox",
+    action=@core.Action::new("ReadBox", kind=@core.ActionKind::Get),
+    payload=Some(payload),
+    data=Some(@core.Data::new("Box")),
+    persistence=@core.EventPersistence::TelemetryStream,
+  )
+  let put = @core.Interaction::public(
+    name="PutBox",
+    action=@core.Action::new("PutBox", kind=@core.ActionKind::Create),
+    payload=Some(payload),
+    persistence=@core.EventPersistence::TelemetryStream,
+  )
+  let schema = @core.Schema::new(entities=[item], interactions=[get, put])
+  let store = @storage.InMemoryBlobStore::new()
+  let sink = @runtime.InMemoryTelemetrySink::new()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    blob_store=Some(store),
+    telemetry_sink=Some(sink),
+  )
+  ctrl.setup()
+  let during : Array[Int] = []
+  ctrl.register_after_dispatch("PutBox", _ => {
+    during.push(store.len())
+    Map([])
+  })
+  let ctx = c => @runtime.InteractionContext::new(
+    payload=Map([("raw", t1_text(t1_big(c)))]),
+  )
+  let r = ctrl.dispatch("ReadBox", ctx("a"))
+  println(
+    "read-only: read_only=\{r.read_only} blobs=\{store.len()} events=\{ctrl.count(@core.interaction_event_entity_name)}",
+  )
+  let r = ctrl.dispatch("PutBox", ctx("b"))
+  println(
+    "no event row: read_only=\{r.read_only} blobs inside the transaction=\{during[0]} after=\{store.len()} events=\{ctrl.count(@core.interaction_event_entity_name)}",
+  )
+  ctrl.set_telemetry_sink(None)
+  let _ = ctrl.dispatch("PutBox", ctx("c"))
+  println("control, no sink: blobs=\{store.len()}")
+}
+
+///|
+async test "t1 post-commit handlers run again without a commit before them" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let item = @core.Entity::new("Box", properties=[@core.Property::string("label")])
+  let one = name => @core.Interaction::public(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Create),
+  )
+  let schema = @core.Schema::new(entities=[item], interactions=[
+    one("PutBox"),
+    one("Outer"),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  ctrl.register_action("PutBox", async fn(w, _) {
+    let _ = w.create_fact("Box", Map([("label", t1_text("x"))]))
+  })
+  ctrl.register_post_commit("Outer", async fn(pc) {
+    let _ = pc.dispatch("PutBox", @runtime.InteractionContext::new())
+    None
+  })
+  let _ = ctrl.rerun_post_commit("Outer", @runtime.InteractionContext::new())
+  let outer = ctrl.count(
+    @core.interaction_event_entity_name,
+    match_exp=@storage.MatchExp::Eq("interaction_name", t1_text("Outer")),
+  )
+  println("dispatches of Outer=\{outer} boxes=\{ctrl.count("Box")}")
+}
+
+///|
+async test "t1 auto erase deletes event rows no pii annotation names" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let user = @core.Entity::new("Person", properties=[
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="Person",
+        subject_key_path="id",
+      ),
+    ),
+  ])
+  let note = @core.Interaction::public(
+    name="Note",
+    action=@core.Action::new("Note", kind=@core.ActionKind::Create),
+  )
+  let leave = @core.Interaction::public(
+    name="Leave",
+    action=@core.Action::new("Leave", kind=@core.ActionKind::Delete),
+    auto_erase_subject=Some(
+      @core.AutoEraseSubjectSpec::new(
+        subject_kind="Person",
+        subject_id_path="user_id",
+        mode=@core.AutoEraseMode::Erase,
+      ),
+    ),
+  )
+  let schema = @core.Schema::new(entities=[user], interactions=[note, leave])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  let by = u => @runtime.InteractionContext::new(user_id=Some(u))
+  let _ = ctrl.dispatch("Note", by("p1"))
+  let _ = ctrl.dispatch("Note", by("p2"))
+  let notes = async fn() {
+    ctrl.count(
+      @core.interaction_event_entity_name,
+      match_exp=@storage.MatchExp::Eq("interaction_name", t1_text("Note")),
+    )
+  }
+  let before = notes()
+  let _ = ctrl.dispatch("Leave", by("p1"))
+  println("event rows of Note: before=\{before} after=\{notes()}")
+}
+
+///|
+async test "t1 the events of an action's writes, in both dispatches" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let item = @core.Entity::new(
+    "Box",
+    properties=[@core.Property::string("label")],
+    constraints=[@core.UniqueConstraint::new("box_label", ["label"])],
+  )
+  let go = @core.Interaction::public(
+    name="Go",
+    action=@core.Action::new("Go", kind=@core.ActionKind::Create),
+  )
+  let schema = @core.Schema::new(entities=[item], interactions=[go])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  ctrl.register_action("Go", async fn(w, _) {
+    let _ = w.create_fact("Box", Map([("label", t1_text("a"))]))
+    let _ = w.create_facts_batch("Box", [
+        Map([("label", t1_text("b"))]),
+        Map([("label", t1_text("a"))]),
+      ]) catch {
+      _ => {
+        println("batch refused")
+        []
+      }
+    }
+    let _ = w.update_fact(
+      "Box",
+      @storage.MatchExp::Eq("label", t1_text("a")),
+      Map([("label", t1_text("c"))]),
+    )
+    let _ = w.delete_fact("Box", @storage.MatchExp::All)
+  })
+  let show = (r : @runtime.DispatchResult) => {
+    let kinds = r.mutations
+      .filter(e => e.record_name == "Box")
+      .map(e => Debug::to_repr(e.kind).to_string())
+    println("events of Box: " + kinds.join(", "))
+  }
+  show(ctrl.dispatch("Go", @runtime.InteractionContext::new()))
+  println("boxes=\{ctrl.count("Box")}")
+  let r = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::default(),
+    async fn(bt) { bt.dispatch("Go", @runtime.InteractionContext::new()) },
+  )
+  show(r.value)
+}

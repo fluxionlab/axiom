@@ -524,7 +524,7 @@ next-step: 三路：A 路关闭两张测试计时卡片并查清成批连接失�
         - (2) 12 个公开方法里 3 个成行，其余 9 个只读（方法体见 `evidence/cycle-32/hx057-facts.txt` 第 (6) 节）。
           - 公开字段 `after_dispatch_context`、`mutations` 是同一个对象，原样放进 `DispatchResult`（`src/runtime/controller.mbt:4062`–`:4108`）。调度器的到期排空在派发之后读它们，据以改写 `_ScheduledTrigger_` 行（`src/async_computations/scheduled_trigger.mbt:3505`–`:3540`）。
           - 探针 05：一个后提交回调只在 `after_dispatch_context` 里写了保留键，排空就把本该触发的定时行改期；对照组（没有回调）照常触发。
-          - 被写的是排空正在处理的那一行，写集由声明静态确定，回调只提供改期的时间，并在「触发」与「改期」之间选一种。所以这条路径属条件 2 的第二种情形，登记为 OOS-20。
+          - 被写的是排空正在处理的那一行；照常触发时，还有这一行的声明以 `on_due_patches` 指定的宿主记录（事实更正，账本 N-262 (3)）。写集由声明静态确定，回调只提供改期的时间，并在「触发」与「改期」之间选一种。所以这条路径属条件 2 的第二种情形，登记为 OOS-20。
           - `interaction_ctx` 不放进 `DispatchResult`。
           - 第一稿的条件 2 只写了「内核不据以写入」一种情形，依据也只查了 `mutations` 交给钩子的一处，探针 05 推翻了它。现在的条件 2 是看到探针 05 之后改的，这里如实记下。
         - (3) TR-142–TR-144 已锁定，依据写明唯一构造点 `src/runtime/post_commit.mbt:687` 与私有字段。
