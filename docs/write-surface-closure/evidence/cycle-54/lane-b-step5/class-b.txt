@@ -1,0 +1,62 @@
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 126-126 in 70-192 fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 186-186 in 70-192 fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 230-230 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 235-235 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 249-252 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 255-262 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 264-271 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 273-276 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 278-287 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 289-293 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 295-301 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 338-338 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 366-367 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 379-380 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 387-393 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 394-394 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 457-457 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 462-470 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 472-476 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 493-493 in 194-504 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 890-890 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 892-914 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 916-962 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+MISSING: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 964-1076 in 646-1077 async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1113-1113 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1117-1117 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1168-1168 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1191-1196 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1233-1248 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1250-1251 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1254-1268 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1271-1273 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1275-1282 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1284-1296 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1314-1320 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1323-1334 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1339-1340 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1386-1387 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1394-1394 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1402-1402 in 1079-1420 async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1423-1423 in 1422-1433 async test "BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches,
+listed 第 (5) 步: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1436-1436 in 1435-1448 async test "BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPO
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 3-5 in 1-6 
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 103-103 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 108-108 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 140-140 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 158-158 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 220-220 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 224-231 in 8-313 async fn run_batch_create_full_stack(
+listed 第 (5) 步: src/v21_batch_create_and_facade_test.mbt baseline 236-243 in 8-313 async fn run_batch_create_full_stack(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 347-347 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 349-357 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 359-363 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 365-370 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 373-373 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 374-374 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 386-386 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 400-400 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 403-403 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 436-436 in 327-459 async fn run_batch_260_benchmark(
+MISSING: src/v21_batch_create_and_facade_test.mbt baseline 439-445 in 327-459 async fn run_batch_260_benchmark(
+61 part(s), not listed: 15

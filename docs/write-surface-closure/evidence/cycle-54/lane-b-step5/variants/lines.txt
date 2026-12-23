@@ -1,0 +1,13 @@
+S-1, S1 and W8 applied by hand to a clone of 31d5af4; js; only the two rewritten test files.
+S-1  the writes of a failed savepoint stay
+     src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1292:3  FAILED: `Some(…) != None`
+     src/v21_batch_create_and_facade_test.mbt:288:3                           FAILED: `Some(Int(3)) != Some(Int(2))`
+     with the assertions of 1291-1333 switched off: 1340:3                    FAILED: `2 != 1`
+S1   the writes of a dispatch that ends well are rolled back
+     v21_bt_hooks_and_atomic_baseline_test.mbt:1316:3                         FAILED: `false` is not true
+     v21_bt_hooks_and_atomic_baseline_test.mbt (block at 1383)                stops with RuntimeError.Storage
+     v21_batch_create_and_facade_test.mbt:288:3                               FAILED: `Some(Int(1)) != Some(Int(2))`
+W8   the events of the phase 1 hooks are not propagated
+     v21_bt_hooks_and_atomic_baseline_test.mbt:1325:3                         FAILED: `0 != 2`
+     v21_bt_hooks_and_atomic_baseline_test.mbt:411:3                          FAILED: `0 != 1`
+     v21_batch_create_and_facade_test.mbt:201:3                               FAILED: `2 != 3`

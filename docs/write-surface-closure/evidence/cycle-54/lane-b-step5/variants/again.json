@@ -1,0 +1,833 @@
+{
+ "files": [
+  "src/async_computations/async_freshness_and_orphan_test.mbt",
+  "src/async_computations/async_hygiene_compat_test.mbt",
+  "src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt",
+  "src/async_computations/external_process_rollback_wbtest.mbt",
+  "src/async_computations/external_process_test.mbt",
+  "src/async_computations/outbox_test.mbt",
+  "src/async_computations/scheduled_trigger_test.mbt",
+  "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt",
+  "src/computations/agg_differential_oracle_test.mbt",
+  "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt",
+  "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt",
+  "src/facade_test.mbt",
+  "src/filtered_views_cascade_test.mbt",
+  "src/full_stack_parity_e2e_test.mbt",
+  "src/hook_events_changed_test.mbt",
+  "src/insert_time_rsm_initial_state_write_api_test.mbt",
+  "src/merged_and_downstream_freeze_test.mbt",
+  "src/now_ms_default_insert_paths_test.mbt",
+  "src/pg_full_stack_transactions_e2e_test.mbt",
+  "src/runtime/async_hook_test.mbt",
+  "src/runtime/business_transaction_known_secrets_test.mbt",
+  "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+  "src/runtime/external_process_coownership_guard_test.mbt",
+  "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+  "src/runtime/v212_record_guard_runtime_test.mbt",
+  "src/runtime/v21_idempotency_replay_test.mbt",
+  "src/runtime/v21_post_commit_auto_erase_internal_test.mbt",
+  "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+  "src/runtime/v21_secret_pii_runtime_test.mbt",
+  "src/runtime/v21_transactional_audit_test.mbt",
+  "src/runtime/v21_vector_and_lookup_hydration_test.mbt",
+  "src/runtime/v2_compliance_secret_pii_test.mbt",
+  "src/runtime/v2_properties_and_routing_test.mbt",
+  "src/runtime/v2_replica_telemetry_blob_test.mbt",
+  "src/runtime/v2_runtime_contracts_test.mbt",
+  "src/runtime/v2_update_policy_pushdown_test.mbt",
+  "src/v21_batch_create_and_facade_test.mbt",
+  "src/v21_record_reader_and_policy_test.mbt",
+  "src/v21_related_record_lock_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "M create_owned_entity is not authorized [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C create_owned_entity does not copy fields [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.Record raise RuntimeError {\n  let fields = fields.copy()\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n",
+     "new": ") -> @storage.Record raise RuntimeError {\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C upsert_owned_entity_by_key does not copy fields [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let fields = fields.copy()\n  let key_properties = key_properties.copy()\n",
+     "new": "  let key_properties = key_properties.copy()\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C upsert_owned_entity_by_key does not copy key_properties [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let key_properties = key_properties.copy()\n  self.authorize_write(\n",
+     "new": "  self.authorize_write(\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M create_owned_relation is not authorized [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    RelationLinks(relation=relation_name, columns=given_columns(properties)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C create_owned_relation does not copy properties [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let properties = properties.copy()\n  self.authorize_write(\n",
+     "new": "  self.authorize_write(\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M ensure_group_host_by_key is not authorized [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    GroupHost(\n      entity=host_entity,\n      key_columns=key_properties,\n      columns=given_columns(fields),\n    ),\n  )\n  let local_events : Array[@storage.RecordMutationEvent] = []\n",
+     "new": "  let local_events : Array[@storage.RecordMutationEvent] = []\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C ensure_group_host_by_key does not copy key_properties [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()\n",
+     "new": "  let fields = fields.copy()\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C ensure_group_host_by_key does not copy fields [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()\n  self.authorize_write(\n    GroupHost(\n",
+     "new": "  let key_properties = key_properties.copy()\n  self.authorize_write(\n    GroupHost(\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "N1 upsert: the key columns are not part of the request [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      columns=key_properties + given_columns(fields),\n",
+     "new": "      columns=given_columns(fields),\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "N2 create link: the properties are not part of the request [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    RelationLinks(relation=relation_name, columns=given_columns(properties)),\n",
+     "new": "    RelationLinks(relation=relation_name, columns=[]),\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "N3 host: the fields are not part of the request [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      columns=given_columns(fields),\n",
+     "new": "      columns=key_properties,\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "T2 the constructor keeps the caller's owner value [cycle-52/lane-a-acceptor/mutations/m51.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    active_owner: active_owner.map(fn(o) { o.owned_copy() }),\n",
+     "new": "    active_owner,\n"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "O2 a new host is initialized under another id [cycle-52/lane-a-acceptor/variants52.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        Some(ComputationOwner::of_handle(t_handle)),",
+     "new": "        Some({ id: t_handle.id() + \"#x\", target: t_handle.target(), }),"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "O3 events are applied under another id [cycle-52/lane-a-acceptor/variants52.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      let handle_ctx = ctx.with_owner_scope(\n        Some(ComputationOwner::of_handle(handle)),",
+     "new": "      let handle_ctx = ctx.with_owner_scope(\n        Some({ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "z07 a number that is part of the key is not found by [cycle-53/lane-a-acceptor/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    if settled.get(column) is Some(value) {\n      fields[column] = value\n      settled.remove(column)\n    }",
+     "new": "    if settled.get(column) is Some(_) {\n      settled.remove(column)\n    }"
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "n04 an upsert does not compare before it writes [cycle-53/lane-a/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      let rows = self.find_records(entity_name, match_exp=by_key)\n      require_settled_values(entity_name, rows, settled)",
+     "new": "      ignore(by_key)"
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "n05 an upsert does not compare the row it met [cycle-53/lane-a/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    Updated(row) | Unchanged(row) =>\n      require_settled_values(entity_name, [row], settled)",
+     "new": "    Updated(_) | Unchanged(_) => ()"
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "n06 an upsert loses the number of a new row [cycle-53/lane-a/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    new_row_only=settled,\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "O3 a dispatch in a business transaction is audited by itself too [cycle-53/lane-b-m06-acceptor/variants/own-m06.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          defer_transactional_audit=true,\n",
+     "new": "          defer_transactional_audit=false,\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "O4 a savepoint rolled back leaves its events to the audit [cycle-53/lane-b-m06-acceptor/variants/own-m06.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      truncate_array(self.audit_events, saved_audit_events_len)\n",
+     "new": "      ignore(saved_audit_events_len)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "A3 a business transaction collects the events of audited dispatches only [cycle-53/lane-b-m06/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      for ev in final_events {\n        self.audit_events.push(ev)\n      }\n      if is_transactional_audit_persistence(interaction.persistence) {\n",
+     "new": "      if is_transactional_audit_persistence(interaction.persistence) {\n        for ev in final_events {\n          self.audit_events.push(ev)\n        }\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "A4 a dispatch that is not audited keeps no full old record for the audit [cycle-53/lane-b-m06/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          force_audit_full_snapshot=!self.controller.transactional_audit_callbacks.is_empty(),\n",
+     "new": "          force_audit_full_snapshot=false,\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "A7 a dispatch in a business transaction takes the clock of the transaction [cycle-53/lane-b-m06/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          sched,\n          now_ms,\n          self.isolation,\n          use_for_update,\n",
+     "new": "          sched,\n          0L,\n          self.isolation,\n          use_for_update,\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "m50 C own events lose the relation keys [cycle-53/whole-acceptor/variants/old-registered.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          extra_source_keys=extra_keys,\n",
+     "new": "          extra_source_keys=[],\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 D auto-created host event not copied [cycle-53/whole-acceptor/variants/old-registered.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "          buf.push(detached_event(ev))\n",
+     "new": "          buf.push(ev)\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m51 M upsert_owned_entity_by_key is not authorized [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    EntityRows(\n      entity=entity_name,\n      columns=key_properties + given_columns(fields),\n    ),\n  )\n  // A sequence column",
+     "new": "  // A sequence column"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 A create_owned_entity does not record [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  insert_entity_row_in_tx(\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  insert_entity_row_in_tx(\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 A upsert_owned_entity_by_key does not record [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  let outcome = upsert_entity_row_by_key_in_tx(",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  let outcome = upsert_entity_row_by_key_in_tx("
+    }
+   ],
+   "killers": [
+    "src/insert_time_rsm_initial_state_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 A create_owned_relation does not record [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  insert_relation_link_in_tx(\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  insert_relation_link_in_tx(\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_lifecycle_test.mbt",
+    "src/insert_time_rsm_initial_state_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 C a processed batch notifies nobody [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            if processed {\n",
+     "new": "            if false {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 C resolver window after the automatically created hosts [cycle-53/whole-acceptor/variants/old.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly_auto_created : Map[String, Bool] = Map([])\n",
+     "new": "        let newly_auto_created : Map[String, Bool] = Map([])\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "W3  no window after resolving hosts (data-based) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly",
+     "new": "        let newly"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W4  the batch window is dropped when the batch answers false [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            propagate_own_event(em)\n          }\n          if processed {",
+     "new": "            if processed { propagate_own_event(em) }\n          }\n          if processed {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W6  no window after on_async_scheduled of a plan [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                  emitted.append(\n                    handle_ctx.take_recorded_events(@kernel.Cap::mint()),\n                  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W7  no window after resolving hosts (event-based) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))\n            for host_id in hosts",
+     "new": "            for host_id in hosts"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W11 the computation gets the kernel's event (one by one) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        let ev = detached_event(recorded)",
+     "new": "        let ev = recorded"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W12 the computation gets the kernel's events (batch) [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          batch_events.push(detached_event(item.0))",
+     "new": "          batch_events.push(item.0)"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "no-initialization-of-created-rows [cycle-54/lane-a-fix-acceptor/variants/older.json]",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      if initialized_by_node[t_node_idx].contains(rid) {\n",
+     "new": "      if true || initialized_by_node[t_node_idx].contains(rid) {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "x context create_owned_entity: fields [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.Record raise RuntimeError {\n  let fields = fields.copy()",
+     "new": ") -> @storage.Record raise RuntimeError {\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context upsert_owned_entity_by_key: fields [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> @storage.UpsertOutcome raise RuntimeError {\n  let fields = fields.copy()",
+     "new": ") -> @storage.UpsertOutcome raise RuntimeError {\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context upsert_owned_entity_by_key: key_properties [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let fields = fields.copy()\n  let key_properties = key_properties.copy()",
+     "new": "  let fields = fields.copy()\n  let key_properties = key_properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context create_owned_relation: properties [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let properties = properties.copy()",
+     "new": "  let properties = properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context ensure_group_host_by_key: key_properties [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": ") -> (@storage.Record, Bool) raise RuntimeError {\n  let key_properties = key_properties.copy()",
+     "new": ") -> (@storage.Record, Bool) raise RuntimeError {\n  let key_properties = key_properties"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "x context ensure_group_host_by_key: fields [cycle-54/lane-a-fix-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()",
+     "new": "  let key_properties = key_properties.copy()\n  let fields = fields"
+    }
+   ],
+   "killers": [
+    "src/returned_output_changed_later_test.mbt",
+    "src/migration/returned_output_changed_later_wbtest.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "P7 a Get in a business transaction leaves an interaction event [cycle-54/lane-a-fix-acceptor/variants/re-again.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    Some(p) => p.persist_interaction_event\n",
+     "new": "    Some(p) => p.persist_interaction_event || defer_transactional_audit\n"
+    }
+   ],
+   "killers": [
+    "src/facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt",
+    "src/runtime/async_hook_test.mbt",
+    "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/runtime/v2_properties_and_routing_test.mbt"
+   ]
+  },
+  {
+   "name": "P3 a failed dispatch under Continue loses the kind of its error [cycle-54/lane-b-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            error: Some(lifted),\n",
+     "new": "            error: Some(\n              RuntimeError::ActionFailed(\n                interaction=interaction_name,\n                message=\"lost\",\n              ),\n            ),\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "P4 a Get after a write in a business transaction is persisted [cycle-54/lane-b-acceptor/variants/own.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "F1 a business transaction refuses a dispatch that is to run at a stricter isolation [cycle-54/lane-b-step3-acceptor/variants/h3.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let participation = resolve_idempotency_participation(\n",
+     "new": "    match plan_opt {\n      Some(plan) => {\n        let required = self.controller.dispatch_static_isolation(\n          interaction,\n          plan.isolation,\n        )\n        if required == @core.ExecutionIsolation::Serializable &&\n          self.isolation != @driver.IsolationLevel::Serializable {\n          raise RuntimeError::Unsupported(\"H-3 rule: isolation too low\")\n        }\n      }\n      None => ()\n    }\n    let participation = resolve_idempotency_participation(\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S1 the writes of a dispatch that ends well are rolled back [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        self.tx.release_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id",
+     "new": "        self.tx.rollback_to_savepoint(sp_name) catch {\n          err => raise RuntimeError::Driver(err)\n        }\n        final_ev_id"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S3 W7 the writes of a failed dispatch stay in the business transaction [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          let mut sp_rollback_ok = true\n          self.tx.rollback_to_savepoint(sp_name) catch {\n            _ => sp_rollback_ok = false\n          }\n",
+     "new": "          let sp_rollback_ok = true\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Continue =>\n          {\n",
+     "new": "        BusinessTransactionOnDispatchError::Continue => {\n          self.deferred.push({\n            interaction_name,\n            ctx,\n            event_id: \"\",\n            mutations: [],\n            data: [],\n            after_dispatch_context: Map([]),\n            outcome: None,\n            attempts: 1,\n            isolation: self.isolation,\n            secret_keys,\n          })\n          {\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n",
+     "new": "            after_dispatch_context: Map([]),\n            error: Some(lifted),\n          }\n        }\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S10 what an aborted business transaction wrote is committed [cycle-54/lane-b-step3/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let res = f(bt)\n",
+     "new": "    let res = f(bt) catch {\n      err => {\n        self.driver.commit(tx) catch {\n          _ => ()\n        }\n        raise err\n      }\n    }\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "W6 a Get in a business transaction reads outside it [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            ReadExecutor::Tx(self.tx),\n",
+     "new": "            ReadExecutor::Driver(self.controller.driver),\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "W8 the events of the phase 1 hooks are not propagated [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if phase1_wave.length() > 0 {\n",
+     "new": "  if phase1_wave.length() > 0 && self.hooks.length() == 0 {\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "W9 a dispatch in a business transaction returns no mutation [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      interaction_name,\n      mutations: redacted_events,\n      data: final_data,\n",
+     "new": "      interaction_name,\n      mutations: [],\n      data: final_data,\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "W11 a savepoint that ends well is rolled back [cycle-54/lane-b/m06/variants.json]",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let value = f(self)\n    self.tx.release_savepoint(sp_name) catch {\n",
+     "new": "    let value = f(self)\n    self.tx.rollback_to_savepoint(sp_name) catch {\n"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}
