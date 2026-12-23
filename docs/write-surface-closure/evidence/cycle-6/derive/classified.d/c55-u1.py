@@ -15,7 +15,7 @@ _CB = 'src/computations/trace_and_callbacks.mbt'
 _HA = 'src/async_computations/handle.mbt'
 
 _END = '声明以内核读到的 schema 为准（D-11）；它编译之后仍可改，登记为 OOS-09。写哪个对象、哪几列、哪种变更由声明与源码静态确定，按 P-1 口径 (a) 成立。不带前提。'
-_RULE = ('规则许可的是：目标实体的行（`' + _WA + ':216`）、目标关系的连接（`:228`）、目标的各列（`:239`）、目标的字典项（`:296`），'
+_RULE = ('规则许可的是：目标实体的行（`' + _WA + ':216`）、目标关系的连接（`:228`）、目标的各列（`:239`；其中有硬删除属性时，输出把它置真即删去宿主的行）、目标的字典项（`:296`），'
          '绑定声明了 `auto_create_host` 时宿主实体的行（`:257`、`:263`；问它的 `ComputationContext::ensure_group_host_by_key` 带 `@kernel.Cap`，应用的回调调不到），'
          '以及这个计算自己的内部状态（`:298`）与计时器（`:302`）。')
 _METHODS = 'TR-145、TR-146、TR-148 至 TR-157、TR-159 至 TR-162'
@@ -28,7 +28,7 @@ _ROADS = ('应用把自己造的 handle 交给内核运行，不带能力的路�
 def _handle(own, handed, extra, probe):
     return (_A + _P + own + '自己不发语句；归类按经这个 handle 做的写。'
         'handle 自己不经上下文写（facts.txt 第 4 节）。' + handed +
-        '写有两处：回调经借来的上下文做的，归上下文的各写方法 ' + _METHODS + '；内核应用交回的输出时做的（`apply_computation_output`，`' + _SC + ':1551`），归 OV 各行，另通知的异步钩子的写归 TR-008、TR-009、HX-063 与 HX-064。'
+        '写有两处：回调经借来的上下文做的，归上下文的各写方法 ' + _METHODS + '；内核应用交回的输出时做的（`apply_computation_output`，`' + _SC + ':1551`；问规则的是 `authorize_output_write`，`:1409`），归 OV 各行，另通知的异步钩子的写归 TR-008、TR-009、HX-063 与 HX-064。'
         '两处都先以上下文的属主问规则 `authorize_computation_write`（`' + _WA + ':163`），不符即抛错（' + probe + '）。属主取这个 handle 固定后的 id 与目标（`ComputationOwner::of_handle`，`:23`），借用的上下文与原来的同一个属主（`ComputationContext::lend`，`' + _PR + ':292`）。'
         + _RULE + extra + _ROADS + '应用拿回调里收到的上下文直接调 handle 的方法时，写仍以那个上下文自己的属主问规则。' + _END)
 
@@ -53,7 +53,7 @@ def _ctrl(own):
         '基线上不经声明写的 `Controller` 方法与带出存储、driver 的成员已删除、改为私有或加闸，即归类栏的前提各行，由契约 1 B (2)(3) 判定。'
         '其余公开字段是 `schema`、`derived_guard`、`config`（`Controller`，`' + _CO + ':1158`、`:1160`、`:1161`），类型都不在句柄基础集里；`schema` 编译之后仍可改，登记为 OOS-09。')
 
-GROUPS += [('M-04 第 (8) 步 U1：还没有裁过的行（第一部分）', _G, _D + '`（逐行语义裁定，位置取自 3292a25a）', '无：都不改源码', 1)]
+GROUPS += [('M-04 第 (8) 步 U1：还没有裁过的行（第一部分）', _G, _D + '`（逐行语义裁定，位置取自 3292a25a）', '无：都不改源码', 6)]
 
 ROWS.update({
     'TR-147': (_G, 'ComputationContext::set_internal_state', '本项关闭（处置：加闸）',
@@ -75,7 +75,7 @@ ROWS.update({
     'HX-005': (_G, 'AsyncComputationDef::new', _FW,
         _A + _P + '本行（`src/async_computations/types.mbt:230`–`:266`）把应用给的目标、配置与三个回调收成一个定义，自己不发语句。三个回调都会收到计算上下文：`resolve_target_ids` 与 `compute` 直接收，`async_return` 收的 `AsyncReturnContext` 里有一个；归类按经它们做的写。'
         '内核在五处调用回调，都先把上下文借出（`lend_to_definition`，`' + _HA + ':295`）：handle 的 `resolve_target_ids`、`compute_full`、`compute_incremental`（`:498`、`:538`、`:552`）、`execute_compute_outcome_in_tx`（`:345`），与 `AsyncComputationEngine::handle_async_return`（`src/async_computations/engine.mbt:1278`）。'
-        '写有两处：回调经借来的上下文做的，归上下文的各写方法 ' + _METHODS + '；内核按回调交回的结果做的，归 OV-007 至 OV-018 各行。两处都先以上下文的属主问规则 `authorize_computation_write`（`' + _WA + ':163`），不符即抛错（探针 zu4；`async_return` 在 `AsyncComputationEngine::handle_async_return` 里的一处见 `evidence/cycle-55/lane-d-a11/probe.txt` 的 za2）。'
+        '写有两处：回调经借来的上下文做的，归上下文的各写方法 ' + _METHODS + '；内核按回调交回的结果做的，归 OV-007 至 OV-009、OV-011 至 OV-016 与 OV-018 各行。两处都先以上下文的属主问规则 `authorize_computation_write`（`' + _WA + ':163`），不符即抛错（探针 zu4；`async_return` 在 `AsyncComputationEngine::handle_async_return` 里的一处见 `evidence/cycle-55/lane-d-a11/probe.txt` 的 za2）。'
         '属主由 schema 定，与定义自报的 id 无关：调度器运行时取 `ComputationRegistry::resolve_schema_handles` 固定的 id 与目标，schema 在定义的目标上没有异步计算的绑定即抛错（`' + _PR + ':2203`、`:2212`）；`AsyncComputationEngine::handle_async_return` 里的见 SC-006。'
         + _RULE + '任务表的写归 TR-007 至 TR-014。' + _END),
     'SC-029': (_G, 'ComputationSourceMap::build', _FW, _graph('本行（`' + _SC + ':803`–`:807`）不看 schema 里的视图。')),

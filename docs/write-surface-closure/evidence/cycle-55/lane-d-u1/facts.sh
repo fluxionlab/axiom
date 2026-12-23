@@ -19,7 +19,7 @@ echo '-- the two methods of Scheduler made private, in the interface files'
 face '(initialize_all|propagate)_with_async_hooks' | none
 echo '-- callers outside the tests: ensure_group_host_by_key, and ComputationContext::lend'
 code '\.ensure_group_host_by_key\('
-code '\.lend\('
+code 'ctx\.lend\('
 echo '## 2. schema_declares_async_computation_on: files that contain the name, at the commit, at the base and at 1b09462'
 for r in "$R" e225a67 1b09462; do echo "$r: $(git grep -c schema_declares_async_computation_on "$r" -- src | sed "s/^$r://" | tr '\n' ' ' | none)"; done
 echo '## 3. contract 1 B (7): the climb from the mint sites, and the three lists of F-15'
@@ -29,10 +29,20 @@ grep -E '^(Controller::(initialize_scheduler_only|build_source_map|register_engi
 grep -E '(Controller::(initialize_scheduler_only|build_source_map|register_engine_hook)|ComputationContext::get_internal_state)$' "$B7/trace.tsv"
 echo '-- register_engine_hook in the lists of F-15 (the lines are the mint sites in the attach functions of the three engines, which pass the capability to it)'
 bash $T/cycle-42/lane-a/f15_lists.sh "$R" 2>/dev/null | grep -B1 register_engine_hook | none
-echo '-- on_registered: the calls'
-code '\.on_registered\('
+echo '-- on_registered: the calls, and the type of the hook in each (the one of PiiErasureHook is HX-199)'
+for n in $(code '\.on_registered\(' | cut -d: -f2); do git show "$R:src/runtime/controller.mbt" | awk -v n="$n" '/^pub fn /{f=$0} /^  hook : /{h=$0} NR==n{printf "src/runtime/controller.mbt:%d: %s%s\n",n,f,h}'; done
+echo '-- the flag register_engine_hook sets, every use'
+code 'of_kernel'
 echo '## 4. the handles of HX-121 and HX-123 call no method of the context that writes (their own code and every helper it reaches; the callbacks of the application are not followed)'
 python3 -I $O/ctx_reads.py "$R"
+echo '-- where the scheduler gets its handles, and every place that adds one (the list of the registry, and the result of resolve_schema_handles)'
+code 'Scheduler::(new|new_with_schema)\('
+code 'needs_declaration|out\.push\((PinnedHandle|handle)|\.register_(handle|declared_handle)\(|fn ComputationRegistry::(register_handle|register_declared_handle|resolve_schema_handles|build_handle_from_binding)\(' | grep '^src/runtime/'
+face 'fn (ComputationRegistry::register_(handle|declared_handle)|Controller::register_(computation|declared_computation))\('
+echo '-- the three callbacks of AsyncComputationDef: every use, and every call of lend_to_definition'
+code 'def\.(resolve_target_ids|compute|async_return)([^a-z_]|$)|lend_to_definition' | grep '^src/async_computations/'
+echo '-- the checks before an output is written'
+code 'authorize_output_write|fn (apply_record_patch_in_tx|apply_computation_output)' | grep '^src/runtime/'
 echo '## 5. ComputationSourceMap in the interface files'
 face 'ComputationSourceMap'
 echo '## 6. Scheduler in the interface files, and its struct'
@@ -41,6 +51,8 @@ git show "$R:src/runtime/pkg.generated.mbti" | grep -nA3 '^pub struct Scheduler 
 echo '## 7. the public methods of Controller'
 python3 -I $T/cycle-55/lane-b-m06/steps/open_methods.py Controller | cut -c1-900
 echo "-- open with a row: $(python3 -I $T/cycle-55/lane-b-m06/steps/open_methods.py Controller | grep -cE '^(TR|HX|SC)-[0-9]+	')"
+echo '-- its struct in the interface file'
+git show "$R:src/runtime/pkg.generated.mbti" | awk '/^pub struct Controller /{on=1} on{print} on&&/^}/{exit}'
 echo '-- statements issued by src/runtime outside the tests'
 code '\.(execute|query)\(' | grep '^src/runtime/' | none
 echo '-- public methods of Controller without a row that the climb reaches, their mint sites and the text there'

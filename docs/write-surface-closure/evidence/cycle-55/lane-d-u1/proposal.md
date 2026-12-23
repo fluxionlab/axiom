@@ -28,7 +28,7 @@
 
 不计的 9 行有决定点名，由命令判定：TR-147、HX-188、TR-158、HX-154、TR-167、HX-211、HX-210、HX-207、HX-208。
 
-HX-003、HX-004 是 HX-005 所造定义的两个回调字段，仍未归类，不在本次派发里。
+依据里引到而还没有归类的行：HX-074、HX-076、HX-077（HX-209 引 HX-073 至 HX-077，只说钩子收到什么归那几行）。TR-159 至 TR-162 的归类栏还带着旧的前提，HX-005、HX-121、HX-123 引了它们，下一步重裁。HX-003、HX-004 是 HX-005 所造定义的两个回调字段，也未归类；它们与 HX-076 都不在本次派发里。
 
 ## 3. 下一步
 
@@ -41,7 +41,7 @@ HX-003、HX-004 是 HX-005 所造定义的两个回调字段，仍未归类，�
 - **HX-198**：派发说「另外两处」。在 M4 上 `RuntimeHook::on_registered` 的调用处是两个：`Controller::register_hook`（`src/runtime/controller.mbt:1419`）与 `Controller::register_engine_hook`（`:1431`）。第三处（`:1576`，`Controller::register_pii_erasure_hook`）调用的是另一个 trait 的同名方法，归 HX-199。行里只写前两个。
 - **附录 H 与 `disposition.py`**（C 路改，本步没有动）：
   - TR-167 原由规则按 D-04 列为加闸，行里照账本 N-253 (2) 写，重新生成后附录照抄行里的写法。
-  - HX-005、HX-082、HX-083、HX-087、HX-117 裁过之后，附录的裁定步仍写「M-04 末」。
+  - HX-005、HX-082、HX-083、HX-087、HX-117 裁过之后，附录的裁定步仍写「M-04 末」。这是规则的结果，不是没有更新：HX-082、HX-083 由显式清单定，HX-117 归类栏带前提（L2），HX-087 取 `ManagedRuntime` 各写方法最晚的一步（L5），HX-005 的 `.mbti` 行含 `AsyncReturnContext`，照 L4 取存储消费者最晚的一步。L4 的理由「经它不剩写」与 HX-005 的依据不是一回事，请 C 路看要不要把这一行除外。
   - `STEP_OVERRIDE` 里 HX-082 的说明仍写「还没有裁定的是 SC-032 至 SC-036、TR-122、TR-123、TR-127、HX-117、HX-140、HX-197」，在本步的树上这些行都已归类（`facts.txt` 第 7 节；TR-122、TR-123 见第 1 节的前提核对）。HX-087 的说明写它在等 HX-082，也已不成立。
 
 ## 5. 查出的问题
@@ -54,13 +54,14 @@ HX-003、HX-004 是 HX-005 所造定义的两个回调字段，仍未归类，�
 - **HX-082、HX-083**：依据列了 `Controller` 不带能力、有人口行的 22 个公开方法各自的归类。其中一行的归类以后变了，这一段要跟着改。没有人口行的 38 个只陈述不到达写汇点；`open_methods.py` 不查这些方法收进来的回调与钩子各得到什么，那些归 trait 与回调各自的行。
 - **HX-087**：条件「没有别的位置交出它」取自接口文件的文字搜索与一处构造。
 - **HX-121、HX-123**：依据说 handle 自己不经上下文写。`ctx_reads.py` 按函数名追到的 74 个函数里没有写，对照（`count.mbt`）报出三种写。它不跟到应用的回调里去，也不看经 trait 的派发。
+- **HX-121、HX-123、HX-005 里按输出的写**：探针 zu2b 的拒绝来自输出的形式不合目标（`apply_computation_output` 在问规则之前就抛错），zu2a 的拒绝来自规则，由 `authorize_output_write` 换成 `ComputationFailed` 报出。两种都没有写。
 - **HX-172、HX-197**：都是没有写、因 B (7) 的上溯而成行的读入口，归类的口径请单独判断。
 
 ## 7. 核对
 
 | 项 | 命令（仓库根） | 结果 |
 |---|---|---|
-| 恰好变本步的行、归类取值合法、位置都对得上 M4 的 `src/`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-u1/check.py 595a8eda <30 行>`；行号清单见下 | 30 行、206 个位置、错误 0；输出 `checks.txt` |
+| 恰好变本步的行、归类取值合法、位置都对得上 M4 的 `src/`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-u1/check.py 595a8eda <30 行>`；行号清单见下 | 30 行、209 个位置、错误 0；输出 `checks.txt` |
 | 重新生成 | `bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <目录>` | 再生成一次相同，违例 0 |
 | 两份人口文件的位置 | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py` | 256 行，错误 0 |
 | 加闸、改为私有、保留的前提（契约 1 B (2)(3)(3a)） | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/closing_rows.py` | 没有 `FAIL`；本步各行的输出在 `facts.txt` 第 1 节 |
@@ -75,5 +76,5 @@ HX-003、HX-004 是 HX-005 所造定义的两个回调字段，仍未归类，�
 
 - 探针只在 native 与 SQLite 上跑，没有跑 js 与 PostgreSQL。
 - 探针的目标是一列与一个字典项；目标是实体、关系、一组列的 handle 没有试，规则对它们的分支是读码。计时器也没有试。
-- 「应用交回的 handle 进内核的路有两条」是读接口文件与调用处得出的，没有用命令穷举。
-- HX-197 引的测试 `src/kernel_graph_changed_by_the_application_test.mbt` 本步没有跑。
+- 「应用交回的 handle 进内核的路有两条」的依据是 `facts.txt` 第 4 节列的登记处与 `resolve_schema_handles` 里加 handle 的三处；直接登记的一路只由带能力的 `ComputationRegistry::register_handle` 进入。各处的读法是读码。
+- HX-197 引的测试 `src/kernel_graph_changed_by_the_application_test.mbt` 没有跑成：它要连隔离的 PostgreSQL（`127.0.0.1:55439`），本步时那个端口连不上，测试以 `ConnectionFailed` 失败，没有为它起容器。文件在 M4 上存在；那一句依赖它的通过，请验收者在容器起来之后跑一次。

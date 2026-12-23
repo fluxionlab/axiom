@@ -7,7 +7,7 @@ other line changed:   - 本项关闭（处置：加闸）：TR-147（1 行）
 other line changed:   - 本项关闭（处置：改为私有）：TR-167（1 行）
 other line changed:   - 由声明驱动的框架写：HX-005、HX-121、HX-123、SC-029、SC-030（5 行）
 other line changed:   - 非人口成员：HX-087（1 行）
-other line changed: - **M-04 第 (8) 步 U1：还没有裁过的行（第一部分） · U1 组**（12 行，1 个判断）：共用条件见 `evidence/cycle-55/lane-d-u1/`（逐行语义裁定，位置取自 3292a25a）；组外反例：无：都不改源码。
+other line changed: - **M-04 第 (8) 步 U1：还没有裁过的行（第一部分） · U1 组**（12 行，6 个判断）：共用条件见 `evidence/cycle-55/lane-d-u1/`（逐行语义裁定，位置取自 3292a25a）；组外反例：无：都不改源码。
 other line changed: 处置：删除 28，改为私有 2，加闸 69，保留 5，不关闭 194，暂定 117，不适用 1，合计 416。裁定步：不再裁定 275，M-04 末 138，M-06 末 3，合计 416。
 other line changed: 处置：删除 28，改为私有 3，加闸 68，保留 8，不关闭 199，暂定 108，不适用 2，合计 416。裁定步：不再裁定 282，M-04 末 131，M-06 末 3，合计 416。
 other line changed: 本节合计 290 行；本文件当前未归类 120 行。
@@ -71,6 +71,7 @@ HX-121	3292a25	src/computations/custom.mbt:70	CustomHandle::new	}
 HX-121	3292a25	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	fn ComputationCallbacks::get_custom_handlers(
 HX-121	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
 HX-121	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-121	3292a25	src/runtime/scheduler.mbt:1409	authorize_output_write	fn authorize_output_write(
 HX-121	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
 HX-121	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
 HX-121	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
@@ -95,6 +96,7 @@ HX-123	3292a25	src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks
 HX-123	3292a25	src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	fn ComputationCallbacks::get_dictionary_incremental(
 HX-123	3292a25	src/computations/trace_and_callbacks.mbt:755	lend_to	async fn[T] lend_to(
 HX-123	3292a25	src/runtime/scheduler.mbt:1551	apply_computation_output	async fn apply_computation_output(
+HX-123	3292a25	src/runtime/scheduler.mbt:1409	authorize_output_write	fn authorize_output_write(
 HX-123	3292a25	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
 HX-123	3292a25	src/runtime/write_authorization.mbt:23	ComputationOwner::of_handle	pub fn ComputationOwner::of_handle(
 HX-123	3292a25	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
@@ -146,7 +148,7 @@ HX-154	3292a25	src/runtime/protocol.mbt:1351	ComputationContext::ensure_group_ho
 HX-155	3292a25	src/runtime/pkg.generated.mbti:215	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String,
 HX-155	3292a25	src/runtime/pkg.generated.mbti:215	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String,
 HX-155	3292a25	src/runtime/protocol.mbt:1504	ComputationContext::advance_external_process_fence	pub async fn ComputationContext::advance_external_process_fence(
-HX-155	3292a25	src/runtime/protocol.mbt:1552	ComputationContext::advance_external_process_fence	}
+HX-155	3292a25	src/runtime/protocol.mbt:1554	ComputationContext::advance_external_process_fence	}
 HX-172	3292a25	src/runtime/write_authorization.mbt:368	ComputationContext::authorize_write	@kernel.Cap::mint(),
 HX-172	3292a25	src/runtime/write_authorization.mbt:370	ComputationContext::authorize_write	table_map=self.storage.table_map(@kernel.Cap::mint()),
 HX-172	3292a25	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	fn ComputationContext::own_state_key(
@@ -209,6 +211,7 @@ HX-208	3292a25	src/runtime/protocol.mbt:718	ComputationContext::table_map	pub fn
 HX-208	3292a25	src/runtime/protocol.mbt:723	ComputationContext::table_map	}
 HX-209	3292a25	src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
 HX-209	3292a25	src/runtime/controller.mbt:1432	Controller::register_engine_hook	self.hooks.push(hook, of_kernel=true)
+HX-209	3292a25	src/runtime/protocol.mbt:643	ComputationContext::schedule_timer	if of_kernel {
 HX-209	3292a25	src/runtime/pkg.generated.mbti:448	Controller::register_engine_hook	pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
 HX-209	3292a25	src/runtime/controller.mbt:1426	Controller::register_engine_hook	pub fn Controller::register_engine_hook(
 HX-209	3292a25	src/runtime/controller.mbt:1433	Controller::register_engine_hook	}
@@ -218,4 +221,4 @@ HX-210	3292a25	src/runtime/scheduler.mbt:1823	Scheduler::initialize_all_with_asy
 HX-211	d1d86c7	src/runtime/pkg.generated.mbti:741	Scheduler::propagate_with_async_hooks	pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, 
 HX-211	3292a25	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
 HX-211	3292a25	src/runtime/scheduler.mbt:2342	Scheduler::propagate_with_async_hooks	}
-rows 30 positions 206 errors 0
+rows 30 positions 209 errors 0

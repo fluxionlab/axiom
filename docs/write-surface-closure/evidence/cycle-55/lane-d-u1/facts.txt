@@ -37,11 +37,6 @@ src/computations/trace_and_callbacks.mbt:760:  ctx.lend(@kernel.Cap::mint(), "ca
 src/runtime/controller.mbt:3163:    let extra = ctx.lend(
 src/runtime/protocol.mbt:637:        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
 src/runtime/protocol.mbt:2004:  ctx.lend(@kernel.Cap::mint(), "computation", self.pinned_id, method_)
-src/runtime/protocol.mbt:2056:  self.lend(ctx, async fn(lent) raise RuntimeError {
-src/runtime/protocol.mbt:2063:  self.lend(ctx, async fn(lent) raise RuntimeError {
-src/runtime/protocol.mbt:2076:  self.lend(ctx, async fn(lent) raise RuntimeError {
-src/runtime/protocol.mbt:2088:  self.lend(ctx, async fn(lent) raise RuntimeError {
-src/runtime/protocol.mbt:2101:  self.lend(ctx, async fn(lent) raise RuntimeError {
 src/runtime/scheduler.mbt:1532:    ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
 ## 2. schema_declares_async_computation_on: files that contain the name, at the commit, at the base and at 1b09462
 3292a25a: (none)
@@ -68,15 +63,64 @@ src/runtime/write_authorization.mbt:370	public	src/runtime/protocol.mbt:859	Comp
 --
 -- src/async_computations/scheduled_trigger.mbt:216: pub fn ScheduledTriggerEngine::attach(
        controller.register_engine_hook(@kernel.Cap::mint(), bound)
--- on_registered: the calls
-src/runtime/controller.mbt:1419:  hook.on_registered(self.schema)
-src/runtime/controller.mbt:1431:  hook.on_registered(self.schema)
-src/runtime/controller.mbt:1576:  hook.on_registered(self.schema)
+-- on_registered: the calls, and the type of the hook in each (the one of PiiErasureHook is HX-199)
+src/runtime/controller.mbt:1419: pub fn Controller::register_hook(  hook : &RuntimeHook,
+src/runtime/controller.mbt:1431: pub fn Controller::register_engine_hook(  hook : &RuntimeHook,
+src/runtime/controller.mbt:1576: pub fn Controller::register_pii_erasure_hook(  hook : &PiiErasureHook,
+-- the flag register_engine_hook sets, every use
+src/runtime/controller.mbt:1420:  self.hooks.push(hook, of_kernel=false)
+src/runtime/controller.mbt:1432:  self.hooks.push(hook, of_kernel=true)
+src/runtime/protocol.mbt:629:      let { hook, of_kernel, } = entry
+src/runtime/protocol.mbt:643:      if of_kernel {
+src/runtime/protocol.mbt:2324:  of_kernel : Bool
+src/runtime/protocol.mbt:2329:  { entries: hooks.map(hook => { hook, of_kernel: false, }), }
+src/runtime/protocol.mbt:2336:  of_kernel~ : Bool,
+src/runtime/protocol.mbt:2338:  self.entries.push({ hook, of_kernel, })
 ## 4. the handles of HX-121 and HX-123 call no method of the context that writes (their own code and every helper it reaches; the callbacks of the application are not followed)
 writing methods searched: advance_external_process_fence atomic_compare_and_set_internal_state atomic_delta_owned atomic_increment_internal_state compare_and_set_owned compare_and_set_relation_owned create_owned_entity create_owned_relation delete_owned_entity delete_owned_relation ensure_group_host_by_key lock_internal_state schedule_timer set_internal_state set_owned_global_value update_owned_entity update_owned_property update_owned_relation_by_id upsert_owned_entity_by_key
 custom.mbt, real_dictionary.mbt: functions reached 74, writes: none
   reached: CustomHandle::clamp_last_value CustomHandle::lookup_handlers CustomHandle::require_handlers RealDictionaryHandle::effective_data_deps RealDictionaryHandle::lookup_incremental_fn RealDictionaryHandle::lookup_plan_fn RealDictionaryHandle::require_compute_fn add_record_lifecycle_keys agg_is_self_target_key append_related_as_hydrated_node bool_exp_all_atoms_sql_compilable bool_exp_has_null_order_cmp build_entity_attribute_query changed_keys_match_paths classify_data_dep_event_impact classify_entity_dotted_path classify_path_relation_hop_impact collect_bool_exp_atoms collect_data_dep_sources collect_event_dep_interaction_names collect_event_dep_sources collect_record_path_dep_sources compare_sql_value_with_json compare_sql_values_exact_comp compile_bool_exp_to_match_exp data_deps_event_relevant eval_bool_exp_with_atom_eval eval_bool_exp_with_atom_tri eval_field_ref_tri eval_match_op_tri event_for_callback event_matches_any_dep event_matches_dep extract_field_from_record extract_json_path_from_text extract_value_from_hydrated_record filter_entity_records_in_tx filter_relation_records_in_tx find_all_host_ids hydrate_relation_path_atom hydrate_relation_records_in_tx inline_fk_host_info is_qualified_property_dep join_segments_from json_to_decimal_opt json_to_sql_value load_property_host_record lookup_json_path lookup_precomputed_atom_tri parse_field_prefix precompute_entity_atoms precompute_single_entity_atom precompute_unbound_relation_nested_atoms push_unique_str record_field_id record_to_related_record relation_endpoint_storage_key resolve_data_deps_in_tx resolve_event_property_default_target_ids resolve_property_data_dep_target_ids resolve_relation_logical_endpoints same_physical_entity shift_hydrated_node_links split_dotted sql_value_equals_json_non_null sql_value_to_id_string strip_link_field_prefix table_map_entity_has_field table_map_relation_has_field top_level_segment tri_and tri_not tri_or wrap_link_record_prefixes
 control, count.mbt: functions reached 96, writes: atomic_delta_owned ensure_group_host_by_key set_internal_state
+-- where the scheduler gets its handles, and every place that adds one (the list of the registry, and the result of resolve_schema_handles)
+src/runtime/controller.mbt:1969:      let sched = Scheduler::new_with_schema(
+src/runtime/scheduler.mbt:1177:pub fn Scheduler::new(
+src/runtime/scheduler.mbt:1192:pub fn Scheduler::new_with_schema(
+src/runtime/controller.mbt:1349:  self.registry.register_handle(cap, handle)
+src/runtime/controller.mbt:1362:  self.registry.register_declared_handle(handle)
+src/runtime/protocol.mbt:1727:  priv needs_declaration : Array[Bool]
+src/runtime/protocol.mbt:1738:    needs_declaration: [],
+src/runtime/protocol.mbt:1791:pub fn ComputationRegistry::register_handle(
+src/runtime/protocol.mbt:1797:  self.needs_declaration.push(false)
+src/runtime/protocol.mbt:1823:pub fn ComputationRegistry::register_declared_handle(
+src/runtime/protocol.mbt:1828:  self.needs_declaration.push(true)
+src/runtime/protocol.mbt:1909:pub fn ComputationRegistry::build_handle_from_binding(
+src/runtime/protocol.mbt:2185:pub fn ComputationRegistry::resolve_schema_handles(
+src/runtime/protocol.mbt:2202:    if self.needs_declaration[idx] {
+src/runtime/protocol.mbt:2212:      out.push(PinnedHandle::{
+src/runtime/protocol.mbt:2228:      out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+src/runtime/protocol.mbt:2244:      out.push(handle)
+src/runtime/pkg.generated.mbti:300:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:302:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:441:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:447:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+-- the three callbacks of AsyncComputationDef: every use, and every call of lend_to_definition
+src/async_computations/engine.mbt:1278:      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+src/async_computations/engine.mbt:1285:        (entry.def.async_return)(rctx, task.result, task.args)
+src/async_computations/handle.mbt:295:async fn[T] lend_to_definition(
+src/async_computations/handle.mbt:345:      let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+src/async_computations/handle.mbt:352:        (def.async_return)(rctx, Some(result), args)
+src/async_computations/handle.mbt:496:  match self.def.resolve_target_ids {
+src/async_computations/handle.mbt:498:      lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+src/async_computations/handle.mbt:538:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+src/async_computations/handle.mbt:539:    (self.def.compute)(lent, host_id)
+src/async_computations/handle.mbt:552:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+src/async_computations/handle.mbt:553:    (self.def.compute)(lent, host_id)
+-- the checks before an output is written
+src/runtime/scheduler.mbt:1409:fn authorize_output_write(
+src/runtime/scheduler.mbt:1421:async fn apply_record_patch_in_tx(
+src/runtime/scheduler.mbt:1440:  authorize_output_write(
+src/runtime/scheduler.mbt:1551:async fn apply_computation_output(
+src/runtime/scheduler.mbt:1624:          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
 ## 5. ComputationSourceMap in the interface files
 src/pkg.generated.mbti:419:pub using @runtime {type ComputationSourceMap}
 src/runtime/pkg.generated.mbti:307:pub(all) struct ComputationSourceMap {
@@ -131,6 +175,13 @@ TR-128	setup_with_mode	locked	不再裁定	经 trait 派发；trait dispatch×3,
 # without a capability, row not locked: 0: 
 # not locked, and not a public method (public fields, and symbols that are gone): none
 -- open with a row: 22
+-- its struct in the interface file
+pub struct Controller {
+  schema : @core.Schema
+  derived_guard : DerivedFieldGuard
+  config : ControllerConfig
+  // private fields
+}
 -- statements issued by src/runtime outside the tests
 (none)
 -- public methods of Controller without a row that the climb reaches, their mint sites and the text there
