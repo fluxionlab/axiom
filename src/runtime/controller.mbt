@@ -1513,7 +1513,9 @@ pub fn Controller::storage(
 /// The context in which a migration makes the output of `owner` anew inside
 /// `tx`. A timer the computation asks for goes to the hooks of this controller,
 /// as in a dispatch, and so is stored in `tx` by whichever of them stores
-/// timers. The hooks hear of nothing else: a migration is no dispatch.
+/// timers. The hooks hear of nothing else: a migration is no dispatch, and what
+/// they need of a row before it is updated is not asked, for a context made by
+/// `new` always reads the whole row.
 pub fn Controller::rebuild_context(
   self : Controller,
   cap : @kernel.Cap,
@@ -1521,16 +1523,14 @@ pub fn Controller::rebuild_context(
   now_ms~ : Int64,
   owner~ : ComputationOwner,
 ) -> ComputationContext {
-  {
-    ..ComputationContext::new(
-      cap,
-      storage=self.storage,
-      tx~,
-      now_ms~,
-      active_owner=Some(owner),
-    ),
-    timer_hooks: self.hooks,
-  }
+  ComputationContext::new(
+    cap,
+    storage=self.storage,
+    tx~,
+    now_ms~,
+    hooks=self.hooks,
+    active_owner=Some(owner),
+  )
 }
 
 ///|

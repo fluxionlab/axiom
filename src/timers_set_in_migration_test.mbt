@@ -98,7 +98,9 @@ fn tsm_controller(
           name=Some("mine"),
           payload_json=Some("{\"k\":1}"),
         )
-        @runtime.ComputationOutput::Skip
+        // In a dispatch the hooks are asked about such a write.
+        ctx.update_owned_property("Host", host_id.unwrap(), "m", css_int(7L), [])
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )
@@ -381,6 +383,10 @@ async test "a migration tells the hooks of the timers its computations set, once
       let _ = tsm_engine(v2)
       ctm_migrate(v2, batch_size)
       assert_eq(hook.calls, ["timer r1 4000", "timer r2 4000"])
+      assert_eq(v2.find_records("Host").map(row => row.get("m")), [
+        Some(css_int(7L)),
+        Some(css_int(7L)),
+      ])
       assert_eq(tsm_waiting(driver), [
         "own mine Host r1 due 4000 fence 0 {\"k\":1}", "own mine Host r2 due 4000 fence 0 {\"k\":1}",
       ])

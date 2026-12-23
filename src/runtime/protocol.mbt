@@ -158,11 +158,7 @@ pub struct ComputationContext {
   priv storage : @storage.ERStorage
   priv tx : &@driver.TransactionConn
   now_ms : Int64
-  /// Asked how much of a row they need before it is updated.
   priv hooks : Array[&RuntimeHook]
-  /// Told the timers a computation sets. The same as `hooks`, but where
-  /// computations run for nobody else to be told (`Controller::rebuild_context`).
-  priv timer_hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]?
   /// The computation this context runs for; `None` for the context of a
   /// runtime hook, which may write and keep nothing for a computation.
@@ -193,7 +189,6 @@ pub fn ComputationContext::new(
     tx,
     now_ms,
     hooks,
-    timer_hooks: hooks,
     full_old_record_entities: None,
     active_owner: active_owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
@@ -216,7 +211,6 @@ fn ComputationContext::with_full_old_record_entities(
     tx,
     now_ms,
     hooks,
-    timer_hooks: hooks,
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: false,
@@ -238,7 +232,6 @@ fn ComputationContext::for_runtime_hook(
     tx,
     now_ms,
     hooks,
-    timer_hooks: hooks,
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: true,
@@ -259,7 +252,6 @@ fn ComputationContext::with_owner_scope(
     tx: self.tx,
     now_ms: self.now_ms,
     hooks: self.hooks,
-    timer_hooks: self.timer_hooks,
     full_old_record_entities: self.full_old_record_entities,
     active_owner: owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
@@ -536,7 +528,7 @@ pub async fn ComputationContext::schedule_timer(
     payload_json~,
     cancel~,
   )
-  for hook in self.timer_hooks {
+  for hook in self.hooks {
     hook.on_schedule_timer(self.tx, self, request)
   }
 }
