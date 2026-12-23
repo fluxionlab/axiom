@@ -1,0 +1,70 @@
+# the variants the seven test files did not catch: on the explorer (probes/explorer_test.mbt.txt), then on the whole package src/runtime
+== A2-free-before-the-rollback | native
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 10 with a problem, 3487 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 11 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 301 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ  ! read on 5 gave [N], live []
+   1 ZZ  ! read on 2 gave [N], live []
+   1 ZZ  ! read on 2 gave [1], live [0]
+   1 ZZ  ! read on 0 gave [], live [N]
+   1 ZZ  ! read on 0 gave [N], live []
+   1 ZZ  ! List on 1 gave [N], live []
+   1 Total tests: 2, passed: 1, failed: 1.
+== A2-free-before-the-rollback | js
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 9 with a problem, 3487 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 11 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 302 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ  ! read on 5 gave [N], live []
+   1 ZZ  ! read on 2 gave [N], live []
+   1 ZZ  ! read on 2 gave [1], live [0]
+   1 ZZ  ! read on 0 gave [], live [N]
+   1 ZZ  ! read on 0 gave [N], live []
+   1 ZZ  ! List on 1 gave [N], live []
+   1 Total tests: 2, passed: 1, failed: 1.
+== A9-read-ends-after-the-body | native
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3465 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 303 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 Total tests: 2, passed: 2, failed: 0.
+== A9-read-ends-after-the-body | js
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3465 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 302 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 Total tests: 2, passed: 2, failed: 0.
+== A14-audit-events-kept | native
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3466 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 301 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 Total tests: 2, passed: 2, failed: 0.
+== A14-audit-events-kept | js
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 0 with a problem, 3465 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 307 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 Total tests: 2, passed: 2, failed: 0.
+
+== A2-free-before-the-rollback | native | src/runtime
+Total tests: 178, passed: 178, failed: 0.
+== A9-read-ends-after-the-body | native | src/runtime
+Total tests: 178, passed: 178, failed: 0.
+== A14-audit-events-kept | native | src/runtime
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)") failed: src/runtime/v21_transactional_a
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)") failed: src/runtime/v21_transactional_a
+Total tests: 178, passed: 176, failed: 2.

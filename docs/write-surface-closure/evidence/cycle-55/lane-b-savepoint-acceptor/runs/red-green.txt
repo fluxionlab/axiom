@@ -1,0 +1,106 @@
+$ escape-proof.sh --target native src/runtime 1a72a1b9 'savepoint scope: *'
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:413 ("savepoint scope: every method is refused") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED:
+-"around, find_records: ok (want re-entered)\naround, find_one: ok (want re-entered)\naround, lock_records: ok (want re-entered)\naround, find_relations: another error (want re-entered)\naround, get_global_value: ok (want re-enter
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:249 ("savepoint scope: two tasks, each with a savepoint, the later one fails first") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:1
+-"SQLite, Abort, the later one fails: kept; Failure: src/runtime/business_transaction_savepoint_scope_test.mbt:280:26-280:52@fluxionlab/axiom FAILED: the callback fails; committed []; rows [] events [] audited [] announced [] (wan
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/a
+Total tests: 8, passed: 2, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target js src/runtime 1a72a1b9 'savepoint scope: *'
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:413 ("savepoint scope: every method is refused") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED:
+-"around, find_records: ok (want re-entered)\naround, find_one: ok (want re-entered)\naround, lock_records: ok (want re-entered)\naround, find_relations: another error (want re-entered)\naround, get_global_value: ok (want re-enter
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:249 ("savepoint scope: two tasks, each with a savepoint, the later one fails first") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:1
+-"SQLite, Abort, the later one fails: kept; Failure: src/runtime/business_transaction_savepoint_scope_test.mbt:280:26-280:52@fluxionlab/axiom FAILED: the callback fails; committed []; rows [] events [] audited [] announced [] (wan
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/a
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom
+Total tests: 8, passed: 2, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target native src/runtime dce6fa90 'savepoint scope: *'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/runtime dce6fa90 'savepoint scope: *'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target native src/runtime 1a72a1b9 'running dispatch: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test
+Total tests: 4, passed: 3, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target js src/runtime 1a72a1b9 'running dispatch: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test
+Total tests: 4, passed: 3, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target native src/runtime fd866899 'running read: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:408:9-424:10@fluxionlab/axiom
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:504:7-509:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:517 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_running_read_test.mbt:569:5-569:73@fluxionlab/axiom FAILED: `
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:367:3-3
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target js src/runtime fd866899 'running read: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:408:9-424:10@fluxionlab/axiom
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:504:7-509:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:517 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_running_read_test.mbt:569:5-569:73@fluxionlab/axiom FAILED: `
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:367:3-3
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target native src/runtime b7c9f6ca 'running read: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/runtime b7c9f6ca 'running read: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target native src/driver 1a72a1b9 'commit: *'
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-135:75@fluxionlab/axiom FAILED
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: `"a statement: r
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-112:54@fluxionlab/axiom FAILED: 
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target js src/driver 1a72a1b9 'commit: *'
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-112:54@fluxionlab/axiom FAILED: 
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-135:75@fluxionlab/axiom FAILED
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: `"a statement: r
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target native src/runtime 1a72a1b9 'lost commit: *'
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_test.mbt:188:7-188:66@fluxionla
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81@fluxionlab/axiom FAILED: `("c
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target js src/runtime 1a72a1b9 'lost commit: *'
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_test.mbt:188:7-188:66@fluxionla
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81@fluxionlab/axiom FAILED: `("c
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+$ escape-proof.sh --target native src/driver 7069623a 'commit: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/driver 7069623a 'commit: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target native src/runtime 7069623a 'lost commit: *'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/runtime 7069623a 'lost commit: *'
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+
+# e225a675: the two files of the COMMIT group; two edits so that they compile there: with_transaction takes no capability, on_both_dbs copied in
+== e225a67 native
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-11
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_t
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81
+Total tests: 7, passed: 2, failed: 5.
+== e225a67 js
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-11
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_t
+[fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81
+Total tests: 7, passed: 2, failed: 5.

@@ -1,0 +1,234 @@
+// Acceptor's probe of COMMIT, on PostgreSQL. In the package of explorer_test.mbt.
+
+///|
+priv struct CountingHook {
+  after : Ref[Int32]
+  rolled : Ref[Int32]
+}
+
+///|
+impl @runtime.RuntimeHook for CountingHook with fn on_setup(_, _, _) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for CountingHook with fn before_commit(_, _, _) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for CountingHook with fn after_commit(self, _, _) {
+  self.after.val += 1
+}
+
+///|
+impl @runtime.RuntimeHook for CountingHook with fn on_async_scheduled(
+  _,
+  _,
+  _,
+  _,
+  _,
+  _,
+) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for CountingHook with fn on_rollback(self, _) {
+  self.rolled.val += 1
+}
+
+///|
+fn kind_of(e : Error) -> String {
+  match e {
+    @runtime.RuntimeError::Driver(@driver.DriverError::RetryableConflict(sqlstate~, ..)) =>
+      "conflict " + sqlstate.unwrap_or("-")
+    @runtime.RuntimeError::Driver(@driver.DriverError::QueryFailed(sqlstate~, ..)) =>
+      "failed " + sqlstate.unwrap_or("-")
+    @runtime.RuntimeError::Storage(_) => "storage"
+    @runtime.RuntimeError::BusinessTransactionBoundary(..) => "boundary"
+    e => {
+      let s = e.to_string()
+      if s.length() > 90 { s.unsafe_substring(start=0, end=90) } else { s }
+    }
+  }
+}
+
+///|
+async fn idle_in_tx(db : &@driver.DatabaseDriver) -> String {
+  let rows = db.query(
+    "SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'",
+    [],
+  )
+  match rows[0].get("n") {
+    Some(@driver.SqlValue::Int(n)) => n.to_string()
+    _ => "?"
+  }
+}
+
+///|
+async test "zz commit pg" {
+  let args = (code : String, name : String) => {
+    @runtime.InteractionContext::new(
+      payload=Map([("name", text(name)), ("code", text(code))]),
+    )
+  }
+  for pool in [1, 3] {
+    for cell in [
+      "nothing", "reads only", "a wrong read caught", "a wrong read caught in a savepoint",
+      "a wrong read, savepoint, wrong read", "a conflict caught", "a conflict in a savepoint",
+      "a conflict in a savepoint, then a wrong read", "a lost savepoint inside a caught error",
+    ] {
+      if pool == 1 && cell.contains("conflict") {
+        continue
+      }
+      for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+        @driver.with_isolated_pg_db("zzcommit", max_connections=pool, async fn(pg) {
+          let db : &@driver.DatabaseDriver = pg
+          let seen : Seen = { announced: [], audited: [] }
+          let ctrl = controller(db, seen)
+          let hook : CountingHook = { after: Ref(0), rolled: Ref(0) }
+          ctrl.register_hook(hook)
+          let _ = ctrl.dispatch("Shelve", args("c", "shelf"))
+          // No dispatch below touches this one
+          let _ = ctrl.dispatch("Shelve", args("other", "shelf"))
+          let after0 = hook.after.val
+          let rolled0 = hook.rolled.val
+          let wrong = async fn(bt : @runtime.BusinessTransactionScope) -> String {
+            try {
+              let _ = bt.find_records(
+                "Shelf",
+                match_exp=@storage.MatchExp::Eq("boxes", text("not a number")),
+              )
+              "read went through"
+            } catch {
+              _ => "caught"
+            }
+          }
+          let conflict = async fn(bt : @runtime.BusinessTransactionScope) -> String {
+            // Another connection writes the row this transaction has a snapshot of
+            let _ = bt.count("Shelf")
+            let _ = db.execute(
+              "UPDATE \"Shelf\" SET code = code WHERE code = 'other'",
+              [],
+            )
+            try {
+              let _ = bt.find_records(
+                "Shelf",
+                match_exp=@storage.MatchExp::Eq("code", text("other")),
+                for_update=true,
+              )
+              "lock went through"
+            } catch {
+              _ => "caught"
+            }
+          }
+          let tries = Ref(0)
+          let told : Array[String] = []
+          let once = async fn() -> String {
+            try {
+              let done = ctrl.run_in_business_transaction(
+                @runtime.BusinessTransactionOptions::new(
+                  name="zz",
+                  isolation=Serializable,
+                  on_dispatch_error=mode,
+                ),
+                async fn(bt) {
+                  tries.val += 1
+                  let first = tries.val == 1
+                  if cell == "nothing" {
+                    return
+                  }
+                  if cell == "reads only" {
+                    let _ = bt.count("Box")
+                    return
+                  }
+                  let _ = bt.dispatch("Put", args("c", "one"))
+                  match cell {
+                    "a wrong read caught" => told.push(wrong(bt))
+                    "a wrong read caught in a savepoint" =>
+                      told.push(
+                        bt.with_savepoint(async fn(sp) {
+                          let _ = sp.dispatch("Put", args("c", "in"))
+                          wrong(sp)
+                        }) catch {
+                          e => "savepoint " + kind_of(e)
+                        },
+                      )
+                    "a wrong read, savepoint, wrong read" => {
+                      told.push(
+                        bt.with_savepoint(async fn(sp) { wrong(sp) }) catch {
+                          e => "savepoint " + kind_of(e)
+                        },
+                      )
+                      let _ = bt.dispatch("Put", args("c", "two"))
+                      told.push(wrong(bt))
+                    }
+                    "a conflict caught" => if first { told.push(conflict(bt)) }
+                    "a conflict in a savepoint" =>
+                      if first {
+                        told.push(
+                          bt.with_savepoint(async fn(sp) { conflict(sp) }) catch {
+                            e => "savepoint " + kind_of(e)
+                          },
+                        )
+                      }
+                    "a conflict in a savepoint, then a wrong read" =>
+                      if first {
+                        told.push(
+                          bt.with_savepoint(async fn(sp) { conflict(sp) }) catch {
+                            e => "savepoint " + kind_of(e)
+                          },
+                        )
+                        told.push(wrong(bt))
+                      }
+                    _ => {
+                      told.push(wrong(bt))
+                      told.push(
+                        bt.with_savepoint(async fn(sp) {
+                          let _ = sp.count("Box")
+                          "counted"
+                        }) catch {
+                          e => "savepoint " + kind_of(e)
+                        },
+                      )
+                    }
+                  }
+                },
+              )
+              "committed \{done.dispatch_results.length()}"
+            } catch {
+              e => kind_of(e)
+            }
+          }
+          let mut ended = once()
+          let line = "\{ended}"
+          let boxes = ctrl.count("Box")
+          let state = "boxes \{boxes} announced \{seen.announced.length()} after_commit \{hook.after.val - after0} on_rollback \{hook.rolled.val - rolled0} idle in tx \{idle_in_tx(db)}"
+          let again = if ended.has_prefix("conflict") {
+            ended = once()
+            "; again: \{ended} boxes \{ctrl.count("Box")}"
+          } else {
+            ""
+          }
+          // The driver goes on
+          let next = try {
+            let _ = ctrl.dispatch("Put", args("c", "next"))
+            "ok"
+          } catch {
+            e => kind_of(e)
+          }
+          println("ZZ pool \{pool} \{zz_mode(mode)} | \{cell} | \{told.join(", ")} | \{line} | \{state}\{again} | next dispatch \{next}")
+        })
+      }
+    }
+  }
+}
+
+///|
+fn zz_mode(mode : @runtime.BusinessTransactionOnDispatchError) -> String {
+  match mode {
+    Abort => "Abort"
+    Continue => "Continue"
+  }
+}

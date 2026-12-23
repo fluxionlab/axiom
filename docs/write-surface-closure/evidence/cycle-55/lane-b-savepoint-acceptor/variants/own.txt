@@ -1,0 +1,168 @@
+== A1-around-may-be-read | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:413 ("savepoint scope: every method is refused") failed: src/runtime/business_transaction_sa
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+Total tests: 33, passed: 30, failed: 3.
+== A1-around-may-be-read | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:413 ("savepoint scope: every method is refused") failed: src/runtime/business_transaction_sa
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+Total tests: 33, passed: 30, failed: 3.
+== A2-free-before-the-rollback | native
+Total tests: 33, passed: 33, failed: 0.
+== A2-free-before-the-rollback | js
+Total tests: 33, passed: 33, failed: 0.
+== A3-closed-after-the-savepoint | native
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: fluxionlab/axiom/dr
+Total tests: 33, passed: 32, failed: 1.
+== A3-closed-after-the-savepoint | js
+Total tests: 33, passed: 33, failed: 0.
+== A4-left-savepoint-not-seen | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transa
+Total tests: 33, passed: 32, failed: 1.
+== A4-left-savepoint-not-seen | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transa
+Total tests: 33, passed: 32, failed: 1.
+== A5-left-dispatch-not-seen | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") fa
+Total tests: 33, passed: 31, failed: 2.
+== A5-left-dispatch-not-seen | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") fa
+Total tests: 33, passed: 31, failed: 2.
+== A6-read-stops-dispatch-only | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: fluxion
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: fluxionlab/axiom/driver.Dri
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: f
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_tra
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: sr
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:517 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_r
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: fluxionlab/axiom/dr
+Total tests: 33, passed: 25, failed: 8.
+== A6-read-stops-dispatch-only | js
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_tra
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:517 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_r
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: sr
+Total tests: 33, passed: 29, failed: 4.
+== A7-read-stops-savepoint-only | native
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_tra
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: sr
+Total tests: 33, passed: 30, failed: 3.
+== A7-read-stops-savepoint-only | js
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:373 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_tra
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:319 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: sr
+Total tests: 33, passed: 30, failed: 3.
+== A8-failed-rollback-not-aborted | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:529 ("savepoint scope: a transaction that cannot commit is so in every scope") failed: src/r
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:178 ("running dispatch: not tried again where its savepoint could not be rolled back") fail
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: fluxionlab/axiom/dr
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/ru
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/b
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") faile
+Total tests: 33, passed: 27, failed: 6.
+== A8-failed-rollback-not-aborted | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:529 ("savepoint scope: a transaction that cannot commit is so in every scope") failed: src/r
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:178 ("running dispatch: not tried again where its savepoint could not be rolled back") fail
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: f
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:397 ("cancelled in a business transaction: with_savepoint cannot roll back") failed: src/runtime/b
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:374 ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed: src/ru
+Total tests: 33, passed: 28, failed: 5.
+== A9-read-ends-after-the-body | native
+Total tests: 33, passed: 33, failed: 0.
+== A9-read-ends-after-the-body | js
+Total tests: 33, passed: 33, failed: 0.
+== A10-inner-always-continue | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:529 ("savepoint scope: a transaction that cannot commit is so in every scope") failed: src/r
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_tr
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:214 ("running dispatch: left behind, it keeps the known secret values out of its error") fa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_scope_kept_test.mbt:386 ("kept scope: refused from inside a dispatch of the transaction") failed: fluxionlab/axiom/dr
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:354 ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") faile
+Total tests: 33, passed: 27, failed: 6.
+== A10-inner-always-continue | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:529 ("savepoint scope: a transaction that cannot commit is so in every scope") failed: src/r
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_tr
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:214 ("running dispatch: left behind, it keeps the known secret values out of its error") fa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:354 ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") faile
+Total tests: 33, passed: 28, failed: 5.
+== A11-inner-no-retries | native
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") fa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: f
+Total tests: 33, passed: 31, failed: 2.
+== A11-inner-no-retries | js
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:267 ("running dispatch: left behind by a savepoint while it waits for the next attempt") fa
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:85 ("running dispatch: its scope is refused while it waits for the next attempt") failed: f
+Total tests: 33, passed: 31, failed: 2.
+== A12-deferred-kept | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on
+Total tests: 33, passed: 30, failed: 3.
+== A12-deferred-kept | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on
+Total tests: 33, passed: 30, failed: 3.
+== A13-telemetry-kept | native
+[fluxionlab/axiom] test runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses
+[fluxionlab/axiom] test runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses
+Total tests: 33, passed: 31, failed: 2.
+== A13-telemetry-kept | js
+[fluxionlab/axiom] test runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses
+[fluxionlab/axiom] test runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses
+Total tests: 33, passed: 31, failed: 2.
+== A14-audit-events-kept | native
+Total tests: 33, passed: 33, failed: 0.
+== A14-audit-events-kept | js
+Total tests: 33, passed: 33, failed: 0.
+== A15-secrets-forgotten | native
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)") faile
+Total tests: 33, passed: 31, failed: 2.
+== A15-secrets-forgotten | js
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)") faile
+Total tests: 33, passed: 31, failed: 2.
+== A16-inner-secrets-of-its-own | native
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)") faile
+Total tests: 33, passed: 31, failed: 2.
+== A16-inner-secrets-of-its-own | js
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)") faile
+Total tests: 33, passed: 31, failed: 2.
+== A17-is-active-of-the-transaction | native
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_tr
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+Total tests: 33, passed: 31, failed: 2.
+== A17-is-active-of-the-transaction | js
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:304 ("savepoint scope: closed once its savepoint has ended") failed: src/runtime/business_tr
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:472 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_runni
+Total tests: 33, passed: 31, failed: 2.
+== B1-only-40001-is-a-conflict | native
+Total tests: 7, passed: 7, failed: 0.
+== B1-only-40001-is-a-conflict | js
+Total tests: 7, passed: 7, failed: 0.
+== B2-not-released-after-a-rollback | native
+Error: failed to run test for target Native
+== B2-not-released-after-a-rollback | js
+/private/tmp/claude-501/s/189661908435/scratchpad/c55y-acceptor/own.sh: line 9: 29023 Alarm clock: 14         perl -e 'alarm 300; exec @ARGV' moon test --target $t $(python3 -I $B/own.py files $v) > $B/own.out 2>&1
+did not end within 300 s
+== B3-tells-the-text-of-the-failure | native
+Total tests: 7, passed: 7, failed: 0.
+== B3-tells-the-text-of-the-failure | js
+Total tests: 7, passed: 7, failed: 0.
+== B4-sqlstate-not-told | native
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answer
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_t
+Total tests: 7, passed: 5, failed: 2.
+== B4-sqlstate-not-told | js
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_t
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answer
+Total tests: 7, passed: 5, failed: 2.
