@@ -50,8 +50,6 @@ pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
 
-pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
-
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror RuntimeError {

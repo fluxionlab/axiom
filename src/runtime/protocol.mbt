@@ -1796,16 +1796,6 @@ pub fn ComputationRegistry::register_handle(
 }
 
 ///|
-/// True when the schema has an asynchronous computation binding whose target has
-/// exactly this canonical key.
-pub fn schema_declares_async_computation_on(
-  schema : @core.Schema,
-  target_key : String,
-) -> Bool {
-  declared_async_computation(schema, target_key) is Some(_)
-}
-
-///|
 /// The computation, as the schema declares it, of the asynchronous computation
 /// binding whose target has exactly this canonical key.
 pub fn declared_async_computation(
