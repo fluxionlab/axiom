@@ -1,0 +1,97 @@
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55q-acceptor/clone/src/zz_c55q_test.mbt:304:1 ]
+     │
+ 304 │ async fn zq_make(
+     │ ──┬──  
+     │   ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55q-acceptor/clone/src/zz_c55q_test.mbt:359:39 ]
+     │
+ 359 │         let z = zq_make(inner, table, async fn(_rc, s) { s }) catch {
+     │                                       ──┬──  
+     │                                         ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55q-acceptor/clone/src/zz_c55q_test.mbt:485:31 ]
+     │
+ 485 │       let z = zq_make(db, "", async fn(_rc, s) { s })
+     │                               ──┬──  
+     │                                 ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0067]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55q-acceptor/clone/src/zz_c55q_test.mbt:490:67 ]
+     │
+ 490 │           z.engine.register(zq_def("late", "other", "late_tasks", async fn(_rc, s) { s })) catch {
+     │                                                                   ──┬──  
+     │                                                                     ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Q1 sqlite task table "" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 sqlite task table "" cleaned 2: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 sqlite task table "" one more of each: g_links 4 (rows 4), c1.n_tags 4, g_docs 4 (rows 4), g_avg 10, outbox 
+Q1 sqlite task table "CustTag" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 sqlite task table "CustTag" cleaned 2: g_links 1 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 sqlite task table "CustTag" one more of each: g_links 2 (rows 4), c1.n_tags 4, g_docs 4 (rows 4), g_avg 10, outbox 
+Q1 sqlite task table "ActiveDoc" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 sqlite task table "ActiveDoc" cleaned 2: g_links 3 (rows 3), c1.n_tags 3, g_docs 1 (rows 3), g_avg 30, outbox 1,2
+Q1 sqlite task table "ActiveDoc" one more of each: g_links 4 (rows 4), c1.n_tags 4, g_docs 2 (rows 4), g_avg 20, outbox 1,2
+Q2 sqlite same result: first Applied mark A; then mark A; completed again, rows 1; second Applied mark A
+Q3 sqlite setup: registered true, ok; statements on late_tasks 0; the next use of the engine refused
+Q3 pg setup: registered true, ok; statements on late_tasks 0; the next use of the engine refused
+Q2 pg same result: first Applied mark A; then mark A; completed again, rows 1; second Applied mark A
+Q3 sqlite delete of a host: registered true, ok; statements on late_tasks 0; the next use of the engine refused
+Q2 sqlite other result: first Applied mark A; then mark A; completed again, rows 1; second Applied mark B
+Q1 pg task table "" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 pg task table "" cleaned 2: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q3 pg delete of a host: registered true, ok; statements on late_tasks 0; the next use of the engine refused
+Q1 pg task table "" one more of each: g_links 4 (rows 4), c1.n_tags 4, g_docs 4 (rows 4), g_avg 10, outbox 
+Q2 pg other result: first Applied mark A; then mark A; completed again, rows 1; second Applied mark B
+Q3 sqlite cleanup, at capabilities: registered true, cleanup raised MaintenanceFailed(
+  operation="cleanup_async_tasks",
+  report=[
+    {
+      computation_id: "mark_async",
+      task_table_name: "_AsyncTask_Job_mark",
+      removed: 0,
+    },
+  ],
+  failures=[
+    {
+      computation_id: "late",
+      task_table_name: "late_tasks",
+      error: "DriverError::QueryFailed(sqlstate=SQLITE_1, message=no such table: late_tasks)",
+    },
+  ],
+); statements on late_tasks 1; the next use of the engine refused
+Q2 sqlite adds to the host's value: first Applied mark +A; then mark +A; completed again, rows 1; second Applied mark +A+A
+Q3 pg cleanup, at capabilities: registered true, cleanup raised MaintenanceFailed(
+  operation="cleanup_async_tasks",
+  report=[
+    {
+      computation_id: "mark_async",
+      task_table_name: "_AsyncTask_Job_mark",
+      removed: 0,
+    },
+  ],
+  failures=[
+    {
+      computation_id: "late",
+      task_table_name: "late_tasks",
+      error: "DriverError::QueryFailed(sqlstate=42P01, message=relation \"late_tasks\" does not exist)",
+    },
+  ],
+); statements on late_tasks 1; the next use of the engine refused
+Q2 pg adds to the host's value: first Applied mark +A; then mark +A; completed again, rows 1; second Applied mark +A+A
+Q1 pg task table "CustTag" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 pg task table "CustTag" cleaned 2: g_links 1 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 pg task table "CustTag" one more of each: g_links 2 (rows 4), c1.n_tags 4, g_docs 4 (rows 4), g_avg 10, outbox 
+Q2 sqlite a synchronous value since: first Applied mark A; then mark sync-B; completed again, rows 1; second Applied mark A
+Q2 pg a synchronous value since: first Applied mark A; then mark sync-B; completed again, rows 1; second Applied mark A
+Q2 sqlite a newer task since: first Applied mark A; then mark C; completed again, rows 1; second Skipped(OrphanedRecord) mark C
+Q1 pg task table "ActiveDoc" before: g_links 3 (rows 3), c1.n_tags 3, g_docs 3 (rows 3), g_avg 10, outbox 
+Q1 pg task table "ActiveDoc" cleaned 2: g_links 3 (rows 3), c1.n_tags 3, g_docs 1 (rows 3), g_avg 30, outbox 1,2
+Q1 pg task table "ActiveDoc" one more of each: g_links 4 (rows 4), c1.n_tags 4, g_docs 2 (rows 4), g_avg 20, outbox 1,2
+Q2 pg a newer task since: first Applied mark A; then mark C; completed again, rows 1; second Skipped(OrphanedRecord) mark C
+Q2 sqlite control: handed in again only: first Applied mark A; then mark A; completed again, rows 0; second Skipped(AlreadyHandled) mark A
+Q2 pg control: handed in again only: first Applied mark A; then mark A; completed again, rows 0; second Skipped(AlreadyHandled) mark A
+Total tests: 3, passed: 3, failed: 0.
