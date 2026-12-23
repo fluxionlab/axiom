@@ -11,7 +11,7 @@ import re, sys, pathlib
 RULES = [
   ('derived-guard', r'\bcheck_(action_create|action_update|write|delete|relation_write|relation_delete)'),
   ('write-owner', r'\b(authorize_computation_write|authorize_write|authorize_output_write|authorize_rebuild_write)'),
-  ('approval', r'\b(validate_approved_diff|validate_approved_diff_pure)'),
+  ('approval', r'\b(validate_approved_diff|validate_approved_diff_pure|resolve_setup_acceptance)'),
   ('sequence', r'\bof_sequence'),
   ('secret', r'\b(collect_\w*secret\w*|append_record_secret_values|redact_equi_join_lookups|redact_related_record|'
              r'redact_secret_columns_from_records|redact_single_record_secrets|redact_mutation_events|'

@@ -15,6 +15,19 @@
 | 动作的 `find_records`、`find_one`、`find_page`（两种分页，偏移分页另取第二页）、`lock_records`，请求的 12 种改法，在每条语句之前各改一次 | 幂等记录里没有明文，两库 | 相同 |
 
 - **探针能不能看见泄漏。** 去掉 `ActionWriteContext::find_records` 登记机密的一段再跑，`find_records` 一行报出泄漏，别的行不变。
-- **规则的调用处。** 人口由 `rule_sites.py` 给出，输出 `01-rule-sites.tsv`，126 行（派生列守卫 24、写权限 30、审批 1、序列 1、机密 70）。这份命令是在 (A) 提交之后、主 agent 问到完成条件的证据时补的；逐行写来源由返工交付，我没有逐行填。我读过的是：对 `collect_secret_columns`、`append_record_secret_values`、`collect_secret_values_from_*`、`redact_*`、`is_property_path_secret`、`merge_get_*` 的全部非测试调用处逐个看过输入的来源。读方法里收下应用可变值的只有上表前两类；`rerun_post_commit` 收下应用的事件，在第一条语句之前复制（已锁定）。派生列守卫、写权限、审批与序列四组在 A 路两次验收里已锁定，这里只核对了每个调用处所在的声明开头确有副本，或输入是内核自己造的；`BusinessTransactionScope` 与 `StorageTransactionScope` 的写方法除外（M-06 删除）。
+- **规则的调用处。** 人口由 `rule_sites.py` 给出，输出 `01-rule-sites.tsv`，128 行（派生列守卫 24、写权限 30、审批 3、序列 1、机密 70；审批一组后来补了 `resolve_setup_acceptance`，先前报给主 agent 的是 126）。这份命令是在 (A) 提交之后、主 agent 问到完成条件的证据时补的；逐行写来源由返工交付，我没有逐行填。我读过的是：对 `collect_secret_columns`、`append_record_secret_values`、`collect_secret_values_from_*`、`redact_*`、`is_property_path_secret`、`merge_get_*` 的全部非测试调用处逐个看过输入的来源。读方法里收下应用可变值的只有上表前两类；`rerun_post_commit` 收下应用的事件，在第一条语句之前复制（已锁定）。派生列守卫、写权限、审批与序列四组在 A 路两次验收里已锁定，这里只核对了每个调用处所在的声明开头确有副本，或输入是内核自己造的；`BusinessTransactionScope` 与 `StorageTransactionScope` 的写方法除外（M-06 删除）。
   - `storage` 包里的机密规则（写失败时按写入的列替换错误文字）在失败之后才读调用方的 Map。能到这里的公开函数都要能力参数，应用只能经动作或计算上下文到达，那里已取副本；`TestWriter` 不取，它是测试支撑。读码。
 - **读请求中途被改的后果**（OOS-45）。查询树核对之后把子节点下标改成越界：一开始就越界，报 `InvalidQuery`；核对之后改，native 与 js 都是数组越界，进程中止（`01-tree.txt`）。
+
+## 2. (B) 各批与两处待改代码的交集
+
+`batch_files.py`，输出 `02-batch-files.txt`。对 10 批 347 行，查每行是不是、或条目里有没有点名两处改动碰到的声明：卡片 4 的返工，与 M-06 第 (5) 步（B 路 `lane-b-step4/step5/trial.patch` 的删除清单，七个直写方法本身除外）。
+
+- 卡片 4 的返工：10 批都不相交。
+- 第 (5) 步：A1 有 3 行就是被改的声明（TR-151、TR-153、TR-155），9 行点名；第四个被改的写方法 `ensure_group_host_by_key` 是 TR-158，不在这 10 批里。A6、A8、A9、A10 共 7 行；A2、A3、A4、A5、A7 没有。
+- **限制。** 这些行还没有裁定，条目里只有派生出的文字；裁定时写下的依据可能点名更多。所以 A2 先做的条件是 `M4` 定下之后对依据再核对一次。
+- 另用文字搜索看过：条目里提到 `src/runtime/read_query.mbt` 的只有 A8 的 HX-057、HX-124，在第 5 轮。
+
+## 3. (C) 与 (D)
+
+没有新的试跑。(C) 读了 A 路续验记录与它的 `probes/zg-out.txt`，以及 `resolve_setup_acceptance` 和 `pg_transaction_protocol_test.mbt` 的屏障。(D) 的数取自 `retro.md` 的派发记录与账本 N-118 至 N-134。

@@ -53,6 +53,8 @@ write-owner	ComputationContext::advance_external_process_fence	src/runtime/proto
 write-owner	apply_record_patch_in_tx	src/runtime/scheduler.mbt	1435	authorize_output_write
 write-owner	apply_computation_output	src/runtime/scheduler.mbt	1601	authorize_output_write
 approval	MigrationEngine::migrate_with_lock	src/migration/migrate.mbt	605	validate_approved_diff
+approval	MigrationEngine::setup	src/migration/setup_acceptance.mbt	1159	resolve_setup_acceptance
+approval	before_setup	src/migration/setup_acceptance.mbt	1346	resolve_setup_acceptance
 sequence	owner_of_declared_sequence	src/computations/scoped_sequence.mbt	2303	of_sequence
 secret	settle_external_process_impl	src/async_computations/external_process.mbt	1983	redact_mutation_events
 secret	build_redacted_record_json	src/async_computations/outbox.mbt	785,788,791	collect_all_schema_secret_keys collect_record_secret_columns collect_secret_plaintext_values
