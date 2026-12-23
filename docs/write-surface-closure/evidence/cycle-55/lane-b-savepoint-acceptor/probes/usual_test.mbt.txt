@@ -1,0 +1,98 @@
+///|
+/// The usual uses, on the body's scope and on the scope of a savepoint: the same key twice, a
+/// read-only dispatch, reads beside reads.
+async fn usual(db : &@driver.DatabaseDriver, name : String) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zzusual",
+      entities=[
+        @core.Entity::new("Box", properties=[@core.Property::string("name")]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Put",
+          action=@core.Action::new("Put", kind=@core.ActionKind::Create),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "name",
+                @core.PayloadItemType::Scalar(@core.ScalarType::String),
+                required=true,
+              ),
+            ]),
+          ),
+          idempotency=Some(@core.IdempotencySpec::new("payload.name")),
+        ),
+        @core.Interaction::public(
+          name="List",
+          action=@core.Action::new("List", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("Box")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, db)
+  let runs = Ref(0)
+  ctrl.register_action("Put", async fn(w, ctx) {
+    runs.val += 1
+    let _ = w.create_fact("Box", Map([("name", str(ctx, "name"))]))
+  })
+  ctrl.setup()
+  let ctx = (n : String) => {
+    @runtime.InteractionContext::new(payload=Map([("name", text(n))]))
+  }
+  let log : Array[String] = []
+  let uses = async fn(at : @runtime.BusinessTransactionScope, k : String) {
+    let one = at.dispatch("Put", ctx(k))
+    let two = at.dispatch("Put", ctx(k))
+    let list = at.dispatch("List", @runtime.InteractionContext::new())
+    let found : Array[Int] = []
+    // On native, PostgreSQL refuses two statements at one moment: a matter of the driver
+    if name == "SQLite" {
+      @async.with_task_group(async fn(g) {
+        for _ in 0..<3 {
+          g.spawn_bg(async fn() {
+            @async.pause()
+            found.push(at.find_records("Box").length())
+          })
+        }
+      })
+    } else {
+      found.push(at.find_records("Box").length())
+    }
+    log.push(
+      "\{k}: same event \{one.event_id == two.event_id}, runs \{runs.val}, listed \{list.data.length()}, read \{found}",
+    )
+  }
+  let done = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="usual"),
+    async fn(bt) {
+      uses(bt, "a")
+      bt.with_savepoint(async fn(sp) {
+        uses(sp, "b")
+        sp.with_savepoint(async fn(deep) { uses(deep, "c") })
+        // A key first used around the savepoint
+        let again = sp.dispatch("Put", ctx("a"))
+        log.push("a again in the savepoint: \{again.error is None}, runs \{runs.val}")
+      })
+      let _ : Unit = bt.with_savepoint(async fn(sp) {
+        uses(sp, "d")
+        fail("taken back")
+      }) catch {
+        _ => ()
+      }
+      // Its key was taken back with it
+      uses(bt, "d")
+    },
+  )
+  println("ZZ \{name} | " + log.join(" | "))
+  println("ZZ \{name} | rows \{ctrl.count("Box")}, results \{done.dispatch_results.length()}")
+}
+
+///|
+async test "zz usual" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  usual(db, "SQLite")
+  db.close()
+  @driver.with_isolated_pg_db("zzusual", async fn(pg) { usual(pg, "PostgreSQL") })
+}

@@ -68,3 +68,61 @@ Total tests: 178, passed: 178, failed: 0.
 [fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)") failed: src/runtime/v21_transactional_a
 [fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)") failed: src/runtime/v21_transactional_a
 Total tests: 178, passed: 176, failed: 2.
+
+# A3, which js did not catch, on the explorer
+== A3-closed-after-the-savepoint | native
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 18 with a problem, 3493 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 22 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 0 with a problem, 307 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ  ! rows [], told [N]
+   1 ZZ  ! read on 3 gave [N], live []
+   1 ZZ  ! read on 2 gave [N], live []
+   1 ZZ  ! read on 1 gave [], live [N]
+   1 ZZ  ! read on 0 gave [1], live [0]
+   1 ZZ  ! events 0, told 1
+   1 ZZ  ! dispatch_results differ
+   1 ZZ  ! counted 0, told 1
+== A3-closed-after-the-savepoint | js
+   2 ZZ  ! read on 1 gave [], live [N]
+   1 ZZ == sqlite proper=true faults=0: 6000 programs, 0 with a problem, 0 faults
+   1 ZZ == sqlite proper=false faults=25: 6000 programs, 18 with a problem, 3493 faults
+   1 ZZ == sqlite proper=false faults=0: 6000 programs, 22 with a problem, 0 faults
+   1 ZZ == pg proper=true faults=0: 500 programs, 0 with a problem, 0 faults
+   1 ZZ == pg proper=false faults=25: 500 programs, 1 with a problem, 309 faults
+   1 ZZ == pg proper=false faults=0: 500 programs, 1 with a problem, 0 faults
+   1 ZZ  ! rows [], told [N]
+   1 ZZ  ! read on 3 gave [N], live []
+   1 ZZ  ! read on 2 gave [], live [N]
+   1 ZZ  ! read on 2 gave [N], live []
+   1 ZZ  ! read on 0 gave [1], live [0]
+   1 ZZ  ! events 0, told 1
+   1 ZZ  ! dispatch_results differ
+
+# B2 on native again, each file alone
+== src/driver
+21:04:49
+    at __moonbit_init.anon(l351) (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:356)
+    at @moonbitlang/core/async/internal/event_loop.EventLoop::check_dead_lock (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:370)
+    at @moonbitlang/core/async/internal/event_loop.EventLoop::run_forever (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:383)
+    at @moonbitlang/core/async/internal/event_loop.with_event_loop.inner (/Users/camus/.moon/lib/core/async/internal/event_loop/event_loop.mbt:171)
+    at @moonbitlang/core/async.run_async_main (/Users/camus/.moon/lib/core/async/integration.mbt:22)
+    at impl @fluxionlab/axiom/driver_blackbox_test.MoonBit_Async_Test_Driver for @fluxionlab/axiom/driver_blackbox_test.MoonBit_Async_Test_Driver_Impl with run_async_tests (wt-var/src/driver/__generat
+    at moonbit_main (wt-var/src/driver/__generated_driver_for_blackbox_test.mbt:638)
+    at main (wt-var/src/driver/__generated_driver_for_blackbox_test.mbt:635)
+Error: failed to run test for target Native
+
+Caused by:
+    Failed to run the test: wt-var/_build/native/debug/test/driver/driver.blackbox_test.exe
+    The test executable exited with signal: 6 (SIGABRT)
+    Active test at executable exit:
+      - wt-var/src/driver/commit_answered_by_rollback_test.mbt:49 "commit: answered by a rollback, it is an error"
+status 255
+21:04:50
+== src/runtime
+21:04:50
+Total tests: 3, passed: 3, failed: 0.
+status 0
+21:04:56

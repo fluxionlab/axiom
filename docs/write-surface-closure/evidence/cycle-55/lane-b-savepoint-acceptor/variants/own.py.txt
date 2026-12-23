@@ -46,6 +46,8 @@ V={
  'A12-deferred-kept':(trunc('deferred','deferred'),BT),
  'A13-telemetry-kept':(trunc('deferred_telemetry','telemetry'),BT),
  'A14-audit-events-kept':(trunc('audit_events','audit_events'),BT),
+ 'A18-blobs-kept':(trunc('pending_blobs_to_delete','blobs'),'src/runtime'),
+ 'A19-audit-entries-kept':(trunc('audit_entries','audit_entries'),'src/runtime'),
  # the secret values met in the savepoint are forgotten with it
  'A15-secrets-forgotten':([(B,'  let saved_audit_events_len = self.audit_events.length()\n','  let saved_audit_events_len = self.audit_events.length()\n  let saved_secrets_len = self.known_secret_values.length()\n'),(B,'      truncate_array(self.audit_events, saved_audit_events_len)\n','      truncate_array(self.audit_events, saved_audit_events_len)\n      truncate_array(self.known_secret_values, saved_secrets_len)\n')],BT),
  # the inner scope has lists of its own

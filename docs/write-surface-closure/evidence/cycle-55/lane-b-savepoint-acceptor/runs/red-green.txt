@@ -104,3 +104,23 @@ Total tests: 7, passed: 2, failed: 5.
 [fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:157 ("lost commit: a business transaction whose body caught the error of a read") failed: src/runtime/commit_answered_by_rollback_t
 [fluxionlab/axiom] test runtime/commit_answered_by_rollback_test.mbt:236 ("lost commit: a conflict the body caught is a conflict") failed: src/runtime/commit_answered_by_rollback_test.mbt:267:5-267:81
 Total tests: 7, passed: 2, failed: 5.
+
+# after the review: the block on the dispatch left behind at the repair; the nearest tests of the two entries at the start
+$ escape-proof.sh --target native src/runtime dce6fa90 'running dispatch: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/runtime dce6fa90 'running dispatch: *'
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target native src/runtime 1a72a1b9 'kept scope: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/runtime 1a72a1b9 'kept scope: *'
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target native src/driver 1a72a1b9 'single-process multi-task non-blocking PG lock wait*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ escape-proof.sh --target js src/driver 1a72a1b9 'single-process multi-task non-blocking PG lock wait*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

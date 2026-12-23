@@ -166,3 +166,21 @@ Total tests: 7, passed: 5, failed: 2.
 [fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_t
 [fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answer
 Total tests: 7, passed: 5, failed: 2.
+== A18-blobs-kept | native
+[fluxionlab/axiom] test runtime/v21_post_commit_auto_erase_internal_test.mbt:1116 ("Same-transaction tail-phase auto erase_subject and strict post-commit ExternalBlob rec
+Total tests: 178, passed: 177, failed: 1.
+== A18-blobs-kept | js
+[fluxionlab/axiom] test runtime/v21_post_commit_auto_erase_internal_test.mbt:1116 ("Same-transaction tail-phase auto erase_subject and strict post-commit ExternalBlob rec
+Total tests: 178, passed: 177, failed: 1.
+== A19-audit-entries-kept | native
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+Total tests: 178, passed: 174, failed: 4.
+== A19-audit-entries-kept | js
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)") failed: s
+[fluxionlab/axiom] test runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)") failed: s
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:188 ("savepoint scope: another task uses the scope a savepoint is open on") failed: src/runt
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:363 ("savepoint scope: nested, every scope around the innermost is refused") failed: src/run
+Total tests: 178, passed: 174, failed: 4.
