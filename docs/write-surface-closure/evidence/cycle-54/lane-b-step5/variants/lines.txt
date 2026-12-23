@@ -11,3 +11,17 @@ W8   the events of the phase 1 hooks are not propagated
      v21_bt_hooks_and_atomic_baseline_test.mbt:1325:3                         FAILED: `0 != 2`
      v21_bt_hooks_and_atomic_baseline_test.mbt:411:3                          FAILED: `0 != 1`
      v21_batch_create_and_facade_test.mbt:201:3                               FAILED: `2 != 3`
+
+The four variants whose native run ended in SIGABRT in own.txt and again.txt, by hand on a clone of 45dc8de (src/ as at 31d5af4); js; one file at a time.
+T5   no stage P after the commit
+     src/runtime/pg_business_tx_and_post_commit_test.mbt:456:3                FAILED
+     v21_bt_hooks_and_atomic_baseline_test.mbt:1286:3                         FAILED: `[] != ["CreateSpJob", "CreateSpJob", "SetSpNote", "SetSpNote"]`
+     v21_bt_hooks_and_atomic_baseline_test.mbt:463:3                          FAILED: `0 != 5`
+     business_transaction_known_secrets_test.mbt                              panics on `dispatch_results[0]` of an empty array (the abort of the native run)
+H1   the events the phase 1 hooks return are not recorded
+     v21_bt_hooks_and_atomic_baseline_test.mbt:1325:3, 411:3                  FAILED: `0 != 2`, `0 != 1`
+     src/runtime/v2_runtime_contracts_test.mbt:1822:3                         FAILED: `false` is not true
+O2   a new host is initialized under another id
+     src/async_computations/scheduled_trigger_test.mbt:1832                   panics: `.unwrap()` of the trigger that should have been set
+A4   a dispatch that is not audited keeps no full old record for the audit
+     src/runtime/v21_transactional_audit_test.mbt:784                         panics: `dx.old_record.unwrap()` of the old record that should have been kept

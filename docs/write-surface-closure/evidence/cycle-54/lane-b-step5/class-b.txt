@@ -59,4 +59,43 @@ MISSING: src/v21_batch_create_and_facade_test.mbt baseline 400-400 in 327-459 as
 MISSING: src/v21_batch_create_and_facade_test.mbt baseline 403-403 in 327-459 async fn run_batch_260_benchmark(
 MISSING: src/v21_batch_create_and_facade_test.mbt baseline 436-436 in 327-459 async fn run_batch_260_benchmark(
 MISSING: src/v21_batch_create_and_facade_test.mbt baseline 439-445 in 327-459 async fn run_batch_260_benchmark(
-61 part(s), not listed: 15
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 6-10 in comment outside the declarations
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 176-177 in comment outside the declarations
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 210-220 in 180-226 fn nmd_write_api_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 268-288 in 228-291 async fn nmd_write_api_controller(
+MISSING: src/now_ms_default_insert_paths_test.mbt baseline 365-365 in 362-365 async test "NowMs default on insert paths: Controller create_fact, batch and relation (pg)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 367-411 in 367-412 async fn nmd_business_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 414-417 in 414-417 async test "NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 419-422 in 419-422 async test "NowMs default on insert paths: business transaction create_fact, batch and relation (pg)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 424-444 in 424-444 async fn nmd_storage_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 446-449 in 446-449 async test "NowMs default on insert paths: storage transaction create_fact and batch (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 451-454 in 451-454 async test "NowMs default on insert paths: storage transaction create_fact and batch (pg)" {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 456-465 in 456-465 async fn nmd_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 467-470 in 467-470 async test "NowMs default on insert paths: transactional audit create_fact and batch (sqlite)" {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 472-475 in 472-475 async test "NowMs default on insert paths: transactional audit create_fact and batch (pg)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 650-650 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 652-661 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 664-665 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 689-689 in 636-692 async fn nmd_keyed_controller(
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 752-755 in comment outside the declarations
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 765-771 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 773-782 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 783-783 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 788-806 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 811-811 in 810-813 async test "NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)"
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 816-816 in 815-818 async test "NowMs default on insert paths: computation rows inside business and storage transactions (pg)" {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 821-821 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 825-825 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 827-833 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 844-847 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 850-850 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 854-855 in 853-856 async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction 
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 859-860 in 858-861 async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction 
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 864-866 in comment outside the declarations
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 966-966 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1004-1004 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1010-1010 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步、第 (5) 步: src/now_ms_default_insert_paths_test.mbt baseline 1014-1014 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1018-1018 in 1017-1020 async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1023-1023 in 1022-1025 async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
+100 part(s), not listed: 16

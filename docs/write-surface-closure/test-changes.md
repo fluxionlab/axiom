@@ -1366,7 +1366,7 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `build_bt_direct_hooks_schema` | 70–192 | 加交互 `BtCreateJob`、`BtRelabelJob`、`BtDeleteJob`、`BtTagAndUntagJob`。只有 M6-02 用这个 schema |
 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | 测试块 `BusinessTransactionScope direct writes trigger …` | 1435–1448 | M6-02 的外壳，改名为 `BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)` |
 | `src/v21_batch_create_and_facade_test.mbt` | 文件头注释 | 1–6 | `BusinessTransactionScope` 一项改写为「单独与在业务事务里派发」 |
-| `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run`（M6-16，第 (2) 步已裁定） | 1014 | 只加一条断言：第 1 阶段一波里计算写下的行，也在派发的结果里。原有断言没有动，裁定不变 |
+| `src/now_ms_default_insert_paths_test.mbt` | `nmd_phase1_run`（M6-16，第 (2) 步已裁定） | 1014–1014 | 只加一条断言：第 1 阶段一波里计算写下的行，也在派发的结果里。原有断言没有动，裁定不变 |
 
 - 另加两个辅助函数 `sp_job_ctx`、`sp_note_ctx`，只供 M6-03 造派发的载荷。
 - 夹具里的 `direct` 字样（`run_bt_direct_hooks_suite`、`BtDirectJob`、`bt_direct_all` 等）没有改：它们是标识，不出现在测试名里，改了会使每一行都与基线不同。
@@ -1376,7 +1376,7 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 - **随写面删除的测试。** 断言一条，即表中 M6-02 第二行。测试块没有减少。
 - **直写方法失去测试的规则。** 各步「缺口」里的行随方法一起没有了，不再是缺口。
 - **测试数。** 裁定与删除不增减测试块；两个新文件各加 2 块（见「新增测试文件」），native 与 js 各增 4。没有减少。
-- **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 2 个文件与基线逐段比，61 段差异里 46 段落在本步各表的行范围里，输出 `evidence/cycle-54/lane-b-step5/class-b.txt`、`rev-compare.txt`。另 15 段由前面的里程碑登记：`run_atomic_baseline_suite` 4 段（基线 890–1076，M-01 第 4 步 W2-A），`run_batch_260_benchmark` 11 段（基线 347–445，C2-59，M-05 第 (6) 步首批）。本步的 46 段都读过，没有与被删写面无关的改动。其中 8 段在单元之内或 schema 里、不在任何一组的行范围里，都是新交互的声明、登记与处理器：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 230、1113、1117、1168、1191，`src/v21_batch_create_and_facade_test.mbt` 103、108、140。M6-03 的差异里还含 M-01 第 4 步 B1–B3 已删的原子写（1241、1276、1289、1394、1402）。
+- **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 3 个文件与基线逐段比，共 100 段。本步裁定的两个文件 61 段，其中 46 段落在本步各表的行范围里，输出 `evidence/cycle-54/lane-b-step5/class-b.txt`、`rev-compare.txt`。另 15 段由前面的里程碑登记：`run_atomic_baseline_suite` 4 段（基线 890–1076，M-01 第 4 步 W2-A），`run_batch_260_benchmark` 11 段（基线 347–445，C2-59，M-05 第 (6) 步首批）。第三个文件 `src/now_ms_default_insert_paths_test.mbt` 39 段，本步只加了基线 1014 处的一条断言；其余由第 (1)、(2) 步与 M-05 登记，基线 365 一段在第 (2) 步验收的 `evidence/cycle-54/lane-b-acceptor/class-b/class-b.txt` 里已经同样列为不在表中，不是本步带来的。本步的 46 段都读过，没有与被删写面无关的改动。其中 8 段在单元之内或 schema 里、不在任何一组的行范围里，都是新交互的声明、登记与处理器：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 230、1113、1117、1168、1191，`src/v21_batch_create_and_facade_test.mbt` 103、108、140。M6-03 的差异里还含 M-01 第 4 步 B1–B3 已删的原子写（1241、1276、1289、1394、1402）。
 
 
 ## 可执行文档

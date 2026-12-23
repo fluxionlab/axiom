@@ -1,0 +1,5 @@
+   31.2  unchanged source: PASSES, 0 failing of 174 in the 38 selected files
+   33.7  2 trees ready, 51 variants
+  176.1  PASSES K10b a Get's error is not redacted: 0 failing of 1209 (whole native suite, 109s)
+  280.1  PASSES K5 a dispatch's error is not redacted by its own values: 0 failing of 1209 (whole native suite, 212s)
+  387.8  PASSES K11 top-level: the read-only Get gets an empty list: 0 failing of 1209 (whole native suite, 165s)
