@@ -1,0 +1,15 @@
+## statements.py (TR-007 to TR-012)
+72d71
+< 	capability	:N	storage=controller.storage(@kernel.Cap::mint()),
+87c86
+< 	admission	:N	self.admit_all(declared)
+---
+> 	admission	:N	let entries = self.admit_all(declared)
+## reached.py (rows of A2)
+same, 158 lines
+## checks.txt: every place an engine reaches for its schema (TR-017, TR-031, TR-037)
+same, 27 lines
+## checks.txt: reads that go around the comparison
+       0
+## places that build a ControllerBoundHook, outside the tests
+62b9c9bf:src/async_computations/engine.mbt:163:  controller.register_async_hook(ControllerBoundHook::{
