@@ -1520,7 +1520,7 @@ pub fn Controller::register_pii_erasure_hook(
 /// inside an active transaction `tx`, returning the total number of erased/pseudonymized
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
 /// automatically via the trait's default implementation.
-pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
+async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   ctx : PiiErasureHookContext,
@@ -1530,20 +1530,6 @@ pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
     total = total + hook.on_erase_subject_with_context(tx, ctx)
   }
   total
-}
-
-///|
-/// Invokes all registered `PiiErasureHook` callbacks inside an active transaction `tx`,
-/// returning the total number of erased/pseudonymized rows reported.
-pub async fn Controller::notify_pii_erasure_hooks_in_tx(
-  self : Controller,
-  tx : &@driver.TransactionConn,
-  subject_kind : String,
-  subject_id : String,
-  mode : PiiErasureMode,
-) -> Int32 raise RuntimeError {
-  let ctx = PiiErasureHookContext::new(subject_kind~, subject_id~, mode~)
-  self.notify_pii_erasure_hooks_with_context_in_tx(tx, ctx)
 }
 
 ///|

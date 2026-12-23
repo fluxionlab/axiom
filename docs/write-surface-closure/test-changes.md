@@ -1379,6 +1379,17 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 - **反向还原（契约 3 B 类）。** `rev_compare.py` 与 `class_b.py` 把还原后的 3 个文件与基线逐段比，共 100 段。本步裁定的两个文件 61 段，其中 46 段落在本步各表的行范围里，输出 `evidence/cycle-54/lane-b-step5/class-b.txt`、`rev-compare.txt`。另 15 段由前面的里程碑登记：`run_atomic_baseline_suite` 4 段（基线 890–1076，M-01 第 4 步 W2-A），`run_batch_260_benchmark` 11 段（基线 347–445，C2-59，M-05 第 (6) 步首批）。第三个文件 `src/now_ms_default_insert_paths_test.mbt` 39 段，本步只加了基线 1014 处的一条断言；其余由第 (1)、(2) 步与 M-05 登记，基线 365 一段在第 (2) 步验收的 `evidence/cycle-54/lane-b-acceptor/class-b/class-b.txt` 里已经同样列为不在表中，不是本步带来的。本步的 46 段都读过，没有与被删写面无关的改动。其中 8 段在单元之内或 schema 里、不在任何一组的行范围里，都是新交互的声明、登记与处理器：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 230、1113、1117、1168、1191，`src/v21_batch_create_and_facade_test.mbt` 103、108、140。M6-03 的差异里还含 M-01 第 4 步 B1–B3 已删的原子写（1241、1276、1289、1394、1402）。
 
 
+### M-06 返工：通知擦除钩子的两个方法收起（账本 N-180，第 55 圈 B 路）
+
+`Controller::notify_pii_erasure_hooks_with_context_in_tx` 改为不公开，`Controller::notify_pii_erasure_hooks_in_tx` 删去。原来直接调用它们的两个测试改经 `Controller::erase_subject`。
+
+| 文件与测试 | 原来断言的 | 现在 |
+|---|---|---|
+| `src/facade_test.mbt`，`@axiom root facade re-exports complete v2 Open Schema, …` | 通知一次，返回的合计为 1；钩子被调用 1 次 | `erase_subject` 的报告里 `hook_rows_erased` 为 1；钩子被调用 1 次。交给钩子的上下文照旧用 `@axiom` 的构造函数造一次，只核对再导出 |
+| `src/runtime/v2_runtime_contracts_test.mbt`，`two-phase non-reentrant RuntimeHook, …` | 一个事务里通知两次（`Erase` 与 `Pseudonymize`），合计各为 5；两个钩子各被调用 2 次，收到的主体与方式 | 两次 `erase_subject`，`hook_rows_erased` 各为 5；调用次数、主体与方式的断言没有动。两次现在各在自己的事务里，原来没有断言它们在同一个事务里 |
+
+两个测试里的钩子都只实现 `on_erase_subject`，所以旧钩子也会被调到这一条由它们断言。钩子收到的快照与大对象，这两个测试原来没有断言；由 `src/facade_test.mbt` 的 `FacadeContextAwarePiiHook` 与 `src/runtime/v21_erase_subject_compliance_test.mbt` 经 `erase_subject` 断言，没有动。没有一条断言因此去掉。
+
 ## 可执行文档
 
 设计契约 3「可执行文档」一条：对被关闭符号的调用改为语义等价的公开入口，不写铸造能力；与基线的差异只落在被改写的调用表达式所在的行，断言行不变。
