@@ -66,7 +66,7 @@ fn zp_schema(bound~ : Bool) -> @core.Schema raise Error {
 /// One link of `Lp` with the id `l1`.
 async fn zp_link(driver : &@driver.DatabaseDriver, schema : @core.Schema) -> Unit {
   let m = @storage.EntityToTableMap::from_schema(schema).get_relation("Lp").unwrap()
-  guard m.layout is JoinTable(table_name~, source_column~, target_column~, ..) else { fail("Lp has no table") }
+  guard m.layout is JoinTable(table_name~, source_column~, target_column~) else { fail("Lp has no table") }
   let _ = driver.execute("INSERT INTO \"" + table_name + "\" (\"id\", \"" + source_column + "\", \"" + target_column + "\") VALUES ('l1', 'a', 'o1')", [])
 }
 
@@ -145,10 +145,12 @@ impl @runtime.RuntimeHook for ZpHook with fn after_commit(_self, _o, _e) { () }
 impl @runtime.RuntimeHook for ZpHook with fn on_async_scheduled(_self, _c, _id, _t, _h, _p) { () }
 
 ///|
-impl @runtime.RuntimeHook for ZpHook with fn on_schedule_timer(self, _tx, c, request) {
+impl @runtime.RuntimeHook for ZpHook with fn on_schedule_timer(self, tx, c, request) {
   self.heard = self.heard + 1
   let r = try { let _ = c.create_owned_entity("Other", Map([]), []); "written" } catch { err => @debug.to_string(err) }
-  zp_say("zp hook on_schedule_timer of \{request.computation_id} \{request.trigger_key}; Other: \{r}")
+  // The connection of the transaction, which the open trait gives beside the context (OOS-03).
+  let raw = try { let _ = tx.execute("INSERT INTO \"Other\" (\"id\") VALUES ('raw" + self.heard.to_string() + "')", []); "written" } catch { err => @debug.to_string(err) }
+  zp_say("zp hook on_schedule_timer of \{request.computation_id} \{request.trigger_key}; Other through its context: \{r}; through its connection: \{raw}")
 }
 
 ///|
@@ -181,7 +183,8 @@ async test "zp1 handle_async_return: every write method, for each kind of target
       },
     )
     engine.register(def)
-    // The array of the application and the one a handle of its own gives out both grow.
+    // The array of the application grows, and one that a handle made here of the same definition gives out; it is not
+    // the handle the controller holds.
     match target { Properties(properties~, ..) => properties.push("plain"); _ => () }
     match (AsyncComputationHandle::new(def) : &@runtime.ComputationHandle).target() { Properties(properties~, ..) => properties.push("plain"); _ => () }
   }
@@ -252,8 +255,19 @@ test "zp3 authorize_computation_write: owners by requests" {
     ("host Lp", GroupHost(entity="Lp", key_columns=["w"], columns=["w"])),
     ("entry tot", GlobalValue(key="tot")),
     ("entry free", GlobalValue(key="free")),
-    ("state Application", InternalState(family=Application)),
+    ("state JoinItem", InternalState(family=JoinItem)),
+    ("state Sum", InternalState(family=Sum)),
+    ("state Average", InternalState(family=Average)),
+    ("state BooleanCounters", InternalState(family=BooleanCounters)),
+    ("state Extremum", InternalState(family=Extremum)),
+    ("state StateMachine", InternalState(family=StateMachine)),
+    ("state RealTime", InternalState(family=RealTime)),
+    ("state ProjectionKey", InternalState(family=ProjectionKey)),
+    ("state ProjectionSource", InternalState(family=ProjectionSource)),
+    ("state TransformSource", InternalState(family=TransformSource)),
+    ("state TransformIndex", InternalState(family=TransformIndex)),
     ("state SequenceCounter", InternalState(family=SequenceCounter)),
+    ("state Application", InternalState(family=Application)),
     ("timer a", Timer(host_id=Some("a"))),
     ("timer none", Timer(host_id=None)),
     ("fence", ProcessFence(process="p", entity="Src", columns=["name"])),
