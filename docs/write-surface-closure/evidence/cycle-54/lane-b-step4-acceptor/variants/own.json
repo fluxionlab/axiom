@@ -1,0 +1,181 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "T1 the test writer's create_fact asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_write(entity_name, data)\n",
+     "new": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt"
+   ]
+  },
+  {
+   "name": "T2 the test writer's create_facts_batch asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::create_facts_batch(\n  self : TestWriter,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  for data in rows {\n    self.derived_guard.check_write(entity_name, data)\n",
+     "new": "pub async fn TestWriter::create_facts_batch(\n  self : TestWriter,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  for data in rows {\n"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt"
+   ]
+  },
+  {
+   "name": "T6 the test writer's update_relation asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::update_relation(\n  self : TestWriter,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_relation_write(relation_name, properties)\n",
+     "new": "pub async fn TestWriter::update_relation(\n  self : TestWriter,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n"
+    }
+   ],
+   "killers": [
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  },
+  {
+   "name": "A1 the test writer's delete_fact tells the async hooks nothing",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::delete_fact(\n  self : TestWriter,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_delete(entity_name)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let dyn_full = self.compute_dynamic_full_old_record_entities()\n  let (deleted, events) : (\n    Array[@storage.Record],\n    Array[@storage.RecordMutationEvent],\n  ) = self.with_hooked_transaction(async fn(tx) {\n    let events : Array[@storage.RecordMutationEvent] = []\n    let deleted = self.storage.delete_in_tx(\n      @kernel.Cap::mint(),\n      tx,\n      entity_name,\n      match_exp,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n    for hook in self.hooks {\n      hook.before_commit(tx, events)\n    }\n    (deleted, events)\n  }) catch {\n    err => raise lift_runtime_error(\"delete_fact\", err)\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(\"delete_fact\", redacted_events)\n  }\n  deleted\n}\n",
+     "new": "pub async fn TestWriter::delete_fact(\n  self : TestWriter,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_delete(entity_name)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let dyn_full = self.compute_dynamic_full_old_record_entities()\n  let (deleted, events) : (\n    Array[@storage.Record],\n    Array[@storage.RecordMutationEvent],\n  ) = self.with_hooked_transaction(async fn(tx) {\n    let events : Array[@storage.RecordMutationEvent] = []\n    let deleted = self.storage.delete_in_tx(\n      @kernel.Cap::mint(),\n      tx,\n      entity_name,\n      match_exp,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      [],\n      full_old_record_entities=Some(dyn_full),\n    )\n    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n    for hook in self.hooks {\n      hook.before_commit(tx, events)\n    }\n    (deleted, events)\n  }) catch {\n    err => raise lift_runtime_error(\"delete_fact\", err)\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(\"delete_fact\", redacted_events)\n  }\n  deleted\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt"
+   ]
+  },
+  {
+   "name": "A2 the test writer's delete_relation tells the async hooks nothing",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::delete_relation(\n  self : TestWriter,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_relation_delete(relation_name)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let (deleted, events) : (\n    Array[@storage.Record],\n    Array[@storage.RecordMutationEvent],\n  ) = self.with_hooked_transaction(async fn(tx) {\n    let events : Array[@storage.RecordMutationEvent] = []\n    let deleted = self.storage.delete_relation_in_tx(\n      @kernel.Cap::mint(),\n      tx,\n      relation_name,\n      source_id,\n      target_id,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n    )\n    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n    for hook in self.hooks {\n      hook.before_commit(tx, events)\n    }\n    (deleted, events)\n  }) catch {\n    err => raise lift_runtime_error(\"delete_relation\", err)\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(\"delete_relation\", redacted_events)\n  }\n  deleted\n}\n",
+     "new": "pub async fn TestWriter::delete_relation(\n  self : TestWriter,\n  relation_name : String,\n  source_id : String,\n  target_id : String,\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_relation_delete(relation_name)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let (deleted, events) : (\n    Array[@storage.Record],\n    Array[@storage.RecordMutationEvent],\n  ) = self.with_hooked_transaction(async fn(tx) {\n    let events : Array[@storage.RecordMutationEvent] = []\n    let deleted = self.storage.delete_relation_in_tx(\n      @kernel.Cap::mint(),\n      tx,\n      relation_name,\n      source_id,\n      target_id,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_async_hooks(\n      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      [],\n    )\n    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n    for hook in self.hooks {\n      hook.before_commit(tx, events)\n    }\n    (deleted, events)\n  }) catch {\n    err => raise lift_runtime_error(\"delete_relation\", err)\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(\"delete_relation\", redacted_events)\n  }\n  deleted\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt"
+   ]
+  },
+  {
+   "name": "C1 the test writer's create_fact loses the kind of the error",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_write(entity_name, data)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let dyn_full = self.compute_dynamic_full_old_record_entities()\n  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(\n      tx,\n    ) {\n      let events : Array[@storage.RecordMutationEvent] = []\n      let rec = insert_entity_row_in_tx(\n        self.storage,\n        tx,\n        entity_name,\n        data,\n        events,\n        now_ms,\n      )\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n        full_old_record_entities=Some(dyn_full),\n      )\n      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n      for hook in self.hooks {\n        hook.before_commit(tx, events)\n      }\n      (rec, events)\n    },\n  ) catch {\n    err => {\n      let secret_values = collect_secret_values_from_fields(\n        self.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"create_fact\", err),\n        secret_values,\n      )\n    }\n  }\n  let ev_id = match rec.id() {\n    Some(id) => id\n    None => \"\"\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(ev_id, redacted_events)\n  }\n  rec\n}\n",
+     "new": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_write(entity_name, data)\n  let sched = self.ensure_scheduler()\n  let now_ms = self.clock.now_ms()\n  let dyn_full = self.compute_dynamic_full_old_record_entities()\n  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(\n      tx,\n    ) {\n      let events : Array[@storage.RecordMutationEvent] = []\n      let rec = insert_entity_row_in_tx(\n        self.storage,\n        tx,\n        entity_name,\n        data,\n        events,\n        now_ms,\n      )\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n        full_old_record_entities=Some(dyn_full),\n      )\n      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)\n      for hook in self.hooks {\n        hook.before_commit(tx, events)\n      }\n      (rec, events)\n    },\n  ) catch {\n    err => {\n      let secret_values = collect_secret_values_from_fields(\n        self.schema.plan(),\n        self.storage.table_map,\n        entity_name,\n        data,\n      )\n      raise sanitize_runtime_error(\n        RuntimeError::ActionFailed(interaction=\"create_fact\", message=err.to_string()),\n        secret_values,\n      )\n    }\n  }\n  let ev_id = match rec.id() {\n    Some(id) => id\n    None => \"\"\n  }\n  let redacted_events = self.redact_mutation_events(events)\n  for hook in self.hooks {\n    hook.after_commit(ev_id, redacted_events)\n  }\n  rec\n}\n"
+    }
+   ],
+   "killers": [
+    "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt"
+   ]
+  },
+  {
+   "name": "O1 op 14 of the sweep leaves the link out",
+   "edits": [
+    {
+     "file": "src/computations/agg_differential_oracle_test.mbt",
+     "old": "              (\"DiffSetLinkWeight\", lid, new_w),\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computations/agg_differential_oracle_test.mbt"
+   ]
+  },
+  {
+   "name": "O2 op 14 of the sweep leaves the tag out",
+   "edits": [
+    {
+     "file": "src/computations/agg_differential_oracle_test.mbt",
+     "old": "              (\"DiffSetTagPrice\", tid, new_p),\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computations/agg_differential_oracle_test.mbt"
+   ]
+  },
+  {
+   "name": "O3 op 14 of the sweep leaves the customer out",
+   "edits": [
+    {
+     "file": "src/computations/agg_differential_oracle_test.mbt",
+     "old": "              (\"DiffSetCustActive\", cid, @driver.SqlValue::Bool(next_act)),\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computations/agg_differential_oracle_test.mbt"
+   ]
+  },
+  {
+   "name": "DR1 update_relation asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::update_relation(\n  self : BusinessTransactionScope,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  self.assert_usable()\n  self.controller.derived_guard.check_relation_write(relation_name, properties)\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let field_secrets = collect_secret_values_from_fields(\n    self.controller.schema.plan(),\n    self.controller.storage.table_map,\n    relation_name,\n    properties,\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let rec = try {\n    let r = self.controller.storage.update_relation_by_id_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      relation_name,\n      link_id,\n      properties,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      events,\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n      insert_clock_ms=Some(self.tx_started_at_ms),\n    )\n    r\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"update_relation\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  rec\n}\n",
+     "new": "pub async fn BusinessTransactionScope::update_relation(\n  self : BusinessTransactionScope,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  self.assert_usable()\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let field_secrets = collect_secret_values_from_fields(\n    self.controller.schema.plan(),\n    self.controller.storage.table_map,\n    relation_name,\n    properties,\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let rec = try {\n    let r = self.controller.storage.update_relation_by_id_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      relation_name,\n      link_id,\n      properties,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      events,\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n      insert_clock_ms=Some(self.tx_started_at_ms),\n    )\n    r\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"update_relation\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  rec\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt",
+    "src/v21_batch_create_and_facade_test.mbt"
+   ]
+  },
+  {
+   "name": "DU2 update_fact is not propagated",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::update_fact(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  self.controller.derived_guard.check_write(entity_name, patch)\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let policy = if has_tx_baseline_for_entity(\n      self.controller.storage,\n      self.tx_baseline_snapshots,\n      entity_name,\n    ) {\n    @storage.UpdateOldRecordPolicy::FullSnapshot\n  } else {\n    resolve_runtime_update_policy(\n      self.controller.storage,\n      self.controller.hooks,\n      Some(dyn_full),\n      entity_name,\n    )\n  }\n  let field_secrets = collect_secret_values_from_fields(\n    self.controller.schema.plan(),\n    self.controller.storage.table_map,\n    entity_name,\n    patch,\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let updated = try {\n    let recs = self.controller.storage.update_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      entity_name,\n      match_exp,\n      patch,\n      events,\n      old_record_policy=policy,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    merge_tx_baseline_snapshots_into_events(\n      self.controller.storage,\n      self.tx_baseline_snapshots,\n      events,\n      0,\n    )\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      events,\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n      insert_clock_ms=Some(self.tx_started_at_ms),\n    )\n    recs\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"update_fact\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  updated\n}\n",
+     "new": "pub async fn BusinessTransactionScope::update_fact(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  self.controller.derived_guard.check_write(entity_name, patch)\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let policy = if has_tx_baseline_for_entity(\n      self.controller.storage,\n      self.tx_baseline_snapshots,\n      entity_name,\n    ) {\n    @storage.UpdateOldRecordPolicy::FullSnapshot\n  } else {\n    resolve_runtime_update_policy(\n      self.controller.storage,\n      self.controller.hooks,\n      Some(dyn_full),\n      entity_name,\n    )\n  }\n  let field_secrets = collect_secret_values_from_fields(\n    self.controller.schema.plan(),\n    self.controller.storage.table_map,\n    entity_name,\n    patch,\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let updated = try {\n    let recs = self.controller.storage.update_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      entity_name,\n      match_exp,\n      patch,\n      events,\n      old_record_policy=policy,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    merge_tx_baseline_snapshots_into_events(\n      self.controller.storage,\n      self.tx_baseline_snapshots,\n      events,\n      0,\n    )\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      [],\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n      insert_clock_ms=Some(self.tx_started_at_ms),\n    )\n    recs\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"update_fact\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  updated\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt",
+    "src/v21_batch_create_and_facade_test.mbt"
+   ]
+  },
+  {
+   "name": "DB8 rows create_facts_batch makes get neither their initial state nor their defaults of the runtime",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "pub async fn BusinessTransactionScope::create_facts_batch(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  let field_secrets : Array[String] = []\n  for data in rows {\n    self.controller.derived_guard.check_write(entity_name, data)\n    for\n      sv in collect_secret_values_from_fields(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      field_secrets.push(sv)\n    }\n  }\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let recs = try {\n    let created = insert_entity_rows_in_tx(\n      self.controller.storage,\n      self.tx,\n      entity_name,\n      rows,\n      events,\n      self.tx_started_at_ms,\n    )\n    if events.length() > 0 {\n      sched.propagate_with_insert_clock(\n        self.controller.storage,\n        self.tx,\n        now_ms,\n        events,\n        self.controller.hooks,\n        self.controller.async_hooks,\n        full_old_record_entities=Some(dyn_full),\n        insert_clock_ms=Some(self.tx_started_at_ms),\n      )\n    }\n    created\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"create_facts_batch\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  recs\n}\n",
+     "new": "pub async fn BusinessTransactionScope::create_facts_batch(\n  self : BusinessTransactionScope,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  self.assert_usable()\n  let field_secrets : Array[String] = []\n  for data in rows {\n    self.controller.derived_guard.check_write(entity_name, data)\n    for\n      sv in collect_secret_values_from_fields(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        entity_name,\n        data,\n      ) {\n      field_secrets.push(sv)\n    }\n  }\n  let sched = self.controller.ensure_scheduler()\n  let now_ms = self.controller.clock.now_ms()\n  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(\n    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),\n  )\n  let events : Array[@storage.RecordMutationEvent] = []\n  let recs = try {\n    let created = self.controller.storage.create_batch_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      entity_name,\n      rows,\n      events,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n    if events.length() > 0 {\n      sched.propagate_with_insert_clock(\n        self.controller.storage,\n        self.tx,\n        now_ms,\n        events,\n        self.controller.hooks,\n        self.controller.async_hooks,\n        full_old_record_entities=Some(dyn_full),\n        insert_clock_ms=Some(self.tx_started_at_ms),\n      )\n    }\n    created\n  } catch {\n    err => {\n      collect_secret_values_from_events(\n        self.controller.schema.plan(),\n        self.controller.storage.table_map,\n        events,\n        field_secrets,\n      )\n      raise sanitize_runtime_error(\n        lift_runtime_error(\"create_facts_batch\", err),\n        field_secrets,\n      )\n    }\n  }\n  for sv in field_secrets {\n    self.direct_secret_values.push(sv)\n  }\n  for ev in events {\n    self.direct_events.push(ev)\n    self.audit_events.push(ev)\n  }\n  recs\n}\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt",
+    "src/v21_batch_create_and_facade_test.mbt"
+   ]
+  },
+  {
+   "name": "F1 a business transaction refuses a dispatch that is to run at a stricter isolation",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let participation = resolve_idempotency_participation(\n",
+     "new": "    match plan_opt {\n      Some(plan) => {\n        let required = self.controller.dispatch_static_isolation(\n          interaction,\n          plan.isolation,\n        )\n        if required == @core.ExecutionIsolation::Serializable &&\n          self.isolation != @driver.IsolationLevel::Serializable {\n          raise RuntimeError::Unsupported(\"H-3 rule: isolation too low\")\n        }\n      }\n      None => ()\n    }\n    let participation = resolve_idempotency_participation(\n"
+    }
+   ],
+   "killers": [
+    "src/async_computations/async_freshness_and_orphan_test.mbt",
+    "src/computations/agg_differential_oracle_test.mbt",
+    "src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt",
+    "src/computations/v21_mealy_rsm_and_atomic_init_test.mbt",
+    "src/merged_and_downstream_freeze_test.mbt"
+   ]
+  }
+ ]
+}

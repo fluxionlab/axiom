@@ -1,0 +1,233 @@
+### variants.py · own.json · 8fa73fa
+   30.0  unchanged source: PASSES, 0 failing of 36 in the 7 selected files
+   32.4  2 trees ready, 13 variants
+   43.4  caught T1 the test writer's create_fact asks no guard: 1 failing of 6 (killers, 11s)
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1168 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+   43.4  caught T2 the test writer's create_facts_batch asks no guard: 1 failing of 6 (killers, 11s)
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1168 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+   49.6  caught A1 the test writer's delete_fact tells the async hooks nothing: 1 failing of 2 (killers, 6s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   55.2  caught T6 the test writer's update_relation asks no guard: 4 failing of 10 (killers, 12s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:1898 ("regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite")
+            merged_and_downstream_freeze_test.mbt:1905 ("regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreS
+   55.8  caught A2 the test writer's delete_relation tells the async hooks nothing: 1 failing of 2 (killers, 6s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   65.8  caught C1 the test writer's create_fact loses the kind of the error: 1 failing of 4 (killers, 11s)
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:921 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+   68.9  caught O1 op 14 of the sweep leaves the link out: 2 failing of 8 (killers, 13s)
+            computations/agg_differential_oracle_test.mbt:2947 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2961 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   82.4  caught O3 op 14 of the sweep leaves the customer out: 2 failing of 8 (killers, 13s)
+            computations/agg_differential_oracle_test.mbt:2947 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2961 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   84.4  caught O2 op 14 of the sweep leaves the tag out: 2 failing of 8 (killers, 19s)
+            computations/agg_differential_oracle_test.mbt:2947 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2961 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+  200.5  PASSES DR1 update_relation asks no guard: 0 failing of 1174 (whole native suite, 105s)
+  300.0  PASSES DU2 update_fact is not propagated: 0 failing of 1174 (whole native suite, 202s)
+  401.8  PASSES DB8 rows create_facts_batch makes get neither their initial state nor their defaults of the runtime: 0 failing of 1174 (whole native suite, 180s)
+  490.7  PASSES F1 a business transaction refuses a dispatch that is to run at a stricter isolation: 0 failing of 1174 (whole native suite, 148s)
+  490.7  done: 4 PASSES, 9 caught
+
+### variants.py · lane-b-step4/m06/variants.json · 8fa73fa
+   30.9  unchanged source: PASSES, 0 failing of 30 in the 5 selected files
+   33.3  2 trees ready, 7 variants
+   50.3  caught U2 P6 the writes of a dispatch in a business transaction are not propagated: 6 failing of 30 (files, 17s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   63.7  caught U1 S10 what an aborted business transaction wrote is committed: 1 failing of 30 (files, 30s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   63.8  CRASHED U3 S1 the writes of a dispatch that ends well are rolled back: 0 failing of 0 (files, 13s)
+            host_and_rsm_cas_test.mbt:935 "v2.1 PG dual-connection concurrent auto_create_host converges to single host with exact Count/Summation/Average/Max/LatestBy"
+      - /private/tmp/claude-501/s
+   80.6  CRASHED U4 find_one of a business transaction reads outside it: 0 failing of 0 (files, 17s)
+            o_create_host converges to single host with exact Count/Summation/Average/Max/LatestBy"
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54i-acceptor/v-worker/t0/src/computations/v
+   95.5  caught U5 a handler may write a computed column of a relation: 2 failing of 30 (files, 32s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   98.5  caught U6 a dispatch in a business transaction is propagated twice: 5 failing of 30 (files, 18s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+            computations/agg_differential_oracle_test.mbt:2948 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+  122.9  caught U7 P3 a failed dispatch under Continue loses the kind of its error: 2 failing of 30 (files, 27s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+  122.9  done: 2 CRASHED, 5 caught
+
+### variants.py · lane-b-step4/m06/variants-split.json · 8fa73fa
+   30.3  unchanged source: PASSES, 0 failing of 30 in the 5 selected files
+   32.7  2 trees ready, 7 variants
+   39.8  caught U3a S1 the writes of a dispatch that ends well are rolled back (async_freshness_and_orphan_test.mbt alone): 1 failing of 2 (killers, 7s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   46.4  caught U3b S1 the writes of a dispatch that ends well are rolled back (agg_differential_oracle_test.mbt alone): 2 failing of 8 (killers, 14s)
+            computations/agg_differential_oracle_test.mbt:2948 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2962 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   50.2  caught U3c S1 the writes of a dispatch that ends well are rolled back (v21_ivm_auto_host_and_rsm_cas_test.mbt alone): 1 failing of 4 (killers, 10s)
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:921 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+   56.5  CRASHED U3d S1 the writes of a dispatch that ends well are rolled back (v21_mealy_rsm_and_atomic_init_test.mbt alone): 0 failing of 0 (killers, 10s)
+            tations/v21_mealy_rsm_and_atomic_init_test.mbt:496 "Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)"
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54i
+   62.8  caught U3e S1 the writes of a dispatch that ends well are rolled back (merged_and_downstream_freeze_test.mbt alone): 2 failing of 10 (killers, 13s)
+            merged_and_downstream_freeze_test.mbt:930 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:937 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   63.3  caught U4a find_one of a business transaction reads outside it (async_freshness_and_orphan_test.mbt alone): 1 failing of 2 (killers, 7s)
+            async_computations/async_freshness_and_orphan_test.mbt:2223 ("orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relatio
+   72.7  CRASHED U4d find_one of a business transaction reads outside it (v21_mealy_rsm_and_atomic_init_test.mbt alone): 0 failing of 0 (killers, 10s)
+            -end across FilteredEntity, Count IVM, and MatchLock (SQLite & Postgres)"
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c54i-acceptor/v-split/t0/src/computations/v21_mealy_rsm_an
+   72.7  done: 2 CRASHED, 5 caught
+
+### run_methods.py · methods-own.json · 8fa73fa
+files with a call:
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  src/v21_batch_create_and_facade_test.mbt
+unchanged source: PASSES
+   30.2  PASSES Ca create_fact passes no async hooks to the propagation
+   30.3  PASSES Ch create_fact passes no hooks to the propagation
+   43.2  PASSES Cf create_fact does not tell the propagation which records need the whole old row
+   43.3  PASSES Ck create_fact gives the rows its computations insert the time of the write
+   56.3  PASSES Cn create_fact propagates at time 0
+   56.4  PASSES Cl create_fact names another operation in its error
+   69.7  PASSES Bh create_facts_batch passes no hooks to the propagation
+   69.7  PASSES Ba create_facts_batch passes no async hooks to the propagation
+   83.0  PASSES Bf create_facts_batch does not tell the propagation which records need the whole old row
+   83.1  PASSES Bk create_facts_batch gives the rows its computations insert the time of the write
+   96.3  PASSES Bn create_facts_batch propagates at time 0
+   96.4  PASSES Bl create_facts_batch names another operation in its error
+  109.2  PASSES Br create_facts_batch returns no rows
+  109.9  PASSES Uh update_fact passes no hooks to the propagation
+  122.4  PASSES Ua update_fact passes no async hooks to the propagation
+  123.2  PASSES Uf update_fact does not tell the propagation which records need the whole old row
+  135.4  PASSES Uk update_fact gives the rows its computations insert the time of the write
+  136.3  PASSES Un update_fact propagates at time 0
+  148.5  PASSES Ul update_fact names another operation in its error
+  149.3  PASSES Ur update_fact returns no rows
+  161.5  PASSES Dh delete_fact passes no hooks to the propagation
+  162.4  PASSES Da delete_fact passes no async hooks to the propagation
+  174.7  PASSES Df delete_fact does not tell the propagation which records need the whole old row
+  175.5  PASSES Dk delete_fact gives the rows its computations insert the time of the write
+  188.1  PASSES Dn delete_fact propagates at time 0
+  189.1  PASSES Dl delete_fact names another operation in its error
+  201.2  PASSES Dr delete_fact returns no rows
+  202.5  PASSES Kh create_relation passes no hooks to the propagation
+  214.7  PASSES Ka create_relation passes no async hooks to the propagation
+  216.3  PASSES Kf create_relation does not tell the propagation which records need the whole old row
+  228.4  PASSES Kk create_relation gives the rows its computations insert the time of the write
+  229.8  PASSES Kn create_relation propagates at time 0
+  241.7  PASSES Kl create_relation names another operation in its error
+  243.2  PASSES Rh update_relation passes no hooks to the propagation
+  254.9  PASSES Ra update_relation passes no async hooks to the propagation
+  256.7  PASSES Rf update_relation does not tell the propagation which records need the whole old row
+  268.0  PASSES Rk update_relation gives the rows its computations insert the time of the write
+  270.0  PASSES Rn update_relation propagates at time 0
+  281.1  PASSES Rl update_relation names another operation in its error
+  282.9  PASSES Xh delete_relation passes no hooks to the propagation
+  293.9  PASSES Xa delete_relation passes no async hooks to the propagation
+  295.7  PASSES Xf delete_relation does not tell the propagation which records need the whole old row
+  306.8  PASSES Xk delete_relation gives the rows its computations insert the time of the write
+  308.8  PASSES Xn delete_relation propagates at time 0
+  320.6  PASSES Xl delete_relation names another operation in its error
+  322.3  PASSES Xr delete_relation returns no rows
+survive: Ba,Bf,Bh,Bk,Bl,Bn,Br,Ca,Cf,Ch,Ck,Cl,Cn,Da,Df,Dh,Dk,Dl,Dn,Dr,Ka,Kf,Kh,Kk,Kl,Kn,Ra,Rf,Rh,Rk,Rl,Rn,Ua,Uf,Uh,Uk,Ul,Un,Ur,Xa,Xf,Xh,Xk,Xl,Xn,Xr
+not caught nor surviving: []
+
+### run_methods.py · methods-own.json · 0ce7c06
+files with a call:
+  src/async_computations/async_freshness_and_orphan_test.mbt
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  src/computations/agg_differential_oracle_test.mbt
+  src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+  src/facade_test.mbt
+  src/filtered_views_cascade_test.mbt
+  src/insert_time_rsm_initial_state_write_api_test.mbt
+  src/merged_and_downstream_freeze_test.mbt
+  src/now_ms_default_insert_paths_test.mbt
+  src/pg_full_stack_transactions_e2e_test.mbt
+  src/runtime/async_hook_test.mbt
+  src/runtime/external_process_coownership_guard_test.mbt
+  src/runtime/pg_business_tx_and_post_commit_test.mbt
+  src/runtime/v21_row_lock_and_lock_records_test.mbt
+  src/runtime/v21_transactional_audit_test.mbt
+  src/runtime/v2_properties_and_routing_test.mbt
+  src/runtime/v2_update_policy_pushdown_test.mbt
+  src/v21_batch_create_and_facade_test.mbt
+  src/v21_record_reader_and_policy_test.mbt
+  src/v21_related_record_lock_test.mbt
+unchanged source: PASSES
+   64.3  PASSES Ca create_fact passes no async hooks to the propagation
+   64.4  PASSES Ch create_fact passes no hooks to the propagation
+   95.7  caught Ck create_fact gives the rows its computations insert the time of the write
+            now_ms_default_insert_paths_test.mbt:826 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
+            now_ms_default_insert_paths_test.mbt:831 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
+   95.7  PASSES Cf create_fact does not tell the propagation which records need the whole old row
+  126.6  PASSES Cl create_fact names another operation in its error
+  128.0  PASSES Cn create_fact propagates at time 0
+  157.4  PASSES Bh create_facts_batch passes no hooks to the propagation
+  160.1  PASSES Ba create_facts_batch passes no async hooks to the propagation
+  188.9  PASSES Bf create_facts_batch does not tell the propagation which records need the whole old row
+  192.1  caught Bk create_facts_batch gives the rows its computations insert the time of the write
+            now_ms_default_insert_paths_test.mbt:826 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
+            now_ms_default_insert_paths_test.mbt:831 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
+  220.6  PASSES Bn create_facts_batch propagates at time 0
+  224.7  PASSES Bl create_facts_batch names another operation in its error
+  251.6  caught Br create_facts_batch returns no rows
+            facade_test.mbt:1729 ("facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation")
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1184 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+  256.7  PASSES Uh update_fact passes no hooks to the propagation
+  282.4  PASSES Ua update_fact passes no async hooks to the propagation
+  289.1  PASSES Uf update_fact does not tell the propagation which records need the whole old row
+  314.4  caught Uk update_fact gives the rows its computations insert the time of the write
+            now_ms_default_insert_paths_test.mbt:826 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
+            now_ms_default_insert_paths_test.mbt:831 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
+  322.1  PASSES Un update_fact propagates at time 0
+  345.9  PASSES Ul update_fact names another operation in its error
+  354.2  PASSES Ur update_fact returns no rows
+  377.1  PASSES Dh delete_fact passes no hooks to the propagation
+  386.9  PASSES Da delete_fact passes no async hooks to the propagation
+  407.9  PASSES Df delete_fact does not tell the propagation which records need the whole old row
+  418.7  PASSES Dk delete_fact gives the rows its computations insert the time of the write
+  439.0  PASSES Dn delete_fact propagates at time 0
+  450.8  PASSES Dl delete_fact names another operation in its error
+  469.8  PASSES Dr delete_fact returns no rows
+  481.8  PASSES Kh create_relation passes no hooks to the propagation
+  500.0  PASSES Ka create_relation passes no async hooks to the propagation
+  512.6  PASSES Kf create_relation does not tell the propagation which records need the whole old row
+  529.5  PASSES Kk create_relation gives the rows its computations insert the time of the write
+  543.7  PASSES Kn create_relation propagates at time 0
+  560.3  PASSES Kl create_relation names another operation in its error
+  575.5  PASSES Rh update_relation passes no hooks to the propagation
+  591.6  PASSES Ra update_relation passes no async hooks to the propagation
+  607.3  PASSES Rf update_relation does not tell the propagation which records need the whole old row
+  622.2  PASSES Rk update_relation gives the rows its computations insert the time of the write
+  638.4  PASSES Rn update_relation propagates at time 0
+  654.0  PASSES Rl update_relation names another operation in its error
+  670.6  PASSES Xh delete_relation passes no hooks to the propagation
+  686.5  PASSES Xa delete_relation passes no async hooks to the propagation
+  702.0  PASSES Xf delete_relation does not tell the propagation which records need the whole old row
+  717.8  PASSES Xk delete_relation gives the rows its computations insert the time of the write
+  733.4  PASSES Xn delete_relation propagates at time 0
+  748.9  PASSES Xl delete_relation names another operation in its error
+  761.4  PASSES Xr delete_relation returns no rows
+survive: Ba,Bf,Bh,Bl,Bn,Ca,Cf,Ch,Cl,Cn,Da,Df,Dh,Dk,Dl,Dn,Dr,Ka,Kf,Kh,Kk,Kl,Kn,Ra,Rf,Rh,Rk,Rl,Rn,Ua,Uf,Uh,Ul,Un,Ur,Xa,Xf,Xh,Xk,Xl,Xn,Xr
+not caught nor surviving: []
+
+### run_methods.py · methods-own.json --only Br,Ck · a816f3d
+files with a call:
+  src/async_computations/async_freshness_and_orphan_test.mbt
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  src/computations/agg_differential_oracle_test.mbt
+  src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+  src/merged_and_downstream_freeze_test.mbt
+  src/v21_batch_create_and_facade_test.mbt
+unchanged source: PASSES
+  106.9  PASSES Ck create_fact gives the rows its computations insert the time of the write
+  107.1  caught Br create_facts_batch returns no rows
+            computations/v21_mealy_rsm_and_atomic_init_test.mbt:1184 ("RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)")
+survive: Ck
+not caught nor surviving: []
+
