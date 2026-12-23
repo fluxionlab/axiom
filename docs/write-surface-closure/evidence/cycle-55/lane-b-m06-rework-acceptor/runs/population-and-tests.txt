@@ -1,0 +1,77 @@
+# repository at ea55a59f; src/ and the population files are those of 14a26f84
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 14a26f84 <dir>
+population.md: identical to 14a26f84; violations 0
+violations 0
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh c5ea609c <dir>
+population.md: identical to c5ea609c; violations 0
+violations 0
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 85fcd97b <dir>
+population.md: identical to 85fcd97b; violations 0
+violations 0
+$ positions.py (cycle-54/lane-a/population)
+rows 54 errors 0
+$ changed_rows.py f394d1c0 85fcd97b TR-111
+TR-111	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+$ changed_rows.py 85fcd97b c5ea609c TR-122,TR-123,TR-015,TR-017,TR-018,TR-019,TR-022,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034,TR-035,TR-037,TR-040,TR-041,TR-042
+TR-015	未归类	由声明驱动的框架写	basis kept	
+TR-017	未归类	由声明驱动的框架写	basis kept	
+TR-018	未归类	由声明驱动的框架写	basis kept	
+TR-019	未归类	由声明驱动的框架写	basis kept	
+TR-022	未归类	由声明驱动的框架写	basis kept	
+TR-025	未归类	由声明驱动的框架写	basis kept	
+TR-026	未归类	由声明驱动的框架写	basis kept	
+TR-027	未归类	由声明驱动的框架写	basis kept	
+TR-028	未归类	由声明驱动的框架写	basis kept	
+TR-029	未归类	由声明驱动的框架写	basis kept	
+TR-030	未归类	由声明驱动的框架写	basis kept	
+TR-031	未归类	由声明驱动的框架写	basis kept	
+TR-033	未归类	由声明驱动的框架写	basis kept	
+TR-034	未归类	由声明驱动的框架写	basis kept	
+TR-035	未归类	由声明驱动的框架写	basis kept	
+TR-037	未归类	由声明驱动的框架写	basis kept	
+TR-040	未归类	由声明驱动的框架写	basis kept	
+TR-041	未归类	由声明驱动的框架写	basis kept	
+TR-042	未归类	由声明驱动的框架写	basis kept	
+TR-122	未归类	本项关闭（处置：加闸）	basis kept	
+TR-123	未归类	本项关闭（处置：删除）	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+$ changed_rows.py c5ea609c 14a26f84 TR-000
+# rows compared 416, not dispatched 0, dispatched but not changed 1: TR-000
+$ new-tests-registered.sh 14a26f84
+src/async_tasks_after_migration_test.mbt: 0 rows
+src/computation_timer_migration_test.mbt: 0 rows
+src/timers_set_in_migration_test.mbt: 0 rows
+test files added since e225a67: 92, without exactly one row: 3
+$ changed_rows.py 14a26f84^2 14a26f84 (the task branch into lane B: only rows of lane B)
+HX-058	本项关闭（处置：保留；前提：TR-098、TR-099 删除	本项关闭（处置：保留）	basis kept	
+HX-060	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+HX-061	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+HX-085	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+HX-086	交互之内的写（属第 2、3 项；前提：TR-102–TR-1	交互之内的写（属第 2、3 项）	basis kept	
+TR-098	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-099	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-100	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-101	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-102	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-103	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-104	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-105	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-106	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-107	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-108	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-109	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-110	本项关闭（处置：删除）	本项关闭（处置：删除）	basis kept	
+TR-111	未归类	交互之内的写（属第 2、3 项）	basis kept	
+TR-122	未归类	本项关闭（处置：加闸）	basis kept	
+TR-123	未归类	本项关闭（处置：删除）	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+$ git diff 14a26f84^2 14a26f84 -- population-additions.md: the rows
+-| HX-169
+-| HX-200
++| HX-169
++| HX-200
++| HX-201
++| HX-202
++| HX-204
+# rows of 新增测试文件 that name no test file added since e225a67: 0

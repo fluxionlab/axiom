@@ -44,6 +44,7 @@ typedef struct {
   int (*getisnull)(const PGresult *, int, int);
   char *(*getvalue)(const PGresult *, int, int);
   int (*getlength)(const PGresult *, int, int);
+  char *(*cmd_status)(PGresult *);
   char *(*cmd_tuples)(PGresult *);
   PGTransactionStatusType (*transaction_status)(const PGconn *);
   unsigned char *(*unescape_bytea)(const unsigned char *, size_t *);
@@ -115,6 +116,7 @@ static void axiom_load_pq_api_once(void) {
   LOAD_PQ_SYM(getisnull, "PQgetisnull");
   LOAD_PQ_SYM(getvalue, "PQgetvalue");
   LOAD_PQ_SYM(getlength, "PQgetlength");
+  LOAD_PQ_SYM(cmd_status, "PQcmdStatus");
   LOAD_PQ_SYM(cmd_tuples, "PQcmdTuples");
   LOAD_PQ_SYM(transaction_status, "PQtransactionStatus");
   LOAD_PQ_SYM(unescape_bytea, "PQunescapeBytea");
@@ -1232,6 +1234,12 @@ moonbit_bytes_t axiom_pg_res_err_msg(axiom_pg_res_t *r) {
     return axiom_pg_make_cstr_bytes_trimmed(r->fallback_err);
   }
   return moonbit_make_bytes(0, 0);
+}
+
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t axiom_pg_res_cmd_status(axiom_pg_res_t *r) {
+  if (!r || !r->res || !g_pq_api.loaded) return moonbit_make_bytes(0, 0);
+  return axiom_pg_make_cstr_bytes_trimmed(g_pq_api.cmd_status(r->res));
 }
 
 MOONBIT_FFI_EXPORT

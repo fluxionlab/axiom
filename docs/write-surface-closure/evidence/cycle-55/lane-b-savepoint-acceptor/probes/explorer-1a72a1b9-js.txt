@@ -1,0 +1,163 @@
+ZZ == sqlite proper=false faults=0: 6000 programs, 3733 with a problem, 0 faults
+ZZ      6815 read refused
+ZZ      4177 read success
+ZZ      14945 dispatch refused
+ZZ      3927 savepoint raised
+ZZ      2819 dispatch returned an error
+ZZ      12257 savepoint refused
+ZZ      3857 transaction refused
+ZZ      4740 dispatch success
+ZZ      2143 transaction committed
+ZZ      1531 transaction committed something
+ZZ      3788 savepoint success
+ZZ      454 dispatch cancelled
+ZZ      967 dispatch raised
+ZZ      257 savepoint cancelled
+ZZ      49 read cancelled
+ZZ      155 transaction committed without what a savepoint took back
+ZZ      19 read raised
+ZZ == pg proper=false faults=0: 500 programs, 295 with a problem, 0 faults
+ZZ      312 read success
+ZZ      1021 savepoint refused
+ZZ      359 savepoint raised
+ZZ      229 dispatch returned an error
+ZZ      1241 dispatch refused
+ZZ      338 transaction refused
+ZZ      569 read refused
+ZZ      321 dispatch success
+ZZ      162 transaction committed
+ZZ      122 transaction committed something
+ZZ      229 savepoint success
+ZZ      92 dispatch raised
+ZZ      37 savepoint cancelled
+ZZ      14 read cancelled
+ZZ      43 dispatch cancelled
+ZZ      9 transaction committed without what a savepoint took back
+ZZ      5 read raised
+ZZ == sqlite proper=false faults=25: 6000 programs, 3647 with a problem, 4156 faults
+ZZ      12126 savepoint refused
+ZZ      14715 dispatch refused
+ZZ      4255 savepoint raised
+ZZ      3593 dispatch returned an error
+ZZ      4025 transaction refused
+ZZ      3948 read success
+ZZ      6758 read refused
+ZZ      3560 dispatch success
+ZZ      1975 transaction committed
+ZZ      1175 transaction committed something
+ZZ      3381 savepoint success
+ZZ      423 dispatch cancelled
+ZZ      107 transaction committed without what a savepoint took back
+ZZ      1156 dispatch raised
+ZZ      245 savepoint cancelled
+ZZ      164 read raised
+ZZ      35 read cancelled
+ZZ == sqlite proper=true faults=0: 6000 programs, 4178 with a problem, 0 faults
+ZZ      11647 dispatch success
+ZZ      2885 dispatch returned an error
+ZZ      5645 savepoint raised
+ZZ      8377 savepoint success
+ZZ      4635 transaction committed
+ZZ      3126 transaction committed something
+ZZ      1271 transaction committed without what a savepoint took back
+ZZ      7355 read success
+ZZ      1365 transaction refused
+ZZ      955 dispatch raised
+ZZ      898 dispatch refused
+ZZ      839 savepoint refused
+ZZ      444 read refused
+ZZ == pg proper=false faults=25: 500 programs, 297 with a problem, 315 faults
+ZZ      576 read refused
+ZZ      294 read success
+ZZ      1192 dispatch refused
+ZZ      377 savepoint raised
+ZZ      287 dispatch returned an error
+ZZ      1049 savepoint refused
+ZZ      352 transaction refused
+ZZ      148 transaction committed
+ZZ      224 dispatch success
+ZZ      12 read raised
+ZZ      40 dispatch cancelled
+ZZ      194 savepoint success
+ZZ      87 transaction committed something
+ZZ      117 dispatch raised
+ZZ      34 savepoint cancelled
+ZZ      6 transaction committed without what a savepoint took back
+ZZ      3 read cancelled
+ZZ == pg proper=true faults=0: 500 programs, 353 with a problem, 0 faults
+ZZ      986 dispatch success
+ZZ      249 dispatch returned an error
+ZZ      488 savepoint raised
+ZZ      711 savepoint success
+ZZ      379 transaction committed
+ZZ      260 transaction committed something
+ZZ      109 transaction committed without what a savepoint took back
+ZZ      629 read success
+ZZ      121 transaction refused
+ZZ      87 dispatch raised
+ZZ      85 dispatch refused
+ZZ      82 savepoint refused
+ZZ      38 read refused
+# the first programs with a problem:
+ZZ seed s0x1 abort=false refused fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+ZZ    savepoint 0 on 0 starts
+ZZ    savepoint 1 on 0 starts
+ZZ    read on 0 starts
+ZZ    dispatch PutTwice s0x1-1 on 1 starts
+ZZ    read on 2 starts
+ZZ    read on 2: refused
+ZZ    read on 0: success
+ZZ    read on 1 starts
+ZZ    read on 1: refused
+ZZ    dispatch Put s0x1-2 on 0 starts
+ZZ    dispatch Put s0x1-2 on 0: refused
+ZZ    dispatch Fails s0x1-3 on 0 starts
+ZZ    dispatch Fails s0x1-3 on 0: refused
+ZZ    savepoint 0 on 0: raised
+ZZ    dispatch Put s0x1-4 on 0 starts
+ZZ    dispatch Put s0x1-4 on 0: refused
+ZZ    read on 0 starts
+ZZ    read on 0: refused
+ZZ    dispatch PutTwice s0x1-1 on 1: returned an error
+ZZ    savepoint 1 on 0: raised
+ZZ    savepoint 2 on 0 starts
+ZZ    savepoint 2 on 0: refused
+ZZ  ! the scope of savepoint 0 is active after it
+ZZ  ! the scope of savepoint 1 is active after it
+ZZ seed s0x3 abort=false refused fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+ZZ    dispatch Put s0x3-1 on 0 starts
+ZZ    read on 0 starts
+ZZ    read on 0: refused
+ZZ    dispatch List s0x3-2 on 0 starts
+ZZ    dispatch List s0x3-2 on 0: refused
+ZZ    read on 0 starts
+ZZ    read on 0: refused
+ZZ    dispatch Put s0x3-1 on 0: success
+ZZ    savepoint 0 on 0 starts
+ZZ    savepoint 1 on 1 starts
+ZZ    savepoint 2 on 1 starts
+ZZ    savepoint 3 on 2 starts
+ZZ    read on 3 starts
+ZZ    dispatch Fails s0x3-3 on 4 starts
+ZZ    read on 3: success
+ZZ    savepoint 4 on 3 starts
+ZZ    savepoint 4 on 3: refused
+ZZ    savepoint 1 on 1: success
+ZZ    dispatch Fails s0x3-3 on 4: returned an error
+ZZ    savepoint 3 on 2: raised
+ZZ    dispatch Put s0x3-4 on 2 starts
+ZZ    dispatch Put s0x3-4 on 2: refused
+ZZ    dispatch Fails s0x3-5 on 2 starts
+ZZ    dispatch Fails s0x3-5 on 2: refused
+ZZ    savepoint 2 on 1: raised
+ZZ    dispatch PutTwice s0x3-6 on 1 starts
+ZZ    dispatch PutTwice s0x3-6 on 1: refused
+ZZ    savepoint 0 on 0: raised
+ZZ  ! the scope of savepoint 1 is active after it
+ZZ  ! the scope of savepoint 3 is active after it
+ZZ  ! the scope of savepoint 2 is active after it
+ZZ  ! the scope of savepoint 0 is active after it
+ZZ seed s0x4 abort=false committed
+ZZ    read on 0 starts
+Total tests: 2, passed: 0, failed: 2.
+exit 2

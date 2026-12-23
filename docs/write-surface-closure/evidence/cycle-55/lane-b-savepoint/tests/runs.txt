@@ -1,0 +1,30 @@
+# whole packages on b7c9f6ca, under the lock of the full runs: moon test --target <t> <package>
+== src/driver | native
+Total tests: 24, passed: 24, failed: 0.
+== src/driver | js
+Total tests: 23, passed: 23, failed: 0.
+== src/runtime | native
+Total tests: 178, passed: 178, failed: 0.
+== src/runtime | js
+Total tests: 178, passed: 178, failed: 0.
+== src/async_computations | native
+Total tests: 94, passed: 94, failed: 0.
+== src/async_computations | js
+Total tests: 94, passed: 94, failed: 0.
+== src/storage | native
+Total tests: 98, passed: 98, failed: 0.
+== src/storage | js
+Total tests: 98, passed: 98, failed: 0.
+== src/computations | native
+Total tests: 184, passed: 184, failed: 0.
+== src/computations | js
+Total tests: 184, passed: 184, failed: 0.
+== src/migration | native
+Total tests: 144, passed: 144, failed: 0.
+== src/migration | js
+Total tests: 144, passed: 144, failed: 0.
+== src | native
+Total tests: 465, passed: 465, failed: 0.
+== src | js
+Total tests: 465, passed: 465, failed: 0.
+finished

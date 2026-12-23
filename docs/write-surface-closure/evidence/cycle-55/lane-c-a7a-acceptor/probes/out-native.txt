@@ -1,0 +1,229 @@
+sqlite Out keys declared by binding: written
+sqlite Out keys declared by binding: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Link keys declared by binding: written
+sqlite Link keys declared by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Tf callback t_code by binding: written
+sqlite Tf callback t_code by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Tf callback t_code by binding: written
+postgres Tf callback t_code by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Tf callback t_code by spec: written
+sqlite Tf callback t_code by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Tf callback t_code by spec: written
+postgres Tf callback t_code by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Tf callback t_alt by binding: written
+sqlite Tf callback t_alt by binding: Out[c/-/-/-] Tf[k1/by-callback/-] Other[] Link[-/-] OutPlain 0
+postgres Tf callback t_alt by binding: written
+postgres Tf callback t_alt by binding: Out[c/-/-/-] Tf[k1/by-callback/-] Other[] Link[-/-] OutPlain 0
+sqlite Tf callback t_alt by spec: written
+sqlite Tf callback t_alt by spec: Out[c/-/-/-] Tf[k1/by-callback/-] Other[] Link[-/-] OutPlain 0
+postgres Tf callback t_alt by spec: written
+postgres Tf callback t_alt by spec: Out[c/-/-/-] Tf[k1/by-callback/-] Other[] Link[-/-] OutPlain 0
+sqlite Tf callback t_tagged by binding: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unowned property 'tagged' on 'Tf'",
+)
+sqlite Tf callback t_tagged by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Tf callback t_tagged by binding: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unowned property 'tagged' on 'Tf'",
+)
+postgres Tf callback t_tagged by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Tf callback t_tagged by spec: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unowned property 'tagged' on 'Tf'",
+)
+sqlite Tf callback t_tagged by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Tf callback t_tagged by spec: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unowned property 'tagged' on 'Tf'",
+)
+postgres Tf callback t_tagged by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Tf callback t_nope by binding: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unknown property 'nope' on 'Tf'",
+)
+sqlite Tf callback t_nope by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Tf callback t_nope by binding: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unknown property 'nope' on 'Tf'",
+)
+postgres Tf callback t_nope by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Tf callback t_nope by spec: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unknown property 'nope' on 'Tf'",
+)
+sqlite Tf callback t_nope by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Tf callback t_nope by spec: raised ComputationFailed(
+  computation="tf",
+  message="output attempted to write unknown property 'nope' on 'Tf'",
+)
+postgres Tf callback t_nope by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys declared by binding: written
+postgres Out keys declared by binding: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Link keys declared by binding: written
+postgres Link keys declared by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Out keys declared by spec: written
+sqlite Out keys declared by spec: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Link keys declared by spec: written
+sqlite Link keys declared by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys declared by spec: written
+postgres Out keys declared by spec: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Link keys declared by spec: written
+postgres Link keys declared by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Out keys alt by binding: written
+sqlite Out keys alt by binding: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Out keys alt by binding: written
+postgres Out keys alt by binding: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Link keys source by binding: written
+sqlite Link keys source by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Out keys alt by spec: written
+sqlite Out keys alt by spec: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Link keys source by binding: written
+postgres Link keys source by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys alt by spec: written
+postgres Out keys alt by spec: Out[x-code/x-alt/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Link keys source by spec: written
+sqlite Link keys source by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Out keys code+alt by binding: raised Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint",
+    ),
+  ),
+)
+sqlite Out keys code+alt by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Link keys source by spec: written
+postgres Link keys source by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys code+alt by binding: raised Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P10"),
+      message="there is no unique or exclusion constraint matching the ON CONFLICT specification",
+    ),
+  ),
+)
+postgres Out keys code+alt by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys code+alt by spec: raised Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint",
+    ),
+  ),
+)
+sqlite Out keys code+alt by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Link keys weight by binding: written
+sqlite Link keys weight by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys code+alt by spec: raised Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P10"),
+      message="there is no unique or exclusion constraint matching the ON CONFLICT specification",
+    ),
+  ),
+)
+postgres Out keys code+alt by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Link keys weight by binding: written
+postgres Link keys weight by binding: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+sqlite Out keys tagged (another computation's) by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+sqlite Out keys tagged (another computation's) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Link keys weight by spec: written
+sqlite Link keys weight by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys tagged (another computation's) by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+postgres Out keys tagged (another computation's) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys tagged (another computation's) by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+sqlite Out keys tagged (another computation's) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Link keys weight by spec: written
+postgres Link keys weight by spec: Out[c/-/-/-] Tf[k1/-/-] Other[] Link[x-weight/-] OutPlain 0
+postgres Out keys tagged (another computation's) by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'tagged' on 'Out'",
+)
+postgres Out keys tagged (another computation's) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Link keys rank (another computation's) by binding: raised ComputationFailed(
+  computation="kp_link",
+  message="output attempted to write unowned property 'rank' on 'Link'",
+)
+sqlite Link keys rank (another computation's) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys tagged, not in the row by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="KeyedProjection targeting Entity 'Out' produced output missing non-null natural key property 'tagged'",
+)
+sqlite Out keys tagged, not in the row by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Link keys rank (another computation's) by binding: raised ComputationFailed(
+  computation="kp_link",
+  message="output attempted to write unowned property 'rank' on 'Link'",
+)
+postgres Link keys rank (another computation's) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys tagged, not in the row by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="KeyedProjection targeting Entity 'Out' produced output missing non-null natural key property 'tagged'",
+)
+postgres Out keys tagged, not in the row by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys tagged, not in the row by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="KeyedProjection targeting Entity 'Out' produced output missing non-null natural key property 'tagged'",
+)
+sqlite Out keys tagged, not in the row by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Link keys rank (another computation's) by spec: raised ComputationFailed(
+  computation="kp_link",
+  message="output attempted to write unowned property 'rank' on 'Link'",
+)
+sqlite Link keys rank (another computation's) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys tagged, not in the row by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="KeyedProjection targeting Entity 'Out' produced output missing non-null natural key property 'tagged'",
+)
+postgres Out keys tagged, not in the row by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Link keys rank (another computation's) by spec: raised ComputationFailed(
+  computation="kp_link",
+  message="output attempted to write unowned property 'rank' on 'Link'",
+)
+postgres Link keys rank (another computation's) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys plain (a foreign key) by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'plain' on 'Out'",
+)
+sqlite Out keys plain (a foreign key) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys plain (a foreign key) by binding: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'plain' on 'Out'",
+)
+postgres Out keys plain (a foreign key) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys plain (a foreign key) by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'plain' on 'Out'",
+)
+sqlite Out keys plain (a foreign key) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys plain (a foreign key) by spec: raised ComputationFailed(
+  computation="kp_out",
+  message="output attempted to write unowned property 'plain' on 'Out'",
+)
+postgres Out keys plain (a foreign key) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys nope (no such column) by binding: raised Storage(UnknownProperty(entity="Out", property="nope"))
+sqlite Out keys nope (no such column) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys nope (no such column) by binding: raised Storage(UnknownProperty(entity="Out", property="nope"))
+postgres Out keys nope (no such column) by binding: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys nope (no such column) by spec: raised Storage(UnknownProperty(entity="Out", property="nope"))
+sqlite Out keys nope (no such column) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+postgres Out keys nope (no such column) by spec: raised Storage(UnknownProperty(entity="Out", property="nope"))
+postgres Out keys nope (no such column) by spec: Out[] Tf[] Other[] Link[] OutPlain 0
+sqlite Out keys id by binding: written
+sqlite Out keys id by binding: Out[x-code/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Out keys id by binding: written
+postgres Out keys id by binding: Out[x-code/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+sqlite Out keys id by spec: written
+sqlite Out keys id by spec: Out[x-code/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+postgres Out keys id by spec: written
+postgres Out keys id by spec: Out[x-code/-/-/-] Tf[k1/-/-] Other[] Link[-/-] OutPlain 0
+Total tests: 3, passed: 3, failed: 0.

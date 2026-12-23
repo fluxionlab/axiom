@@ -1,0 +1,26 @@
+# What the acceptor's probes print on three variants, beside 14a26f84 (native). '<' as it is, '>' with the variant
+## O3-scope-open-in-backoff
+266,268c266,268
+< ZZ backoff Abort, dispatch: re-entered | dispatch ok tries 2 | refused | rows [] counted 0 events [Shelve] audited [] announced []
+< ZZ backoff Abort, read: re-entered | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+< ZZ backoff Abort, savepoint: re-entered | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+---
+> ZZ backoff Abort, dispatch: went through | dispatch ok tries 2 | committed [First,Last,Conflict] | rows [Last,First,Conflict] counted 3 events [Last,First,Shelve,Conflict] audited [First,Last,Conflict] announced [First,Last]
+> ZZ backoff Abort, read: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+> ZZ backoff Abort, savepoint: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+270,272c270,272
+< ZZ backoff Continue, dispatch: re-entered | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+< ZZ backoff Continue, read: re-entered | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+< ZZ backoff Continue, savepoint: re-entered | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+---
+> ZZ backoff Continue, dispatch: went through | dispatch ok tries 2 | committed [First,Last,Conflict] | rows [Last,First,Conflict] counted 3 events [Last,First,Shelve,Conflict] audited [First,Last,Conflict] announced [First,Last]
+> ZZ backoff Continue, read: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+> ZZ backoff Continue, savepoint: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+## O4-secrets-cleared-while-running
+1,2c1,2
+< ZZ secret, the body fails false: refused; the task got leaked [REDACTED]
+< ZZ secret, the body fails true: refused; the task got leaked [REDACTED]
+---
+> ZZ secret, the body fails false: refused; the task got leaked PLAIN-TOKEN
+> ZZ secret, the body fails true: refused; the task got leaked PLAIN-TOKEN
+## O10-retry-after-failed-rollback

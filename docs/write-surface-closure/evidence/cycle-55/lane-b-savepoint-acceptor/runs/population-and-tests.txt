@@ -1,0 +1,31 @@
+# regenerated with cycle-30/regen.sh, beside the file in the commit
+== a87d58ba
+population.md identical
+violations 0
+== 4b373592
+population.md identical
+violations 0
+== positions.py a87d58ba: rows 80, errors 0
+== changed_rows.py 1a72a1b9 4b373592
+HX-086	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+TR-111	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+== changed_rows.py 4b373592 a87d58ba
+HX-062	未归类	范围外并已登记	basis kept	
+HX-073	未归类	范围外并已登记	basis kept	
+HX-079	未归类	范围外并已登记	basis kept	
+HX-122	未归类	由声明驱动的框架写	basis kept	
+TR-086	未归类	由声明驱动的框架写	basis kept	
+TR-087	未归类	由声明驱动的框架写	basis kept	
+TR-088	未归类	范围外并已登记	basis kept	
+TR-089	未归类	范围外并已登记	basis kept	
+TR-090	未归类	范围外并已登记	basis kept	
+TR-091	未归类	范围外并已登记	basis kept	
+TR-092	未归类	由声明驱动的框架写	basis kept	
+TR-094	未归类	由声明驱动的框架写	basis kept	
+TR-095	未归类	由声明驱动的框架写	basis kept	
+TR-096	未归类	由声明驱动的框架写	basis kept	
+TR-097	未归类	由声明驱动的框架写	basis kept	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+== new test files without a row in test-changes.md
+a87d58ba: 97 new files, 3 without (timers, lane A); trial merge c9416457: 101 new files, 0 without

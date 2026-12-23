@@ -1,0 +1,125 @@
+== (1) the methods and types M-06 deleted: lines of the interface files on b7c9f6ca that name them, and the commit that took the last one out
+TransactionalAuditContext::create_fact(	0	29a0dd0d
+TransactionalAuditContext::create_facts_batch(	0	29a0dd0d
+BusinessTransactionScope::create_fact(	0	8adf0d1d
+BusinessTransactionScope::create_facts_batch(	0	8adf0d1d
+BusinessTransactionScope::update_fact(	0	8adf0d1d
+BusinessTransactionScope::delete_fact(	0	8adf0d1d
+BusinessTransactionScope::create_relation(	0	8adf0d1d
+BusinessTransactionScope::update_relation(	0	8adf0d1d
+BusinessTransactionScope::delete_relation(	0	8adf0d1d
+StorageTransactionScope	0	1c2326a9
+run_in_storage_transaction	0	1c2326a9
+== (2) where the interface files give out or name the two scopes, methods of the types themselves left out
+b7c9f6ca:src/pkg.generated.mbti:347:pub using @runtime {type BusinessTransactionScope}
+b7c9f6ca:src/pkg.generated.mbti:1073:pub using @runtime {type TransactionalAuditContext}
+b7c9f6ca:src/runtime/pkg.generated.mbti:185:pub struct BusinessTransactionScope {
+b7c9f6ca:src/runtime/pkg.generated.mbti:211:pub impl RecordReader for BusinessTransactionScope
+b7c9f6ca:src/runtime/pkg.generated.mbti:456:pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
+b7c9f6ca:src/runtime/pkg.generated.mbti:461:pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+b7c9f6ca:src/runtime/pkg.generated.mbti:848:pub struct TransactionalAuditContext {
+b7c9f6ca:src/runtime/pkg.generated.mbti:872:pub impl RecordReader for TransactionalAuditContext
+b7c9f6ca:src/runtime/pkg.generated.mbti:209:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+b7c9f6ca:src/runtime/pkg.generated.mbti:210:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+== (3) all public methods of the two types
+b7c9f6ca:src/runtime/pkg.generated.mbti:191:pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storag
+b7c9f6ca:src/runtime/pkg.generated.mbti:192:pub async fn BusinessTransactionScope::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise 
+b7c9f6ca:src/runtime/pkg.generated.mbti:193:pub fn BusinessTransactionScope::current_isolation(Self) -> @driver.IsolationLevel
+b7c9f6ca:src/runtime/pkg.generated.mbti:194:pub fn BusinessTransactionScope::deferred_count(Self) -> Int32
+b7c9f6ca:src/runtime/pkg.generated.mbti:195:pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, q
+b7c9f6ca:src/runtime/pkg.generated.mbti:196:pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext, credential? : I
+b7c9f6ca:src/runtime/pkg.generated.mbti:197:pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.Attribu
+b7c9f6ca:src/runtime/pkg.generated.mbti:198:pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @s
+b7c9f6ca:src/runtime/pkg.generated.mbti:199:pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? :
+b7c9f6ca:src/runtime/pkg.generated.mbti:200:pub async fn BusinessTransactionScope::find_relations(Self, String, source_id? : String?, target_id? : Str
+b7c9f6ca:src/runtime/pkg.generated.mbti:201:pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeEr
+b7c9f6ca:src/runtime/pkg.generated.mbti:202:pub async fn BusinessTransactionScope::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJo
+b7c9f6ca:src/runtime/pkg.generated.mbti:203:pub fn BusinessTransactionScope::is_aborted(Self) -> Bool
+b7c9f6ca:src/runtime/pkg.generated.mbti:204:pub fn BusinessTransactionScope::is_active(Self) -> Bool
+b7c9f6ca:src/runtime/pkg.generated.mbti:205:pub async fn BusinessTransactionScope::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.R
+b7c9f6ca:src/runtime/pkg.generated.mbti:206:pub fn BusinessTransactionScope::now_ms(Self) -> Int64
+b7c9f6ca:src/runtime/pkg.generated.mbti:207:pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? :
+b7c9f6ca:src/runtime/pkg.generated.mbti:208:pub fn BusinessTransactionScope::rerun_post_commit(Self, String, InteractionContext, event_id? : String, m
+b7c9f6ca:src/runtime/pkg.generated.mbti:209:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (S
+b7c9f6ca:src/runtime/pkg.generated.mbti:210:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+b7c9f6ca:src/runtime/pkg.generated.mbti:211:pub impl RecordReader for BusinessTransactionScope
+b7c9f6ca:src/runtime/pkg.generated.mbti:861:pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@stora
+b7c9f6ca:src/runtime/pkg.generated.mbti:862:pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise
+b7c9f6ca:src/runtime/pkg.generated.mbti:863:pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
+b7c9f6ca:src/runtime/pkg.generated.mbti:864:pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise Runti
+b7c9f6ca:src/runtime/pkg.generated.mbti:865:pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.Attrib
+b7c9f6ca:src/runtime/pkg.generated.mbti:866:pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @
+b7c9f6ca:src/runtime/pkg.generated.mbti:867:pub async fn TransactionalAuditContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? 
+b7c9f6ca:src/runtime/pkg.generated.mbti:868:pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? : String?, target_id? : St
+b7c9f6ca:src/runtime/pkg.generated.mbti:869:pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeE
+b7c9f6ca:src/runtime/pkg.generated.mbti:870:pub async fn TransactionalAuditContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJ
+b7c9f6ca:src/runtime/pkg.generated.mbti:871:pub fn TransactionalAuditContext::now_ms(Self) -> Int64
+b7c9f6ca:src/runtime/pkg.generated.mbti:872:pub impl RecordReader for TransactionalAuditContext
+== (4) where the two values are made (record literals with the annotated type), tests left out
+b7c9f6ca:src/runtime/audit.mbt:566:  let audit_ctx : TransactionalAuditContext = {
+b7c9f6ca:src/runtime/business_transaction.mbt:848:    let inner : BusinessTransactionScope = {
+b7c9f6ca:src/runtime/business_transaction.mbt:1139:    let bt : BusinessTransactionScope = {
+== (5) in business_transaction.mbt and audit.mbt: capabilities minted, raw statements, blob writes, row helpers
+none
+== (6) in the same files: what is called on the controller's storage or on the transaction
+business_transaction.mbt    1 ReadExecutor::Tx(self.tx).hydrate_lookups(
+business_transaction.mbt    1 self.controller.storage.aggregate_in_tx(
+business_transaction.mbt    1 self.controller.storage.count_in_tx(
+business_transaction.mbt    1 self.controller.storage.find_in_tx(
+business_transaction.mbt    1 self.controller.storage.find_one_in_tx(
+business_transaction.mbt    1 self.controller.storage.find_page_in_tx(
+business_transaction.mbt    1 self.controller.storage.find_relations_in_tx(
+business_transaction.mbt    1 self.controller.storage.get_global_value_in_tx(
+business_transaction.mbt    4 self.tx.release_savepoint(
+business_transaction.mbt    1 self.tx.rollback_to_savepoint(
+business_transaction.mbt    3 self.tx.savepoint(
+business_transaction.mbt    1 self.tx.tx_id(
+audit.mbt    1 self.reader.aggregate(
+audit.mbt    1 self.reader.count(
+audit.mbt    1 self.reader.find_one(
+audit.mbt    1 self.reader.find_page(
+audit.mbt    1 self.reader.find_records(
+audit.mbt    1 self.reader.find_relations(
+audit.mbt    1 self.reader.get_global_value(
+audit.mbt    1 self.reader.hydrate_lookups(
+== (7) callers of the functions the bases name
+b7c9f6ca:src/runtime/audit.mbt:273:  self.transactional_audit_callbacks.push({ name, handler, })
+b7c9f6ca:src/runtime/audit.mbt:525:async fn Controller::run_transactional_audit_callbacks_in_tx(
+b7c9f6ca:src/runtime/audit.mbt:542:  if self.transactional_audit_callbacks.is_empty() {
+b7c9f6ca:src/runtime/audit.mbt:580:  for entry in self.transactional_audit_callbacks {
+b7c9f6ca:src/runtime/business_transaction.mbt:628:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+b7c9f6ca:src/runtime/business_transaction.mbt:642:          force_audit_full_snapshot=!self.controller.transactional_audit_callbacks.is_empty(),
+b7c9f6ca:src/runtime/business_transaction.mbt:1191:      !self.transactional_audit_callbacks.is_empty() {
+b7c9f6ca:src/runtime/business_transaction.mbt:1214:      self.run_transactional_audit_callbacks_in_tx(
+b7c9f6ca:src/runtime/business_transaction.mbt:1283:  self.reclaim_committed_external_blobs(pending_blobs)
+b7c9f6ca:src/runtime/business_transaction.mbt:1321:      let report = self.maintain_entity_retention()
+b7c9f6ca:src/runtime/compliance.mbt:1284:async fn Controller::reclaim_committed_external_blobs(
+b7c9f6ca:src/runtime/compliance.mbt:2350:  self.reclaim_committed_external_blobs(committed_blobs_to_delete)
+b7c9f6ca:src/runtime/controller.mbt:1139:  priv transactional_audit_callbacks : Array[TransactionalAuditHandlerEntry]
+b7c9f6ca:src/runtime/controller.mbt:1188:    transactional_audit_callbacks: [],
+b7c9f6ca:src/runtime/controller.mbt:3300:async fn Controller::execute_dispatch_attempt_in_tx(
+b7c9f6ca:src/runtime/controller.mbt:3322:    self.execute_dispatch_attempt_in_tx_inner(
+b7c9f6ca:src/runtime/controller.mbt:3369:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+b7c9f6ca:src/runtime/controller.mbt:3573:  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&
+b7c9f6ca:src/runtime/controller.mbt:3820:    !self.transactional_audit_callbacks.is_empty() {
+b7c9f6ca:src/runtime/controller.mbt:3821:    self.run_transactional_audit_callbacks_in_tx(
+b7c9f6ca:src/runtime/controller.mbt:4118:        self.execute_dispatch_attempt_in_tx(
+b7c9f6ca:src/runtime/controller.mbt:4165:    self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
+b7c9f6ca:src/runtime/controller.mbt:4218:        let report = self.maintain_entity_retention()
+b7c9f6ca:src/runtime/controller.mbt:4726:        let report = self.maintain_entity_retention()
+b7c9f6ca:src/runtime/retention.mbt:420:pub async fn Controller::maintain_entity_retention(
+== (8) in the attempt of a dispatch (Controller::execute_dispatch_attempt_in_tx_inner): sink calls
+3032	                  let desc = store.put(raw) catch {	| async fn Controller::serialize_interaction_payload_json(
+3044	              let desc = store.put(b) catch {	| async fn Controller::serialize_interaction_payload_json(
+3056	              let desc = store.put(raw) catch {	| async fn Controller::serialize_interaction_payload_json(
+3108	async fn Controller::run_phase1_hooks_and_propagate_once(	| async fn Controller::run_phase1_hooks_and_propagate_once(
+3142	    sched.propagate_with_async_hooks(	| async fn Controller::run_phase1_hooks_and_propagate_once(
+3448	      let claim = self.storage.claim_dispatch_idempotency_in_tx(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3555	    let event_rec = insert_entity_row_in_tx(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3621	    sched.propagate_with_async_hooks(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3635	  self.run_phase1_hooks_and_propagate_once(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3698	        self.erase_subject_in_tx(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3763	      let _ = self.storage.update_in_tx(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3845	      let ok = self.storage.finish_dispatch_idempotency_in_tx(	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+3874	  self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)	| async fn Controller::execute_dispatch_attempt_in_tx_inner(
+4581	          self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)	| async fn Controller::dispatch_event_source_with_post_commit_depth(

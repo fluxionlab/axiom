@@ -1,0 +1,40 @@
+$ [fix 14a26f84] moon test --target native src/zz_mixed_test.mbt
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails true: A fluxionlab/axiom/runtime.RuntimeError.Driver | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails false: A fluxionlab/axiom/runtime.RuntimeError.Driver | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails false: A ok | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+Total tests: 1, passed: 1, failed: 0.
+$ [fix 14a26f84] moon test --target js src/zz_mixed_test.mbt
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails true: A fluxionlab/axiom/runtime.RuntimeError.Driver | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails false: A fluxionlab/axiom/runtime.RuntimeError.Driver | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails false: A ok | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+Total tests: 1, passed: 1, failed: 0.
+$ [base 552a16fc] moon test --target native src/zz_mixed_test.mbt
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails true: A fluxionlab/axiom/runtime.RuntimeError.Driver | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails false: A fluxionlab/axiom/runtime.RuntimeError.Driver | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [Edit2] counted 2 events [Shelve] audited [] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails false: A ok | B ok | committed [] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [] announced []
+Total tests: 1, passed: 1, failed: 0.
+$ [base e225a675] moon test --target native src/zz_mixed_test.mbt
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails true: A fluxionlab/axiom/runtime.RuntimeError.Driver | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Abort, the savepoint ends inside the dispatch, it fails false: A fluxionlab/axiom/runtime.RuntimeError.Driver | B ok | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ mixed Continue, the dispatch ends inside the savepoint, it fails false: A ok | B ok | committed [Edit] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [Edit] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails true: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [Edit2] counted 2 events [Shelve] audited [] announced []
+ZZ mixed Continue, the savepoint ends inside the dispatch, it fails false: A ok | B ok | committed [] | rows [Edit1,Edit2] counted 2 events [Edit,Shelve] audited [] announced []
+Total tests: 1, passed: 1, failed: 0.
