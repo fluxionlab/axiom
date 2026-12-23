@@ -175,8 +175,9 @@ priv struct KnownSecrets {
   hook : TellingHook
   /// The secret value the last handler or condition read or wrote.
   seen : Ref[String]
-  /// What the admission condition answers.
+  /// What the admission condition answers, and whether it fails with the value it read instead.
   admits : Ref[Bool]
+  condition_tells : Ref[Bool]
   /// What the handler of `GuardedStep`, the audit callback, and the post-commit handler fail with.
   step_tells : Ref[String?]
   audit_tells : Ref[String?]
@@ -195,6 +196,7 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   let hook : TellingHook = { after_commit: None, in_retention: None, }
   let seen : Ref[String] = Ref("")
   let admits : Ref[Bool] = Ref(true)
+  let condition_tells : Ref[Bool] = Ref(false)
   let step_tells : Ref[String?] = Ref(None)
   let audit_tells : Ref[String?] = Ref(None)
   let post_commit_tells : Ref[String?] = Ref(None)
@@ -241,6 +243,13 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   })
   ctrl.register_condition("vault_open", async fn(cctx) {
     seen.val = secret_text(cctx.find_one("ReadVault", v1).unwrap(), "token")
+    if condition_tells.val {
+      raise @runtime.RuntimeError::admission_denied(
+        interaction="told",
+        condition="vault_open",
+        reason="leaked " + seen.val,
+      )
+    }
     admits.val
   })
   ctrl.register_transactional_audit_callback(
@@ -280,6 +289,7 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
     hook,
     seen,
     admits,
+    condition_tells,
     step_tells,
     audit_tells,
     post_commit_tells,
@@ -522,8 +532,8 @@ async fn leaking_cells(
 }
 
 ///|
-/// The errors that come from the kernel's own callbacks rather than from the body: the audit
-/// callback before COMMIT, the hooks and handlers after it, and the retention run.
+/// The errors that come from what the kernel calls rather than from the body: an admission
+/// condition, the audit callback before COMMIT, the hooks and handlers after it, and the retention run.
 async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
   let leaks : Array[String] = []
   let check = fn(place : String, message : String) {
@@ -545,6 +555,23 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
         let _ = bt.dispatch("PeekToken", @runtime.InteractionContext::new())
       },
     )
+  }
+  // A dispatch whose own condition fails with the value it has just read
+  for name in ["GuardedStep", "ListReaders"] {
+    let own : Ref[String] = Ref("")
+    let _ = run_failing_tx(env, async fn(bt) {
+      env.condition_tells.val = true
+      defer {
+        env.condition_tells.val = false
+      }
+      match bt.dispatch(name, @runtime.InteractionContext::new()).error {
+        Some(@runtime.RuntimeError::AdmissionDenied(reason~, ..)) =>
+          own.val = reason
+        _ => fail("the dispatch was expected to fail")
+      }
+      "done"
+    })
+    check("condition of " + name, own.val)
   }
   let message_of = async fn(tell : (String?) -> Unit) -> String {
     try {
