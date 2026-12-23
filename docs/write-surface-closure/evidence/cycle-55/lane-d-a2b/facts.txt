@@ -1,0 +1,134 @@
+# b6663a9
+## 1. the drain and everything between the claim and it (scheduled_trigger.mbt), by declaration
+src/async_computations/scheduled_trigger.mbt:1497: async fn claim_due_triggers_in_tx(
+	:1543	      " FOR UPDATE SKIP LOCKED) UPDATE " +
+	:1568	    let rows = tx.query(cte_sql, [
+	:1619	    let cand_rows = tx.query(sel_sql, [
+	:1628	    let cas_sql = "UPDATE " +
+	:1676	      let rows = tx.query(cas_sql, [
+src/async_computations/scheduled_trigger.mbt:1706: async fn verify_trigger_lease_and_progress_in_tx(
+	:1731	  let rows = tx.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+src/async_computations/scheduled_trigger.mbt:1781: async fn load_leased_trigger_progress(
+	:1803	  let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+src/async_computations/scheduled_trigger.mbt:1841: async fn save_trigger_dispatch_progress(
+	:1876	      let sql = "UPDATE " +
+	:1899	      let res = tx.execute(sql, params) catch {
+src/async_computations/scheduled_trigger.mbt:1911: async fn mark_trigger_status_in_tx(
+	:1950	  let sql = "UPDATE " +
+	:1987	  let res = tx.execute(sql, params) catch {
+src/async_computations/scheduled_trigger.mbt:1994: async fn check_spec_match_exp_in_tx(
+	:2005	        spec.host_entity,
+	:2017	              spec.host_entity,
+src/async_computations/scheduled_trigger.mbt:2035: async fn check_spec_match_exp_outside_tx(
+	:2045	        spec.host_entity,
+	:2061	              spec.host_entity,
+src/async_computations/scheduled_trigger.mbt:2222: async fn propagate_trigger_events_in_tx(
+	:2231	  controller.propagate_mutations_with_phase1_in_tx(
+	:2250	    controller.notify_before_commit_in_tx(
+src/async_computations/scheduled_trigger.mbt:2313: async fn ScheduledTriggerEngine::record_trigger_failure(
+	:2361	                    spec.host_entity,
+	:2494	                    proc.host_entity,
+	:2637	        let sql = "UPDATE " +
+	:2674	        let res = tx.execute(sql, params) catch {
+	:2715	        let sql = "UPDATE " +
+	:2754	        let res = tx.execute(sql, params) catch {
+src/async_computations/scheduled_trigger.mbt:2778: async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
+	:2808	          spec.host_entity,
+	:2983	        spec.host_entity,
+	:3002	          .compare_and_set_record_in_tx(
+	:3005	            spec.host_entity,
+	:3011	              spec.host_entity,
+src/async_computations/scheduled_trigger.mbt:3202: async fn reschedule_trigger_via_defer_signal(
+	:3246	        let sql = "UPDATE " +
+	:3285	        let res = tx.execute(sql, params) catch {
+	:3304	        let rows = tx.query(qsql, [@driver.SqlValue::Int(entry.id)]) catch {
+	:3321	            let usql = "UPDATE " +
+	:3356	            let ures = tx.execute(usql, [
+src/async_computations/scheduled_trigger.mbt:3379: async fn confirm_trigger_rescheduled_pending(
+	:3400	  let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+src/async_computations/scheduled_trigger.mbt:3440: async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
+	:3464	    spec.host_entity,
+	:3582	      let res = controller.dispatch(iname, ictx, options=dispatch_opts) catch {
+	:3665	      let res = controller.dispatch_event_source(es_name, es_ctx, options~) catch {
+	:3719	          let rows = tx.query(qsql, [@driver.SqlValue::Int(entry.id)]) catch {
+	:3763	            spec.host_entity,
+	:3939	          spec.host_entity,
+	:3958	            .compare_and_set_record_in_tx(
+	:3961	              spec.host_entity,
+	:3967	                spec.host_entity,
+src/async_computations/scheduled_trigger.mbt:4313: async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
+	:4343	          proc.host_entity,
+	:4530	        proc.host_entity,
+	:4544	          .compare_and_set_record_in_tx(
+	:4547	            proc.host_entity,
+	:4558	              proc.host_entity,
+	:4626	      .set_global_value_in_tx(
+## 2. on_schedule_timer and the two functions it writes with
+src/async_computations/scheduled_trigger.mbt:386: async fn upsert_scheduled_trigger_in_tx(
+	:386	async fn upsert_scheduled_trigger_in_tx(
+	:401	  let sql = "INSERT INTO " +
+	:511	  let _ = tx.execute(sql, [
+src/async_computations/scheduled_trigger.mbt:534: async fn cancel_scheduled_trigger_by_key_in_tx(
+	:534	async fn cancel_scheduled_trigger_by_key_in_tx(
+	:541	  let sql = "UPDATE " +
+	:565	  let res = tx.execute(sql, [
+src/async_computations/scheduled_trigger.mbt:1074: pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(
+	:1084	    let _ = cancel_scheduled_trigger_by_key_in_tx(
+	:1092	  upsert_scheduled_trigger_in_tx(
+## 3. the external process hook
+src/async_computations/external_process.mbt:1110: pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
+	:1272	      let updated_recs = ctx.advance_external_process_fence(
+	:1292	        host_entity: proc.host_entity,
+## 4. the cleanup and the two reads (engine.mbt)
+src/async_computations/engine.mbt:900: pub async fn AsyncComputationEngine::list_tasks(
+	:914	  let rows = driver.query(sql, []) catch {
+src/async_computations/engine.mbt:929: pub async fn AsyncComputationEngine::find_task(
+	:945	  let rows = driver.query(sql, [@driver.SqlValue::Int(task_id)]) catch {
+src/async_computations/engine.mbt:1379: async fn cleanup_single_task_table_in_tx(
+	:1420	  let live_rows = tx.query(live_sql, []) catch {
+	:1494	    let cand_rows = tx.query(lock_sql, params) catch {
+	:1516	      let del_sql = "DELETE FROM " +
+	:1524	      let del_rows = tx.query(del_sql, chunk_params) catch {
+	:1536	    let del_sql = "DELETE FROM " +
+	:1542	    let del_rows = tx.query(del_sql, params) catch {
+	:1588	    controller.propagate_mutations_in_tx(
+## 5. handle.mbt: id and resolve_target_ids (none = no output)
+## 6. where these functions are called or named outside tests
+src/async_computations/engine.mbt:1379:async fn cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1729:          cleanup_single_task_table_in_tx(
+src/async_computations/managed_worker.mbt:576:        eng.drain_due_triggers(
+src/async_computations/managed_worker.mbt:586:        drain_due_triggers(
+src/async_computations/managed_worker.mbt:620:          eng.drain_due_triggers(
+src/async_computations/managed_worker.mbt:630:          drain_due_triggers(
+src/async_computations/managed_worker.mbt:661:  let trig_rep = self.poll_triggers_once(now_ms~, options~)
+src/async_computations/scheduled_trigger.mbt:4831:pub async fn drain_due_triggers(
+src/async_computations/scheduled_trigger.mbt:4841:  engine.drain_due_triggers(
+src/facade.mbt:1021:      eng.drain_due_triggers(
+src/facade.mbt:1031:      drain_due_triggers(
+src/runtime/scheduler.mbt:1304:async fn resolve_target_hosts(
+src/runtime/scheduler.mbt:2125:        let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+src/runtime/scheduler.mbt:2309:            let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+src/async_computations/engine.mbt:170:    controller.register_declared_computation(
+src/computations/extremum.mbt:2323:  self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2470:  self.core.resolve_target_ids(ctx, event)
+src/computations/extremum.mbt:2620:  self.core.resolve_target_ids(ctx, event)
+src/runtime/controller.mbt:1349:  self.registry.register_handle(cap, handle)
+src/runtime/controller.mbt:1362:  self.registry.register_declared_handle(handle)
+src/runtime/controller.mbt:3152:        hook.after_propagation_before_finalize(lent, detached_events(events))
+src/runtime/protocol.mbt:624:        hook.on_schedule_timer(tx, lent, request)
+src/runtime/protocol.mbt:2041:    self.inner.resolve_target_ids(lent, event)
+src/runtime/scheduler.mbt:1311:      let ids = handle.resolve_target_ids(ctx, event)
+## 7. who makes a context that may advance a fence, and who gives a pinned handle its id
+src/runtime/protocol.mbt:170:  priv allow_external_process_fence : Bool
+src/runtime/protocol.mbt:207:    allow_external_process_fence: false,
+src/runtime/protocol.mbt:233:    allow_external_process_fence: false,
+src/runtime/protocol.mbt:258:    allow_external_process_fence: true,
+src/runtime/protocol.mbt:277:    allow_external_process_fence: false,
+src/runtime/protocol.mbt:1488:    if !self.allow_external_process_fence {
+src/runtime/protocol.mbt:1927:  PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+src/runtime/protocol.mbt:1979:  pinned_id : String
+src/runtime/protocol.mbt:1988:  ctx.lend(@kernel.Cap::mint(), "computation", self.pinned_id, method_)
+src/runtime/protocol.mbt:1993:  self.pinned_id
+src/runtime/protocol.mbt:2199:        pinned_id: declared.id,
+src/runtime/protocol.mbt:2202:      let pinned_id = match declared_ids.get(key) {
+src/runtime/protocol.mbt:2212:      out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
