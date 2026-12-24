@@ -424,7 +424,6 @@ async fn MigrationEngine::run_migrate(
   let driver = controller.driver(@kernel.Cap::mint())
   let lock_guard = acquire_migration_lock(
     driver,
-    controller.now_ms(),
     lease_ttl_ms=options.lock_lease_ttl_ms,
     owner_id=options.lock_owner_id,
   ) catch {
@@ -442,10 +441,9 @@ async fn MigrationEngine::run_migrate(
 async fn heartbeat_lock_opt(
   lock_guard : MigrationLockGuard?,
   driver : &@driver.DatabaseDriver,
-  now_ms : Int64,
 ) -> Unit raise MigrationError {
   match lock_guard {
-    Some(guard_handle) => guard_handle.heartbeat(driver, now_ms)
+    Some(guard_handle) => guard_handle.heartbeat(driver)
     None => ()
   }
 }
@@ -683,7 +681,7 @@ async fn MigrationEngine::migrate_with_lock(
   ) = try {
     // Phase 1: pending -> schema-applied (pre-recompute additive DDL guarded by
     // BOTH `_MigrationOpLog_` and live catalog existence checks, outside main tx).
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     check_fault_opt(options.fault_injector, MigrationFaultPoint::AfterPending)
     validate_takeover_preserve_checks_before_phase1(
       controller,
@@ -703,7 +701,7 @@ async fn MigrationEngine::migrate_with_lock(
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     )
 
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::BeforeSchemaApplied,
@@ -720,7 +718,7 @@ async fn MigrationEngine::migrate_with_lock(
       })
       current_phase = MigrationPhase::SchemaApplied
     }
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterSchemaApplied,
@@ -779,7 +777,7 @@ async fn MigrationEngine::migrate_with_lock(
 
       // Phase 3..4 finalization tx: drop empty fact tables, reconcile constraints & indexes,
       // switch `_MigrationManifest_`, and advance durable phase -> `manifest-written`.
-      heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+      heartbeat_lock_opt(lock_guard, driver)
       let dropped = own.in_transaction(
         async fn(f) {
           @driver.with_transaction(
@@ -1025,7 +1023,7 @@ async fn MigrationEngine::migrate_with_lock(
     own.model_hash = next_manifest.model_hash
 
     // Phase 5: main tx has committed (`manifest-written`); finalize `_MigrationRunState_` to `succeeded`.
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterManifestWrittenPostCommit,

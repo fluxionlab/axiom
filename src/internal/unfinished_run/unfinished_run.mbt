@@ -20,6 +20,12 @@ pub let current_manifest_key : String = "current"
 pub let changes_logged_op_key : String = "run:says-what-it-has-changed"
 
 ///|
+/// In the log of a run from its beginning: what follows is the hash of the model
+/// the database had then. Runs begun by an earlier version of the framework have
+/// none.
+pub let from_model_op_prefix : String = "run:from-the-model:"
+
+///|
 /// The version before has attached since the run last began: rows may be new, or
 /// other than they were when a batch read them. The run starts over then.
 pub let attached_op_key : String = "run:the-version-before-has-attached"
@@ -172,6 +178,22 @@ fn has_switched(phase : String) -> Bool {
 }
 
 ///|
+/// Whether somebody else has given the database a manifest since the run began: it
+/// is the one of the run, which has not switched it yet, or a third one. The run
+/// is over then. What it has filled may be what the application has written since,
+/// and is left alone; whoever starts is of that manifest, not the version before.
+pub fn LockedRun::is_superseded(self : LockedRun) -> Bool {
+  guard self.model_hash is Some(there) && !has_switched(self.phase) else {
+    return false
+  }
+  match
+    self.op_keys.iter().find_first(key => key.has_prefix(from_model_op_prefix)) {
+    Some(from) => from != from_model_op_prefix + there
+    None => there == self.target_model_hash
+  }
+}
+
+///|
 /// Whether the version before has attached since the run last began.
 pub fn LockedRun::is_attached(self : LockedRun) -> Bool {
   self.op_keys.contains(attached_op_key)
@@ -213,6 +235,44 @@ pub fn LockedRun::has_begun_without_saying(self : LockedRun) -> Bool {
 }
 
 ///|
+/// How many of the tables `names` the database has.
+async fn count_there(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  names : Array[String],
+) -> Int32 raise @driver.DriverError {
+  let list = names.map(name => "'\{name}'").join(", ")
+  query(
+    match dialect {
+      Sqlite =>
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (\{list})"
+      Postgres =>
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN (\{list})"
+    },
+    [],
+  ).length()
+}
+
+///|
+/// For whoever is to write another manifest, in the transaction that does: the run
+/// that has not succeeded, locked. A database that was never migrated has none.
+pub async fn lock_run_before_manifest(
+  tx : &@driver.TransactionConn,
+) -> LockedRun? raise @driver.DriverError {
+  let names = [run_state_table_name, op_log_table_name, manifest_table_name]
+  let there = count_there(
+    tx.dialect(),
+    (sql, params) => tx.query(sql, params),
+    names,
+  )
+  if there < names.length() {
+    None
+  } else {
+    lock_run(tx)
+  }
+}
+
+///|
 /// Whether there is a run that has neither finished nor switched the manifest. A
 /// database without the tables of runs, or without a manifest, has none.
 async fn has_unfinished(
@@ -220,17 +280,8 @@ async fn has_unfinished(
 ) -> Bool raise @driver.DriverError {
   let d = driver.dialect()
   let names = [run_state_table_name, op_log_table_name, manifest_table_name]
-  let list = names.map(name => "'\{name}'").join(", ")
-  let there = driver.query(
-    match d {
-      Sqlite =>
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (\{list})"
-      Postgres =>
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN (\{list})"
-    },
-    [],
-  )
-  if there.length() < names.length() {
+  let there = count_there(d, (sql, params) => driver.query(sql, params), names)
+  if there < names.length() {
     return false
   }
   let rows = driver.query(
@@ -268,7 +319,8 @@ pub async fn attach_version_before(
       guard lock_run(tx) is Some(run) && !has_switched(run.phase) else {
         return None
       }
-      if accepted is Some(_) && accepted != run.model_hash {
+      if (accepted is Some(_) && accepted != run.model_hash) ||
+        run.is_superseded() {
         return None
       }
       let found = run.changed()

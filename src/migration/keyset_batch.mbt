@@ -611,7 +611,7 @@ async fn run_batched_short_tx_phase2(
   // task invalidation, state left under the id of a computation by another target, entity
   // identity indexes) — runs once before batch 1.
   if cp.stage == "init" {
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     let stage0_invalidated = steps.step(async fn(tx, _) {
       assert_computation_takeover_in_tx(
         controller.storage(@kernel.Cap::mint()),
@@ -683,7 +683,7 @@ async fn run_batched_short_tx_phase2(
       // Fast path: set-based parameterized SQL backfill when starting fresh on this item
       let mut done_with_bf = false
       if cp.last_id is None {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        heartbeat_lock_opt(lock_guard, driver)
         let used_set_sql = steps.step(async fn(tx, writes) {
           if try_backfill_fact_property_set_sql_in_tx(
               controller,
@@ -720,7 +720,7 @@ async fn run_batched_short_tx_phase2(
       // Keyset batched short-transaction fallback (e.g. NamedGenerator)
       let is_rel = tm.is_relation_or_relation_view(bf.record_name)
       while !done_with_bf {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        heartbeat_lock_opt(lock_guard, driver)
         let (rows_read, finished_item) = steps.step(async fn(tx, writes) {
           let base_match = if is_rel {
             @storage.MatchExp::All
@@ -807,7 +807,7 @@ async fn run_batched_short_tx_phase2(
     }
 
     // Transition checkpoint from "fact-backfill" -> "recompute"
-    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+    heartbeat_lock_opt(lock_guard, driver)
     steps.step(async fn(tx, _) -> Unit {
       let next_cp : MigrationBatchCheckpoint = {
         stage: "recompute",
@@ -860,7 +860,7 @@ async fn run_batched_short_tx_phase2(
       let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
       // One transaction: a number is given only when all there are are known.
       if comp_manifest.computation_type == "ScopedSequence" {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        heartbeat_lock_opt(lock_guard, driver)
         steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
           writes.had_counters = steps.has_counters_in_tx(tx, comp_manifest)
           seeded = seeded +
@@ -919,7 +919,7 @@ async fn run_batched_short_tx_phase2(
 
       // 2a. TakeoverPreserveExisting: validate & sync atomically per item using Keyset pagination
       if is_preserve_takeover {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        heartbeat_lock_opt(lock_guard, driver)
         steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
           validate_and_sync_takeover_preserve_existing_in_tx(
             controller,
@@ -956,7 +956,7 @@ async fn run_batched_short_tx_phase2(
             let sm_op_key = "recompute:sm-state:" + item.computation_id
             if cp.last_id is None &&
               !is_migration_op_complete(driver, run.id, sm_op_key) {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+              heartbeat_lock_opt(lock_guard, driver)
               steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
                 let remap_events = writes.events
                 match meta.state_graph_mapping_by_ctx.get(item.data_context) {
@@ -1055,7 +1055,7 @@ async fn run_batched_short_tx_phase2(
       }
 
       if !item.rebuild_output {
-        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        heartbeat_lock_opt(lock_guard, driver)
         steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
           let next_cp : MigrationBatchCheckpoint = {
             stage: "recompute",
@@ -1110,7 +1110,7 @@ async fn run_batched_short_tx_phase2(
               .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+              heartbeat_lock_opt(lock_guard, driver)
               let (rows_read, inv_cnt, finished_item) = steps.step(
                 by=Some(comp_manifest),
                 async fn(tx, writes) {
@@ -1214,7 +1214,7 @@ async fn run_batched_short_tx_phase2(
             }
           }
           _ => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+            heartbeat_lock_opt(lock_guard, driver)
             let inv_cnt = steps.step(by=Some(comp_manifest), async fn(
               tx,
               writes,
@@ -1327,7 +1327,7 @@ async fn run_batched_short_tx_phase2(
               .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+              heartbeat_lock_opt(lock_guard, driver)
               let (rows_read, finished_item) = steps.step(
                 by=Some(comp_manifest),
                 async fn(tx, writes) {
@@ -1445,7 +1445,7 @@ async fn run_batched_short_tx_phase2(
             }
             let mut done_item = false
             while !done_item {
-              heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+              heartbeat_lock_opt(lock_guard, driver)
               let (rows_read, finished_item) = steps.step(
                 by=Some(comp_manifest),
                 async fn(tx, writes) {
@@ -1540,7 +1540,7 @@ async fn run_batched_short_tx_phase2(
             }
           }
           @runtime.ComputationTarget::Global(_) => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+            heartbeat_lock_opt(lock_guard, driver)
             steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
               let batch_events = writes.events
               let pstate = if is_state_machine {
@@ -1589,7 +1589,7 @@ async fn run_batched_short_tx_phase2(
             })
           }
           _ => {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+            heartbeat_lock_opt(lock_guard, driver)
             steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
               let pstate = if is_state_machine {
                 read_persisted_sm_state_in_tx(
@@ -1655,7 +1655,7 @@ async fn run_batched_short_tx_phase2(
 
       match target {
         @runtime.ComputationTarget::Global(_) => {
-          heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+          heartbeat_lock_opt(lock_guard, driver)
           steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
             clear_computation_internal_cache_in_tx(
               controller.storage(@kernel.Cap::mint()),
@@ -1712,7 +1712,7 @@ async fn run_batched_short_tx_phase2(
           )
           let mut done_item = false
           while !done_item {
-            heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+            heartbeat_lock_opt(lock_guard, driver)
             let (rows_read, used_set_sql, finished_item) = steps.step(
               by=Some(comp_manifest),
               async fn(tx, writes) {
@@ -1843,7 +1843,7 @@ async fn run_batched_short_tx_phase2(
         }
         _ => {
           // Entity/Relation targets are routed to atomic mode by `has_atomic_rollback_coupling`.
-          heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+          heartbeat_lock_opt(lock_guard, driver)
           steps.step(by=Some(comp_manifest), async fn(tx, _) -> Unit {
             let next_cp : MigrationBatchCheckpoint = {
               stage: "recompute",
@@ -1867,7 +1867,7 @@ async fn run_batched_short_tx_phase2(
   }
 
   // Stage 3: advance durable phase -> `computation-applied`
-  heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+  heartbeat_lock_opt(lock_guard, driver)
   steps.step(async fn(tx, _) {
     check_fault_opt(
       fault_injector,

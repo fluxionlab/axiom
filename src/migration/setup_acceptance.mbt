@@ -1020,6 +1020,10 @@ pub fn MigrationEngine::build_manifest(
 ///|
 /// Records the current schema's `_MigrationManifest_` baseline on an already-initialized
 /// database after verifying the live catalog satisfies the declared schema superset.
+///
+/// Raises `MigrationError::UnfinishedMigration` while a migration has not finished:
+/// the catalog has all it adds from its first steps on, long before the values are
+/// there. Finish it or discard it first.
 pub async fn MigrationEngine::create_migration_baseline(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -1036,6 +1040,8 @@ async fn MigrationEngine::run_create_baseline(
 ) -> MigrationManifest raise MigrationError {
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   let declared = self.build_manifest(controller.schema)
+  // Also here, as what the run has not done yet would be told as violations.
+  refuse_manifest_beside_unfinished_run(controller.driver(@kernel.Cap::mint()))
   let catalog_violations = find_catalog_superset_violations(
     controller.storage(@kernel.Cap::mint()),
     controller.driver(@kernel.Cap::mint()),
@@ -1253,6 +1259,8 @@ async fn accept_database(
 ) -> (SetupManifestMode, String)? raise MigrationError {
   guard load_migration_manifest(driver) is Some(stored) else {
     if options.install {
+      // Before a table is made. The manifest is saved by the same rule at the end.
+      refuse_manifest_beside_unfinished_run(driver)
       return None
     }
     if has_existing_database_state(introspect_database_catalog(driver)) {

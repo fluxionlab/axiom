@@ -634,11 +634,7 @@ async test "a migration whose lock somebody has taken over stops at its next tra
             meanwhile: () => {
               roc_expire(driver)
               taken = Some(
-                acquire_migration_lock(
-                  elsewhere,
-                  @driver.current_time_ms(),
-                  owner_id=Some("the other"),
-                ),
+                acquire_migration_lock(elsewhere, owner_id=Some("the other")),
               )
               there = roc_all(driver)
             },
@@ -697,7 +693,6 @@ async test "a migration that is on its way is not discarded" {
     }
     let lock = acquire_migration_lock(
       driver,
-      @driver.current_time_ms(),
       owner_id=Some("the one that migrates"),
     )
     let elsewhere = roc_elsewhere(driver)
@@ -728,4 +723,51 @@ async test "a migration that is on its way is not discarded" {
       elsewhere.close()
     }
   })
+}
+
+///|
+/// The clock of `Controller::new` stands at 0 until somebody sets it. On SQLite
+/// nothing but the lease tells another process that this one migrates.
+async test "a migration under a clock that stands still is not discarded, and is taken over when it has stopped" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  roc_install(driver, Some("adds"))
+  let elsewhere = roc_elsewhere(driver)
+  let next = roc_controller(driver, "adds")
+  assert_eq(next.now_ms(), 0L)
+  let mut met = 0
+  let seen : Array[String] = []
+  let points : RocPoints = {
+    inner: driver,
+    met: 0,
+    at: 1,
+    meanwhile: () => {
+      met = met + 1
+      let discarded = btv_discard(elsewhere)
+      seen.push(roc_short(discarded))
+      let lease = load_migration_lock_lease(driver).unwrap()
+      let now = @driver.current_time_ms()
+      assert_true(lease.expires_at > now && lease.heartbeat_at <= now)
+    },
+    failed: None,
+  }
+  // Where it would stop if its process were killed: the lease stays.
+  assert_eq(
+    btv_migrate(
+      MigrationEngine::new(),
+      roc_controller(points, "adds"),
+      batch_size=1,
+    ),
+    "ok",
+  )
+  assert_eq((points.failed, met, seen), (None, 1, ["MigrationLockBusy"]))
+  let left = acquire_migration_lock(
+    elsewhere,
+    now_ms=@driver.current_time_ms() - 30001L,
+    owner_id=Some("the one that was killed"),
+  )
+  left.advisory_handle.release()
+  let taken = acquire_migration_lock(driver)
+  taken.release(driver)
+  elsewhere.close()
+  driver.close()
 }

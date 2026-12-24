@@ -431,6 +431,8 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   let db_path = "/tmp/axiom_c01_06_lock_" + @driver.test_pg_wt_hash() + ".db"
   lock_test_reset_sqlite_file_db(db_path)
 
+  // It stands still all along, as the one of `Controller::new` does: the lease is by
+  // the time of the machine.
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
   let engine = MigrationEngine::new()
   let s1 = build_lock_contract_v1_schema()
@@ -520,14 +522,15 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   assert_true(saw_bad_owner)
 
   // 3. Cross-process active lease contention (Layer 2 blocks without Layer 1 held) & zero Layer 1 leak
+  let there_since = @driver.current_time_ms()
   let _ = drv_a.execute(
     "INSERT INTO \"_MigrationLock_\" (\"lock_key\", \"owner_id\", \"acquired_at\", \"heartbeat_at\", \"expires_at\") VALUES (?, ?, ?, ?, ?)",
     [
       @driver.SqlValue::Int(migration_advisory_lock_key),
       @driver.SqlValue::Text("remote-pod-alpha"),
-      @driver.SqlValue::Int(10000L),
-      @driver.SqlValue::Int(10000L),
-      @driver.SqlValue::Int(40000L),
+      @driver.SqlValue::Int(there_since),
+      @driver.SqlValue::Int(there_since),
+      @driver.SqlValue::Int(there_since + 3600000L),
     ],
   )
   // dry_run does NOT block on active lease
@@ -564,8 +567,12 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     "remote-pod-alpha",
   )
 
-  // 4. TTL expiration takeover (`now_ms == expires_at`) + in-flight Layer 1 contention + heartbeat renewal
-  clock.set(40000L)
+  // 4. TTL expiration takeover + in-flight Layer 1 contention + heartbeat renewal
+  let expired_at = @driver.current_time_ms()
+  let _ = drv_a.execute("UPDATE \"_MigrationLock_\" SET \"expires_at\" = ?", [
+    @driver.SqlValue::Int(expired_at),
+  ])
+  let mut taken_at = 0L
   let sqlite_b = @driver.SqliteDriver::open(db_path)
   let drv_b : &@driver.DatabaseDriver = sqlite_b
   let ctrl_b_v2 = build_lock_contract_controller(s2, drv_b, clock)
@@ -582,12 +589,14 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
         sql_substring: "CREATE TABLE IF NOT EXISTS \"_MigrationRunState_\"",
         fired: false,
         callback: async fn() {
-          // Verify lease was taken over by pod-beta at t=40000 with TTL=5000
+          // Verify lease was taken over by pod-beta with TTL=60000
           let lease1 = load_migration_lock_lease(drv_b).unwrap()
           assert_eq(lease1.owner_id, "pod-beta")
-          assert_eq(lease1.acquired_at, 40000L)
-          assert_eq(lease1.heartbeat_at, 40000L)
-          assert_eq(lease1.expires_at, 45000L)
+          taken_at = lease1.acquired_at
+          assert_true(
+            taken_at >= expired_at && taken_at <= @driver.current_time_ms(),
+          )
+          assert_eq(lease1.expires_at, lease1.heartbeat_at + 60000L)
           observed_initial_lease = true
 
           // dry_run on sqlite_b succeeds concurrently
@@ -625,8 +634,8 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
           }
           assert_eq(sqlite_b.active_advisory_lock_count(), 0)
 
-          // Advance clock so post-DDL heartbeat visibly extends heartbeat_at and expires_at
-          clock.advance(2000L)
+          // So that the post-DDL heartbeat visibly extends heartbeat_at and expires_at
+          @async.sleep(5)
         },
       },
       LockProbeHook::{
@@ -635,9 +644,9 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
         callback: async fn() {
           let lease2 = load_migration_lock_lease(drv_b).unwrap()
           assert_eq(lease2.owner_id, "pod-beta")
-          assert_eq(lease2.acquired_at, 40000L)
-          assert_eq(lease2.heartbeat_at, 42000L)
-          assert_eq(lease2.expires_at, 47000L)
+          assert_eq(lease2.acquired_at, taken_at)
+          assert_true(lease2.heartbeat_at > taken_at)
+          assert_eq(lease2.expires_at, lease2.heartbeat_at + 60000L)
           observed_heartbeat_renewed = true
         },
       },
@@ -648,7 +657,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     ctrl_a_v2,
     options=MigrationOptions::new(
       approved_diff=Some(approved_12),
-      lock_lease_ttl_ms=5000L,
+      lock_lease_ttl_ms=60000L,
       lock_owner_id=Some("pod-beta"),
     ),
   )
@@ -669,7 +678,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   // 5. Fenced `owner_id` heartbeat & release (stale holder CANNOT extend or delete new owner's lease)
   let guard_old = acquire_migration_lock(
     drv_a,
-    50000L,
+    now_ms=50000L,
     lease_ttl_ms=1000L,
     owner_id=Some("pod-old"),
   )
@@ -683,7 +692,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   try {
     let _ = acquire_migration_lock(
       drv_b,
-      50500L,
+      now_ms=50500L,
       lease_ttl_ms=5000L,
       owner_id=Some("pod-new"),
     )
@@ -701,7 +710,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   // At expiry (51000 >= 51000): pod-new atomically takes over `_MigrationLock_`
   let guard_new = acquire_migration_lock(
     drv_b,
-    51000L,
+    now_ms=51000L,
     lease_ttl_ms=5000L,
     owner_id=Some("pod-new"),
   )
@@ -712,7 +721,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
 
   // Stale pod-old wakes up: fenced heartbeat MUST fail with MigrationLockBusy and NOT touch pod-new's lease
   let mut saw_stale_hb_busy = false
-  guard_old.heartbeat(drv_a, 51500L) catch {
+  guard_old.heartbeat(drv_a, now_ms=51500L) catch {
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, ..) => {
       assert_eq(lock_key, migration_advisory_lock_key)
       assert_eq(holder_id, Some("pod-new"))
@@ -777,8 +786,8 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
             "UPDATE \"_MigrationLock_\" SET \"owner_id\" = ?, \"heartbeat_at\" = ?, \"expires_at\" = ? WHERE \"lock_key\" = ?",
             [
               @driver.SqlValue::Text("stealer-pod"),
-              @driver.SqlValue::Int(60000L),
-              @driver.SqlValue::Int(90000L),
+              @driver.SqlValue::Int(@driver.current_time_ms()),
+              @driver.SqlValue::Int(@driver.current_time_ms() + 3600000L),
               @driver.SqlValue::Int(migration_advisory_lock_key),
             ],
           )
@@ -817,8 +826,10 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     load_latest_migration_run(drv_b).unwrap().status,
     MigrationRunStatus::Running,
   )
-  // Advance clock past stealer's expiry (90000L) so peer cleanly takes over and finishes v2->v3
-  clock.set(90000L)
+  // The stealer's lease expires, so peer cleanly takes over and finishes v2->v3
+  let _ = drv_b.execute("UPDATE \"_MigrationLock_\" SET \"expires_at\" = ?", [
+    @driver.SqlValue::Int(@driver.current_time_ms()),
+  ])
   let ctrl_b_v3 = build_lock_contract_controller(s3, drv_b, clock)
   let plan_23 = engine.migrate(
     ctrl_b_v3,

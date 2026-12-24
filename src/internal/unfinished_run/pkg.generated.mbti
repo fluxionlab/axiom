@@ -20,7 +20,11 @@ pub let changes_logged_op_key : String
 
 pub let current_manifest_key : String
 
+pub let from_model_op_prefix : String
+
 pub async fn lock_run(&@driver.TransactionConn, id? : String) -> LockedRun? raise @driver.DriverError
+
+pub async fn lock_run_before_manifest(&@driver.TransactionConn) -> LockedRun? raise @driver.DriverError
 
 pub let manifest_table_name : String
 
@@ -57,6 +61,7 @@ pub struct LockedRun {
 pub fn LockedRun::changed(Self) -> ChangedByRun
 pub fn LockedRun::has_begun_without_saying(Self) -> Bool
 pub fn LockedRun::is_attached(Self) -> Bool
+pub fn LockedRun::is_superseded(Self) -> Bool
 
 // Type aliases
 

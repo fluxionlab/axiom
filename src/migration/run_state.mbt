@@ -790,12 +790,13 @@ async fn begin_migration_run(
       ],
     )
     // With the note that its steps say what they change.
-    mark_migration_op_complete_in_tx(
-      tx,
-      run.id,
-      @unfinished_run.changes_logged_op_key,
-      ts,
-    )
+    for
+      key in [
+        @unfinished_run.changes_logged_op_key,
+        @unfinished_run.from_model_op_prefix + model_hash,
+      ] {
+      mark_migration_op_complete_in_tx(tx, run.id, key, ts)
+    }
     run
   })
   { driver, lock, run, model_hash, }
@@ -1013,7 +1014,9 @@ async fn finish_migration_run_in_tx(
 ///
 /// Refuses to delete succeeded runs, and raises
 /// `MigrationError::UnfinishedMigration` for a run that has changed what the
-/// version before it reads or writes: nothing of that is changed back. A run that
+/// version before it reads or writes: nothing of that is changed back. When somebody
+/// else has given the database another manifest since the run began, only the run is
+/// forgotten, and all it has filled stays. A run that
 /// is on its way is not discarded either: `MigrationError::MigrationLockBusy` says
 /// who has the lock of the migration, and on SQLite until when.
 pub async fn discard_unfinished_migration_run(
@@ -1027,7 +1030,7 @@ pub async fn discard_unfinished_migration_run(
   }
   ensure_migration_control_tables(driver)
   ensure_migration_manifest_table(driver)
-  let lock = acquire_migration_lock(driver, @driver.current_time_ms())
+  let lock = acquire_migration_lock(driver)
   errdefer (@async.protect_from_cancel(async fn() { lock.release(driver) }) catch {
     _ => ()
   })
@@ -1042,11 +1045,15 @@ pub async fn discard_unfinished_migration_run(
         message="Cannot discard completed migration run '\{migration_id}'",
       )
     }
-    let changed = run.changed()
-    if !changed.changed.is_empty() {
-      raise changed_by_run_error(changed, "Cannot discard")
+    // What the run has filled is then of the model the database has, and may be
+    // what the application has written since.
+    if !run.is_superseded() {
+      let changed = run.changed()
+      if !changed.changed.is_empty() {
+        raise changed_by_run_error(changed, "Cannot discard")
+      }
+      start_over_in_tx(tx, migration_id, run.op_keys, changed=false)
     }
-    start_over_in_tx(tx, migration_id, run.op_keys, changed=false)
     keep_made_by_discarded_run_in_tx(tx, migration_id)
     let d = tx.dialect()
     for

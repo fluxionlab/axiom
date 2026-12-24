@@ -204,9 +204,13 @@ fn resolve_migration_lock_owner_id(
 /// - SQLite: Layer 1 in-process `try_acquire_advisory_lock(lock_key)` followed by Layer 2
 ///   atomic claim on `_MigrationLock_` (succeeding iff absent or `expires_at <= now_ms`);
 ///   on Layer 2 contention or error, Layer 1 is immediately released before raising.
+///
+/// The lease is by the time of the machine, here and in `heartbeat`, and never by the
+/// `Clock` of the application, which may stand still: another process has to see when
+/// this one has stopped. Only tests give `now_ms`.
 async fn acquire_migration_lock(
   driver : &@driver.DatabaseDriver,
-  now_ms : Int64,
+  now_ms~ : Int64 = @driver.current_time_ms(),
   lock_key~ : Int64 = migration_advisory_lock_key,
   lease_ttl_ms~ : Int64 = default_migration_lock_lease_ttl_ms,
   owner_id~ : String? = None,
@@ -403,12 +407,11 @@ async fn acquire_migration_lock(
 
 ///|
 /// Refreshes the active migration lock lease heartbeat (fenced by `owner_id` on SQLite;
-/// verifies session-lock liveness on PostgreSQL). Reads `now_ms` directly without touching
-/// `_MigrationRunState_` monotonic `next_ts()`.
+/// verifies session-lock liveness on PostgreSQL).
 async fn MigrationLockGuard::heartbeat(
   self : MigrationLockGuard,
   driver : &@driver.DatabaseDriver,
-  now_ms : Int64,
+  now_ms~ : Int64 = @driver.current_time_ms(),
 ) -> Unit raise MigrationError {
   if self.released {
     return
