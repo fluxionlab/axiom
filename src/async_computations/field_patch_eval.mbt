@@ -480,7 +480,8 @@ fn json_value_to_sql_value(
             @storage.ColumnLogicalKind::Text
             | @storage.ColumnLogicalKind::Custom(_) =>
               @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
-            Bool | Bytes => @exact_int.value_from_json_number(n, repr)
+            // A number written for one of these is refused.
+            Bool | Bytes => @driver.SqlValue::Float(n)
           }
         None => @exact_int.value_from_json_number(n, repr)
       }
@@ -505,7 +506,8 @@ fn lookup_dotted_in_fields_or_json(
   }
   // `fields` has the numbers of `root_json` as they are read without regard to what they are for.
   if root_json is Some(Object(map)) &&
-    map.get(path) is Some(Number(_) as number) {
+    map.get(path) is Some(Number(_) as number) &&
+    !(target_col is Some({ logical_kind: Bool | Bytes, .. })) {
     return json_value_to_sql_value(number, target_col, reading~)
   }
   match fields.get(path) {

@@ -1383,8 +1383,9 @@ fn deletes_row(
 
 ///|
 /// `deletes_row` for a patch that is written before the row is deleted, or because it does not
-/// delete it. A boolean column is given the boolean the value is: PostgreSQL has no other way to
-/// store `2` or `'00'` there. The scheduler and a rebuild by the migration both ask here.
+/// delete it. The column is given the boolean the value is, as its kind writes one: PostgreSQL has
+/// no other way to store `2` in a boolean column or `'true'` in one of integers. The scheduler and
+/// a rebuild by the migration both ask here.
 pub fn settle_deletion(
   storage : @storage.ERStorage,
   record_name : String,
@@ -1402,9 +1403,14 @@ pub fn settle_deletion(
         .get_relation(table_map.resolve_base_relation_name(record_name))
         .map(relation => relation.column_by_property)
     }
-    if columns is Some(columns) &&
-      columns.get(gone) is Some({ logical_kind: Bool, .. }) {
-      patch[gone] = Bool(deletes)
+    if columns is Some(columns) && columns.get(gone) is Some(column) {
+      patch[gone] = match (column.logical_kind, value) {
+        (Bool, _) => Bool(deletes)
+        (Int | Decimal(..), _) => Int(if deletes { 1L } else { 0L })
+        (Float, _) => Float(if deletes { 1.0 } else { 0.0 })
+        (Text, Decimal(number)) => Text(number.to_string())
+        _ => value
+      }
     }
   }
   deletes

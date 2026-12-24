@@ -388,7 +388,23 @@ async test "a value deletes the row when the column holds it as true" {
 ///|
 async test "a row that is written with a value of _isDeleted_ is deleted by every one that is true" {
   let gone = @core.hard_deletion_property_name
+  let decimal = (text : String) => {
+    @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+  }
+  let columns = [
+    @core.Property::boolean(gone, nullable=true),
+    @core.Property::int(gone, nullable=true),
+    @core.Property::float(gone, nullable=true),
+    @core.Property::decimal(gone, precision=6, scale=2, nullable=true),
+    @core.Property::string(gone, nullable=true),
+  ]
   let given : Array[(@driver.SqlValue, Bool)] = [
+    (Bool(true), true),
+    (Text("true"), true),
+    (decimal("0.5"), true),
+    (Bool(false), false),
+    (Text("off"), false),
+    (decimal("0.00"), false),
     (Text("2"), true),
     (Text("007"), true),
     (Float(0.5), true),
@@ -454,16 +470,24 @@ async test "a row that is written with a value of _isDeleted_ is deleted by ever
         2,
       ),
     ]
-    for i, way in ways {
-      css_on_both("adr_written", async fn(db) {
-        let (outcome, left) = adr_own(db, way.1, way.0)
-        let rows = left[way.2]
-        let kept = if deletes { 0 } else { 1 }
-        assert_eq(
-          (i, value, outcome, rows),
-          (i, value, "accepted", (kept, Some(Int(kept.to_int64())))),
-        )
-      })
+    for deletion in columns {
+      for i, way in ways {
+        css_on_both("adr_written", async fn(db) {
+          let (outcome, left) = adr_own(db, way.1, way.0, deletion~)
+          let rows = left[way.2]
+          let kept = if deletes { 0 } else { 1 }
+          assert_eq(
+            (deletion.kind, i, value, outcome, rows),
+            (
+              deletion.kind,
+              i,
+              value,
+              "accepted",
+              (kept, Some(Int(kept.to_int64()))),
+            ),
+          )
+        })
+      }
     }
   }
 }
