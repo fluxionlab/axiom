@@ -52,6 +52,7 @@ fn pot_two(
   second : @core.ExternalProcessSpec,
   checks~ : Array[@core.ScalarExpr] = [],
   required~ : Array[String] = [],
+  many~ : @core.BoolExp = pot_is("n", Gt(pot_json(Json::number(9)))),
 ) -> @core.SchemaModule {
   let view = fn(name : String, match_exp : @core.BoolExp) {
     @core.Entity::new(
@@ -81,7 +82,7 @@ fn pot_two(
       @core.Entity::new("Owner", properties=[@core.Property::string("kind")]),
       view("OpenJob", pot_kind(["open"])),
       view("ClosedJob", pot_kind(["closed"])),
-      view("ManyJob", pot_is("n", Gt(pot_json(Json::number(9))))),
+      view("ManyJob", many),
       @core.Entity::new(
         "Work",
         merged=Some(
@@ -500,5 +501,83 @@ test "processes of one state that a constraint may keep apart are accepted" {
     "a column that is never empty",
     pot_two(none, none, required=["note"]),
   )
+  cases.done()
+}
+
+///|
+/// A list of conditions may have any length: it is gone over, not gone into by a call for each.
+test "processes of one state with long conditions are looked at to the end" {
+  let cases = DweCases::new()
+  let on = fn(condition : @core.BoolExp, host : String) {
+    pot_process(host~, trigger_match=Some(condition), on_completed=[
+      pot_set(Json::string("done")),
+    ])
+  }
+  let refused = ["InvalidExternalProcess", "first", "second", "queued"]
+  let is_ = (n : Int32) => {
+    pot_is("n", @core.MatchOp::eq(Json::number(n.to_double())))
+  }
+  let is_not = (n : Int32) => {
+    pot_is("n", @core.MatchOp::ne(Json::number(n.to_double())))
+  }
+  for each_to_those_before in [true, false] {
+    let joined = fn(
+      terms : Array[@core.BoolExp],
+      join : (@core.BoolExp, @core.BoolExp) -> @core.BoolExp,
+    ) {
+      if each_to_those_before {
+        terms[1:].iter().fold(init=terms[0], join)
+      } else {
+        terms
+        .rev_iter()
+        .fold(init=@core.BoolExp::False, (all, term) => {
+          if all is False {
+            term
+          } else {
+            join(term, all)
+          }
+        })
+      }
+    }
+    let all = terms => joined(terms, (a, b) => And(a, b))
+    let any = terms => joined(terms, (a, b) => Or(a, b))
+    let name = if each_to_those_before { "left" } else { "right" }
+    let none = all(Array::makei(20000, n => is_not(3 * n)))
+    let one = any(Array::makei(5000, n => is_(3 * n)))
+    let first = on(True, "ManyJob")
+    cases.refused(
+      "\{name}: none of many, twice",
+      pot_two(on(none, "Job"), on(none, "Job")),
+      refused,
+    )
+    cases.refused(
+      "\{name}: the view has none of many",
+      pot_two(first, on(is_(1), "Job"), many=none),
+      refused,
+    )
+    cases.refused(
+      "\{name}: the last of many",
+      pot_two(on(one, "Job"), on(is_(14997), "Job")),
+      refused,
+    )
+    cases.refused(
+      "\{name}: the view has the last of many",
+      pot_two(on(is_(14997), "Job"), first, many=one),
+      refused,
+    )
+    cases.compiles(
+      "\{name}: not one of many",
+      pot_two(on(one, "Job"), on(is_(1), "Job")),
+    )
+    let choices = fn(count : Int32) {
+      let each = Array::makei(count, n => {
+        @core.BoolExp::Or(is_(3 * n), is_not(3 * n))
+      })
+      pot_two(on(all(each), "Job"), on(True, "Job"))
+    }
+    cases.refused("\{name}: many choices", choices(300), refused)
+    // More work than is done for it, which shows nothing.
+    cases.compiles("\{name}: too many choices", choices(5000))
+  }
   cases.done()
 }
