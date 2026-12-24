@@ -542,7 +542,7 @@ async fn btr_run(
 ///|
 async test "a stopped migration on SQLite leaves the version before all, or is finished" {
   let tally = btr_run(
-    20261225UL,
+    20261232UL,
     30,
     6,
     () => @driver.SqliteDriver::open_memory(),

@@ -341,7 +341,7 @@ async fn rrk_refused(
 ) -> String raise Error {
   guard text.contains("the schema does not allow: ") else { return text }
   let rest = text.split("the schema does not allow: ").collect()[1].to_owned()
-  let mut out = rest.split(". The migration does not choose").collect()[0].to_owned()
+  let mut out = rest.split(". Nothing of them has been changed").collect()[0].to_owned()
   if introspect_database_catalog(driver).tables.contains("rel_Ra") {
     let rows = driver.query(
       "SELECT \"id\", \"source_id\", \"target_id\" FROM \"rel_Ra\"",
