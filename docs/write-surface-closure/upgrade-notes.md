@@ -353,7 +353,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
-- 目标是几列的自定义计算与异步计算，建行之后没有随依赖重算（第 5.7 节）。
+- 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
+- 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
 - 已应用的异步任务又应用了一次（第 6 节）。
 - 补丁把放不下的数存成了别的数（第 5.7 节）。
@@ -522,6 +523,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 ### 5.7 该算的都算，算出的数存不下就报错
 
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
+- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。绑定声明了依赖而内核取不出时（只声明了事件，或没有登记工厂），`setup` 报 `RuntimeError::Unsupported`，在定义里写明即可。
 - 目标有两列以上时不能用 `use_last_value`，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
 - **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
 - **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
@@ -537,6 +539,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；自己的工厂交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
 - 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
 - **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
+- **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：
+  - `cancel_trigger` 返回 `true`：这次到期此后不再写任何东西；有几个目标时，已提交的留下。返回 `false`：已经执行完，或没有这一条。
+  - PostgreSQL 上，取消一条正在执行的触发器、改它的宿主，要等执行者那个事务结束。**所以目标的处理函数里不要从另一条连接取消自己的触发器或改自己的宿主，会永远等下去**；经动作的写上下文改宿主没有问题，要改期用 `defer_scheduled_trigger`。
+  - 没有写的目标（只读的 `Get`、不落库又没有幂等键的事件源），取消之后仍可能调用处理函数，执行者消失时也可能多调用一次。
+  - 目标提交之后、提交后动作（`post_commit`）之前进程消失，动作不会自动补做，与普通派发相同。用 `Controller::rerun_post_commit` 补，现在也认事件源名。
+  - 前一个目标自己换了宿主的 fence 或删了宿主，后一个目标照常执行；换了 fence 的，`on_due_patches` 也照常做，以前跳过。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
