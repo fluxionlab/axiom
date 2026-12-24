@@ -93,3 +93,64 @@ async test "a dispatch tells the deferral that its action asked for, and tells i
     assert_eq(run(pg), wanted)
   })
 }
+
+///|
+priv struct RefusingHook {
+  told : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for RefusingHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RefusingHook with fn before_commit(
+  _self,
+  _tx,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RefusingHook with fn after_commit(
+  self,
+  operation,
+  _events,
+) {
+  self.told.push(operation)
+  raise @runtime.RuntimeError::Unsupported("refused")
+}
+
+///|
+impl @runtime.RuntimeHook for RefusingHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+async test "a recomputation that has committed says so where hooks refuse the commit, and tells each" {
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(deferring_schema(), sqlite)
+  let told : Array[String] = []
+  ctrl.register_hook(RefusingHook::{ told, })
+  ctrl.register_hook(RefusingHook::{ told, })
+  ctrl.setup()
+  let said = try ctrl.recompute_time_dependent() catch {
+    AfterCommitFailed(operation~, failures~) =>
+      "\{operation}: \{failures.map(failure => failure.message).join(", ")}"
+    _ => "another error"
+  } noraise {
+    _ => "nothing"
+  }
+  sqlite.close()
+  assert_eq(said, "recompute_time_dependent: refused, refused")
+  assert_eq(told, ["recompute_time_dependent", "recompute_time_dependent"])
+}

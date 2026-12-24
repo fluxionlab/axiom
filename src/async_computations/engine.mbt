@@ -1326,23 +1326,21 @@ pub async fn AsyncComputationEngine::handle_async_return(
         now_ms=Some(comp_ctx.now_ms),
       )
       controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
-      (AsyncReturnOutcome::Applied, emitted)
+      (AsyncReturnOutcome::Applied(post_commit_failures=[]), emitted)
     },
     options~,
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  if outcome == AsyncReturnOutcome::Applied {
-    let operation = op_name + ":" + task_id.to_string()
-    @runtime.raise_after_commit(
-      operation,
+  if outcome is Applied(post_commit_failures~) {
+    post_commit_failures.append(
       controller.notify_after_commit(
-        operation,
+        op_name + ":" + task_id.to_string(),
         @kept_events.KeptEvents::new(emitted),
-      ),
-    ) catch {
-      err => raise AsyncError::Runtime(err)
-    }
+      ) catch {
+        err => raise AsyncError::Runtime(err)
+      },
+    )
   }
   outcome
 }

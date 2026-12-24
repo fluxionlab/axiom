@@ -75,6 +75,9 @@ pub fn ExternalProcessOutcome::is_terminal(
 /// Idempotent settlement outcome returned by `settle_external_process` with generation-fenced idempotent settlement.
 /// Stale zombie workers and duplicate deliveries return `StaleAttemptIgnored` / `AlreadySettled`
 /// with zero side effects rather than raising exceptions.
+///
+/// `post_commit_failures` of `Applied` are the errors of the hooks that were told of the commit.
+/// The attempt is settled all the same.
 #derive(Eq, Debug)
 pub(all) enum SettleOutcome {
   Applied(
@@ -83,6 +86,7 @@ pub(all) enum SettleOutcome {
     record_id~ : String,
     attempt_fence~ : Int64,
     mutation_count~ : Int32,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
   StaleAttemptIgnored(
     process_name~ : String,
@@ -1964,6 +1968,7 @@ async fn settle_external_process_impl(
           record_id~,
           attempt_fence~,
           mutation_count=tx_events.length(),
+          post_commit_failures=[],
         ),
         tx_events,
       )
@@ -1972,17 +1977,16 @@ async fn settle_external_process_impl(
     err => raise AsyncError::Runtime(err)
   }
 
-  if committed_events.length() > 0 {
-    let operation = "settle_external_process:" + proc.name + ":" + record_id
-    @runtime.raise_after_commit(
-      operation,
+  if settle_outcome is Applied(post_commit_failures~, ..) &&
+    !committed_events.is_empty() {
+    post_commit_failures.append(
       controller.notify_after_commit(
-        operation,
+        "settle_external_process:" + proc.name + ":" + record_id,
         @kept_events.KeptEvents::new(committed_events),
-      ),
-    ) catch {
-      err => raise AsyncError::Runtime(err)
-    }
+      ) catch {
+        err => raise AsyncError::Runtime(err)
+      },
+    )
   }
   settle_outcome
 }

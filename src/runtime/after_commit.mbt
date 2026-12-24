@@ -63,7 +63,7 @@ pub async fn Controller::notify_after_commit(
 ///|
 /// For an operation whose result has no place for `failures`: raises them as what they are, errors
 /// after a commit.
-pub fn raise_after_commit(
+fn raise_after_commit(
   operation_id : String,
   failures : Array[PostCommitPhaseFailure],
 ) -> Unit raise RuntimeError {

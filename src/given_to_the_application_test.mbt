@@ -173,7 +173,8 @@ fn gta_row(event : @storage.RecordMutationEvent) -> String {
     _ => return event.record_name + " without a row"
   }
   let secret = if row.get("token") is Some(_) { "+token" } else { "" }
-  "\{event.record_name}\{secret}/\{row.fields.length()}"
+  let changed = if event.changed_keys.is_empty() { "" } else { " changed" }
+  "\{event.record_name}\{secret}/\{row.fields.length()}\{changed}"
 }
 
 ///|
@@ -185,6 +186,7 @@ fn gta_rows(events : Array[@storage.RecordMutationEvent]) -> String {
 /// What an application may do with events it was given.
 fn gta_spoil(events : Array[@storage.RecordMutationEvent]) -> Unit {
   for event in events {
+    event.changed_keys.clear()
     for row in [event.record, event.old_record] {
       if row is Some(row) {
         row.fields.clear()
@@ -481,17 +483,17 @@ async fn gta_all_spoil(
 ///|
 async test "given: each function of the application is given its own of what a dispatch wrote" {
   let wanted =
-    #|after_dispatch1 _InteractionEvent_/6,Item+token/5
-    #|after_dispatch2 _InteractionEvent_/6,Item+token/5
+    #|after_dispatch1 _InteractionEvent_/6 changed,Item+token/5 changed
+    #|after_dispatch2 _InteractionEvent_/6 changed,Item+token/5 changed
     #|audit1 4 1 1
     #|audit2 4 1 1
-    #|post_commit1 _InteractionEvent_/6,Item/4 2
-    #|post_commit2 _InteractionEvent_/6,Item/4 2
-    #|after_commit1 _InteractionEvent_/6,Item/4
-    #|after_commit2 _InteractionEvent_/6,Item/4
-    #|first:Item/4
-    #|second:Item/4
-    #|result _InteractionEvent_/6,Item/4 2
+    #|post_commit1 _InteractionEvent_/6 changed,Item/4 changed 2
+    #|post_commit2 _InteractionEvent_/6 changed,Item/4 changed 2
+    #|after_commit1 _InteractionEvent_/6 changed,Item/4 changed
+    #|after_commit2 _InteractionEvent_/6 changed,Item/4 changed
+    #|first:Item/4 changed
+    #|second:Item/4 changed
+    #|result _InteractionEvent_/6 changed,Item/4 changed 2
   for in_business_transaction in [false, true] {
     let actual = rcl_on_both("gta_dispatch", async fn(driver) {
       gta_all_spoil(driver, in_business_transaction)
@@ -560,8 +562,8 @@ async test "given: each hook is given its own of what the framework wrote outsid
       #|erasure2 2/1
       #|erase_subject1 Person/2
       #|erase_subject2 Person/2
-      #|event source1 _InteractionEvent_/6
-      #|event source2 _InteractionEvent_/6
+      #|event source1 _InteractionEvent_/6 changed
+      #|event source2 _InteractionEvent_/6 changed
       #|maintain_entity_retention:Item1 Item/4,Item/4
       #|maintain_entity_retention:Item2 Item/4,Item/4
       #|maintain_audit_retention:Retitle1 _InteractionEvent_/6

@@ -99,7 +99,7 @@ async fn await_other_side(
 ///|
 fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
   match out {
-    @async_computations.AsyncReturnOutcome::Applied => "applied"
+    @async_computations.AsyncReturnOutcome::Applied(..) => "applied"
     @async_computations.AsyncReturnOutcome::Skipped(r) =>
       "skipped:" + r.to_reason_string()
   }
@@ -351,7 +351,7 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     let mut s1_already = 0
     for out in s1_outcomes {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied =>
+        @async_computations.AsyncReturnOutcome::Applied(..) =>
           s1_applied = s1_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,
@@ -431,7 +431,7 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     let mut s2_already = 0
     for out in s2_outcomes {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied =>
+        @async_computations.AsyncReturnOutcome::Applied(..) =>
           s2_applied = s2_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,
@@ -542,7 +542,12 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
           ),
         ),
       )
-      assert_eq(out_new, Some(@async_computations.AsyncReturnOutcome::Applied))
+      assert_eq(
+        out_new,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
       assert_eq(global_applied_values, ["fresh_g_" + r.to_string()])
       assert_eq(
         engine.find_task(driver, "global:conc_total", t_old).unwrap().status,
@@ -661,7 +666,12 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
           ),
         ),
       )
-      assert_eq(out_b, Some(@async_computations.AsyncReturnOutcome::Applied))
+      assert_eq(
+        out_b,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
       assert_eq(prop_applied_values, ["fresh_prop_B_" + r.to_string()])
 
       let rec_a = controller.find_records(
@@ -771,8 +781,18 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
           fail("Scenario 4 round " + r.to_string() + " error: " + msg)
         None => ()
       }
-      assert_eq(out_t1, Some(@async_computations.AsyncReturnOutcome::Applied))
-      assert_eq(out_t2, Some(@async_computations.AsyncReturnOutcome::Applied))
+      assert_eq(
+        out_t1,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
+      assert_eq(
+        out_t2,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
       // T2 must strictly wait for T1's partition lock before applying
       assert_eq(toctou_apply_order, ["T1", "T2"])
       // Final value MUST converge to T2 with zero stale overwrite by T1
@@ -853,7 +873,7 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
       let (tid, out) = pair
       if tid == t4_id {
         match out {
-          @async_computations.AsyncReturnOutcome::Applied =>
+          @async_computations.AsyncReturnOutcome::Applied(..) =>
             latest_applied = latest_applied + 1
           @async_computations.AsyncReturnOutcome::Skipped(
             @async_computations.AsyncReturnSkipReason::AlreadyHandled,
@@ -1100,7 +1120,10 @@ async fn run_c2_p2_retry_contract_on_driver(
     t_upg,
     options=@runtime.DispatchOptions::new(max_retries=3, retry_backoff_ms=[]),
   )
-  assert_eq(out_upg, @async_computations.AsyncReturnOutcome::Applied)
+  assert_eq(
+    out_upg,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+  )
   assert_eq(observed_attempts.length(), 2)
   assert_eq(observed_attempts[0], (1, @driver.IsolationLevel::ReadCommitted))
   assert_eq(observed_attempts[1], (2, @driver.IsolationLevel::Serializable))
@@ -1180,7 +1203,7 @@ async fn run_c2_p2_retry_contract_on_driver(
       t_upg0,
       options=@runtime.DispatchOptions::new(max_retries=2, retry_backoff_ms=[]),
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(observed_attempts.length(), 2)
   assert_eq(observed_attempts[1], (2, @driver.IsolationLevel::Serializable))
@@ -1216,7 +1239,10 @@ async fn run_c2_p2_retry_contract_on_driver(
       tid,
       options=@runtime.DispatchOptions::new(max_retries=4, retry_backoff_ms=[]),
     )
-    assert_eq(out, @async_computations.AsyncReturnOutcome::Applied)
+    assert_eq(
+      out,
+      @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+    )
     let expected_attempts = faults + 1
     assert_eq(observed_attempts.length(), expected_attempts)
     assert_eq(hook.after_commit_calls - hooks_before_c, 1)
@@ -1265,7 +1291,7 @@ async fn run_c2_p2_retry_contract_on_driver(
       t_late,
       options=@runtime.DispatchOptions::new(max_retries=3, retry_backoff_ms=[]),
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(observed_attempts.length(), 2)
   assert_eq(hook.after_commit_calls - hooks_before_late, 1)
@@ -1350,7 +1376,7 @@ async fn run_c2_p2_retry_contract_on_driver(
       t_exh,
       options=@runtime.DispatchOptions::new(max_retries=2, retry_backoff_ms=[]),
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(hook.after_commit_calls - hooks_before_exh, 1)
   let exh_row_after = controller.find_records(
@@ -1625,8 +1651,18 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
         Some(msg) => fail("PG SSI round " + r.to_string() + " error: " + msg)
         None => ()
       }
-      assert_eq(out1, Some(@async_computations.AsyncReturnOutcome::Applied))
-      assert_eq(out2, Some(@async_computations.AsyncReturnOutcome::Applied))
+      assert_eq(
+        out1,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
+      assert_eq(
+        out2,
+        Some(
+          @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+        ),
+      )
       // Genuine PostgreSQL SSI 40001 retry must execute SERIALIZABLE body >= 3 times
       assert_true(round_serializable_calls.val >= 3)
       // Exactly 1 SSI budget slot must remain active (zero write-skew!)
@@ -1738,7 +1774,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     let mut upg_already = 0
     for out in same_outs {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied =>
+        @async_computations.AsyncReturnOutcome::Applied(..) =>
           upg_applied = upg_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,

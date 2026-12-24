@@ -298,7 +298,7 @@ async test "a task of several columns is applied without another, and goes with 
       }
       assert_eq(ids(), ["h1 Pending", "h2 Pending"])
       let _ = engine.complete_task_as_worker(db, "made", 1L, Json::null())
-      assert_eq(engine.handle_async_return(ctrl, "made", 1L), Applied)
+      assert_true(engine.handle_async_return(ctrl, "made", 1L) is Applied(..))
       assert_eq(ctrl.find_records("Host")[0].get("one"), Some(css_text("made")))
       // What it wrote itself has no other task made.
       assert_eq(ids(), ["h1 Applied", "h2 Pending"])
@@ -351,7 +351,7 @@ async test "one column is one value, listed or not: given by a task, and as the 
         .test_writer(@test_support.TestCap::mint())
         .create_fact("Host", Map([("text", css_text("a"))]))
       let _ = engine.complete_task_as_worker(db, "made", 1L, Json::null())
-      assert_eq(engine.handle_async_return(ctrl, "made", 1L), Applied)
+      assert_true(engine.handle_async_return(ctrl, "made", 1L) is Applied(..))
       assert_eq(ctrl.find_records("Host")[0].get("one"), Some(css_text("made")))
     })
     css_on_both("scr_last", async fn(db) {

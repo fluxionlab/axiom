@@ -8,7 +8,9 @@
 
 ///|
 /// Refuses every commit it is told of.
-priv struct GteRefusing {}
+priv struct GteRefusing {
+  busy : Bool
+}
 
 ///|
 impl @runtime.RuntimeHook for GteRefusing with fn on_setup(_self, _s, _d) {
@@ -26,10 +28,13 @@ impl @runtime.RuntimeHook for GteRefusing with fn before_commit(
 
 ///|
 impl @runtime.RuntimeHook for GteRefusing with fn after_commit(
-  _self,
+  self,
   _op,
   _events,
 ) {
+  if self.busy {
+    raise @runtime.RuntimeError::Driver(ConnectionBusy("no place for it"))
+  }
   raise @runtime.RuntimeError::ActionFailed(
     interaction="-",
     message="no place for it",
@@ -59,30 +64,34 @@ fn gte_outcome(outcomes : Array[@axiom.DrainTriggerOutcome]) -> String {
       Rescheduled(..) => "Rescheduled"
     }
   })
-  let told = @debug.to_string(outcomes).contains("no place for it")
+  // Of a busy connection, as of any error of the framework, only the name of the error is told
+  let told = @debug.to_string(outcomes).contains("after_commit")
   names.join(",") + (if told { " and an error" } else { "" })
 }
 
 ///|
 async test "given: a timer that has fired is told as fired, with the errors of what ran after the commit" {
-  for patched in [false, true] {
-    let actual = rcl_on_both("gte_fired", async fn(db) {
+  let actual : Array[String] = []
+  let wanted : Array[String] = []
+  for way in [(false, false), (false, true), (true, false), (true, true)] {
+    let (patched, busy) = way
+    let name = "patched \{patched}, busy \{busy}: "
+    let said = rcl_on_both("gte_fired", async fn(db) {
       let app = tro_app(
         db,
         { interaction: true, event_source: false, },
         patched~,
       )
-      app.ctrl.register_hook(GteRefusing::{ })
+      app.ctrl.register_hook(GteRefusing::{ busy, })
       let first = gte_outcome(app.engine.drain_due_triggers(app.ctrl))
       let row = app.trigger().0
       let next = gte_outcome(app.engine.drain_due_triggers(app.ctrl))
       "\{first}, row \{row}, notes \{app.rows("Note")}, then [\{next}]"
     })
-    assert_eq(
-      (patched, actual),
-      (patched, "Fired and an error, row fired, notes 1, then []"),
-    )
+    actual.push(name + said)
+    wanted.push(name + "Fired and an error, row fired, notes 1, then []")
   }
+  assert_eq(actual, wanted)
 }
 
 ///|
@@ -211,18 +220,14 @@ async fn gte_deliver(
       Json::string("r"),
     )
     try engine.handle_async_return(ctrl, "tokens", task.id) catch {
-      err => {
-        let text = @debug.to_string(err)
-        said.push(
-          if text.contains("AfterCommitFailed") {
-            "error after commit"
-          } else {
-            "error"
-          },
-        )
-      }
+      _ => said.push("raised")
     } noraise {
-      outcome => said.push(@debug.to_string(outcome))
+      outcome => {
+        if @debug.to_string(outcome).contains("no place for it") {
+          said.push("told")
+        }
+        said.push(if outcome is Applied(..) { "Applied" } else { "Skipped" })
+      }
     }
   }
   for task in engine.list_tasks(db, "tokens") {
@@ -250,10 +255,10 @@ async test "given: each hook is given its own of what an async result wrote, wit
     actual,
     (
       #|Applied Applied Applied Applied
-      #|1 Doc/2
-      #|2 Doc/2
-      #|1 Doc/2
-      #|2 Doc/2
+      #|1 Doc/2 changed
+      #|2 Doc/2 changed
+      #|1 Doc/2 changed
+      #|2 Doc/2 changed
     ),
   )
 }
@@ -262,10 +267,91 @@ async test "given: each hook is given its own of what an async result wrote, wit
 async test "given: an async result that has been applied is told as applied where a hook refuses the commit" {
   let actual = rcl_on_both("gte_applied", async fn(db) {
     let (ctrl, engine) = gte_docs(db)
-    ctrl.register_hook(GteRefusing::{ })
+    ctrl.register_hook(GteRefusing::{ busy: false, })
     gte_deliver(db, ctrl, engine)
   })
-  assert_eq(actual, "error after commit error after commit Applied Applied")
+  assert_eq(actual, "told Applied told Applied Applied Applied")
+}
+
+///|
+/// Before, the worker counted a failed attempt, and called the process again later.
+async test "given: a worker is done with an external process where a hook refuses the commit" {
+  let actual = rcl_on_both("gte_worker", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "gte_worker",
+        entities=[
+          @core.Entity::new("Job", properties=[
+            @core.Property::string("status", nullable=true),
+            @core.Property::int(
+              "fence",
+              default_value=Some(
+                @core.DefaultValueSpec::literal(Json::number(0)),
+              ),
+            ),
+          ]),
+        ],
+        interactions=[
+          @core.Interaction::internal(
+            name="Queue",
+            action=@core.Action::new("Queue", kind=Custom("Queue")),
+          ),
+        ],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="render",
+            host_entity="Job",
+            attempt_fence_property="fence",
+            outbox_topic="render",
+            state_property=Some("status"),
+            trigger_state=Some("queued"),
+            co_owned_properties=["status"],
+            on_completed=[
+              @core.FieldPatchSpec::new(
+                property="status",
+                expr=OutcomePath("status"),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ])
+    let managed = @axiom.new_managed_controller(schema, db)
+    managed.setup()
+    let ctrl = managed.controller
+    ctrl.register_action("Queue", async fn(writer, _ctx) {
+      let _ = writer.create_fact("Job", Map([("id", rcl_text("j"))]))
+      let _ = writer.update_fact(
+        "Job",
+        And(Eq("id", rcl_text("j")), Eq("fence", Int(0L))),
+        Map([("status", rcl_text("queued"))]),
+      )
+    })
+    let _ = managed.dispatch_internal(
+      "Queue",
+      @runtime.InteractionContext::new(),
+    )
+    ctrl.register_hook(GteRefusing::{ busy: false, })
+    let worker = managed.new_worker(
+      config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
+    )
+    let mut calls = 0
+    worker.register_external_process_handler("render", _command => {
+      calls += 1
+      Completed(Map([("status", Json::string("done"))]))
+    })
+    let report = worker.poll_outbox_once()
+    let told = @debug.to_string(report.external_process_outcomes).contains(
+      "no place for it",
+    )
+    // Long after any time to wait before the next attempt
+    let _ = worker.poll_outbox_once(now_ms=Some(ctrl.now_ms() + 864000000L))
+    let status = @debug.to_string(ctrl.find_records("Job")[0].get("status"))
+    "acked \{report.outbox_acked}, failed \{report.outbox_failed}, told \{told}, calls \{calls}, \{status}"
+  })
+  assert_eq(
+    actual, "acked 1, failed 0, told true, calls 1, Some(Text(\"done\"))",
+  )
 }
 
 ///|
@@ -274,7 +360,7 @@ async test "given: the report of a cleanup counts what was removed" {
   let actual = rcl_on_both("gte_cleanup", async fn(db) {
     let (ctrl, engine) = gte_docs(db)
     let _ = gte_deliver(db, ctrl, engine)
-    ctrl.register_hook(GteRefusing::{ })
+    ctrl.register_hook(GteRefusing::{ busy: false, })
     let reports = engine.cleanup_async_tasks(
       ctrl,
       on_tasks_deleted=Some(c => c.deleted_tasks.clear()),
@@ -296,7 +382,7 @@ async test "given: a retention run and an erasure are done to the end where a ho
       "Retitle",
       @runtime.InteractionContext::new(payload=gta_payload()),
     )
-    app.ctrl.register_hook(GteRefusing::{ })
+    app.ctrl.register_hook(GteRefusing::{ busy: false, })
     let told = async fn(
       name : String,
       run : async () -> String raise Error,

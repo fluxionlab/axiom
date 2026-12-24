@@ -1377,7 +1377,7 @@ async fn run_fulfillment_parity_scenario(
     async_comp_id,
     t_new.id,
   )
-  assert_eq(fresh_outcome, @axiom.AsyncReturnOutcome::Applied)
+  assert_true(fresh_outcome is @axiom.AsyncReturnOutcome::Applied(..))
   let ord_b1_scored = ctrl_v1
     .find_one(
       "Order",
@@ -1596,7 +1596,7 @@ async fn run_fulfillment_parity_scenario(
     async_comp_id,
     t_a2.id,
   )
-  assert_eq(t_a2_outcome, @axiom.AsyncReturnOutcome::Applied)
+  assert_true(t_a2_outcome is @axiom.AsyncReturnOutcome::Applied(..))
 
   let ord_a2_scored = ctrl_v1
     .find_one(
@@ -1754,7 +1754,7 @@ async fn run_fulfillment_parity_scenario(
     async_comp_id,
     v2_tasks[0].id,
   )
-  assert_eq(v2_async_outcome, @axiom.AsyncReturnOutcome::Applied)
+  assert_true(v2_async_outcome is @axiom.AsyncReturnOutcome::Applied(..))
 
   // Settle ORD-B1 and approve+settle ORD-B2 atomically inside BusinessTransactionScope
   let bt_settle = ctrl_v2.run_in_business_transaction(

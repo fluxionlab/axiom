@@ -49,8 +49,6 @@ pub fn output_write_error(String, RuntimeError) -> RuntimeError
 
 pub fn push_unique_str(Array[String], String) -> Unit
 
-pub fn raise_after_commit(String, Array[PostCommitPhaseFailure]) -> Unit raise RuntimeError
-
 pub async fn[R : RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 
 pub async fn[R : RecordReader] read_one(R, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError

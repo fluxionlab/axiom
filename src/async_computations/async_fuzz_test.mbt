@@ -584,7 +584,7 @@ fn AsyncLifecycleOracle::daemon_return(
       }
     FuzzTableKind::Global => self.global_value = Some(res_val)
   }
-  @async_computations.AsyncReturnOutcome::Applied
+  @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[])
 }
 
 ///|
@@ -804,7 +804,7 @@ fn format_oracle_task_summary(tasks : Array[OracleTask]) -> String {
 ///|
 fn format_outcome_label(o : @async_computations.AsyncReturnOutcome) -> String {
   match o {
-    @async_computations.AsyncReturnOutcome::Applied => "applied"
+    @async_computations.AsyncReturnOutcome::Applied(..) => "applied"
     @async_computations.AsyncReturnOutcome::Skipped(r) =>
       "skipped(" + r.to_reason_string() + ")"
   }
@@ -1565,7 +1565,7 @@ async fn run_async_fuzz_seed(
         )
       }
       match actual {
-        @async_computations.AsyncReturnOutcome::Applied =>
+        @async_computations.AsyncReturnOutcome::Applied(..) =>
           cov.return_applied = cov.return_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::StaleTask,
