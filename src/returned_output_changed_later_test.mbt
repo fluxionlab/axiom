@@ -1316,6 +1316,8 @@ async test "returned output: what the application is told of without a transacti
 /// Notes the payload it is given, changes it, and runs a statement.
 priv struct RclNoter {
   noted : Array[String]
+  /// One of them keeps the tasks; the other only looks on.
+  keeper : Bool
 }
 
 ///|
@@ -1331,6 +1333,11 @@ impl @runtime.RuntimeHook for RclNoter with fn before_commit(_self, _tx, _evs) {
 ///|
 impl @runtime.RuntimeHook for RclNoter with fn after_commit(_self, _id, _evs) {
   ()
+}
+
+///|
+impl @runtime.RuntimeHook for RclNoter with fn keeps_tasks_of(self, _target) {
+  self.keeper
 }
 
 ///|
@@ -1379,9 +1386,9 @@ async test "returned output: a payload changed after a plan returned it is annou
       driver,
       registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     )
-    let noter : RclNoter = { noted: [], }
+    let noter : RclNoter = { noted: [], keeper: true, }
     ctrl.register_hook(noter)
-    ctrl.register_hook(noter)
+    ctrl.register_hook(RclNoter::{ ..noter, keeper: false, })
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     let _ = tw.create_fact("Out", Map([("id", rcl_text("h"))]))

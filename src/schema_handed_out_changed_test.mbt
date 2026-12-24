@@ -566,7 +566,7 @@ async test "an asynchronous definition kept and changed: the engine does what wa
     (String, (@async_computations.AsyncComputationDef) -> Unit),
   ] = [
     ("nothing", _d => ()),
-    ("the sources", d => sho_own(d.data_dep_sources).clear()),
+    ("the sources", d => sho_own(d.data_dep_sources.unwrap()).clear()),
     (
       "the watched properties",
       d => ignore(d.watched_properties.insert("Note", ["other"])),

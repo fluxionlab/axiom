@@ -1270,7 +1270,10 @@ async fn read_target_current_value(
       ctx.storage.get_global_value_in_tx(ctx.tx.conn, key) catch {
         err => raise RuntimeError::Storage(err)
       }
-    ComputationTarget::Property(entity~, property~) =>
+    ComputationTarget::Property(..) | ComputationTarget::Properties(..) => {
+      guard target.host_columns() is Some((entity, [property])) else {
+        return None
+      }
       match host_id {
         Some(rid) => {
           let row = if ctx.storage
@@ -1295,9 +1298,8 @@ async fn read_target_current_value(
         }
         None => None
       }
-    ComputationTarget::Properties(..)
-    | ComputationTarget::Entity(_)
-    | ComputationTarget::Relation(_) => None
+    }
+    ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => None
   }
 }
 
@@ -1325,20 +1327,99 @@ async fn resolve_target_hosts(
 }
 
 ///|
-/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: `true`, or
-/// an integer other than 0. The scheduler and a rebuild by the migration both ask here.
-pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+/// The boolean `val` is once a column holds it: a number is true unless it is 0, written as a
+/// text too, and any other text is what PostgreSQL reads it as. `None` for a value that is no
+/// boolean.
+fn boolean_value(val : @driver.SqlValue) -> Bool? {
   match val {
-    @driver.SqlValue::Bool(true) => true
-    @driver.SqlValue::Int(n) => n != 0L
-    _ => false
+    Null => Some(false)
+    Bool(b) => Some(b)
+    Int(n) => Some(n != 0L)
+    Float(f) => if f.is_nan() { None } else { Some(f != 0.0) }
+    Decimal(d) => Some(!d.is_zero())
+    Text(s) => {
+      let text = s.trim().to_owned()
+      if @exact_int.from_text(text) is Some(n) {
+        return Some(n != 0L)
+      }
+      match text.to_lower() {
+        "t" | "tr" | "tru" | "true" | "y" | "ye" | "yes" | "on" => Some(true)
+        "f" | "fa" | "fal" | "fals" | "false" | "n" | "no" | "of" | "off" =>
+          Some(false)
+        _ => None
+      }
+    }
+    _ => None
   }
 }
 
 ///|
-/// Deletes the row when `patch`, which a declaration gave for it and which has been written,
-/// gives `_isDeleted_` a value that deletes (`is_hard_deletion_truthy`). The engines call this
-/// after the guarded write of a trigger's or a process's patch, in the same transaction.
+/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: it does with
+/// every value that is true once the column holds it.
+pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+  boolean_value(val) is Some(true)
+}
+
+///|
+/// Whether `patch`, written to a row for a computation, deletes the row. A value that is no
+/// boolean is refused: SQLite would keep it, and nobody could say what it means.
+fn deletes_row(
+  record_name : String,
+  patch : Map[String, @driver.SqlValue],
+) -> Bool raise RuntimeError {
+  guard patch.get(@core.hard_deletion_property_name) is Some(value) else {
+    return false
+  }
+  guard boolean_value(value) is Some(deletes) else {
+    let got = if value is Text(text) { ", got '\{text}'" } else { "" }
+    raise RuntimeError::Storage(
+      InvalidRecord(
+        "'\{record_name}.\{@core.hard_deletion_property_name}' takes a boolean\{got}",
+      ),
+    )
+  }
+  deletes
+}
+
+///|
+/// `deletes_row` for a patch that is written before the row is deleted, or because it does not
+/// delete it. The column is given the boolean the value is, as its kind writes one: PostgreSQL has
+/// no other way to store `2` in a boolean column or `'true'` in one of integers. The scheduler and
+/// a rebuild by the migration both ask here.
+pub fn settle_deletion(
+  storage : @storage.ERStorage,
+  record_name : String,
+  patch : Map[String, @driver.SqlValue],
+) -> Bool raise RuntimeError {
+  let deletes = deletes_row(record_name, patch)
+  let gone = @core.hard_deletion_property_name
+  if patch.get(gone) is Some(value) && !value.is_null() {
+    let table_map = storage.table_map(@kernel.Cap::mint())
+    let columns = match
+      table_map.get_entity(table_map.resolve_base_entity_name(record_name)) {
+      Some(entity) => Some(entity.column_by_property)
+      None =>
+        table_map
+        .get_relation(table_map.resolve_base_relation_name(record_name))
+        .map(relation => relation.column_by_property)
+    }
+    if columns is Some(columns) && columns.get(gone) is Some(column) {
+      patch[gone] = match (column.logical_kind, value) {
+        (Bool, _) => Bool(deletes)
+        (Int | Decimal(..), _) => Int(if deletes { 1L } else { 0L })
+        (Float, _) => Float(if deletes { 1.0 } else { 0.0 })
+        (Text, Decimal(number)) => Text(number.to_string())
+        _ => value
+      }
+    }
+  }
+  deletes
+}
+
+///|
+/// Deletes the row when `patch`, which a trigger or an external process gave for it and which has
+/// been written, gives `_isDeleted_` a value that deletes. The engines call this after the guarded
+/// write, in the same transaction.
 pub async fn delete_row_if_patched_so_in_tx(
   _cap : @kernel.Cap,
   storage : @storage.ERStorage,
@@ -1348,16 +1429,15 @@ pub async fn delete_row_if_patched_so_in_tx(
   patch : Map[String, @driver.SqlValue],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if patch.get(@core.hard_deletion_property_name) is Some(value) &&
-    is_hard_deletion_truthy(value) {
-    hard_delete_row_in_tx(storage, tx, record_name, rid, emitted_out)
+  if deletes_row(record_name, patch) {
+    hard_delete_host_in_tx(storage, tx, record_name, rid, emitted_out)
   }
 }
 
 ///|
 /// Deletes a row by the value a declaration gave its `_isDeleted_`. Deleting the row is the
 /// write of that column, which the caller has authorized.
-async fn hard_delete_row_in_tx(
+async fn hard_delete_host_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   record_name : String,
@@ -1458,18 +1538,16 @@ async fn apply_record_patch_in_tx(
     computation,
     RecordColumns(record=record_name, columns=keys),
   )
-  match patch.get(@core.hard_deletion_property_name) {
-    Some(del_val) if is_hard_deletion_truthy(del_val) => {
-      hard_delete_row_in_tx(
-        ctx.storage,
-        ctx.tx.conn,
-        record_name,
-        rid,
-        emitted_out,
-      )
-      return
-    }
-    _ => ()
+  let patch = patch.copy()
+  if settle_deletion(ctx.storage, record_name, patch) {
+    hard_delete_host_in_tx(
+      ctx.storage,
+      ctx.tx.conn,
+      record_name,
+      rid,
+      emitted_out,
+    )
+    return
   }
   if ctx.storage
     .table_map(@kernel.Cap::mint())
@@ -1585,6 +1663,7 @@ async fn apply_computation_output(
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
+      require_one_task_keeper(hooks, async_hooks, handle.id(), target)
       tell_async_scheduled(handle, ctx, host_id, payload, hooks)
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       notify_async_scheduled(
@@ -1598,6 +1677,7 @@ async fn apply_computation_output(
     }
     ComputationOutput::Mutations =>
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -1606,6 +1686,7 @@ async fn apply_computation_output(
       )
     ComputationOutput::RecordPatch(patch) => {
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -1635,6 +1716,7 @@ async fn apply_computation_output(
       // pending/success tasks for this data context are physically invalidated even when
       // the newly computed synchronous/resolved value equals the previously stored value.
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -2212,6 +2294,7 @@ async fn Scheduler::propagate_with_async_hooks(
           for em in written {
             if processed {
               notify_sync_output_produced(
+                hooks,
                 async_hooks,
                 tx,
                 handle.id(),
@@ -2242,6 +2325,12 @@ async fn Scheduler::propagate_with_async_hooks(
               IncrementalPlan::Async(payload) => {
                 let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
+                  require_one_task_keeper(
+                    hooks,
+                    async_hooks,
+                    handle.id(),
+                    target,
+                  )
                   tell_async_scheduled(
                     handle, handle_ctx, host_id, payload, hooks,
                   )

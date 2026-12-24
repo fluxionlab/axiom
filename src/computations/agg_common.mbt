@@ -1067,33 +1067,6 @@ fn choose_logical_entity(
 }
 
 ///|
-fn agg_is_self_target_key(
-  target : @runtime.ComputationTarget,
-  key : String,
-) -> Bool {
-  match target {
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      key == entity + "." + property ||
-      key == "property:" + entity + "." + property
-    @runtime.ComputationTarget::Properties(record~, properties~) => {
-      for property in properties {
-        if key == record + "." + property ||
-          key == "property:" + record + "." + property {
-          return true
-        }
-      }
-      false
-    }
-    @runtime.ComputationTarget::Global(name) =>
-      key == name || key == "global:" + name || key == "dict:" + name
-    @runtime.ComputationTarget::Entity(name) =>
-      key == name || key == "entity:" + name
-    @runtime.ComputationTarget::Relation(name) =>
-      key == name || key == "relation:" + name
-  }
-}
-
-///|
 /// Strips explicit join-table field prefixes (`&.`, `link.`, `target.`, `source.`) and returns
 /// `(explicit_side, raw_field_path)` where `explicit_side` is `"link"`, `"target"`, `"source"`, or `""`.
 fn parse_field_prefix(field : String) -> (String, String) {
@@ -1128,46 +1101,6 @@ fn is_other_endpoint_prefix(
     side == "target" || side == "source"
   } else {
     side == other_endpoint_prefix(direction)
-  }
-}
-
-///|
-fn top_level_segment(path : String) -> String {
-  if path.contains(".") {
-    let segs = split_dotted(path)
-    if segs.length() > 0 {
-      segs[0]
-    } else {
-      path
-    }
-  } else {
-    path
-  }
-}
-
-///|
-fn table_map_relation_has_field(
-  tm : @storage.EntityToTableMap,
-  relation_name : String,
-  field : String,
-) -> Bool {
-  let base_rel = tm.resolve_base_relation_name(relation_name)
-  match tm.get_relation(base_rel) {
-    Some(rm) => rm.column_by_property.contains(top_level_segment(field))
-    None => false
-  }
-}
-
-///|
-fn table_map_entity_has_field(
-  tm : @storage.EntityToTableMap,
-  entity_name : String,
-  field : String,
-) -> Bool {
-  let base_ent = tm.resolve_base_entity_name(entity_name)
-  match tm.get_entity(base_ent) {
-    Some(em) => em.column_by_property.contains(top_level_segment(field))
-    None => false
   }
 }
 
@@ -1259,53 +1192,6 @@ fn classify_join_table_fields(
     needs_target = true
   }
   (needs_target, prefer_target, link_watched, target_watched)
-}
-
-///|
-/// Resolves the logical (view-preserving) `(source_entity, target_entity)` pair for
-/// a physical relation or relation view (`FilteredRelation` / `MergedRelation`).
-fn resolve_relation_logical_endpoints(
-  tm : @storage.EntityToTableMap,
-  relation_name : String,
-) -> (String, String) {
-  let base_rel_name = tm.resolve_base_relation_name(relation_name)
-  let base_src = match tm.get_relation(base_rel_name) {
-    Some(rm) => rm.source_entity
-    None => ""
-  }
-  let base_tgt = match tm.get_relation(base_rel_name) {
-    Some(rm) => rm.target_entity
-    None => ""
-  }
-  match tm.get_view(relation_name) {
-    Some(rv) if rv.is_relation_view() =>
-      (
-        rv.source_entity.unwrap_or(base_src),
-        rv.target_entity.unwrap_or(base_tgt),
-      )
-    _ =>
-      match tm.get_relation(relation_name) {
-        Some(rm) => {
-          let logical_tgt = match
-            tm.get_relation_endpoint(rm.source_entity, rm.source_property) {
-            Some(ep) if ep.relation_name == relation_name => ep.target_entity
-            _ => rm.target_entity
-          }
-          let logical_src = if rm.source_entity == rm.target_entity &&
-            rm.source_property == rm.target_property {
-            logical_tgt
-          } else {
-            match
-              tm.get_relation_endpoint(rm.target_entity, rm.target_property) {
-              Some(ep) if ep.relation_name == relation_name => ep.target_entity
-              _ => rm.source_entity
-            }
-          }
-          (logical_src, logical_tgt)
-        }
-        None => (base_src, base_tgt)
-      }
-  }
 }
 
 ///|

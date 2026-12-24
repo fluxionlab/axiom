@@ -1,0 +1,32 @@
+# a handler that dispatches; the first run of the migration fails after the second row, the second run goes through; native, 0e28eaad
+## SQLite, one transaction
+  call 1 of the handler: refused
+  call 2 of the handler: refused
+  run 1: failed: the second row fails, once; rows of Log 0; stages open open open
+  call 3 of the handler: refused
+  call 4 of the handler: refused
+  call 5 of the handler: refused
+  run 2: ok; rows of Log 0; stages over over over
+## PostgreSQL, one transaction
+  call 1 of the handler: dispatched
+  call 2 of the handler: dispatched
+  run 1: failed: the second row fails, once; rows of Log 2; stages open open open
+  call 3 of the handler: dispatched
+  call 4 of the handler: dispatched
+  call 5 of the handler: dispatched
+  run 2: ok; rows of Log 5; stages over over over
+## SQLite, batches
+  call 1 of the handler: refused
+  call 2 of the handler: refused
+  run 1: failed: the second row fails, once; rows of Log 0; stages over open open
+  call 3 of the handler: refused
+  call 4 of the handler: refused
+  run 2: ok; rows of Log 0; stages over over over
+## PostgreSQL, batches
+  call 1 of the handler: dispatched
+  call 2 of the handler: dispatched
+  run 1: failed: the second row fails, once; rows of Log 2; stages over open open
+  call 3 of the handler: dispatched
+  call 4 of the handler: dispatched
+  run 2: ok; rows of Log 4; stages over over over
+Total tests: 1, passed: 1, failed: 0.

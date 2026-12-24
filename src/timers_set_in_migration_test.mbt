@@ -345,6 +345,11 @@ impl @runtime.RuntimeHook for TsmHook with fn on_async_scheduled(
 }
 
 ///|
+impl @runtime.RuntimeHook for TsmHook with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for TsmHook with fn on_schedule_timer(
   self,
   _tx,
@@ -407,11 +412,14 @@ async test "a migration tells the hooks of the timers its computations set, once
         "own mine Host r1 due 4000 fence 0 {\"k\":1}", "own mine Host r2 due 4000 fence 0 {\"k\":1}",
       ])
     })
-    // Without a hook there is nobody to store it, as in a dispatch.
+    // Without a hook there is nobody to store it, and the migration fails, as a dispatch does.
     css_on_both("tsm_none", async fn(driver) {
       let _ = tsm_installed(driver, [], engine=false)
       let v2 = tsm_controller(driver, tsm_schema([own]))
-      ctm_migrate(v2, batch_size)
+      let failed = css_outcome(async fn() raise Error {
+        ctm_migrate(v2, batch_size)
+      })
+      assert_true(failed.contains("KeeperMissing"), msg=failed)
       assert_eq(tsm_waiting(driver), [])
     })
   }

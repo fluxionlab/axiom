@@ -1,0 +1,218 @@
+///|
+fn zzp_schema(
+  version : String,
+  checked : Bool,
+) -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zzp",
+      entities=[
+        @core.Entity::new(
+          "Case",
+          properties=[
+            @core.Property::string("name"),
+            @core.Property::int("n", nullable=true),
+            @core.Property::string("stage", nullable=true),
+          ],
+          check_constraints=if checked {
+            [
+              @core.CheckConstraint::new(
+                "n_small",
+                @core.ScalarExpr::Compare(
+                  op=@core.ScalarCompareOp::Lte,
+                  lhs=@core.ScalarExpr::col("n"),
+                  rhs=@core.ScalarExpr::int(100),
+                ),
+              ),
+            ]
+          } else {
+            []
+          },
+        ),
+        @core.Entity::new("Q", properties=[@core.Property::string("host")]),
+        @core.Entity::new("Log", properties=[@core.Property::string("note")]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Put",
+          action=@core.Action::new("Put", kind=@core.ActionKind::Create),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("Case.stage"),
+          target=Property(record="Case", property="stage"),
+          version=Some(version),
+          spec=StateMachine(
+            @core.StateMachineSpec::new(
+              states=[
+                @core.StateNodeSpec::new("open"),
+                @core.StateNodeSpec::new("over"),
+              ],
+              initial_state="open",
+              transfers=[
+                @core.StateTransferSpec::new(
+                  current="open",
+                  next="over",
+                  trigger_record="Q",
+                  trigger_mutation=Create,
+                  target_id_path="record.host",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zzp_ctrl(
+  db : &@driver.DatabaseDriver,
+  s : @core.Schema,
+) -> @runtime.Controller raise {
+  let c = make_controller_with_builtins(db, s)
+  c.register_action("Put", async fn(w, _c) {
+    let _ = w.create_fact("Log", Map([("note", @driver.SqlValue::Text("d"))]))
+  })
+  c
+}
+
+///|
+async fn zzp_try(f : async () -> String, limit~ : Int = 3000) -> String {
+  let start = @async.now()
+  let r = try {
+    match @async.with_timeout_opt(limit, f) {
+      Some(s) => s
+      None => "TIMED OUT 3s"
+    }
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  r + " (" + (if @async.now() - start > 2500L { "slow" } else { "fast" }) + ")"
+}
+
+///|
+async fn zzp_run(
+  db : &@driver.DatabaseDriver,
+  on : String,
+  batch : Int32?,
+  drop_check : Bool,
+) -> Unit {
+  let engine = MigrationEngine::new()
+  let c1 = zzp_ctrl(db, zzp_schema("1", drop_check))
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let w = c1.test_writer(@test_support.TestCap::mint())
+  for n in ["a", "b", "c"] {
+    let _ = w.create_fact(
+      "Case",
+      Map([
+        ("name", @driver.SqlValue::Text(n)),
+        ("n", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  }
+  let c2 = zzp_ctrl(db, zzp_schema("2", false))
+  let said : Array[String] = []
+  let mut kept : @runtime.Controller? = None
+  let mut first = true
+  let handler : EventRebuildHandlerFn = async fn(ctx) raise MigrationError {
+    try {
+      kept = Some(ctx.controller)
+      said.push(
+        "read: " +
+        zzp_try(() => {
+          ctx.controller
+          .find_records("Case")
+          .map(r => @debug.to_string(r.get("stage")))
+          .join(",")
+        }),
+      )
+      if first {
+        first = false
+        said.push(
+          "dispatch: " +
+          zzp_try(() => {
+            let r = ctx.controller.dispatch(
+              "Put",
+              @runtime.InteractionContext::new(),
+            )
+            r.interaction_name + " ok"
+          }),
+        )
+        said.push(
+          "erase: " +
+          zzp_try(() => {
+            let _ = ctx.controller.erase_subject("Log", "none", Erase)
+            "ok"
+          }),
+        )
+        said.push(
+          "retention: " +
+          zzp_try(() => {
+            let _ = ctx.controller.maintain_entity_retention()
+            "ok"
+          }),
+        )
+        said.push(
+          "setup: " +
+          zzp_try(() => {
+            ctx.controller.setup()
+            "ok"
+          }),
+        )
+      }
+    } catch {
+      _ => ()
+    }
+    Some(@driver.SqlValue::Text("over"))
+  }
+  let ev : Map[String, EventRebuildHandlerFn] = Map([
+    ("default_event_handler", handler),
+  ])
+  for c in engine.build_manifest(c2.schema).computations {
+    ev[c.data_context] = handler
+  }
+  let handlers = MigrationHandlers::new(event_rebuild=ev)
+  let ended = zzp_try(limit=40000, () => {
+    let diff = engine.generate_migration_diff(c2, handlers~)
+    let _ = @async.with_timeout(40000, () => {
+      engine.migrate(
+        c2,
+        options=MigrationOptions::new(
+          approved_diff=Some(
+            approve_migration_diff(diff, exec_test_build_decisions(diff)),
+          ),
+          batch_size=batch,
+          handlers~,
+        ),
+      )
+    })
+    "ok"
+  })
+  println(
+    "## \{on} batch=\{@debug.to_string(batch)} drop_check=\{drop_check}: \{ended}",
+  )
+  for s in said {
+    println(
+      "   " +
+      (if s.length() > 260 { s[:260].to_owned() catch { _ => s } } else { s }),
+    )
+  }
+  println("   rows of Log: \{c1.count("Log")}")
+}
+
+///|
+async test "zzp" {
+  for batch in [None, Some(1)] {
+    for drop in [false, true] {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      zzp_run(db, "SQLite", batch, drop)
+      db.close()
+      @driver.with_isolated_pg_db("zzp", async fn(pg) {
+        zzp_run(pg, "PostgreSQL", batch, drop)
+      })
+    }
+  }
+}

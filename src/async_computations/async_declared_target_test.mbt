@@ -83,6 +83,8 @@ async fn run_self_chosen_target_setup(
 ) -> (Bool, Int32) raise Error {
   let schema = async_target_schema(false)
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  // The refusal comes before any table is made: the rows are read from these.
+  @runtime.Controller::new(schema, driver).setup()
   let ctrl = @runtime.Controller::new(schema, driver)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(self_chosen_target_def(via_context))

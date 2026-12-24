@@ -36,7 +36,7 @@ fix-commit: 28bb3a51
 
 - red-first 证明：同 `2026-12-24-declarations-nothing-carries-out-compile.md`，其中 1 块。
 - 改写的现有测试：围栏由动作手写的，都改为由声明拥有；断言的结果照旧。
-  - 测试要它变的，由第二台状态机的 `version_property` 推进，每次派发加一：`src/computations/v2_record_state_machine_contract_test.mbt`、`v2_record_state_machine_fuzz_test.mbt`、`v2_pg_concurrency_stress_test.mbt` [4/5]。
+  - 测试要它变的，由第二台状态机的 `version_property` 推进，每次派发加一：`src/computations/v2_record_state_machine_contract_test.mbt`、`v2_record_state_machine_fuzz_test.mbt`、`v2_pg_concurrency_stress_test.mbt` [4/5]。合入 main 时，`src/timer_target_runs_once_test.mbt` 与 `src/timer_lock_order_test.mbt` 同样改写：动作写一条 `Move`，状态机在同一个事务里推进围栏；「先重新排上、再取消」那一例由改到期时刻来重新排上。
   - 测试要它不变、只拿它比较的，给一个不会触发的属主：到期列一直为空的计时器，或从不派发的第二台状态机（`rsm_fence_timer`、`rsm_fence_lease`，用在上面第一个文件与 `v211_transfer_cas_guard_test.mbt`、`v21_ivm_auto_host_and_rsm_cas_test.mbt`、`v21_mealy_rsm_and_atomic_init_test.mbt`、`v2_pg_concurrency_stress_test.mbt` [6/7]）。它们能编译，正是上面「管不到」写的限度：声明在，但运行时不一定推进。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。
 - 依赖缺陷（仅 C2）：不适用。

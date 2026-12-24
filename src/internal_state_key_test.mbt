@@ -380,12 +380,14 @@ fn isk_kinds_controller(
       ),
     ]
   })
-  @runtime.Controller::new(
+  let ctrl = @runtime.Controller::new(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
     registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
+  @async_computations.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl
 }
 
 ///|

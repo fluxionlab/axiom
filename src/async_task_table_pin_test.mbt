@@ -427,8 +427,13 @@ async test "async task table pin: a definition whose target has no asynchronous 
   let expected = pin_refused_on_every_path("not declared").map(fn(refused) {
     let (path, (outcome, rows)) = refused
     match path {
-      "on_sync_output_produced" | "on_async_scheduled" =>
-        (path, ("accepted", rows))
+      "on_sync_output_produced" => (path, ("accepted", rows))
+      // No definition is left that keeps the task: the dispatch is refused.
+      "on_async_scheduled" =>
+        (
+          path,
+          ("KeeperMissing(computation=\"Hst.note\", work=AsyncTasks)", rows),
+        )
       _ => (path, (outcome, rows))
     }
   })

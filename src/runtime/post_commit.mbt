@@ -884,9 +884,10 @@ async fn Controller::run_post_commit_phase(
 }
 
 ///|
-/// Explicitly reruns the `post_commit` handlers for `interaction_name` outside any
-/// active transaction. Does NOT run `RecordMutationSideEffect`s.
-/// Fails fast with `RuntimeError::PostCommitRerun` on invalid or unknown interaction names.
+/// Explicitly reruns the `post_commit` handlers for `interaction_name`, the name of an
+/// interaction or of an event source, outside any active transaction. Does NOT run
+/// `RecordMutationSideEffect`s.
+/// Fails fast with `RuntimeError::PostCommitRerun` on invalid or unknown names.
 pub async fn Controller::rerun_post_commit(
   self : Controller,
   interaction_name : String,
@@ -895,6 +896,7 @@ pub async fn Controller::rerun_post_commit(
   mutations~ : Array[@storage.RecordMutationEvent] = [],
   after_dispatch_context~ : Map[String, Json] = Map([]),
 ) -> PostCommitRerunResult raise RuntimeError {
+  self.refuse_within("run again what follows a commit")
   if interaction_name.trim().length() == 0 {
     raise RuntimeError::PostCommitRerun(
       code=PostCommitRerunErrorCode::InvalidInput,
@@ -904,7 +906,16 @@ pub async fn Controller::rerun_post_commit(
       message="rerun_post_commit requires a non-empty interaction_name",
     )
   }
-  match self.schema.find_interaction(interaction_name) {
+  let secret_keys = match self.schema.find_event_source(interaction_name) {
+    _ if self.schema.find_interaction(interaction_name) is Some(_) =>
+      collect_interaction_secret_keys(self.schema, interaction_name)
+    Some(es) => {
+      let keys = collect_all_schema_secret_keys(self.schema)
+      for col in self.collect_event_source_secret_columns(es) {
+        keys.set(col, true)
+      }
+      keys
+    }
     None =>
       raise sanitize_runtime_error(
         RuntimeError::PostCommitRerun(
@@ -912,18 +923,13 @@ pub async fn Controller::rerun_post_commit(
           record_name=Some(interaction_name),
           record_id=None,
           business_transaction_name=None,
-          message="interaction '" +
+          message="neither an interaction nor an event source '" +
             interaction_name +
-            "' is not declared in the schema",
+            "' is declared in the schema",
         ),
         [],
       )
-    Some(_) => ()
   }
-  let secret_keys = collect_interaction_secret_keys(
-    self.schema,
-    interaction_name,
-  )
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   collect_secret_values_from_events(
     self.schema.plan(),
@@ -972,6 +978,7 @@ pub async fn Controller::rerun_create_mutation_side_effects(
   record_id : String,
   mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create,
 ) -> PostCommitRerunResult raise RuntimeError {
+  self.refuse_within("run again what follows a commit")
   if record_name.trim().length() == 0 || record_id.trim().length() == 0 {
     raise sanitize_runtime_error(
       RuntimeError::PostCommitRerun(

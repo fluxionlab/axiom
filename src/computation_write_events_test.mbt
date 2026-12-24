@@ -110,6 +110,12 @@ fn CweSpy::new(
 }
 
 ///|
+/// `Doc` is of the engine.
+impl @runtime.RuntimeHook for CweSpy with fn keeps_tasks_of(_self, target) {
+  !(target is Entity("Doc"))
+}
+
+///|
 impl @runtime.RuntimeHook for CweSpy with fn on_setup(_self, _s, _d) {
   ()
 }

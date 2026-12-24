@@ -142,60 +142,13 @@ pub fn ExternalProcessCommand::new(
 }
 
 ///|
-fn parse_exact_decimal_int64(raw : String) -> Int64? {
-  if raw.length() == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut negative = false
-  let chars : Array[Char] = []
-  for ch in raw {
-    chars.push(ch)
-  }
-  if chars[0] == '-' {
-    negative = true
-    idx = 1
-  }
-  if idx >= chars.length() {
-    return None
-  }
-  let limit : Int64 = if negative {
-    -9223372036854775807L - 1L
-  } else {
-    -9223372036854775807L
-  }
-  let multmin : Int64 = limit / 10L
-  let mut acc : Int64 = 0L
-  for i = idx; i < chars.length(); i = i + 1 {
-    let ch = chars[i]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let d = (ch.to_int() - '0'.to_int()).to_int64()
-    if acc < multmin {
-      return None
-    }
-    acc = acc * 10L
-    if acc < limit + d {
-      return None
-    }
-    acc = acc - d
-  }
-  if negative {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
-}
-
-///|
 fn parse_json_int64_field(
   val : Json,
   field_name : String,
 ) -> Int64 raise AsyncError {
   match val {
     Json::String(s) =>
-      match parse_exact_decimal_int64(s) {
+      match @exact_int.from_text(s) {
         Some(v) => v
         None =>
           raise AsyncError::InvalidConfiguration(
@@ -209,7 +162,7 @@ fn parse_json_int64_field(
     Json::Number(n, repr~) =>
       match repr {
         Some(r) if r.trim().length() > 0 =>
-          match parse_exact_decimal_int64(r.trim().to_owned()) {
+          match @exact_int.from_text(r.trim().to_owned()) {
             Some(v) => v
             None =>
               raise AsyncError::InvalidConfiguration(
@@ -265,7 +218,7 @@ pub fn ExternalProcessCommand::to_json(
     obj.set("attempt_fence", Json::string(fence_str))
     obj.set("attempt_fence_str", Json::string(fence_str))
   } else {
-    obj.set("attempt_fence", Json::number(self.attempt_fence.to_double()))
+    obj.set("attempt_fence", @text.json_of_int(self.attempt_fence))
   }
   obj.set("input", self.input)
   Json::object(obj)
@@ -308,7 +261,7 @@ pub fn ExternalProcessCommand::from_json(
   }
   let attempt_fence = match obj.get("attempt_fence_str") {
     Some(Json::String(s)) => {
-      let from_str = match parse_exact_decimal_int64(s) {
+      let from_str = match @exact_int.from_text(s) {
         Some(v) => v
         None =>
           raise AsyncError::InvalidConfiguration(
@@ -319,7 +272,7 @@ pub fn ExternalProcessCommand::from_json(
       }
       match obj.get("attempt_fence") {
         Some(Json::String(raw_s)) =>
-          match parse_exact_decimal_int64(raw_s) {
+          match @exact_int.from_text(raw_s) {
             Some(v) if v != from_str =>
               raise AsyncError::InvalidConfiguration(
                 "ExternalProcessCommand conflicting 'attempt_fence' and 'attempt_fence_str'",
@@ -1063,8 +1016,8 @@ fn build_external_process_timeout_payload_json(
     ("process_name", Json::string(proc.name)),
     ("host_entity", Json::string(proc.host_entity)),
     ("record_id", Json::string(record_id)),
-    ("attempt_fence", Json::number(attempt_fence.to_double())),
-    ("timeout_ms", Json::number(timeout_ms.to_double())),
+    ("attempt_fence", @text.json_of_int(attempt_fence)),
+    ("timeout_ms", @text.json_of_int(timeout_ms)),
   ])
   @text.json_text(Json::object(obj))
 }
@@ -1841,7 +1794,7 @@ async fn settle_external_process_impl(
         ("process_name", Json::string(proc.name)),
         ("host_entity", Json::string(proc.host_entity)),
         ("record_id", Json::string(record_id)),
-        ("attempt_fence", Json::number(attempt_fence.to_double())),
+        ("attempt_fence", @text.json_of_int(attempt_fence)),
         ("outcome", Json::string(outcome_kind)),
       ])
       let event_json = Json::object(event_obj)

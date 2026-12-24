@@ -1,0 +1,9 @@
+# two SqliteDrivers on one file, one with a transaction open; native, then js; 0e28eaad
+query: rows 0; took 0 ms; another task ran 0 times
+begin: RetryableConflict database is locked; took 5100 ms; another task ran 0 times
+execute: RetryableConflict database is locked; took 5300 ms; another task ran 0 times
+Total tests: 1, passed: 1, failed: 0.
+query: rows 0; took 0 ms; another task ran 0 times
+begin: RetryableConflict database is locked; took 5200 ms; another task ran 0 times
+execute: RetryableConflict database is locked; took 5300 ms; another task ran 0 times
+Total tests: 1, passed: 1, failed: 0.
