@@ -112,9 +112,9 @@ fix-commit: ae0f8f1c
 
 SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 
-`src/run_again_at_serializable_test.mbt` 用一层包装让 SQLite 也报事务开始时要的级别，所以两种库都走重跑这条路。它各例在两种旧做法上的结果（SQLite）：
+`src/run_again_at_serializable_test.mbt` 用一层包装让 SQLite 也报事务开始时要的级别，所以两种库都走重跑这条路。修复之前的结果（SQLite）：前三条在照计划跳过、抬级也占 `max_retries` 的检出上，后两条在没有 `ae0f8f1c` 的检出上：
 
-| 测试 | 照计划跳过、`max_retries` 要占一次的检出 | 说明 |
+| 测试 | 修复之前 | 说明 |
 |---|---|---|
 | `a computation gives the same whether it is declared to need Serializable or not` | red | `Exists` 三例，关系与合并实体的例子，依赖别的行的例子；声明与不声明的值要相同，提交时的级别要对 |
 | `however a computation listens, it runs once and at Serializable` | red | 五种收听方式：事件行、带 `interaction_name` 条件、事件行的一列、异步定义自己写的、工厂自己写的；`max_retries` 为 0 也成功，`ReadCommitted` 的业务事务里报 `InsufficientIsolation` |
