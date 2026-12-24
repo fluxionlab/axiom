@@ -91,6 +91,8 @@ fix-commit: 6c4899cb
 | `long conditions: what a declaration has of them` | SQLite 与 native green；js 连 PostgreSQL 时进程退出：`RangeError` | green；守住结果与逐项判断的相同 |
 | `nested conditions: what is taken…` | green | green；守住刚好到上限的能用 |
 
+修复前是 green 的不是红证明，只说明这条行为没有变。
+
 ## 没有管到的
 
 - 一次关系查询里，几个上级共用同一个下级节点时，核对按路径走，每多一层翻倍。节点是应用自己拼的，不能由调用方随意送来。没有改。

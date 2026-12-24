@@ -39,7 +39,7 @@ fix-commit: d0f3217c
 |---|---|---|
 | `rows taken in: what a dispatch tells…` | red：结果里是 `"defaced"`，库里是 `"a"` | green |
 | `rows taken in: a row that has a value at setup…` | red：原有的 5 变成 77 | green |
-| `rows taken in: an event that is applied…` | green | green；类别普查里 `apply_event` 那一行的依据 |
+| `rows taken in: an event that is applied…` | green，不是红证明 | green；类别普查里 `apply_event` 那一行的依据，原来就对 |
 | `numbers of rows there: a migration tells of every row…` | red：只看到 `r1`、`r2`，应当是五行 | green |
 | `numbers of rows there: which row it is…` | red：报错里没有行 `id` | green |
 | `sequence: which row it is that waits…` | red：同上，`setup()` | green |
