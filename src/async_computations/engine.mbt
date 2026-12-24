@@ -165,6 +165,7 @@ pub fn AsyncComputationEngine::attach(
       },
     )
   }
+  controller.know_engine_errors(@kernel.Cap::mint(), async_error_cause)
   controller.register_async_hook(ControllerBoundHook::{
     engine: self,
     declared,

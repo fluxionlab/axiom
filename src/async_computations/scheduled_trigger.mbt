@@ -246,6 +246,7 @@ pub fn ScheduledTriggerEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.know_engine_errors(@kernel.Cap::mint(), async_error_cause)
   controller.register_engine_hook(@kernel.Cap::mint(), bound)
 }
 

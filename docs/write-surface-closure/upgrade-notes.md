@@ -568,6 +568,19 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **自己实现 `DatabaseDriver` 的**：现在每次写都会调用 `savepoint`、`release_savepoint`，失败时还有 `rollback_to_savepoint`；名字以 `axiom_write` 开头，释放之后会再用。`commit` 在数据库其实回滚时必须报错。不支持保存点的驱动，写会使派发失败。
 - **开销**：每次写多两条语句。实测 SQLite 上一次派发最多慢约一成；PostgreSQL 上逐行写慢 16% 至 33%，批量写最多慢约 3%。逐行写很多行的，改用 `create_facts_batch`。
 
+### 4.1 处理函数里的故障，不再当成拒绝
+
+条件与策略处理函数里抛出的 `DriverError`、`StorageError`，以前没有包成 `RuntimeError` 的，都报成 `AdmissionDenied`，带着条件的 `violation_code`；内核自己的一些错误（`Unsupported`、`InvalidPayload`、`ActionFailed` 等）也是。现在原样报出：`RuntimeError::Driver(…)`、`RuntimeError::Storage(…)`，或那个错误本身。**应用自己的错误**（`fail("…")`，或应用声明的错误）以前也算拒绝，现在报 `RuntimeError::ActionFailed`，`message` 里写明是哪个条件。这些情形都照样不放行，只是不再说成「不准」。
+
+- **把 `AdmissionDenied` 一律当成「没有权限」回给调用方的**，现在会收到这些故障，按服务出错处理，可以重试。
+- **只有四种算拒绝，没有例外**：返回 `false`；返回 `Deny`；抛 `AdmissionDenied`；抛 `ActionRejected`。以前靠抛别的错误来拒绝的要改：自己的错误、`fail("…")`、`DecimalError`、超时、`ExternalBlobReadError::NotFound` 与 `ContentMismatch`、`RuntimeError::Unsupported` 等。不改的，调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
+- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 报 `ActionFailed`：引用还在而内容没了、对不上，或没有配存储，都是库坏了，不是「不准」。
+- 处理函数里向引擎要东西得到的 `AsyncError`，里面包着驱动、存储或内核的错误的，按里面的错误报出，条件、策略、动作、`after_dispatch`、事务内审计、业务事务的主体与异步计算都是。以前只剩名字。
+- **条件的处理函数没有登记**，报 `RuntimeError::Unsupported`，写明是哪个条件、哪个名字；以前是 `AdmissionDenied`，看上去像没有权限。
+- 带幂等键重发时，条件里出的这些故障不再报 `AlreadyDone`，处理函数没有登记的也不报。
+- 到期触发器的目标，条件里碰上 `ConnectionBusy`，不再算一次失败的尝试，与动作里碰上一样（第 6 节）：租约到期后再来，**一直忙就一直再来，不会进死信**，只在每一轮的结果里看得到。别的故障与应用自己的错误仍算一次。
+- 异步计算的 `resolve_target_ids`、`compute` 与 `async_return` 里抛出的 `ConcurrencyConflict`、`InvalidPayload`、`ActionFailed`、`AdmissionDenied` 等也原样报出，以前是 `ComputationFailed`，只有错误的名字。清理任务时的 `on_tasks_deleted` 不同：仍报 `AsyncError::MaintenanceFailed`，这几种错误在里面只写名字。
+
 ## 5. 自定义计算
 
 ### 5.1 登记
@@ -1114,7 +1127,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；`after_dispatch` 与审计回调里用普通的 `find_records` 等读到，又写进错误的（OOS-154，下一个 PR 修）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
 - 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

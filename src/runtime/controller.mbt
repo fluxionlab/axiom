@@ -1124,6 +1124,7 @@ pub struct Controller {
   priv registry : ComputationRegistry
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
+  priv mut engine_error_cause : (Error) -> Error?
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
   priv policy_condition_handlers : Map[
     String,
@@ -1187,6 +1188,7 @@ pub fn Controller::new(
     registry,
     scheduler: None,
     scheduler_dirty: true,
+    engine_error_cause: _err => None,
     condition_handlers: Map([]),
     policy_condition_handlers: Map([]),
     action_handlers: Map([]),
@@ -2295,6 +2297,7 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         ),
       )
     @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    @storage.ExternalBlobReadError::Store(e) => lift_runtime_error(op_name, e)
     @storage.StorageError::OlderInternalState(key~, message~) =>
       RuntimeError::Storage(
         @storage.StorageError::OlderInternalState(key~, message~),
@@ -2796,127 +2799,56 @@ priv struct ConditionEvalFailure {
 }
 
 ///|
+/// What a function of the application has raised, told as it is: an error of the driver, of the
+/// storage or of the kernel says what went wrong, and is neither a refusal nor a failure of that
+/// function. `otherwise` gives the error for any other, by its text.
+pub fn handler_error(
+  _cap : @kernel.Cap,
+  err : Error,
+  otherwise : (String) -> RuntimeError,
+) -> RuntimeError {
+  if err is RuntimeError::ActionFailed(interaction~, message~) {
+    return ActionFailed(interaction~, message~)
+  }
+  match lift_runtime_error("", err) {
+    // The error is none of these, or it would be told as what it is.
+    ActionFailed(message~, ..) => otherwise(message)
+    known => known
+  }
+}
+
+///|
+/// Has the controller know the errors of an engine, which are of another package: `cause` gives the
+/// error of the driver, of the storage or of the kernel that one of them wraps, if it does. It is
+/// kept as long as the controller, so it must not hold it.
+pub fn Controller::know_engine_errors(
+  self : Controller,
+  _cap : @kernel.Cap,
+  cause : (Error) -> Error?,
+) -> Unit {
+  self.engine_error_cause = cause
+}
+
+///|
+/// What a function of the application has raised, without what an engine it asked has put around it.
+fn Controller::raised_by_handler(self : Controller, err : Error) -> Error {
+  (self.engine_error_cause)(err).unwrap_or(err)
+}
+
+///|
+/// Only what says no refuses: an error of the application is a failure like any other, as the kernel
+/// does not know what it means. Nothing is admitted either way.
 fn lift_condition_handler_error(
   interaction_name : String,
   cond : @core.Condition,
   err : Error,
 ) -> RuntimeError {
-  match err {
-    RuntimeError::AdmissionDenied(
-      interaction~,
-      condition~,
-      reason~,
-      code~,
-      status_hint~,
-      params~,
-    ) =>
-      RuntimeError::AdmissionDenied(
-        interaction~,
-        condition~,
-        reason~,
-        code~,
-        status_hint~,
-        params~,
-      )
-    RuntimeError::ActionRejected(
-      interaction~,
-      code~,
-      message~,
-      status_hint~,
-      retryable~,
-      params~,
-    ) =>
-      RuntimeError::ActionRejected(
-        interaction~,
-        code~,
-        message~,
-        status_hint~,
-        retryable~,
-        params~,
-      )
-    RuntimeError::Driver(d) => RuntimeError::Driver(d)
-    RuntimeError::Storage(s) => RuntimeError::Storage(s)
-    RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
-      RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
-    RuntimeError::RetryableWriteConflict(reason~) =>
-      RuntimeError::RetryableWriteConflict(reason~)
-    RuntimeError::RequireSerializableRetry(reason~) =>
-      RuntimeError::RequireSerializableRetry(reason~)
-    RuntimeError::Idempotency(
-      code~,
-      scope_namespace~,
-      idempotency_key~,
-      interaction~,
-      message~,
-    ) =>
-      RuntimeError::Idempotency(
-        code~,
-        scope_namespace~,
-        idempotency_key~,
-        interaction~,
-        message~,
-      )
-    RuntimeError::NestedDispatch(
-      outer_interaction~,
-      nested_interaction~,
-      message~,
-    ) =>
-      RuntimeError::NestedDispatch(
-        outer_interaction~,
-        nested_interaction~,
-        message~,
-      )
-    RuntimeError::BusinessTransactionBoundary(
-      code~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::BusinessTransactionBoundary(
-        code~,
-        business_transaction_name~,
-        message~,
-      )
-    RuntimeError::InsufficientIsolation(
-      interaction~,
-      required~,
-      actual~,
-      business_transaction_name~,
-    ) =>
-      RuntimeError::InsufficientIsolation(
-        interaction~,
-        required~,
-        actual~,
-        business_transaction_name~,
-      )
-    RuntimeError::PostCommitRerun(
-      code~,
-      record_name~,
-      record_id~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::PostCommitRerun(
-        code~,
-        record_name~,
-        record_id~,
-        business_transaction_name~,
-        message~,
-      )
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      RuntimeError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
-    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
-    other =>
-      RuntimeError::AdmissionDenied(
-        interaction=interaction_name,
-        condition=cond.name,
-        reason=other.to_string(),
-        code=cond.violation_code,
-        status_hint=cond.status_hint,
-        params=None,
-      )
-  }
+  handler_error(@kernel.Cap::mint(), err, text => {
+    ActionFailed(
+      interaction=interaction_name,
+      message="condition '\{cond.name}': \{text}",
+    )
+  })
 }
 
 ///|
@@ -3056,7 +2988,9 @@ async fn Controller::evaluate_conditions(
               let decision = policy_handler(check_ctx) catch {
                 err =>
                   raise lift_condition_handler_error(
-                    interaction_name, cond, err,
+                    interaction_name,
+                    cond,
+                    self.raised_by_handler(err),
                   )
               }
               match decision {
@@ -3095,7 +3029,9 @@ async fn Controller::evaluate_conditions(
                   let ok = handler(check_ctx) catch {
                     err =>
                       raise lift_condition_handler_error(
-                        interaction_name, cond, err,
+                        interaction_name,
+                        cond,
+                        self.raised_by_handler(err),
                       )
                   }
                   if !ok {
@@ -3103,13 +3039,8 @@ async fn Controller::evaluate_conditions(
                   }
                 }
                 None =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction=interaction_name,
-                    condition=cond.name,
-                    reason="unregistered condition handler: " + hname,
-                    code=cond.violation_code,
-                    status_hint=cond.status_hint,
-                    params=None,
+                  raise RuntimeError::Unsupported(
+                    "condition '\{cond.name}' of interaction '\{interaction_name}': no handler is registered as '\{hname}'",
                   )
               }
           }
@@ -3657,7 +3588,11 @@ async fn Controller::execute_readonly_get_dispatch(
         }
         for handler in handlers {
           let partial = handler(after_ctx) catch {
-            err => raise lift_runtime_error(interaction_name, err)
+            err =>
+              raise lift_runtime_error(
+                interaction_name,
+                self.raised_by_handler(err),
+              )
           }
           for k, v in partial {
             after_dispatch_context.set(k, handler_json(interaction_name, k, v))
@@ -3804,7 +3739,7 @@ async fn[T] Controller::with_attempt_events(
         secret_values,
       )
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(operation, err),
+        lift_runtime_error(operation, self.raised_by_handler(err)),
         secret_keys,
         secret_values,
       )
@@ -4025,7 +3960,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         }
         loan.lasts_for(context_tx, async fn() raise RuntimeError {
           action_fn(write_ctx, ctx) catch {
-            err => raise lift_runtime_error(interaction_name, err)
+            err =>
+              raise lift_runtime_error(
+                interaction_name,
+                self.raised_by_handler(err),
+              )
           }
         })
       }
@@ -4221,7 +4160,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           ..after_ctx,
           mutations: detached_events(events),
         }) catch {
-          err => raise lift_runtime_error(interaction_name, err)
+          err =>
+            raise lift_runtime_error(
+              interaction_name,
+              self.raised_by_handler(err),
+            )
         }
         for k, v in partial {
           after_dispatch_context.set(k, handler_json(interaction_name, k, v))
@@ -5058,7 +5001,11 @@ async fn Controller::dispatch_event_source_claimed(
                     ..after_ctx,
                     mutations: detached_events(events),
                   }) catch {
-                    err => raise lift_runtime_error(event_source_name, err)
+                    err =>
+                      raise lift_runtime_error(
+                        event_source_name,
+                        self.raised_by_handler(err),
+                      )
                   }
                   for k, v in partial {
                     after_dispatch_context.set(
