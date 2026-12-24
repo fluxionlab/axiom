@@ -189,10 +189,14 @@ fn Controller::missing_handlers(self : Controller) -> Array[MissingHandler] {
 
 ///|
 /// The factories and callbacks of computations that the schema leaves to the application and that
-/// are not there. What else is wrong with the computations is left to who comes to them.
-fn Controller::missing_computations(self : Controller) -> Array[MissingHandler] {
+/// are not there; raises `UnknownHandlerName` for a callback that is there and that nothing asks
+/// for. What else is wrong with the computations is left to who comes to them.
+fn Controller::missing_computations(
+  self : Controller,
+) -> Array[MissingHandler] raise RuntimeError {
   let _ = self.ensure_scheduler() catch {
     RuntimeError::HandlersMissing(missing) => return missing
+    RuntimeError::UnknownHandlerName(..) as err => raise err
     _ => return []
   }
   []

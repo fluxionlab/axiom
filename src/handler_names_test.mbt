@@ -411,9 +411,23 @@ async test "handler names: a callback that only makes a computation faster is us
   )
   hn_with(hn_schema(bindings=[binding]), hn_builtin(callbacks~), async fn(
     ctrl,
-    _db,
+    db,
   ) {
+    let tables = async fn() {
+      db.query("SELECT name FROM sqlite_master", []).length()
+    }
     hn_names("setup", hn_said_later(() => ctrl.setup()), ["sum_upp", "sum_up"])
+    assert_eq(tables(), 0)
+    // Nor does a migration to such a controller begin.
+    let engine = @migration.MigrationEngine::new()
+    let _ = engine.setup(
+      @computations.new_controller(hn_schema(), db),
+      options=@migration.SetupMigrationOptions::install(),
+    )
+    let before = tables()
+    let said = hn_said_later(async fn() { let _ = engine.migrate(ctrl) })
+    hn_names("migrate", said, ["sum_upp", "sum_up"])
+    assert_eq(tables(), before)
   })
 }
 

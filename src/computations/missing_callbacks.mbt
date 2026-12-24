@@ -87,7 +87,8 @@ fn require_callbacks(
 ///|
 /// Refuses a callback no computation of `schema` asks for where its absence is not told: a
 /// computation whose incremental form or whose choice of rows is not found goes on without it.
-/// Any other name of `callbacks` may be another schema's, which can share them.
+/// Any other name of `callbacks` may be another schema's, which can share them. The plan of a
+/// dictionary is given with its incremental form, by the same name.
 fn require_optional_callbacks_used(
   schema : @core.Schema,
   callbacks : ComputationCallbacks,
