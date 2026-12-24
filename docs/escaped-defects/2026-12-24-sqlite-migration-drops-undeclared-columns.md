@@ -40,6 +40,7 @@ fix-commit: 84ac6612
   | 上面任何一种，表达式里用到要换算存储数值的列 | 开始之前拒绝，covered |
   | 声明过的列上另加的 `DEFAULT`、`CHECK`、`UNIQUE`、`COLLATE` | 开始之前拒绝，covered（`DEFAULT`） |
 
+- 带不过去的不止一处时，报错一次列出全部的列、约束、索引、触发器与视图（`e64a9a42`）。
 - 持久化的旧数据：以前的迁移已经丢掉的列，框架找不回来，要从备份取。
 - red-first 证明：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*nobody declares*'` 与 `'*undeclared*'` → 三条测试都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js；同样的命令对 `84ac6612` → `green`。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。

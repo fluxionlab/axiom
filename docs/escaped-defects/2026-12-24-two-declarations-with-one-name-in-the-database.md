@@ -1,0 +1,56 @@
+# Two declarations, or a declaration and the framework, have one name in the database
+
+```escaped-defect
+issue: #23
+tier: full
+mechanism: compile-validation
+module: core, storage, migration, async_computations
+lanes: compile, wbtest, pg
+status: closed
+fix-commit: 515f4dc2
+```
+
+登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-24。跟踪去向是该登记表，不另开 issue。修复前的逐例事实见 `docs/write-surface-closure/evidence/reserved-names/report.md`。
+
+## Escaped defect
+
+- 症状：两个声明，或一个声明与框架自己的一张表，在库里得出同一个名字，建库与迁移都不报，事后数据混在一起或丢掉。实测过的有：
+  1. 只差大小写的两个实体在 SQLite 上共用一张表；长名截断后与另一个实体共用一张表，两库都是。
+  2. 实体名等于关系的连接表名，关联行写进实体的表；实体名等于框架的表名，框架的行写进实体的表。
+  3. 实体名等于别的实体唯一索引的名字，PostgreSQL 上唯一约束不会建，不报错。
+  4. 实体名带迁移影子表的前缀，SQLite 上重建另一张表时把它整张删掉。
+  5. 属性与外键列同名，经迁移加上时报成功，两者共用一列、互相覆盖。
+  6. 迁移要建的表库里已经有了，而且不是这个 schema 的，迁移不建，直接用它。
+- 证据（数据库行与测试输出）：上面的报告；修复前跑 `src/core/table_names_test.mbt`、`src/migration/one_owner_per_name_wbtest.mbt`、`src/migration/new_table_not_taken_wbtest.mbt`。
+- 层：core、storage、migration。
+- 根因：物理名在 storage、async_computations、migration 三个包里各自拼出，没有一处要求它们两两不同；建表与建索引一律用 `IF NOT EXISTS`，撞上的名字不报错，直接当成已经建好。`Schema::compile` 只按原文比较实体名与关系名。
+- 最近的现有测试（路径）：`src/core/core_test.mbt` 的 `rejects duplicate entity and property names and reserved property names`：两个实体原文同名。应负责的 lane：compile 与 wbtest。
+- 逃逸证明：`bash scripts/escape-proof.sh src/core 4d6d85e1 'rejects duplicate entity and property names*'` → `ESCAPE-PROOF: green`。
+- 逃逸类别与子类：B1 缺维度。
+- 类别依据：既有测试只有原文相同的名字；没有枚举「声明的名字 × 由声明推出的名字 × 框架的名字」，也没有大小写与截断。
+- 修法，分三段，能早拒绝的都早拒绝：
+  1. **编译时**（`Schema::compile`、`Schema::new`）：全部实体与关系的表名两两不同，也不与框架的十个名字相同；`__axiom_` 与 `sqlite_` 开头的留给框架与 SQLite。报错写出两个声明与那张表。
+  2. **建库与迁移动第一条语句之前**：表、索引、约束、序列、每张表的列与检查约束，名字两两不同。名字从将要执行的语句里取，不另写一份规则。
+  3. **迁移比较差异时**：要新建的表，库里不能已经有别人的。上一次没有做完的迁移，以及放弃了的迁移自己建的表，仍然认得。
+- 比较用同一个键：不分大小写，只看前 63 个字节。PostgreSQL 分大小写，也照这个键拒绝：同一份 schema 两种库上都能用。
+- SQLite 重建表时不再先 `DROP TABLE IF EXISTS` 影子表；库里已经有这个名字的，在动手之前拒绝。
+- 建表与它在操作日志里的一行现在同在一个事务里。以前分两个事务，断在中间就认不出那张表是谁建的。
+- 要补的覆盖（层、推导方法、目标文件）：
+  - `src/core/table_names_test.mbt`：实体对实体、实体对连接表、实体对框架的每一张表、保留的前缀；大小写与截断；只是相像的名字照旧通过。
+  - `src/migration/one_owner_per_name_wbtest.mbt`：表与唯一索引、主键、连接表的唯一约束、列与外键列、只差大小写的两列；两库 × `setup`、安装、迁移，都在动第一条语句之前拒绝。另有一条不靠手写名单：先建库，再从库的目录里取出每一个名字，逐个拿来作实体名，都要拒绝。
+  - `src/migration/new_table_not_taken_wbtest.mbt`：别人的表、视图、索引；上一版某实体的表；在每一条语句之后中断再续跑；放弃之后另做一次；别人的影子表。
+- 类别普查（修复后；B）：一个名字在库里从哪里来。
+
+  | 来源 | 结论 |
+  |---|---|
+  | 实体、关系的表 | 编译时拒绝，covered |
+  | 框架的表与序列 | 编译时拒绝，covered |
+  | 索引、主键与唯一约束、`id` 的序列 | 建库与迁移之前拒绝，covered（从库的目录取名） |
+  | 每张表的列、外键列 | 建库与迁移之前拒绝，covered |
+  | 异步计算的任务表 | 原来就拒绝，covered；带保留前缀的现在也拒绝 |
+  | 库里已有的表、视图、索引 | 迁移之前拒绝，covered |
+
+- 持久化的旧数据：已经共用一张表或一列的库，行分不出是谁的，框架不能替应用分开。升级之后这样的 schema 编译不过，要改名，再从旧表里把行挑出来。
+- red-first 证明：对 `4d6d85e1` 跑 `bash scripts/escape-proof.sh`，都是 `ESCAPE-PROOF: red [test-failure]`：`src/core` 的 `'a schema in which two declarations*'`；`src/migration` 的 `'two things of a schema*'`、`'a migration does not take a table*'`、`'making a table anew does not drop*'`（native 与 js）、`'a new record does not take over the table of one that goes*'`、`'no entity can have the name of*'`（native）。修复后都是绿的，native 与 js。
+- 最小 schema 复现（下游报告时必填）：不适用（内部调查查出）。
+- 依赖缺陷（仅 C2）：不适用。
