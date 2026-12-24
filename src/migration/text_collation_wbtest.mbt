@@ -364,6 +364,69 @@ async test "text collation: a database made before is refused wherever it is att
 }
 
 ///|
+/// A database of another model, or of none that is written down, is refused for
+/// that first, and the refusal tells no statements. The other ways do.
+async test "text collation: which refusal tells the statements" {
+  let _ : Unit = @driver.with_isolated_pg_db("text_collation_ways", async fn(
+    pg,
+  ) {
+    let driver : &@driver.DatabaseDriver = pg
+    let engine = MigrationEngine::new()
+    let told = async fn(run : async () -> Unit raise Error) -> String {
+      let kind = (kind : String, message : String) => {
+        "\{kind}, \{if message.contains("ALTER TABLE") { "told" } else { "not told" }}"
+      }
+      try {
+        run()
+        "taken"
+      } catch {
+        MigrationError::ManifestMismatch(message~, ..) =>
+          kind("another model", message)
+        MigrationError::MigrationBaseline(message~) =>
+          kind("no baseline", message)
+        err => kind("the collation", tco_refusal(() => raise err).unwrap())
+      }
+    }
+    let ways = async fn(later : Bool) -> Array[String] {
+      let ctrl = () => tco_controller(driver, later~)
+      [
+        told(async fn() raise Error {
+          let _ = engine.setup(ctrl(), options=SetupMigrationOptions::attach())
+        }),
+        told(async fn() raise Error {
+          let _ = engine.create_migration_baseline(ctrl())
+        }),
+        told(async fn() raise Error { ctrl().setup() }),
+        told(async fn() raise Error { ctrl().setup_with_mode(Attach) }),
+        told(async fn() raise Error {
+          let storage = ctrl().storage(@kernel.Cap::mint())
+          storage.setup(driver)
+        }),
+      ]
+    }
+    tco_install(driver)
+    tco_make_old(driver)
+    let old = tco_columns(driver, other=true)
+    let of_collation = "the collation, told"
+    // Of the same model, of another, and of none
+    assert_eq(ways(false), Array::make(5, of_collation))
+    assert_eq(ways(true), [
+      "another model, not told", of_collation, of_collation, of_collation, of_collation,
+    ])
+    let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
+    assert_eq(ways(false), [
+      "no baseline, not told", of_collation, of_collation, of_collation, of_collation,
+    ])
+    assert_eq(
+      tco_columns(driver, other=true),
+      [
+        for name in old if !name.has_prefix("_MigrationManifest_.") => name
+      ],
+    )
+  })
+}
+
+///|
 async test "text collation: a migration tells of each table it changes, and changes it" {
   let _ : Unit = @driver.with_isolated_pg_db("text_collation_migrate", async fn(
     pg,

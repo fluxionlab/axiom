@@ -21,7 +21,11 @@
 3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
 4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。有序列的，另看第 1.3 节末尾：作用域里很大的数，那两句查不出来。
 5. **给任务表改名**（第 1.4 节）。必须在下一步之前。
-6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节）。用新版本启动一次，`setup` 会拒绝，照它给的语句执行。每个库都要，用不用 `MigrationEngine` 都一样：没有改的，下面两步里补基线与 `setup` 都会拒绝。
+6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节）。每个库都要；没有改的，下面两步里补基线与 `setup` 都会拒绝。语句由新版本给出，照它执行：
+   - 用新版本的 schema 建一个**不挂迁移钩子**的控制器，调 `controller.setup_with_mode(Attach)`。它只查、不写，报错里有全部语句；执行完再调一次，不报错就是改完了。用不用 `MigrationEngine` 都可以这样做。
+   - 不用 `MigrationEngine` 的，直接启动新版本也一样：`setup()` 在建表之前拒绝，给出同样的语句。
+   - 用 `MigrationEngine` 的，**直接启动不一定给语句**：清单里的模型与新版本的不同，先报 `ManifestMismatch`；有表而没有清单，先报缺基线（`MigrationBaseline`）。这两种报错里都没有语句。模型相同的才给。
+   - 库里已有清单、下一步又不必补基线的，可以跳过这一步：迁移会自己改（第 8 节）。要补基线的不能跳过。
 7. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
 8. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
 
@@ -859,7 +863,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
 
-**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`），来源是关系时连接两端自己的列（`source.size`）。但编译放过不等于读得到：来源是以外键存储的关系、又写了 `property_name` 的，`source.size` 仍一直是 0 或 null；求和与平均写了来源没有的属性也不报错，一直是 0；写成 `record.size` 的，那一列改了不跟着变。这几种没有改，用到的改成来源自己的属性名。
+**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。只要那条记录的 id 的，不用另写属性：写 `owner`，不写 `owner.id`，外键就在这一行上（对多的关系、外键在另一头的一对一没有这种写法）。`attribute_query` 里写了 `owner.id` 的，以前会顺带把 `owner` 读出来，回调读得到；现在改写成 `owner`，回调不用改。要别的列的改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`；列名恰好是 `source`、`target` 的也行），来源是关系时连接两端自己的列（`source.size`）。但编译放过不等于读得到：来源是以外键存储的关系、又写了 `property_name` 的，`source.size` 仍一直是 0 或 null；求和与平均写了来源没有的属性也不报错，一直是 0；写成 `record.size` 的，那一列改了不跟着变。这几种没有改，用到的改成来源自己的属性名。
 
 **聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。改法见第 7.5 节：写成过滤实体、再以它为来源，也编译不过。
 
@@ -950,9 +954,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
   **自定义类型的列由应用自己负责。** 类型（`postgres_type`）是应用写的，框架照写的建，不核对、也不改它的排序规则。`postgres_type` 是 `TEXT` 的，在 PostgreSQL 上按库的默认规则排序与比大小，在 SQLite 上按字节次序，**两种库的次序可能不同**。
 
-  **已有的库都不合这条规则，要先改。** 没有改的，`setup`（包括只接上库的、不挂迁移钩子的、`install=true` 遇到同一个模型的）与 `create_migration_baseline` 都会拒绝，什么也不动，错误里一次列出全部不符的列与要执行的语句。改法有两种，任选一种：
+  **已有的库都不合这条规则，要先改。** 没有改的，`setup`（包括只接上库的、不挂迁移钩子的、`install=true` 遇到同一个模型的）与 `create_migration_baseline` 都会拒绝，什么也不动，错误里一次列出全部不符的列与要执行的语句。挂了迁移钩子或经 `MigrationEngine::setup` 的，模型与清单不同、或没有清单时，先报 `ManifestMismatch`、`MigrationBaseline`，里面没有语句。改法有两种，任选一种：
 
-  - **执行语句。** 停掉写入，用新版本启动一次，照错误里给的语句执行，再启动。
+  - **执行语句。** 停掉写入，照第 1.1 节第 6 步取得语句，执行，再启动。
   - **经迁移。** 库里已有清单的，`generate_migration_diff` 把它列成 `MigrationChange::TextCollation`，每张表一步，写明是哪几列；模型没有别的改动也列。批准之后由 `migrate` 在最前面执行，每张表一个事务，中断了从没有做完的表接着做。批准之后、迁移之前手工执行过语句的，同一份批准仍然有效。
 
   两种做法都会**锁住那张表，并重建有这些列的索引**，外键与检查约束也重新核对，大表要算好时间。有视图或写明了列的触发器用到这些列时，PostgreSQL 不让改，先去掉，改完再建。清单里多了 `text_collation` 一项，不算在 `modelHash` 里；逐项匹配 `MigrationChange` 的代码要加 `TextCollation`，直接写出 `CatalogColumn`、`MigrationManifest` 或 `MigrationSchemaPlan` 的值的代码，要补上新字段。
@@ -970,7 +974,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **普通的过滤视图也一样按列算。** `Secret`、`ExternalBlobRef` 标在视图自己的属性上，以前只管经这个视图读的，现在对基实体也生效：`Get` 基实体不再交回这一列，按它筛选报 `AdmissionDenied`；大的值写入时外存，读基实体得到的是它的描述，用 `Controller::read_external_blob` 取原文。只想在视图里藏起一列的，这样声明会把它在基实体上也藏起来。
 
-**`Pii`、`SecretPii` 只标在视图上的，编译不过**，报 `ConflictingDeclaration`，写明要标到哪个记录上：擦除按基的行进行，以前 `erase_subject` 一行也不擦，也不报错。改成标在基的属性上；视图重复写与基相同的标记，可以。以前只标在视图上的，**执行过的擦除要重做一遍**。
+**`Pii`、`SecretPii` 标在视图上、而基上没有完全相同的标记，编译不过**，报 `ConflictingDeclaration`，写明两边各标了什么：擦除按基的行、照基上的标记进行。改成标在基的属性上；视图重复写与基完全相同的标记，可以。
+
+- 基上没有标、或标的是另一个主体的，以前 `erase_subject` 不照视图上的标记擦，也不报错：**执行过的擦除要重做一遍**。
+- 基标 `SecretPii` 而视图标 `Pii`（或反过来），主体相同的；视图的基是合并实体，标记写在它的各个输入上、没有写在它自己上的：以前擦得到，现在也编译不过，因为两边写得不一样。把两边改成相同，或去掉视图上的；擦除不用重做。只标了一部分输入的，没有标的那些输入的行以前没有擦。
 
 升级之后：
 

@@ -22,7 +22,7 @@ fix-commit: bf2c80caccf92ae796e4531e184c135585ea1a09
 - 逃逸证明：`bash scripts/escape-proof.sh src f7e60650e1e57529aef0e42847c7b420a070713d 'a mark on a column of merged entities holds for every input (SQLite)'` → `ESCAPE-PROOF: green`。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，缺「标在视图上」这一维。
-- 修复：`Schema::compile` 拒绝，报 `ConflictingDeclaration`，写明要标到哪个记录的哪一列。不替应用搬到基上：视图上的标记是给一部分行的，搬过去就管了全部的行，要不要这样由应用定。视图重复基上完全相同的标记，照旧可以。
+- 修复：`Schema::compile` 拒绝，报 `ConflictingDeclaration`，写明两边各标了什么，合并实体的各个输入也写。基与视图标得不同、但主体相同的，以前擦得到（关掉检查实跑过），也一并拒绝：两处写法不一样，读的人分不出照哪一处擦。不替应用搬到基上：视图上的标记是给一部分行的，搬过去就管了全部的行，要不要这样由应用定。视图重复基上完全相同的标记，照旧可以。
 - 要补的覆盖：`src/core/pii_on_a_view_test.mbt`：实体的视图、视图的视图、合并实体的视图、关系的视图，`Pii` 与 `SecretPii`；与基相同、不同的标记。
 - 类别普查（修复后）：
 
