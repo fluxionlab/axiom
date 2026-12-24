@@ -133,6 +133,9 @@ fn ERStorage::encode_match_value_for_column(
   match col.logical_kind {
     ColumnLogicalKind::Decimal(precision~, scale~) =>
       encode_decimal_for_column(self.dialect, val, precision, scale)
+    // A number that no `Float` is, asked of a column of them.
+    ColumnLogicalKind::Float if val is Decimal(_) =>
+      @driver.SqlValue::Float(parse_double_from_sql_value(val, "Float column"))
     _ => normalize_value_for_column(col, val)
   }
 }

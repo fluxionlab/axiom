@@ -1,141 +1,23 @@
 ///|
+/// The error of the driver, of the storage or of the kernel that `err` wraps.
+fn async_error_cause(err : Error) -> Error? {
+  match err {
+    AsyncError::Driver(err) => Some(err)
+    AsyncError::Storage(err) => Some(err)
+    AsyncError::Runtime(err) => Some(err)
+    _ => None
+  }
+}
+
+///|
 fn lift_async_callback_error(
   comp_id : String,
   err : Error,
 ) -> @runtime.RuntimeError {
-  match err {
-    @runtime.RuntimeError::RequireSerializableRetry(reason~) =>
-      @runtime.RuntimeError::RequireSerializableRetry(reason~)
-    @runtime.RuntimeError::RetryableWriteConflict(reason~) =>
-      @runtime.RuntimeError::RetryableWriteConflict(reason~)
-    // The callback asked for the write itself: the refusal names that write.
-    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
-    @runtime.RuntimeError::Driver(d) => @runtime.RuntimeError::Driver(d)
-    @runtime.RuntimeError::Storage(s) => @runtime.RuntimeError::Storage(s)
-    @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
-      @runtime.RuntimeError::ComputationFailed(computation~, message~)
-    @runtime.RuntimeError::Unsupported(s) =>
-      @runtime.RuntimeError::Unsupported(s)
-    @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
-      @runtime.RuntimeError::KeeperMissing(computation~, work~)
-    @runtime.RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
-      @runtime.RuntimeError::UnknownHandlerName(kind~, name~, similar~)
-    @runtime.RuntimeError::HandlersMissing(needed_by~, missing~) =>
-      @runtime.RuntimeError::HandlersMissing(needed_by~, missing~)
-    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) =>
-      @runtime.RuntimeError::SequenceExhausted(sequence~, scope~)
-    @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
-    @storage.StorageError::UnknownEntity(e) =>
-      @runtime.RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))
-    @storage.StorageError::UnknownProperty(entity~, property~) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::UnknownProperty(entity~, property~),
-      )
-    @storage.StorageError::UnknownRelation(owner~, relation~) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::UnknownRelation(owner~, relation~),
-      )
-    @storage.StorageError::RecordNotFound(entity~, id~) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::RecordNotFound(entity~, id~),
-      )
-    @storage.StorageError::UniqueConstraintViolation(
-      entity~,
-      constraint~,
-      violation_code~,
-      message~,
-    ) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::UniqueConstraintViolation(
-          entity~,
-          constraint~,
-          violation_code~,
-          message~,
-        ),
-      )
-    @storage.StorageError::NonNullConstraintViolation(
-      entity~,
-      constraint~,
-      property~,
-      violation_code~,
-      message~,
-    ) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::NonNullConstraintViolation(
-          entity~,
-          constraint~,
-          property~,
-          violation_code~,
-          message~,
-        ),
-      )
-    @storage.StorageError::CheckConstraintViolation(
-      entity~,
-      constraint~,
-      violation_code~,
-      message~,
-    ) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::CheckConstraintViolation(
-          entity~,
-          constraint~,
-          violation_code~,
-          message~,
-        ),
-      )
-    @storage.StorageError::OlderInternalState(key~, message~) =>
-      @runtime.RuntimeError::Storage(
-        @storage.StorageError::OlderInternalState(key~, message~),
-      )
-    @storage.StorageError::InvalidRecord(s) =>
-      @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
-    @storage.StorageError::InvalidQuery(s) =>
-      @runtime.RuntimeError::Storage(@storage.StorageError::InvalidQuery(s))
-    @storage.StorageError::Unsupported(s) =>
-      @runtime.RuntimeError::Storage(@storage.StorageError::Unsupported(s))
-    @driver.DriverError::ConnectionFailed(s) =>
-      @runtime.RuntimeError::Driver(@driver.DriverError::ConnectionFailed(s))
-    @driver.DriverError::QueryFailed(sqlstate~, message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::QueryFailed(sqlstate~, message~),
-      )
-    @driver.DriverError::UniqueViolation(constraint~, message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::UniqueViolation(constraint~, message~),
-      )
-    @driver.DriverError::CheckViolation(constraint~, message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::CheckViolation(constraint~, message~),
-      )
-    @driver.DriverError::ForeignKeyViolation(message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::ForeignKeyViolation(message~),
-      )
-    @driver.DriverError::NotNullViolation(column~, message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::NotNullViolation(column~, message~),
-      )
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
-    @driver.DriverError::TransactionCapability(s) =>
-      @runtime.RuntimeError::Driver(
-        @driver.DriverError::TransactionCapability(s),
-      )
-    @driver.DriverError::ConnectionBusy(s) =>
-      @runtime.RuntimeError::Driver(@driver.DriverError::ConnectionBusy(s))
-    @driver.DriverError::Closed =>
-      @runtime.RuntimeError::Driver(@driver.DriverError::Closed)
-    @driver.DriverError::Unsupported(s) =>
-      @runtime.RuntimeError::Driver(@driver.DriverError::Unsupported(s))
-    other =>
-      @runtime.RuntimeError::ComputationFailed(
-        computation=comp_id,
-        message=other.to_string(),
-      )
-  }
+  let err = async_error_cause(err).unwrap_or(err)
+  @runtime.handler_error(@kernel.Cap::mint(), err, message => {
+    ComputationFailed(computation=comp_id, message~)
+  })
 }
 
 ///|

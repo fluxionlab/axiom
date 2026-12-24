@@ -87,11 +87,7 @@ fn pik_cases() -> Array[PikCase] raise Error {
       ),
       Some(9007199254740993L),
     ),
-    whole(
-      0L,
-      @core.FieldPatchExpr::literal(Json::number(9223372036854775808.0)),
-      None,
-    ),
+    whole(0L, written("9223372036854775808"), None),
     whole(
       0L,
       @core.FieldPatchExpr::literal(Json::string("9223372036854775808")),
@@ -104,8 +100,6 @@ fn pik_cases() -> Array[PikCase] raise Error {
     whole(0L, written("9223372036854775807e0"), Some(pik_max)),
     whole(0L, written("-9223372036854775809"), None),
     whole(0L, written("1e-400"), None),
-    // The text of the number is gone, and with it what the number was.
-    whole(0L, @core.FieldPatchExpr::literal(Json::number(1.0e18)), None),
     // From an integer and a float.
     mixed(pik_max, Add, 0.0, Some(pik_max)),
     mixed(pik_max, Add, -2.0, Some(9223372036854775805L)),

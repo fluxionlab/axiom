@@ -1231,3 +1231,136 @@ async test "a dispatch with a key that is run again takes effect once and leaves
     })
   })
 }
+
+///|
+/// A condition or a policy that finds it needs Serializable has the whole transaction run again at
+/// it, as a computation has: that is told to no caller. Nor is it a failed attempt of a trigger.
+async fn ras_admitted_at_serializable(
+  db : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let admitted = (name, by) => {
+    @core.Interaction::new(
+      name~,
+      visibility=Public,
+      action=@core.Action::new(name),
+      conditions=Some(
+        @core.Conditions::single(
+          @core.Condition::new(
+            by,
+            handler_name=Some(by),
+            violation_code=Some("NO"),
+          ),
+        ),
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_admitted",
+      entities=[
+        @core.Entity::new("Row", properties=[@core.Property::int("n")]),
+        @core.Entity::new("Job", properties=[
+          @core.Property::int("due_at", nullable=true),
+        ]),
+      ],
+      interactions=[admitted("put", "condition"), admitted("put_by", "policy")],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity="Job",
+          due_at_property="due_at",
+          target_interaction=Some("put"),
+        ),
+      ],
+    ),
+  ])
+  let driver = RasDriver::over(db)
+  let managed = @axiom.new_managed_controller(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+  )
+  let ctrl = managed.controller
+  let asked = Ref(0)
+  let acted = Ref(0)
+  let mut of_an_engine = false
+  let need = (ctx : @runtime.ConditionCheckContext) => {
+    asked.val += 1
+    if ctx.current_isolation() is ReadCommitted {
+      let err = @runtime.RuntimeError::RequireSerializableRetry(reason="so")
+      if of_an_engine {
+        raise @axiom.AsyncError::Runtime(err)
+      }
+      raise err
+    }
+  }
+  ctrl.register_condition("condition", ctx => {
+    need(ctx)
+    true
+  })
+  ctrl.register_policy_condition("policy", ctx => {
+    need(ctx)
+    Allow
+  })
+  for name in ["put", "put_by"] {
+    ctrl.register_action(name, async fn(writer, _ctx) {
+      acted.val += 1
+      let _ = writer.create_fact("Row", Map([("n", Int(1L))]))
+    })
+  }
+  managed.setup()
+  let once = @runtime.DispatchOptions::new(max_retries=0)
+  for engine in [false, true] {
+    of_an_engine = engine
+    let see = async fn(run : async () -> String) {
+      asked.val = 0
+      acted.val = 0
+      let rows = ctrl.count("Row")
+      let mut told = ""
+      let ended = driver.see(async fn() {
+        told = run() catch { err => @debug.to_string(err) }
+      })
+      "\{ended}: \{told}; asked \{asked.val}, acted \{acted.val}, rows \{ctrl.count("Row") - rows}"
+    }
+    let dispatch = async fn(name : String) {
+      let res = ctrl.dispatch(
+        name,
+        @runtime.InteractionContext::new(),
+        options=once,
+      )
+      "attempts \{res.attempts}"
+    }
+    let again = "- S: attempts 2; asked 2, acted 1, rows 1"
+    assert_eq((engine, see(() => dispatch("put"))), (engine, again))
+    assert_eq((engine, see(() => dispatch("put_by"))), (engine, again))
+    let in_business = see(async fn() {
+      try {
+        let _ = ctrl.run_in_business_transaction(
+          @runtime.BusinessTransactionOptions::new(isolation=ReadCommitted),
+          async fn(bt) {
+            let _ = bt.dispatch("put", @runtime.InteractionContext::new())
+          },
+        )
+        "ran"
+      } catch {
+        InsufficientIsolation(required=Serializable, ..) => "refused"
+        err => raise err
+      }
+    })
+    assert_eq(
+      (engine, in_business),
+      (engine, "-: refused; asked 1, acted 0, rows 0"),
+    )
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = writer.create_fact("Job", Map([("due_at", Int(500L))]))
+    asked.val = 0
+    acted.val = 0
+    assert_true(managed.drain_due_triggers() is [Fired(..)])
+    assert_eq((engine, asked.val, acted.val), (engine, 2, 1))
+  }
+}
+
+///|
+async test "a condition that needs Serializable has the dispatch run again at it" {
+  css_on_both("ras_admitted", ras_admitted_at_serializable)
+}

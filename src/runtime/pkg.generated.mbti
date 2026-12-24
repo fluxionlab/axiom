@@ -34,6 +34,8 @@ pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_u
 
 pub async fn delete_row_if_patched_so_in_tx(@kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 
+pub fn handler_error(@kernel.Cap, Error, (String) -> RuntimeError) -> RuntimeError
+
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
 pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
@@ -464,6 +466,7 @@ pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? rai
 pub fn Controller::handler_closure_violations(Self, ignore? : Array[String]) -> Array[HandlerClosureViolation]
 pub async fn Controller::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::initialize_scheduler_only(Self) -> Scheduler raise RuntimeError
+pub fn Controller::know_engine_errors(Self, @kernel.Cap, (Error) -> Error?) -> Unit
 pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, user_id? : String) -> @storage.DispatchIdempotencyRow? raise RuntimeError

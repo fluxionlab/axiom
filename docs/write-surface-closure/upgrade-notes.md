@@ -568,6 +568,21 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **自己实现 `DatabaseDriver` 的**：现在每次写都会调用 `savepoint`、`release_savepoint`，失败时还有 `rollback_to_savepoint`；名字以 `axiom_write` 开头，释放之后会再用。`commit` 在数据库其实回滚时必须报错。不支持保存点的驱动，写会使派发失败。
 - **开销**：每次写多两条语句。实测 SQLite 上一次派发最多慢约一成；PostgreSQL 上逐行写慢 16% 至 33%，批量写最多慢约 3%。逐行写很多行的，改用 `create_facts_batch`。
 
+### 4.1 处理函数里的故障，不再当成拒绝
+
+条件与策略处理函数里抛出的 `DriverError`、`StorageError`，以前没有包成 `RuntimeError` 的，都报成 `AdmissionDenied`，带着条件的 `violation_code`；内核自己的一些错误（`Unsupported`、`InvalidPayload`、`ActionFailed` 等）也是。现在原样报出：`RuntimeError::Driver(…)`、`RuntimeError::Storage(…)`，或那个错误本身。**应用自己的错误**（`fail("…")`，或应用声明的错误）以前也算拒绝，现在报 `RuntimeError::ActionFailed`，`message` 里写明是哪个条件。这些情形都照样不放行，只是不再说成「不准」。
+
+- **把 `AdmissionDenied` 一律当成「没有权限」回给调用方的**，现在会收到这些故障，按服务出错处理，可以重试。
+- **只有四种算拒绝，没有例外**：返回 `false`；返回 `Deny`；抛 `AdmissionDenied`；抛 `ActionRejected`。以前靠抛别的错误来拒绝的要改：自己的错误、`fail("…")`、`DecimalError`、超时、`ExternalBlobReadError::NotFound` 与 `ContentMismatch`、`RuntimeError::Unsupported` 等。不改的，调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
+- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 报 `ActionFailed`：引用还在而内容没了、对不上，或没有配存储，都是库坏了，不是「不准」。
+- 处理函数里向引擎要东西得到的 `AsyncError`，里面包着驱动、存储或内核的错误的，按里面的错误报出，条件、策略、动作、`after_dispatch`、事务内审计、业务事务的主体与异步计算都是。以前只剩名字。
+- **条件的处理函数没有登记**，以前是 `AdmissionDenied`，看上去像没有权限；现在是故障，分两种：
+  - `setup` 与会写的派发，在开始之前就查，先报 `RuntimeError::HandlersMissing`，一次列全缺的（第 6.5 节）。走不到条件那一步。
+  - 只读执行的 `Get` 不先查，走到这个条件时报 `RuntimeError::Unsupported`，写明是哪个条件、哪个名字。只有没有执行过 `setup` 的程序才会遇到。
+- 带幂等键重发时，条件里出的这些故障不再报 `AlreadyDone`，处理函数没有登记的也不报。
+- 到期触发器的目标，条件里碰上 `ConnectionBusy`，不再算一次失败的尝试，与动作里碰上一样（第 6 节）：租约到期后再来，**一直忙就一直再来，不会进死信**，只在每一轮的结果里看得到。别的故障与应用自己的错误仍算一次。
+- 异步计算的 `resolve_target_ids`、`compute` 与 `async_return` 里抛出的 `ConcurrencyConflict`、`InvalidPayload`、`ActionFailed`、`AdmissionDenied` 等也原样报出，以前是 `ComputationFailed`，只有错误的名字。清理任务时的 `on_tasks_deleted` 不同：仍报 `AsyncError::MaintenanceFailed`，这几种错误在里面只写名字。
+
 ## 5. 自定义计算
 
 ### 5.1 登记
@@ -671,7 +686,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 目标是 `Entity` 或 `Relation` 的计算，建行、更新或按键写入时给自己产出的行写真值，也删那一行。
   - 行已经删掉之后再写它的列，关系与实体一样，什么也不做；`update_owned_property` 以前对关系报 `RecordNotFound`。
 - **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
-  - 补丁里的 JSON 数按写下的文本判断：`9007199254740993.0` 收，`9007199254740992.5` 报错。用浮点数造的 `Json::number(1.0e18)` 没有文本，绝对值超过 2^53-1 时报错；改用 `@json.parse(text, preserve_number_repr=true)`，或写成字符串 `"1000000000000000000"`。
+  - 补丁里的 JSON 数按写下的文本判断：`9007199254740993.0` 收，`9007199254740992.5` 报错。用浮点数造的 `Json::number(1.0e18)` 没有文本，绝对值超过 2^53-1 时 `Schema::compile` 就拒绝（第 7 节）；改用 `@json.parse(text, preserve_number_repr=true)`，或写成字符串 `"1000000000000000000"`。
   - `Int` 与 `Float` 混算、结果写进 `Int` 列时，不能精确算出就报错。
   - 计时器与外部过程的补丁把过大的 JSON 数写进文本列、`Json` 列、加进 `Decimal` 列时，留下写的那些数字，以前先舍入；状态机写进 `Json` 列的也一样。
   - 补丁给 `Float` 列的数超出它能存的范围（`1e400`）时报错，几条路相同。
@@ -686,6 +701,21 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住数的每一位，用 `@json.parse(text, preserve_number_repr=true)` 解析。例外是 2^65 以上由浮点数造的：写成浮点数的最短文本，与带着全部数字的原文不同，如 2^70 写成 `1.1805916207174113e+21`，原文 `1180591620717411303424` 照写。
   - **幂等键的文本不受影响**：键是调用者给的，不经过这个函数。升级前用过的键不再认，是另一个原因，见第 3.3 节。
   - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
+- **声明里的数与载荷 JSON 里的整数，超过 2^53 的不再变成别的数。** 列的默认值（自定义类型的列也是）、部分唯一约束、带条件的索引与检查约束、读策略、按条件加的锁、视图、计时器、外部过程与 outbox 的条件，都按写下的数算；载荷的 JSON 里按路径取出的行号、幂等键、要抹除的主体也是。以前 `9007199254740993` 当成 `9007199254740992`。
+  - 以前存下的值、漏掉的重复行、误启动或误结算的外部过程、误发的消息，不会自己改正。
+  - 自定义类型的列，默认值写成整数的，新建一行时编解码器的 `to_db` 收到的是 `Int`；以前是 `Float`，而迁移补给旧行的一直是 `Int`。
+  - **计算与状态机的条件也按写下的数算**（`Count` 等聚合、`KeyedProjection`、序列、状态机的各种条件，列与 JSON 里的数都是），`Lookup` 的缺省值照写下的存。以前存下的结果不会自己改正：给计算一个新的 `version`，迁移时选 `Changed`。
+  - `Lookup` 的缺省值给文本列、`Json` 列写成数的，存成 `7`，以前是 `7.0`。
+  - 字典写了 `default_value`、又由 `computation_bindings` 绑了 `Min`／`Max` 的，没有行可算时给出写下的数；文本与 `Json` 的字典以前给出的是浮点数。
+  - 没有改的：异步任务新旧比较用的键、状态机按 JSON 里的数找目标行、重建处理器交回的 JSON 数、序列按 JSON 里的数分组，超过 2^53 的仍会舍入。写成字符串就没有这个问题。
+  - 有两种条件编译得过，却从来不起作用，这次没有改，请不要用：交互的条件取载荷的 JSON 里面（`payload.doc.n`），`eq` 总不成立、`ne` 总成立；计时器与外部过程的条件取本行 `Json` 列的里面（`j.n`），写那一行时报 `UnknownRelation`。outbox 与计算的条件可以这样写。
+  - **幂等键取自载荷 JSON 里的整数、又超过 2^53 的**：以前相邻的两个键会混同，后一个请求不执行。现在分得开。升级前用过的键本来就一律不再认，见第 3.3 节。
+  - 部分唯一约束或检查约束里有这么大的数时，库里的定义还是旧的，迁移会列出来，要求批准重建（部分唯一约束在 SQLite 上试过）；不用 `MigrationEngine` 的，自己删掉旧索引，`setup()` 再建。
+  - 带条件的索引（`IndexSpec` 的 `where_clause`）里有这么大的数的，也一样：库里仍是旧的条件，唯一的那种会放过重复的行。声明没有变，所以 `setup()` 照常通过，不会提醒；要自己调一次 `generate_migration_diff`，差异里有一项 `index:<表>.<索引>`，不用另给决定，`migrate` 就重建它。已经有重复行的，建不成，迁移报错，索引与各行的数据都不变；先处理重复的行（两种库都试过）。
+- **差异里的二级索引改为与库里实际的比。** 以前只比新旧两份清单，手工改过或删掉的索引不会列出来。现在列成 `Changed` 或 `Added`，迁移照声明重建。条件里的数按大小比，不看写法：`1e25` 与 PostgreSQL 存回来的 `10000000000000000000000000` 是同一个数；以前这样的部分唯一约束与检查约束每次都列为 `Changed`。PostgreSQL 上有这种条件索引（`IndexSpec`）的库，以前任何迁移都以 `SchemaSuperset`（`different-managed-index`）失败，哪怕改的是不相干的东西；现在能走完，不用先做什么。
+  - 检查约束里的整数运算（加、减、乘、除、取负、取绝对值）越出 64 位时，两种库都报 `CheckConstraintViolation`，那一行写不进去。以前先回绕再比较，有的放过、有的拒绝：`n * 4 >= 0` 遇到 2^62，以前存得进，现在拒绝；`n + 1 > 0` 遇到最大的整数，以前也拒绝。不必算的部分不算：`n < 100 OR n * n > 0` 左边成立就不看右边。例外：整数列乘以写成 `4.0` 或 `Decimal` 4 的，越界时 PostgreSQL 仍报 `DriverError::QueryFailed`（22003），那一行同样写不进去；写成整数 `4` 就报 `CheckConstraintViolation`。绕过框架直接写库、或迁移给已有的行加约束时，由库自己算：PostgreSQL 报 `bigint out of range`（22003），SQLite 改用浮点数接着算。
+  - `Float` 列上带条件的约束或索引，条件里的数按浮点数写，与查询相同；其中很大的整数（试过 2^60）建索引的语句写法变了，迁移会列出来，要你同意重建。SQLite 上旧语句写的是另一个整数，值正好等于边界的行以前没有拦住，重建时可能因此报重复。
+  - 给文本列的默认值写成数的，SQLite 上存成 `7`；以前新建的行存成 `7.0`，与迁移补上的不同。`Json` 列的也变了：以前新建的行存 `7.0`、`1.5`，现在照写下的存 `7`、`1.50`。按文本比较这一列的，要留意。
 - **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
 - `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
 
@@ -905,7 +935,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 **缺的处理器在写任何东西之前拒绝**，报 `RuntimeError::HandlersMissing(needed_by~, missing~)`：`needed_by` 是要用它们的那个入口，`missing` 一次列全。`setup` 查全部；没有执行过 `setup` 的程序，每个会写的入口自己查（下一节）。所以**处理器要在 `setup` 之前登记完**。查这些：
 
-- 条件、策略、副作用点名的处理器没有登记。
+- 条件、策略、副作用点名的处理器没有登记。没有执行过 `setup` 就做只读执行的 `Get`，不在这里查，走到缺处理器的条件时报 `Unsupported`（第 4.1 节）。
 - 声明的计算没有人算：`Custom` 既没有工厂，也没有回调；异步的计算没有挂定义（下一节）。
 - 计算点名的回调没有登记。以前有的在 `setup`、有的到派发才报 `ComputationFailed`。
 - 外部过程与发件箱主题的处理器：只由 `ManagedWorker` 的轮询查。以前缺了报 `InvalidConfiguration`，现在同在这份清单里；`verify_topic_closure()` 仍报 `InvalidConfiguration`。关掉 `require_topic_closure` 时，一个主题上有几个外部过程的，仍要登记全：轮询这个主题会认领它们全部的条目，以前没登记的那个被计成失败，直到进死信。
@@ -980,6 +1010,10 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
 - **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.5 节）。
+
+- **声明里可能已经不是所写的那个数**：`let n : Json = 9007199254740993` 编译之后就是 `9007199254740992`，不留痕迹。绝对值超过 2^53-1 而没有原文的数，用作 `Int`、`Timestamp`、`Decimal`、文本列与自定义类型的列的默认值，或在条件里与它们比较，报错。schema 里能写数的地方都查：默认值（列、字典、`Lookup`），索引、约束与视图的条件，交互、策略、锁、outbox、计时器、外部过程、各种计算与状态机的条件，以及补丁里的数（以前写入时才报错）。条件的路径指向事件、载荷里面，看不出是哪种列的，也要原文。改用 `Json::number(9007199254740992.0, repr="9007199254740993")` 或 `@json.parse(text, preserve_number_repr=true)`。`Json` 列的默认值，里层的数也查。只有 `Float` 列不受影响：那里的数处处先读成浮点数；交给回调或编解码器的 `config`、`args` 原样给，不查。
+- **自定义类型的列的默认值，既不是 64 位整数、浮点数也不能精确表示的**（`0.12345678901234567890`）：报错，写成字符串。以前先舍入。
+- **`Int`、`Timestamp` 列的默认值，或让库里的行与这样的列比较的数，不是 64 位整数**（`1.5`、`9223372036854775808`）：报错。以前默认值 `1.5` 存成 `1`；条件在 PostgreSQL 上执行时才报错。`7.0`、`1e3` 是整数，照收。`Lookup` 给这样的列的缺省值也一样，以前截成整数。载荷的条件不经过库，小数照收。
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
@@ -1254,6 +1288,6 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
-- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；`after_dispatch` 与审计回调里用普通的 `find_records` 等读到，又写进错误的（OOS-154，下一个 PR 修）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

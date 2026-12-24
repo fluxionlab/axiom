@@ -305,14 +305,11 @@ fn lookup_default_json_to_sql_value_opt(
       }
     Number(n, repr~) =>
       match logical_kind {
-        @storage.ColumnLogicalKind::Int => {
-          let i = n.to_int64()
-          if i.to_double() == n {
-            Some(@driver.SqlValue::Int(i))
-          } else {
-            None
+        @storage.ColumnLogicalKind::Int =>
+          match @exact_int.value_from_json_number(n, repr) {
+            Int(_) as whole => Some(whole)
+            _ => None
           }
-        }
         @storage.ColumnLogicalKind::Float =>
           if n.is_nan() || n.is_inf() {
             None
