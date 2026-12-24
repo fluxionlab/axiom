@@ -91,7 +91,8 @@ async test "an error a migration ends with has no half of a surrogate pair" {
         err => @debug.to_string(err)
       }
       assert_true(raised.contains("no such row"))
-      assert_eq((raised, @text.has_half_pair(raised)), (raised, false))
+      // Without the text: on native a line written with a half is lost.
+      assert_false(@text.has_half_pair(raised))
       let run = load_latest_migration_run(driver).unwrap()
       assert_eq(run.status, Failed)
       assert_true(run.error_message.unwrap().contains("no such row"))

@@ -474,7 +474,8 @@ async test "json: telemetry leaves out what it cannot write, and tells no secret
 
 ///|
 /// Text to be read as JSON that has a half: where a value goes, where reading it
-/// ended the process, and within a string.
+/// ended the process, and within a string. A test names one by its place: on
+/// native a line written with a half is lost, and with it that the test failed.
 fn hsj_unreadable() -> Array[String] {
   let texts : Array[String] = []
   for half in [hsj_units([0xD83D]), hsj_units([0xDE00])] {
@@ -569,7 +570,7 @@ async fn hsj_read_state(rt : @axiom.ManagedRuntime) -> String {
 async test "json: a payload whose key is read from text with half a surrogate pair is refused" {
   hsj_read_on_both("hsj_read_key", async fn(on, rt) {
     let before = hsj_read_state(rt)
-    for text in hsj_unreadable() {
+    for i, text in hsj_unreadable() {
       let ctx = @runtime.InteractionContext::new(
         payload=Map([("doc", rcl_text(text))]),
       )
@@ -580,8 +581,8 @@ async test "json: a payload whose key is read from text with half a surrogate pa
         }),
       ]
       let refused = "refused, whole: true"
-      assert_eq((on, text, told), (on, text, [refused, refused]))
-      assert_eq((on, hsj_read_state(rt)), (on, before))
+      assert_eq((on, i, told), (on, i, [refused, refused]))
+      assert_true(hsj_read_state(rt) == before)
     }
   })
 }
@@ -597,7 +598,7 @@ async test "json: a value to compare or to set with half a surrogate pair is ref
       @storage.AtomicTarget::RecordField(entity="Job", record_id="a", property~)
     }
     let before = hsj_read_state(rt)
-    for text in hsj_unreadable() {
+    for i, text in hsj_unreadable() {
       for target in [any, absent, field("doc"), field("name")] {
         let value = rcl_text(text)
         let other = rcl_text("[2]")
@@ -617,11 +618,11 @@ async test "json: a value to compare or to set with half a surrogate pair is ref
               )
             })
           })
-          let at = (on, text, @debug.to_string(target), place)
+          let at = (on, i, @debug.to_string(target), place)
           assert_eq((at, told), (at, "refused, whole: true"))
         }
       }
-      assert_eq((on, hsj_read_state(rt)), (on, before))
+      assert_true(hsj_read_state(rt) == before)
     }
     hsp_act(rt, async fn(w) {
       for target in [any, field("doc")] {
@@ -659,7 +660,7 @@ async test "json: other text with half a surrogate pair that is read as JSON end
     ]
     let sequence = @core.ScopedSequenceSpec::new(name="n", scope~)
     let before = hsj_read_state(rt)
-    for text in hsj_unreadable() {
+    for i, text in hsj_unreadable() {
       let runs : Array[(String, async () -> Unit raise Error)] = [
         (
           "cursor",
@@ -710,9 +711,9 @@ async test "json: other text with half a surrogate pair that is read as JSON end
       ]
       for run in runs {
         let (name, run) = run
-        assert_eq((on, name, text, hsj_wrong(run)), (on, name, text, true))
+        assert_eq((on, name, i, hsj_wrong(run)), (on, name, i, true))
       }
-      assert_eq((on, hsj_read_state(rt)), (on, before))
+      assert_true(hsj_read_state(rt) == before)
     }
   })
 }
