@@ -1,0 +1,614 @@
+// What a `DataPolicy` and the condition of a view may say. A policy is applied
+// to every read of its interaction, a view to every read and write of what it
+// is a view of, so one that the storage can apply to no row does not compile.
+
+///|
+/// One entry of the order of a `DataPolicy.modifier`.
+#derive(Eq, Debug)
+pub(all) struct DataPolicyOrder {
+  path : String
+  descending : Bool
+  /// Where rows without a value go; `None` leaves it to the default.
+  nulls_first : Bool?
+}
+
+///|
+/// What a `DataPolicy.modifier` says.
+#derive(Eq, Debug)
+pub(all) struct DataPolicyModifier {
+  order_by : ReadOnlyArray[DataPolicyOrder]
+  limit : Int32?
+  offset : Int32?
+}
+
+///|
+/// Reads `modifier`, the only place where its JSON is interpreted. The object
+/// may have:
+///
+/// - `limit` and `offset`, integers that are not negative;
+/// - `orderBy` or `order_by`, an entry or an array of them. An entry is
+///   `[path, direction]`, or an object with `property` (or `field`), and
+///   optionally `direction` (or `dir`) and `nulls`. A direction is `asc` or
+///   `desc`, `nulls` is `first` or `last`.
+///
+/// Anything else is an error that says what is wrong. `Schema::compile` refuses
+/// such a policy.
+pub fn DataPolicy::read_modifier(
+  self : DataPolicy,
+) -> Result[DataPolicyModifier, String] {
+  let mut limit : Int32? = None
+  let mut offset : Int32? = None
+  let mut order_by : Array[DataPolicyOrder]? = None
+  let fields = match self.modifier.map(literal => literal.to_json()) {
+    None => Map([])
+    Some(Object(fields)) => fields
+    Some(_) => return Err("must be a JSON object")
+  }
+  for key, value in fields {
+    match key {
+      "limit" | "offset" => {
+        guard value is Number(n, ..) &&
+          n >= 0.0 &&
+          n <= 2147483647.0 &&
+          n.floor() == n else {
+          return Err("'\{key}' must be an integer that is not negative")
+        }
+        if key == "limit" {
+          limit = Some(n.to_int())
+        } else {
+          offset = Some(n.to_int())
+        }
+      }
+      "orderBy" | "order_by" => {
+        guard order_by is None else {
+          return Err("has both 'orderBy' and 'order_by'")
+        }
+        let items = match value {
+          Array(items) => items
+          Object(_) => [value]
+          _ => return Err("'\{key}' must be an array of orders")
+        }
+        let orders : Array[DataPolicyOrder] = []
+        for item in items {
+          match read_policy_order(item) {
+            Ok(order) => orders.push(order)
+            Err(detail) => return Err("'\{key}' \{detail}")
+          }
+        }
+        order_by = Some(orders)
+      }
+      _ => return Err("has no '\{key}'")
+    }
+  }
+  Ok({
+    order_by: ReadOnlyArray::from_array(order_by.unwrap_or([])),
+    limit,
+    offset,
+  })
+}
+
+///|
+fn read_policy_order(item : Json) -> Result[DataPolicyOrder, String] {
+  let mut path : String? = None
+  let mut direction : String? = None
+  let mut nulls_first : Bool? = None
+  match item {
+    [String(name), String(dir)] => {
+      path = Some(name)
+      direction = Some(dir)
+    }
+    Object(fields) =>
+      for key, value in fields {
+        match (key, value) {
+          ("property" | "field", String(name)) if path is None =>
+            path = Some(name)
+          ("direction" | "dir", String(dir)) if direction is None =>
+            direction = Some(dir)
+          ("nulls", String("first" | "FIRST" | "NullsFirst")) =>
+            nulls_first = Some(true)
+          ("nulls", String("last" | "LAST" | "NullsLast")) =>
+            nulls_first = Some(false)
+          _ => return Err("has an order whose '\{key}' is not understood")
+        }
+      }
+    _ =>
+      return Err(
+        "needs each order as [property, direction] or as an object with 'property'",
+      )
+  }
+  let descending = match direction {
+    None | Some("asc" | "ASC") => false
+    Some("desc" | "DESC") => true
+    Some(other) =>
+      return Err("has the direction '\{other}', not 'asc' or 'desc'")
+  }
+  match path {
+    Some(path) if path != "" => Ok({ path, descending, nulls_first, })
+    _ => Err("has an order without a property")
+  }
+}
+
+///|
+/// What a path of a condition or an order can name on the records of a schema,
+/// as the storage resolves it. The views and inputs of a record share its
+/// table, so they resolve alike.
+priv struct RecordPaths {
+  entities : Map[String, Entity]
+  relations : Map[String, Relation]
+  entity_roots : Map[String, String]
+  relation_roots : Map[String, String]
+  /// By the root of an entity: its columns, and where its relations lead and
+  /// whether to many records.
+  columns : Map[String, Map[String, PropertyKind]]
+  hops : Map[String, Map[String, (String, Bool)]]
+}
+
+///|
+/// The record whose table each record is in. `bases` gives what each view is a
+/// view of, `inputs` pairs what is merged with what merges it. A view that is
+/// merged brings in the table of what it is a view of.
+fn record_roots(
+  names : Iter[String],
+  bases : Map[String, String],
+  inputs : Array[(String, String)],
+) -> Map[String, String] {
+  let climb = fn(name : String, parents : Map[String, String]) {
+    let seen : Map[String, Bool] = Map([])
+    let mut at = name
+    while parents.get(at) is Some(parent) && !seen.contains(at) {
+      seen[at] = true
+      at = parent
+    }
+    at
+  }
+  let parents = bases.copy()
+  for pair in inputs {
+    parents[climb(pair.0, bases)] = pair.1
+  }
+  let roots : Map[String, String] = Map([])
+  for name in names {
+    roots[name] = climb(name, parents)
+  }
+  roots
+}
+
+///|
+fn RecordPaths::new(
+  entities : Map[String, Entity],
+  relations : Map[String, Relation],
+) -> RecordPaths {
+  let bases : Map[String, String] = Map([])
+  let inputs : Array[(String, String)] = []
+  for name, entity in entities {
+    if entity.filtered is Some(view) {
+      bases[name] = view.base_entity
+    }
+    if entity.merged is Some(merged) {
+      for input in merged.input_entities {
+        inputs.push((input, name))
+      }
+    }
+  }
+  let entity_roots = record_roots(entities.keys(), bases, inputs)
+  let bases : Map[String, String] = Map([])
+  let inputs : Array[(String, String)] = []
+  for name, relation in relations {
+    if relation.filtered is Some(view) {
+      bases[name] = view.base_relation
+    }
+    if relation.merged is Some(merged) {
+      for input in merged.input_relations {
+        inputs.push((input, name))
+      }
+    }
+  }
+  let relation_roots = record_roots(relations.keys(), bases, inputs)
+  let columns : Map[String, Map[String, PropertyKind]] = Map([])
+  let hops : Map[String, Map[String, (String, Bool)]] = Map([])
+  for name, entity in entities {
+    let root = entity_roots[name]
+    let known = columns.get_or_init(root, () => {
+      Map([("id", PropertyKind::Scalar(ScalarType::String))])
+    })
+    for property in entity.declared_properties() {
+      known[property.name] = property.kind
+    }
+    if entity.merged is Some(_) {
+      known["__type"] = PropertyKind::Scalar(ScalarType::String)
+    }
+  }
+  let paths = {
+    entities,
+    relations,
+    entity_roots,
+    relation_roots,
+    columns,
+    hops,
+  }
+  for name, relation in relations {
+    let source_root = entity_roots.get_or_default(
+      relation.source,
+      relation.source,
+    )
+    let target_root = entity_roots.get_or_default(
+      relation.target,
+      relation.target,
+    )
+    hops.get_or_init(target_root, () => Map([]))[relation.target_property] = (
+      relation.source,
+      relation.cardinality is (ManyToOne | ManyToMany),
+    )
+    hops.get_or_init(source_root, () => Map([]))[relation.source_property] = (
+      relation.target,
+      relation.cardinality is (OneToMany | ManyToMany),
+    )
+    if relation_roots[name] == name && paths.is_foreign_key(name) {
+      let (host, property) = if relation.cardinality is OneToMany {
+        (target_root, relation.target_property)
+      } else {
+        (source_root, relation.source_property)
+      }
+      columns
+      .get_or_init(host, () => Map([]))
+      .set(property, PropertyKind::Scalar(ScalarType::String))
+    }
+  }
+  paths
+}
+
+///|
+/// Whether the links of a relation are a foreign key, not rows of their own.
+fn RecordPaths::is_foreign_key(
+  self : RecordPaths,
+  relation_name : String,
+) -> Bool {
+  guard self.relations.get(self.relation_roots[relation_name]) is Some(root) else {
+    return false
+  }
+  root.merged is None &&
+  root.properties.is_empty() &&
+  !(root.cardinality is ManyToMany)
+}
+
+///|
+/// The columns that the links of a relation are read with, of whatever input.
+fn RecordPaths::link_columns(
+  self : RecordPaths,
+  relation_name : String,
+) -> Map[String, PropertyKind] {
+  let text = PropertyKind::Scalar(ScalarType::String)
+  let columns : Map[String, PropertyKind] = Map([
+    ("source_id", text),
+    ("target_id", text),
+  ])
+  if self.is_foreign_key(relation_name) {
+    return columns
+  }
+  columns["id"] = text
+  let root = self.relation_roots[relation_name]
+  for name, relation in self.relations {
+    if self.relation_roots[name] == root {
+      for property in relation.declared_properties() {
+        columns[property.name] = property.kind
+      }
+      if relation.merged is Some(_) {
+        columns["__type"] = text
+      }
+    }
+  }
+  columns
+}
+
+///|
+/// The kind of the column that `path` leads to from `record_name`. With
+/// `to_one`, no relation on the way may lead to many records.
+fn RecordPaths::column(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+  to_one : Bool,
+) -> Result[PropertyKind, String] {
+  let segments = path.split(".").map(segment => segment.to_owned()).to_array()
+  let mut entity = record_name
+  let mut at = 0
+  if self.relations.get(record_name) is Some(relation) {
+    match segments {
+      ["source", _, ..] => {
+        entity = relation.source
+        at = 1
+      }
+      ["target", _, ..] => {
+        entity = relation.target
+        at = 1
+      }
+      _ =>
+        return match self.link_columns(record_name).get(path) {
+          Some(kind) => Ok(kind)
+          None =>
+            Err("'\{path}' is not a column of the relation '\{record_name}'")
+        }
+    }
+  }
+  while at < segments.length() - 1 {
+    let root = self.entity_roots.get_or_default(entity, entity)
+    guard self.hops.get(root) is Some(hops) &&
+      hops.get(segments[at]) is Some((next, to_many)) else {
+      return Err(
+        "'\{path}' needs a relation '\{segments[at]}', which '\{entity}' does not have",
+      )
+    }
+    if to_one && to_many {
+      return Err("'\{path}' leads to many records, by '\{segments[at]}'")
+    }
+    entity = next
+    at = at + 1
+  }
+  let root = self.entity_roots.get_or_default(entity, entity)
+  match self.columns.get(root) {
+    Some(columns) if columns.get(segments[at]) is Some(kind) => Ok(kind)
+    _ => Err("'\{path}' is not a column: '\{entity}' has no '\{segments[at]}'")
+  }
+}
+
+///|
+/// Why the column `path`, of `kind`, cannot be asked `op`, whatever its value
+/// is. Which other operators a custom type has is known only to its codec.
+fn operator_problem(
+  path : String,
+  kind : PropertyKind,
+  op : MatchOp,
+) -> String? {
+  let literals = match op {
+    Gt(literal) | Gte(literal) | Lt(literal) | Lte(literal) => {
+      if literal.is_null() {
+        return Some("'\{path}' cannot be more or less than null")
+      }
+      [literal]
+    }
+    Eq(literal) | Ne(literal) => [literal]
+    In(literals) | NotIn(literals) => {
+      if kind is Custom(desc) {
+        return Some(
+          "'\{path}' of type '\{desc.name}' cannot be looked for in a list",
+        )
+      }
+      [..literals]
+    }
+    IsNull | IsNotNull | Contains(_) | StartsWith(_) | EndsWith(_) => []
+  }
+  if kind is Scalar(Decimal(precision~, scale~)) {
+    for literal in literals {
+      if !literal.fits_decimal(precision, scale) {
+        return Some(
+          "'\{path}' is compared with a value that is not a Decimal(\{precision}, \{scale})",
+        )
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Whether a column of this precision and scale can be compared with it, as the
+/// storage reads it.
+fn JsonLiteral::fits_decimal(
+  self : JsonLiteral,
+  precision : Int32,
+  scale : Int32,
+) -> Bool {
+  try {
+    let value = match self.to_json() {
+      Null => return true
+      String(text) => DecimalValue::from_string(text)
+      Number(n, ..) => {
+        let whole = n.to_int64()
+        if whole.to_double() == n {
+          DecimalValue::from_int64(whole)
+        } else {
+          DecimalValue::from_string(n.to_string())
+        }
+      }
+      _ => return false
+    }
+    value.fits_precision(precision, scale)
+  } catch {
+    _ => false
+  }
+}
+
+///|
+/// Like `column`, for the paths that are compared with another column.
+fn RecordPaths::comparable_problem(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+) -> String? {
+  match self.column(record_name, path, true) {
+    Err(problem) => Some(problem)
+    Ok(Custom(kind)) =>
+      Some("'\{path}' of type '\{kind.name}' cannot be compared with a column")
+    Ok(_) => None
+  }
+}
+
+///|
+/// Why no read of `record_name` can apply a `HierarchyMatch` by `parent_key`.
+fn RecordPaths::hierarchy_problem(
+  self : RecordPaths,
+  record_name : String,
+  parent_key : String,
+) -> String? {
+  let (entity, key) = match self.relations.get(record_name) {
+    None => (record_name, parent_key)
+    Some(relation) =>
+      match parent_key {
+        [.. "source.", .. rest] => (relation.source, rest.to_owned())
+        [.. "target.", .. rest] => (relation.target, rest.to_owned())
+        _ =>
+          return Some(
+            "a HierarchyMatch on the relation '\{record_name}' needs a parent_key 'source.<property>' or 'target.<property>', not '\{parent_key}'",
+          )
+      }
+  }
+  let root = self.entity_roots.get_or_default(entity, entity)
+  if self.columns.get(root) is Some(columns) &&
+    columns.get(key) is Some(kind) &&
+    !(kind is Custom(_)) {
+    // One that is the foreign key of a relation has to be of one between these
+    // records
+    if self.hops.get(root) is Some(hops) &&
+      hops.get(key) is Some((next, _)) &&
+      self.entity_roots.get_or_default(next, next) != root {
+      return Some(
+        "the parent_key '\{parent_key}' of a HierarchyMatch leads to '\{next}', not to '\{entity}'",
+      )
+    }
+    None
+  } else {
+    Some(
+      "the parent_key '\{parent_key}' of a HierarchyMatch is not a column of '\{entity}' that can hold its parent",
+    )
+  }
+}
+
+///|
+/// Why no read of `record_name` can apply `exp`, if none can.
+fn RecordPaths::match_problem(
+  self : RecordPaths,
+  record_name : String,
+  exp : BoolExp,
+) -> String? {
+  match exp {
+    True | False => None
+    Atom(atom) =>
+      match self.column(record_name, atom.key, false) {
+        Err(problem) => Some(problem)
+        Ok(kind) => operator_problem(atom.key, kind, atom.op)
+      }
+    And(left, right) | Or(left, right) =>
+      match self.match_problem(record_name, left) {
+        None => self.match_problem(record_name, right)
+        problem => problem
+      }
+    Not(inner) => self.match_problem(record_name, inner)
+    FieldRef(lhs~, rhs~, ..) =>
+      match self.comparable_problem(record_name, lhs) {
+        None => self.comparable_problem(record_name, rhs)
+        problem => problem
+      }
+    HierarchyMatch(parent_key~, ..) =>
+      self.hierarchy_problem(record_name, parent_key)
+    Exists(target_entity~, join_pairs~, filter~)
+    | NotExists(target_entity~, join_pairs~, filter~) => {
+      if self.relations.contains(record_name) {
+        return Some(
+          "Exists/NotExists cannot be applied to the relation '\{record_name}'",
+        )
+      }
+      for pair in join_pairs {
+        if self.comparable_problem(record_name, pair.host_property)
+          is Some(problem) {
+          return Some(problem)
+        }
+        if self.comparable_problem(target_entity, pair.source_property)
+          is Some(problem) {
+          return Some(problem)
+        }
+      }
+      self.match_problem(target_entity, filter)
+    }
+  }
+}
+
+///|
+/// Refuses a policy that no read of `record_name` can apply, by what is wrong
+/// in it. `known` are the names that the record is declared to have.
+fn RecordPaths::validate_policy(
+  self : RecordPaths,
+  interaction : String,
+  record_name : String,
+  policy : DataPolicy,
+  known : Map[String, Bool],
+) -> Unit raise SchemaError {
+  let refuse = fn(part : String, problem : String) raise SchemaError {
+    raise SchemaError::InvalidInteraction(
+      interaction~,
+      detail="DataPolicy.\{part}: \{problem}",
+    )
+  }
+  if policy.match_exp is Some(exp) &&
+    self.match_problem(record_name, exp) is Some(problem) {
+    refuse("match_exp", problem)
+  }
+  let link_columns = if self.relations.contains(record_name) {
+    Some(self.link_columns(record_name))
+  } else {
+    None
+  }
+  for name in policy.attribute_query {
+    if name == "*" {
+      continue
+    }
+    if name is [.. owner, .. ".*"] {
+      guard self.is_self_or_base(record_name, owner.to_owned()) else {
+        refuse(
+          "attribute_query",
+          "'\{name}' is not all columns of '\{record_name}'; write '*' for them",
+        )
+      }
+      continue
+    }
+    let is_column = match link_columns {
+      None => known.contains(name)
+      Some(columns) =>
+        columns.contains(name) &&
+        (known.contains(name) || name is ("source_id" | "target_id" | "__type"))
+    }
+    if !is_column {
+      refuse("attribute_query", "'\{record_name}' has no '\{name}'")
+    }
+  }
+  match policy.read_modifier() {
+    Err(problem) => refuse("modifier", problem)
+    Ok(modifier) =>
+      for order in modifier.order_by {
+        if self.column(record_name, order.path, true) is Err(problem) {
+          refuse("modifier", problem)
+        }
+      }
+  }
+}
+
+///|
+/// Whether `name` is the record, or one that it is a view of.
+fn RecordPaths::is_self_or_base(
+  self : RecordPaths,
+  record_name : String,
+  name : String,
+) -> Bool {
+  let mut current = record_name
+  while current != name {
+    if self.entities.get(current) is Some({ filtered: Some(view), .. }) {
+      current = view.base_entity
+    } else if self.relations.get(current) is Some({ filtered: Some(view), .. }) {
+      current = view.base_relation
+    } else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Refuses a view, named `name`, by a condition that no record of it can be
+/// asked.
+fn RecordPaths::validate_view(
+  self : RecordPaths,
+  kind : String,
+  name : String,
+  exp : BoolExp,
+) -> Unit raise SchemaError {
+  if self.match_problem(name, exp) is Some(detail) {
+    raise SchemaError::ConflictingDeclaration(kind~, name~, detail~)
+  }
+}
