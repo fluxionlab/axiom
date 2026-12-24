@@ -102,7 +102,11 @@ fn build_approved_rebuild_plan(
                 let exempt_scoped_seq = comp.computation_type ==
                   "ScopedSequence" &&
                   has_scoped_seq_approval(id)
-                if !exempt_scoped_seq {
+                if exempt_scoped_seq {
+                  // It gives numbers to the rows that have none, and what reads
+                  // the numbers comes after it.
+                  seed_output.set(id, true)
+                } else {
                   raise MigrationError::UnrebuildableComputation(
                     data_context=comp.data_context,
                     computation_id=comp.id,
@@ -1510,20 +1514,6 @@ fn validate_approved_diff_pure(
 }
 
 ///|
-/// A copy of `json` that shares no object and no array with it, at any depth.
-fn detached_json(json : Json) -> Json {
-  match json {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each((key, value) => copied.set(key, detached_json(value)))
-      Json::object(copied)
-    }
-    Array(items) => Json::array(items.map(detached_json))
-    _ => json
-  }
-}
-
-///|
 /// The diff as it is when it is handed over: a copy that shares no array, map
 /// or JSON object with it. The application can keep the one it approved; from
 /// here on it cannot change what is approved, executed or recorded.
@@ -1544,8 +1534,8 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           record_name~,
           is_relation~,
           data_context~,
-          previous_filter_json=previous_filter_json.map(detached_json),
-          next_filter_json=next_filter_json.map(detached_json),
+          previous_filter_json=previous_filter_json.map(@text.copied_json),
+          next_filter_json=next_filter_json.map(@text.copied_json),
           reason~,
         )
       TextCollation(id~, table_name~, columns~, data_context~, reason~) =>

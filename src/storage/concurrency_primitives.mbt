@@ -215,7 +215,12 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=record_id,
+            )
             let logical_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -335,7 +340,12 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=record_id,
+            )
             let new_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -656,7 +666,12 @@ async fn ERStorage::compare_and_set_relation_in_tx_inner(
     let k = col.property_name
     match patch.get(k) {
       Some(raw_val) => {
-        let db_val = self.encode_value_for_column(col, raw_val)
+        let db_val = self.encode_value_for_column(
+          col,
+          raw_val,
+          of=relation_name,
+          id=link_id,
+        )
         let new_val = self.decode_value_for_column(col, db_val)
         params.push(db_val)
         set_clauses.push(
@@ -980,7 +995,12 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
           }
       }
     }
-    let db_val = self.encode_value_for_column(col, raw_value)
+    let db_val = self.encode_value_for_column(
+      col,
+      raw_value,
+      of=entity_name,
+      id=record_id,
+    )
     let logical_val = self.decode_value_for_column(col, db_val)
     insert_cols.push(self.dialect.quote_identifier(col.column_name))
     params.push(db_val)
@@ -1145,7 +1165,12 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
           // The inserted row carried the insert-only value for this key.
           self.decode_value_for_column(
             col,
-            self.encode_value_for_column(col, raw_val),
+            self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=existing_id,
+            ),
           )
         } else {
           stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
@@ -1327,7 +1352,12 @@ async fn ERStorage::ensure_record_by_key_in_tx_inner(
             }
         }
       }
-      let db_val = self.encode_value_for_column(col, raw_value)
+      let db_val = self.encode_value_for_column(
+        col,
+        raw_value,
+        of=entity_name,
+        id=record_id,
+      )
       let logical_val = self.decode_value_for_column(col, db_val)
       insert_cols.push(self.dialect.quote_identifier(col.column_name))
       params.push(db_val)
@@ -1537,13 +1567,16 @@ fn ERStorage::encode_delta_assignment_sql(
             "'",
           )
       }
-      params.push(@driver.SqlValue::Int(delta_i64))
-      let ph = self.dialect.placeholder(params.length())
-      match self.dialect {
-        @driver.Dialect::Postgres =>
-          qcol + " = COALESCE(" + qcol + ", 0) + " + ph + "::bigint"
-        @driver.Dialect::Sqlite => qcol + " = COALESCE(" + qcol + ", 0) + " + ph
-      }
+      qcol +
+      " = " +
+      sum_sql(
+        self.dialect,
+        "COALESCE(" + qcol + ", 0)",
+        Int(delta_i64),
+        params,
+        pg_type="bigint",
+        gives=Int,
+      )
     }
     ColumnLogicalKind::Float => {
       let delta_f = match raw_delta {
@@ -1563,14 +1596,16 @@ fn ERStorage::encode_delta_assignment_sql(
           "' must be finite",
         )
       }
-      params.push(@driver.SqlValue::Float(delta_f))
-      let ph = self.dialect.placeholder(params.length())
-      match self.dialect {
-        @driver.Dialect::Postgres =>
-          qcol + " = COALESCE(" + qcol + ", 0.0) + " + ph + "::double precision"
-        @driver.Dialect::Sqlite =>
-          qcol + " = COALESCE(" + qcol + ", 0.0) + " + ph
-      }
+      qcol +
+      " = " +
+      sum_sql(
+        self.dialect,
+        "COALESCE(" + qcol + ", 0.0)",
+        Float(delta_f),
+        params,
+        pg_type="double precision",
+        gives=Float,
+      )
     }
     ColumnLogicalKind::Decimal(precision~, scale~) => {
       let db_delta = encode_decimal_for_column(
@@ -1744,6 +1779,10 @@ pub async fn ERStorage::atomic_delta_in_tx(
         returning_sql
       validate_compiled_sql(self.dialect, sql, params)
       let rows = tx.query(sql, params) catch {
+        err if is_sum_out_of_range(err) =>
+          raise sum_out_of_range(
+            ordered_delta_keys.join("', '") + "' of '" + entity_name,
+          )
         err =>
           raise classify_managed_write_error(
             self.dialect,
@@ -1859,6 +1898,10 @@ pub async fn ERStorage::atomic_delta_in_tx(
           returning_sql
         validate_compiled_sql(self.dialect, sql, params)
         let rows = tx.query(sql, params) catch {
+          err if is_sum_out_of_range(err) =>
+            raise sum_out_of_range(
+              ordered_delta_keys.join("', '") + "' of '" + entity_name,
+            )
           err =>
             raise classify_managed_write_error(
               self.dialect,

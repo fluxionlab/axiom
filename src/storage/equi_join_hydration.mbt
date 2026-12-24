@@ -169,7 +169,12 @@ async fn ERStorage::hydrate_equi_joins_with_query_fn(
           }
           Some(raw_val) => {
             let norm_val = normalize_for_equi_join_key(tcol, raw_val)
-            let enc_val = self.encode_value_for_column(tcol, raw_val)
+            let enc_val = self.encode_value_for_column(
+              tcol,
+              raw_val,
+              of=v.lookup.target_entity,
+              id="",
+            )
             logical_tuple.push(norm_val)
             encoded_tuple.push(enc_val)
           }

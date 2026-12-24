@@ -389,6 +389,8 @@ fn redact_json_string_secrets(
   secret_values : Array[String],
 ) -> String {
   let parsed = @text.parse_json(raw) catch {
+    TooDeep if !secret_keys.is_empty() =>
+      return @text.json_text(Json::string(@text.UNSEARCHED_JSON))
     _ => return @storage.sanitize_secret_text(raw, secret_values)
   }
   @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))
@@ -402,12 +404,17 @@ fn sanitize_opt_json_map_secrets(
 ) -> Map[String, Json]? {
   match params {
     None => None
-    Some(map) =>
+    Some(map) => {
+      let whole : Map[String, Json] = Map([])
+      for key, value in map {
+        whole.set(key, @text.json_within_depth(value))
+      }
       Some(
-        @text.fields_without_half_pairs(
-          redact_json_map_secrets(map, secret_keys, secret_values),
+        @text.fields_to_tell(
+          redact_json_map_secrets(whole, secret_keys, secret_values),
         ),
       )
+    }
   }
 }
 
@@ -497,6 +504,8 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,
