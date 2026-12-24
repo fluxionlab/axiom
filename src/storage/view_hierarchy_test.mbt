@@ -159,9 +159,9 @@ async fn vhy_check(driver : &@driver.DatabaseDriver) -> Unit {
     lines.join("\n"),
     (
       #|folders: folders a b c | pins  | homes  | +FolderUnder +FolderUnder +FolderUnder
-      #|linked: folders a b c | pins nc | homes nc | +HomeUnder +PinUnder
-      #|c out: folders a b | pins  | homes  | -FolderUnder -HomeUnder -PinUnder
-      #|c in: folders a b c | pins nc | homes nc | +FolderUnder +HomeUnder +PinUnder
+      #|linked: folders a b c | pins nc | homes nc | +PinUnder +HomeUnder
+      #|c out: folders a b | pins  | homes  | -PinUnder -HomeUnder -FolderUnder
+      #|c in: folders a b c | pins nc | homes nc | +PinUnder +HomeUnder +FolderUnder
       #|b out: folders a | pins  | homes  | 
     ),
   )

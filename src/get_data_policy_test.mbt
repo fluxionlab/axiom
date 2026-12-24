@@ -81,7 +81,8 @@ fn grp_asks(
 
 ///|
 /// `Share`, `Peer` and `AnyLike` are tables of their own; `Author` is a foreign
-/// key of its source, `Shelf` one of its target.
+/// key of its source, `Shelf` one of its target. The key of `Held` is the column
+/// that `Note`, another input of the same merged entity, has its secret in.
 fn grp_relations() -> Array[@core.Relation] {
   let secret = @core.FieldSensitivity::Secret
   let mood = @core.Property::string("mood")
@@ -133,6 +134,7 @@ fn grp_relations() -> Array[@core.Relation] {
       ),
     ),
     relation("Shelf", ("Person", "shelf", "Doc", "keeper"), OneToMany, []),
+    relation("Held", ("Card", "holder", "Person", "cards"), ManyToOne, []),
     @core.Relation::new(
       name=Some("Peer"),
       source="Person",
@@ -199,7 +201,18 @@ fn grp_schema(cases : Array[GrpCase]) -> @core.Schema raise Error {
         @core.Entity::new("Doc", properties=[
           @core.Property::int("level"),
           @core.Property::string("key", sensitivity=secret),
+          @core.Property::string("parent", nullable=true),
         ]),
+        @core.Entity::new("Card", properties=[@core.Property::string("face")]),
+        @core.Entity::new("Note", properties=[
+          @core.Property::string("holder", sensitivity=secret),
+        ]),
+        @core.Entity::new(
+          "Paper",
+          merged=Some(
+            @core.MergedEntitySpec::new(input_entities=["Card", "Note"]),
+          ),
+        ),
       ],
       relations=grp_relations(),
       interactions~,
@@ -230,11 +243,21 @@ async fn grp_seed(ctrl : @runtime.Controller) -> Unit {
         ("id", grp_text(id)),
         ("level", @driver.SqlValue::Int(level)),
         ("key", grp_text("k-" + id)),
+        ("parent", if id == "d2" { grp_text("d1") } else { Null }),
       ]),
     )
     let _ = writer.create_relation("Author", id, person)
     let _ = writer.create_relation("Shelf", person, id)
   }
+  let _ = writer.create_fact(
+    "Card",
+    Map([("id", grp_text("c1")), ("face", grp_text("ace"))]),
+  )
+  let _ = writer.create_relation("Held", "c1", "ann")
+  let _ = writer.create_fact(
+    "Note",
+    Map([("id", grp_text("n1")), ("holder", grp_text("hidden"))]),
+  )
   for
     row in [
       ("ann", "d1", "owner", 1L, "s1"),
@@ -555,6 +578,22 @@ fn grp_policy_cases() -> Array[GrpCase] {
       "d3->cid | audited d3->cid",
     ),
     grp_case(
+      "Under",
+      "Share",
+      policy=grp_policy(columns=["source_id", "target_id"]),
+      query=grp_asks(
+        match_exp=Some(
+          @storage.MatchExp::hierarchy(
+            parent_key="target.parent",
+            root_id=grp_text("d1"),
+          ),
+        ),
+        order_by=[asc("weight")],
+      ),
+      "ann->d1; bob->d2; ann->d2 | audited ann->d1, bob->d2, ann->d2",
+    ),
+    grp_case("SharedColumn", "Held", "c1->ann | audited c1->ann"),
+    grp_case(
       "Merged",
       "AnyLike",
       policy=grp_policy(match_exp=Some(grp_is("source.team", "red"))),
@@ -623,6 +662,14 @@ fn grp_refused_cases() -> Array[GrpCase] {
             @storage.RelationQuery::new("source"),
           ]),
         ),
+      ),
+      "invalid query",
+    ),
+    grp_case(
+      "Scan",
+      "Share",
+      query=Some(
+        @runtime.GetQueryOptions::new(iterative_scan=Some(RelaxedOrder)),
       ),
       "invalid query",
     ),
@@ -809,4 +856,131 @@ async test "a caller of a Get cannot filter or order by a secret column (SQLite)
 ///|
 async test "a caller of a Get cannot filter or order by a secret column (PostgreSQL)" {
   grp_on_postgres(grp_entity_cases())
+}
+
+///|
+/// A tree is read with more than one statement. Before each of them in turn the
+/// caller orders the people of a document, `ann` and `bob`, by their secret
+/// instead, which is the other way around.
+async test "an order a Get query changes after handing it over does not tell the order of a secret" {
+  let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let later : SclLater = { left: 0, change: None, }
+  let ctrl = @runtime.Controller::new(
+    grp_schema([grp_case("List", "Doc", "")]),
+    SclDriver::{ inner, later, },
+  )
+  ctrl.setup()
+  grp_seed(ctrl)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Person",
+      Eq("id", grp_text("ann")),
+      Map([("token", grp_text("t9"))]),
+    )
+  let seen : Array[String] = []
+  let mut changed = true
+  while changed {
+    let order_by = [@storage.OrderBy::asc("id")]
+    later.left = seen.length()
+    later.change = Some(() => order_by[0] = @storage.OrderBy::asc("token"))
+    let readers = @storage.RelationQuery::new(
+      "readers",
+      modifier=Some(@storage.Modifier::new(order_by~)),
+    )
+    let result = ctrl.dispatch(
+      "List",
+      @runtime.InteractionContext::new(),
+      options=@runtime.DispatchOptions::new(
+        query=grp_asks(
+          match_exp=Some(Eq("id", grp_text("d2"))),
+          attribute_query=Some(Tree(fields=["id"], relations=[readers])),
+        ),
+      ),
+    )
+    changed = later.change is None
+    later.change = None
+    if changed {
+      guard result.data[0].relations.get("readers") is Some(Many(people)) else {
+        fail("the people are not read")
+      }
+      seen.push(
+        people.map(person => grp_shown(person.fields.get("id"))).join(" "),
+      )
+    }
+  }
+  assert_eq(seen.join(", "), "ann bob, ann bob")
+}
+
+///|
+/// SQLite has no distances, so this runs on PostgreSQL alone.
+async test "a Get of a relation orders by the distance to a vector that is not secret" {
+  let answers = @driver.with_isolated_pg_db("grp_vec", async fn(pg) {
+    let driver : &@driver.DatabaseDriver = pg
+    let _ = driver.execute("CREATE EXTENSION IF NOT EXISTS vector", [])
+    let vec2 = @core.CustomPropertyTypeDesc::new(
+      "grp_vec2",
+      sqlite_type="TEXT",
+      postgres_type="vector(2)",
+    )
+    let ctrl = @runtime.Controller::new(
+      @core.Schema::new(
+        entities=[@core.Entity::new("Doc")],
+        relations=[
+          @core.Relation::new(
+            name=Some("Near"),
+            source="Doc",
+            source_property="near",
+            target="Doc",
+            target_property="near_of",
+            cardinality=ManyToMany,
+            properties=[
+              @core.Property::custom("open", vec2),
+              @core.Property::custom("hidden", vec2, sensitivity=Secret),
+            ],
+          ),
+        ],
+        interactions=[
+          @core.Interaction::new(
+            name="List",
+            action=@core.Action::new("List", kind=Get),
+            data=Some(@core.Data::new("Near")),
+            visibility=Public,
+          ),
+        ],
+        custom_property_types=[vec2],
+      ),
+      driver,
+    )
+    ctrl.setup()
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    for id in ["a", "b"] {
+      let _ = writer.create_fact("Doc", Map([("id", grp_text(id))]))
+    }
+    for link in [("a", "b", "[0,1]"), ("b", "a", "[1,0]")] {
+      let _ = writer.create_relation(
+        "Near",
+        link.0,
+        link.1,
+        properties=Map([
+          ("open", grp_text(link.2)),
+          ("hidden", grp_text(link.2)),
+        ]),
+      )
+    }
+    let by = async fn(property : String) {
+      let order_by = [@storage.OrderBy::distance(property, [1.0, 0.0])]
+      ctrl.dispatch(
+        "List",
+        @runtime.InteractionContext::new(),
+        options=@runtime.DispatchOptions::new(query=grp_asks(order_by~)),
+      ).data
+      .map(grp_link)
+      .join(" ") catch {
+        err => grp_refusal(err)
+      }
+    }
+    by("open") + ", " + by("hidden")
+  })
+  assert_eq(answers, "b->a a->b, denied by FieldSensitivity::Secret")
 }

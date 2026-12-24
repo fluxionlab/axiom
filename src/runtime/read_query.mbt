@@ -95,14 +95,33 @@ async fn ReadExecutor::find_relations(
   relation_name : String,
   source_id~ : String? = None,
   target_id~ : String? = None,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   match self {
     ReadExecutor::Driver(driver) =>
-      storage.find_relations(driver, relation_name, source_id~, target_id~) catch {
+      storage.find_relations(
+        driver,
+        relation_name,
+        source_id~,
+        target_id~,
+        match_exp~,
+        query~,
+        modifier~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
     ReadExecutor::Tx(tx) =>
-      storage.find_relations_in_tx(tx, relation_name, source_id~, target_id~) catch {
+      storage.find_relations_in_tx(
+        tx,
+        relation_name,
+        source_id~,
+        target_id~,
+        match_exp~,
+        query~,
+        modifier~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
   }
@@ -457,97 +476,40 @@ fn merge_get_attribute_query(
 }
 
 ///|
-fn parse_order_by_item(item : Json) -> @storage.OrderBy? {
-  match item {
-    Object(map) => {
-      let prop = match map.get("property") {
-        Some(String(s)) if s.length() > 0 => s
-        _ =>
-          match map.get("field") {
-            Some(String(s)) if s.length() > 0 => s
-            _ => return None
-          }
-      }
-      let is_desc = match map.get("direction") {
-        Some(String(d)) => d == "desc" || d == "DESC"
-        _ =>
-          match map.get("dir") {
-            Some(String(d)) => d == "desc" || d == "DESC"
-            _ => false
-          }
-      }
-      let nulls : @storage.NullsOrder? = match map.get("nulls") {
-        Some(String(n)) =>
-          if n == "first" || n == "FIRST" || n == "NullsFirst" {
-            Some(@storage.NullsOrder::NullsFirst)
-          } else if n == "last" || n == "LAST" || n == "NullsLast" {
-            Some(@storage.NullsOrder::NullsLast)
-          } else {
-            None
-          }
-        _ => None
-      }
-      if is_desc {
-        Some(@storage.OrderBy::desc(prop, nulls~))
+/// `Schema::compile` refuses a policy whose modifier cannot be read.
+fn policy_modifier(
+  interaction_name : String,
+  policy : @core.DataPolicy,
+) -> @storage.Modifier? raise RuntimeError {
+  if policy.modifier is None {
+    return None
+  }
+  let read = match policy.read_modifier() {
+    Ok(read) => read
+    Err(problem) =>
+      raise RuntimeError::Storage(
+        @storage.StorageError::InvalidQuery(
+          "DataPolicy.modifier of '\{interaction_name}': \{problem}",
+        ),
+      )
+  }
+  let order_by = [
+    for order in read.order_by => {
+      let nulls : @storage.NullsOrder? = order.nulls_first.map(first => {
+        if first {
+          @storage.NullsOrder::NullsFirst
+        } else {
+          @storage.NullsOrder::NullsLast
+        }
+      })
+      if order.descending {
+        @storage.OrderBy::desc(order.path, nulls~)
       } else {
-        Some(@storage.OrderBy::asc(prop, nulls~))
+        @storage.OrderBy::asc(order.path, nulls~)
       }
     }
-    Array(pair) if pair.length() >= 2 =>
-      match (pair[0], pair[1]) {
-        (String(prop), String(dir)) if prop.length() > 0 =>
-          if dir == "desc" || dir == "DESC" {
-            Some(@storage.OrderBy::desc(prop))
-          } else {
-            Some(@storage.OrderBy::asc(prop))
-          }
-        _ => None
-      }
-    _ => None
-  }
-}
-
-///|
-fn parse_policy_modifier(raw : @core.JsonLiteral?) -> @storage.Modifier? {
-  match raw.map(literal => literal.to_json()) {
-    None => None
-    Some(Object(map)) => {
-      let limit : Int32? = match map.get("limit") {
-        Some(Number(n, ..)) => Some(n.to_int())
-        _ => None
-      }
-      let offset : Int32? = match map.get("offset") {
-        Some(Number(n, ..)) => Some(n.to_int())
-        _ => None
-      }
-      let order_by : Array[@storage.OrderBy] = []
-      let order_json = match map.get("orderBy") {
-        Some(v) => Some(v)
-        None => map.get("order_by")
-      }
-      match order_json {
-        Some(Array(items)) =>
-          for item in items {
-            match parse_order_by_item(item) {
-              Some(ob) => order_by.push(ob)
-              None => ()
-            }
-          }
-        Some(Object(_) as single) =>
-          match parse_order_by_item(single) {
-            Some(ob) => order_by.push(ob)
-            None => ()
-          }
-        _ => ()
-      }
-      if limit is None && offset is None && order_by.length() == 0 {
-        None
-      } else {
-        Some(@storage.Modifier::new(order_by~, limit~, offset~))
-      }
-    }
-    _ => None
-  }
+  ]
+  Some(@storage.Modifier::new(order_by~, limit=read.limit, offset=read.offset))
 }
 
 ///|
@@ -555,10 +517,9 @@ fn parse_policy_modifier(raw : @core.JsonLiteral?) -> @storage.Modifier? {
 /// `limit` takes the stricter minimum when both are present so callers cannot exceed
 /// a policy page-size cap; `offset` and `order_by` prefer caller settings with policy fallback.
 fn merge_get_modifier(
-  policy_raw : @core.JsonLiteral?,
+  policy_mod : @storage.Modifier?,
   caller_mod : @storage.Modifier?,
 ) -> @storage.Modifier? {
-  let policy_mod = parse_policy_modifier(policy_raw)
   match (policy_mod, caller_mod) {
     (None, None) => None
     (Some(p), None) => Some(p)
@@ -772,94 +733,53 @@ fn redact_secret_columns_from_records(
 }
 
 ///|
-fn query_includes_id_field(query : @storage.AttributeQuery) -> Bool {
+fn query_includes_field(query : @storage.AttributeQuery, name : String) -> Bool {
   match query {
-    @storage.AttributeQuery::All => true
-    @storage.AttributeQuery::Fields(fields)
-    | @storage.AttributeQuery::Tree(fields~, ..) => {
-      for f in fields {
-        if f == "id" || f == "*" {
-          return true
-        }
-      }
-      false
-    }
+    All => true
+    Fields(fields) | Tree(fields~, ..) =>
+      fields.contains(name) || fields.contains("*")
   }
 }
 
 ///|
-fn append_internal_id_to_query(
+/// `query` with `names` too. One without any field stays so, to be refused.
+fn query_with_fields(
   query : @storage.AttributeQuery,
+  names : Array[String],
 ) -> @storage.AttributeQuery {
   match query {
-    @storage.AttributeQuery::All => @storage.AttributeQuery::All
-    @storage.AttributeQuery::Fields(fields) => {
-      if fields.length() == 0 {
-        return @storage.AttributeQuery::Fields(fields)
-      }
-      let next = fields.copy()
-      next.push("id")
-      @storage.AttributeQuery::Fields(next)
-    }
-    @storage.AttributeQuery::Tree(fields~, relations~) => {
-      if fields.length() == 0 {
-        return @storage.AttributeQuery::Tree(fields~, relations~)
-      }
-      let next = fields.copy()
-      next.push("id")
-      @storage.AttributeQuery::Tree(fields=next, relations~)
-    }
+    Fields([_, ..] as fields) => Fields([..fields, ..names])
+    Tree(fields=[_, ..] as fields, relations~) =>
+      Tree(fields=[..fields, ..names], relations~)
+    _ => query
   }
 }
 
 ///|
-fn strip_internal_id_from_records(
+fn records_without_fields(
   records : Array[@storage.Record],
+  names : Array[String],
 ) -> Array[@storage.Record] {
-  let out : Array[@storage.Record] = []
-  for rec in records {
-    let clean_fields : Map[String, @driver.SqlValue] = Map([])
-    rec.fields.each(fn(k, v) { if k != "id" { clean_fields.set(k, v) } })
-    out.push(@storage.Record::new(fields=clean_fields, relations=rec.relations))
-  }
-  out
-}
-
-///|
-fn is_property_path_secret(
-  plan : @core.CompiledSchemaPlan,
-  table_map : @storage.EntityToTableMap,
-  record_name : String,
-  path : String,
-) -> Bool {
-  let segs : Array[String] = []
-  for part in path.split(".") {
-    segs.push(part.to_owned())
-  }
-  let mut cur = record_name
-  for i = 0; i < segs.length(); i = i + 1 {
-    let seg = segs[i]
-    let secrets = collect_secret_columns(plan, table_map, cur)
-    if secrets.contains(seg) {
-      return true
-    }
-    if i + 1 < segs.length() {
-      match table_map.get_relation_endpoint(cur, seg) {
-        Some(ep) => cur = ep.target_entity
-        None => break
+  records.map(record => {
+    let fields : Map[String, @driver.SqlValue] = Map([])
+    for name, value in record.fields {
+      if !names.contains(name) {
+        fields[name] = value
       }
     }
-  }
-  false
+    @storage.Record::new(fields~, relations=record.relations)
+  })
 }
 
 ///|
 /// Executes the declarative `interaction.data` read query for an `ActionKind::Get`
 /// interaction via `reader`, monotonically merging `DataPolicy` and caller `GetQueryOptions`
 /// and applying full-depth Pass 4 `@secret` response redaction.
+/// An entity, a relation and a view of either are read by the same rule.
 /// When `capture_ids == true`, preserves ordered matched record IDs internally even if
 /// `DataPolicy.attribute_query` or caller `AttributeQuery` omitted `"id"`, without leaking
-/// `"id"` into the returned visible records.
+/// `"id"` into the returned visible records. A link that has no id of its own is
+/// `<source id>-><target id>`, as in its events.
 async fn Controller::execute_get_query_with_audit_ids(
   self : Controller,
   reader : ReadExecutor,
@@ -872,129 +792,96 @@ async fn Controller::execute_get_query_with_audit_ids(
     None => return ([], [])
   }
   let record_name = data_spec.record_name
-  if self.storage
-    .table_map(@kernel.Cap::mint())
-    .is_relation_or_relation_view(record_name) {
-    match caller_query {
-      Some(q) if q.include_distance_as is Some(_) =>
+  let table_map = self.storage.table_map(@kernel.Cap::mint())
+  let policy = data_spec.policy.unwrap_or(@core.DataPolicy::new())
+  let caller = match caller_query {
+    Some(query) => self.admit_get_query(interaction.name, record_name, query)
+    None => GetQueryOptions::new()
+  }
+  let match_exp = merge_get_match_exp(policy.match_exp, caller.match_exp)
+  let visible_query = merge_get_attribute_query(
+    interaction.name,
+    policy.attribute_query,
+    caller.attribute_query,
+  )
+  let modifier = merge_get_modifier(
+    policy_modifier(interaction.name, policy),
+    caller.modifier,
+  )
+  // The columns that say which record a row is, read for the audit even if the
+  // query leaves them out
+  let is_relation = table_map.is_relation_or_relation_view(record_name)
+  let id_columns = if is_relation &&
+    table_map.get_relation(table_map.resolve_base_relation_name(record_name))
+    is Some({ layout: InlineForeignKey(..), .. }) {
+    ["source_id", "target_id"]
+  } else {
+    ["id"]
+  }
+  let hidden = if capture_ids {
+    id_columns.filter(name => !query_includes_field(visible_query, name))
+  } else {
+    []
+  }
+  let query = query_with_fields(visible_query, hidden)
+  let rows = if is_relation {
+    for
+      unsupported in [
+        ("include_distance_as", caller.include_distance_as is Some(_)),
+        ("iterative_scan", caller.iterative_scan is Some(_)),
+      ] {
+      if unsupported.1 {
         raise RuntimeError::Storage(
           @storage.StorageError::InvalidQuery(
-            "include_distance_as is not supported on relation targets",
+            "\{unsupported.0} is not supported on relation targets",
           ),
         )
-      _ => ()
-    }
-    let rels = reader.find_relations(self.storage, record_name)
-    let captured : Array[String] = []
-    if capture_ids {
-      for r in rels {
-        match r.id() {
-          Some(rid) => captured.push(rid)
-          None => ()
-        }
       }
     }
-    let redacted = redact_secret_columns_from_records(
-      self.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
+    reader.find_relations(
+      self.storage,
       record_name,
-      rels,
+      match_exp~,
+      query~,
+      // Given even if empty: the links are then ordered as records are, and
+      // only those of this input if it shares a table with others
+      modifier=Some(modifier.unwrap_or(@storage.Modifier::new())),
     )
-    return (redacted, captured)
-  }
-  let (policy_match, policy_attrs, policy_mod) = match data_spec.policy {
-    Some(p) => (p.match_exp, p.attribute_query, p.modifier)
-    None => (None, [], None)
-  }
-  let (
-    caller_match,
-    caller_attr,
-    caller_mod,
-    caller_dist_alias,
-    caller_iter_scan,
-  ) = match caller_query {
-    Some(q) =>
-      (
-        q.match_exp,
-        q.attribute_query,
-        q.modifier,
-        q.include_distance_as,
-        q.iterative_scan,
-      )
-    None => (None, None, None, None, None)
-  }
-  let effective_match = merge_get_match_exp(policy_match, caller_match)
-  let effective_query = merge_get_attribute_query(
-    interaction.name,
-    policy_attrs,
-    caller_attr,
-  )
-  // The order that is checked below is the one that is executed: the caller may
-  // change its own array before the query is compiled.
-  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {
-    ..m,
-    order_by: m.order_by.copy(),
-  })
-  // Protect @secret / @secretPii vector columns from distance ordering/projection leakage.
-  match effective_modifier {
-    Some(m) =>
-      for ob in m.order_by {
-        match ob.expr {
-          @storage.OrderByExpr::Distance(property~, ..) =>
-            if is_property_path_secret(
-                self.schema.plan(),
-                self.storage.table_map(@kernel.Cap::mint()),
-                record_name,
-                property,
-              ) {
-              raise RuntimeError::admission_denied(
-                interaction=interaction.name,
-                condition="FieldSensitivity::Secret",
-                reason="vector distance query on secret property '" +
-                  property +
-                  "' is not permitted",
-              )
-            }
-          _ => ()
-        }
-      }
-    None => ()
-  }
-  let injected_internal_id = capture_ids &&
-    !query_includes_id_field(effective_query)
-  let exec_query = if injected_internal_id {
-    append_internal_id_to_query(effective_query)
   } else {
-    effective_query
+    reader.find_records(
+      self.storage,
+      record_name,
+      match_exp~,
+      query~,
+      modifier~,
+      include_distance_as=caller.include_distance_as,
+      iterative_scan=caller.iterative_scan,
+    )
   }
-  let rows = reader.find_records(
-    self.storage,
-    record_name,
-    match_exp=effective_match,
-    query=exec_query,
-    modifier=effective_modifier,
-    include_distance_as=caller_dist_alias,
-    iterative_scan=caller_iter_scan,
-  )
-  let captured : Array[String] = []
-  if capture_ids {
-    for r in rows {
-      match r.id() {
-        Some(rid) => captured.push(rid)
-        None => ()
+  let captured = if capture_ids {
+    rows.filter_map(row => {
+      match id_columns {
+        ["source_id", ..] =>
+          match (row.get("source_id"), row.get("target_id")) {
+            (Some(Text(source)), Some(Text(target))) =>
+              Some(@storage.inline_link_key(source, target))
+            _ => None
+          }
+        _ => row.id()
       }
-    }
-  }
-  let visible_rows = if injected_internal_id {
-    strip_internal_id_from_records(rows)
+    })
   } else {
-    rows
+    []
   }
   let redacted = redact_secret_columns_from_records(
     self.schema.plan(),
-    self.storage.table_map(@kernel.Cap::mint()),
+    table_map,
     record_name,
-    visible_rows,
+    if hidden.is_empty() {
+      rows
+    } else {
+      records_without_fields(rows, hidden)
+    },
   )
   (redacted, captured)
 }
