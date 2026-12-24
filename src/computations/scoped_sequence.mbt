@@ -775,6 +775,22 @@ fn encode_scope_item_json(
 }
 
 ///|
+/// Whether `rec` has something for every item of the scope. A row that has not
+/// is counted in no scope.
+fn has_scope(
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
+  rec : @storage.Record,
+) -> Bool {
+  scope.all(item => {
+    let raw = match item {
+      ScalarScope(path~, ..) => extract_value_from_hydrated_record(rec, path)
+      RefScope(path~, ..) => extract_ref_scope_value(rec, path)
+    }
+    !(raw is (None | Some(Null)))
+  })
+}
+
+///|
 fn lookup_scope_override_path(
   scope_paths : Array[(String, String)]?,
   scope_name : String,
@@ -2758,7 +2774,8 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
       // The value stays as written; the counter goes on from there.
       let paths = collect_scope_hydrate_paths(self.spec.scope, None)
       if load_property_host_record(ctx, self.host_entity, rid, paths)
-        is Some(host_rec) {
+        is Some(host_rec) &&
+        has_scope(self.spec.scope, host_rec) {
         let scope = resolve_canonical_scope_json(
           self.handle_id,
           self.spec.scope,

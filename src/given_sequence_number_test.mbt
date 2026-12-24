@@ -27,7 +27,7 @@ async fn gsn_runtime(driver : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime 
     )
   }
   let numbers = [
-    @core.Property::string("book"),
+    @core.Property::string("book", nullable=true),
     @core.Property::int("no", nullable=true),
     @core.Property::int("counted", nullable=true),
     @core.Property::float("part", nullable=true),
@@ -300,4 +300,14 @@ async test "sequence: a given number that no counter can pass is refused" {
   gsn_write(rt, [{ "book": "a", "part": -1.0e300 }])
   gsn_write(rt, [{ "book": "a" }])
   assert_eq(gsn_numbers(rt, "a", "part"), [-1.0e300, 1.0])
+}
+
+///|
+async test "sequence: a row with a number of its own needs no scope" {
+  let rt = gsn_runtime(@driver.SqliteDriver::open_memory())
+  // It is in no book, so that no other number can be the same as its own.
+  gsn_write(rt, [{ "no": 5, "counted": 5, "part": 5 }])
+  let rows = rt.controller.find_records("Doc")
+  assert_eq(rows.length(), 1)
+  assert_true(rows[0].get("no") is Some(Int(5)))
 }
