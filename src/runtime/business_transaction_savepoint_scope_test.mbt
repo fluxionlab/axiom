@@ -595,6 +595,11 @@ impl @driver.TransactionConn for SpNamesTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for SpNamesTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for SpNamesTx with fn dialect(self) {
   self.inner.dialect()
 }
@@ -715,6 +720,11 @@ priv struct SpEndingTx {
 ///|
 impl @driver.TransactionConn for SpEndingTx with fn tx_id(self) {
   self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn isolation(self) {
+  self.inner.isolation()
 }
 
 ///|

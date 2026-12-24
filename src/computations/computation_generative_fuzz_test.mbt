@@ -2155,89 +2155,94 @@ async fn assert_data_fresh_db_oracle(
     let ora_dicts : Map[String, @driver.SqlValue] = Map([])
     let ora_entity_rows : Map[String, Array[@storage.Record]] = Map([])
     let ora_led : Array[@storage.Record] = []
-    @driver.with_transaction(@kernel.Cap::mint(), ora_drv, async fn(tx) {
-      if wipe_pg_tables {
-        let _ = tx.execute("SET LOCAL synchronous_commit = off", [])
-        let _ = tx.execute(
-          "WITH d1 AS (DELETE FROM \"rel_CfItemTag\"), d2 AS (DELETE FROM \"rel_CfItemPeer\"), d3 AS (DELETE FROM \"CfLedger\"), d4 AS (DELETE FROM \"CfItem\"), d5 AS (DELETE FROM \"CfStore\"), d6 AS (DELETE FROM \"CfOrg\"), d7 AS (DELETE FROM \"CfTag\"), d8 AS (DELETE FROM \"CfVendor\") DELETE FROM \"_RealDictionary_\"",
-          [],
-        )
-      }
-      let evs : Array[@storage.RecordMutationEvent] = []
-      for group in base_entities {
-        let (ename, rows, cols) = group
-        for r in rows {
-          let fields : Map[String, @driver.SqlValue] = Map([])
-          match r.id() {
-            Some(id) => fields.set("id", @driver.SqlValue::Text(id))
-            None => ()
-          }
-          for c in cols {
-            match r.get(c) {
-              Some(v) => fields.set(c, v)
-              None => ()
-            }
-          }
-          let _ = ora_storage.create_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            ename,
-            fields,
-            evs,
+    @driver.with_transaction(
+      @kernel.Cap::mint(),
+      ora_drv,
+      isolation=Serializable,
+      async fn(tx) {
+        if wipe_pg_tables {
+          let _ = tx.execute("SET LOCAL synchronous_commit = off", [])
+          let _ = tx.execute(
+            "WITH d1 AS (DELETE FROM \"rel_CfItemTag\"), d2 AS (DELETE FROM \"rel_CfItemPeer\"), d3 AS (DELETE FROM \"CfLedger\"), d4 AS (DELETE FROM \"CfItem\"), d5 AS (DELETE FROM \"CfStore\"), d6 AS (DELETE FROM \"CfOrg\"), d7 AS (DELETE FROM \"CfTag\"), d8 AS (DELETE FROM \"CfVendor\") DELETE FROM \"_RealDictionary_\"",
+            [],
           )
         }
-      }
-      for rgroup in base_rels {
-        let (rname, links, rcols) = rgroup
-        for l in links {
-          let sid = comp_fuzz_sql_text(l.get("source_id"))
-          let tid = comp_fuzz_sql_text(l.get("target_id"))
-          let props : Map[String, @driver.SqlValue] = Map([])
-          for c in rcols {
-            match l.get(c) {
-              Some(v) => props.set(c, v)
+        let evs : Array[@storage.RecordMutationEvent] = []
+        for group in base_entities {
+          let (ename, rows, cols) = group
+          for r in rows {
+            let fields : Map[String, @driver.SqlValue] = Map([])
+            match r.id() {
+              Some(id) => fields.set("id", @driver.SqlValue::Text(id))
               None => ()
             }
+            for c in cols {
+              match r.get(c) {
+                Some(v) => fields.set(c, v)
+                None => ()
+              }
+            }
+            let _ = ora_storage.create_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              ename,
+              fields,
+              evs,
+            )
           }
-          let _ = ora_storage.create_relation_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            rname,
-            sid,
-            tid,
-            evs,
-            properties=props,
+        }
+        for rgroup in base_rels {
+          let (rname, links, rcols) = rgroup
+          for l in links {
+            let sid = comp_fuzz_sql_text(l.get("source_id"))
+            let tid = comp_fuzz_sql_text(l.get("target_id"))
+            let props : Map[String, @driver.SqlValue] = Map([])
+            for c in rcols {
+              match l.get(c) {
+                Some(v) => props.set(c, v)
+                None => ()
+              }
+            }
+            let _ = ora_storage.create_relation_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              rname,
+              sid,
+              tid,
+              evs,
+              properties=props,
+            )
+          }
+        }
+        if !run_ctrl_setup {
+          ora_sched.initialize_all(@kernel.Cap::mint(), ora_storage, tx, 0L, [])
+          let drows = tx.query(
+            "SELECT \"key\", \"value_type\", \"value_int\", \"value_float\", \"value_text\", \"value_bytes\" FROM \"_RealDictionary_\"",
+            [],
           )
-        }
-      }
-      if !run_ctrl_setup {
-        ora_sched.initialize_all(@kernel.Cap::mint(), ora_storage, tx, 0L, [])
-        let drows = tx.query(
-          "SELECT \"key\", \"value_type\", \"value_int\", \"value_float\", \"value_text\", \"value_bytes\" FROM \"_RealDictionary_\"",
-          [],
-        )
-        for row in drows {
-          let k = match row.get("key") {
-            Some(@driver.SqlValue::Text(s)) => s
-            _ => continue
+          for row in drows {
+            let k = match row.get("key") {
+              Some(@driver.SqlValue::Text(s)) => s
+              _ => continue
+            }
+            if !k.has_prefix("__axiom_") {
+              ora_dicts.set(k, decode_dict_sql_row(row))
+            }
           }
-          if !k.has_prefix("__axiom_") {
-            ora_dicts.set(k, decode_dict_sql_row(row))
+          ora_entity_rows.set("CfOrg", ora_storage.find_in_tx(tx, "CfOrg"))
+          ora_entity_rows.set("CfStore", ora_storage.find_in_tx(tx, "CfStore"))
+          if item_props.length() > 0 {
+            ora_entity_rows.set("CfItem", ora_storage.find_in_tx(tx, "CfItem"))
+          }
+          if tag_props.length() > 0 {
+            ora_entity_rows.set("CfTag", ora_storage.find_in_tx(tx, "CfTag"))
+          }
+          for lr in ora_storage.find_in_tx(tx, "CfLedger") {
+            ora_led.push(lr)
           }
         }
-        ora_entity_rows.set("CfOrg", ora_storage.find_in_tx(tx, "CfOrg"))
-        ora_entity_rows.set("CfStore", ora_storage.find_in_tx(tx, "CfStore"))
-        if item_props.length() > 0 {
-          ora_entity_rows.set("CfItem", ora_storage.find_in_tx(tx, "CfItem"))
-        }
-        if tag_props.length() > 0 {
-          ora_entity_rows.set("CfTag", ora_storage.find_in_tx(tx, "CfTag"))
-        }
-        for lr in ora_storage.find_in_tx(tx, "CfLedger") {
-          ora_led.push(lr)
-        }
-      }
-    })
+      },
+    )
     if run_ctrl_setup {
       let ora_reg = @computations.builtin_computation_registry(
         schema,

@@ -67,6 +67,20 @@ fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
 
 ///|
 fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
+  if flat_parts(j) is Some((tag, terms, shape)) {
+    let join = if tag == "And" {
+      @core.BoolExp::and_
+    } else {
+      @core.BoolExp::or_
+    }
+    guard join_in_shape(terms.map(decode_bool_exp_json), shape, join)
+      is Some(whole) else {
+      raise MigrationError::ManifestCorrupted(
+        message="'$shape' in BoolExp::\{tag} JSON does not join its terms",
+      )
+    }
+    return whole
+  }
   let obj = match j {
     Object(m) => m
     _ =>
