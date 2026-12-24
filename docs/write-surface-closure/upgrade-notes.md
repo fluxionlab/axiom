@@ -441,7 +441,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 
 `SqliteDriver` 只有一条连接。以前一个事务开着时，别的任务直接在 driver 上执行的语句会落进这个事务，随它回滚，调用方却得到成功（OOS-56）；同时开始的第二个事务立刻被拒绝。现在它们都等前一个事务结束，先到先得，读也一样要等。PostgreSQL 没有变。
 
-- 等满 5 秒放弃，报 `DriverError::ConnectionBusy`。那条语句没有执行，可以再执行一次；框架不替你重试。
+- 等满 5 秒放弃，报 `DriverError::ConnectionBusy`。那条语句没有执行，框架不替你重试，应用可以稍后重做。它是派发或业务事务的一部分时，整个已经回滚，要整个重做。从派发、业务事务与后台引擎抛出时，错误的种类都保留：`RuntimeError::Driver(ConnectionBusy(_))`、`RuntimeError::Storage(StorageError::Driver(ConnectionBusy(_)))`，后台引擎的外面再包一层 `AsyncError`。
 - **事务的回调里不要直接用 driver 或外层的 `Controller`**，用回调收到的连接、作用域或上下文。以前这样写碰巧落在同一个事务里，现在会等自己的事务，5 秒后报 `ConnectionBusy`。
 - 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
 
@@ -583,7 +583,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 重算交回的值与行上的全都相同时，不再有更新事件。
 - **处理器收到的 `controller` 只经这次迁移的事务读**，两种库相同（`2026-12-24-a-migration-handler-reads-beside-its-migration.md`）：
   - PostgreSQL 上，单事务的迁移里，处理器现在读得到这次迁移已写的内容，以前读不到；读被这次迁移锁住的表也不再一直等。读失败时，迁移的事务也跟着失败，不能接住错误接着做。
-  - 派发、擦除、`setup` 与任何写立刻报 `DriverError::TransactionCapability`。SQLite 上本来就拒绝；PostgreSQL 上以前能成，而且单独提交，迁移回滚时不跟着回滚。这些事改到迁移前后做。
+  - 会写或会开事务的（派发、业务事务、擦除、保留期清理、`setup`、重跑提交后的回调等）立刻报 `DriverError::TransactionCapability`。SQLite 上本来就拒绝大部分；PostgreSQL 上以前能成，而且单独提交：迁移回滚时它仍留着，续跑时再写一次。改法：要写进行里的，由处理器交回；要派发或擦除的，等迁移完成之后再做。
   - 迁移的事务结束之后，留下来的 `controller` 不能再用。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
