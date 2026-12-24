@@ -1034,3 +1034,35 @@ async test "idempotency key: a target with one runs at the time it was put off t
     assert_eq(drain(4000L).length(), 0)
   })
 }
+
+///|
+/// What is sent in the words of the trigger, before it fires and after, has another key than none.
+async test "idempotency key: what is sent as the trigger would send it does not keep it from firing" {
+  css_on_both("tro_alike", async fn(db) {
+    let app = tro_app(
+      db,
+      { interaction: true, event_source: true, },
+      keyed=true,
+    )
+    let ctx = @runtime.InteractionContext::new(
+      payload=Map([("record_id", css_text("j1"))]),
+    )
+    let send = async fn() {
+      let expired = app.ctrl.dispatch_internal(
+        "expire",
+        ctx,
+        credential=@runtime.InternalDispatchCredential::system(
+          "scheduled_trigger:due",
+        ),
+      )
+      (expired.outcome, app.ctrl.dispatch_event_source("rang", ctx).outcome)
+    }
+    assert_true(send() is (Some(Applied), Some(Applied)))
+    assert_eq((app.expire.calls, app.rows("Ring")), (1, 1))
+    assert_true(app.engine.drain_due_triggers(app.ctrl) is [Fired(..)])
+    assert_eq((app.expire.calls, app.rows("Ring")), (2, 2))
+    assert_true(send() is (Some(Replayed), Some(Replayed)))
+    assert_eq((app.expire.calls, app.rows("Ring")), (2, 2))
+    assert_eq(app.rows("_DispatchIdempotency_"), 2)
+  })
+}

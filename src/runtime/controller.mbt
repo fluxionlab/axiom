@@ -3663,8 +3663,22 @@ async fn[T] Controller::with_attempt_events(
 }
 
 ///|
+/// Whether `err`, with which it ended to look whether a dispatch is admitted, says that it is not. A
+/// condition handler may say so with any error. What the database could not do, or wants done once
+/// more, says nothing of it.
+fn refuses_admission(err : RuntimeError) -> Bool {
+  match err {
+    Driver(_)
+    | Storage(Driver(_))
+    | RetryableWriteConflict(..)
+    | RequireSerializableRetry(..) => false
+    _ => true
+  }
+}
+
+///|
 /// Locks what the conditions of `interaction` are to look at, and raises `AdmissionDenied` where
-/// they do not hold.
+/// they do not hold, or what a condition handler has raised.
 async fn Controller::admit_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -3720,6 +3734,32 @@ async fn Controller::admit_in_tx(
 }
 
 ///|
+/// What a dispatch that was not admitted, because of `err`, is told. It may itself have changed what
+/// admitted it: made again, it is told that it is done, but no longer what came of it; and not even
+/// that where anybody could be asking.
+async fn Controller::not_admitted(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  idem : IdempotentDispatch?,
+  name : String,
+  err : RuntimeError,
+) -> RuntimeError raise RuntimeError {
+  if refuses_admission(err) &&
+    idem is Some(idem) &&
+    idem.known_caller &&
+    self.earlier_dispatch(tx, idem) is Some(row) &&
+    idem.made(row) {
+    idem.error(
+      AlreadyDone,
+      name,
+      "The dispatch is done and is no longer admitted",
+    )
+  } else {
+    err
+  }
+}
+
+///|
 async fn Controller::execute_dispatch_attempt_in_tx_inner(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -3756,22 +3796,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   self.admit_in_tx(
     tx, interaction, ctx, now_ms, attempt_isolation, use_for_update, secret_values,
   ) catch {
-    // The dispatch may itself have changed what admitted it. Made again, it is told that it is
-    // done, but no longer what came of it; and not even that where anybody could be asking.
-    AdmissionDenied(..) as denied => {
-      if idem is Some(idem) &&
-        idem.known_caller &&
-        self.earlier_dispatch(tx, idem) is Some(row) &&
-        idem.made(row) {
-        raise idem.error(
-          AlreadyDone,
-          interaction_name,
-          "The dispatch is done and is no longer admitted",
-        )
-      }
-      raise denied
-    }
-    err => raise err
+    err => raise self.not_admitted(tx, idem, interaction_name, err)
   }
   if idem is Some(idem) &&
     self.replay_or_claim(

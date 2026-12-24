@@ -508,6 +508,18 @@ async test "idempotency key: what a person dispatched is not kept when the perso
     let send = async fn(name, ctx) { ctrl.dispatch(name, ctx) }
     for who in ["ann", "o\"neil\\1", "zoë"] {
       assert_eq(ikw_hush(send, who, "k", "t", "1"), "applied 1")
+      assert_eq(
+        ikw_said(() => {
+          ctrl.dispatch_event_source(
+            "report",
+            @runtime.InteractionContext::new(
+              user_id=Some(who),
+              payload=Map([("key", css_text("k")), ("text", css_text("t"))]),
+            ),
+          )
+        }),
+        "applied 1",
+      )
       // The event is another way to find the record by.
       let _ = db.execute(
         "UPDATE \"_DispatchIdempotency_\" SET \"result_json\" = '{}'",
@@ -519,5 +531,237 @@ async test "idempotency key: what a person dispatched is not kept when the perso
         (who, 0),
       )
     }
+  })
+}
+
+///|
+/// Whoever can send one: a person, a part of the system with or without a person it acts for, an
+/// outside source with or without one, and somebody without a name. The names are alike.
+async test "idempotency key: no two kinds of dispatch have a key in common" {
+  css_on_both("ikw_kinds", async fn(db) {
+    let ctrl = ikw_app(db)
+    let ctx = (who : String?) => {
+      @runtime.InteractionContext::new(
+        user_id=who,
+        payload=Map([("key", css_text("k")), ("text", css_text("x"))]),
+      )
+    }
+    let by = (caller : String, who : String?) => {
+      async fn() {
+        ctrl.dispatch_internal(
+          "report",
+          ctx(who),
+          credential=@runtime.InternalDispatchCredential::system(caller),
+        )
+      }
+    }
+    let kinds : Array[(String, async () -> @runtime.DispatchResult)] = [
+      ("nobody", () => ctrl.dispatch("report", ctx(None))),
+      ("ann", () => ctrl.dispatch("report", ctx(Some("ann")))),
+      ("the system ann", by("ann", None)),
+      ("the system job", by("job", None)),
+      ("the system ann for ann", by("ann", Some("ann"))),
+      ("the system job for ann", by("job", Some("ann"))),
+      ("a source", () => ctrl.dispatch_event_source("report", ctx(None))),
+      (
+        "a source for ann",
+        () => ctrl.dispatch_event_source("report", ctx(Some("ann"))),
+      ),
+    ]
+    for word in ["applied 1", "replayed 1"] {
+      for kind in kinds {
+        let (name, send) = kind
+        assert_eq((name, ikw_said(send)), (name, word))
+      }
+    }
+    assert_eq(ctrl.find_records("Report").length(), 2)
+    assert_eq(
+      db.query("SELECT * FROM \"_DispatchIdempotency_\"", []).length(),
+      kinds.length(),
+    )
+  })
+}
+
+///|
+/// `close` closes an order. Its conditions refuse one that is not open, in the words `how` asks
+/// for, by a condition handler or by a policy. `busy` is not refused: the database asks for another
+/// attempt the second time it is looked at. The action rejects `never`.
+async fn ikw_refusing(
+  db : &@driver.DatabaseDriver,
+) -> @runtime.Controller raise Error {
+  let interaction = name => {
+    @core.Interaction::new(
+      name~,
+      visibility=Public,
+      action=@core.Action::new(name),
+      conditions=Some(
+        @core.Conditions::single(
+          @core.Condition::new(name, handler_name=Some(name)),
+        ),
+      ),
+      idempotency=Some(@core.IdempotencySpec::new("payload.key")),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ikr",
+      entities=[
+        @core.Entity::new("Order", properties=[@core.Property::string("status")]),
+      ],
+      interactions=[interaction("close"), interaction("close_by_policy")],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, db)
+  let mut looks = 0
+  let admit = async fn(
+    interaction : String,
+    ctx : @runtime.ConditionCheckContext,
+  ) -> Bool {
+    let order = ctx.interaction_ctx.payload.get("order").unwrap()
+    if order == css_text("busy") {
+      looks = looks + 1
+      if looks == 2 {
+        raise @runtime.RuntimeError::RetryableWriteConflict(reason="busy")
+      }
+      return true
+    }
+    if ctx.count(
+        "Order",
+        match_exp=And(Eq("id", order), Eq("status", css_text("open"))),
+      ) >
+      0L {
+      return true
+    }
+    match order {
+      Text("denied") =>
+        raise @runtime.RuntimeError::admission_denied(
+          interaction~,
+          condition="open",
+          reason="closed",
+        )
+      Text("rejected") =>
+        raise @runtime.RuntimeError::action_rejected(
+          interaction~,
+          code="CLOSED",
+          message="closed",
+        )
+      Text("rejected for now") =>
+        raise @runtime.RuntimeError::action_rejected(
+          interaction~,
+          code="CLOSED",
+          message="closed",
+          retryable=true,
+        )
+      Text("conflict") =>
+        raise @runtime.RuntimeError::ConcurrencyConflict(
+          kind=VersionConflict,
+          entity="Order",
+          record_id="conflict",
+          detail="closed",
+        )
+      Text("invalid") =>
+        raise @runtime.RuntimeError::Storage(InvalidQuery("closed"))
+      Text("failed") => fail("closed")
+      _ => false
+    }
+  }
+  ctrl.register_condition("close", async fn(ctx) { admit("close", ctx) })
+  ctrl.register_policy_condition("close_by_policy", async fn(ctx) {
+    if admit("close_by_policy", ctx) {
+      Allow
+    } else {
+      @runtime.PolicyDecision::deny()
+    }
+  })
+  for name in ["close", "close_by_policy"] {
+    ctrl.register_action(name, async fn(writer, ctx) {
+      let order = ctx.payload.get("order").unwrap()
+      if order == css_text("never") {
+        raise @runtime.RuntimeError::action_rejected(
+          interaction=name,
+          code="NEVER",
+          message="never",
+        )
+      }
+      let _ = writer.update_fact(
+        "Order",
+        Eq("id", order),
+        Map([("status", css_text("closed"))]),
+      )
+    })
+  }
+  ctrl.setup()
+  ctrl
+}
+
+///|
+/// A caller that is told no does not send again, whatever word it was told it by; but the dispatch
+/// was made. Whoever has not made it is told no more than before.
+async test "idempotency key: a dispatch that is done is told so, in whatever words it is refused" {
+  let refusals = [
+    ("false", "AdmissionDenied"),
+    ("denied", "AdmissionDenied"),
+    ("rejected", "ActionRejected"),
+    ("rejected for now", "ActionRejected"),
+    ("conflict", "ConcurrencyConflict"),
+    ("invalid", "InvalidQuery"),
+    ("failed", "AdmissionDenied"),
+  ]
+  css_on_both("ikw_words", async fn(db) {
+    let ctrl = ikw_refusing(db)
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let said = async fn(
+      name : String,
+      who : String?,
+      order : String,
+    ) -> String {
+      try {
+        let res = ctrl.dispatch(
+          name,
+          @runtime.InteractionContext::new(
+            user_id=who,
+            payload=Map([("key", css_text(order)), ("order", css_text(order))]),
+          ),
+        )
+        if res.outcome is Some(Replayed) {
+          "replayed"
+        } else {
+          "applied"
+        }
+      } catch {
+        @runtime.RuntimeError::Idempotency(code~, ..) =>
+          Debug::to_repr(code).to_string()
+        err => @debug.to_string(err)
+      }
+    }
+    for name in ["close", "close_by_policy"] {
+      for refusal in refusals {
+        let (order, word) = refusal
+        let what = (name, order)
+        let _ = writer.delete_fact("Order", Eq("id", css_text(order)))
+        let _ = writer.create_fact(
+          "Order",
+          Map([("id", css_text(order)), ("status", css_text("open"))]),
+        )
+        assert_eq((what, said(name, Some("ann"), order)), (what, "applied"))
+        assert_eq((what, said(name, Some("ann"), order)), (what, "AlreadyDone"))
+        for who in [Some("bob"), None] {
+          let told = said(name, who, order)
+          if !told.contains(word) {
+            fail("\{name}, \{order}: \{told}")
+          }
+        }
+      }
+    }
+    let _ = writer.create_fact(
+      "Order",
+      Map([("id", css_text("never")), ("status", css_text("open"))]),
+    )
+    for _ in 0..<2 {
+      assert_true(said("close", Some("ann"), "never").contains("NEVER"))
+    }
+    // It is admitted, the database only asks for another attempt.
+    assert_eq(said("close", Some("ann"), "busy"), "applied")
+    assert_eq(said("close", Some("ann"), "busy"), "replayed")
   })
 }
