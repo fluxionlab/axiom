@@ -1467,10 +1467,12 @@ test "the default of a dictionary is one something reads, and a value of its typ
     let label = "\{one.0.as_str()} \{one.1.stringify()}"
     let literal = @core.DefaultValueSpec::literal
     cases.compiles(label, dwe_default(one.0, literal(one.1), None))
-    cases.compiles(
-      "\{label} in a list",
-      dwe_default(one.0, literal([one.1]), None, collection=true),
-    )
+    let list = dwe_default(one.0, literal([one.1]), None, collection=true)
+    if one is (String, Number(_)) {
+      cases.refused("\{label} in a list", list, named)
+    } else {
+      cases.compiles("\{label} in a list", list)
+    }
     cases.refused(
       "\{label} for a list",
       dwe_default(one.0, literal({ "a": one.1 }), None, collection=true),

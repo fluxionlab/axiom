@@ -194,8 +194,9 @@ pub async fn ERStorage::atomic_increment_in_tx(
 
 ///|
 /// Adds `delta` to the dictionary entry `key`, which starts at the default of
-/// the dictionary or else at zero, and gives the sum: an integer while both are, else a float. An entry that holds
-/// anything but an integer, a float or a null is refused and stays as it is.
+/// the dictionary or else at zero, and gives the sum: an integer while both are,
+/// else a float. An entry that holds anything but an integer, a float or a null
+/// is refused and stays as it is.
 /// Where `events` is given, it gets the event of the change: what the entry was
 /// before is read under the lock the sum is written under.
 async fn ERStorage::increment_global_row(
@@ -593,7 +594,8 @@ async fn ERStorage::lock_row_that_holds(
 ///|
 /// Gives the dictionary entry `key` the value `next`, if it has `expected`, and
 /// says whether it did. An entry that is not there has the default of its
-/// dictionary; without one, and where it is null, it counts as `eff_default`. Where `events` is given, it gets the event of the change.
+/// dictionary; without one, and where it is null, it counts as `eff_default`.
+/// Where `events` is given, it gets the event of the change.
 async fn ERStorage::compare_and_set_global_row(
   self : ERStorage,
   tx : &@driver.TransactionConn,

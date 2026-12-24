@@ -435,6 +435,12 @@ fn dictionary_default_problem(d : RealDictionary, json : Json) -> String? {
       return Some("the dictionary is a collection, and this is no array")
     }
     for item in items {
+      // In the JSON of a list a number stays one, where a text column makes text of it.
+      if d.scalar_type is (String | Id) && item is Number(_, repr=_) {
+        return Some(
+          "\{@text.json_text(item)} is no value of type \{d.scalar_type.as_str()}",
+        )
+      }
       if scalar_problem(d.scalar_type, item) is Some(problem) {
         return Some(problem)
       }
