@@ -2618,6 +2618,9 @@ pub async fn ERStorage::find_in_tx(
   include_distance_as~ : String? = None,
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> Array[Record] raise StorageError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(Modifier::detached)
   self.find_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
@@ -5113,6 +5116,9 @@ pub async fn ERStorage::find(
   include_distance_as~ : String? = None,
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> Array[Record] raise StorageError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(Modifier::detached)
   match (self.dialect, iterative_scan) {
     (@driver.Dialect::Postgres, Some(_)) =>
       @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {

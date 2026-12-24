@@ -660,7 +660,9 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
     }
   }
   check("audit callback", message_of(fn(t) { env.audit_tells.val = t }))
-  check("after_commit hook", message_of(fn(t) { env.hook.after_commit = t }))
+  let phase = run(fn(t) { env.hook.after_commit = t }).dispatch_results[0].post_commit_phase
+  assert_eq(phase.failures.length(), 1)
+  check("after_commit hook", phase.failures[0].message)
   let phase = run(fn(t) { env.post_commit_tells.val = t }).dispatch_results[0].post_commit_phase
   assert_eq(phase.failures.length(), 1)
   check("post_commit handler", phase.failures[0].message)

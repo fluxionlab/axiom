@@ -69,7 +69,10 @@ async test "a task that has been applied or passed over takes no other result" {
       engine.complete_task_as_worker(db, "total", task, Json::number(n))
     }
     assert_eq(complete(1L, 5.0), 1L)
-    assert_eq(engine.handle_async_return(ctrl, "total", 1L), Applied)
+    assert_true(
+      engine.handle_async_return(ctrl, "total", 1L)
+      is Applied(post_commit_failures=[]),
+    )
     assert_eq(total(), Some(Int(5L)))
     // Applied: whoever completes it again is told that nothing was taken.
     assert_eq(complete(1L, 5.0), 0L)
@@ -95,7 +98,10 @@ async test "a task that has been applied or passed over takes no other result" {
     assert_eq(complete(2L, 70.0), 0L)
     assert_eq(engine.find_task(db, "total", 2L).unwrap().status, Skipped)
     assert_eq(complete(3L, 100.0), 1L)
-    assert_eq(engine.handle_async_return(ctrl, "total", 3L), Applied)
+    assert_true(
+      engine.handle_async_return(ctrl, "total", 3L)
+      is Applied(post_commit_failures=[]),
+    )
     assert_eq(total(), Some(Int(105L)))
     // No such task.
     assert_eq(complete(9L, 1.0), 0L)

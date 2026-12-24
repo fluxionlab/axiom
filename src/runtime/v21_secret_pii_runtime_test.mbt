@@ -122,7 +122,7 @@ async fn run_secret_pii_runtime_channels_and_erasure(
     None
   })
   ctrl.register_action("create_customer", async fn(w, ctx) {
-    let _ = w.create_fact("Customer", ctx.payload)
+    let _ = w.create_fact("Customer", ctx.payload.to_map())
   })
   ctrl.register_action("verify_token_fail", async fn(w, ctx) {
     let cid = match ctx.payload.get("customer_id") {

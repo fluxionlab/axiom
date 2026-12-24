@@ -284,7 +284,7 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }
   })
   ctrl.register_action("BtCreateJob", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("BtDirectJob", ictx.payload)
+    let _ = wctx.create_fact("BtDirectJob", ictx.payload.to_map())
   })
   ctrl.register_action("BtRelabelJob", async fn(wctx, ictx) {
     let _ = wctx.update_fact(

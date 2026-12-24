@@ -78,13 +78,15 @@ priv struct DeferredPostCommitItem {
   interaction_name : String
   ctx : InteractionContext
   event_id : String
-  mutations : Array[@storage.RecordMutationEvent]
+  events : @kept_events.KeptEvents
   data : Array[@storage.Record]
   after_dispatch_context : Map[String, Json]
+  deferred_to_ms : Int64?
   outcome : DispatchOutcome?
   attempts : Int32
   isolation : @driver.IsolationLevel
   secret_keys : Map[String, Bool]
+  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
 }
 
 ///|
@@ -146,7 +148,6 @@ pub struct BusinessTransactionScope {
   priv retry_backoff_ms : Array[Int32]
   priv deferred : Array[DeferredPostCommitItem]
   priv deferred_telemetry : Array[TelemetryEvent]
-  priv pending_blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
   priv audit_entries : Array[DeferredAuditInteraction]
   priv audit_events : Array[@storage.RecordMutationEvent]
   /// The secret values registered in this transaction: those in the rows the scope's own reads
@@ -474,6 +475,7 @@ pub async fn BusinessTransactionScope::dispatch(
   query~ : GetQueryOptions? = None,
   internal_credential~ : InternalDispatchCredential? = None,
 ) -> DispatchResult raise RuntimeError {
+  let query = query.map(GetQueryOptions::detached)
   // Refused while the scope is occupied or a read runs, or once its savepoint has ended. After
   // the body has returned nothing is left to abort
   {
@@ -599,6 +601,7 @@ pub async fn BusinessTransactionScope::dispatch(
     let mut final_data : Array[@storage.Record] = []
     let mut final_outcome : DispatchOutcome? = None
     let mut final_after_ctx : Map[String, Json] = Map([])
+    let mut final_deferred_to_ms : Int64? = None
     let mut final_payload_json : String? = None
     let mut final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
 
@@ -644,6 +647,7 @@ pub async fn BusinessTransactionScope::dispatch(
         final_data = attempt_out.data
         final_outcome = attempt_out.outcome
         final_after_ctx = attempt_out.after_dispatch_context
+        final_deferred_to_ms = attempt_out.deferred_to_ms
         final_payload_json = attempt_out.persisted_payload_json
         final_blobs_to_delete = attempt_out.blobs_to_delete
         break
@@ -674,16 +678,13 @@ pub async fn BusinessTransactionScope::dispatch(
       }
     }
 
-    let redacted_events = self.controller.redact_mutation_events(final_events)
+    let events = @kept_events.KeptEvents::new(final_events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
     let redacted_after_ctx = redact_json_map_secrets(
       final_after_ctx, secret_keys, secret_values,
     )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
-      for desc in final_blobs_to_delete {
-        self.pending_blobs_to_delete.push(desc)
-      }
       for ev in final_events {
         self.audit_events.push(ev)
       }
@@ -719,7 +720,7 @@ pub async fn BusinessTransactionScope::dispatch(
           payload_json,
           read_only: false,
           result_count: final_data.length(),
-          mutation_count: redacted_events.length(),
+          mutation_count: events.length(),
           occurred_at_ms: now_ms,
         })
       }
@@ -727,19 +728,21 @@ pub async fn BusinessTransactionScope::dispatch(
         interaction_name,
         ctx: redacted_ctx,
         event_id: final_ev_id,
-        mutations: redacted_events,
-        data: final_data,
-        after_dispatch_context: redacted_after_ctx,
+        events,
+        data: final_data.map(row => row.clone()),
+        after_dispatch_context: detached_fields(redacted_after_ctx),
+        deferred_to_ms: final_deferred_to_ms,
         outcome: final_outcome,
         attempts: attempts_done,
         isolation: self.isolation,
         secret_keys,
+        blobs_to_delete: final_blobs_to_delete,
       })
     }
     {
       event_id: final_ev_id,
       interaction_name,
-      mutations: redacted_events,
+      mutations: self.controller.told_events(events),
       data: final_data,
       read_only: false,
       entity_retention: None,
@@ -749,6 +752,7 @@ pub async fn BusinessTransactionScope::dispatch(
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
       after_dispatch_context: redacted_after_ctx,
+      scheduled_trigger_deferred_to_ms: final_deferred_to_ms,
       error: None,
     }
   } catch {
@@ -778,6 +782,7 @@ pub async fn BusinessTransactionScope::dispatch(
             post_commit_phase: PostCommitPhase::not_run(),
             side_effect_results: [],
             after_dispatch_context: Map([]),
+            scheduled_trigger_deferred_to_ms: None,
             error: Some(lifted),
           }
       }
@@ -816,7 +821,6 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   let sp_name = self.next_savepoint_name("axiom_bt_user_sp_")
   let saved_deferred_len = self.deferred.length()
   let saved_telemetry_len = self.deferred_telemetry.length()
-  let saved_blobs_len = self.pending_blobs_to_delete.length()
   let saved_audit_entries_len = self.audit_entries.length()
   let saved_audit_events_len = self.audit_events.length()
   self.tx.savepoint(sp_name) catch {
@@ -827,7 +831,6 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
       let _ = self.undo_savepoint(sp_name)
       truncate_array(self.deferred, saved_deferred_len)
       truncate_array(self.deferred_telemetry, saved_telemetry_len)
-      truncate_array(self.pending_blobs_to_delete, saved_blobs_len)
       truncate_array(self.audit_entries, saved_audit_entries_len)
       truncate_array(self.audit_events, saved_audit_events_len)
     }
@@ -1093,6 +1096,10 @@ pub async fn[T] Controller::run_in_business_transaction(
   options : BusinessTransactionOptions,
   f : async (BusinessTransactionScope) -> T,
 ) -> BusinessTransactionResult[T] raise RuntimeError {
+  let options = {
+    ..options,
+    retry_backoff_ms: options.retry_backoff_ms.copy(),
+  }
   let caps = self.driver.capabilities()
   if !caps.supports_transactions {
     raise RuntimeError::BusinessTransactionBoundary(
@@ -1119,7 +1126,7 @@ pub async fn[T] Controller::run_in_business_transaction(
     )
   }
   let mut scope_opt : BusinessTransactionScope? = None
-  let value : T = self.with_hooked_transaction(isolation=options.isolation, async fn(
+  let committed = self.with_hooked_transaction(isolation=options.isolation, async fn(
     tx,
   ) {
     let bt : BusinessTransactionScope = {
@@ -1132,7 +1139,6 @@ pub async fn[T] Controller::run_in_business_transaction(
       retry_backoff_ms: options.retry_backoff_ms,
       deferred: [],
       deferred_telemetry: [],
-      pending_blobs_to_delete: [],
       audit_entries: [],
       audit_events: [],
       known_secret_values: [],
@@ -1224,7 +1230,6 @@ pub async fn[T] Controller::run_in_business_transaction(
           bt.state.aborted = true
           bt.deferred.clear()
           bt.deferred_telemetry.clear()
-          bt.pending_blobs_to_delete.clear()
           bt.audit_entries.clear()
           bt.audit_events.clear()
           // What the body left running still redacts its own error by them
@@ -1242,108 +1247,88 @@ pub async fn[T] Controller::run_in_business_transaction(
     }
   }
 
-  let (deferred_items, deferred_telemetry, pending_blobs, known_secret_values) : (
-    Array[DeferredPostCommitItem],
-    Array[TelemetryEvent],
-    Array[@storage.ExternalBlobDescriptor],
-    Array[String],
-  ) = match scope_opt {
-    Some(bt) => {
-      let drained = bt.deferred.copy()
-      bt.deferred.clear()
-      let drained_tel = bt.deferred_telemetry.copy()
-      bt.deferred_telemetry.clear()
-      let drained_blobs = bt.pending_blobs_to_delete.copy()
-      bt.pending_blobs_to_delete.clear()
-      bt.audit_entries.clear()
-      bt.audit_events.clear()
-      let drained_secrets = bt.known_secret_values.copy()
-      bt.known_secret_values.clear()
-      (drained, drained_tel, drained_blobs, drained_secrets)
-    }
-    None => ([], [], [], [])
-  }
-
-  // Strictly post-commit: reclaim all external blobs queued by committed
-  // same-transaction tail-phase subject erasures only after outer COMMIT succeeded.
-  self.reclaim_committed_external_blobs(pending_blobs)
-
-  for tel_ev in deferred_telemetry {
-    self.emit_telemetry_best_effort(tel_ev)
-  }
-
-  let finalized_results : Array[DispatchResult] = []
-  for item in deferred_items {
-    let (phase, se_results) = self.run_post_commit_phase(
-      item.interaction_name,
-      item.ctx,
-      item.event_id,
-      item.mutations,
-      item.after_dispatch_context,
-      secret_keys=item.secret_keys,
-      secret_values=known_secret_values,
-    )
-    finalized_results.push({
-      event_id: item.event_id,
-      interaction_name: item.interaction_name,
-      mutations: item.mutations,
-      data: item.data,
-      read_only: false,
-      entity_retention: None,
-      outcome: item.outcome,
-      attempts: item.attempts,
-      isolation: item.isolation,
-      post_commit_phase: phase,
-      side_effect_results: se_results,
-      after_dispatch_context: item.after_dispatch_context,
-      error: None,
-    })
-  }
-
-  let entity_retention : EntityRetentionHookOutcome? = if finalized_results.length() >
-    0 &&
-    self.config.run_retention_after_dispatch {
-    let ret_outcome = try {
-      let report = self.maintain_entity_retention()
-      EntityRetentionHookOutcome::Complete(report)
-    } catch {
-      err => {
-        let sanitized = sanitize_runtime_error(err, known_secret_values)
-        let generic : Error = sanitized
-        EntityRetentionHookOutcome::Failed(
-          error=sanitized,
-          message=generic.to_string(),
-        )
+  committed.then(async fn(value) noraise {
+    let (deferred_items, deferred_telemetry, known_secret_values) : (
+      Array[DeferredPostCommitItem],
+      Array[TelemetryEvent],
+      Array[String],
+    ) = match scope_opt {
+      Some(bt) => {
+        let drained = bt.deferred.copy()
+        bt.deferred.clear()
+        let drained_tel = bt.deferred_telemetry.copy()
+        bt.deferred_telemetry.clear()
+        bt.audit_entries.clear()
+        bt.audit_events.clear()
+        let drained_secrets = bt.known_secret_values.copy()
+        bt.known_secret_values.clear()
+        (drained, drained_tel, drained_secrets)
       }
+      None => ([], [], [])
     }
-    Some(ret_outcome)
-  } else {
-    None
-  }
 
-  let dispatch_results : Array[DispatchResult] = match entity_retention {
-    None => finalized_results
-    Some(_) =>
-      finalized_results.map(fn(r) {
-        {
-          event_id: r.event_id,
-          interaction_name: r.interaction_name,
-          mutations: r.mutations,
-          data: r.data,
-          read_only: r.read_only,
-          entity_retention,
-          outcome: r.outcome,
-          attempts: r.attempts,
-          isolation: r.isolation,
-          post_commit_phase: r.post_commit_phase,
-          side_effect_results: r.side_effect_results,
-          after_dispatch_context: r.after_dispatch_context,
-          error: r.error,
-        }
+    let asked : Map[String, Bool] = Map([])
+    let blob_failures : Array[Array[PostCommitPhaseFailure]] = []
+    for item in deferred_items {
+      blob_failures.push(
+        self.delete_blobs_of_committed(
+          item.blobs_to_delete,
+          asked~,
+          secret_values=known_secret_values,
+        ),
+      )
+    }
+
+    for tel_ev in deferred_telemetry {
+      self.emit_telemetry_best_effort(tel_ev)
+    }
+
+    let finalized_results : Array[DispatchResult] = []
+    for i, item in deferred_items {
+      let (phase, se_results) = self.run_post_commit_phase(
+        item.interaction_name,
+        item.ctx,
+        item.event_id,
+        item.events,
+        item.after_dispatch_context,
+        earlier_failures=blob_failures[i],
+        secret_keys=item.secret_keys,
+        secret_values=known_secret_values,
+      )
+      finalized_results.push({
+        event_id: item.event_id,
+        interaction_name: item.interaction_name,
+        mutations: self.told_events(item.events),
+        data: item.data,
+        read_only: false,
+        entity_retention: None,
+        outcome: item.outcome,
+        attempts: item.attempts,
+        isolation: item.isolation,
+        post_commit_phase: phase,
+        side_effect_results: se_results,
+        after_dispatch_context: item.after_dispatch_context,
+        scheduled_trigger_deferred_to_ms: item.deferred_to_ms,
+        error: None,
       })
-  }
+    }
 
-  { value, dispatch_results, entity_retention, }
+    let entity_retention : EntityRetentionHookOutcome? = if finalized_results.length() >
+      0 &&
+      self.config.run_retention_after_dispatch {
+      Some(self.retention_after_dispatch(known_secret_values))
+    } else {
+      None
+    }
+
+    let dispatch_results : Array[DispatchResult] = match entity_retention {
+      None => finalized_results
+      Some(_) =>
+        finalized_results.map(result => { ..result, entity_retention, })
+    }
+
+    { value, dispatch_results, entity_retention, }
+  })
 }
 
 ///|

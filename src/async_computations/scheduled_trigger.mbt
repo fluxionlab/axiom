@@ -113,6 +113,12 @@ pub(all) struct ScheduledTriggerEntry {
 
 ///|
 /// Per-trigger execution outcome returned by `drain_due_triggers`.
+///
+/// `post_commit_failures` are the errors of what ran after a commit made for the trigger: the
+/// `post_commit` handlers and the side effects of the interaction or event source it dispatched,
+/// and the hooks that were told of the commit. What was committed stays, so the outcome says what
+/// became of the trigger whether or not there are any. A trigger that another worker has taken over
+/// has no outcome here, and what failed after a commit made before that is not told.
 #derive(Eq, Debug)
 pub(all) enum DrainTriggerOutcome {
   Fired(
@@ -124,6 +130,7 @@ pub(all) enum DrainTriggerOutcome {
     record_id~ : String,
     generation_fence~ : Int64,
     mutation_count~ : Int32,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
   StaleFenceSkipped(
     trigger_id~ : Int64,
@@ -135,6 +142,7 @@ pub(all) enum DrainTriggerOutcome {
     expected_fence~ : Int64,
     actual_fence~ : Int64?,
     reason~ : String,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
   /// `attempts` is as before where the connection was busy (`ConnectionBusy`), which is not an
   /// attempt that failed; `next_due_at_ms` is then the end of the lease.
@@ -144,12 +152,14 @@ pub(all) enum DrainTriggerOutcome {
     attempts~ : Int32,
     next_due_at_ms~ : Int64,
     error~ : String,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
   MovedToDeadLetter(
     trigger_id~ : Int64,
     trigger_key~ : String,
     attempts~ : Int32,
     error~ : String,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
   Rescheduled(
     trigger_id~ : Int64,
@@ -159,7 +169,22 @@ pub(all) enum DrainTriggerOutcome {
     host_entity~ : String,
     record_id~ : String,
     next_due_at_ms~ : Int64,
+    post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure],
   )
+}
+
+///|
+/// The list of an outcome that has not been handed out yet.
+fn DrainTriggerOutcome::post_commit_failures(
+  self : DrainTriggerOutcome,
+) -> Array[@runtime.PostCommitPhaseFailure] {
+  match self {
+    Fired(post_commit_failures~, ..)
+    | StaleFenceSkipped(post_commit_failures~, ..)
+    | FailedRetry(post_commit_failures~, ..)
+    | MovedToDeadLetter(post_commit_failures~, ..)
+    | Rescheduled(post_commit_failures~, ..) => post_commit_failures
+  }
 }
 
 ///|
@@ -2333,6 +2358,7 @@ fn stale_trigger_outcome(
     expected_fence=entry.generation_fence,
     actual_fence~,
     reason~,
+    post_commit_failures=[],
   )
 }
 
@@ -2581,7 +2607,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   let fail_opts = @runtime.DispatchOptions::new(
     isolation=@driver.IsolationLevel::ReadCommitted,
   )
-  let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:fail:" + entry.trigger_key,
     options=fail_opts,
@@ -2664,6 +2690,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                               expected_fence=entry.generation_fence,
                               actual_fence~,
                               reason="generation_fence changed concurrently during failed dispatch",
+                              post_commit_failures=[],
                             ),
                           )
                         }
@@ -2772,6 +2799,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                           expected_fence=entry.generation_fence,
                           actual_fence~,
                           reason="external process attempt_fence changed concurrently",
+                          post_commit_failures=[],
                         ),
                       )
                     }
@@ -2814,6 +2842,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                           expected_fence=entry.generation_fence,
                           actual_fence~,
                           reason="external process attempt already settled or left in-flight state",
+                          post_commit_failures=[],
                         ),
                       )
                     }
@@ -2918,6 +2947,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             trigger_key=entry.trigger_key,
             attempts=new_attempts,
             error=structured_err,
+            post_commit_failures=[],
           ),
         )
       } else {
@@ -2999,6 +3029,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             attempts=new_attempts,
             next_due_at_ms=next_due,
             error=structured_err,
+            post_commit_failures=[],
           ),
         )
       }
@@ -3006,7 +3037,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  outcome_opt
+  committed.then(done => done.0)
 }
 
 ///|
@@ -3019,9 +3050,10 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
   dispatched_mutations~ : Int32 = 0,
 ) -> DrainTriggerOutcome? raise AsyncError {
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:" + entry.trigger_key,
     options~,
@@ -3171,6 +3203,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
             record_id=entry.record_id,
             generation_fence=entry.generation_fence,
             mutation_count=dispatched_mutations + committed.length(),
+            post_commit_failures=[],
           ),
         ),
         committed,
@@ -3180,16 +3213,18 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
     err => raise AsyncError::Runtime(err)
   }
 
-  if committed_events.length() > 0 {
-    let redacted = controller.redact_mutation_events(committed_events)
-    controller.notify_after_commit(
-      "drain_due_triggers:" + entry.trigger_key,
-      redacted,
-    ) catch {
-      err => raise AsyncError::Runtime(err)
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
     }
-  }
-  outcome_opt
+    outcome
+  })
 }
 
 ///|
@@ -3256,6 +3291,7 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
   target : TriggerTarget,
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> TargetDispatch raise AsyncError {
   let refused : Ref[TargetDispatch] = Ref(LeaseLost)
   // What the target made of the firing, where it leaves nothing of it to go on with.
@@ -3304,9 +3340,9 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
         tx, entry, lease_owner, effective_now, after,
       )
     },
-    settle: async fn(tx, events, after_dispatch_context) {
+    settle: async fn(tx, events, deferred_to_ms) {
       if target is Interaction(_) {
-        match @runtime.deferred_trigger_due_at_ms(after_dispatch_context) {
+        match deferred_to_ms {
           Some(next_due_ms) => {
             reschedule_trigger_in_tx(tx, entry.id, effective_now, next_due_ms)
             ended.val = Some(Rescheduled(next_due_ms))
@@ -3406,6 +3442,12 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
       }
     }
   }
+  if result is Some(res) {
+    post_commit_failures.append(res.post_commit_phase.failures)
+    if res.entity_retention is Some(retention) {
+      post_commit_failures.append(retention.failures())
+    }
+  }
   match (result, ended.val) {
     (None, _) => refused.val
     (Some(_), Some(end)) => end
@@ -3437,6 +3479,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let targets : Array[TriggerTarget] = []
   if spec.target_interaction is Some(name) {
@@ -3452,7 +3495,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   for target in targets {
     match
       self.dispatch_trigger_target(
-        controller, spec, entry, lease_owner, effective_now, options, target,
+        controller, spec, entry, lease_owner, effective_now, options, target, post_commit_failures,
       ) {
       Dispatched(mutations) => {
         total_mutations = total_mutations + mutations
@@ -3472,6 +3515,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
             host_entity=entry.host_entity,
             record_id=entry.record_id,
             next_due_at_ms~,
+            post_commit_failures=[],
           ),
         )
     }
@@ -3485,6 +3529,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       effective_now,
       options,
       max_chain_depth,
+      post_commit_failures,
       dispatched_mutations=total_mutations,
     )
   }
@@ -3504,6 +3549,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       record_id=entry.record_id,
       generation_fence=entry.generation_fence,
       mutation_count=total_mutations,
+      post_commit_failures=[],
     ),
   )
 }
@@ -3520,7 +3566,7 @@ async fn ScheduledTriggerEngine::finish_dispatched_trigger(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
 ) -> Bool raise AsyncError {
-  let (marked, _, _) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:finish:" + entry.trigger_key,
     options~,
@@ -3538,7 +3584,7 @@ async fn ScheduledTriggerEngine::finish_dispatched_trigger(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  marked > 0L
+  committed.then(done => done.0 > 0L)
 }
 
 ///|
@@ -3577,9 +3623,10 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:realtime:" + entry.trigger_key,
     options~,
@@ -3656,6 +3703,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
                   expected_fence=entry.generation_fence,
                   actual_fence=None,
                   reason="realtime host record not found",
+                  post_commit_failures=[],
                 ),
               ),
               [],
@@ -3688,6 +3736,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
                             expected_fence=entry.generation_fence,
                             actual_fence~,
                             reason="realtime generation_fence mismatch",
+                            post_commit_failures=[],
                           ),
                         ),
                         [],
@@ -3752,6 +3801,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
             record_id=entry.record_id,
             generation_fence=entry.generation_fence,
             mutation_count=derived_events.length(),
+            post_commit_failures=[],
           ),
         ),
         derived_events,
@@ -3761,15 +3811,18 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
     err => raise AsyncError::Runtime(err)
   }
 
-  if committed_events.length() > 0 {
-    controller.notify_after_commit(
-      "drain_due_triggers:" + entry.trigger_key,
-      controller.redact_mutation_events(committed_events),
-    ) catch {
-      err => raise AsyncError::Runtime(err)
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
     }
-  }
-  outcome_opt
+    outcome
+  })
 }
 
 ///|
@@ -3788,7 +3841,7 @@ fn external_process_settled_dict_key(
 fn is_external_process_fence_terminally_settled(
   stored : @driver.SqlValue?,
   attempt_fence : Int64,
-) -> Bool {
+) -> Bool raise @runtime.RuntimeError {
   match parse_external_process_settled_marker(stored, attempt_fence) {
     ExternalProcessSettledMarker::Terminal(_) => true
     _ => false
@@ -3808,9 +3861,10 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:extproc:" + entry.trigger_key,
     options~,
@@ -3858,6 +3912,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
                 expected_fence=entry.generation_fence,
                 actual_fence=None,
                 reason="external process host record not found",
+                post_commit_failures=[],
               ),
             ),
             [],
@@ -3890,6 +3945,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
               expected_fence=entry.generation_fence,
               actual_fence~,
               reason="external process attempt_fence mismatch",
+              post_commit_failures=[],
             ),
           ),
           [],
@@ -3929,6 +3985,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
               expected_fence=entry.generation_fence,
               actual_fence~,
               reason="external process attempt already settled",
+              post_commit_failures=[],
             ),
           ),
           [],
@@ -3964,6 +4021,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
                 reason="external process host left in-flight state (" +
                   cur_state +
                   ")",
+                post_commit_failures=[],
               ),
             ),
             [],
@@ -4000,6 +4058,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
                 expected_fence=entry.generation_fence,
                 actual_fence~,
                 reason="external process settle_host_match unsatisfied",
+                post_commit_failures=[],
               ),
             ),
             [],
@@ -4076,6 +4135,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
                   expected_fence=entry.generation_fence,
                   actual_fence=actual_i,
                   reason="external process CAS fence mismatch",
+                  post_commit_failures=[],
                 ),
               ),
               [],
@@ -4102,6 +4162,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
                   expected_fence=entry.generation_fence,
                   actual_fence=None,
                   reason="external process CAS precondition mismatch",
+                  post_commit_failures=[],
                 ),
               ),
               [],
@@ -4154,6 +4215,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
             record_id=entry.record_id,
             generation_fence=entry.generation_fence,
             mutation_count=committed.length(),
+            post_commit_failures=[],
           ),
         ),
         committed,
@@ -4163,15 +4225,18 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
     err => raise AsyncError::Runtime(err)
   }
 
-  if committed_events.length() > 0 {
-    controller.notify_after_commit(
-      "drain_due_triggers:" + entry.trigger_key,
-      controller.redact_mutation_events(committed_events),
-    ) catch {
-      err => raise AsyncError::Runtime(err)
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
     }
-  }
-  outcome_opt
+    outcome
+  })
 }
 
 ///|
@@ -4225,6 +4290,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     return []
   }
 
+  let options = options.detached()
   let effective_now = now_ms.unwrap_or(controller.now_ms())
   let eff_lease_timeout = lease_timeout_ms.unwrap_or(self.lease_timeout_ms)
   let supports_skip_locked = controller.capabilities().supports_for_update_skip_locked
@@ -4235,7 +4301,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     max_retries=options.max_retries,
     retry_backoff_ms=options.retry_backoff_ms,
   )
-  let (claimed, _claim_attempts, _claim_iso) = controller.run_in_retryable_framework_transaction(
+  let committed_claim = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:claim",
     options=claim_options,
@@ -4258,6 +4324,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     err => raise AsyncError::Runtime(err)
   }
 
+  let claimed = committed_claim.then(done => done.0)
   if claimed.length() == 0 {
     return []
   }
@@ -4265,6 +4332,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
   // Phase 2: Execute each claimed trigger independently with fence verification & failure backoff
   let outcomes : Array[DrainTriggerOutcome] = []
   for entry in claimed {
+    let post_commit_failures : Array[@runtime.PostCommitPhaseFailure] = []
     let outcome_opt : DrainTriggerOutcome? = try {
       match entry.trigger_kind {
         ScheduledTriggerKind::Spec =>
@@ -4275,10 +4343,12 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
                 spec.target_event_source is Some(_) {
                 self.execute_spec_trigger_with_dispatch(
                   controller, spec, entry, lease_owner, effective_now, options, max_chain_depth,
+                  post_commit_failures,
                 )
               } else {
                 self.execute_spec_trigger_atomic(
                   controller, spec, entry, lease_owner, effective_now, options, max_chain_depth,
+                  post_commit_failures,
                 )
               }
             None =>
@@ -4289,12 +4359,14 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
         ScheduledTriggerKind::RealTime =>
           self.execute_realtime_trigger(
             controller, entry, lease_owner, effective_now, options, max_chain_depth,
+            post_commit_failures,
           )
         ScheduledTriggerKind::ExternalProcessTimeout =>
           match find_external_process_spec(controller.schema, entry.spec_name) {
             Some(proc) =>
               self.execute_external_process_timeout_trigger(
                 controller, proc, entry, lease_owner, effective_now, options, max_chain_depth,
+                post_commit_failures,
               )
             None =>
               raise AsyncError::InvalidConfiguration(
@@ -4305,30 +4377,45 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     } catch {
       err => {
         let error = async_error_message(err)
-        // Not an attempt that failed: the timer stays leased until the lease expires.
-        let not_run = DrainTriggerOutcome::FailedRetry(
-          trigger_id=entry.id,
-          trigger_key=entry.trigger_key,
-          attempts=entry.attempts,
-          next_due_at_ms=entry.lease_expires_at_ms.unwrap_or(
-            effective_now + eff_lease_timeout,
-          ),
-          error~,
-        )
+        // Not an attempt that is counted: the timer stays leased until the lease expires.
+        let not_counted = error => {
+          DrainTriggerOutcome::FailedRetry(
+            trigger_id=entry.id,
+            trigger_key=entry.trigger_key,
+            attempts=entry.attempts,
+            next_due_at_ms=entry.lease_expires_at_ms.unwrap_or(
+              effective_now + eff_lease_timeout,
+            ),
+            error~,
+            post_commit_failures=[],
+          )
+        }
         if connection_busy(err) is Some(_) {
-          Some(not_run)
+          Some(not_counted(error))
         } else {
           self.record_trigger_failure(
             controller, entry, lease_owner, effective_now, error,
           ) catch {
-            err if connection_busy(err) is Some(_) => Some(not_run)
-            err => raise err
+            err if @async.is_being_cancelled() => raise err
+            err if connection_busy(err) is Some(_) => Some(not_counted(error))
+            // The timers before this one may have fired, and raising would not tell that.
+            err =>
+              Some(
+                not_counted(
+                  error +
+                  "; that it failed could not be recorded: " +
+                  async_error_message(err),
+                ),
+              )
           }
         }
       }
     }
     match outcome_opt {
-      Some(o) => outcomes.push(o)
+      Some(outcome) => {
+        outcome.post_commit_failures().append(post_commit_failures)
+        outcomes.push(outcome)
+      }
       None => ()
     }
   }
@@ -4644,6 +4731,8 @@ pub async fn ScheduledTriggerEngine::cleanup_terminal_triggers(
   older_than_ms~ : Int64? = None,
   now_ms~ : Int64? = None,
 ) -> Int64 raise AsyncError {
+  // What is looked at is what is deleted
+  let statuses = statuses.copy()
   if statuses.length() == 0 {
     return 0L
   }
