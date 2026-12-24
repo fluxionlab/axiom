@@ -517,6 +517,7 @@ async fn MigrationEngine::migrate_with_lock(
         }
         let empty_schema_plan : MigrationSchemaPlan = {
           pre_recompute_ddl: [],
+          text_collations: [],
           column_promotions: [],
           constraint_changes: [],
           blocking_changes: [],

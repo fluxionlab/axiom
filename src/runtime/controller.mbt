@@ -2309,6 +2309,7 @@ pub async fn Controller::setup_on(
   self.require_keepers()
   if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
+      self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
     } else {
       self.install_on(driver, ignore_unsupported_index_methods~)
@@ -2323,6 +2324,7 @@ pub async fn Controller::setup_on(
     }) {
     Handled => return
     SkipInit => {
+      self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
         hook.after_setup(self.schema, self.storage, driver, mode)
@@ -2352,6 +2354,17 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// Of a database whose tables are not made here: making them asks the same.
+async fn Controller::require_text_collation(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  self.storage.require_text_collation(driver) catch {
+    err => raise RuntimeError::Storage(err)
   }
 }
 

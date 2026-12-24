@@ -4631,21 +4631,22 @@ async fn run_c02_09_batched_kill_resume(
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(d0)
   let legacy_ddl = "CREATE TABLE IF NOT EXISTS " +
     d0.quote_identifier("_MigrationRunState_") +
     " (" +
     d0.quote_identifier("id") +
-    " TEXT PRIMARY KEY, " +
+    " \{text} PRIMARY KEY, " +
     d0.quote_identifier("target_model_hash") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d0.quote_identifier("approved_diff_hash") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d0.quote_identifier("phase") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d0.quote_identifier("status") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d0.quote_identifier("error_message") +
-    " TEXT, " +
+    " \{text}, " +
     d0.quote_identifier("updated_at") +
     " " +
     ts_ty +

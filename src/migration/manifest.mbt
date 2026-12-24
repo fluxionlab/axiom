@@ -316,6 +316,10 @@ pub(all) struct MigrationManifest {
   model_hash : String
   compatible_from : Array[String]?
   compatibility : MigrationCompatibility?
+  /// The collation of the columns for text on PostgreSQL. `None`: written by a
+  /// version that left it to the database. It is not in `model_hash`: a database
+  /// that has the collation needs no migration to say so.
+  text_collation : String?
   entities : Array[EntityManifest]
   relations : Array[RelationManifest]
   dictionaries : Array[DictionaryManifest]
@@ -3473,6 +3477,7 @@ pub fn build_migration_manifest(
     model_hash,
     compatible_from: None,
     compatibility: None,
+    text_collation: Some(@storage.text_collation),
     entities,
     relations,
     dictionaries,
@@ -3497,6 +3502,9 @@ pub fn MigrationManifest::to_json(self : MigrationManifest) -> Json {
   match self.compatible_from {
     Some(cf) => obj.set("compatible_from", string_array_to_json(cf))
     None => ()
+  }
+  if self.text_collation is Some(collation) {
+    obj.set("text_collation", Json::string(collation))
   }
   match self.compatibility {
     Some(comp) => obj.set("compatibility", compatibility_to_json(comp))
@@ -4267,6 +4275,7 @@ pub fn MigrationManifest::from_json(
     model_hash,
     compatible_from,
     compatibility,
+    text_collation: opt_str(m, "text_collation", "MigrationManifest"),
     entities,
     relations,
     dictionaries,
@@ -4306,17 +4315,18 @@ fn compile_manifest_table_ddl(dialect : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS " +
   dialect.quote_identifier(migration_manifest_table_name) +
   " (" +
   dialect.quote_identifier("key") +
-  " TEXT PRIMARY KEY, " +
+  " \{text} PRIMARY KEY, " +
   dialect.quote_identifier("model_hash") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("generator_version") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("manifest_json") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("updated_at") +
   " " +
   ts_ty +

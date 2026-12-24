@@ -21,8 +21,9 @@
 3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
 4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。有序列的，另看第 1.3 节末尾：作用域里很大的数，那两句查不出来。
 5. **给任务表改名**（第 1.4 节）。必须在下一步之前。
-6. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
-7. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
+6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节的查询与语句）。每个库都要，用不用 `MigrationEngine` 都一样：没有改的，下面两步里补基线与 `setup` 都会拒绝。
+7. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
+8. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
 
 ### 1.2 每种旧数据的去处
 
@@ -890,17 +891,23 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
 - 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
-- **PostgreSQL 上，文字列建成 `text COLLATE "C"`**。查询一直按字节次序比较与排序，索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错，相等的查询也一直用得上。新建的表与新加的列已经改好，**已有的列迁移不会动，`setup` 与迁移也不会报出来**：核对时只比类型，不比排序规则。旧列与新列、新列与旧 id 比较时，PostgreSQL 按 `"C"` 比，旧列那一侧的索引连相等的查询也用不上；下一次加列或加关系就会这样。所以**升级时就把全部表改完**，不要等：停掉写入，执行下面这条查询，再执行它交回的语句；索引、外键与检查约束由 PostgreSQL 自己重建，期间表被锁住，大表要算好时间。框架自己的表（`_Outbox_`、`_AsyncTask_…` 这类名字）不在内。
+- **PostgreSQL 上，文字列一律是 `text COLLATE "C"`，要在列上明写。** 查询一直按字节次序比较与排序，以前列与索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错。规则只有一条：声明里的文字列、连接表的列、自定义类型里 `postgres_type` 是 `TEXT` 的列，与框架自己的表（发件箱、计时器、任务表、迁移的几张控制表等）全都算；库的默认恰好是 C 的，也要明写。应用自己另建的表与列不管。
 
-  ```sql
-  SELECT format('ALTER TABLE %I %s;', table_name,
-    string_agg(format('ALTER COLUMN %I TYPE text COLLATE "C"', column_name), ', '))
-  FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
-  WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
-    AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'
-    AND table_name !~ '^_[A-Za-z]+_'
-  GROUP BY table_name;
-  ```
+  **已有的库都不合这条规则，要先改。** 没有改的，`setup`（包括只接上库的、不挂迁移钩子的、`install=true` 遇到同一个模型的）与 `create_migration_baseline` 都会拒绝，什么也不动，错误里一次列出全部不符的列与要执行的语句。改法有两种，任选一种：
+
+  - **执行语句。** 停掉写入，执行错误里给的那几条，或下面这条查询交回的。查询也会列出应用自己的表与列，不想改的从结果里去掉。
+
+    ```sql
+    SELECT format('ALTER TABLE %I %s;', table_name,
+      string_agg(format('ALTER COLUMN %I TYPE text COLLATE "C"', column_name), ', '))
+    FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
+    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+      AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'
+    GROUP BY table_name;
+    ```
+  - **经迁移。** 库里已有清单的，`generate_migration_diff` 把它列成 `MigrationChange::TextCollation`，每张表一步，写明是哪几列；模型没有别的改动也列。批准之后由 `migrate` 在最前面执行，每张表一个事务，中断了从没有做完的表接着做。批准之后、迁移之前手工执行过语句的，同一份批准仍然有效。
+
+  两种做法都会**锁住那张表，并重建有这些列的索引**，外键与检查约束也重新核对，大表要算好时间。有视图或写明了列的触发器用到这些列时，PostgreSQL 不让改，先去掉，改完再建。清单里多了 `text_collation` 一项，不算在 `modelHash` 里；逐项匹配 `MigrationChange` 的代码要加 `TextCollation`，直接写出 `CatalogColumn`、`MigrationManifest` 或 `MigrationSchemaPlan` 的值的代码，要补上新字段。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除

@@ -644,6 +644,8 @@ fn approved_changes_match_expected(
         table_name~,
         ..
       ) if already_promoted_tables.contains(table_name) => ()
+      // Done, by this run before it was interrupted or by hand
+      TextCollation(..) => ()
       MigrationChange::Constraint(
         change_type=ChangeType::Added,
         table_name~,
@@ -1544,6 +1546,14 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           data_context~,
           previous_filter_json=previous_filter_json.map(detached_json),
           next_filter_json=next_filter_json.map(detached_json),
+          reason~,
+        )
+      TextCollation(id~, table_name~, columns~, data_context~, reason~) =>
+        TextCollation(
+          id~,
+          table_name~,
+          columns=columns.copy(),
+          data_context~,
           reason~,
         )
       Record(..)

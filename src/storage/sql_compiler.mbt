@@ -1,23 +1,4 @@
 ///|
-/// The type of the column in the statement that makes it. A `Text` of PostgreSQL
-/// has the collation that text is ordered and compared by, `"C"`, whatever that
-/// of the database is: a statement can use an index only if both have the same.
-pub fn ColumnMapping::column_type(
-  self : ColumnMapping,
-  dialect : @driver.Dialect,
-) -> String {
-  match dialect {
-    Sqlite => self.sqlite_type
-    Postgres =>
-      if self.logical_kind == Text {
-        self.postgres_type + " COLLATE \"C\""
-      } else {
-        self.postgres_type
-      }
-  }
-}
-
-///|
 /// Normalizes a `SqlValue` according to the logical column kind so that
 /// SQLite `0`/`1` integers and `Bool` values compare and decode consistently.
 fn normalize_value_for_column(

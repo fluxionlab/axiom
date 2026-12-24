@@ -573,6 +573,7 @@ pub async fn ERStorage::setup(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise StorageError {
   let _ = self.physical_names()
+  self.require_text_collation(driver)
   let ordered_names = self.entity_creation_order()
   let entity_mappings : Array[EntityMapping] = []
   for ename in ordered_names {

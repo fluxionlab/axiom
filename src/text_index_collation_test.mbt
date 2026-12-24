@@ -248,3 +248,84 @@ async test "a column that a migration adds is ordered by its index (PostgreSQL)"
     tic_check(pg, schema, ["code", "label"])
   })
 }
+
+///|
+/// Installs the schema and gives every column for text the collation of the
+/// database, as versions before this rule made them.
+async fn tic_install_old(
+  pg : &@driver.DatabaseDriver,
+) -> @core.Schema raise Error {
+  let schema = tic_schema(true)
+  let _ = @migration.MigrationEngine::new().setup(
+    @axiom.new_managed_controller(schema, pg).controller,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = pg.execute(
+    "DO $$ DECLARE c record; BEGIN FOR c IN SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND data_type = 'text' LOOP EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE text', c.table_name, c.column_name); END LOOP; END $$",
+    [],
+  )
+  assert_true(!tic_other_collation(pg, schema).is_empty())
+  schema
+}
+
+///|
+async test "a database whose columns have the collation of the database is not attached to in silence (PostgreSQL)" {
+  @driver.with_isolated_pg_db("tic_attach", async fn(pg) {
+    let schema = tic_install_old(pg)
+    let ways : Array[(String, async () -> Unit raise Error)] = [
+      (
+        "set up",
+        async fn() raise Error {
+          @axiom.new_managed_controller(schema, pg).controller.setup()
+        },
+      ),
+      (
+        "attached to",
+        async fn() raise Error {
+          @axiom.new_managed_controller(schema, pg).controller.setup_with_mode(
+            Attach,
+          )
+        },
+      ),
+      (
+        "with its manifest",
+        async fn() raise Error {
+          let _ = @migration.MigrationEngine::new().setup(
+            @axiom.new_managed_controller(schema, pg).controller,
+          )
+        },
+      ),
+    ]
+    let silent : Array[String] = []
+    for way in ways {
+      let message = try {
+        (way.1)()
+        ""
+      } catch {
+        err => @debug.to_string(err)
+      }
+      if !(message.contains("rel_Reader") &&
+        message.contains("_RealDictionary_")) {
+        silent.push("\{way.0}: \{message}")
+      }
+    }
+    assert_eq(silent, [])
+  })
+}
+
+///|
+async test "a migration gives the columns that are there the collation of text (PostgreSQL)" {
+  @driver.with_isolated_pg_db("tic_existing", async fn(pg) {
+    let schema = tic_install_old(pg)
+    let engine = @migration.MigrationEngine::new()
+    let ctrl = @axiom.new_managed_controller(schema, pg).controller
+    let diff = engine.generate_migration_diff(ctrl)
+    let _ = engine.migrate(
+      ctrl,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(@migration.approve_migration_diff(diff, [])),
+      ),
+    )
+    tic_check(pg, schema, ["code", "label"])
+  })
+}

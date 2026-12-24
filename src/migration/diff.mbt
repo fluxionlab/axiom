@@ -106,6 +106,7 @@ pub(all) struct FactPropertyBackfillPlan {
 #derive(Eq, Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  text_collations : Array[TextCollationOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
@@ -375,6 +376,15 @@ pub(all) enum MigrationChange {
     new_logical_kind~ : String,
     old_nullable~ : Bool,
     new_nullable~ : Bool,
+    reason~ : String,
+  )
+  /// `columns` of the table are given the collation of text; see
+  /// `TextCollationOp`.
+  TextCollation(
+    id~ : String,
+    table_name~ : String,
+    columns~ : Array[String],
+    data_context~ : String,
     reason~ : String,
   )
   Constraint(
@@ -988,6 +998,14 @@ fn migration_change_to_json(c : MigrationChange) -> Json {
       obj.set("new_nullable", Json::boolean(new_nullable))
       obj.set("reason", Json::string(reason))
     }
+    TextCollation(id~, table_name~, columns~, data_context~, reason~) => {
+      obj.set("kind", Json::string("text-collation"))
+      obj.set("id", Json::string(id))
+      obj.set("table_name", Json::string(table_name))
+      obj.set("columns", string_array_to_json(columns))
+      obj.set("data_context", Json::string(data_context))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationChange::Constraint(
       id~,
       change_type~,
@@ -1271,6 +1289,7 @@ fn change_key(c : MigrationChange) -> String {
       "storage:" + change_type.as_str() + ":" + id
     MigrationChange::ColumnPromotion(table_name~, column_name~, ..) =>
       "column-promotion:" + table_name + ":" + column_name
+    TextCollation(table_name~, ..) => "text-collation:" + table_name
     MigrationChange::Constraint(table_name~, physical_name~, ..) =>
       "constraint:" + table_name + ":" + physical_name
   }
@@ -2110,6 +2129,7 @@ fn plan_migration_schema(
   let _ = prev_tables_map
   let plan : MigrationSchemaPlan = {
     pre_recompute_ddl,
+    text_collations: plan_text_collations(next_storage, catalog),
     column_promotions,
     constraint_changes,
     blocking_changes,
@@ -3155,6 +3175,17 @@ fn build_migration_diff_pure(
           ),
         )
     }
+  }
+  for op in schema_plan.text_collations {
+    changes.push(
+      TextCollation(
+        id=op.table_name,
+        table_name=op.table_name,
+        columns=op.columns.copy(),
+        data_context=op.table_name,
+        reason=op.description,
+      ),
+    )
   }
   for op in schema_plan.column_promotions {
     changes.push(
