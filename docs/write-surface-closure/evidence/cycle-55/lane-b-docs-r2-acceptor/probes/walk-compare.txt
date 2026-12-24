@@ -63,3 +63,7 @@ lines 125 125
   only new     :   id=x:d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of x:d2 area=area
   only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d1 i=101 f=- t=-
   only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d2 i=102 f=- t=-
+
+plain：不迁移，用新 schema 调一次 create_migration_baseline（native），125 行全部相同
+===== plain
+lines 125 125
