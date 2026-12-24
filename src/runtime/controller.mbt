@@ -2209,6 +2209,7 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         ),
       )
     @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    @storage.ExternalBlobReadError::Store(e) => lift_runtime_error(op_name, e)
     @storage.StorageError::OlderInternalState(key~, message~) =>
       RuntimeError::Storage(
         @storage.StorageError::OlderInternalState(key~, message~),

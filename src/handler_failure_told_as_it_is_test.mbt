@@ -3,17 +3,73 @@
 // not taken for a refusal, and it is not lost.
 
 ///|
-/// Raises what it is asked to where it is asked to.
+/// An error that a function of the application may come upon.
+priv struct HftFault {
+  raises : () -> Unit raise
+  /// What it is told as by whoever raises.
+  whole : @runtime.RuntimeError
+  /// What it is told as where only a text is left: its name, as its words may repeat a value.
+  name : String
+}
+
+///|
+/// The function at `at` comes upon `fault`.
 priv struct HftFailing {
   mut at : String
-  raises : () -> Unit raise
+  fault : HftFault
 }
 
 ///|
 fn HftFailing::here(self : HftFailing, place : String) -> Unit raise {
   if self.at == place {
-    (self.raises)()
+    (self.fault.raises)()
   }
+}
+
+///|
+/// For a function that can raise nothing but an error of the kernel.
+fn HftFailing::wrapped_here(
+  self : HftFailing,
+  place : String,
+) -> Unit raise @runtime.RuntimeError {
+  if self.at == place {
+    raise self.fault.whole
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for HftFailing with fn on_setup(_self, _s, _d) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for HftFailing with fn before_commit(
+  self,
+  _tx,
+  _events,
+) {
+  self.wrapped_here("hook")
+}
+
+///|
+impl @runtime.RuntimeHook for HftFailing with fn after_commit(
+  _self,
+  _op,
+  _events,
+) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for HftFailing with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+
 }
 
 ///|
@@ -29,6 +85,16 @@ async fn hft_app(
       name~,
       visibility=Public,
       action=@core.Action::new(name, kind~),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new(
+            "pin",
+            Scalar(String),
+            sensitivity=Secret,
+            required=false,
+          ),
+        ]),
+      ),
       persistence?=if kind is Get {
         None
       } else {
@@ -58,6 +124,7 @@ async fn hft_app(
           ),
         ]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+        @core.Entity::new("Made", properties=[@core.Property::string("text")]),
       ],
       interactions=[
         admitted("Put", Custom("Put"), "condition"),
@@ -67,6 +134,24 @@ async fn hft_app(
         @core.Interaction::internal(
           name="Queue",
           action=@core.Action::new("Queue", kind=Custom("Queue")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=Entity("Made"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="made", data_deps=[
+              @core.DataDepSpec::new(
+                "notes",
+                RecordDep(
+                  record_name="Note",
+                  attribute_query=["text"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
         ),
       ],
       side_effects=[
@@ -107,9 +192,20 @@ async fn hft_app(
       ],
     ),
   ])
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "made",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => {
+        failing.wrapped_here("computation")
+        Skip
+      }),
+    ),
+  )
   let managed = @axiom.new_managed_controller(
     schema,
     db,
+    callbacks=Some(callbacks),
     clock=@runtime.ManualClock::new(initial_ms=1000L),
   )
   let ctrl = managed.controller
@@ -148,6 +244,7 @@ async fn hft_app(
     None
   })
   ctrl.register_transactional_audit_callback(_ctx => failing.here("audit"))
+  ctrl.register_hook(failing)
   managed.setup()
   let worker = managed.new_worker(
     config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
@@ -161,6 +258,10 @@ async fn hft_app(
 }
 
 ///|
+/// The secret that every dispatch has in its payload.
+const HFT_PIN = "7319"
+
+///|
 async fn hft_told(run : async () -> String) -> String {
   run() catch {
     err => "raised " + @debug.to_string(err)
@@ -172,14 +273,16 @@ async fn hft_told(run : async () -> String) -> String {
 /// the place, and how many notes it leaves behind.
 async fn hft_everywhere(
   db : &@driver.DatabaseDriver,
-  raises : () -> Unit raise,
+  fault : HftFault,
   asked : (String) -> Bool,
 ) -> Array[(String, String)] raise Error {
-  let failing : HftFailing = { at: "", raises, }
+  let failing : HftFailing = { at: "", fault, }
   let (managed, worker) = hft_app(db, failing)
   let ctrl = managed.controller
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
-  let ctx = @runtime.InteractionContext::new()
+  let ctx = @runtime.InteractionContext::new(
+    payload=Map([("pin", css_text(HFT_PIN))]),
+  )
   let nothing : async () -> Unit = () => ()
   let dispatch = name => {
     async fn() {
@@ -243,6 +346,8 @@ async fn hft_everywhere(
     ("action", "a trigger", due, fire),
     ("after dispatch", "a dispatch", nothing, dispatch("Put")),
     ("audit", "a dispatch", nothing, dispatch("Put")),
+    ("computation", "a dispatch", nothing, dispatch("Put")),
+    ("hook", "a dispatch", nothing, dispatch("Put")),
     (
       "body",
       "a business transaction",
@@ -283,9 +388,9 @@ async fn hft_everywhere(
 /// as its tasks are cleaned up.
 async fn hft_of_a_task(
   db : &@driver.DatabaseDriver,
-  raises : () -> Unit raise,
+  fault : HftFault,
 ) -> Array[(String, String)] raise Error {
-  let failing : HftFailing = { at: "", raises, }
+  let failing : HftFailing = { at: "", fault, }
   let config = @core.AsyncConfig::new()
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
@@ -397,16 +502,6 @@ async fn hft_of_a_task(
 }
 
 ///|
-/// An error that a function of the application may come upon.
-priv struct HftFault {
-  raises : () -> Unit raise
-  /// What it is told as by whoever raises.
-  whole : @runtime.RuntimeError
-  /// What it is told as where only a text is left: its name, as its words may repeat a value.
-  name : String
-}
-
-///|
 fn hft_bare_faults() -> Array[HftFault] {
   [
     {
@@ -433,6 +528,13 @@ fn hft_bare_faults() -> Array[HftFault] {
       raises: () => raise @storage.StorageError::InvalidQuery("q"),
       whole: Storage(InvalidQuery("q")),
       name: "fluxionlab/axiom/storage.StorageError.InvalidQuery",
+    },
+    {
+      raises: () => {
+        raise @storage.ExternalBlobReadError::Store(InvalidQuery("q"))
+      },
+      whole: Storage(InvalidQuery("q")),
+      name: "fluxionlab/axiom/storage.ExternalBlobReadError.Store",
     },
   ]
 }
@@ -482,9 +584,7 @@ async test "handler failure: one of a condition or a policy is told as it is, an
   css_on_both("hft_admission", async fn(db) {
     for fault in [..hft_bare_faults(), ..hft_kernel_faults()] {
       let raised = "raised \{@debug.to_string(fault.whole)}; notes 0"
-      let told = hft_everywhere(db, fault.raises, at => {
-        at is ("condition" | "policy")
-      })
+      let told = hft_everywhere(db, fault, at => at is ("condition" | "policy"))
       assert_eq(told, [
         ("condition, a dispatch", raised),
         ("condition, a read", raised),
@@ -500,13 +600,44 @@ async test "handler failure: one of a condition or a policy is told as it is, an
 }
 
 ///|
+/// The words of the failure are told now, and a secret of the payload may be among them.
+async test "handler failure: one of a condition or a policy does not tell a secret" {
+  css_on_both("hft_secret", async fn(db) {
+    let told = hft_everywhere(
+      db,
+      {
+        raises: () => {
+          raise @driver.DriverError::QueryFailed(
+            sqlstate=None,
+            message="not \{HFT_PIN}",
+          )
+        },
+        whole: Driver(QueryFailed(sqlstate=None, message="")),
+        name: "",
+      },
+      at => at is ("condition" | "policy"),
+    ).filter(one => !one.0.has_suffix("a trigger"))
+    assert_eq(told.length(), 4)
+    for one in told {
+      let (place, what) = one
+      assert_true(what.contains("QueryFailed"), msg="\{place}: \{what}")
+      assert_false(what.contains(HFT_PIN), msg="\{place}: \{what}")
+    }
+  })
+}
+
+///|
 /// The statement was not run, which says nothing about the trigger: whichever function came upon it,
 /// it is no attempt.
 async test "handler failure: a busy connection is no attempt of a trigger" {
   css_on_both("hft_busy", async fn(db) {
     let told = hft_everywhere(
       db,
-      () => raise @driver.DriverError::ConnectionBusy("busy"),
+      {
+        raises: () => raise @driver.DriverError::ConnectionBusy("busy"),
+        whole: Driver(ConnectionBusy("busy")),
+        name: "",
+      },
       at => at is ("condition" | "action"),
     )
     let busy = "0 failed: Runtime(Driver(ConnectionBusy(\"busy\"))); notes 0"
@@ -526,7 +657,7 @@ async test "handler failure: one of any other function is told as it is" {
       let raised = "raised \{@debug.to_string(fault.whole)}; notes 0"
       let committed = "committed: \{fault.name}; notes 1"
       let failed = "1 failed: \{fault.name}; notes 0"
-      let told = hft_everywhere(db, fault.raises, at => {
+      let told = hft_everywhere(db, fault, at => {
         !(at is ("condition" | "policy"))
       })
       assert_eq(told, [
@@ -538,6 +669,8 @@ async test "handler failure: one of any other function is told as it is" {
         ),
         ("after dispatch, a dispatch", raised),
         ("audit, a dispatch", raised),
+        ("computation, a dispatch", raised),
+        ("hook, a dispatch", raised),
         ("body, a business transaction", raised),
         ("body, a savepoint", raised),
         ("post commit, a dispatch", committed),
@@ -556,7 +689,7 @@ async fn hft_of_tasks(
 ) -> Unit raise Error {
   for fault in faults {
     let whole = @debug.to_string(fault.whole)
-    let told = hft_of_a_task(db, fault.raises)
+    let told = hft_of_a_task(db, fault)
     let of_result = @debug.to_string(@axiom.AsyncError::Runtime(fault.whole))
     assert_eq(told[:3].to_owned(), [
       ("resolve_target_ids", "raised \{whole}; accounts 0"),
