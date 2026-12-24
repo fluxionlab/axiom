@@ -198,9 +198,14 @@ fn schema_needs_outbox_table(schema : @core.Schema) -> Bool {
 }
 
 ///|
+/// Whether something `schema` declares may store a trigger. Any computation may:
+/// a callback of whatever kind is given a context it can set a timer with, and a
+/// migration that makes its output anew lets it do so before any engine has been
+/// set up on the database.
 fn schema_needs_scheduled_trigger_table(schema : @core.Schema) -> Bool {
   schema.scheduled_triggers.length() > 0 ||
-  schema.external_processes.length() > 0
+  schema.external_processes.length() > 0 ||
+  schema.computation_bindings.length() > 0
 }
 
 ///|
@@ -558,8 +563,8 @@ fn assert_dialect_capabilities_for_schema_plan(
   }
   match next_storage {
     Some(st) => {
-      for ename in st.table_map.entity_order {
-        match st.table_map.entities.get(ename) {
+      for ename in st.table_map(@kernel.Cap::mint()).entity_order {
+        match st.table_map(@kernel.Cap::mint()).entities.get(ename) {
           Some(em) =>
             for col in em.columns {
               match col.logical_kind {
@@ -588,8 +593,8 @@ fn assert_dialect_capabilities_for_schema_plan(
           None => ()
         }
       }
-      for rname in st.table_map.relation_order {
-        match st.table_map.relations.get(rname) {
+      for rname in st.table_map(@kernel.Cap::mint()).relation_order {
+        match st.table_map(@kernel.Cap::mint()).relations.get(rname) {
           Some(rm) =>
             for col in rm.columns {
               match col.logical_kind {
@@ -620,7 +625,7 @@ fn assert_dialect_capabilities_for_schema_plan(
       }
       let eff_ignore = ignore_unsupported_index_methods ||
         st.ignore_unsupported_index_methods
-      for idx in st.table_map.managed_indexes() {
+      for idx in st.table_map(@kernel.Cap::mint()).managed_indexes() {
         if @storage.should_skip_managed_index(
             @driver.Dialect::Sqlite,
             idx,
@@ -711,6 +716,123 @@ fn assert_dialect_capabilities_for_schema_plan(
 }
 
 ///|
+/// Raises when an asynchronous task table the migration engine would create or
+/// clear for `schema` may be another declared table of `schema`'s database.
+/// Names are compared by `@async_computations.table_name_key`. The task tables
+/// are those `schema` declares and, with `previous`, those the previous
+/// `_MigrationManifest_` records, whose unapplied tasks a migration to `schema`
+/// clears when `schema` no longer uses them. Each of them must be distinct from
+/// - every entity table, relation join table, framework table and transient
+///   migration table (`@async_computations.task_table_collision`), and
+/// - the task table `schema` declares for an asynchronous computation on
+///   another target.
+/// One that `schema` declares must also not have the name of something else in
+/// events (`@async_computations.task_table_event_name_collision`). One that only
+/// the manifest records may: clearing it emits no event, and this is how a
+/// database that has such a table gets rid of it.
+/// Called by the engine's entry points that write, before any DDL, and by
+/// `plan_migration_schema`, which every migration (and its dry run and diff)
+/// plans with before any statement.
+fn require_distinct_async_task_tables(
+  schema : @core.Schema,
+  previous? : MigrationManifest,
+) -> Unit raise MigrationError {
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  // (description, target key, task table name)
+  let task_tables : Array[(String, String, String)] = []
+  // `table_name_key` of each task table `schema` declares -> the target
+  // declaring it. `collect_schema_async_task_targets` lists a target once.
+  let declared_by_key : Map[String, String] = Map([])
+  for pair in collect_schema_async_task_targets(schema) {
+    let (target, task_table) = pair
+    let target_key = target.source_key()
+    let subject = "async task table '" +
+      task_table +
+      "' of the asynchronous computation on '" +
+      target_key +
+      "'"
+    match
+      @async_computations.task_table_event_name_collision(
+        @kernel.Cap::mint(),
+        schema,
+        task_table,
+      ) {
+      // The name of a table is reported as such, below.
+      Some(other) if @async_computations.task_table_collision(
+          table_map, task_table,
+        )
+        is None =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject + " is also the name events have for " + other,
+          ),
+        )
+      _ => ()
+    }
+    task_tables.push((subject, target_key, task_table))
+    let key = @async_computations.table_name_key(task_table)
+    match declared_by_key.get(key) {
+      Some(other_target) =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject +
+            " is also the task table of the asynchronous computation the schema declares on '" +
+            other_target +
+            "'",
+          ),
+        )
+      None => declared_by_key.set(key, target_key)
+    }
+  }
+  if previous is Some(manifest) {
+    for c in manifest.computations {
+      if extract_manifest_async_task_table(c) is Some(task_table) {
+        task_tables.push(
+          (
+            "async task table '" +
+            task_table +
+            "' of computation '" +
+            c.data_context +
+            "' recorded in the previous _MigrationManifest_",
+            computation_target_from_manifest(c).source_key(),
+            task_table,
+          ),
+        )
+      }
+    }
+  }
+  for entry in task_tables {
+    let (subject, target_key, task_table) = entry
+    match @async_computations.task_table_collision(table_map, task_table) {
+      Some(other) =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject + " is also the physical name of " + other,
+          ),
+        )
+      None => ()
+    }
+    match declared_by_key.get(@async_computations.table_name_key(task_table)) {
+      Some(other_target) if other_target != target_key =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject +
+            " is also the task table of the asynchronous computation the schema declares on '" +
+            other_target +
+            "'",
+          ),
+        )
+      _ => ()
+    }
+  }
+}
+
+///|
+/// The asynchronous computations `schema` declares, each target once, with the
+/// task table its binding names. A computation is reached twice below (through
+/// `resolved_bindings` and again as an inline computation), so targets already
+/// listed are skipped; two different targets naming one task table are both
+/// listed, and `require_distinct_async_task_tables` refuses them.
 fn collect_schema_async_task_targets(
   schema : @core.Schema,
 ) -> Array[(@runtime.ComputationTarget, String)] {
@@ -724,10 +846,15 @@ fn collect_schema_async_task_targets(
       Some(spec) =>
         match spec.async_config() {
           Some(ac) => {
-            let tbl = @async_computations.resolve_task_table_name(target, ac)
-            if !seen.contains(tbl) {
-              seen.set(tbl, true)
-              out.push((target, tbl))
+            let target_key = target.source_key()
+            if !seen.contains(target_key) {
+              seen.set(target_key, true)
+              out.push(
+                (
+                  target,
+                  @async_computations.resolve_task_table_name(target, ac),
+                ),
+              )
             }
           }
           None => ()
@@ -926,7 +1053,7 @@ async fn apply_pre_recompute_ddl_with_exec(
   let deferred_fks : Array[(String, String, String)] = []
   let created_entity_mappings : Array[@storage.EntityMapping] = []
   for ename in storage.entity_creation_order() {
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(m) =>
         if new_table_set.contains(m.table_name) &&
           !available_tables.contains(m.table_name) {
@@ -957,8 +1084,8 @@ async fn apply_pre_recompute_ddl_with_exec(
   }
 
   // 2. Create new join tables
-  for rname in storage.table_map.relation_order {
-    match storage.table_map.relations.get(rname) {
+  for rname in storage.table_map(@kernel.Cap::mint()).relation_order {
+    match storage.table_map(@kernel.Cap::mint()).relations.get(rname) {
       Some(r) =>
         match r.layout {
           @storage.RelationLayout::JoinTable(table_name~, ..) =>
@@ -1001,7 +1128,7 @@ async fn apply_pre_recompute_ddl_with_exec(
           @driver.Dialect::Postgres => postgres_type
         }
         let col_opt = find_column_mapping_on_table(
-          storage.table_map,
+          storage.table_map(@kernel.Cap::mint()),
           table_name,
           column_name,
         )
@@ -1028,7 +1155,11 @@ async fn apply_pre_recompute_ddl_with_exec(
         execute_ddl_stmt(exec, add_sql)
 
         // Create any FK or structural unique index associated with the newly added column
-        match find_entity_mapping_by_table(storage.table_map, table_name) {
+        match
+          find_entity_mapping_by_table(
+            storage.table_map(@kernel.Cap::mint()),
+            table_name,
+          ) {
           Some(em) => {
             let qtable = storage.dialect.quote_identifier(table_name)
             for pair in em.fk_indexes {
@@ -1184,7 +1315,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
   let target_entity_mappings : Array[@storage.EntityMapping] = []
   let seen_entity_tables : Map[String, Bool] = Map([])
   for ename in storage.entity_creation_order() {
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(m) => {
         if seen_entity_tables.contains(m.table_name) {
           continue
@@ -1241,8 +1372,8 @@ async fn apply_pre_recompute_ddl_with_op_log(
 
   // 2. New join tables and their source/target indexes
   let seen_join_tables : Map[String, Bool] = Map([])
-  for rname in storage.table_map.relation_order {
-    match storage.table_map.relations.get(rname) {
+  for rname in storage.table_map(@kernel.Cap::mint()).relation_order {
+    match storage.table_map(@kernel.Cap::mint()).relations.get(rname) {
       Some(r) =>
         match r.layout {
           @storage.RelationLayout::JoinTable(table_name~, ..) => {
@@ -1349,7 +1480,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
       @driver.Dialect::Postgres => postgres_type
     }
     let col_opt = find_column_mapping_on_table(
-      storage.table_map,
+      storage.table_map(@kernel.Cap::mint()),
       table_name,
       column_name,
     )
@@ -1379,7 +1510,11 @@ async fn apply_pre_recompute_ddl_with_op_log(
       add_sql,
     )
 
-    match find_entity_mapping_by_table(storage.table_map, table_name) {
+    match
+      find_entity_mapping_by_table(
+        storage.table_map(@kernel.Cap::mint()),
+        table_name,
+      ) {
       Some(em) => {
         let qtable = storage.dialect.quote_identifier(table_name)
         for pair in em.fk_indexes {
@@ -1600,8 +1735,11 @@ async fn ensure_entity_identity_index_for_entity_in_tx(
   tx : &@driver.TransactionConn,
   entity_name : String,
 ) -> Unit raise MigrationError {
-  let base_ent = storage.table_map.resolve_base_entity_name(entity_name)
-  let mapping = match storage.table_map.get_entity(base_ent) {
+  let base_ent = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
+  let mapping = match
+    storage.table_map(@kernel.Cap::mint()).get_entity(base_ent) {
     Some(m) => m
     None => return
   }
@@ -1631,11 +1769,11 @@ async fn ensure_entity_identity_indexes_in_tx(
   tx : &@driver.TransactionConn,
   skip_entities~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
-  for ename in storage.table_map.entity_order {
+  for ename in storage.table_map(@kernel.Cap::mint()).entity_order {
     if skip_entities.contains(ename) {
       continue
     }
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(mapping) =>
         for mc in mapping.managed_constraints {
           if mc.kind == @storage.ManagedConstraintKind::EntityIdentity {
@@ -1739,10 +1877,15 @@ async fn reconcile_post_recompute_constraints_in_tx(
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let catalog = introspect_database_catalog_in_tx(tx)
-  let declared_specs = storage.table_map.managed_constraints()
+  let declared_specs = storage
+    .table_map(@kernel.Cap::mint())
+    .managed_constraints()
 
   for spec in declared_specs {
-    let col_map = resolve_column_map_for_constraint(storage.table_map, spec)
+    let col_map = resolve_column_map_for_constraint(
+      storage.table_map(@kernel.Cap::mint()),
+      spec,
+    )
     let cat_tbl = match catalog.tables.get(spec.table_name) {
       Some(t) => t
       None =>
@@ -1925,7 +2068,9 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let catalog = introspect_database_catalog_in_tx(tx)
-  let declared_indexes = storage.table_map.managed_indexes()
+  let declared_indexes = storage
+    .table_map(@kernel.Cap::mint())
+    .managed_indexes()
   let declared_keys : Map[String, Bool] = Map([])
   let eff_ignore = ignore_unsupported_index_methods ||
     storage.ignore_unsupported_index_methods
@@ -1935,7 +2080,10 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
       continue
     }
     declared_keys.set(spec.table_name + "\u0000" + spec.physical_name, true)
-    let col_map = resolve_column_map_for_managed_index(storage.table_map, spec)
+    let col_map = resolve_column_map_for_managed_index(
+      storage.table_map(@kernel.Cap::mint()),
+      spec,
+    )
     let cat_tbl = match catalog.tables.get(spec.table_name) {
       Some(t) => t
       None =>

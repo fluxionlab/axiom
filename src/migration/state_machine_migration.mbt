@@ -1,24 +1,8 @@
 ///|
 /// Builds the `_RealDictionary_` key storing persisted `StateMachine` state, matching
-/// `src/computations/state_machine.mbt` (`__axiom_sm__:<handle_id>:<host_id|__global__>`).
+/// `src/computations/state_machine.mbt`.
 fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
-  match host_id {
-    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
-    None => "__axiom_sm__:" + handle_id + ":__global__"
-  }
-}
-
-///|
-/// Derives the default computation handle ID matching `ComputationRegistry::resolve_schema_handles`.
-fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
-  match target {
-    @runtime.ComputationTarget::Global(name) => "global:" + name
-    @runtime.ComputationTarget::Entity(name) => "entity:" + name
-    @runtime.ComputationTarget::Relation(name) => "relation:" + name
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      entity + "." + property
-    @runtime.ComputationTarget::Properties(..) => target.source_key()
-  }
+  @storage.internal_state_key(handle_id, StateMachine(host_id~))
 }
 
 ///|
@@ -26,10 +10,11 @@ fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
 async fn read_persisted_sm_state_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
-  handle_id : String,
+  owner : @runtime.ComputationOwner,
   host_id : String?,
 ) -> String? raise MigrationError {
-  let key = sm_migration_state_key(handle_id, host_id)
+  authorize_rebuild_write(storage, owner, InternalState(family=StateMachine))
+  let key = sm_migration_state_key(owner.id, host_id)
   let val = storage.get_global_value_in_tx(tx, key) catch {
     err => raise MigrationError::Storage(err)
   }
@@ -44,12 +29,18 @@ async fn read_persisted_sm_state_in_tx(
 async fn write_persisted_sm_state_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
-  handle_id : String,
+  owner : @runtime.ComputationOwner,
   host_id : String?,
   state_name : String,
 ) -> Unit raise MigrationError {
-  let key = sm_migration_state_key(handle_id, host_id)
-  storage.set_global_value_in_tx(tx, key, @driver.SqlValue::Text(state_name)) catch {
+  authorize_rebuild_write(storage, owner, InternalState(family=StateMachine))
+  let key = sm_migration_state_key(owner.id, host_id)
+  storage.set_global_value_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    key,
+    @driver.SqlValue::Text(state_name),
+  ) catch {
     err => raise MigrationError::Storage(err)
   }
 }
@@ -91,13 +82,12 @@ fn resolve_remapped_sm_output_value(
 ///   `compute_value_name` is declared) and emits real storage events into `emitted_out`
 ///   for routing through the single audited sink `finalize_item_events`;
 /// - When `align_output == false` (`Changed` / `rebuild_output == true`), migrates ONLY
-///   persisted `__axiom_sm__` state and leaves output writing & hard deletion exclusively
+///   persisted `StateMachine` state and leaves output writing & hard deletion exclusively
 ///   to the subsequent rebuild channel (`EventRebuildHandler`).
 async fn apply_state_graph_mapping_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
-  handle_id : String,
-  target : @runtime.ComputationTarget,
+  owner : @runtime.ComputationOwner,
   sm_spec : @core.StateMachineSpec,
   mapping : Map[String, String?],
   handlers : MigrationHandlers,
@@ -105,15 +95,17 @@ async fn apply_state_graph_mapping_in_tx(
   align_output~ : Bool = true,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Int32 raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
   for st in sm_spec.states {
     node_by_name.set(st.name, st)
   }
   let mut remapped_count : Int32 = 0
-  match target {
+  match owner.target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let is_rel = storage
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(entity)
       let mut last_id : String? = None
       while true {
         let rows = fetch_record_keyset_batch_in_tx(
@@ -130,7 +122,7 @@ async fn apply_state_graph_mapping_in_tx(
           let persisted = read_persisted_sm_state_in_tx(
             storage,
             tx,
-            handle_id,
+            owner,
             Some(rid),
           )
           let current_opt = match persisted {
@@ -151,7 +143,7 @@ async fn apply_state_graph_mapping_in_tx(
               write_persisted_sm_state_in_tx(
                 storage,
                 tx,
-                handle_id,
+                owner,
                 Some(rid),
                 next_state,
               )
@@ -168,7 +160,8 @@ async fn apply_state_graph_mapping_in_tx(
                     write_migration_scalar_value_in_tx(
                       storage,
                       tx,
-                      target,
+                      owner,
+                      owner.target,
                       Some(rid),
                       out_val,
                       emitted_out,
@@ -190,12 +183,7 @@ async fn apply_state_graph_mapping_in_tx(
       }
     }
     @runtime.ComputationTarget::Global(dict_name) => {
-      let persisted = read_persisted_sm_state_in_tx(
-        storage,
-        tx,
-        handle_id,
-        None,
-      )
+      let persisted = read_persisted_sm_state_in_tx(storage, tx, owner, None)
       let prev_dict_val = storage.get_global_value_in_tx(tx, dict_name) catch {
         err => raise MigrationError::Storage(err)
       }
@@ -213,13 +201,7 @@ async fn apply_state_graph_mapping_in_tx(
             Some(Some(t)) => t
             _ => sm_spec.initial_state
           }
-          write_persisted_sm_state_in_tx(
-            storage,
-            tx,
-            handle_id,
-            None,
-            next_state,
-          )
+          write_persisted_sm_state_in_tx(storage, tx, owner, None, next_state)
           remapped_count = remapped_count + 1
           if align_output {
             match
@@ -230,7 +212,8 @@ async fn apply_state_graph_mapping_in_tx(
                 write_migration_scalar_value_in_tx(
                   storage,
                   tx,
-                  target,
+                  owner,
+                  owner.target,
                   None,
                   out_val,
                   emitted_out,
@@ -245,25 +228,14 @@ async fn apply_state_graph_mapping_in_tx(
     @runtime.ComputationTarget::Properties(..)
     | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => {
-      let persisted = read_persisted_sm_state_in_tx(
-        storage,
-        tx,
-        handle_id,
-        None,
-      )
+      let persisted = read_persisted_sm_state_in_tx(storage, tx, owner, None)
       match persisted {
         Some(cur_state) if mapping.contains(cur_state) => {
           let next_state = match mapping.get(cur_state) {
             Some(Some(t)) => t
             _ => sm_spec.initial_state
           }
-          write_persisted_sm_state_in_tx(
-            storage,
-            tx,
-            handle_id,
-            None,
-            next_state,
-          )
+          write_persisted_sm_state_in_tx(storage, tx, owner, None, next_state)
           remapped_count = remapped_count + 1
         }
         _ => ()
@@ -282,12 +254,11 @@ async fn assert_persisted_states_legal_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   data_context : String,
-  handle_id : String,
-  target : @runtime.ComputationTarget,
+  owner : @runtime.ComputationOwner,
   sm_spec : @core.StateMachineSpec,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Unit raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let allowed_set : Map[String, Bool] = Map([])
   let allowed_states : Array[String] = []
   let mut all_nodes_plain_text = true
@@ -328,9 +299,11 @@ async fn assert_persisted_states_legal_in_tx(
     }
   }
 
-  match target {
+  match owner.target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let is_rel = storage
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(entity)
       let mut last_id : String? = None
       while true {
         let rows = fetch_record_keyset_batch_in_tx(
@@ -344,8 +317,7 @@ async fn assert_persisted_states_legal_in_tx(
           if rid.length() == 0 {
             continue
           }
-          match
-            read_persisted_sm_state_in_tx(storage, tx, handle_id, Some(rid)) {
+          match read_persisted_sm_state_in_tx(storage, tx, owner, Some(rid)) {
             Some(s) => check_state(rid, s)
             None =>
               if all_nodes_plain_text {
@@ -367,7 +339,7 @@ async fn assert_persisted_states_legal_in_tx(
       }
     }
     @runtime.ComputationTarget::Global(dict_name) =>
-      match read_persisted_sm_state_in_tx(storage, tx, handle_id, None) {
+      match read_persisted_sm_state_in_tx(storage, tx, owner, None) {
         Some(s) => check_state("__global__", s)
         None =>
           if all_nodes_plain_text {
@@ -384,7 +356,7 @@ async fn assert_persisted_states_legal_in_tx(
     @runtime.ComputationTarget::Properties(..)
     | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) =>
-      match read_persisted_sm_state_in_tx(storage, tx, handle_id, None) {
+      match read_persisted_sm_state_in_tx(storage, tx, owner, None) {
         Some(s) => check_state("__global__", s)
         None => ()
       }
@@ -415,7 +387,7 @@ fn resolve_rsm_host_record(target : @runtime.ComputationTarget) -> String? {
 async fn apply_rsm_state_graph_mapping_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
-  target : @runtime.ComputationTarget,
+  owner : @runtime.ComputationOwner,
   rsm_spec : @core.RecordStateMachineSpec,
   mapping : Map[String, String?],
   handlers : MigrationHandlers,
@@ -423,11 +395,11 @@ async fn apply_rsm_state_graph_mapping_in_tx(
   align_output~ : Bool = true,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Int32 raise MigrationError {
-  let host_record = match resolve_rsm_host_record(target) {
+  let host_record = match resolve_rsm_host_record(owner.target) {
     Some(h) => h
     None => return 0
   }
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
   for st in rsm_spec.states {
     node_by_name.set(st.name, st)
@@ -437,7 +409,9 @@ async fn apply_rsm_state_graph_mapping_in_tx(
     entity=host_record,
     property=state_prop,
   )
-  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let is_rel = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host_record)
   let mut remapped_count : Int32 = 0
   let mut last_id : String? = None
   while true {
@@ -473,31 +447,22 @@ async fn apply_rsm_state_graph_mapping_in_tx(
             write_migration_scalar_value_in_tx(
               storage,
               tx,
+              owner,
               state_target,
               Some(rid),
               out_val,
               emitted_out,
             )
           } else {
-            let patch : Map[String, @driver.SqlValue] = Map([])
-            patch.set(state_prop, @driver.SqlValue::Text(next_state))
-            if is_rel {
-              let _ = storage.update_relation_by_id_in_tx(
-                tx, host_record, rid, patch, emitted_out,
-              ) catch {
-                err => raise MigrationError::Storage(err)
-              }
-            } else {
-              let _ = storage.update_in_tx(
-                tx,
-                host_record,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                patch,
-                emitted_out,
-              ) catch {
-                err => raise MigrationError::Storage(err)
-              }
-            }
+            write_computation_columns_in_tx(
+              storage,
+              tx,
+              owner,
+              host_record,
+              rid,
+              Map([(state_prop, @driver.SqlValue::Text(next_state))]),
+              emitted_out,
+            )
           }
         }
         _ => ()
@@ -532,7 +497,7 @@ async fn assert_rsm_persisted_states_legal_in_tx(
     Some(h) => h
     None => return
   }
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let allowed_set : Map[String, Bool] = Map([])
   let allowed_states : Array[String] = []
   let mut all_nodes_plain_text = true
@@ -550,7 +515,9 @@ async fn assert_rsm_persisted_states_legal_in_tx(
     return
   }
   let state_prop = rsm_spec.state_property
-  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let is_rel = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host_record)
   let mut last_id : String? = None
   while true {
     let rows = fetch_record_keyset_batch_in_tx(

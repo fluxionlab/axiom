@@ -1,0 +1,88 @@
+{
+ "files": [
+  "src/migration/hard_delete_output_wbtest.mbt",
+  "src/migration/computation_replaced_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "P1 no value deletes",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    Int(n) => n != 0L\n",
+     "new": "    Int(n) => n != 0L\n    Null => true\n"
+    }
+   ]
+  },
+  {
+   "name": "P2 only the integer 1 deletes",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    Int(n) => n != 0L\n",
+     "new": "    Int(n) => n == 1L\n"
+    }
+   ]
+  },
+  {
+   "name": "P3 a link without its target end is an entry",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "          { \"source_id\": String(source_id), \"target_id\": String(target_id), .. },\n        ) => links.push((source_id, target_id))\n",
+     "new": "          { \"source_id\": String(source_id), .. },\n        ) => links.push((source_id, \"\"))\n"
+    }
+   ]
+  },
+  {
+   "name": "P4 the estimate of the diff names every row",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "            if c.decides_existence() {\n              out.push({\n                data_context: c.data_context,\n                record_name: Some(rec_name),\n                ids: [],\n",
+     "new": "            if c.decides_existence() {\n              out.push({\n                data_context: c.data_context,\n                record_name: Some(rec_name),\n                ids: live_ids.copy(),\n"
+    }
+   ]
+  },
+  {
+   "name": "P5 a scope of no row needs no approval",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "    match approved_map.get(k) {\n      None =>\n        raise MigrationError::DestructiveComputedOutput(",
+     "new": "    match approved_map.get(k) {\n      None if actual_ids.is_empty() => ()\n      None =>\n        raise MigrationError::DestructiveComputedOutput("
+    }
+   ]
+  },
+  {
+   "name": "P6 the state under a global entry is not cleared",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    if previous.has_no_earlier(c) {\n",
+     "new": "    if previous.has_no_earlier(c) && c.target_kind != \"global\" {\n"
+    }
+   ]
+  },
+  {
+   "name": "P7 only text that is no JSON is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    let account = @json.parse(raw) catch { _ => return None }\n",
+     "new": "    let account = @json.parse(raw) catch { _ => continue }\n"
+    }
+   ]
+  },
+  {
+   "name": "P8 only what is no array is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    guard account is Array(entries) else { return None }\n",
+     "new": "    guard account is Array(entries) else { continue }\n"
+    }
+   ]
+  }
+ ]
+}

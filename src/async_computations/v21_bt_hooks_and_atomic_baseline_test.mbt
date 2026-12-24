@@ -124,6 +124,58 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
     ),
     visibility=@core.InteractionVisibility::Public,
   )
+  let text = @core.PayloadItemType::Scalar(@core.ScalarType::String)
+  let create_job = @core.Interaction::new(
+    name="BtCreateJob",
+    action=@core.Action::new("write_job", kind=@core.ActionKind::Create),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new("id", text, required=true),
+        @core.PayloadItem::new("kind", text, required=true),
+        @core.PayloadItem::new("label", text, required=true),
+        @core.PayloadItem::new(
+          "due_at",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+        ),
+        @core.PayloadItem::new(
+          "secret_token",
+          text,
+          sensitivity=@core.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let relabel_job = @core.Interaction::new(
+    name="BtRelabelJob",
+    action=@core.Action::new("relabel_job", kind=@core.ActionKind::Update),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new("job_id", text, required=true),
+        @core.PayloadItem::new("label", text, required=true),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let delete_job = @core.Interaction::new(
+    name="BtDeleteJob",
+    action=@core.Action::new("delete_job", kind=@core.ActionKind::Delete),
+    payload=Some(
+      @core.Payload::new([@core.PayloadItem::new("job_id", text, required=true)]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let tag_and_untag_job = @core.Interaction::new(
+    name="BtTagAndUntagJob",
+    action=@core.Action::new("tag_and_untag_job"),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new("job_id", text, required=true),
+        @core.PayloadItem::new("tag_id", text, required=true),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
   let ob_jobs = @core.OutboxSpec::new(
     name="ob_bt_direct_jobs",
     topic="bt.jobs.events",
@@ -183,7 +235,9 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
       "bt_direct_hooks_mod",
       entities=[job, tag],
       relations=[job_tags],
-      interactions=[fail_or_create],
+      interactions=[
+        fail_or_create, create_job, relabel_job, delete_job, tag_and_untag_job,
+      ],
       outboxes=[ob_jobs, ob_job_tags],
       external_processes=[ep_job],
       scheduled_triggers=[sched_job],
@@ -229,76 +283,118 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
       )
     }
   })
+  ctrl.register_action("BtCreateJob", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("BtDirectJob", ictx.payload)
+  })
+  ctrl.register_action("BtRelabelJob", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "BtDirectJob",
+      @storage.MatchExp::Eq("id", ictx.payload.get("job_id").unwrap()),
+      Map([("label", ictx.payload.get("label").unwrap())]),
+    )
+  })
+  ctrl.register_action("BtDeleteJob", async fn(wctx, ictx) {
+    let _ = wctx.delete_fact(
+      "BtDirectJob",
+      @storage.MatchExp::Eq("id", ictx.payload.get("job_id").unwrap()),
+    )
+  })
+  ctrl.register_action("BtTagAndUntagJob", async fn(wctx, ictx) {
+    let job_id = ictx.payload.get("job_id").unwrap().as_text().unwrap()
+    let tag_id = ictx.payload.get("tag_id").unwrap().as_text().unwrap()
+    let _ = wctx.create_fact(
+      "BtDirectTag",
+      Map([
+        ("id", @driver.SqlValue::Text(tag_id)),
+        ("name", @driver.SqlValue::Text("urgent")),
+      ]),
+    )
+    let link = wctx.create_relation(
+      "BtDirectJobTags",
+      job_id,
+      tag_id,
+      properties=Map([("role", @driver.SqlValue::Text("primary"))]),
+    )
+    let _ = wctx.update_relation(
+      "BtDirectJobTags",
+      link.id().unwrap(),
+      Map([("role", @driver.SqlValue::Text("secondary"))]),
+    )
+    let _ = wctx.delete_relation("BtDirectJobTags", job_id, tag_id)
+  })
 
   ctrl.setup()
 
-  // Seed one record outside BT so we can test direct delete_fact inside BT.
-  let _ = ctrl.create_fact(
-    "BtDirectJob",
-    Map([
-      ("id", @driver.SqlValue::Text("j_to_delete")),
-      ("kind", @driver.SqlValue::Text("idle")),
-      ("label", @driver.SqlValue::Text("pre_existing")),
-    ]),
-  )
+  // Seed one record outside the business transaction so a dispatch inside it can delete it.
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BtDirectJob",
+      Map([
+        ("id", @driver.SqlValue::Text("j_to_delete")),
+        ("kind", @driver.SqlValue::Text("idle")),
+        ("label", @driver.SqlValue::Text("pre_existing")),
+      ]),
+    )
   let outbox_before = outbox.list_entries(driver, topic=Some("bt.jobs.events"))
   assert_eq(outbox_before.length(), 1)
   spy.after_commit_op_ids.clear()
   spy.after_commit_events.clear()
 
-  // 1. Direct fact & relation writes inside run_in_business_transaction must atomically trigger
-  //    OutboxSpec, ExternalProcessSpec (Phase 1 attempt_fence + Phase 2 outbox/timeout),
-  //    ScheduledTriggerSpec, and redacted after_commit.
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+  // 1. Fact & relation writes of the interactions dispatched inside run_in_business_transaction must
+  //    atomically trigger OutboxSpec, ExternalProcessSpec (Phase 1 attempt_fence + Phase 2
+  //    outbox/timeout), ScheduledTriggerSpec, and redacted after_commit.
+  let all_res : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_direct_all"),
     async fn(bt) {
-      let _ = bt.create_fact(
-        "BtDirectJob",
-        Map([
-          ("id", @driver.SqlValue::Text("j_ep")),
-          ("kind", @driver.SqlValue::Text("ep")),
-          ("label", @driver.SqlValue::Text("ep_direct")),
-          ("secret_token", @driver.SqlValue::Text("top_secret_direct_123")),
-        ]),
+      let _ = bt.dispatch(
+        "BtCreateJob",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("id", @driver.SqlValue::Text("j_ep")),
+            ("kind", @driver.SqlValue::Text("ep")),
+            ("label", @driver.SqlValue::Text("ep_direct")),
+            ("secret_token", @driver.SqlValue::Text("top_secret_direct_123")),
+          ]),
+        ),
       )
-      let _ = bt.create_fact(
-        "BtDirectJob",
-        Map([
-          ("id", @driver.SqlValue::Text("j_sched")),
-          ("kind", @driver.SqlValue::Text("scheduled")),
-          ("due_at", @driver.SqlValue::Int(1700000010000L)),
-          ("label", @driver.SqlValue::Text("sched_v1")),
-        ]),
+      let _ = bt.dispatch(
+        "BtCreateJob",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("id", @driver.SqlValue::Text("j_sched")),
+            ("kind", @driver.SqlValue::Text("scheduled")),
+            ("due_at", @driver.SqlValue::Int(1700000010000L)),
+            ("label", @driver.SqlValue::Text("sched_v1")),
+          ]),
+        ),
       )
-      let _ = bt.update_fact(
-        "BtDirectJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_sched")),
-        Map([("label", @driver.SqlValue::Text("sched_v2"))]),
+      let _ = bt.dispatch(
+        "BtRelabelJob",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("job_id", @driver.SqlValue::Text("j_sched")),
+            ("label", @driver.SqlValue::Text("sched_v2")),
+          ]),
+        ),
       )
-      let _ = bt.delete_fact(
-        "BtDirectJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_to_delete")),
+      let _ = bt.dispatch(
+        "BtDeleteJob",
+        @runtime.InteractionContext::new(
+          payload=Map([("job_id", @driver.SqlValue::Text("j_to_delete"))]),
+        ),
       )
-      let _ = bt.create_fact(
-        "BtDirectTag",
-        Map([
-          ("id", @driver.SqlValue::Text("tag_1")),
-          ("name", @driver.SqlValue::Text("urgent")),
-        ]),
+      let _ = bt.dispatch(
+        "BtTagAndUntagJob",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("job_id", @driver.SqlValue::Text("j_ep")),
+            ("tag_id", @driver.SqlValue::Text("tag_1")),
+          ]),
+        ),
       )
-      let link = bt.create_relation(
-        "BtDirectJobTags",
-        "j_ep",
-        "tag_1",
-        properties=Map([("role", @driver.SqlValue::Text("primary"))]),
-      )
-      let link_id = link.id().unwrap()
-      let _ = bt.update_relation(
-        "BtDirectJobTags",
-        link_id,
-        Map([("role", @driver.SqlValue::Text("secondary"))]),
-      )
-      let _ = bt.delete_relation("BtDirectJobTags", "j_ep", "tag_1")
+      // Nothing is announced before the business transaction commits
+      assert_eq(spy.after_commit_op_ids.length(), 0)
     },
   )
 
@@ -335,7 +431,7 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(spec_triggers[0].record_id, "j_sched")
   assert_eq(spec_triggers[0].due_at_ms, 1700000010000L)
 
-  // Verify OutboxSpec persisted for BtDirectJob direct create/update/delete + Phase 1 fence update
+  // Verify OutboxSpec persisted for BtDirectJob create/update/delete + Phase 1 fence update
   let job_ob = outbox.list_entries(driver, topic=Some("bt.jobs.events"))
   let mut has_j_ep_create = false
   let mut has_j_sched_update = false
@@ -363,8 +459,21 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(tag_ob[1].mutation_kind, "update")
   assert_eq(tag_ob[2].mutation_kind, "delete")
 
-  // Verify after_commit received redacted direct_events with op_id == options.name
-  assert_true(spy.after_commit_op_ids.contains("bt_direct_all"))
+  // Verify after_commit received the redacted events of every dispatch, with op_id == its event_id
+  assert_eq(all_res.dispatch_results.length(), 5)
+  assert_eq(
+    spy.after_commit_op_ids,
+    all_res.dispatch_results.map(fn(r) { r.event_id }),
+  )
+  assert_true(
+    spy.after_commit_events
+    .iter()
+    .any(fn(ev) {
+      ev.record_name == "BtDirectJob" &&
+      ev.record_id == "j_ep" &&
+      ev.record is Some(_)
+    }),
+  )
   for ev in spy.after_commit_events {
     match ev.record {
       Some(r) =>
@@ -376,22 +485,25 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }
   }
 
-  // 2. Mixed direct write + failed bt.dispatch (Continue mode -> SAVEPOINT rollback):
-  //    failed bt.dispatch must NOT leak Outbox/ExternalProcess/ScheduledTrigger nor wipe surviving direct writes.
+  // 2. Successful + failed bt.dispatch (Continue mode -> SAVEPOINT rollback):
+  //    failed bt.dispatch must NOT leak Outbox/ExternalProcess/ScheduledTrigger nor wipe what an earlier dispatch wrote.
   let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(
       name="bt_mixed_continue",
       on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
     ),
     async fn(bt) {
-      let _ = bt.create_fact(
-        "BtDirectJob",
-        Map([
-          ("id", @driver.SqlValue::Text("j_survive")),
-          ("kind", @driver.SqlValue::Text("ep")),
-          ("label", @driver.SqlValue::Text("surviving_direct")),
-        ]),
+      let survive_res = bt.dispatch(
+        "BtCreateJob",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("id", @driver.SqlValue::Text("j_survive")),
+            ("kind", @driver.SqlValue::Text("ep")),
+            ("label", @driver.SqlValue::Text("surviving")),
+          ]),
+        ),
       )
+      assert_true(survive_res.error is None)
       let failed_res = bt.dispatch(
         "BtFailOrCreateJob",
         @runtime.InteractionContext::new(
@@ -455,25 +567,37 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
     .length()
   let trig_count_before_rb = sched_eng.list_triggers(driver).length()
   let ac_count_before_rb = spy.after_commit_calls
+  let mut written_before_rb = 0L
   let rb_err : String = try {
     let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
       @runtime.BusinessTransactionOptions::new(name="bt_outer_rb_direct"),
       async fn(bt) {
-        let _ = bt.create_fact(
-          "BtDirectJob",
-          Map([
-            ("id", @driver.SqlValue::Text("j_outer_rb")),
-            ("kind", @driver.SqlValue::Text("ep")),
-            ("label", @driver.SqlValue::Text("must_rollback")),
-          ]),
+        let _ = bt.dispatch(
+          "BtCreateJob",
+          @runtime.InteractionContext::new(
+            payload=Map([
+              ("id", @driver.SqlValue::Text("j_outer_rb")),
+              ("kind", @driver.SqlValue::Text("ep")),
+              ("label", @driver.SqlValue::Text("must_rollback")),
+            ]),
+          ),
         )
-        let _ = bt.create_fact(
+        let _ = bt.dispatch(
+          "BtCreateJob",
+          @runtime.InteractionContext::new(
+            payload=Map([
+              ("id", @driver.SqlValue::Text("j_outer_rb_sched")),
+              ("kind", @driver.SqlValue::Text("scheduled")),
+              ("due_at", @driver.SqlValue::Int(1700000020000L)),
+              ("label", @driver.SqlValue::Text("must_rollback_sched")),
+            ]),
+          ),
+        )
+        written_before_rb = bt.count(
           "BtDirectJob",
-          Map([
-            ("id", @driver.SqlValue::Text("j_outer_rb_sched")),
-            ("kind", @driver.SqlValue::Text("scheduled")),
-            ("due_at", @driver.SqlValue::Int(1700000020000L)),
-            ("label", @driver.SqlValue::Text("must_rollback_sched")),
+          match_exp=@storage.MatchExp::In("id", [
+            @driver.SqlValue::Text("j_outer_rb"),
+            @driver.SqlValue::Text("j_outer_rb_sched"),
           ]),
         )
         raise @runtime.RuntimeError::ActionFailed(
@@ -491,6 +615,7 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }
   }
   assert_eq(rb_err, "ROLLED_BACK")
+  assert_eq(written_before_rb, 2L)
   assert_eq(
     outbox.list_entries(driver, topic=Some("bt.jobs.events")).length(),
     ob_count_before_rb,
@@ -733,27 +858,31 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed initial records for ActionWriteContext test
-  let _ = ctrl.create_fact(
-    "AtomicLedgerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("awc_t1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("balance", @driver.SqlValue::Int(100L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AtomicBlindTask",
-    Map([
-      ("id", @driver.SqlValue::Text("awc_b1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicLedgerTask",
+      Map([
+        ("id", @driver.SqlValue::Text("awc_t1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("balance", @driver.SqlValue::Int(100L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicBlindTask",
+      Map([
+        ("id", @driver.SqlValue::Text("awc_b1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
 
   // Verify initial triggers have generation_fence == 1
   let awc_l_trig0 = sched_eng
@@ -888,192 +1017,29 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     .unwrap().generation_fence,
     5L,
   )
+}
 
-  // 3. BusinessTransactionScope: atomic_increment + atomic_compare_and_set + 2x update_fact
-  //    plus BlindTask re-arm!
-  let _ = ctrl.create_fact(
-    "AtomicLedgerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_t1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("balance", @driver.SqlValue::Int(200L)),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_init")),
+///|
+fn sp_job_ctx(job_id : String, due_at? : Int64) -> @runtime.InteractionContext {
+  let payload = Map([("job_id", @driver.SqlValue::Text(job_id))])
+  match due_at {
+    Some(ms) => payload.set("due_at", @driver.SqlValue::Int(ms))
+    None => ()
+  }
+  @runtime.InteractionContext::new(payload~)
+}
+
+///|
+fn sp_note_ctx(
+  account_id : String,
+  note : String,
+) -> @runtime.InteractionContext {
+  @runtime.InteractionContext::new(
+    payload=Map([
+      ("account_id", @driver.SqlValue::Text(account_id)),
+      ("note", @driver.SqlValue::Text(note)),
     ]),
   )
-  let _ = ctrl.create_fact(
-    "AtomicBlindTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_b1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_blind_init")),
-    ]),
-  )
-
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_atomic_baseline"),
-    async fn(bt) {
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicLedgerTask",
-          record_id="bt_t1",
-          property="balance",
-        ),
-        @driver.SqlValue::Int(75L),
-      )
-      let cas_ok = bt.atomic_compare_and_set(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicLedgerTask",
-          record_id="bt_t1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(10L),
-        @driver.SqlValue::Int(11L),
-      )
-      assert_true(cas_ok)
-      let _ = bt.update_fact(
-        "AtomicLedgerTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
-        Map([("note", @driver.SqlValue::Text("bt_step_1"))]),
-      )
-      // Second update_fact in same BT must see post-bt_step_1 snapshot (baseline consumed)
-      let _ = bt.update_fact(
-        "AtomicLedgerTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
-        Map([("note", @driver.SqlValue::Text("bt_step_2"))]),
-      )
-      // BlindTask inside BT
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(2L),
-      )
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("bt_blind_step_1"))]),
-      )
-    },
-  )
-
-  let bt_ob_entries = outbox
-    .list_entries(driver, topic=Some("atomic.ledger.updated"))
-    .filter(fn(e) { e.record_id == "bt_t1" })
-  assert_eq(bt_ob_entries.length(), 2)
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "balance"),
-    Some(200L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "fence"),
-    Some(10L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[0].old_record.unwrap(), "note"),
-    Some("bt_init"),
-  )
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "balance"), Some(275L))
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "fence"), Some(11L))
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "balance"),
-    Some(275L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "fence"),
-    Some(11L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[1].old_record.unwrap(), "note"),
-    Some("bt_step_1"),
-  )
-
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:bt_t1")
-    .unwrap().generation_fence,
-    11L,
-  )
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap().generation_fence,
-    12L,
-  )
-
-  // 4. Fired trigger re-arm on AtomicBlindTask (requires_full_old_record_snapshot == false):
-  //    Drain to Fired -> failed CAS + update_fact(note) keeps Fired -> successful atomic_increment(fence) + update_fact(note) re-arms to Pending!
-  clock.advance(20000L)
-  let drained = sched_eng.drain_due_triggers(ctrl)
-  assert_true(drained.length() > 0)
-  let fired_blind = sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap()
-  assert_eq(
-    fired_blind.status,
-    @async_computations.ScheduledTriggerStatus::Fired,
-  )
-
-  // Failed CAS + unrelated note update must NOT spuriously resurrect a Fired trigger
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_blind_failed_cas"),
-    async fn(bt) {
-      let ok = bt.atomic_compare_and_set(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(999L),
-        @driver.SqlValue::Int(1000L),
-      )
-      assert_eq(ok, false)
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("still_fired"))]),
-      )
-    },
-  )
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap().status,
-    @async_computations.ScheduledTriggerStatus::Fired,
-  )
-
-  // Successful atomic_increment(fence) + unrelated note update MUST override BlindSetUpdate and re-arm Fired -> Pending!
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_fired"),
-    async fn(bt) {
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(1L),
-      )
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("rearmed_now"))]),
-      )
-    },
-  )
-  let rearmed_blind = sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap()
-  assert_eq(
-    rearmed_blind.status,
-    @async_computations.ScheduledTriggerStatus::Pending,
-  )
-  assert_eq(rearmed_blind.generation_fence, 13L)
 }
 
 ///|
@@ -1108,6 +1074,29 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
       @core.Payload::new([
         @core.PayloadItem::new(
           "job_id",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+        @core.PayloadItem::new(
+          "due_at",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+        ),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let set_sp_note = @core.Interaction::new(
+    name="SetSpNote",
+    action=@core.Action::new("set_sp_note", kind=@core.ActionKind::Update),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "account_id",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+        @core.PayloadItem::new(
+          "note",
           @core.PayloadItemType::Scalar(@core.ScalarType::String),
           required=true,
         ),
@@ -1165,7 +1154,7 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     @core.SchemaModule::new(
       "sp_savepoint_mod",
       entities=[job, acct],
-      interactions=[create_sp_job],
+      interactions=[create_sp_job, set_sp_note],
       outboxes=[ob_job, ob_acct],
       external_processes=[ep_job],
       scheduled_triggers=[st_job],
@@ -1188,12 +1177,26 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let post_commit_fired : Array[String] = []
   ctrl.register_action("CreateSpJob", async fn(wctx, ictx) {
     let jid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
-    let _ = wctx.create_fact(
-      "SpJob",
-      Map([
-        ("id", @driver.SqlValue::Text(jid)),
-        ("kind", @driver.SqlValue::Text("ep")),
-      ]),
+    let row = match ictx.payload.get("due_at") {
+      Some(due_at) =>
+        Map([
+          ("id", @driver.SqlValue::Text(jid)),
+          ("kind", @driver.SqlValue::Text("scheduled")),
+          ("due_at", due_at),
+        ])
+      None =>
+        Map([
+          ("id", @driver.SqlValue::Text(jid)),
+          ("kind", @driver.SqlValue::Text("ep")),
+        ])
+    }
+    let _ = wctx.create_fact("SpJob", row)
+  })
+  ctrl.register_action("SetSpNote", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "SpAccount",
+      @storage.MatchExp::Eq("id", ictx.payload.get("account_id").unwrap()),
+      Map([("note", ictx.payload.get("note").unwrap())]),
     )
   })
   ctrl.register_post_commit("CreateSpJob", fn(pc_ctx) {
@@ -1207,92 +1210,50 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "SpAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("sp_a1")),
-      ("balance", @driver.SqlValue::Int(500L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SpAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("sp_a2")),
-      ("balance", @driver.SqlValue::Int(800L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SpAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("sp_a1")),
+        ("balance", @driver.SqlValue::Int(500L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SpAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("sp_a2")),
+        ("balance", @driver.SqlValue::Int(800L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
   spy.after_commit_events.clear()
 
   let bt_res : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_with_savepoint_test"),
     async fn(bt) {
-      // Surviving outer direct write + outer atomic_increment on sp_a1
-      let _ = bt.create_fact(
-        "SpJob",
-        Map([
-          ("id", @driver.SqlValue::Text("sp_outer_ok")),
-          ("kind", @driver.SqlValue::Text("ep")),
-        ]),
-      )
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="SpAccount",
-          record_id="sp_a1",
-          property="balance",
-        ),
-        @driver.SqlValue::Int(30L),
-      )
+      // Surviving outer dispatch
+      let _ = bt.dispatch("CreateSpJob", sp_job_ctx("sp_outer_ok"))
 
-      // Rolled-back savepoint: creates direct EP job, ScheduledTrigger job, succeeds a bt.dispatch,
-      // mutates & consumes sp_a1 baseline, creates phantom sp_a2 baseline, then fails!
+      // Rolled-back savepoint: dispatches create an EP job, a ScheduledTrigger job and another EP job,
+      // and update sp_a1, then the savepoint fails!
       let sp_err : String = try {
         let _ : Unit = bt.with_savepoint(async fn(sp) {
-          let _ = sp.create_fact(
-            "SpJob",
-            Map([
-              ("id", @driver.SqlValue::Text("sp_rb_ep")),
-              ("kind", @driver.SqlValue::Text("ep")),
-            ]),
-          )
-          let _ = sp.create_fact(
-            "SpJob",
-            Map([
-              ("id", @driver.SqlValue::Text("sp_rb_sched")),
-              ("kind", @driver.SqlValue::Text("scheduled")),
-              ("due_at", @driver.SqlValue::Int(1700000015000L)),
-            ]),
-          )
+          let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_rb_ep"))
           let _ = sp.dispatch(
             "CreateSpJob",
-            @runtime.InteractionContext::new(
-              payload=Map([("job_id", @driver.SqlValue::Text("sp_rb_disp"))]),
-            ),
+            sp_job_ctx("sp_rb_sched", due_at=1700000015000L),
           )
-          // Mutate & consume sp_a1 baseline inside savepoint, plus add phantom sp_a2 baseline
-          let _ = sp.atomic_increment(
-            @storage.AtomicTarget::RecordField(
-              entity="SpAccount",
-              record_id="sp_a1",
-              property="fence",
-            ),
-            @driver.SqlValue::Int(9L),
-          )
-          let _ = sp.update_fact(
-            "SpAccount",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
-            Map([("note", @driver.SqlValue::Text("consumed_in_sp"))]),
-          )
-          let _ = sp.atomic_increment(
-            @storage.AtomicTarget::RecordField(
-              entity="SpAccount",
-              record_id="sp_a2",
-              property="balance",
-            ),
-            @driver.SqlValue::Int(99L),
+          let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_rb_disp"))
+          // Update sp_a1 inside the savepoint
+          let _ = sp.dispatch(
+            "SetSpNote",
+            sp_note_ctx("sp_a1", "consumed_in_sp"),
           )
           raise @runtime.RuntimeError::ActionFailed(
             interaction="sp_rollback",
@@ -1311,33 +1272,21 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
       // Succeeding savepoint preserves writes & triggers
       let _ : Unit = bt.with_savepoint(async fn(sp) {
-        let _ = sp.create_fact(
-          "SpJob",
-          Map([
-            ("id", @driver.SqlValue::Text("sp_commit_ok")),
-            ("kind", @driver.SqlValue::Text("ep")),
-          ]),
-        )
+        let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_commit_ok"))
       })
 
-      // After savepoint rollback, sp_a1's pre-savepoint baseline (balance=500, fence=1, fields=["balance"])
-      // MUST be restored intact (not consumed and without "fence"!), and sp_a2's phantom baseline MUST be gone!
-      let _ = bt.update_fact(
-        "SpAccount",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
-        Map([("note", @driver.SqlValue::Text("outer_final"))]),
-      )
-      let _ = bt.update_fact(
-        "SpAccount",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a2")),
-        Map([("note", @driver.SqlValue::Text("a2_final"))]),
-      )
+      // After savepoint rollback, the outer updates see neither the rolled-back sp_a1 update
+      // nor any change to sp_a2
+      let _ = bt.dispatch("SetSpNote", sp_note_ctx("sp_a1", "outer_final"))
+      let _ = bt.dispatch("SetSpNote", sp_note_ctx("sp_a2", "a2_final"))
     },
   )
 
   // Rolled-back bt.dispatch inside with_savepoint must NOT run post_commit or appear in dispatch_results
-  assert_eq(bt_res.dispatch_results.length(), 0)
-  assert_eq(post_commit_fired.length(), 0)
+  assert_eq(bt_res.dispatch_results.map(fn(r) { r.interaction_name }), [
+    "CreateSpJob", "CreateSpJob", "SetSpNote", "SetSpNote",
+  ])
+  assert_eq(post_commit_fired, ["sp_outer_ok", "sp_commit_ok"])
 
   // Rolled-back jobs must NOT exist in DB, Outbox, ExternalProcess, or ScheduledTrigger
   assert_eq(
@@ -1383,15 +1332,14 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(spec_trigs.length(), 0)
 
-  // Verify restored baseline snapshot for sp_a1 (old balance=500, new balance=530, fence unchanged=1)
-  // and zero phantom baseline for sp_a2 (old balance=800, new balance=800, changed_keys=["note"])
+  // Verify the outer sp_a1 update (old balance=500, fence unchanged=1) and the outer
+  // sp_a2 update (old balance=800, new balance=800, changed_keys=["note"])
   let a1_ob = outbox
     .list_entries(driver, topic=Some("sp.acct.updated"))
     .filter(fn(e) { e.record_id == "sp_a1" })
   assert_eq(a1_ob.length(), 1)
   assert_eq(read_json_int(a1_ob[0].old_record.unwrap(), "balance"), Some(500L))
   assert_eq(read_json_int(a1_ob[0].old_record.unwrap(), "fence"), Some(1L))
-  assert_eq(read_json_int(a1_ob[0].payload, "balance"), Some(530L))
   assert_eq(read_json_int(a1_ob[0].payload, "fence"), Some(1L))
   assert_eq(read_json_str(a1_ob[0].payload, "note"), Some("outer_final"))
 
@@ -1399,7 +1347,6 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ev.record_name == "SpAccount" && ev.record_id == "sp_a1"
   })
   assert_eq(a1_ev.length(), 1)
-  assert_true(a1_ev[0].changed_keys.contains("balance"))
   assert_true(a1_ev[0].changed_keys.contains("note"))
   assert_true(!a1_ev[0].changed_keys.contains("fence"))
 
@@ -1420,7 +1367,7 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baseline_snapshots (SQLite + PostgreSQL)" {
+async test "BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint (SQLite + PostgreSQL)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_bt_with_savepoint_suite(sqlite_drv)
@@ -1433,7 +1380,7 @@ async test "BusinessTransactionScope::with_savepoint truncates rolled-back direc
 }
 
 ///|
-async test "BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
+async test "BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_bt_direct_hooks_suite(sqlite_drv)

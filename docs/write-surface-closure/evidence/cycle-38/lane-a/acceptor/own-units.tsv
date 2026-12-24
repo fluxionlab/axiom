@@ -1,0 +1,340 @@
+file	start	kind	name	nsites	receivers	methods	site_lines
+README.mbt.md	56	test	"readme: open schema modules, decimal check constraint, and relational IVM"	4	Controller	create_fact	232,239,251,287
+README.mbt.md	336	test	"readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure"	1	Controller	create_fact	423
+README.mbt.md	500	test	"readme: record state machine, fenced external process, outbox, and scheduled triggers"	2	Controller	create_fact	606,611
+README.mbt.md	709	test	"readme: modular V1 to V2 online migration with Keyset takeover"	4	Controller	create_fact	733,738,745,845
+README.mbt.md	874	test	"readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration"	2	ManagedRuntime	create_fact	1044,1125
+README.mbt.md	1216	test	"readme: application-supplied record ids"	2	Controller	create_fact	1223,1231
+src/async_computations/async_cleanup_test.mbt	303	fn	run_c2_r1_retention_contract_on_driver	14	Controller	create_fact,create_relation,delete_fact	525,614,622,636,644,763,771,780,879,884,891,901,936,943
+src/async_computations/async_cleanup_test.mbt	1141	test	"cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL"	2	Controller	create_fact	1197,1201
+src/async_computations/async_cleanup_test.mbt	1314	fn	run_c2_r2_isolation_contract_on_driver	2	Controller	create_fact	1442,1446
+src/async_computations/async_concurrency_and_retry_test.mbt	117	test	"Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)"	9	Controller	create_fact	273,350,432,446,534,550,657,697,750
+src/async_computations/async_concurrency_and_retry_test.mbt	871	fn	run_c2_p2_retry_contract_on_driver	1	Controller	create_fact	1014
+src/async_computations/async_concurrency_and_retry_test.mbt	1325	test	"handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG"	3	Controller	create_fact	1493,1512,1643
+src/async_computations/async_freshness_and_orphan_test.mbt	22	fn	run_c1_s4_freshness_and_invalidation_decoupling	33	Controller	create_fact,delete_fact,update_fact	398,413,424,442,513,537,563,588,611,697,711,747,767,776,841,861,865,882,909,914,930,934,948,970,974,988,1010,1024,1052,1065,1077,1121,1130
+src/async_computations/async_freshness_and_orphan_test.mbt	1183	fn	run_c1_s5_orphan_parking_and_displacement	24	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	1486,1498,1579,1618,1623,1628,1634,1648,1684,1718,1725,1750,1783,1786,1808,1812,1869,1873,1973,2005,2020,2025,2035,2073
+src/async_computations/async_fuzz_test.mbt	850	fn	run_async_fuzz_seed	3	Controller	create_fact,delete_fact,update_fact	1383,1441,1469
+src/async_computations/async_hygiene_compat_test.mbt	608	fn	run_c3_z3_coexistence_contract	1	Controller	update_fact	770
+src/async_computations/async_hygiene_compat_test.mbt	905	fn	run_c3_z3_multi_instance_isolation_and_guards	2	Controller	create_fact	922,926
+src/async_computations/async_lifecycle_test.mbt	460	fn	run_c1_s1_property_lifecycle	16	Controller	create_fact,create_relation,update_fact,update_relation	690,703,710,745,757,778,790,807,827,830,835,851,854,885,897,905
+src/async_computations/async_lifecycle_test.mbt	945	fn	run_c1_s2_global_lifecycle	9	Controller	create_fact,update_fact	1075,1089,1096,1130,1135,1153,1192,1200,1214
+src/async_computations/async_lifecycle_test.mbt	1234	fn	run_c1_s3_entity_and_relation_lifecycle	16	Controller	create_fact	1561,1566,1603,1627,1636,1653,1668,1674,1677,1680,1686,1692,1733,1743,1761,1773
+src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	124	fn	run_atomic_baseline_dispatch_suite	2	Controller	create_fact	234,245
+src/async_computations/external_process_rollback_wbtest.mbt	433	test	"drain_due_triggers honors optional max_chain_depth parameter symmetrically with settle_external_process"	1	Controller	create_fact	510
+src/async_computations/external_process_test.mbt	1084	fn	run_c03_full_lifecycle_suite	3	Controller	create_fact	1131,1142,1163
+src/async_computations/external_process_test.mbt	1848	fn	run_c03_no_state_empty_patch_plan_and_pii_suite	8	Controller	create_fact,delete_fact,update_fact	1994,2002,2012,2036,2061,2220,2234,2266
+src/async_computations/external_process_test.mbt	2292	fn	run_c03_rollback_and_savepoint_suite	1	Controller	create_fact	2347
+src/async_computations/external_process_test.mbt	2491	fn	run_c03_multi_proc_and_edge_cases_suite	3	Controller	create_fact,update_fact	2606,2644,2661
+src/async_computations/external_process_test.mbt	2960	fn	run_c03_bug_m03_01_dynamic_on_started_suite	4	Controller	update_fact	3366,3374,3533,3608
+src/async_computations/outbox_test.mbt	430	fn	run_outbox_capture_and_rollback_suite	5	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	583,609,614,620,632
+src/async_computations/outbox_test.mbt	723	test	"OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL"	7	Controller	create_fact,update_fact	745,753,764,774,782,816,824
+src/async_computations/outbox_test.mbt	869	fn	run_outbox_consumer_lifecycle_suite	4	Controller	create_fact	880,887,894,1132
+src/async_computations/outbox_test.mbt	1177	test	"Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race"	2	Controller	create_fact	1215,1261
+src/async_computations/outbox_test.mbt	1445	fn	run_pii_erasure_and_pseudonymize_suite	8	Controller	create_fact	1465,1474,1483,1491,1587,1596,1605,1613
+src/async_computations/outbox_test.mbt	1772	fn	run_multihop_pii_outbox_suite	6	Controller	create_fact	1833,1840,1847,1855,1863,1871
+src/async_computations/scheduled_trigger_test.mbt	1021	fn	run_c02_02_tx_lifecycle_redaction_and_rollback_suite	4	Controller	delete_fact,update_fact	1089,1129,1138,1147
+src/async_computations/scheduled_trigger_test.mbt	1266	fn	run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite	4	Controller	create_fact	1286,1293,1304,1314
+src/async_computations/scheduled_trigger_test.mbt	1501	fn	run_c02_04_target_interaction_and_event_source_suite	3	Controller	create_fact	1623,1635,1692
+src/async_computations/scheduled_trigger_test.mbt	1744	fn	run_c02_05_realtime_dual_clock_paths_suite	4	Controller	create_fact,update_fact	1798,1871,1944,1960
+src/async_computations/scheduled_trigger_test.mbt	1978	fn	run_c02_06_concurrent_drain_suite	3	Controller	create_fact	1997,2077,2176
+src/async_computations/scheduled_trigger_test.mbt	2289	fn	run_c02_adversarial_recurring_and_edge_suite	3	Controller	create_fact	2385,2444,2454
+src/async_computations/scheduled_trigger_test.mbt	2531	fn	run_c02_bug_m02_01_combined_dispatch_retry_suite	2	Controller	create_fact	2676,2748
+src/async_computations/scheduled_trigger_test.mbt	2823	fn	run_c02_bug_m02_03_relation_match_exp_suite	8	Controller	create_fact,update_fact	2890,2897,2906,2921,2935,2948,2961,2990
+src/async_computations/scheduled_trigger_test.mbt	3364	fn	run_c02_bug_m02_04_related_entity_dispatch_suite	2	Controller	create_fact	3526,3533
+src/async_computations/scheduled_trigger_test.mbt	3727	fn	run_c02_bug_m02_05_external_cancel_no_resurrection_suite	7	Controller	create_fact,update_fact	3865,3871,3885,3895,3928,3953,3978
+src/async_computations/scheduled_trigger_test.mbt	4095	fn	run_c02_bug_m02_06_progress_isolation_suite	13	Controller	create_fact,update_fact	4301,4319,4328,4353,4395,4414,4432,4450,4476,4496,4577,4644,4738
+src/async_computations/v212_outbox_enter_match_test.mbt	28	fn	run_v212_direct_composite_enter_match_suite	8	Controller	create_fact,delete_fact,update_fact	76,90,105,116,127,140,149,159
+src/async_computations/v212_outbox_enter_match_test.mbt	169	fn	run_v212_ep_settle_and_pii_pseudonymize_suite	3	Controller	create_fact,update_fact	265,272,335
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	195	fn	run_bt_direct_hooks_suite	1	Controller	create_fact	236
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	647	fn	run_atomic_baseline_suite	2	Controller	create_fact	736,747
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	894	fn	run_bt_with_savepoint_suite	2	Controller	create_fact	1024,1033
+src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	416	fn	run_multi_topic_sql_interception_suite	2	Controller	create_fact	433,533
+src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	611	fn	run_managed_worker_closure_and_ep_suite	4	Controller	create_fact,update_fact	730,737,744,760
+src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	932	test	"ManagedWorker poll_triggers_once deterministic mutex and error lock release (SQLite)"	1	Controller	create_fact	966
+src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	1058	test	"ManagedWorker poll_triggers_once PG Advisory Lock dual-pool deterministic mutex and error release"	1	Controller	create_fact	1097
+src/async_computations/v21_outbox_concurrency_test.mbt	2	test	"end-to-end PG READ COMMITTED with attached _Outbox_: concurrent claim and delete have zero Lost Update"	2	Controller	create_fact	130,138
+src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt	2	fn	run_v21_scheduled_trigger_defer_and_internal_suite	4	Controller	create_fact	219,342,425,521
+src/async_computations/v21_secret_pii_channels_test.mbt	2	fn	run_secret_pii_outbox_and_trigger_channels_test	1	Controller	create_fact	126
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt	14	test	"v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real PostgreSQL"	5	Controller	create_fact	42,191,286,447,548
+src/chained_external_process_test.mbt	5	fn	run_chained_external_process_in_same_tx_suite	4	ManagedRuntime	create_fact	259,261,266,346
+src/chained_external_process_test.mbt	391	fn	run_chained_external_process_depth_guard_suite	1	ManagedRuntime	create_fact	536
+src/computations/agg_differential_oracle_test.mbt	386	fn	run_c10_d_c8_01_and_n04_1_scenario	3	Controller	create_fact,create_relation,update_fact	733,745,757
+src/computations/agg_differential_oracle_test.mbt	1998	fn	run_m01_agg_diff_oracle_seed	6	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	2205,2217,2225,2237,2254,2262
+src/computations/agg_differential_oracle_test.mbt	2938	fn	run_c10_n04_2_local_json_scenario	9	Controller	create_fact,create_relation,update_fact,update_relation	3197,3201,3208,3224,3243,3269,3279,3284,3292
+src/computations/agg_differential_oracle_test.mbt	3306	fn	run_c10_d_c8_02_unbound_relations_scenario	18	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	3709,3714,3718,3729,3740,3759,3789,3798,3804,3831,3837,3847,3859,3861,3863,3869,3875,3876
+src/computations/bool_agg_contract_test.mbt	355	fn	run_c1_a4_core_scenario	30	Controller	create_fact,create_relation,delete_fact,update_fact	598,641,665,678,690,719,749,776,795,820,841,845,869,920,924,945,959,983,1020,1060,1068,1083,1090,1100,1116,1132,1148,1164,1180,1193
+src/computations/bool_agg_contract_test.mbt	1830	fn	run_c1_a4_advanced_scenario	27	Controller	create_fact,create_relation,delete_fact,update_fact,update_relation	1848,1857,1876,1881,1883,1892,1941,1953,1980,2003,2043,2068,2090,2112,2135,2142,2152,2162,2192,2220,2234,2249,2266,2271,2279,2291,2318
+src/computations/bool_agg_contract_test.mbt	2952	fn	run_c1_a4_d_c4_01_dual_update_scenario	14	Controller	create_fact,create_relation	3106,3114,3122,3295,3303,3431,3439,3447,3582,3590,3595,3677,3684,3693
+src/computations/bool_agg_contract_test.mbt	4155	fn	run_c1_a4_d_c6_01_self_inline_host_scenario	18	Controller	create_fact,update_fact	4191,4202,4213,4267,4327,4357,4365,4392,4402,4431,4441,4451,4480,4492,4512,4540,4560,4577
+src/computations/bool_agg_contract_test.mbt	4678	fn	run_c1_a4_d_c6_02_in_null_3vl_scenario	7	Controller	create_fact,delete_fact,update_fact	4875,4918,4959,4999,5004,5027,5035
+src/computations/bool_agg_contract_test.mbt	5117	fn	run_c1_a4_d_c7_01_nested_match_ops_scenario	30	Controller	create_fact,create_relation,delete_fact,update_fact	5755,5765,5777,5788,5799,5810,5818,5829,5840,5844,5852,5867,5882,5897,5914,5926,5938,5950,5954,5957,5958,5959,5960,6137,6171,6176,6204,6217,6230,6235
+src/computations/computation_generative_fuzz_test.mbt	2455	fn	run_data_fuzz_seed	18	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	2619,2645,2652,2667,2681,2707,2747,2767,2776,2788,2810,2831,2846,2856,2865,2881,2896,2922
+src/computations/computations_test.mbt	195	test	"Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift"	10	Controller	create_fact,delete_fact,update_fact	301,308,315,322,351,363,377,391,452,456
+src/computations/computations_test.mbt	502	test	"Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback"	11	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	607,611,615,643,652,661,704,713,746,768,875
+src/computations/computations_test.mbt	900	test	"Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup"	12	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	999,1003,1007,1014,1035,1036,1037,1075,1093,1101,1131,1152
+src/computations/computations_test.mbt	1185	test	"Count nested relation filter and custom callback fall back to FullRecompute cleanly"	5	Controller	create_fact,update_fact	1251,1259,1266,1286,1295
+src/computations/computations_test.mbt	1310	test	"StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback"	1	Controller	create_fact	1550
+src/computations/computations_test.mbt	1849	test	"StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine"	3	Controller	create_fact,update_fact	2006,2023,2040
+src/computations/computations_test.mbt	2060	test	"Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event"	1	Controller	create_fact	2184
+src/computations/computations_test.mbt	2265	test	"StateMachine declared before sibling derived Count builds topological edge and transitions"	3	Controller	create_fact	2321,2334,2349
+src/computations/computations_test.mbt	2403	test	"Global Count with ManyToMany nested filter tracks join-table link mutations"	6	Controller	create_fact,create_relation,delete_relation,update_fact	2444,2448,2463,2470,2479,2490
+src/computations/computations_test.mbt	2500	test	"Global Count with OneToMany inverse nested filter tracks child FK bind and rebind"	8	Controller	create_fact,update_fact	2545,2549,2553,2560,2577,2588,2597,2610
+src/computations/computations_test.mbt	2621	test	"Self-referencing InlineFkHost Property Count and nested Global Count"	3	Controller	create_fact,update_fact	2713,2720,2746
+src/computations/event_computation_generative_fuzz_test.mbt	1713	fn	run_event_fuzz_seed	8	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	1817,1878,1919,1962,2036,2056,2070,2087
+src/computations/numeric_agg_contract_test.mbt	315	fn	verify_q04_c1_a1_count_suite	17	Controller	create_fact,create_relation,update_fact,update_relation	347,351,355,373,407,414,460,479,509,510,535,539,545,552,565,584,616
+src/computations/numeric_agg_contract_test.mbt	1068	fn	verify_q04_c1_a2_summation_suite	22	Controller	create_fact,create_relation,delete_fact,update_fact,update_relation	1145,1149,1153,1160,1172,1195,1202,1223,1232,1302,1369,1386,1403,1420,1480,1518,1533,1538,1553,1585,1594,1600
+src/computations/numeric_agg_contract_test.mbt	1799	fn	verify_q04_c1_a3_average_suite	22	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	1880,1897,1905,1924,1949,1969,2072,2079,2088,2089,2101,2117,2118,2132,2156,2164,2172,2176,2196,2205,2224,2228
+src/computations/numeric_agg_contract_test.mbt	2613	fn	verify_join_table_filter_regression	31	Controller	create_fact,create_relation,update_fact,update_relation	2631,2635,2642,2651,2663,2671,2682,2686,2694,2727,2738,2749,2759,2765,2775,2782,2788,2798,2815,2823,2828,2833,2870,2875,2880,2887,2895,2900,2907,2913,2918
+src/computations/numeric_agg_contract_test.mbt	3248	fn	verify_int_target_fractional_sum_regression	9	Controller	create_fact,delete_fact,update_fact	3349,3355,3364,3391,3400,3472,3481,3486,3490
+src/computations/numeric_agg_contract_test.mbt	3905	fn	verify_d_c2_01_colliding_view_fields	17	Controller	create_fact,create_relation,update_fact,update_relation	3934,3942,3950,3959,3979,3991,4040,4046,4063,4068,4077,4084,4093,4102,4120,4126,4141
+src/computations/realtime_dict_custom_contract_test.mbt	65	fn	verify_q04_c1_r1_realtime_suite	8	Controller	create_fact,create_relation,update_fact	282,287,296,304,449,460,531,544
+src/computations/realtime_dict_custom_contract_test.mbt	619	fn	verify_q04_c1_d1_dict_and_custom_suite	10	Controller	create_fact,delete_fact,update_fact	1119,1145,1180,1190,1221,1253,1268,1317,1335,1348
+src/computations/realtime_dict_custom_contract_test.mbt	1707	fn	verify_d_c11_realtime_regressions	18	Controller	create_fact,create_relation,delete_fact,update_fact	1907,1916,1925,1927,1932,1954,1965,1977,1988,2005,2018,2032,2077,2093,2099,2108,2121,2130
+src/computations/realtime_dict_custom_contract_test.mbt	2182	fn	verify_d_c11_deps_and_custom_regressions	35	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	2752,2760,2770,2780,2789,2806,2819,2830,2835,2843,2852,2853,2854,2859,2872,2881,2896,2908,2914,2926,2934,2939,2944,2954,2969,2978,2987,3008,3019,3050,3066,3072,3081,3090,3099
+src/computations/realtime_dict_custom_contract_test.mbt	3172	fn	verify_d_c12_01_qualified_property_dep_lifecycle	26	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	3550,3564,3569,3574,3583,3592,3629,3658,3677,3690,3702,3703,3717,3732,3737,3750,3765,3781,3786,3791,3796,3803,3808,3813,3818,3827
+src/computations/realtime_dict_custom_contract_test.mbt	3838	fn	verify_d_c12_01_qualified_property_dep_acyclicity	8	Controller	create_fact,create_relation,update_fact	4014,4019,4024,4029,4038,4044,4045,4051
+src/computations/scoped_sequence_contract_test.mbt	29	fn	verify_q04_c2_q1_scoped_sequence_suite	37	Controller	create_fact,create_relation,update_fact	292,300,308,316,325,333,341,350,358,366,376,397,418,439,466,491,515,554,571,575,579,580,581,664,693,742,752,773,940,1117,1227,1231,1235,1240,1247,1275,1279
+src/computations/scoped_sequence_contract_test.mbt	1327	fn	verify_q04_c2_q2_custom_event_and_registry_suite	5	Controller	create_fact,update_fact	1604,1635,1656,1674,1732
+src/computations/scoped_sequence_contract_test.mbt	1965	test	"ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL"	6	Controller	create_fact	2075,2105,2120,2159,2254,2350
+src/computations/scoped_sequence_contract_test.mbt	2403	fn	verify_scoped_sequence_and_custom_reference_sweep	2	Controller	create_fact	2508,2596
+src/computations/scoped_sequence_contract_test.mbt	2646	fn	verify_d_c14_02_custom_use_last_value_clamp	6	Controller	create_fact,create_relation,update_fact,update_relation	3175,3180,3185,3194,3199,3205
+src/computations/scoped_sequence_host_boundary_test.mbt	277	fn	verify_r1_allowed_host_topologies	20	Controller	create_fact,create_relation,update_fact	1006,1026,1053,1067,1091,1108,1115,1144,1163,1164,1170,1195,1225,1237,1249,1260,1295,1744,1765,1798
+src/computations/scoped_sequence_host_boundary_test.mbt	2778	fn	verify_r1_allowed_host_reference_sweeper	4	Controller	create_fact,delete_fact,update_fact	2963,2989,3023,3213
+src/computations/state_machine_4d_routing_test.mbt	2	test	"200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing"	1	Controller	create_fact	167
+src/computations/state_machine_4d_routing_test.mbt	250	test	"200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys"	4	Controller	create_fact,update_fact	345,368,389,409
+src/computations/state_machine_contract_test.mbt	24	fn	verify_q04_c2_s1_state_machine_suite	17	Controller	create_fact,create_relation,delete_relation,update_fact,update_relation	501,509,660,670,690,701,706,711,750,787,998,1003,1008,1145,1164,1180,1253
+src/computations/state_machine_contract_test.mbt	1416	fn	verify_q04_c2_s2_entity_relation_state_machine_suite	2	Controller	create_fact	1895,1900
+src/computations/state_machine_contract_test.mbt	2077	fn	verify_state_machine_reference_sweep	1	Controller	create_fact	2262
+src/computations/state_machine_contract_test.mbt	2411	fn	verify_d_c14_01_relation_endpoint_trigger_match	14	Controller	create_fact,create_relation,delete_relation,update_relation	2845,2852,2859,2867,2877,2896,2916,2933,2947,2956,2965,2976,2989,3005
+src/computations/transform_contract_test.mbt	82	fn	verify_q04_c1_t1_data_track_suite	14	Controller	create_fact,create_relation,delete_fact,update_fact,update_relation	620,633,705,724,760,775,835,910,1026,1031,1042,1054,1062,1080
+src/computations/transform_contract_test.mbt	1121	fn	run_transform_data_track_reference_sweep	6	Controller	create_fact,delete_fact,update_fact	1436,1443,1460,1484,1495,1518
+src/computations/transform_contract_test.mbt	1746	fn	verify_q04_c2_t2_event_track_suite	10	Controller	create_fact,update_fact	2027,2052,2101,2140,2163,2184,2343,2348,2353,2360
+src/computations/transform_contract_test.mbt	2403	fn	verify_d_c11_transform_regressions	40	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	2664,2669,2674,2679,2684,2689,2690,2691,2692,2694,2702,2710,2711,2713,2718,2726,2731,2754,2777,2792,2803,2818,2837,2838,2845,3015,3024,3033,3083,3094,3117,3126,3141,3172,3186,3192,3201,3211,3218,3224
+src/computations/v211_transfer_cas_guard_test.mbt	7	fn	run_transfer_cas_guard_matrix	3	Controller	create_fact	270,404,462
+src/computations/v211_transfer_cas_guard_test.mbt	485	fn	run_multi_edge_ambiguity_and_precedence_case	8	Controller	create_fact,create_relation	859,872,885,897,923,979,983,987
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	20	fn	run_v21_def_init_case	5	Controller	create_fact	226,236,245,259,329
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	356	fn	run_v21_auto_create_host_matrix	7	Controller	create_fact,delete_fact,update_fact	631,658,714,744,830,837,857
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	1110	fn	run_v21_rsm_cas_guard_case	3	Controller	create_fact	1246,1250,1254
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	20	fn	run_mealy_rsm_case	18	Controller	create_fact,update_fact	209,221,240,242,249,268,273,281,299,317,338,365,370,378,399,407,426,445
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	478	test	"Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)"	5	Controller	create_fact	575,577,585,595,625
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	660	fn	run_atomic_init_rules_case	10	Controller	create_fact,create_facts_batch,create_relation	900,916,928,936,1054,1074,1092,1114,1118,1122
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	1145	fn	run_field_ref_e2e_case	4	Controller	create_fact,update_fact	1244,1248,1256,1298
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	1329	fn	run_shared_event_host_match_truth_table_case	10	Controller	create_fact,update_fact	1449,1457,1482,1487,1508,1518,1537,1542,1553,1572
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	1698	fn	run_real_db_not_null_ddl_parity_case	9	Controller	create_fact,create_facts_batch,create_relation	1996,2000,2058,2065,2072,2088,2092,2099,2106
+src/computations/v2_bool_agg_dual_counter_test.mbt	263	fn	run_bool_agg_witness_loss_probe	26	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	293,300,310,314,321,329,340,344,350,356,365,369,375,383,398,414,448,462,499,529,547,568,599,621,676,696
+src/computations/v2_bool_agg_dual_counter_test.mbt	733	test	"bool_agg persisted dual counters survive concurrent PostgreSQL ReadCommitted updates via FOR UPDATE"	4	Controller	create_fact,delete_fact	789,802,842,848
+src/computations/v2_extremum_contract_test.mbt	302	fn	run_v2_extremum_spy_suite	31	Controller	create_fact,delete_fact,update_fact	320,322,337,365,380,398,413,424,433,441,455,476,506,526,535,554,562,584,593,604,626,646,663,672,692,696,711,734,744,754,774
+src/computations/v2_extremum_contract_test.mbt	832	fn	run_v2_extremum_bindings_and_types_suite	14	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	1064,1076,1103,1119,1135,1183,1205,1232,1250,1257,1266,1268,1280,1297
+src/computations/v2_extremum_contract_test.mbt	1517	fn	run_v2_extremum_oracle_seed	10	Controller	create_fact,delete_fact,update_fact	1548,1668,1689,1715,1740,1758,1783,1791,1801,1811
+src/computations/v2_extremum_contract_test.mbt	1984	test	"v2 Extremum: bad-truth injection self-check (stale delete, spurious non-winner SELECT, Decimal Double truncation)"	4	Controller	create_fact,delete_fact	2029,2031,2039,2048
+src/computations/v2_keyed_groupby_contract_test.mbt	376	fn	run_v2_leaf_pushdown_and_r03_suite	9	Controller	create_fact,update_fact	391,392,430,455,473,483,506,536,592
+src/computations/v2_keyed_groupby_contract_test.mbt	611	fn	run_v2_r03_dynamic_downstream_suite	5	Controller	create_fact,update_fact	626,627,631,639,651
+src/computations/v2_keyed_groupby_contract_test.mbt	664	fn	run_v2_keyed_groupby_all_six_and_oracle_suite	14	Controller	create_fact,delete_fact,update_fact	685,692,703,735,750,765,824,856,906,961,1055,1076,1085,1101
+src/computations/v2_keyed_groupby_contract_test.mbt	1244	test	"v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility"	5	Controller	create_fact,update_fact	1318,1322,1329,1336,1375
+src/computations/v2_keyed_groupby_contract_test.mbt	1438	test	"v2: bad-truth injection self-check (oracle & SQL spy discrimination)"	8	Controller	create_fact,update_fact	1448,1455,1464,1479,1564,1565,1566,1576
+src/computations/v2_keyed_groupby_contract_test.mbt	1601	test	"v2: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)"	11	Controller	create_fact,delete_fact,update_fact	1681,1688,1695,1713,1742,1750,1758,1766,1774,1793,1797
+src/computations/v2_keyed_projection_contract_test.mbt	328	test	"v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation"	4	Controller	create_fact	374,424,466,546
+src/computations/v2_keyed_projection_contract_test.mbt	621	fn	run_v2_kp_entity_spy_contract	14	Controller	create_fact,delete_fact,update_fact	644,663,691,703,714,741,768,790,819,838,856,875,895,918
+src/computations/v2_keyed_projection_contract_test.mbt	1202	fn	run_v2_kp_relation_deps_and_cascade_contract	9	Controller	create_fact,delete_fact,update_fact	1335,1368,1408,1442,1449,1456,1473,1500,1519
+src/computations/v2_keyed_projection_contract_test.mbt	1959	fn	run_v2_kp_oracle_seed	7	Controller	create_fact,delete_fact,update_fact	1981,2026,2046,2092,2144,2167,2175
+src/computations/v2_keyed_projection_contract_test.mbt	2301	test	"v2 KeyedProjection: bad-truth injection self-check (multiplicity drop, PK id change, Decimal Double truncation)"	3	Controller	create_fact	2313,2317,2329
+src/computations/v2_keyed_projection_contract_test.mbt	2437	fn	run_v2_kp_adversarial_edge_cases	12	Controller	create_fact,create_relation,delete_fact,update_fact	2672,2679,2691,2710,2737,2744,2751,2766,2784,2793,2800,2814
+src/computations/v2_lookup_contract_test.mbt	284	fn	run_v2_lookup_spy_suite	26	Controller	create_fact,delete_fact,update_fact	303,315,326,338,346,359,399,432,455,490,548,563,575,590,602,610,621,698,723,748,775,784,799,819,826,841
+src/computations/v2_lookup_contract_test.mbt	1175	fn	run_v2_lookup_topology_matrix	36	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	1186,1196,1206,1213,1220,1255,1302,1320,1341,1346,1351,1363,1364,1377,1382,1399,1400,1417,1427,1459,1466,1492,1508,1512,1516,1524,1537,1544,1553,1567,1581,1586,1598,1606,1619,1632
+src/computations/v2_lookup_contract_test.mbt	1790	fn	run_v2_lookup_cascade_suite	8	Controller	create_fact,delete_fact,update_fact	1798,1800,1805,1812,1823,1844,1865,1883
+src/computations/v2_lookup_contract_test.mbt	2451	fn	run_v2_lookup_oracle_seed	12	Controller	create_fact,delete_fact,update_fact	2471,2490,2523,2543,2553,2567,2590,2605,2614,2629,2640,2648
+src/computations/v2_lookup_contract_test.mbt	2757	test	"v2 Lookup: bad-truth injection self-check (stale field bleed, historical target spurious UPDATE, Decimal Double truncation)"	4	Controller	create_fact,update_fact	2838,2842,2846,2851
+src/computations/v2_lookup_contract_test.mbt	2902	test	"v2 Lookup: Controller::dispatch consolidated single RecordPatch event, Pass 5 host(ptr_key) index & Pass 6 ReadCommitted (SQLite & Postgres)"	3	Controller	create_fact	2999,3008,3017
+src/computations/v2_pg_concurrency_stress_test.mbt	37	test	"v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention"	4	Controller	create_fact	167,177,187,204
+src/computations/v2_pg_concurrency_stress_test.mbt	425	test	"v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum-delete vs new-extremum-insert cross-contention"	3	Controller	create_fact	546,550,563
+src/computations/v2_pg_concurrency_stress_test.mbt	695	test	"v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race"	3	Controller	create_fact,delete_fact	1001,1067,1079
+src/computations/v2_pg_concurrency_stress_test.mbt	1104	test	"v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateMachine CAS / version / fence contention"	4	Controller	create_fact	1304,1378,1447,1570
+src/computations/v2_pg_concurrency_stress_test.mbt	1616	test	"v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequence_range multi-task zero-overlap & seamless union"	1	Controller	create_fact	1687
+src/computations/v2_pg_concurrency_stress_test.mbt	2088	test	"v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Relation-host Every/Any/Average dual-counter lock zero drift"	17	Controller	create_fact,create_relation,delete_fact	2266,2270,2274,2284,2292,2314,2320,2390,2402,2408,2452,2459,2467,2482,2493,2497,2503
+src/computations/v2_record_state_machine_contract_test.mbt	43	test	"v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)"	3	Controller	create_fact	213,224,238
+src/computations/v2_record_state_machine_contract_test.mbt	318	test	"v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)"	3	Controller	create_fact	538,652,654
+src/computations/v2_record_state_machine_contract_test.mbt	694	test	"v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)"	3	Controller	create_fact	845,852,859
+src/computations/v2_record_state_machine_contract_test.mbt	995	test	"v2 RecordStateMachine: conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)"	2	Controller	create_fact	1159,1164
+src/computations/v2_record_state_machine_contract_test.mbt	1388	test	"v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)"	3	Controller	create_fact,create_relation	1500,1504,1508
+src/computations/v2_record_state_machine_contract_test.mbt	1657	test	"v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)"	3	Controller	create_fact,update_fact	1866,1871,1949
+src/computations/v2_record_state_machine_contract_test.mbt	2064	test	"v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)"	4	Controller	create_fact,update_fact	2213,2256,2322,2391
+src/computations/v2_record_state_machine_contract_test.mbt	2465	test	"v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)"	7	Controller	create_fact,delete_fact,update_fact	2599,2603,2611,2625,2636,2656,2674
+src/computations/v2_record_state_machine_fuzz_test.mbt	954	fn	run_v2_rsm_fuzz_seed	5	Controller	create_fact,update_fact	988,992,1003,1032,1117
+src/computations/v2_relational_ivm_generative_fuzz_test.mbt	1630	fn	run_v2_ivm_fuzz_seed	18	Controller	create_fact,delete_fact,update_fact	1652,1659,1666,1677,1737,1763,1781,1797,1812,1825,1842,1854,1874,1882,1903,1921,1937,1947
+src/computations/v2_routing_and_realtime_perf_test.mbt	265	test	"realtime_broadcast_recompute_scans_due_hosts"	3	Controller	create_fact	337,344,351
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	296	fn	verify_m032_scoped_sequence_range_suite	16	Controller	create_fact,create_relation	458,466,474,483,487,493,500,548,583,643,664,710,742,746,750,760
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1057	test	"ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap"	1	Controller	create_fact	1146
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1164	fn	verify_m032_realtime_schedule_timer_suite	9	Controller	create_fact,create_relation,update_fact	1395,1404,1434,1455,1498,1517,1522,1597,1663
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1681	fn	verify_m032_realtime_no_hook_compat	1	Controller	create_fact	1739
+src/declaration_taboo_fuzz_test.mbt	492	fn	registered_taboo_cells	2	Controller	create_fact,update_fact	1639,1647
+src/declaration_taboo_fuzz_test.mbt	3960	fn	registered_legal_twin_cells	19	Controller	create_fact,update_fact	3989,3997,4077,4086,4101,4241,4326,4336,4352,4418,4425,4432,4444,4578,4792,4800,4823,4989,4997
+src/dedicated_event_entity_erase_test.mbt	76	fn	dee_run	1	Controller	create_fact	84
+src/dedicated_event_entity_erase_test.mbt	165	fn	dee_tail_run	1	Controller	create_fact	176
+src/dedicated_event_entity_erase_test.mbt	296	fn	dee_pii_seed	1	Controller	create_fact	298
+src/event_folded_erase_test.mbt	477	fn	efe_seed	2	Controller	create_fact	479,485
+src/event_folded_erase_test.mbt	939	fn	efe_view_run	1	Controller	create_fact	986
+src/explicit_record_id_facade_test.mbt	181	fn	run_explicit_record_id_e2e	5	Controller	create_fact,update_fact	251,259,266,284,360
+src/external_process_coownership_facade_test.mbt	7	fn	run_external_process_coownership_facade_case	1	ManagedRuntime	create_fact	182
+src/facade_test.mbt	5	test	"top-level @axiom facade exercises all 7 subpackages end-to-end"	4	Controller	create_fact	532,540,547,694
+src/facade_test.mbt	931	test	"@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts"	1	Controller	create_fact	1147
+src/facade_test.mbt	1192	test	"top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts"	1	Controller	create_fact	1275
+src/facade_test.mbt	1343	test	"top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics"	3	ManagedRuntime	create_fact	1379,1491,1495
+src/facade_test.mbt	1711	test	"facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation"	3	ManagedRuntime	create_fact,create_facts_batch	1931,1940,1945
+src/facade_test.mbt	2080	test	"top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest"	1	ManagedRuntime	create_fact	2420
+src/filtered_views_cascade_test.mbt	421	fn	verify_f3_filtered_views_reactive_cascade	13	Controller	create_fact,create_relation,update_fact,update_relation	539,546,555,564,573,686,696,736,764,837,854,868,884
+src/filtered_views_cascade_test.mbt	1137	fn	verify_f3_defect_c3_04_count_all_bindings	10	Controller	create_fact,create_relation,delete_relation,update_fact	1173,1180,1187,1194,1202,1212,1221,1286,1300,1328
+src/full_stack_parity_e2e_test.mbt	954	fn	run_fulfillment_parity_scenario	11	Controller	create_fact,create_relation	991,998,1005,1017,1049,1056,1259,1265,1271,1447,1522
+src/handler_closure_facade_test.mbt	6	fn	run_handler_closure_facade_e2e	1	Controller	create_fact	78
+src/insert_time_rsm_initial_state_write_api_test.mbt	87	fn	itrsw_run	4	Controller	create_fact	143,147,151,155
+src/interaction_event_row_erasure_effects_test.mbt	368	fn	iee_seed_events	1	Controller	create_fact	371
+src/interaction_event_row_erasure_effects_test.mbt	384	fn	iee_seed_fact_twins	1	Controller	create_fact	387
+src/interaction_event_row_erasure_effects_test.mbt	703	fn	iee_unmatched_run	1	Controller	create_fact	725
+src/merged_and_downstream_freeze_test.mbt	317	fn	verify_m1_controller_and_counts_suite	4	Controller	create_fact,delete_fact,update_fact	395,408,450,461
+src/merged_and_downstream_freeze_test.mbt	494	fn	verify_d1_downstream_freeze_suite	5	Controller	create_fact,create_relation,update_relation	726,730,818,834,841
+src/merged_and_downstream_freeze_test.mbt	911	fn	verify_m2_merged_relation_and_common_derived_suite	8	Controller	create_fact,create_relation,delete_relation,update_relation	1046,1064,1068,1075,1104,1126,1149,1166
+src/merged_and_downstream_freeze_test.mbt	1313	fn	verify_c5_runtime_and_count_regressions_suite	19	Controller	create_fact,create_relation,delete_fact,update_fact,update_relation	1394,1398,1404,1420,1433,1446,1461,1585,1590,1600,1625,1654,1668,1683,1688,1704,1794,1802,1815
+src/merged_and_downstream_freeze_test.mbt	1853	fn	verify_c6_view_reentry_regressions_suite	16	Controller	create_fact,create_relation,delete_relation,update_fact,update_relation	2058,2063,2068,2075,2084,2115,2120,2121,2144,2153,2158,2159,2179,2200,2205,2210
+src/merged_default_precedence_test.mbt	44	fn	mdp_entity_case	2	Controller	create_fact	72,73
+src/merged_default_precedence_test.mbt	83	fn	mdp_relation_case	3	Controller	create_fact,create_relation	135,140,146
+src/mesh_reference_archetype_test.mbt	1750	fn	run_mesh_loops_1_and_2	7	Controller	create_fact,delete_fact,update_fact	2215,2374,2447,2465,2487,2724,2772
+src/mesh_reference_archetype_test.mbt	2955	test	"Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS"	3	Controller	create_fact,update_fact	3025,3080,3171
+src/migration/diff_contract_wbtest.mbt	265	fn	run_c1_d1_suite	9	Controller	create_fact,create_relation	932,936,1669,1677,1684,1965,1969,1973,1981
+src/migration/diff_contract_wbtest.mbt	2219	fn	run_c1_d2_suite	11	Controller	create_fact,create_relation	2247,2255,2263,2271,2275,2281,2282,2427,2507,2544,2687
+src/migration/execution_contract_wbtest.mbt	395	fn	run_e1_suite_on_driver	19	Controller	create_fact,create_relation,delete_fact,update_fact	412,422,501,525,533,542,550,648,667,703,711,737,752,775,790,835,918,925,932
+src/migration/execution_contract_wbtest.mbt	1053	fn	run_e1_drop_empty_table_with_non_null_on_driver	1	Controller	create_fact	1077
+src/migration/execution_contract_wbtest.mbt	1116	fn	run_e1_entity_identity_on_conflict_recompute_on_driver	4	Controller	create_fact	1166,1170,1175,1179
+src/migration/execution_contract_wbtest.mbt	1367	test	"dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL"	3	Controller	create_fact	1456,1463,1470
+src/migration/execution_contract_wbtest.mbt	2324	fn	run_e2_backfill_and_filtered_on_driver	10	Controller	create_fact,create_relation,delete_fact	2343,2347,2351,2358,2364,2375,2385,2395,2564,2602
+src/migration/execution_contract_wbtest.mbt	2617	fn	run_e2_transform_and_takeover_on_driver	8	Controller	create_fact,create_relation	2665,2670,2678,2690,2694,2698,2699,2859
+src/migration/execution_contract_wbtest.mbt	2878	fn	run_e2_scoped_sequence_on_driver	13	Controller	create_fact,delete_fact	2888,2892,2898,2907,2916,2940,2962,2975,2993,3011,3057,3077,3108
+src/migration/execution_contract_wbtest.mbt	3128	fn	run_e2_async_invalidation_on_driver	2	Controller	create_fact	3179,3183
+src/migration/execution_contract_wbtest.mbt	3322	fn	run_e2_like_wildcard_cache_isolation_on_driver	4	Controller	create_fact	3382,3387,3394,3427
+src/migration/execution_contract_wbtest.mbt	3451	fn	run_e2_async_lifecycle_transitions_on_driver	4	Controller	create_fact	3506,3587,3655,3752
+src/migration/kill_resume_contract_wbtest.mbt	698	fn	k1_seed_v1_database	8	Controller	create_fact	706,714,725,736,747,764,771,778
+src/migration/kill_resume_contract_wbtest.mbt	1110	fn	k1_verify_post_resume_attach_and_live_writes	6	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	1133,1138,1178,1186,1201,1202
+src/migration/kill_resume_contract_wbtest.mbt	1218	fn	k1_build_fresh_install_v2_twin_snapshot	8	Controller	create_fact	1235,1244,1256,1266,1276,1290,1297,1304
+src/migration/kill_resume_contract_wbtest.mbt	1333	fn	run_k1_suite_on_backend	1	Controller	create_fact	1999
+src/migration/migration_destructive_fuzz_wbtest.mbt	581	fn	run_destructive_fuzz_seed	22	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	659,669,677,681,694,709,721,738,745,749,754,761,765,784,785,786,788,1257,1574,1664,1689,1707
+src/migration/migration_destructive_fuzz_wbtest.mbt	1739	fn	run_v2_destructive_variant	8	Controller	create_fact	1824,1994,2151,2306,2597,2749,2769,2928
+src/migration/migration_generative_fuzz_wbtest.mbt	531	fn	run_generative_fuzz_seed	18	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	586,604,626,644,673,694,897,911,1124,1138,1190,1206,1213,1222,1246,1270,1274,1349
+src/migration/migration_generative_fuzz_wbtest.mbt	2312	fn	run_v2_modular_generative_fuzz_seed	9	Controller	create_fact,update_fact	2418,2480,2515,3292,3352,3389,3459,3527,3530
+src/migration/migration_qualification_wbtest.mbt	47	fn	q1_run_qualification_on_backend	1	Controller	create_fact	280
+src/migration/public_api_test.mbt	4	test	"migration public API black-box lifecycle (V1->V2)"	1	Controller	create_fact	57
+src/migration/setup_acceptance_contract_wbtest.mbt	179	fn	run_setup_acceptance_suite	1	Controller	create_fact	285
+src/migration/state_machine_and_audit_contract_wbtest.mbt	422	fn	run_c2_e3_suite	23	Controller	create_fact,create_relation	451,455,461,466,470,477,481,596,603,610,614,658,749,756,807,812,819,918,943,948,1241,1246,1253
+src/migration/state_machine_and_audit_contract_wbtest.mbt	1283	fn	run_c2_e3_def_c7_02_regressions	17	Controller	create_fact,create_relation	1405,1410,1415,1589,1619,1623,1748,1753,1758,1762,1766,1767,1768,2046,2050,2054,2059
+src/migration/state_machine_and_audit_contract_wbtest.mbt	2193	fn	run_c2_e4_suite	27	Controller	create_fact,create_relation	2296,2303,2310,2479,2577,2584,2593,2597,2601,2605,2606,2607,2608,2612,2616,2622,2780,2871,2875,3007,3011,3338,3342,3346,3350,3354,3358
+src/migration/state_machine_and_audit_contract_wbtest.mbt	3521	fn	run_c2_e4_def_c7_01_regressions	18	Controller	create_fact,create_relation	3624,3628,3641,3645,3773,3777,3782,3786,3790,3795,3981,3985,3998,4002,4080,4084,4090,4094
+src/migration/state_machine_and_audit_contract_wbtest.mbt	4119	fn	run_c2_e3_def_c8_01_regressions	15	Controller	create_fact,create_relation	4223,4228,4233,4336,4341,4346,4472,4477,4482,4653,4658,4662,4666,4668,4670
+src/migration/state_machine_and_audit_contract_wbtest.mbt	4793	fn	run_c2_e4_def_c8_02_regressions	32	Controller	create_fact,create_relation	4897,4902,4917,4921,4925,4930,4935,4940,4989,4993,4999,5003,5008,5200,5205,5218,5222,5226,5231,5239,5243,5247,5251,5256,5261,5266,5271,5276,5281,5288,5295,5497
+src/migration/state_machine_and_audit_contract_wbtest.mbt	5529	fn	run_c2_e4_def_c10_01_regressions	22	Controller	create_fact,create_relation	5642,5647,5654,5670,5674,5678,5683,5688,5693,5745,5749,5756,5765,5769,5774,5910,5914,5918,6145,6149,6153,6159
+src/migration/v2_bool_agg_backfill_wbtest.mbt	22	fn	run_bool_agg_migration_takeover_and_incremental	6	Controller	create_fact,delete_fact	52,61,73,80,317,332
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	288	test	"PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)"	8	Controller	create_fact,create_relation,update_fact	301,306,312,323,334,345,530,627
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	857	fn	run_c02_02_sqlite_promotion_suite	9	Controller	create_fact,create_relation	867,879,891,903,911,915,1154,1178,1222
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	1236	test	"SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume"	4	Controller	create_fact	1271,1333,1344,1427
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	1486	fn	run_c02_03_lossy_blocking_matrix	1	Controller	create_fact	1505
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	1614	test	"Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)"	1	Controller	create_fact	1638
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	1776	test	"SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique"	15	Controller	create_fact,create_relation	1796,1895,1903,2006,2014,2022,2026,2102,2110,2114,2214,2221,2228,2291,2300
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	2885	fn	run_c02_04_takeover_with_backfill_on_driver	35	Controller	create_fact,update_fact	2904,2912,2923,2933,2943,2996,3001,3006,3017,3025,3033,3040,3047,3051,3056,3061,3113,3123,3133,3141,3175,3183,3195,3199,3203,3211,3219,3227,3284,3363,3390,3397,3479,3486,3504
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	3527	fn	run_c02_05_takeover_preserve_existing_on_driver	17	Controller	create_fact,delete_fact,update_fact	3544,3552,3561,3570,3603,3628,3655,3665,3676,3684,3751,3771,3787,3815,3825,3874,3884
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	3918	fn	run_c02_06_takeover_negative_guards_on_driver	10	Controller	create_fact	3934,4024,4090,4192,4200,4318,4354,4364,4413,4541
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt	4578	fn	run_def02_single_property_rsm_on_driver	11	Controller	create_fact,update_fact	4692,4767,4810,4840,4929,4950,4954,4961,4989,5024,5051
+src/migration/v2_migration_lock_contract_wbtest.mbt	198	test	"PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control"	2	Controller	create_fact	215,222
+src/migration/v2_migration_lock_contract_wbtest.mbt	426	test	"SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity"	4	Controller	create_fact	458,465,834,861
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	387	fn	run_rsm_state_graph_mapping_suite	13	Controller	create_fact	399,404,409,414,419,426,434,442,450,458,466,474,612
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	798	fn	run_rsm_relation_state_graph_mapping_suite	6	Controller	create_fact,create_relation	810,814,818,821,822,825
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	951	fn	run_hierarchy_match_migration_suite	6	Controller	create_fact	962,969,977,985,993,1000
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	1264	test	"pg_max_connections_1_migration_advisory_lock avoids pool starvation and leaks zero backend connections"	1	Controller	create_fact	1321
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	482	fn	run_c02_07_fact_defaults_on_driver	11	Controller	create_fact,delete_fact,update_fact	498,505,512,527,574,581,588,596,649,661,669
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	1259	fn	c0207_seed_whitebox_matrix_data	17	Controller	create_fact,create_relation	1263,1273,1283,1299,1307,1308,1316,1324,1339,1357,1375,1397,1415,1433,1454,1474,1492
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	1513	fn	run_c02_07_whitebox_matrix_on_driver	5	Controller	create_fact,delete_fact,update_fact	1680,1685,1691,1710,1718
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	1888	fn	run_c02_07_fallback_safety_on_driver	20	Controller	create_fact,create_relation	1910,1917,1924,1931,1938,1946,1947,1955,1956,1964,2010,2017,2024,2032,2040,2048,2049,2057,2058,2066
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	2259	fn	run_c02_07_m2m_and_takeover_on_driver	13	Controller	create_fact,create_relation,delete_relation,update_fact	2281,2289,2297,2305,2325,2326,2327,2328,2329,2330,2431,2439,2440
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	2505	fn	run_c02_07_def03_large_dec_avg_on_driver	8	Controller	create_fact	2586,2593,2601,2609,2617,2626,2634,2642
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	2715	test	"PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)"	8	Controller	create_fact	2862,2869,2877,2886,2895,2905,2914,2923
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	3019	test	"SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy"	8	Controller	create_fact	3104,3111,3146,3153,3326,3335,3369,3378
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	3416	fn	run_c02_07_def05_lookup_jt_filtered_on_driver	7	Controller	create_fact,create_relation	3499,3507,3516,3524,3531,3532,3533
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	3854	fn	c0208_seed_data	5	Controller	create_fact,create_relation	3861,3869,3876,3907,3917
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	4350	fn	c0209_seed_jobs	3	Controller	create_fact	4357,4382,4384
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	4396	fn	run_c02_09_batched_kill_resume	2	Controller	create_fact	4606,4613
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	4731	fn	run_c02_09_exact_multiple_takeover_resume	2	Controller	create_fact	4834,4971
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	5024	fn	run_c02_10_atomic_guards_on_driver	3	Controller	create_fact	5121,5277,5440
+src/now_ms_default_insert_paths_test.mbt	319	fn	nmd_controller_run	6	Controller	create_fact,create_facts_batch,create_relation	322,323,324,328,337,340
+src/now_ms_default_insert_paths_test.mbt	708	fn	nmd_keyed_run	2	Controller	create_fact,update_fact	713,730
+src/now_ms_default_insert_paths_test.mbt	1183	fn	nmd_host_run	3	Controller	create_fact	1224,1227,1228
+src/now_ms_default_insert_paths_test.mbt	1251	fn	nmd_relation_transform_run	2	Controller	create_fact	1327,1332
+src/now_ms_default_insert_paths_test.mbt	1523	fn	nmd_ordering_run	6	Controller	create_fact,create_facts_batch	1534,1535,1551,1575,1583,1592
+src/now_ms_default_insert_paths_test.mbt	1617	fn	nmd_merged_run	3	Controller	create_fact	1643,1645,1646
+src/now_ms_default_insert_paths_test.mbt	1654	fn	nmd_merged_relation_run	4	Controller	create_fact,create_relation	1698,1703,1710,1716
+src/now_ms_migration_rebuild_test.mbt	85	fn	nmr_run	1	Controller	create_fact	97
+src/perceus_stress_test.mbt	292	fn	run_perceus_v2_lifecycle_iteration	2	Controller	create_fact	396,467
+src/pg_full_stack_transactions_e2e_test.mbt	117	fn	run_full_stack_tx_e2e	1	Controller	create_fact	239
+src/pg_retention_and_atomic_test.mbt	242	fn	run_retention_suite_on_driver	17	Controller	create_fact	253,260,271,281,290,298,307,334,344,355,367,378,389,400,412,437,644
+src/pg_retention_and_atomic_test.mbt	717	fn	run_real_dict_interop_on_driver	1	Controller	create_fact	787
+src/runtime/async_hook_test.mbt	60	test	"AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths"	2	Controller	create_fact,delete_fact	87,89
+src/runtime/external_process_coownership_guard_test.mbt	28	fn	run_ep_coownership_guard_matrix	4	Controller	create_fact,create_facts_batch,update_fact	551,567,582,747
+src/runtime/external_process_coownership_guard_test.mbt	807	fn	run_merged_ep_member_rsm_version_guard_case	1	Controller	update_fact	1082
+src/runtime/pg_business_tx_and_post_commit_test.mbt	1336	fn	run_q02_c3_r6_suite	1	Controller	create_fact	1502
+src/runtime/pg_transaction_protocol_test.mbt	520	test	"Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)"	2	Controller	create_fact	593,601
+src/runtime/pg_transaction_protocol_test.mbt	902	test	"AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL"	4	Controller	create_fact	910,947,993,1052
+src/runtime/runtime_test.mbt	935	test	"DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions"	10	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	1005,1009,1019,1038,1055,1070,1083,1101,1113,1157
+src/runtime/runtime_test.mbt	1171	test	"ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order"	1	Controller	delete_fact	1465
+src/runtime/runtime_test.mbt	1773	test	"DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations"	9	Controller	create_fact,update_fact	1876,1881,1888,1901,1919,1936,1954,1971,1989
+src/runtime/runtime_test.mbt	2574	test	"Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically"	1	Controller	create_fact	2641
+src/runtime/setup_hook_and_hard_delete_test.mbt	251	test	"SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly"	1	Controller	create_fact	292
+src/runtime/setup_hook_and_hard_delete_test.mbt	340	test	"_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order"	9	Controller	create_fact,create_relation,update_fact,update_relation	486,492,497,501,502,506,509,537,548
+src/runtime/v21_erase_subject_compliance_test.mbt	94	fn	verify_multi_subject_bucketing_isolation	8	Controller	create_fact,create_relation	171,180,192,204,216,229,238,247
+src/runtime/v21_erase_subject_compliance_test.mbt	440	fn	verify_pseudonymize_rsm_and_external_process_columns	1	Controller	create_fact	588
+src/runtime/v21_erase_subject_compliance_test.mbt	658	fn	verify_external_blob_and_context_hook_contract	4	Controller	create_fact,create_relation	746,758,781,794
+src/runtime/v21_erase_subject_compliance_test.mbt	993	fn	verify_external_blob_delete_error_propagates	2	Controller	create_fact	1024,1031
+src/runtime/v21_erase_subject_compliance_test.mbt	1060	fn	verify_action_relation_write_secret_sanitization	2	Controller	create_fact	1111,1118
+src/runtime/v21_post_commit_auto_erase_internal_test.mbt	115	fn	run_post_commit_borrow_suite	1	Controller	create_fact	175
+src/runtime/v21_post_commit_auto_erase_internal_test.mbt	307	fn	run_same_tx_auto_erase_and_blob_lifecycle_suite	1	Controller	create_fact	449
+src/runtime/v21_post_commit_auto_erase_internal_test.mbt	804	fn	run_internal_visibility_suite	1	Controller	create_fact	874
+src/runtime/v21_schema_codec_test.mbt	253	fn	run_runtime_codec_e2e	1	Controller	create_fact	283
+src/runtime/v21_schema_codec_test.mbt	690	fn	run_runtime_merged_codec_dispatch_e2e	1	Controller	create_fact	722
+src/runtime/v21_transactional_audit_test.mbt	176	fn	run_tx_audit_single_dispatch_suite	4	Controller	create_fact,update_fact	185,195,205,431
+src/runtime/v21_transactional_audit_test.mbt	576	fn	run_tx_audit_business_tx_suite	1	Controller	create_fact	584
+src/runtime/v21_vector_and_lookup_hydration_test.mbt	183	test	"v2.1 runtime vector distance: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract"	4	Controller	create_fact	191,265,278,291
+src/runtime/v21_vector_and_lookup_hydration_test.mbt	593	fn	run_rt_hydrate_suite	4	Controller	create_fact	600,611,621,636
+src/runtime/v2_compliance_secret_pii_test.mbt	479	fn	verify_secret_full_channel_redaction	1	Controller	create_fact	793
+src/runtime/v2_compliance_secret_pii_test.mbt	1659	fn	verify_erase_subject_end_to_end	1	Controller	create_fact	1919
+src/runtime/v2_hierarchy_retention_audit_test.mbt	395	test	"AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)"	9	Controller	create_fact,update_fact	439,448,457,466,503,512,521,530,593
+src/runtime/v2_hierarchy_retention_audit_test.mbt	661	test	"Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4"	3	Controller	create_fact	756,764,772
+src/runtime/v2_hierarchy_retention_audit_test.mbt	859	test	"Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4"	3	Controller	create_fact	952,962,972
+src/runtime/v2_hierarchy_retention_audit_test.mbt	1181	test	"regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4"	4	Controller	create_fact,create_relation	1258,1267,1276,1283
+src/runtime/v2_hierarchy_retention_audit_test.mbt	1517	test	"dynamic_hierarchy_lock_pg_concurrency"	1	Controller	create_fact	1569
+src/runtime/v2_properties_and_routing_test.mbt	247	test	"Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event"	5	Controller	create_fact,update_fact	631,640,672,683,708
+src/runtime/v2_properties_and_routing_test.mbt	866	test	"RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties"	6	Controller	create_fact,create_relation,update_fact,update_relation	1036,1040,1051,1073,1092,1113
+src/runtime/v2_properties_and_routing_test.mbt	1363	test	"4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback"	3	Controller	create_fact,update_fact	1428,1436,1445
+src/runtime/v2_properties_and_routing_test.mbt	1613	test	"External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members"	10	Controller	create_fact,update_fact	1724,1729,1734,1743,1760,1766,1788,1808,1829,1849
+src/runtime/v2_properties_and_routing_test.mbt	1918	fn	run_d_c7_01_invariant_c_on_driver	8	Controller	create_fact,create_relation	2152,2168,2188,2193,2203,2221,2225,2236
+src/runtime/v2_runtime_contracts_test.mbt	709	test	"ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion"	6	Controller	create_fact	773,784,795,806,994,1052
+src/runtime/v2_runtime_contracts_test.mbt	1886	test	"ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity"	9	Controller	create_fact,create_relation	2015,2024,2033,2042,2043,2045,2053,2055,2062
+src/runtime/v2_update_policy_pushdown_test.mbt	365	fn	run_runtime_update_policy_pushdown_suite	13	Controller	create_fact,update_fact	404,416,474,490,566,613,631,638,686,698,710,767,778
+src/runtime/v2_update_policy_pushdown_test.mbt	1106	fn	run_rt_policy_oracle_with_fault	3	Controller	create_fact,update_fact	1118,1136,1151
+src/v211_transfer_cas_guard_e2e_test.mbt	9	fn	run_heterogeneous_transfer_cas_guard_e2e	4	Controller	create_fact,update_fact	276,405,522,532
+src/v212_outbox_edge_rsm_e2e_test.mbt	22	fn	run_v212_rsm_and_ep_outbox_edge_e2e	5	Controller	create_fact,update_fact	211,221,241,270,319
+src/v21_batch_create_and_facade_test.mbt	9	fn	run_batch_create_full_stack	4	Controller	create_facts_batch	143,155,159,281
+src/v21_batch_create_and_facade_test.mbt	328	fn	run_batch_260_benchmark	4	Controller	create_fact,create_facts_batch	386,400,403,439
+src/v21_batch_create_and_facade_test.mbt	474	test	"top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config"	1	Controller	create_facts_batch	527
+src/v21_codec_and_rich_read_facade_test.mbt	92	test	"v2.1 facade: schema codec, idempotent replay, exists semi-join, and ManagedRuntime forwarding on SQLite"	2	ManagedRuntime	create_fact	113,200
+src/v21_codec_and_rich_read_facade_test.mbt	280	test	"v2.1 facade: ManagedRuntime vector distance projection and HnswIterativeScan on PostgreSQL"	2	ManagedRuntime	create_fact	288,303
+src/v21_codec_and_rich_read_facade_test.mbt	540	fn	run_facade_merged_codec_e2e	1	ManagedRuntime	create_fact	571
+src/v21_erase_subject_rsm_ep_test.mbt	33	fn	verify_e2e_rsm_ep_outbox_blob_pseudonymize	2	ManagedRuntime	create_fact	229,236
+src/v21_mealy_rsm_facade_test.mbt	8	fn	run_v21_mealy_facade_case	3	Controller	create_fact	122,138,153
+src/v21_post_commit_internal_defer_facade_test.mbt	2	fn	run_v21_post_commit_internal_defer_facade_e2e	2	Controller	create_fact	67,74
+src/v21_record_reader_and_policy_test.mbt	204	fn	run_record_reader_all_8_types_suite	4	Controller,ManagedRuntime	create_fact,create_relation	380,388,396,403
+src/v21_record_reader_and_policy_test.mbt	567	fn	run_policy_decision_and_action_rejected_suite	1	ManagedRuntime	create_fact	1033
+src/v21_related_record_lock_test.mbt	433	fn	run_related_lock_functional_parity	5	Controller	create_fact	442,452,463,715,723
+src/v21_related_record_lock_test.mbt	784	test	"PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence"	7	Controller	create_fact,delete_fact,update_fact	798,806,814,1141,1191,1203,1261
+src/v2_patch_and_rsm_contracts_test.mbt	20	fn	run_patch_eval_div_mod_zero_parity_suite	4	Controller	create_fact	446,469,492,503
+src/v2_patch_and_rsm_contracts_test.mbt	678	fn	run_target_lookup_key_rsm_suite	2	Controller	create_fact	819,826
+src/v2_patch_and_rsm_contracts_test.mbt	923	fn	run_relation_rsm_sql_where_cas_suite	5	Controller	create_fact,create_relation	1052,1056,1060,1190,1194
+src/v2_patch_and_rsm_contracts_test.mbt	1264	fn	run_computation_context_encapsulation_negative_suite	3	Controller	create_fact	1512,1522,1548
+src/v2_routing_realtime_hierarchy_e2e_test.mbt	113	test	"realtime_targeted_wakeup_no_full_scan"	3	Controller	create_fact	226,237,244
+src/vertical_spine_e2e_test.mbt	1188	test	"e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence"	5	Controller	create_fact	1222,1229,1236,1243,1247
+src/vertical_spine_e2e_test.mbt	1728	test	"e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift"	3	Controller	create_fact	1749,1756,1763
+src/vertical_spine_e2e_test.mbt	2083	test	"e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs"	12	Controller	create_fact,create_relation,delete_fact,delete_relation,update_fact	2265,2270,2278,2294,2311,2325,2357,2370,2381,2397,2428,2438
+src/vertical_spine_e2e_test.mbt	2457	test	"e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency"	2	Controller	create_fact	2470,2477
+src/async_computations/scheduled_trigger_test.mbt	829	fn	run_c02_01_ddl_status_and_plan_driven_suite	1	Controller	create_fact	926

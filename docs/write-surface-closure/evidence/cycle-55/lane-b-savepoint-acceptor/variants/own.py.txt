@@ -1,0 +1,75 @@
+import sys
+B='src/runtime/business_transaction.mbt'
+N,J,C='src/driver/pg_native.mbt','src/driver/pg_js.mbt','src/driver/pg_common.mbt'
+R='src/runtime/business_transaction'
+BT=' '.join(R+x for x in ['_savepoint_scope_test.mbt','_running_dispatch_test.mbt','_running_read_test.mbt','_scope_kept_test.mbt','_cancelled_test.mbt','_scope_lifecycle_test.mbt','_known_secrets_test.mbt'])
+CO='src/runtime/commit_answered_by_rollback_test.mbt src/driver/commit_answered_by_rollback_test.mbt'
+def trunc(what,n): return [(B,f'      truncate_array(self.{what}, saved_{n}_len)\n','')]
+OCC='''  self.assert_usable()
+  if self.state.reading > 0 {
+'''
+CLOSE='''        inner.closed = true
+        if inner.occupant is Some(_) {
+          self.state.aborted = true
+        }
+'''
+V={
+ # the scope around an open savepoint may still be read
+ 'A1-around-may-be-read':([(B,'''  self.assert_usable()
+  self.state.reading = self.state.reading + 1
+''','''  if !(self.occupant is Some(Savepoint)) || self.state.aborted || !self.is_active() {
+    self.assert_usable()
+  }
+  self.state.reading = self.state.reading + 1
+''')],BT),
+ # the scope is free again before what the savepoint recorded is dropped
+ 'A2-free-before-the-rollback':([(B,'      let _ = self.undo_savepoint(sp_name)\n','      self.occupant = None\n      let _ = self.undo_savepoint(sp_name)\n')],BT),
+ # the scope of the savepoint is closed only after the savepoint
+ 'A3-closed-after-the-savepoint':([(B,CLOSE,'''        if inner.occupant is Some(_) {
+          self.state.aborted = true
+        }
+'''),(B,'  defer self.vacate()\n  let sp_name = self.next_savepoint_name("axiom_bt_user_sp_")\n','  defer self.vacate()\n  let late : Ref[BusinessTransactionScope?] = Ref(None)\n  defer (if late.val is Some(s) { s.closed = true })\n  let sp_name = self.next_savepoint_name("axiom_bt_user_sp_")\n'),(B,'    let value = {\n      // However','    late.val = Some(inner)\n    let value = {\n      // However')],BT),
+ # a savepoint left running by the callback is not seen, only a dispatch
+ 'A4-left-savepoint-not-seen':([(B,'        if inner.occupant is Some(_) {\n','        if inner.occupant is Some(Dispatch) {\n'),(B,'    if inner.occupant is Some(_) {\n','    if inner.occupant is Some(Dispatch) {\n')],BT),
+ 'A5-left-dispatch-not-seen':([(B,'        if inner.occupant is Some(_) {\n','        if inner.occupant is Some(Savepoint) {\n'),(B,'    if inner.occupant is Some(_) {\n','    if inner.occupant is Some(Savepoint) {\n')],BT),
+ # a read keeps only one of the two from beginning
+ 'A6-read-stops-dispatch-only':([(B,OCC,OCC.replace('> 0 {','> 0 && occupant is Dispatch {'))],BT),
+ 'A7-read-stops-savepoint-only':([(B,OCC,OCC.replace('> 0 {','> 0 && occupant is Savepoint {'))],BT),
+ # a savepoint that could not be rolled back
+ 'A8-failed-rollback-not-aborted':([(B,'  if !undone {\n    self.state.aborted = true\n','  if !undone {\n    self.state.aborted = self.state.aborted\n')],BT),
+ # a read that ends after the body has returned hands out what it found
+ 'A9-read-ends-after-the-body':([(B,'  let found = f()\n  if !self.is_active() {\n','  let found = f()\n  if self.closed {\n')],BT),
+ # the scope of a savepoint has the default handling of a failed dispatch
+ 'A10-inner-always-continue':([(B,'      ..self,\n      closed: false,\n','      ..self,\n      on_dispatch_error: Continue,\n      closed: false,\n')],BT),
+ 'A11-inner-no-retries':([(B,'      ..self,\n      closed: false,\n','      ..self,\n      max_retries: 0,\n      closed: false,\n')],BT),
+ # what a savepoint recorded, one list at a time
+ 'A12-deferred-kept':(trunc('deferred','deferred'),BT),
+ 'A13-telemetry-kept':(trunc('deferred_telemetry','telemetry'),BT),
+ 'A14-audit-events-kept':(trunc('audit_events','audit_events'),BT),
+ 'A18-blobs-kept':(trunc('pending_blobs_to_delete','blobs'),'src/runtime'),
+ 'A19-audit-entries-kept':(trunc('audit_entries','audit_entries'),'src/runtime'),
+ # the secret values met in the savepoint are forgotten with it
+ 'A15-secrets-forgotten':([(B,'  let saved_audit_events_len = self.audit_events.length()\n','  let saved_audit_events_len = self.audit_events.length()\n  let saved_secrets_len = self.known_secret_values.length()\n'),(B,'      truncate_array(self.audit_events, saved_audit_events_len)\n','      truncate_array(self.audit_events, saved_audit_events_len)\n      truncate_array(self.known_secret_values, saved_secrets_len)\n')],BT),
+ # the inner scope has lists of its own
+ 'A16-inner-secrets-of-its-own':([(B,'      ..self,\n      closed: false,\n','      ..self,\n      known_secret_values: self.known_secret_values.copy(),\n      closed: false,\n')],BT),
+ # is_active of a savepoint scope says what the transaction is
+ 'A17-is-active-of-the-transaction':([(B,'  self.state.active && !self.closed\n','  self.state.active\n')],BT),
+ # COMMIT
+ 'B1-only-40001-is-a-conflict':([(C,'    Some(RetryableConflict(sqlstate~, ..)) =>\n','    Some(RetryableConflict(sqlstate~, ..)) if sqlstate == Some("40001") =>\n')],CO),
+ 'B2-not-released-after-a-rollback':([(f,'  self.release_conn(slot, false)\n  check_commit_answer(answer, slot.failure)\n','  check_commit_answer(answer, slot.failure)\n  self.release_conn(slot, false)\n') for f in (N,J)],CO),
+ 'B3-tells-the-text-of-the-failure':([(C,'''    "': a statement of the transaction had failed, and nothing of it was committed"
+''','''    "': " +
+    (match failure {
+      Some(QueryFailed(message~, ..)) => message
+      Some(RetryableConflict(message~, ..)) => message
+      _ => ""
+    })
+''')],CO),
+ 'B4-sqlstate-not-told':([(C,'sqlstate=Some("25P02"), message~)','sqlstate=None, message~)')],CO),
+}
+v=sys.argv[1]
+if v=='list': print('\n'.join(V)); sys.exit()
+if v=='files': print(V[sys.argv[2]][1]); sys.exit()
+for f,old,new in V[v][0]:
+    t=open(f).read(); assert t.count(old)==1,(v,f,t.count(old),old)
+    open(f,'w').write(t.replace(old,new))

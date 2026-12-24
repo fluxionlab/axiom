@@ -1,0 +1,37 @@
+# Acceptor-side paired mutations (cycle 5). Predictions written before running.
+# M1 (HEAD): ActionWriteContext::atomic_compare_and_set records the baseline even when the CAS fails.
+#    predict: new file GREEN (A4 assertion is insensitive; parity check below); v21 file RED at 853 (!miss_upds[0].changed_keys.contains("fence")).
+# M1 (parent b62855c): BusinessTransactionScope::atomic_compare_and_set same change. predict: v21 GREEN (original A4 equally insensitive).
+# M2: atomic_increment skips recording the baseline when the target entity is AtomicBlindTask.
+#    HEAD (ActionWriteContext): new file RED at 310-314 (bt_b1 generation_fence 12, A2).
+#    parent (BusinessTransactionScope): v21 RED at 1002-1007 (bt_b1 generation_fence 12, old segment 3).
+# M3: same skip only when delta == 1 (A5 increments by 1, A2 by 2).
+#    HEAD: new file RED at 376-379 (Pending expected, A5). parent: v21 RED at 1072-1075 (old segment 4).
+## M1 HEAD (CAS records baseline on failure)
+new file:
+Total tests: 1, passed: 1, failed: 0.
+v21 file:
+[fluxionlab/axiom] test async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1239 ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)") failed: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:853:3-853:60@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 3, passed: 2, failed: 1.
+## M-blind HEAD (ActionWriteContext::atomic_increment)
+ src/runtime/controller.mbt | 18 ++++++++++++------
+ 1 file changed, 12 insertions(+), 6 deletions(-)
+[fluxionlab/axiom] test async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:384 ("Atomic writes followed by updates in an interaction dispatched inside a business transaction carry the pre-transaction old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)") failed: src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:310:3-315:4@fluxionlab/axiom FAILED: `10 != 12`
+Total tests: 1, passed: 0, failed: 1.
+## M-blind_delta1 HEAD (ActionWriteContext::atomic_increment)
+ src/runtime/controller.mbt | 18 ++++++++++++------
+ 1 file changed, 12 insertions(+), 6 deletions(-)
+[fluxionlab/axiom] test async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:384 ("Atomic writes followed by updates in an interaction dispatched inside a business transaction carry the pre-transaction old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)") failed: src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:376:3-379:4@fluxionlab/axiom FAILED: `Fired != Pending`
+Total tests: 1, passed: 0, failed: 1.
+## M1 parent (scope CAS records baseline on failure) -- run earlier in this session
+v21 file: Total tests: 3, passed: 3, failed: 0.
+## M-blind parent b62855c (BusinessTransactionScope::atomic_increment)
+ src/runtime/business_transaction.mbt | 18 ++++++++++++------
+ 1 file changed, 12 insertions(+), 6 deletions(-)
+[fluxionlab/axiom] test async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1451 ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)") failed: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1002:3-1007:4@fluxionlab/axiom FAILED: `10 != 12`
+Total tests: 3, passed: 2, failed: 1.
+## M-blind_delta1 parent b62855c (BusinessTransactionScope::atomic_increment)
+ src/runtime/business_transaction.mbt | 18 ++++++++++++------
+ 1 file changed, 12 insertions(+), 6 deletions(-)
+[fluxionlab/axiom] test async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1451 ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)") failed: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1072:3-1075:4@fluxionlab/axiom FAILED: `Fired != Pending`
+Total tests: 3, passed: 2, failed: 1.

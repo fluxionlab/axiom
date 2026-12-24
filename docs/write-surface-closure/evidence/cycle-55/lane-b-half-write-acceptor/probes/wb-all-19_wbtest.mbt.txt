@@ -1,0 +1,196 @@
+// Acceptor: all 19 write methods of a computation, stopped at every call, savepoints included.
+
+///|
+priv struct AwTx {
+  inner : &@driver.TransactionConn
+  n : Ref[Int]
+  gate : Ref[async (String, Int, String) -> Unit raise @driver.DriverError]
+  stack : Array[String]
+  bad : Array[String]
+}
+
+///|
+async fn[T] AwTx::call(
+  self : AwTx,
+  what : String,
+  f : async () -> T raise @driver.DriverError,
+) -> T raise @driver.DriverError {
+  self.n.val += 1
+  let n = self.n.val
+  (self.gate.val)("b", n, what)
+  let r = f()
+  (self.gate.val)("a", n, what)
+  r
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn query(self, sql, params) {
+  self.call(sql, () => self.inner.query(sql, params))
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn execute(self, sql, params) {
+  self.call(sql, () => self.inner.execute(sql, params))
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn savepoint(self, name) {
+  self.call("SAVEPOINT", async fn() raise @driver.DriverError {
+    if self.stack.contains(name) {
+      self.bad.push("two open")
+    }
+    self.inner.savepoint(name)
+    self.stack.push(name)
+  })
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn release_savepoint(self, name) {
+  self.call("RELEASE", async fn() raise @driver.DriverError {
+    self.inner.release_savepoint(name)
+    while self.stack.pop() is Some(l) && l != name {
+
+    }
+  })
+}
+
+///|
+impl @driver.TransactionConn for AwTx with fn rollback_to_savepoint(self, name) {
+  self.call("ROLLBACK TO", () => self.inner.rollback_to_savepoint(name))
+}
+
+///|
+async test "acc wb: every write method of a computation" {
+  let cap = @kernel.Cap::mint()
+  let wrong : Array[String] = []
+  let count = Ref(0)
+  let tally : Map[String, Int] = Map([])
+  cww_on_both("acc_wb", async fn(on, db) {
+    let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+    let (tables, link_id) = cww_fill(storage, db)
+    for case_ in cww_cases(link_id) {
+      let once = async fn(k : Int, mode : String) raise Error {
+        let out = Ref(("", "", "", true, 0, ""))
+        @driver.with_transaction(cap, db, async fn(inner) {
+          let before = cww_dump(inner, tables)
+          let gate : Ref[
+            async (String, Int, String) -> Unit raise @driver.DriverError,
+          ] = Ref((_, _, _) => ())
+          let tx : AwTx = { inner, n: Ref(0), gate, stack: [], bad: [] }
+          let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
+          let hooks : Array[&RuntimeHook] = [
+            CwwTimers::{ table: "cww_timers_a" },
+          ]
+          let created : Array[@storage.RecordMutationEvent] = []
+          let ctx = match case_.target {
+            Some(target) =>
+              {
+                ..ComputationContext::with_full_old_record_entities(
+                  storage~,
+                  tx~,
+                  now_ms=0L,
+                  hooks~,
+                  None,
+                  auto_created_host_events=Some(created),
+                ),
+                active_owner: Some(wa_owner(storage.schema, target)),
+              }
+            None =>
+              ComputationContext::for_runtime_hook(
+                storage~,
+                tx~,
+                now_ms=0L,
+                hooks~,
+              )
+          }
+          let emitted : Array[@storage.RecordMutationEvent] = []
+          let ended = Ref(true)
+          let hit = Ref("")
+          ctx.lend(cap, "callback", "w", lent => {
+            let sem = @async.Semaphore(1, initial_value=0)
+            gate.val = async fn(p, n, what) raise @driver.DriverError {
+              if n == k && mode[:1].to_owned() == p {
+                hit.val = what
+                if mode.has_suffix("err") {
+                  raise @driver.DriverError::QueryFailed(
+                    sqlstate=None,
+                    message="f",
+                  )
+                }
+                sem.release()
+                for _ in 0..<40 {
+                  @async.pause()
+                }
+              }
+            }
+            @async.with_task_group(g => {
+              g.spawn_bg(no_wait=true, () => {
+                sem.acquire()
+                g.return_immediately()
+              })
+              g.spawn_bg(() => {
+                (case_.write)(lent, emitted)
+                g.return_immediately()
+              })
+            }) catch {
+              _ => ()
+            }
+            gate.val = (_, _, _) => ()
+          }) catch {
+            _ => ended.val = false
+          }
+          let calls = tx.n.val
+          let after = cww_dump(inner, tables) catch { _ => "the transaction is aborted" }
+          let mut recorded = ctx.take_recorded_events(cap).length() + created.length()
+          if ctx.recorded_events is None {
+            recorded = emitted.length()
+          } else if emitted.length() > recorded {
+            recorded = -1
+          }
+          if tx.bad.length() > 0 && hit.val != "SAVEPOINT" {
+            wrong.push("\{on} \{case_.name} \{k} \{mode}: \{tx.bad.join(",")}")
+          }
+          out.val = (before, after, hit.val, ended.val, calls, recorded.to_string())
+          raise WaRollback
+        }) catch {
+          WaRollback => ()
+          err => raise err
+        }
+        out.val
+      }
+      let clean = once(0, "none")
+      for k in 1..<=clean.4 {
+        for mode in ["b-err", "a-err", "b-hang", "a-hang"] {
+          count.val += 1
+          let r = once(k, mode)
+          let what = if r.2 is ("SAVEPOINT" | "RELEASE") { r.2 } else { "a statement" }
+          let none = r.1 == r.0 && r.5 == "0"
+          // Ids of new rows differ from one run to the next
+          let whole = r.1 != r.0 && r.5 == clean.5
+          let silent = clean.1 == clean.0
+          let key = "\{mode} at \{what}: \{if none { "none" } else if whole { "whole" } else { "HALF" }}, may commit \{r.3}"
+          tally[key] = tally.get_or_default(key, 0) + 1
+          if r.3 && !(none || whole || silent) {
+            wrong.push("\{on} \{case_.name} \{k} \{mode}: half, events \{r.5} of \{clean.5}")
+          }
+        }
+      }
+    }
+  })
+  println("WB cells \{count.val}")
+  tally.each((k, v) => println("WB \{v} x \{k}"))
+  for w in wrong {
+    println("WB WRONG " + w)
+  }
+  assert_eq(wrong.length(), 0)
+}

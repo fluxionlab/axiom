@@ -1,0 +1,7 @@
+# A 「宿主与载荷由计算的代码定」: in 17 rows, does not hold in 17
+HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113
+# B 「状态的种类、键的其余部分与值由计算的代码定」: in 38 rows, does not hold in 22
+TR-044 TR-047 TR-050 TR-053 TR-057 TR-060 TR-063 TR-067 TR-074 TR-077 TR-081 HX-098 HX-099 HX-100 HX-101 HX-103 HX-104 HX-105 HX-106 HX-110 HX-111 HX-113
+# C 「给不给宿主由规则按目标核对，哪一行由计算的代码定」: in 3 rows, does not hold in 2
+TR-067 HX-106
+# rows 28

@@ -1,0 +1,2 @@
+R7 engine: binding's name from the columns as written (DeclaredTables): caught, 1 of 7 tests fail, in ['async_task_table_target_key_test.mbt']
+exit 0

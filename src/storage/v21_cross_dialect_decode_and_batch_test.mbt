@@ -67,6 +67,7 @@ async fn run_cross_dialect_decode_workload(
 
   // 1. Single create
   let p1 = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "CdParent",
     Map([
@@ -84,6 +85,7 @@ async fn run_cross_dialect_decode_workload(
 
   // 2. Batch create
   let batch_parents = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "CdParent",
     [
@@ -112,6 +114,7 @@ async fn run_cross_dialect_decode_workload(
   )
 
   let _ = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "CdChild",
     [
@@ -140,6 +143,7 @@ async fn run_cross_dialect_decode_workload(
   )
 
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     drv,
     "CdLink",
     "p1",
@@ -155,6 +159,7 @@ async fn run_cross_dialect_decode_workload(
     ]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     drv,
     "CdLink",
     "p1",
@@ -251,6 +256,7 @@ async fn run_cross_dialect_decode_workload(
 
   // 7. update
   let updated = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "CdParent",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p2")),
@@ -264,6 +270,7 @@ async fn run_cross_dialect_decode_workload(
 
   // 8. delete
   let deleted = storage.delete(
+    @kernel.Cap::mint(),
     drv,
     "CdParent",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p3")),
@@ -387,12 +394,24 @@ async fn run_create_batch_storage_contracts(
 
   // 1. Empty batch is a safe no-op and still validates target entity
   let empty_events : Array[@storage.RecordMutationEvent] = []
-  let empty_res = storage.create_batch(drv, "BatchItem", [], empty_events)
+  let empty_res = storage.create_batch(
+    @kernel.Cap::mint(),
+    drv,
+    "BatchItem",
+    [],
+    empty_events,
+  )
   assert_eq(empty_res.length(), 0)
   assert_eq(empty_events.length(), 0)
 
   let mut rejected_view = false
-  let _ = storage.create_batch(drv, "BigBatchItem", [], empty_events) catch {
+  let _ = storage.create_batch(
+    @kernel.Cap::mint(),
+    drv,
+    "BigBatchItem",
+    [],
+    empty_events,
+  ) catch {
     @storage.StorageError::InvalidRecord(_) => {
       rejected_view = true
       []
@@ -405,6 +424,7 @@ async fn run_create_batch_storage_contracts(
   let bad_events : Array[@storage.RecordMutationEvent] = []
   let mut got_chk = false
   let _ = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "BatchItem",
     [
@@ -432,6 +452,7 @@ async fn run_create_batch_storage_contracts(
   // 3. Valid batch with defaults, ExternalBlobRef offloading, and FilteredEntity view events
   let ok_events : Array[@storage.RecordMutationEvent] = []
   let created = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "BatchItem",
     [
@@ -461,6 +482,7 @@ async fn run_create_batch_storage_contracts(
   let secret_val = "sk_batch_secret_987654"
   let mut got_uq_redacted = false
   let _ = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "BatchItem",
     [
@@ -490,6 +512,7 @@ async fn run_create_batch_storage_contracts(
   // 5. Entity.identity intra-batch & pre-existing duplicate convergence
   let nat_events : Array[@storage.RecordMutationEvent] = []
   let nat_recs = storage.create_batch(
+    @kernel.Cap::mint(),
     drv,
     "BatchNatural",
     [
@@ -599,7 +622,10 @@ async test "unsupported index method graceful degradation on SQLite vs strict de
     @driver.Dialect::Sqlite,
   )
   graceful_storage.setup(drv2)
-  let tbl_name = graceful_storage.table_map.get_entity("SearchDoc").unwrap().table_name
+  let tbl_name = graceful_storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("SearchDoc")
+    .unwrap().table_name
   let expected_btree_idx = @storage.managed_index_name(tbl_name, "idx_title")
   let expected_gin_idx = @storage.managed_index_name(tbl_name, "idx_tags_gin")
   let expected_hnsw_idx = @storage.managed_index_name(tbl_name, "idx_emb_hnsw")
@@ -650,7 +676,10 @@ async test "unsupported index method graceful degradation on SQLite vs strict de
       ignore_unsupported_index_methods=true,
     )
     pg_storage.setup(pg_drv)
-    let pg_tbl_name = pg_storage.table_map.get_entity("SearchDoc").unwrap().table_name
+    let pg_tbl_name = pg_storage
+      .table_map(@kernel.Cap::mint())
+      .get_entity("SearchDoc")
+      .unwrap().table_name
     let pg_gin_idx = @storage.managed_index_name(pg_tbl_name, "idx_tags_gin")
     let pg_hnsw_idx = @storage.managed_index_name(pg_tbl_name, "idx_emb_hnsw")
     let pg_idxs = pg_drv.query(

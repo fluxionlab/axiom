@@ -55,6 +55,7 @@ async fn run_secret_pii_storage_error_test(
   storage.setup(driver)
   let evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Customer",
     Map([
@@ -66,6 +67,7 @@ async fn run_secret_pii_storage_error_test(
   let mut caught_msg : String? = None
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Customer",
       Map([

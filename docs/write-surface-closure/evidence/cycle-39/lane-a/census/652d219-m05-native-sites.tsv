@@ -1,0 +1,16 @@
+path	line	col	receiver	method	round
+src/README.mbt.md	232	18	Controller	create_fact	1
+src/README.mbt.md	239	18	Controller	create_fact	1
+src/README.mbt.md	251	18	Controller	create_fact	1
+src/README.mbt.md	287	18	Controller	create_fact	1
+src/README.mbt.md	423	33	Controller	create_fact	1
+src/README.mbt.md	606	17	Controller	create_fact	1
+src/README.mbt.md	611	17	Controller	create_fact	1
+src/README.mbt.md	733	20	Controller	create_fact	1
+src/README.mbt.md	738	19	Controller	create_fact	1
+src/README.mbt.md	745	19	Controller	create_fact	1
+src/README.mbt.md	845	19	Controller	create_fact	1
+src/README.mbt.md	1044	19	ManagedRuntime	create_fact	1
+src/README.mbt.md	1125	14	ManagedRuntime	create_fact	1
+src/README.mbt.md	1223	23	Controller	create_fact	1
+src/README.mbt.md	1231	24	Controller	create_fact	1

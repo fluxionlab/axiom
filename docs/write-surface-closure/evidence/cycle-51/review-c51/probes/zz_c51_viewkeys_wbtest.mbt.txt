@@ -1,0 +1,54 @@
+///|
+/// A computation on a view, whose key column is the foreign key of a relation
+/// declared on the base entity (or the other way round).
+test "z51x key columns of a declaration on a view" {
+  let kp = fn(e : String) {
+    @core.ComputationBinding::new(id=Some("kp"), target=@core.BindingTarget::Entity(e), spec=@core.ComputationSpec::KeyedProjection(
+      @core.KeyedProjectionSpec::new(sources=[@core.KeyedProjectionSourceSpec::new(alias_name="s", record_name="Src")], key_properties=["peer"], callback_name="cb")))
+  }
+  let host = fn(e : String) {
+    @core.ComputationBinding::new(id=Some("cnt"), target=Property(record=e, property="n"),
+      spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+      join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="peer", source_property="code")])),
+      auto_create_host=true)
+  }
+  let computed = z51k_custom("l", Relation("L"))
+  for c in [
+      ("KP on base, relation on base", "Out", "Out", false, false), ("KP on view, relation on base", "Vw", "Out", false, false),
+      ("KP on view, relation on view", "Vw", "Vw", false, false), ("KP on base, relation on view", "Out", "Vw", false, false),
+      ("host on view, plain relation on base", "Vw", "Out", true, false), ("host on base, computed relation on base", "Out", "Out", true, true),
+      ("host on view, computed relation on base", "Vw", "Out", true, true), ("host on view, computed relation on view", "Vw", "Vw", true, true),
+      ("host on base, computed relation on view", "Out", "Vw", true, true),
+      ("KP on input, relation on input", "In1", "In1", false, false), ("KP on input, relation on merged", "In1", "Both", false, false),
+      ("KP on merged, relation on input", "Both", "In1", false, false),
+      ("host on input, plain relation on input", "In1", "In1", true, false), ("host on input, computed relation on input", "In1", "In1", true, true),
+      ("host on input, computed relation on merged", "In1", "Both", true, true), ("host on merged, computed relation on input", "Both", "In1", true, true),
+    ] {
+    let (label, e, src, is_host, is_computed) = c
+    let bindings = [if is_host { host(e) } else { kp(e) }]
+    if is_computed { bindings.push(computed) }
+    let r = try {
+      let schema = @core.Schema::compile([@core.SchemaModule::new("m",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+          @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+          @core.Entity::new("Out", properties=[@core.Property::string("kind", nullable=true), @core.Property::int("n", nullable=true)],
+            indexes=if src == "Out" { [@core.IndexSpec::new("u", ["peer"], unique=true)] } else { [] }),
+          @core.Entity::filtered("Vw", base_entity="Out", match_exp=@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a"))), properties=[@core.Property::int("n", nullable=true)]),
+          @core.Entity::new("In1", properties=[@core.Property::int("n", nullable=true)], indexes=if src == "In1" { [@core.IndexSpec::new("u1", ["peer"], unique=true)] } else { [] }),
+          @core.Entity::new("In2", properties=[@core.Property::int("n", nullable=true)]),
+          @core.Entity::merged("Both", input_entities=["In1", "In2"], common_properties=[@core.Property::int("n", nullable=true)]),
+        ],
+        relations=[@core.Relation::new(name=Some("L"), source=src, source_property="peer", target="Peer", target_property="outs", cardinality=@core.Cardinality::OneToOne)],
+        computation_bindings=bindings)])
+      let (owner, request) : (ComputationTarget, ComputationWriteRequest) = if is_host {
+        (Property(entity=e, property="n"), GroupHost(entity=e, key_columns=["peer"], columns=["peer"]))
+      } else { (Entity(e), EntityRows(entity=e, columns=["peer"])) }
+      try {
+        authorize_computation_write(@kernel.Cap::mint(), schema~, table_map=@storage.EntityToTableMap::from_schema(schema), owner=Some(owner), request~)
+        "compiles; every write allowed"
+      } catch { err => "compiles; every write REFUSED " + @debug.to_string(err) }
+    } catch { err => "compile REFUSED " + @debug.to_string(err) }
+    println("X " + label + ": " + r.replace_all(old="\n", new=" "))
+  }
+}

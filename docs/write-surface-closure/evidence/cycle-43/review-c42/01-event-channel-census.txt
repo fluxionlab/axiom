@@ -1,0 +1,79 @@
+# 01 事件回传通道的普查（d7035e6，读码与一次性命令）
+
+## 1. 公开签名中计算代码把事件交给内核的位置（非内部 .mbti）
+src/async_computations/pkg.generated.mbti:110:  SyncMutations(Array[@storage.RecordMutationEvent])
+src/async_computations/pkg.generated.mbti:135:  Mutations(Array[@storage.RecordMutationEvent])
+src/computations/pkg.generated.mbti:59:pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
+src/computations/pkg.generated.mbti:292:pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:271:  Mutations(Array[@storage.RecordMutationEvent])
+src/runtime/pkg.generated.mbti:894:  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+
+## 2. 非测试代码里构造或消费这些载荷的位置
+(eval):6: no matches found: --include=*.mbt
+
+## 3. 测试与 README 中的同类位置（计数）
+Mutations(: 26 处，14 个文件
+SyncMutations(: 1 处，1 个文件
+register_state_mutation: 10 处，3 个文件
+compute_batch_incremental: 0 处，0 个文件
+
+## 4. 上下文写方法的事件出参由调用方持有（protocol.mbt）
+///|
+/// Creates a record in a derived entity owned by the active computation scope.
+/// Enforces `active_owner == Some(Entity(entity_name))`.
+pub async fn ComputationContext::create_owned_entity(
+  self : ComputationContext,
+  entity_name : String,
+  fields : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> @storage.Record raise RuntimeError {
+  self.require_entity_owner(entity_name)
+  insert_entity_row_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    fields,
+    emitted,
+    self.insert_clock_ms,
+  )
+}
+
+## 5. 事件记录的值类型可变（storage/types.mbt）
+pub(all) struct Record {
+  fields : Map[String, @driver.SqlValue]
+  relations : Map[String, HydratedRelation]
+}
+pub(all) struct RecordMutationEvent {
+  kind : @core.MutationEventKind
+  record_name : String
+  record_id : String
+  record : Record?
+  old_record : Record?
+  changed_keys : Array[String]
+}
+
+## 6. 调度器对 Mutations 的处理：载荷原样并入传播，另发异步失效通知（scheduler.mbt）
+    ComputationOutput::Mutations(muts) => {
+      for ahook in async_hooks {
+        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+      }
+      for m in muts {
+        emitted_out.push(m)
+      }
+    }
+
+## 7. 内建计算把 emitted 原样交回（例：agg_common.mbt）
+  let events : Array[@storage.RecordMutationEvent] = []
+  let updated = ctx.atomic_delta_owned(
+    entity,
+    rid,
+    deltas,
+    events,
+    old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+  )
+  if updated.length() == 0 || events.length() == 0 {
+    @runtime.ComputationOutput::Skip
+  } else {
+    @runtime.ComputationOutput::Mutations(events)
+  }
+}

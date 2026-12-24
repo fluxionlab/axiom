@@ -1,0 +1,14 @@
+== the test at a4d2a16e, none, native: Total tests: 4, passed: 4, failed: 0.
+== the test at a4d2a16e, none, js: Total tests: 5, passed: 5, failed: 0.
+== the test at a4d2a16e, M1-In-outer-only, native: Total tests: 4, passed: 4, failed: 0.
+== the test at a4d2a16e, M1-In-outer-only, js: [fluxionlab/axiom] test kernel_map_changed_by_the_application_test.mbt:962 ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed: src/kernel_map_changed_by_the_applica
+Total tests: 5, passed: 4, failed: 1.
+== the test at a4d2a16e, M3-Coalesce-outer-only, native: Total tests: 4, passed: 4, failed: 0.
+== the test at a4d2a16e, M3-Coalesce-outer-only, js: [fluxionlab/axiom] test kernel_map_changed_by_the_application_test.mbt:962 ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed: src/kernel_map_changed_by_the_applica
+Total tests: 5, passed: 4, failed: 1.
+== the test at edd5485e, none, native: Total tests: 4, passed: 4, failed: 0.
+== the test at edd5485e, none, js: Total tests: 5, passed: 5, failed: 0.
+== the test at edd5485e, M1-In-outer-only, native: Total tests: 4, passed: 4, failed: 0.
+== the test at edd5485e, M1-In-outer-only, js: Total tests: 5, passed: 5, failed: 0.
+== the test at edd5485e, M3-Coalesce-outer-only, native: Total tests: 4, passed: 4, failed: 0.
+== the test at edd5485e, M3-Coalesce-outer-only, js: Total tests: 5, passed: 5, failed: 0.

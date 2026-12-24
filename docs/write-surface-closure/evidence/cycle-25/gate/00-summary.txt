@@ -1,0 +1,38 @@
+M-03 step (1), cycle 25 (worker side): internal capability package and the 44 gated ERStorage write methods.
+Step commit: 254b1e4 (src change + scripts); later commits only add evidence / proposal / retro.
+
+Files (all scripts are one-off and run from the repository root):
+  sw44-names.txt            the 44 names, from population.md section 1 (vi)-4's command (SW-001..SW-044, MISSING 0)
+  add_cap_param.py          inserts `_cap : @kernel.Cap,` after `self : ERStorage,` in each of the 44 definitions (44 patched, 0 missing)
+  gatefix.py                the slice-2 compiler-driven call-site script (evidence/d0/slice-gated-write-methods/gatefix.py.txt), unchanged
+  gatefix-log.txt           6 iterations, 977 call sites patched, last iteration 0 errors
+  02-mbti-leak-checks.*     D-02 five leakage forms over every non-internal .mbti (9 files incl. the prototype): all 0;
+                            the 44 lines mentioning @kernel.Cap are all `Self, @kernel.Cap, ...` method signatures
+  03-new-pub-lines.*        contract 1 B (5): '+' lines of the non-internal .mbti diff against e225a67: 45, of which 44 `pub`
+                            (the 44 gated signatures, each mapped to SW-0xx, MISSING 0) and 1 import line
+  04-cap-positions-and-mint-sites.*
+                            contract 1 B (7) third clause: in non-test, non-internal source, 146 lines mention kernel.Cap:
+                            44 parameter declarations + 102 call arguments `@kernel.Cap::mint()`, 0 other forms;
+                            the 102 mint sites are listed (storage 20, runtime 57, migration 19, async_computations 6) for M-04's B (7)
+  05-reverse.py, 05-reverse-compare.*
+                            contract 3 class B: copy of the working tree, reverse substitution (drop the capability argument)
+                            on the 61 test files / executable documents changed or added since e225a67, `moon fmt`,
+                            byte comparison with e225a67: 58 identical, 1 new (M-01's new file), 2 differ (M-01's two files);
+                            their remaining hunks are all inside test-changes.md's class-2 ranges (W2-A 647-1077, W2-B 1080-1420,
+                            W2-C 717-806); the one M-01 file this step touched reverses to its pre-step version byte for byte.
+                            Test files that differ from the baseline only because of this step: 0 (R-09 threshold 10).
+  06-ci-summary.txt         `bash scripts/ci.sh` on 254b1e4: exit 0, tests 82 / 840 / 807 all passed (unchanged), wall 153 s
+  07-ungated-storage-symbols.*
+                            M-03 progress measure: 51 at a54b1dd (44 + 7), 7 at 254b1e4 (the 44 are gated; Controller.storage,
+                            Controller::driver, Controller::read_replica_driver, with_transaction and the three blob-store
+                            accessors remain for steps (2) and (3))
+
+moon.pkg changes: internal/kernel imported in the main block of storage, runtime, async_computations, migration
+(their non-test code mints), in the `for "test"` block of computations and of the root package (only tests mint).
+README.mbt.md / src/README.mbt.md and src/write_model_prototype/ do not call any of the 44 methods and are unchanged.
+test-changes.md: the 59 test files changed by 254b1e4 are listed as class 1 under "M-03 第 (1) 步" (file-list command, the one notation, evidence).
+`git ls-files | grep -E 'moon\.(mod|pkg)\.json' | wc -l` -> 0 (no moon.mod.json / moon.pkg.json created).
+08-cycle3-probe-at-head.txt: the cycle-3 H-2 global-key probe copied into a scratch copy of HEAD fails `moon check`: 8 errors.
+  4 are [4015] at lines 260/265/273/278 (the deleted Controller / scope atomic methods, as in cycles 5-23).
+  4 are at line 189, its positive control `ctrl.storage.set_global_value_in_tx(tx, ...)`, now requiring 5 arguments with @kernel.Cap.
+  This is the expected change named in the acceptance record ("当前应红"). The baseline rerun of the probe is not affected; it was not rerun here.

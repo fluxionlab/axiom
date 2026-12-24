@@ -1,0 +1,332 @@
+{
+ "files": [
+  "src/computation_write_events_test.mbt",
+  "src/computation_write_events_batch_test.mbt",
+  "src/computation_batch_notification_test.mbt",
+  "src/computation_input_event_handle_test.mbt",
+  "src/computation_write_order_test.mbt",
+  "src/computation_callback_event_copy_test.mbt",
+  "src/migration/computation_write_events_migration_wbtest.mbt",
+  "src/runtime/computation_recorded_events_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "A create_owned_entity does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  insert_entity_row_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  insert_entity_row_in_tx(\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "A update_owned_entity does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    EntityRows(entity=entity_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n",
+   "new": "    EntityRows(entity=entity_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "A upsert_owned_entity_by_key does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  upsert_entity_row_by_key_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  upsert_entity_row_by_key_in_tx(\n",
+   "killers": [
+    "src/insert_time_rsm_initial_state_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "A delete_owned_entity does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.delete_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.delete_in_tx(\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "A create_owned_relation does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  insert_relation_link_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  insert_relation_link_in_tx(\n",
+   "killers": [
+    "src/async_computations/async_lifecycle_test.mbt",
+    "src/insert_time_rsm_initial_state_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "A update_owned_relation_by_id does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.update_relation_by_id_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.update_relation_by_id_in_tx(\n",
+   "killers": [
+    "src/computation_write_authorization_test.mbt",
+    "src/computations/transform_contract_test.mbt"
+   ]
+  },
+  {
+   "name": "A delete_owned_relation does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.delete_relation_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.delete_relation_in_tx(\n",
+   "killers": [
+    "src/computations/transform_contract_test.mbt"
+   ]
+  },
+  {
+   "name": "A update_owned_property does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  if self.storage.table_map.is_relation_or_relation_view(record_name) {\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  if self.storage.table_map.is_relation_or_relation_view(record_name) {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "A atomic_delta_owned does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.atomic_delta_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.atomic_delta_in_tx(\n",
+   "killers": [
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "A compare_and_set_owned does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.compare_and_set_record_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.compare_and_set_record_in_tx(\n",
+   "killers": [
+    "src/async_computations/scheduled_trigger_test.mbt",
+    "src/async_computations/v2_managed_effects_pg_concurrency_test.mbt",
+    "src/async_computations/managed_effects_generative_fuzz_test.mbt"
+   ]
+  },
+  {
+   "name": "A compare_and_set_relation_owned does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.compare_and_set_relation_in_tx(\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.compare_and_set_relation_in_tx(\n",
+   "killers": [
+    "src/insert_time_rsm_initial_state_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "A advance_external_process_fence does not record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n",
+   "new": "    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n",
+   "killers": []
+  },
+  {
+   "name": "B scheduler drops the window of Skip",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Skip) { emitted_out.append(win) }\n  match output {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of Value(_)",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Value(_)) { emitted_out.append(win) }\n  match output {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of RecordPatch(_)",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::RecordPatch(_)) { emitted_out.append(win) }\n  match output {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of AsyncScheduled(_)",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::AsyncScheduled(_)) { emitted_out.append(win) }\n  match output {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of FullRecomputeFallback(_)",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::FullRecomputeFallback(_)) { emitted_out.append(win) }\n  match output {\n",
+   "killers": []
+  },
+  {
+   "name": "B scheduler drops the window of Mutations",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+   "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Mutations) { emitted_out.append(win) }\n  match output {\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt"
+   ]
+  },
+  {
+   "name": "B migration drops the window of Skip",
+   "file": "src/migration/recompute_executor.mbt",
+   "old": "  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "new": "  let win = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is @runtime.ComputationOutput::Skip) { emitted_out.append(win) }\n",
+   "killers": [
+    "src/migration/computation_write_events_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "B migration drops the window of Value(_)",
+   "file": "src/migration/recompute_executor.mbt",
+   "old": "  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "new": "  let win = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is @runtime.ComputationOutput::Value(_)) { emitted_out.append(win) }\n",
+   "killers": [
+    "src/migration/computation_output_window_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "B migration drops the window of RecordPatch(_)",
+   "file": "src/migration/recompute_executor.mbt",
+   "old": "  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "new": "  let win = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is @runtime.ComputationOutput::RecordPatch(_)) { emitted_out.append(win) }\n",
+   "killers": [
+    "src/migration/computation_output_window_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "B migration drops the window of Mutations",
+   "file": "src/migration/recompute_executor.mbt",
+   "old": "  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "new": "  let win = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is @runtime.ComputationOutput::Mutations) { emitted_out.append(win) }\n",
+   "killers": [
+    "src/migration/state_machine_and_audit_contract_wbtest.mbt",
+    "src/migration/kill_resume_contract_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C migration: window after the framework's writes",
+   "file": "src/migration/recompute_executor.mbt",
+   "old": "  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "new": "  defer emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+   "killers": [
+    "src/migration/computation_output_window_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C async_return: global event before the window",
+   "file": "src/async_computations/engine.mbt",
+   "old": "        emitted.push(ev)\n",
+   "new": "        emitted.insert(0, ev)\n",
+   "killers": []
+  },
+  {
+   "name": "C async_return: the global event is lost",
+   "file": "src/async_computations/engine.mbt",
+   "old": "        emitted.push(ev)\n",
+   "new": "        ignore(ev)\n",
+   "killers": [
+    "src/async_computations/async_lifecycle_test.mbt",
+    "src/async_computations/async_concurrency_and_retry_test.mbt"
+   ]
+  },
+  {
+   "name": "C a processed batch notifies nobody",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "            if processed {\n",
+   "new": "            if false {\n",
+   "killers": [
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "C own events lose the relation keys",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "          extra_source_keys=extra_keys,\n",
+   "new": "          extra_source_keys=[],\n",
+   "killers": []
+  },
+  {
+   "name": "C resolver window after the automatically created hosts",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly_auto_created : Map[String, Bool] = Map([])\n",
+   "new": "        let newly_auto_created : Map[String, Bool] = Map([])\n",
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "D detached_event shares record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    record=event.record.map(fn(r) { r.clone() }),\n",
+   "new": "    record=event.record,\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt"
+   ]
+  },
+  {
+   "name": "D event_for_callback shares record",
+   "file": "src/computations/trace_and_callbacks.mbt",
+   "old": "    record=event.record.map(fn(r) { r.clone() }),\n",
+   "new": "    record=event.record,\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "D detached_event shares old_record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    old_record=event.old_record.map(fn(r) { r.clone() }),\n",
+   "new": "    old_record=event.old_record,\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_input_event_handle_test.mbt"
+   ]
+  },
+  {
+   "name": "D event_for_callback shares old_record",
+   "file": "src/computations/trace_and_callbacks.mbt",
+   "old": "    old_record=event.old_record.map(fn(r) { r.clone() }),\n",
+   "new": "    old_record=event.old_record,\n",
+   "killers": [
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "D detached_event shares changed_keys",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    changed_keys=event.changed_keys.copy(),\n",
+   "new": "    changed_keys=event.changed_keys,\n",
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt"
+   ]
+  },
+  {
+   "name": "D event_for_callback shares changed_keys",
+   "file": "src/computations/trace_and_callbacks.mbt",
+   "old": "    changed_keys=event.changed_keys.copy(),\n",
+   "new": "    changed_keys=event.changed_keys,\n",
+   "killers": [
+    "src/computation_callback_event_copy_test.mbt"
+   ]
+  },
+  {
+   "name": "D auto-created host event not copied",
+   "file": "src/runtime/protocol.mbt",
+   "old": "          buf.push(detached_event(ev))\n",
+   "new": "          buf.push(ev)\n",
+   "killers": []
+  }
+ ]
+}

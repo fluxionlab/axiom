@@ -1,0 +1,192 @@
+# Acceptor discrimination (cycle 2): partial temporary patch, never committed.
+# Controller::atomic_increment: check AFTER the storage write (rejects but value already changed).
+# Controller::atomic_compare_and_set: check before the write, record fields and global keys.
+# BusinessTransactionScope (both): check before the write, record fields only (global keys unchecked).
+# ActionWriteContext: unpatched.
+# Expected: Ctrl inc Field/Global fail with only the 'stored value changed' violation; Ctrl CAS Field/Global pass;
+#           Scope Field x2 pass, Scope Global x2 fail with both violations; ActionWriteContext 4/4 fail.
+
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index c32f04d..46c4c84 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -1365,6 +1365,7 @@ pub async fn BusinessTransactionScope::atomic_increment(
+   delta : @driver.SqlValue,
+ ) -> @driver.SqlValue raise RuntimeError {
+   self.assert_usable()
++  acc_check(self.controller.derived_guard, self.controller.storage.schema, target, false)
+   let use_for_update = self.controller.driver.capabilities().supports_for_update
+   let pre_read = pre_read_tx_baseline_if_needed(
+     self.controller.storage,
+@@ -1398,6 +1399,7 @@ pub async fn BusinessTransactionScope::atomic_compare_and_set(
+   default_value~ : @driver.SqlValue? = None,
+ ) -> Bool raise RuntimeError {
+   self.assert_usable()
++  acc_check(self.controller.derived_guard, self.controller.storage.schema, target, false)
+   let use_for_update = self.controller.driver.capabilities().supports_for_update
+   let pre_read = pre_read_tx_baseline_if_needed(
+     self.controller.storage,
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index 6b0ffed..2fb849d 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -5186,9 +5186,11 @@ pub async fn Controller::atomic_increment(
+   target : @storage.AtomicTarget,
+   delta : @driver.SqlValue,
+ ) -> @driver.SqlValue raise RuntimeError {
+-  self.storage.atomic_increment(self.driver, target, delta) catch {
++  let v = self.storage.atomic_increment(self.driver, target, delta) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  acc_check(self.derived_guard, self.storage.schema, target, true)
++  v
+ }
+ 
+ ///|
+@@ -5200,6 +5202,7 @@ pub async fn Controller::atomic_compare_and_set(
+   next : @driver.SqlValue,
+   default_value~ : @driver.SqlValue? = None,
+ ) -> Bool raise RuntimeError {
++  acc_check(self.derived_guard, self.storage.schema, target, true)
+   self.storage.atomic_compare_and_set(
+     self.driver,
+     target,
+@@ -5210,3 +5213,27 @@ pub async fn Controller::atomic_compare_and_set(
+     err => raise RuntimeError::Storage(err)
+   }
+ }
++
++///|
++/// ACCEPTANCE DISCRIMINATION (temporary, never committed).
++fn acc_check(
++  dguard : DerivedFieldGuard,
++  schema : @core.Schema,
++  target : @storage.AtomicTarget,
++  include_global : Bool,
++) -> Unit raise RuntimeError {
++  match target {
++    @storage.AtomicTarget::RecordField(entity~, property~, ..) =>
++      if dguard.is_derived_field(entity, property) {
++        raise RuntimeError::DerivedFieldWriteForbidden(entity~, field=property)
++      }
++    @storage.AtomicTarget::GlobalKey(key) =>
++      if include_global {
++        for d in schema.dictionaries {
++          if d.name == key && d.computation is Some(_) {
++            raise RuntimeError::DerivedFieldWriteForbidden(entity="_g_", field=key)
++          }
++        }
++      }
++  }
++}
+
+## native holder probe
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5))
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: forbidden (OaItem.due_hits); stored Some(Int(0)) -> Some(Int(5)); OaItem rows=2
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7))
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: forbidden (OaItem.due_hits); stored Some(Int(0)) -> Some(Int(0)); OaItem rows=2
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned Int(5); stored None -> Some(Int(5))
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: forbidden (_g_.oa_item_count); stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned true; stored None -> Some(Int(7))
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: forbidden (_g_.oa_item_count); stored Some(Int(2)) -> Some(Int(2)); OaItem rows=2
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5))
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: forbidden (OaItem.due_hits); stored Some(Int(0)) -> Some(Int(0)); OaItem rows=2
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7))
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: forbidden (OaItem.due_hits); stored Some(Int(0)) -> Some(Int(0)); OaItem rows=2
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned Int(5); stored None -> Some(Int(5))
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned Int(7); stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned true; stored None -> Some(Int(7))
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned true; stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:419 ("Controller atomic_increment on a declaration-owned record field is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `["stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))"] != []`
+diff:
+-["stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))"]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:429 ("Controller atomic_increment on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `["stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))"] != []`
+diff:
+-["stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:449 ("BusinessTransactionScope atomic_increment on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:454 ("BusinessTransactionScope atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+Total tests: 8, passed: 4, failed: 4.
+exit 2
+## native action-context probe
+[ActionWriteContext, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (AcItem.due_hits); dispatch error: None
+[ActionWriteContext, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned Int(5); dispatch error: None; stored Some(Int(0)) -> Some(Int(5))
+[ActionWriteContext, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned Int(5); dispatch error: None; stored after commit Some(Int(0)) -> Some(Int(5)); AcItem rows=2
+[ActionWriteContext, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (AcItem.due_hits); dispatch error: None
+[ActionWriteContext, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned true; dispatch error: None; stored Some(Int(0)) -> Some(Int(7))
+[ActionWriteContext, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned true; dispatch error: None; stored after commit Some(Int(0)) -> Some(Int(7)); AcItem rows=2
+[ActionWriteContext, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[ActionWriteContext, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned Int(5); dispatch error: None; stored None -> Some(Int(5))
+[ActionWriteContext, atomic_increment, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned Int(7); dispatch error: None; stored after commit Some(Int(2)) -> Some(Int(7)); AcItem rows=2
+[ActionWriteContext, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[ActionWriteContext, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned true; dispatch error: None; stored None -> Some(Int(7))
+[ActionWriteContext, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned true; dispatch error: None; stored after commit Some(Int(2)) -> Some(Int(7)); AcItem rows=2
+[fluxionlab/axiom] test action_context_atomic_write_owned_target_probe_test.mbt:426 ("ActionWriteContext atomic_increment on a declaration-owned record field is rejected by the derived field guard") failed: src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(5); dispatch error: None",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(5); dispatch error: None",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+]
++[]
+[fluxionlab/axiom] test action_context_atomic_write_owned_target_probe_test.mbt:431 ("ActionWriteContext atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard") failed: src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true; dispatch error: None",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true; dispatch error: None",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test action_context_atomic_write_owned_target_probe_test.mbt:436 ("ActionWriteContext atomic_increment on a declaration-owned global key is rejected by the derived field guard") failed: src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(7); dispatch error: None",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(7); dispatch error: None",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test action_context_atomic_write_owned_target_probe_test.mbt:441 ("ActionWriteContext atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard") failed: src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true; dispatch error: None",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true; dispatch error: None",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+Total tests: 4, passed: 0, failed: 4.
+exit 2

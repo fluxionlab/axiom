@@ -1,0 +1,203 @@
+// Probe of HX-058: what a transactional audit callback does to the objects it was given,
+// and what the kernel writes afterwards (the idempotency row, the events `before_commit`
+// hooks get, the rows). `retry` makes the first attempt fail at `before_commit`, so that a
+// second attempt runs after the callback changed what it was given.
+
+///|
+priv struct HandoutHook {
+  mut fail : Bool
+  seen : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for HandoutHook with fn on_setup(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for HandoutHook with fn before_commit(
+  self,
+  _tx,
+  events,
+) {
+  for ev in events {
+    let name = match ev.record {
+      Some(r) =>
+        match r.get("name") {
+          Some(Text(s)) => s
+          _ => "-"
+        }
+      None => "-"
+    }
+    self.seen.push(ev.record_name + ":" + name + ":" + ev.changed_keys.join(","))
+  }
+  if self.fail {
+    self.fail = false
+    raise RetryableWriteConflict(reason="probe")
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for HandoutHook with fn after_commit(_, _, _) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for HandoutHook with fn on_async_scheduled(
+  _,
+  _,
+  _,
+  _,
+  _,
+  _,
+) {
+  ()
+}
+
+///|
+async fn handout_run(
+  driver : &@driver.DatabaseDriver,
+  label : String,
+  tamper : Bool,
+  business : Bool,
+  retry : Bool,
+) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "handout",
+      entities=[
+        @core.Entity::new("HandoutBox", properties=[
+          @core.Property::string("name"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="PutBox",
+          action=@core.Action::new("PutBox", kind=Create),
+          data=Some(@core.Data::new("HandoutBox")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new("name", Scalar(String), required=true),
+            ]),
+          ),
+          persistence=TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
+          idempotency=Some(@core.IdempotencySpec::new("metadata.idem_key")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1720000000000L),
+  )
+  let hook : HandoutHook = { fail: false, seen: [] }
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  ctrl.register_action("PutBox", async fn(write, ctx) {
+    let _ = write.create_fact(
+      "HandoutBox",
+      Map([
+        ("id", @driver.SqlValue::Text("box-1")),
+        ("name", ctx.payload.get("name").unwrap()),
+      ]),
+    )
+  })
+  let deltas : Ref[Int32] = Ref(0)
+  ctrl.register_transactional_audit_callback(async fn(audit) {
+    deltas.val = deltas.val + audit.deltas.length()
+    if tamper {
+      let mark = @driver.SqlValue::Text("TAMPERED")
+      for d in audit.deltas {
+        for r in [d.record, d.old_record] {
+          match r {
+            Some(rec) => rec.fields.set("name", mark)
+            None => ()
+          }
+        }
+        d.changed_keys.push("TAMPERED")
+      }
+      audit.deltas.clear()
+      audit.interaction_ctx.payload.set("name", mark)
+      audit.interaction_names.clear()
+      audit.event_ids.clear()
+    }
+  })
+  hook.seen.clear()
+  hook.fail = retry
+  let ctx = @runtime.InteractionContext::new(
+    payload=Map([("name", @driver.SqlValue::Text("asked"))]),
+    metadata=Map([("idem_key", @driver.SqlValue::Text("k1"))]),
+  )
+  if business {
+    let _ = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="handout"),
+      async fn(bt) { bt.dispatch("PutBox", ctx).event_id },
+    )
+  } else {
+    let _ = ctrl.dispatch("PutBox", ctx)
+  }
+  let out : Array[String] = []
+  for r in ctrl.find_records("HandoutBox") {
+    out.push("row " + r.get("name").unwrap().as_text().unwrap())
+  }
+  for r in ctrl.find_records(@core.interaction_event_entity_name) {
+    out.push(
+      "event " +
+      (match r.get("payload_json") {
+        Some(Text(s)) => s
+        _ => "-"
+      }),
+    )
+  }
+  for row in driver.query("SELECT * FROM \"_DispatchIdempotency_\"", []) {
+    for column in ["result_json", "context_json"] {
+      out.push(
+        "idempotency " +
+        column +
+        " tampered=" +
+        (match row.get(column) {
+          Some(Text(s)) => s.contains("TAMPERED").to_string()
+          _ => "absent"
+        }),
+      )
+    }
+  }
+  println(
+    label +
+    " tamper=" +
+    tamper.to_string() +
+    " business=" +
+    business.to_string() +
+    " retry=" +
+    retry.to_string() +
+    " deltas=" +
+    deltas.val.to_string() +
+    " | " +
+    out.join(" | ") +
+    " | before_commit " +
+    hook.seen.join(" ; "),
+  )
+}
+
+///|
+async test "handout of the audit context" {
+  for business in [false, true] {
+    for retry in [false, true] {
+      if business && retry {
+        continue
+      }
+      for tamper in [false, true] {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        handout_run(db, "SQLite", tamper, business, retry)
+        db.close()
+        let _ : Unit = @driver.with_isolated_pg_db("m06_handout", async fn(pg) {
+          handout_run(pg, "PostgreSQL", tamper, business, retry)
+        })
+      }
+    }
+  }
+}

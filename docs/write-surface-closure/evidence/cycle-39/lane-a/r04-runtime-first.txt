@@ -1,0 +1,23 @@
+# HEAD d2fef42; phase-1 working-tree changes:
+ M src/runtime/async_hook_test.mbt
+ M src/runtime/external_process_coownership_guard_test.mbt
+ M src/runtime/pg_business_tx_and_post_commit_test.mbt
+ M src/runtime/pg_transaction_protocol_test.mbt
+ M src/runtime/runtime_test.mbt
+ M src/runtime/setup_hook_and_hard_delete_test.mbt
+ M src/runtime/v21_erase_subject_compliance_test.mbt
+ M src/runtime/v21_post_commit_auto_erase_internal_test.mbt
+ M src/runtime/v21_schema_codec_test.mbt
+ M src/runtime/v21_transactional_audit_test.mbt
+ M src/runtime/v21_vector_and_lookup_hydration_test.mbt
+ M src/runtime/v2_compliance_secret_pii_test.mbt
+ M src/runtime/v2_hierarchy_retention_audit_test.mbt
+ M src/runtime/v2_properties_and_routing_test.mbt
+ M src/runtime/v2_runtime_contracts_test.mbt
+ M src/runtime/v2_update_policy_pushdown_test.mbt
+moon check --deny-warn --target native exit=0
+moon check --deny-warn --target js exit=0
+Total tests: 96, passed: 96, failed: 0.
+moon test runtime native exit=0
+Total tests: 96, passed: 96, failed: 0.
+moon test runtime js exit=0

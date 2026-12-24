@@ -1,0 +1,22 @@
+# public symbols that yield an ERStorage value, searched in the eight non-internal pkg.generated.mbti files at 1ad923a
+## constructors
+292:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupporte
+307:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_i
+## public fields of type ERStorage, and functions returning it
+src/async_computations/pkg.generated.mbti:54:  storage : @storage.ERStorage
+src/runtime/pkg.generated.mbti:360:  storage : @storage.ERStorage
+## open trait methods and callback types that receive it
+src/runtime/pkg.generated.mbti:865:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:909:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:920:  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/pkg.generated.mbti:921:  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+## enclosing declarations
+runtime:865: pub(open) trait AsyncTaskLifecycleHook {
+runtime:909: pub(open) trait RuntimeHook {
+runtime:920: pub(open) trait SetupAcceptanceHook {
+async_computations:54: pub(all) struct AsyncCleanupHookContext {
+runtime:360: pub struct Controller {
+
+## public methods of ERStorage whose name marks a write (first pass by name; the per-method classification is milestone M-02)
+atomic_compare_and_set atomic_compare_and_set_global atomic_compare_and_set_global_in_tx atomic_compare_and_set_in_tx atomic_delta atomic_delta_in_tx atomic_increment atomic_increment_global atomic_increment_global_in_tx atomic_increment_in_tx claim_dispatch_idempotency_in_tx compare_and_set_record compare_and_set_record_in_tx compare_and_set_relation compare_and_set_relation_in_tx create create_batch create_batch_in_tx create_in_tx create_relation create_relation_in_tx create_with_relations create_with_relations_in_tx delete delete_beyond_cap_window_in_tx delete_dispatch_idempotency_entries_in_tx delete_in_tx delete_relation delete_relation_in_tx ensure_record_by_key_in_tx finish_dispatch_idempotency_in_tx set_global_value set_global_value_in_tx update update_in_tx update_relation update_relation_by_id update_relation_by_id_in_tx update_relation_in_tx update_with_relations update_with_relations_in_tx upsert_by_key upsert_by_key_in_tx 
+count: 43 of 75 public methods

@@ -164,36 +164,42 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup point
     ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
 
     // Seed 3 versions (V1, V2, V3) and 4 hosts
-    let v1 = ctrl_a.create_fact(
-      "PgConcVer",
-      Map([
-        ("ver_key", @driver.SqlValue::Text("V1")),
-        ("rate", @driver.SqlValue::Decimal(pg_conc_dec("10.0000"))),
-        ("title", @driver.SqlValue::Text("V1_init")),
-        ("rank", @driver.SqlValue::Int(1L)),
-        ("memo", @driver.SqlValue::Text("m1")),
-      ]),
-    )
-    let v2 = ctrl_a.create_fact(
-      "PgConcVer",
-      Map([
-        ("ver_key", @driver.SqlValue::Text("V2")),
-        ("rate", @driver.SqlValue::Decimal(pg_conc_dec("20.0000"))),
-        ("title", @driver.SqlValue::Text("V2_init")),
-        ("rank", @driver.SqlValue::Int(2L)),
-        ("memo", @driver.SqlValue::Text("m2")),
-      ]),
-    )
-    let v3 = ctrl_a.create_fact(
-      "PgConcVer",
-      Map([
-        ("ver_key", @driver.SqlValue::Text("V3")),
-        ("rate", @driver.SqlValue::Decimal(pg_conc_dec("30.0000"))),
-        ("title", @driver.SqlValue::Text("V3_init")),
-        ("rank", @driver.SqlValue::Int(3L)),
-        ("memo", @driver.SqlValue::Text("m3")),
-      ]),
-    )
+    let v1 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcVer",
+        Map([
+          ("ver_key", @driver.SqlValue::Text("V1")),
+          ("rate", @driver.SqlValue::Decimal(pg_conc_dec("10.0000"))),
+          ("title", @driver.SqlValue::Text("V1_init")),
+          ("rank", @driver.SqlValue::Int(1L)),
+          ("memo", @driver.SqlValue::Text("m1")),
+        ]),
+      )
+    let v2 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcVer",
+        Map([
+          ("ver_key", @driver.SqlValue::Text("V2")),
+          ("rate", @driver.SqlValue::Decimal(pg_conc_dec("20.0000"))),
+          ("title", @driver.SqlValue::Text("V2_init")),
+          ("rank", @driver.SqlValue::Int(2L)),
+          ("memo", @driver.SqlValue::Text("m2")),
+        ]),
+      )
+    let v3 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcVer",
+        Map([
+          ("ver_key", @driver.SqlValue::Text("V3")),
+          ("rate", @driver.SqlValue::Decimal(pg_conc_dec("30.0000"))),
+          ("title", @driver.SqlValue::Text("V3_init")),
+          ("rank", @driver.SqlValue::Int(3L)),
+          ("memo", @driver.SqlValue::Text("m3")),
+        ]),
+      )
     let v1_id = v1.id().unwrap()
     let v2_id = v2.id().unwrap()
     let v3_id = v3.id().unwrap()
@@ -201,13 +207,15 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup point
     let host_ids : Array[String] = []
     for i = 0; i < 4; i = i + 1 {
       let ptr = if i % 2 == 0 { "V1" } else { "V2" }
-      let h = ctrl_a.create_fact(
-        "PgConcHost",
-        Map([
-          ("name", @driver.SqlValue::Text("H" + i.to_string())),
-          ("ver_ptr", @driver.SqlValue::Text(ptr)),
-        ]),
-      )
+      let h = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgConcHost",
+          Map([
+            ("name", @driver.SqlValue::Text("H" + i.to_string())),
+            ("ver_ptr", @driver.SqlValue::Text(ptr)),
+          ]),
+        )
       host_ids.push(h.id().unwrap())
     }
 
@@ -543,36 +551,42 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum
     ctrl_a.setup()
     ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
 
-    let _ = ctrl_a.create_fact(
-      "PgConcMaxGroup",
-      Map([("grp_key", @driver.SqlValue::Text("G1"))]),
-    )
-    let _ = ctrl_a.create_fact(
-      "PgConcMaxItem",
-      Map([
-        ("grp_key", @driver.SqlValue::Text("G1")),
-        ("score", @driver.SqlValue::Int(10L)),
-        ("dec_val", @driver.SqlValue::Decimal(pg_conc_dec("10.0000"))),
-      ]),
-    )
+    let _ = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcMaxGroup",
+        Map([("grp_key", @driver.SqlValue::Text("G1"))]),
+      )
+    let _ = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcMaxItem",
+        Map([
+          ("grp_key", @driver.SqlValue::Text("G1")),
+          ("score", @driver.SqlValue::Int(10L)),
+          ("dec_val", @driver.SqlValue::Decimal(pg_conc_dec("10.0000"))),
+        ]),
+      )
 
     // 16 rounds: delete current max on ctrl_a while ctrl_b concurrently inserts higher/runner-up items
     for round = 1; round <= 16; round = round + 1 {
       let r = round
       let base_val : Int64 = (100 * r).to_int64()
-      let cur_max_rec = ctrl_a.create_fact(
-        "PgConcMaxItem",
-        Map([
-          ("grp_key", @driver.SqlValue::Text("G1")),
-          ("score", @driver.SqlValue::Int(base_val)),
-          (
-            "dec_val",
-            @driver.SqlValue::Decimal(
-              pg_conc_dec(base_val.to_string() + ".1234"),
+      let cur_max_rec = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgConcMaxItem",
+          Map([
+            ("grp_key", @driver.SqlValue::Text("G1")),
+            ("score", @driver.SqlValue::Int(base_val)),
+            (
+              "dec_val",
+              @driver.SqlValue::Decimal(
+                pg_conc_dec(base_val.to_string() + ".1234"),
+              ),
             ),
-          ),
-        ]),
-      )
+          ]),
+        )
       let cur_max_id = cur_max_rec.id().unwrap()
 
       let results : Array[@runtime.DispatchResult] = []
@@ -998,15 +1012,17 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProject
     // on the exact same hot natural key ("HOT", "1")!
     for round = 1; round <= 12; round = round + 1 {
       let r = round
-      let seed_a = ctrl_a.create_fact(
-        "PgConcKpSrcA",
-        Map([
-          ("k1", @driver.SqlValue::Text("HOT")),
-          ("k2", @driver.SqlValue::Text("1")),
-          ("active", @driver.SqlValue::Bool(true)),
-          ("note", @driver.SqlValue::Text("seed_" + r.to_string())),
-        ]),
-      )
+      let seed_a = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgConcKpSrcA",
+          Map([
+            ("k1", @driver.SqlValue::Text("HOT")),
+            ("k2", @driver.SqlValue::Text("1")),
+            ("active", @driver.SqlValue::Bool(true)),
+            ("note", @driver.SqlValue::Text("seed_" + r.to_string())),
+          ]),
+        )
       let seed_id = seed_a.id().unwrap()
 
       let phase_c_res : Array[@runtime.DispatchResult] = []
@@ -1064,25 +1080,29 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProject
       let hot_a = ctrl_a.find_records("PgConcKpSrcA")
       for ra in hot_a {
         if comp_fuzz_sql_text(ra.get("k1")) == "HOT" {
-          let _ = ctrl_a.delete_fact(
-            "PgConcKpSrcA",
-            @storage.MatchExp::Eq(
-              "id",
-              @driver.SqlValue::Text(ra.id().unwrap()),
-            ),
-          )
+          let _ = ctrl_a
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "PgConcKpSrcA",
+              @storage.MatchExp::Eq(
+                "id",
+                @driver.SqlValue::Text(ra.id().unwrap()),
+              ),
+            )
         }
       }
       let hot_b = ctrl_a.find_records("PgConcKpSrcB")
       for rb in hot_b {
         if comp_fuzz_sql_text(rb.get("k1")) == "HOT" {
-          let _ = ctrl_a.delete_fact(
-            "PgConcKpSrcB",
-            @storage.MatchExp::Eq(
-              "id",
-              @driver.SqlValue::Text(rb.id().unwrap()),
-            ),
-          )
+          let _ = ctrl_a
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "PgConcKpSrcB",
+              @storage.MatchExp::Eq(
+                "id",
+                @driver.SqlValue::Text(rb.id().unwrap()),
+              ),
+            )
         }
       }
       let _ = reconcile_view("PhaseC-cleanup-round-" + r.to_string())
@@ -1301,7 +1321,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
 
     // Sub-race 4a: 10 rounds of StateCasMismatch contention (strictly 1 win, 1 StateCasMismatch)
     for r = 1; r <= 10; r = r + 1 {
-      let j = ctrl_a.create_fact("PgConcRsmStateJob", Map([]))
+      let j = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("PgConcRsmStateJob", Map([]))
       let jid = j.id().unwrap()
       let winners : Array[String] = []
       let conflict_kinds : Array[@runtime.ConcurrencyConflictKind] = []
@@ -1375,7 +1397,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     }
 
     // Sub-race 4b: 10 rounds of VersionConflict contention (same state self-loop, same expected_version)
-    let vj = ctrl_a.create_fact("PgConcRsmVerJob", Map([]))
+    let vj = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("PgConcRsmVerJob", Map([]))
     let vjid = vj.id().unwrap()
     for r = 0; r < 10; r = r + 1 {
       let cur_v : Int64 = r.to_int64()
@@ -1444,10 +1468,12 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     // Sub-race 4c: 10 rounds of FenceLost contention (fence bump racing stale-fence worker + dual stale workers)
     let mut fence_lost_observed = 0
     for r = 1; r <= 10; r = r + 1 {
-      let fj = ctrl_a.create_fact(
-        "PgConcRsmFenceJob",
-        Map([("fence", @driver.SqlValue::Int(1L))]),
-      )
+      let fj = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgConcRsmFenceJob",
+          Map([("fence", @driver.SqlValue::Int(1L))]),
+        )
       let fjid = fj.id().unwrap()
       let mut worker_won = false
       let mut worker_fence_lost = false
@@ -1567,10 +1593,12 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     }
 
     // Deterministic dual-connection FenceLost check (both connections send stale fence=1 when fence=2)
-    let fj_det = ctrl_a.create_fact(
-      "PgConcRsmFenceJob",
-      Map([("fence", @driver.SqlValue::Int(2L))]),
-    )
+    let fj_det = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgConcRsmFenceJob",
+        Map([("fence", @driver.SqlValue::Int(2L))]),
+      )
     let fj_det_id = fj_det.id().unwrap()
     let det_fences : Array[@runtime.ConcurrencyConflictKind] = []
     @async.with_task_group(fn(group) {
@@ -1684,13 +1712,15 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequ
       for s = 0; s < 2; s = s + 1 {
         let c = if s == 0 { ctrl_a } else { ctrl_b }
         group.spawn_bg(async fn() {
-          let rec = c.create_fact(
-            "PgConcSeqOrder",
-            Map([
-              ("tenant", @driver.SqlValue::Text("ACME")),
-              ("region", @driver.SqlValue::Text("us-east")),
-            ]),
-          )
+          let rec = c
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "PgConcSeqOrder",
+              Map([
+                ("tenant", @driver.SqlValue::Text("ACME")),
+                ("region", @driver.SqlValue::Text("us-east")),
+              ]),
+            )
           let loaded = c
             .find_one(
               "PgConcSeqOrder",
@@ -1969,22 +1999,25 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
 
     // Create host ledger with balance = 100.00, bonus = 0, attempt_fence = 1 (via direct storage seed + RSM init)
     let lid = "loop_ledger_1"
-    let _ = @driver.with_transaction(drv_a, async fn(tx) {
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv_a, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl_a.storage.create_in_tx(
-        tx,
-        "PgLoopLedger",
-        Map([
-          ("id", @driver.SqlValue::Text(lid)),
-          ("status", @driver.SqlValue::Text("active")),
-          ("attempt_fence", @driver.SqlValue::Int(1L)),
-          ("balance", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
-          ("bonus", @driver.SqlValue::Int(0L)),
-        ]),
-        evs,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let _ = ctrl_a
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "PgLoopLedger",
+          Map([
+            ("id", @driver.SqlValue::Text(lid)),
+            ("status", @driver.SqlValue::Text("active")),
+            ("attempt_fence", @driver.SqlValue::Int(1L)),
+            ("balance", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
+            ("bonus", @driver.SqlValue::Int(0L)),
+          ]),
+          evs,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
     })
 
     // 1. Concurrent SubDecimal deductions: 2 independent PG connections x 5 rounds of -10.00 each = -100.00 total
@@ -2260,40 +2293,43 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
     let _ = ctrl_b.initialize_scheduler_only()
 
     // Create Relation host row (`PgAggTeamMember`)
-    let t1 = ctrl_a.create_fact(
-      "PgAggTeam",
-      Map([("name", @driver.SqlValue::Text("Core"))]),
-    )
-    let m1 = ctrl_a.create_fact(
-      "PgAggMember",
-      Map([("name", @driver.SqlValue::Text("Alice"))]),
-    )
-    let rel_row = ctrl_a.create_relation(
-      "PgAggTeamMember",
-      t1.id().unwrap(),
-      m1.id().unwrap(),
-    )
+    let t1 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("PgAggTeam", Map([("name", @driver.SqlValue::Text("Core"))]))
+    let m1 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgAggMember",
+        Map([("name", @driver.SqlValue::Text("Alice"))]),
+      )
+    let rel_row = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("PgAggTeamMember", t1.id().unwrap(), m1.id().unwrap())
     let rel_id = rel_row.id().unwrap()
 
     // Part A: Repeat 6 rounds of seeding 2 `active=true` items and concurrently deleting
     // both on 2 independent PG connections under READ COMMITTED.
     for round = 0; round < 6; round = round + 1 {
-      let i1 = ctrl_a.create_fact(
-        "PgAggItem",
-        Map([
-          ("active", @driver.SqlValue::Bool(true)),
-          ("score", @driver.SqlValue::Float(10.0)),
-          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("10.00"))),
-        ]),
-      )
-      let i2 = ctrl_b.create_fact(
-        "PgAggItem",
-        Map([
-          ("active", @driver.SqlValue::Bool(true)),
-          ("score", @driver.SqlValue::Float(20.0)),
-          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("20.00"))),
-        ]),
-      )
+      let i1 = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgAggItem",
+          Map([
+            ("active", @driver.SqlValue::Bool(true)),
+            ("score", @driver.SqlValue::Float(10.0)),
+            ("amount", @driver.SqlValue::Decimal(pg_conc_dec("10.00"))),
+          ]),
+        )
+      let i2 = ctrl_b
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgAggItem",
+          Map([
+            ("active", @driver.SqlValue::Bool(true)),
+            ("score", @driver.SqlValue::Float(20.0)),
+            ("amount", @driver.SqlValue::Decimal(pg_conc_dec("20.00"))),
+          ]),
+        )
       let id1 = i1.id().unwrap()
       let id2 = i2.id().unwrap()
 
@@ -2308,16 +2344,20 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
 
       @async.with_task_group(fn(group) {
         group.spawn_bg(async fn() {
-          let _ = ctrl_a.delete_fact(
-            "PgAggItem",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id1)),
-          )
+          let _ = ctrl_a
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "PgAggItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id1)),
+            )
         })
         group.spawn_bg(async fn() {
-          let _ = ctrl_b.delete_fact(
-            "PgAggItem",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id2)),
-          )
+          let _ = ctrl_b
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "PgAggItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id2)),
+            )
         })
       })
 
@@ -2354,7 +2394,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
           round.to_string() +
           ": Global Decimal Average must converge to 0.00",
       )
-      let rel_after = ctrl_a.storage
+      let rel_after = ctrl_a
+        .storage(@kernel.Cap::mint())
         .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
         .unwrap()
       assert_eq(
@@ -2383,32 +2424,38 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
     // Part B: Concurrent delete-last-true vs insert-new-true race (4 rounds)
     // Proves post-lock refresh prevents stale `last_value == true` from skipping write!
     for round = 0; round < 4; round = round + 1 {
-      let seed = ctrl_a.create_fact(
-        "PgAggItem",
-        Map([
-          ("active", @driver.SqlValue::Bool(true)),
-          ("score", @driver.SqlValue::Float(100.0)),
-          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
-        ]),
-      )
+      let seed = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "PgAggItem",
+          Map([
+            ("active", @driver.SqlValue::Bool(true)),
+            ("score", @driver.SqlValue::Float(100.0)),
+            ("amount", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
+          ]),
+        )
       let seed_id = seed.id().unwrap()
       let new_id_ref : Ref[String] = { val: "", }
       @async.with_task_group(fn(group) {
         group.spawn_bg(async fn() {
-          let _ = ctrl_a.delete_fact(
-            "PgAggItem",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_id)),
-          )
+          let _ = ctrl_a
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "PgAggItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_id)),
+            )
         })
         group.spawn_bg(async fn() {
-          let created = ctrl_b.create_fact(
-            "PgAggItem",
-            Map([
-              ("active", @driver.SqlValue::Bool(true)),
-              ("score", @driver.SqlValue::Float(40.0)),
-              ("amount", @driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
-            ]),
-          )
+          let created = ctrl_b
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "PgAggItem",
+              Map([
+                ("active", @driver.SqlValue::Bool(true)),
+                ("score", @driver.SqlValue::Float(40.0)),
+                ("amount", @driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
+              ]),
+            )
           new_id_ref.val = created.id().unwrap()
         })
       })
@@ -2431,7 +2478,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
         ctrl_a.get_global_value("g_avg_amount"),
         Some(@driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
       )
-      let rel_mid = ctrl_a.storage
+      let rel_mid = ctrl_a
+        .storage(@kernel.Cap::mint())
         .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
         .unwrap()
       assert_eq(
@@ -2444,29 +2492,35 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
       )
 
       // Cleanup before next round
-      let _ = ctrl_a.delete_fact(
-        "PgAggItem",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_id_ref.val)),
-      )
+      let _ = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "PgAggItem",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_id_ref.val)),
+        )
     }
 
     // Part C: Concurrent multi-record insert/delete batch for Average precision
-    let pre1 = ctrl_a.create_fact(
-      "PgAggItem",
-      Map([
-        ("active", @driver.SqlValue::Bool(true)),
-        ("score", @driver.SqlValue::Float(5.0)),
-        ("amount", @driver.SqlValue::Decimal(pg_conc_dec("5.00"))),
-      ]),
-    )
-    let pre2 = ctrl_b.create_fact(
-      "PgAggItem",
-      Map([
-        ("active", @driver.SqlValue::Bool(true)),
-        ("score", @driver.SqlValue::Float(15.0)),
-        ("amount", @driver.SqlValue::Decimal(pg_conc_dec("15.00"))),
-      ]),
-    )
+    let pre1 = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgAggItem",
+        Map([
+          ("active", @driver.SqlValue::Bool(true)),
+          ("score", @driver.SqlValue::Float(5.0)),
+          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("5.00"))),
+        ]),
+      )
+    let pre2 = ctrl_b
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PgAggItem",
+        Map([
+          ("active", @driver.SqlValue::Bool(true)),
+          ("score", @driver.SqlValue::Float(15.0)),
+          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("15.00"))),
+        ]),
+      )
     let pre1_id = pre1.id().unwrap()
     let pre2_id = pre2.id().unwrap()
 
@@ -2474,35 +2528,43 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
       group.spawn_bg(async fn() {
         for v in [10.0, 20.0, 30.0, 40.0] {
           let dec_s = v.to_int64().to_string() + ".00"
-          let _ = ctrl_a.create_fact(
-            "PgAggItem",
-            Map([
-              ("active", @driver.SqlValue::Bool(true)),
-              ("score", @driver.SqlValue::Float(v)),
-              ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
-            ]),
-          )
+          let _ = ctrl_a
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "PgAggItem",
+              Map([
+                ("active", @driver.SqlValue::Bool(true)),
+                ("score", @driver.SqlValue::Float(v)),
+                ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
+              ]),
+            )
         }
       })
       group.spawn_bg(async fn() {
-        let _ = ctrl_b.delete_fact(
-          "PgAggItem",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre1_id)),
-        )
-        let _ = ctrl_b.delete_fact(
-          "PgAggItem",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre2_id)),
-        )
+        let _ = ctrl_b
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "PgAggItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre1_id)),
+          )
+        let _ = ctrl_b
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "PgAggItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre2_id)),
+          )
         for v in [50.0, 60.0] {
           let dec_s = v.to_int64().to_string() + ".00"
-          let _ = ctrl_b.create_fact(
-            "PgAggItem",
-            Map([
-              ("active", @driver.SqlValue::Bool(true)),
-              ("score", @driver.SqlValue::Float(v)),
-              ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
-            ]),
-          )
+          let _ = ctrl_b
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "PgAggItem",
+              Map([
+                ("active", @driver.SqlValue::Bool(true)),
+                ("score", @driver.SqlValue::Float(v)),
+                ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
+              ]),
+            )
         }
       })
     })
@@ -2520,7 +2582,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
       ctrl_a.get_global_value("g_every_active_ne"),
       Some(@driver.SqlValue::Bool(true)),
     )
-    let rel_final = ctrl_a.storage
+    let rel_final = ctrl_a
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
       .unwrap()
     assert_eq(

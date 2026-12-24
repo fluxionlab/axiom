@@ -1,0 +1,11 @@
+# bash scripts/ci.sh on 7b1c270 (working tree at a48b46d, src/ identical; the two untracked files were proposal.md and retro-entry.md of this directory), summary lines; exit code 0
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 917, passed: 917, failed: 0.
+Total tests: 884, passed: 884, failed: 0.
+==> All axiom CI gates passed.
+real 158.19
+user 246.14
+sys 72.95
+# git status --short after the run:
+?? docs/write-surface-closure/evidence/cycle-48/lane-a/proposal.md
+?? docs/write-surface-closure/evidence/cycle-48/lane-a/retro-entry.md

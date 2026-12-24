@@ -156,7 +156,6 @@ pub using @driver {
   test_pg_wt_hash,
   validate_test_pg_url,
   with_isolated_pg_db,
-  with_transaction,
 }
 
 ///|
@@ -173,6 +172,7 @@ pub using @storage {
   type ColumnLogicalKind,
   type ColumnMapping,
   type CompiledCustomMatch,
+  type ComputationTimer,
   type DecimalJsonMode,
   type DispatchIdempotencyClaimOutcome,
   type DispatchIdempotencyRow,
@@ -183,6 +183,7 @@ pub using @storage {
   type EntityToTableMap,
   type EquiJoinLookupSpec,
   type ExternalBlobDescriptor,
+  type ExternalBlobReadError,
   type FieldRefOp,
   type HavingExp,
   type HnswIterativeScan,
@@ -191,6 +192,7 @@ pub using @storage {
   type HydratedRelation,
   type IdentityMapping,
   type InMemoryBlobStore,
+  type InternalStateSlot,
   type Int64JsonMode,
   type JsonDecodeOptions,
   type ManagedConstraintKind,
@@ -327,7 +329,6 @@ pub using @runtime {
   type SideEffectContext,
   type SideEffectExecutionOutcome,
   type SideEffectResultEntry,
-  type StorageTransactionScope,
   type SubjectErasureRecordReport,
   type SubjectErasureReport,
   type SystemClock,
@@ -709,29 +710,6 @@ pub async fn ManagedRuntime::setup(
 }
 
 ///|
-/// Creates a fact record through the managed controller, enforcing `DerivedFieldGuard`
-/// and propagating reactive computations and attached engine hooks.
-pub async fn ManagedRuntime::create_fact(
-  self : ManagedRuntime,
-  entity_name : String,
-  data : Map[String, SqlValue],
-) -> Record raise RuntimeError {
-  self.controller.create_fact(entity_name, data)
-}
-
-///|
-/// Batch-creates fact records in a single transaction through the managed controller,
-/// enforcing `DerivedFieldGuard` and propagating reactive computations and attached
-/// engine hooks in one coalesced pass.
-pub async fn ManagedRuntime::create_facts_batch(
-  self : ManagedRuntime,
-  entity_name : String,
-  rows : Array[Map[String, SqlValue]],
-) -> Array[Record] raise RuntimeError {
-  self.controller.create_facts_batch(entity_name, rows)
-}
-
-///|
 /// Queries a single record matching `match_exp` through the managed controller.
 pub async fn ManagedRuntime::find_one(
   self : ManagedRuntime,
@@ -1084,5 +1062,5 @@ pub fn ManagedRuntime::new_worker(
 pub async fn ManagedRuntime::close(
   self : ManagedRuntime,
 ) -> Unit raise DriverError {
-  self.controller.driver().close()
+  self.controller.driver(@kernel.Cap::mint()).close()
 }

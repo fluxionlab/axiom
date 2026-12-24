@@ -1,0 +1,62 @@
+non-internal mbti at b536eba:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 48
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  … plus 44 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+357:pub struct Controller {
+358-  schema : @core.Schema
+359-  derived_guard : DerivedFieldGuard
+360-  config : ControllerConfig
+361-  // private fields
+362-}
+381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+407:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+
+== controls (synthetic lines): F3 flags 'pub fn f(Self, (@kernel.Cap) -> Unit)' and not 'pub fn g(Self, @kernel.Cap, async (&T) -> U)'; F4 counts 1 for a pub(open) trait block whose method takes @kernel.Cap

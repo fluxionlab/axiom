@@ -215,8 +215,6 @@ pub fn version() -> String
 
 pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (@driver.PostgresDriver) -> T) -> T
 
-pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
-
 // Errors
 
 // Types and methods
@@ -229,8 +227,6 @@ pub struct ManagedRuntime {
 pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
-pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
-pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub fn ManagedRuntime::decode_entity_patch_json(Self, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 pub fn ManagedRuntime::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
@@ -428,6 +424,8 @@ pub using @migration {type ComputationTakeoverSummary}
 
 pub using @runtime {type ComputationTarget}
 
+pub using @storage {type ComputationTimer}
+
 pub using @runtime {type ConcurrencyConflictKind}
 
 pub using @core {type Condition}
@@ -574,6 +572,8 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @storage {type ExternalBlobReadError}
+
 pub using @async_computations {type ExternalProcessCommand}
 
 pub using @async_computations {type ExternalProcessEngine}
@@ -653,6 +653,8 @@ pub using @migration {type InteractionManifest}
 pub using @core {type InteractionVisibility}
 
 pub using @runtime {type InternalDispatchCredential}
+
+pub using @storage {type InternalStateSlot}
 
 pub using @driver {type IsolationLevel}
 
@@ -1022,7 +1024,7 @@ pub using @computations {type StateMachineHandle}
 
 pub using @core {type StateMachineSpec}
 
-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
 
 pub using @core {type StateNodeSpec}
 
@@ -1049,8 +1051,6 @@ pub using @core {type StorageMode}
 pub using @migration {type StorageRecordManifest}
 
 pub using @migration {type StorageTableManifest}
-
-pub using @runtime {type StorageTransactionScope}
 
 pub using @runtime {type SubjectErasureRecordReport}
 

@@ -1,0 +1,38 @@
+# src/runtime/business_transaction_running_read_test.mbt on the merged code, one block at a time, killed after 45 s where it did not end
+# 'opened after the transaction': gate.go = true once run_in_business_transaction has ended, as the other files do
+== as it is
+ native
+    Total tests: 1, passed: 1, failed: 0.
+ js
+    Total tests: 1, passed: 1, failed: 0.
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+== the read is not seen to arrive (limit 1 ms), left behind by the body
+ native
+   KILLED after 45 s
+ js
+   KILLED after 45 s
+== the same, left behind by a savepoint
+ native
+    Total tests: 1, passed: 1, failed: 0.
+ js
+    Total tests: 1, passed: 1, failed: 0.
+== the same, body, with the gate also opened after the transaction
+ native
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:528 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Storage | Total tests: 1, passed: 0, failed: 1.
+ js
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:528 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Storage | Total tests: 1, passed: 0, failed: 1.
+== H1: refused with a read left
+ native
+   KILLED after 45 s
+ js
+   KILLED after 45 s
+== H1, with the gate also opened after the transaction
+ native
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:528 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Storage | Total tests: 1, passed: 0, failed: 1.
+ js
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:528 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Storage | Total tests: 1, passed: 0, failed: 1.
+== product, with the gate also opened after
+ native
+    Total tests: 1, passed: 1, failed: 0.
+ js
+    Total tests: 1, passed: 1, failed: 0.

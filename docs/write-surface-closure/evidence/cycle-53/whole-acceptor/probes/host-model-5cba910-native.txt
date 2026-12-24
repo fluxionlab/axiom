@@ -1,0 +1,70 @@
+# 5cba910, fewer seeds; the first 60 lines
+A53 MISMATCH seed 1 Rk on In3 card 2 false, Lk on VM card 0 false, property on none
+  got  rec_2:In1:a:- | rec_1 rec_3 rec_4 rec_7 rec_9 rec_10
+  want rec_2:In1:a:rec_3 | rec_1 rec_3 rec_4 rec_7 rec_9 rec_10
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In1; peer rec_9; link Rk rec_8 rec_7 (false); unlink Rk rec_2 rec_6; kind rec_8 b; unlink Rk rec_8 rec_4; link Rk rec_5 rec_4 (false); link Lk rec_2 rec_1 (true); delete row rec_5; peer rec_10; delete peer rec_6; unlink Lk rec_8 rec_7; link Rk rec_2 rec_7 (false); row rec_11 In3; unlink Lk rec_11 
+A53 MISMATCH seed 2 Lk on M card 1 false, property on In3
+  got  rec_5:In1:a:rec_6 rec_15:In3:b:rec_7 | rec_7 rec_9 rec_13
+  want rec_5:In1:a:- rec_15:In3:b:rec_7 | rec_7 rec_9 rec_13
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; row rec_10 In2; delete row rec_2; set rec_8 rec_6; delete peer rec_3; delete peer rec_1; row rec_11 In1; link Lk rec_5 rec_6 (true); unlink Lk rec_5 rec_6; delete row rec_11; unlink Lk rec_5 rec_4; row rec_12 In2; link Lk rec_5 rec_6 (true); link Lk rec_12 rec_9 (true); link Lk re
+A53 MISMATCH seed 4 Lk on VV2 card 1 false, property on In3
+  got  rec_2:In3:a:- rec_10:In2:b:- | rec_1 rec_3 rec_4 rec_6 rec_9 rec_11 rec_12 rec_14
+  want rec_10:In2:b:- rec_2:In3:a:rec_4 | rec_1 rec_3 rec_4 rec_6 rec_9 rec_11 rec_12 rec_14
+  peer rec_1; row rec_2 In3; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In1; peer rec_9; link Lk rec_5 rec_4 (false); unlink Lk rec_2 rec_9; delete peer rec_7; unlink Lk rec_5 rec_9; delete row rec_5; delete row rec_8; row rec_10 In2; link Lk rec_2 rec_4 (false); peer rec_11; kind rec_2 a; link Lk rec_2 rec_6 (false); peer rec_12; row rec_13 In2; unlink Lk rec_10 rec_
+A53 MISMATCH seed 7 Rk on In3 card 0 false, Lk on M card 2 true, property on none
+  got  rec_12:In3:b:- rec_14:In2:a:- | rec_1 rec_3 rec_4 rec_7 rec_10 rec_13
+  want rec_14:In2:a:- rec_12:In3:b:rec_4 | rec_1 rec_3 rec_4 rec_7 rec_10 rec_13
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; delete peer rec_6; link Lk rec_2 rec_9 (true); link Rk rec_5 rec_9 (false); peer rec_10; link Rk rec_5 rec_7 (false); link Rk rec_2 rec_7 (false); unlink Lk rec_2 rec_9; delete row rec_2; link Lk rec_8 rec_9 (true); kind rec_5 b; link Lk rec_5 rec_4 (true); unlink Lk rec_8 rec_7; 
+A53 MISMATCH seed 10 Rk on In3 card 1 true, Lk on M card 0 false, property on none
+  got  rec_5:In3:a:- rec_8:In1:b:- rec_10:In2:a:- | rec_3 rec_4 rec_6 rec_7 rec_9
+  want rec_5:In3:a:- rec_10:In2:a:- rec_8:In1:b:rec_7 | rec_3 rec_4 rec_6 rec_7 rec_9
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In1; peer rec_9; delete peer rec_1; row rec_10 In2; unlink Rk rec_2 rec_6; delete row rec_2; link Lk rec_8 rec_7 (true); unlink Rk rec_8 rec_7
+A53 MISMATCH seed 11 Rk on In1 card 0 false, Lk on In2 card 2 false, property on In3
+  got  rec_2:In2:a:- rec_10:In2:a:- rec_12:In1:a:- | rec_1 rec_3 rec_6 rec_7 rec_9 rec_13 rec_14
+  want rec_10:In2:a:- rec_12:In1:a:- rec_2:In2:a:rec_1 | rec_1 rec_3 rec_6 rec_7 rec_9 rec_13 rec_14
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; kind rec_2 a; link Lk rec_8 rec_9 (true); link Rk rec_2 rec_1 (false); link Rk rec_5 rec_7 (true); link Rk rec_8 rec_7 (false); unlink Rk rec_5 rec_7; link Lk rec_5 rec_4 (false); delete peer rec_4; link Rk rec_2 rec_7 (false); unlink Rk rec_8 rec_7; unlink Lk rec_2 rec_9; link Rk
+A53 MISMATCH seed 13 Lk on In2 card 2 true, Rk on In1 card 1 false, property on In3
+  got  rec_2:In2:a:- rec_5:In1:a:- rec_8:In2:a:- rec_10:In1:b:- rec_11:In2:a:- | rec_1 rec_3 rec_4 rec_6 rec_7 rec_12 rec_13
+  want rec_2:In2:a:- rec_8:In2:a:- rec_10:In1:b:- rec_11:In2:a:- rec_5:In1:a:rec_7 | rec_1 rec_3 rec_4 rec_6 rec_7 rec_12 rec_13
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; unlink Rk rec_8 rec_4; unlink Lk rec_8 rec_1; link Rk rec_5 rec_7 (true); row rec_10 In1; delete peer rec_9; link Lk rec_5 rec_3 (false); row rec_11 In2; peer rec_12; link Rk rec_11 rec_3 (false); link Rk rec_11 rec_7 (false); peer rec_13; unlink Lk rec_5 rec_7
+A53 MISMATCH seed 14 Lk on In2 card 0 false, property on In3
+  got  rec_5:In3:a:- rec_8:In3:b:- rec_10:In3:a:rec_9 | rec_3 rec_4 rec_6 rec_7 rec_9 rec_11 rec_12 rec_13
+  want rec_5:In3:a:- rec_10:In3:a:rec_9 rec_8:In3:b:rec_11 | rec_3 rec_4 rec_6 rec_7 rec_9 rec_11 rec_12 rec_13
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; delete peer rec_1; row rec_10 In3; set rec_10 rec_9; peer rec_11; peer rec_12; delete row rec_2; set rec_8 rec_11; peer rec_13; unlink Lk rec_8 rec_11
+A53 MISMATCH seed 15 Rk on In1 card 0 false, Lk on In2 card 2 true, property on In3
+  got  rec_12:In2:a:rec_9 rec_13:In3:b:rec_6 | rec_4 rec_15
+  want rec_13:In3:b:rec_6 | rec_4 rec_15
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; kind rec_5 b; delete row rec_8; delete peer rec_7; delete row rec_2; kind rec_5 a; link Lk rec_5 rec_3 (true); unlink Lk rec_5 rec_3; peer rec_10; link Rk rec_5 rec_9 (false); delete peer rec_3; unlink Rk rec_5 rec_10; unlink Rk rec_5 rec_1; unlink Rk rec_5 rec_4; unlink Rk rec_5 
+A53 MISMATCH seed 16 Lk on M card 2 false, Rk on In3 card 1 true, property on none
+  got  rec_2:In1:b:- rec_5:In3:a:- rec_8:In3:b:- rec_10:In2:a:- rec_11:In1:b:- | rec_1 rec_3 rec_4 rec_6 rec_7
+  want rec_2:In1:b:- rec_8:In3:b:- rec_10:In2:a:- rec_11:In1:b:- rec_5:In3:a:rec_1 | rec_1 rec_3 rec_4 rec_6 rec_7
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; unlink Rk rec_2 rec_7; kind rec_2 b; link Lk rec_5 rec_4 (false); unlink Rk rec_2 rec_4; row rec_10 In2; unlink Lk rec_2 rec_6; delete peer rec_9; row rec_11 In1; link Rk rec_5 rec_1 (true); kind rec_8 b; unlink Lk rec_5 rec_1
+[fluxionlab/axiom] test acc53c_host_model_test.mbt:352 ("acc53c host model sqlite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test acc53c_host_model_test.mbt:364 ("acc53c host model postgres") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 2, passed: 0, failed: 2.
+...
+  want rec_5:In3:a:- rec_10:In2:a:- rec_8:In1:b:rec_7 | rec_3 rec_4 rec_6 rec_7 rec_9
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In1; peer rec_9; delete peer rec_1; row rec_10 In2; unlink Rk rec_2 rec_6; delete row rec_2; link Lk rec_8 rec_7 (true); unlink Rk rec_8 rec_7
+A53 MISMATCH seed 11 Rk on In1 card 0 false, Lk on In2 card 2 false, property on In3
+  got  rec_2:In2:a:- rec_10:In2:a:- rec_12:In1:a:- | rec_1 rec_3 rec_6 rec_7 rec_9 rec_13 rec_14
+  want rec_10:In2:a:- rec_12:In1:a:- rec_2:In2:a:rec_1 | rec_1 rec_3 rec_6 rec_7 rec_9 rec_13 rec_14
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; kind rec_2 a; link Lk rec_8 rec_9 (true); link Rk rec_2 rec_1 (false); link Rk rec_5 rec_7 (true); link Rk rec_8 rec_7 (false); unlink Rk rec_5 rec_7; link Lk rec_5 rec_4 (false); delete peer rec_4; link Rk rec_2 rec_7 (false); unlink Rk rec_8 rec_7; unlink Lk rec_2 rec_9; link Rk
+A53 MISMATCH seed 13 Lk on In2 card 2 true, Rk on In1 card 1 false, property on In3
+  got  rec_2:In2:a:- rec_5:In1:a:- rec_8:In2:a:- rec_10:In1:b:- rec_11:In2:a:- | rec_1 rec_3 rec_4 rec_6 rec_7 rec_12 rec_13
+  want rec_2:In2:a:- rec_8:In2:a:- rec_10:In1:b:- rec_11:In2:a:- rec_5:In1:a:rec_7 | rec_1 rec_3 rec_4 rec_6 rec_7 rec_12 rec_13
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In1; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; unlink Rk rec_8 rec_4; unlink Lk rec_8 rec_1; link Rk rec_5 rec_7 (true); row rec_10 In1; delete peer rec_9; link Lk rec_5 rec_3 (false); row rec_11 In2; peer rec_12; link Rk rec_11 rec_3 (false); link Rk rec_11 rec_7 (false); peer rec_13; unlink Lk rec_5 rec_7
+A53 MISMATCH seed 14 Lk on In2 card 0 false, property on In3
+  got  rec_5:In3:a:- rec_8:In3:b:- rec_10:In3:a:rec_9 | rec_3 rec_4 rec_6 rec_7 rec_9 rec_11 rec_12 rec_13
+  want rec_5:In3:a:- rec_10:In3:a:rec_9 rec_8:In3:b:rec_11 | rec_3 rec_4 rec_6 rec_7 rec_9 rec_11 rec_12 rec_13
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; delete peer rec_1; row rec_10 In3; set rec_10 rec_9; peer rec_11; peer rec_12; delete row rec_2; set rec_8 rec_11; peer rec_13; unlink Lk rec_8 rec_11
+A53 MISMATCH seed 15 Rk on In1 card 0 false, Lk on In2 card 2 true, property on In3
+  got  rec_12:In2:a:rec_9 rec_13:In3:b:rec_6 | rec_4 rec_15
+  want rec_13:In3:b:rec_6 | rec_4 rec_15
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; kind rec_5 b; delete row rec_8; delete peer rec_7; delete row rec_2; kind rec_5 a; link Lk rec_5 rec_3 (true); unlink Lk rec_5 rec_3; peer rec_10; link Rk rec_5 rec_9 (false); delete peer rec_3; unlink Rk rec_5 rec_10; unlink Rk rec_5 rec_1; unlink Rk rec_5 rec_4; unlink Rk rec_5 
+A53 MISMATCH seed 16 Lk on M card 2 false, Rk on In3 card 1 true, property on none
+  got  rec_2:In1:b:- rec_5:In3:a:- rec_8:In3:b:- rec_10:In2:a:- rec_11:In1:b:- | rec_1 rec_3 rec_4 rec_6 rec_7
+  want rec_2:In1:b:- rec_8:In3:b:- rec_10:In2:a:- rec_11:In1:b:- rec_5:In3:a:rec_1 | rec_1 rec_3 rec_4 rec_6 rec_7
+  peer rec_1; row rec_2 In1; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; unlink Rk rec_2 rec_7; kind rec_2 b; link Lk rec_5 rec_4 (false); unlink Rk rec_2 rec_4; row rec_10 In2; unlink Lk rec_2 rec_6; delete peer rec_9; row rec_11 In1; link Rk rec_5 rec_1 (true); kind rec_8 b; unlink Lk rec_5 rec_1
+[fluxionlab/axiom] test acc53c_host_model_test.mbt:352 ("acc53c host model sqlite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test acc53c_host_model_test.mbt:364 ("acc53c host model postgres") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 2, passed: 0, failed: 2.

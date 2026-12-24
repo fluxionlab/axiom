@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "exp/lib/internal/guts"
+
+// Values
+pub fn free_write(Store, Int32) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct Store {
+  mut n : Int32
+}
+pub fn Store::write(Self, Int32) -> Unit
+
+// Type aliases
+
+// Traits

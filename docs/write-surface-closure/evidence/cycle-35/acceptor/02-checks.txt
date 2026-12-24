@@ -1,0 +1,324 @@
+# checks run in a clean clone at 873c57d (src/ and README.mbt.md identical to 6d24f13)
+
+######## ci.sh (tail)
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 842, passed: 842, failed: 0.
+Total tests: 809, passed: 809, failed: 0.
+==> All axiom CI gates passed.
+exit=0
+
+######## m04-initial.sh on 6d24f13 and on 777da16
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): ungated
+ComputationContext::set_internal_state (TR-147): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::claim_idempotency_in_tx (TR-140): gated
+Controller::finish_idempotency_in_tx (TR-141): gated
+Controller::notify_before_commit_in_tx (TR-126): gated
+Controller::propagate_mutations_in_tx (TR-124): gated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): gated
+Controller::register_computation (SC-031): ungated
+Controller::run_in_retryable_framework_transaction (HX-059): gated
+Scheduler::initialize_all (TR-166): gated
+Scheduler::initialize_all_with_async_hooks (TR-165): gated
+Scheduler::new (SC-037): gated
+Scheduler::new_with_schema (SC-038): gated
+Scheduler::propagate (TR-168): gated
+Scheduler::propagate_with_async_hooks (TR-167): gated
+distinct symbols 17; ungated 5
+777da16: distinct symbols 17; ungated 17
+
+######## interface and leak gates
+## HEAD
+873c57d
+src+README identical to 6d24f13
+## moon info && moon fmt
+moon-exit=0
+status-done
+## atomic_/set_blob_store in .mbti
+       0
+## internal/kernel face
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cap
+pub fn Cap::mint() -> Self
+
+// Type aliases
+
+// Traits
+## mbti_checks.sh
+non-internal mbti at 6d24f13:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 63
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+  … plus 46 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+357:pub struct Controller {
+358-  schema : @core.Schema
+359-  derived_guard : DerivedFieldGuard
+360-  config : ControllerConfig
+361-  // private fields
+362-}
+381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+## 02-mbti-leak-checks.sh
+# HEAD 873c57d (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      63
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  53 Self, @kernel.Cap, 
+   1 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+   1 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+   1 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+## 07-ungated-storage-symbols.sh
+# rev 6d24f13
+storage write methods ungated: 0 of       44
+absent Controller.storage (public field of Controller)
+gated Controller::driver
+gated Controller::read_replica_driver
+gated @driver.with_transaction
+gated Controller::blob_store
+gated ERStorage::blob_store
+gated ERStorage::ensure_blob_store
+other storage-side symbols ungated: 0
+ungated-storage-symbols: 0
+[exit 0]
+## D-20 (i)
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+
+######## contract 1 B (5): 06-new-pub-lines.sh 6d24f13
+MISSING: 0
+# rev 6d24f13
+non-internal .mbti files: 9
+added lines: 76
+## added lines that are not pub lines (printed for inspection)
+Controller::claim_idempotency_in_tx TR-140
+Controller::finish_idempotency_in_tx TR-141
+Controller::notify_before_commit_in_tx TR-126
+Controller::propagate_mutations_in_tx TR-124
+Controller::propagate_mutations_with_phase1_in_tx TR-125
+Controller::run_in_retryable_framework_transaction HX-059
+Scheduler::initialize_all TR-166
+Scheduler::initialize_all_with_async_hooks TR-165
+Scheduler::new SC-037
+Scheduler::new_with_schema SC-038
+Scheduler::propagate TR-168
+Scheduler::propagate_with_async_hooks TR-167
+
+######## contract 3 class B: 05-reverse-compare.sh 6d24f13
+# rev 6d24f13 exported to scratch
+occurrences: 0
+files changed or added since e225a67: 98
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 92; differ: 3; new: 3
+same src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+same src/pg_retention_and_atomic_test.mbt
+whole output vs evidence/cycle-28/lane-a/05-reverse-compare.txt after masking short hashes: identical
+
+######## regen.sh 873c57d
+by step: {'不再裁定': 126, 'M-04 末': 281, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+generated population.md vs committed: identical
+
+######## carry.py --bases cycle-34/bases.tsv --target 6d24f13; b23.py
+target: 6d24f13; default base: 0a81e35; --bases entries: 42; normalisation: full; bare-line reading: all
+rows 416: 沿用 57, 重裁 359
+OK lines: 54; FAIL lines: 0
+B (3a) rows 4 ; failures 0
+
+######## cycle-29/run.sh d8989bb, outsider.py (cycle 34) and 04-outsider.sh (cycle 28), both targets, from copies whose only change is the scratch path
+## cycle-29/run.sh d8989bb
+[exit 0]
+cycle-29 outputs byte-identical to locked
+## outsider34 native
+# rev 6d24f13, target native
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+## outsider34 js
+# rev 6d24f13, target js
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+## outsider28 native
+# rev 6d24f13, target native
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+## outsider28 js
+# rev 6d24f13, target js
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+
+######## added after the advisor call
+## mint in a non-argument position (let/var binding, '= mint()' at line end, return, Cap-typed result or local) in non-test, non-internal src at 6d24f13
+       0
+## mint lines not followed by ',' or ')' (not a plain argument)
+0
+## non-test, non-internal mint sites: 777da16 / 6d24f13
+307
+350
+## callers of Controller::ensure_scheduler (now a mint site for Scheduler::new_with_schema) and enclosing functions
+      31
+controller.mbt:1516: pub fn Controller::initialize_scheduler_only(
+controller.mbt:1847: pub fn Controller::build_source_map(
+controller.mbt:2111: pub async fn Controller::setup_with_mode(
+compliance.mbt:2305: pub async fn Controller::erase_subject(
+retention.mbt:468: pub async fn Controller::maintain_entity_retention(
+## rows in population.md / population-additions.md for these public functions
+Controller::build_source_map: 
+Controller::initialize_scheduler_only:  HX-117 
+Controller::setup_with_mode:  TR-128 
+Controller::erase_subject`:  TR-112 
+Controller::maintain_entity_retention:  TR-164 
+## step-1 test files by package
+   1 src/async_computations
+   4 src/computations
+   2 src/runtime
+## next step: call lines of ComputationContext::new( and set_internal_state( (not atomic_compare_and_set_internal_state) by file, src and README.mbt.md, 6d24f13
+6d24f13:src/async_computations/engine.mbt:1
+6d24f13:src/computations/computations_test.mbt:1
+6d24f13:src/computations/scoped_sequence.mbt:2
+6d24f13:src/computations/scoped_sequence_contract_test.mbt:2
+6d24f13:src/computations/scoped_sequence_host_boundary_test.mbt:1
+6d24f13:src/computations/state_machine_contract_test.mbt:2
+6d24f13:src/computations/v2_keyed_projection_contract_test.mbt:2
+6d24f13:src/computations/v2_sequence_range_and_realtime_timer_test.mbt:2
+6d24f13:src/migration/keyset_batch.mbt:2
+6d24f13:src/migration/recompute_executor.mbt:1
+6d24f13:src/runtime/protocol.mbt:1
+6d24f13:src/runtime/scheduler.mbt:1
+6d24f13:src/vertical_spine_e2e_test.mbt:3
+6d24f13:src/async_computations/async_concurrency_and_retry_test.mbt:2
+6d24f13:src/async_computations/scheduled_trigger_test.mbt:3
+6d24f13:src/computations/agg_common.mbt:1
+6d24f13:src/computations/v2_sequence_range_and_realtime_timer_test.mbt:1
+6d24f13:src/runtime/protocol.mbt:1
+6d24f13:src/runtime/runtime_test.mbt:1
+6d24f13:src/v2_patch_and_rsm_contracts_test.mbt:1

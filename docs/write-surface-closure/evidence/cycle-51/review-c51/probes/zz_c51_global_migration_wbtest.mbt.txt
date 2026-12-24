@@ -1,0 +1,26 @@
+///|
+async fn z51w_run(db : &@driver.DatabaseDriver, label : String, output : @runtime.ComputationOutput) -> Unit raise Error {
+  let schema = @core.Schema::compile([@core.SchemaModule::new("z51w", dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::Int)])])
+  let storage = @storage.ERStorage::new(schema, db.dialect())
+  storage.setup(db)
+  let cap = @kernel.Cap::mint()
+  let target : @runtime.ComputationTarget = Global("g")
+  let reported : Array[@storage.RecordMutationEvent] = []
+  @driver.with_transaction(cap, db, async fn(tx) {
+    let ctx = @runtime.ComputationContext::new(cap, storage~, tx~, now_ms=0L, active_owner=Some(target))
+    ctx.set_owned_global_value("g", @driver.SqlValue::Int(1L))
+    apply_migration_computation_output_in_tx(ctx, storage, tx, target.source_key(), "calc", target, None, output, false, reported)
+  })
+  println("W " + label + ": events " + reported.map(e => @debug.to_string(e.record.bind(r => r.get("value")))).join(","))
+}
+
+///|
+async test "z51w a global value written through the context of a migration" {
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  z51w_run(d, "sqlite set 1, Skip", Skip)
+  d.close()
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  z51w_run(d, "sqlite set 1, Value 1", Value(@driver.SqlValue::Int(1L)))
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("z51w", async fn(pg) { z51w_run(pg, "postgres set 1, Skip", Skip) })
+}

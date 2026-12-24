@@ -1,0 +1,73 @@
+# F-15 three lists, acceptor's own derivation on 4f36b1c (commands from evidence/d3/01-03)
+## 1. Scheduler construction sites (non-test)
+4f36b1c:src/runtime/controller.mbt:1846:      let sched = Scheduler::new_with_schema(
+4f36b1c:src/runtime/pkg.generated.mbti:709:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+4f36b1c:src/runtime/pkg.generated.mbti:710:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+4f36b1c:src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+4f36b1c:src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(
+## 2. pushes into resolve_schema_handles result
+fatal: ambiguous argument '4f36b1cotocol.mbt': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+## 3. non-test callers of gated registration (register_computation/register_handle)
+4f36b1c:src/runtime/controller.mbt:1250:  self.registry.register_handle(cap, handle)
+## 4. register_declared_(handle|computation) (non-test)
+4f36b1c:src/async_computations/engine.mbt:88:    controller.register_declared_computation(
+4f36b1c:src/runtime/controller.mbt:1259:pub fn Controller::register_declared_computation(
+4f36b1c:src/runtime/controller.mbt:1263:  self.registry.register_declared_handle(handle)
+4f36b1c:src/runtime/pkg.generated.mbti:287:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+4f36b1c:src/runtime/pkg.generated.mbti:420:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+4f36b1c:src/runtime/protocol.mbt:1251:pub fn ComputationRegistry::register_declared_handle(
+## 5. registered_handles() readers (non-test)
+4f36b1c:src/runtime/controller.mbt:1385:  for h in self.registry.registered_handles() {
+4f36b1c:src/runtime/controller.mbt:1832:    _ => self.registry.registered_handles()
+4f36b1c:src/runtime/controller.mbt:3493:    self.registry.registered_handles().length() == 0
+4f36b1c:src/runtime/controller.mbt:4458:          self.registry.registered_handles().length() == 0
+## 6. mint sites (non-test, non-internal)
+     358
+## 7. owner sites
+4f36b1c:src/async_computations/engine.mbt:859:        active_owner=Some(entry.def.target),
+4f36b1c:src/migration/keyset_batch.mbt:1594:                active_owner=Some(target),
+4f36b1c:src/migration/keyset_batch.mbt:1691:                  active_owner=Some(target),
+4f36b1c:src/migration/recompute_executor.mbt:4281:      active_owner=Some(target),
+4f36b1c:src/runtime/protocol.mbt:144:  active_owner~ : ComputationTarget? = None,
+4f36b1c:src/runtime/protocol.mbt:207:fn ComputationContext::with_owner_scope(
+4f36b1c:src/runtime/scheduler.mbt:1736:    let handle_ctx = ctx.with_owner_scope(Some(target))
+4f36b1c:src/runtime/scheduler.mbt:1985:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+4f36b1c:src/runtime/scheduler.mbt:2106:      let handle_ctx = ctx.with_owner_scope(Some(target))
+## 7b. struct literal active_owner:
+4f36b1c:src/runtime/protocol.mbt:153:    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+4f36b1c:src/runtime/protocol.mbt:176:    active_owner: None,
+4f36b1c:src/runtime/protocol.mbt:198:    active_owner: None,
+4f36b1c:src/runtime/protocol.mbt:218:    active_owner: owner.map(fn(t) { t.owned_copy() }),
+## 8. non-internal .mbti lines with &ComputationHandle
+4f36b1c:src/computations/pkg.generated.mbti:13:pub fn build_computation_handle
+4f36b1c:src/computations/pkg.generated.mbti:15:pub fn build_computation_handle_from_binding
+4f36b1c:src/pkg.generated.mbti:24:pub fn build_computation_handle
+4f36b1c:src/pkg.generated.mbti:26:pub fn build_computation_handle_from_binding
+4f36b1c:src/pkg.generated.mbti:385:pub type ComputationBindingBuilder = 
+4f36b1c:src/pkg.generated.mbti:387:pub type ComputationBuilder = 
+4f36b1c:src/runtime/pkg.generated.mbti:280:pub fn ComputationRegistry::build_handle
+4f36b1c:src/runtime/pkg.generated.mbti:281:pub fn ComputationRegistry::build_handle_from_binding
+4f36b1c:src/runtime/pkg.generated.mbti:284:pub fn ComputationRegistry::register_binding_factory
+4f36b1c:src/runtime/pkg.generated.mbti:285:pub fn ComputationRegistry::register_custom_binding_factory
+4f36b1c:src/runtime/pkg.generated.mbti:286:pub fn ComputationRegistry::register_custom_factory
+4f36b1c:src/runtime/pkg.generated.mbti:287:pub fn ComputationRegistry::register_declared_handle
+4f36b1c:src/runtime/pkg.generated.mbti:288:pub fn ComputationRegistry::register_factory
+4f36b1c:src/runtime/pkg.generated.mbti:289:pub fn ComputationRegistry::register_handle
+4f36b1c:src/runtime/pkg.generated.mbti:290:pub fn ComputationRegistry::registered_handles
+4f36b1c:src/runtime/pkg.generated.mbti:291:pub fn ComputationRegistry::resolve_schema_handles
+4f36b1c:src/runtime/pkg.generated.mbti:314:pub fn ComputationSourceMap::build
+4f36b1c:src/runtime/pkg.generated.mbti:315:pub fn ComputationSourceMap::build_with_schema
+4f36b1c:src/runtime/pkg.generated.mbti:414:pub fn Controller::register_computation
+4f36b1c:src/runtime/pkg.generated.mbti:415:pub fn Controller::register_computation_binding_factory
+4f36b1c:src/runtime/pkg.generated.mbti:416:pub fn Controller::register_computation_factory
+4f36b1c:src/runtime/pkg.generated.mbti:418:pub fn Controller::register_custom_computation_binding_factory
+4f36b1c:src/runtime/pkg.generated.mbti:419:pub fn Controller::register_custom_computation_factory
+4f36b1c:src/runtime/pkg.generated.mbti:420:pub fn Controller::register_declared_computation
+4f36b1c:src/runtime/pkg.generated.mbti:432:pub fn Controller::resolved_handles
+4f36b1c:src/runtime/pkg.generated.mbti:709:pub fn Scheduler::new
+4f36b1c:src/runtime/pkg.generated.mbti:710:pub fn Scheduler::new_with_schema
+4f36b1c:src/runtime/pkg.generated.mbti:865:pub type ComputationBindingBuilder = 
+4f36b1c:src/runtime/pkg.generated.mbti:867:pub type ComputationBuilder = 
+count:       29

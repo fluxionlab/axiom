@@ -1,0 +1,211 @@
+# HEAD 0aa8674; D=docs/write-surface-closure/evidence/cycle-6/derive
+
+$ git diff --stat 0a81e35 HEAD -- src | wc -l
+0
+exit=0
+
+$ git grep -n -E '\.execute\(|::execute\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l
+30
+exit=0
+
+$ git grep -n -E '\.query\(|::query\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l
+53
+exit=0
+
+$ grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$2); print $2}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/storage-seeds.tsv) && echo storage-seeds-identical
+storage-seeds-identical
+exit=0
+
+$ grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话/ {gsub(/[` ]/,"",$2); print $2}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-seeds.tsv) && echo storage-nondml-seeds-identical
+storage-nondml-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/storage-seeds.tsv all src/storage/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/storage-edges.tsv) && echo storage-edges-identical
+#rounds 4
+storage-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-seeds.tsv all src/storage/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-edges.tsv) && echo storage-nondml-edges-identical
+#rounds 7
+storage-nondml-edges-identical
+exit=0
+
+$ git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+113
+exit=0
+
+$ git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+70
+exit=0
+
+$ git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/sites-s3.tsv) && echo s3-identical
+s3-identical
+exit=0
+
+$ git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/sites-s4.tsv) && echo s4-identical
+s4-identical
+exit=0
+
+$ git grep -n -E '^[[:space:]]*//.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ git grep -n -E '\.(execute|query)\(.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/probe.out || true
+102
+102
+0
+exit=0
+
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+s12-identical
+exit=0
+
+$ cat docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv docs/write-surface-closure/evidence/cycle-6/derive/sites-s3.tsv docs/write-surface-closure/evidence/cycle-6/derive/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/sink-encl.tsv) && echo sink-encl-identical
+sink-encl-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py count
+66
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py raw | diff - docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds-raw.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds-raw.tsv && echo trait-seeds-raw-identical
+53
+trait-seeds-raw-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py seeds | diff - docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv && echo trait-seeds-identical
+28
+trait-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv
+(none)
+exit=0
+
+$ cat <(cut -f1-3 docs/write-surface-closure/evidence/cycle-6/derive/sink-encl.tsv) docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n | diff - docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv && echo all-seeds-is-union
+153
+all-seeds-is-union
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv all src/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv) && echo all-edges-identical
+#rounds 6
+all-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --trace
+ERStorage
+TransactionConn
+DatabaseDriver
+SqliteDriver
+PostgresDriver
+FaultInjectingDriver
+ComputationContext
+ActionWriteContext
+BusinessTransactionScope
+StorageTransactionScope
+TransactionalAuditContext
+PostCommitContext
+AsyncCleanupHookContext
+AsyncReturnContext
+# round 1: AsyncCleanupHookContext joins via src/async_computations/pkg.generated.mbti:54  storage : @storage.ERStorage
+# round 1: AsyncReturnContext joins via src/async_computations/pkg.generated.mbti:140  comp_ctx : @runtime.ComputationContext
+# excluded (design D-05): Controller at src/runtime/pkg.generated.mbti:358  storage : @storage.ERStorage
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py | diff - docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv && echo handout-identical
+#total-mentioning 380 hands-out 103
+handout-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py --all | wc -l
+#total-mentioning 380 hands-out 103
+380
+exit=0
+
+$ grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+2
+exit=0
+
+$ git grep -n -E 'Scheduler::(new|build|from)[a-z_]*\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+3
+exit=0
+
+$ git grep -n -E '\.register_computation\(|\.register_handle\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+2
+exit=0
+
+$ git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+0
+exit=1
+
+$ git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+23
+exit=0
+
+$ git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v -E '^HEAD:[^:]+:[0-9]+:[[:space:]]*//' | wc -l
+14
+exit=0
+
+$ grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+27
+exit=0
+
+$ grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti | wc -l
+8
+exit=0
+
+$ for e in ComputationOutput AsyncComputeOutcome AsyncReturnApplyResult; do awk -v e="$e" '$0 ~ ("^pub\\(all\\) enum " e " \\{") {f=1; next} f && /^}/ {f=0} f {print FILENAME":"FNR": "$0}' src/*/pkg.generated.mbti; done | wc -l
+18
+exit=0
+
+$ git grep -n -E 'def\.id([^a-z_]|$)|resolve_task_table_name\(|\.require_entry\(' HEAD -- 'src/async_computations/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+29
+exit=0
+
+$ git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c
+3 src/async_computations/engine.mbt
+1 src/async_computations/external_process.mbt
+9 src/async_computations/scheduled_trigger.mbt
+1 src/computations/scoped_sequence.mbt
+exit=0
+
+$ for s in 'Cap::mint' register_declared_computation register_declared_handle schema_declares_async_computation_on owned_copy; do echo "$s $(git grep -l -E "$s" HEAD -- 'src/*.mbt' | wc -l)"; done; test -d src/internal && echo internal-exists || echo no-src-internal
+Cap::mint        0
+register_declared_computation        0
+register_declared_handle        0
+schema_declares_async_computation_on        0
+owned_copy        0
+no-src-internal
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive | diff - docs/write-surface-closure/population.md && echo population-identical
+population-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.MzYHY6sifg/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
+374
+0
+view-rows-identical
+exit=0
+
+$ diff <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv | sort) <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) | grep '^[<>]'; true
+> HX-084
+exit=0
+
+$ grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' docs/write-surface-closure/population.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ .*\| 未归类 \|' docs/write-surface-closure/population.md
+374
+368
+exit=0
+
+$ awk '/^### A.1/,/^### A.2/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'; awk '/^### A.2/,/^## 附录 B/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+285
+83
+exit=0

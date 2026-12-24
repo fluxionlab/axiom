@@ -396,89 +396,113 @@ async fn run_rsm_state_graph_mapping_suite(
   let c1 = build_rsm_sgm_controller(v1, driver, clock)
   let _ = engine.setup(c1)
 
-  let a1_rec = c1.create_fact(
-    "RsmArticle",
-    Map([("title", @driver.SqlValue::Text("A1-Draft"))]),
-  )
+  let a1_rec = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RsmArticle",
+      Map([("title", @driver.SqlValue::Text("A1-Draft"))]),
+    )
   let a1 = a1_rec.id().unwrap()
-  let a2_rec = c1.create_fact(
-    "RsmArticle",
-    Map([("title", @driver.SqlValue::Text("A2-Vetting"))]),
-  )
+  let a2_rec = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RsmArticle",
+      Map([("title", @driver.SqlValue::Text("A2-Vetting"))]),
+    )
   let a2 = a2_rec.id().unwrap()
-  let a3_rec = c1.create_fact(
-    "RsmArticle",
-    Map([("title", @driver.SqlValue::Text("A3-Archived"))]),
-  )
+  let a3_rec = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RsmArticle",
+      Map([("title", @driver.SqlValue::Text("A3-Archived"))]),
+    )
   let a3 = a3_rec.id().unwrap()
-  let a4_rec = c1.create_fact(
-    "RsmArticle",
-    Map([("title", @driver.SqlValue::Text("A4-Verified"))]),
-  )
+  let a4_rec = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RsmArticle",
+      Map([("title", @driver.SqlValue::Text("A4-Verified"))]),
+    )
   let a4 = a4_rec.id().unwrap()
-  let a5_rec = c1.create_fact(
-    "RsmArticle",
-    Map([("title", @driver.SqlValue::Text("A5-Vetting-2"))]),
-  )
+  let a5_rec = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RsmArticle",
+      Map([("title", @driver.SqlValue::Text("A5-Vetting-2"))]),
+    )
   let a5 = a5_rec.id().unwrap()
 
   // Advance a2 and a5 to vetting; a4 to verified; a3 to archived
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a2)),
-      ("kind", @driver.SqlValue::Text("submit")),
-      ("note", @driver.SqlValue::Text("in-review-2")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a5)),
-      ("kind", @driver.SqlValue::Text("submit")),
-      ("note", @driver.SqlValue::Text("in-review-5")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a4)),
-      ("kind", @driver.SqlValue::Text("submit")),
-      ("note", @driver.SqlValue::Text("in-review-4")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a4)),
-      ("kind", @driver.SqlValue::Text("approve")),
-      ("note", @driver.SqlValue::Text("verified-4")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a3)),
-      ("kind", @driver.SqlValue::Text("submit")),
-      ("note", @driver.SqlValue::Text("in-review-3")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a3)),
-      ("kind", @driver.SqlValue::Text("approve")),
-      ("note", @driver.SqlValue::Text("verified-3")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a3)),
-      ("kind", @driver.SqlValue::Text("archive")),
-      ("note", @driver.SqlValue::Text("archived-3")),
-    ]),
-  )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a2)),
+        ("kind", @driver.SqlValue::Text("submit")),
+        ("note", @driver.SqlValue::Text("in-review-2")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a5)),
+        ("kind", @driver.SqlValue::Text("submit")),
+        ("note", @driver.SqlValue::Text("in-review-5")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a4)),
+        ("kind", @driver.SqlValue::Text("submit")),
+        ("note", @driver.SqlValue::Text("in-review-4")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a4)),
+        ("kind", @driver.SqlValue::Text("approve")),
+        ("note", @driver.SqlValue::Text("verified-4")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a3)),
+        ("kind", @driver.SqlValue::Text("submit")),
+        ("note", @driver.SqlValue::Text("in-review-3")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a3)),
+        ("kind", @driver.SqlValue::Text("approve")),
+        ("note", @driver.SqlValue::Text("verified-3")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a3)),
+        ("kind", @driver.SqlValue::Text("archive")),
+        ("note", @driver.SqlValue::Text("archived-3")),
+      ]),
+    )
 
   // Baseline verified count on v1 is 1 (only a4)
   assert_eq(
@@ -488,17 +512,20 @@ async fn run_rsm_state_graph_mapping_suite(
 
   // 2. Negative check: inject an unmapped corrupted state row and verify legality gate blocks migration
   let raw_events : Array[@storage.RecordMutationEvent] = []
-  let bad_rec = c1.storage.create(
-    driver,
-    "RsmArticle",
-    Map([
-      ("title", @driver.SqlValue::Text("Bad-Corrupt")),
-      ("status", @driver.SqlValue::Text("corrupt_ghost")),
-      ("version", @driver.SqlValue::Int(0L)),
-      ("note", @driver.SqlValue::Text("")),
-    ]),
-    raw_events,
-  )
+  let bad_rec = c1
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RsmArticle",
+      Map([
+        ("title", @driver.SqlValue::Text("Bad-Corrupt")),
+        ("status", @driver.SqlValue::Text("corrupt_ghost")),
+        ("version", @driver.SqlValue::Int(0L)),
+        ("note", @driver.SqlValue::Text("")),
+      ]),
+      raw_events,
+    )
   let bad_id = bad_rec.id().unwrap()
 
   let v2 = build_rsm_sgm_v2_schema()
@@ -557,12 +584,15 @@ async fn run_rsm_state_graph_mapping_suite(
     )
   }
   let del_events : Array[@storage.RecordMutationEvent] = []
-  let _ = c1.storage.delete(
-    driver,
-    "RsmArticle",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_id)),
-    del_events,
-  )
+  let _ = c1
+    .storage(@kernel.Cap::mint())
+    .delete(
+      @kernel.Cap::mint(),
+      driver,
+      "RsmArticle",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_id)),
+      del_events,
+    )
 
   // 3. Positive StateOnly + StateGraphMapping migration (NO EventRebuildHandler)
   let plan_v2 = engine.migrate(
@@ -603,14 +633,16 @@ async fn run_rsm_state_graph_mapping_suite(
   )
 
   // Live v2 transition on a1 works cleanly after state-graph mapping
-  let _ = c2.create_fact(
-    "ArticleSignal",
-    Map([
-      ("article_id", @driver.SqlValue::Text(a1)),
-      ("kind", @driver.SqlValue::Text("approve")),
-      ("note", @driver.SqlValue::Text("approved-on-v2")),
-    ]),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ArticleSignal",
+      Map([
+        ("article_id", @driver.SqlValue::Text(a1)),
+        ("kind", @driver.SqlValue::Text("approve")),
+        ("note", @driver.SqlValue::Text("approved-on-v2")),
+      ]),
+    )
   check_status(a1, "verified")
   assert_eq(
     c2.get_global_value("verified_rsm_article_count"),
@@ -638,7 +670,9 @@ async fn run_rsm_state_graph_mapping_suite(
         async fn(
           hctx : MigrationHandlerContext,
         ) -> @driver.SqlValue? raise MigrationError {
-          let _ = hctx.controller.driver().query("SELECT 1", []) catch {
+          let _ = hctx.controller
+            .driver(@kernel.Cap::mint())
+            .query("SELECT 1", []) catch {
               err => raise MigrationError::Driver(err)
             }
           let ps = hctx.persisted_state.unwrap_or("draft")
@@ -799,26 +833,41 @@ async fn run_rsm_relation_state_graph_mapping_suite(
   let _ = engine.setup(c1)
 
   let p1 = c1
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("RelPerson", Map([("name", @driver.SqlValue::Text("Alice"))]))
     .id()
     .unwrap()
   let p2 = c1
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("RelPerson", Map([("name", @driver.SqlValue::Text("Bob"))]))
     .id()
     .unwrap()
   let t1 = c1
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("RelTeam", Map([("title", @driver.SqlValue::Text("Core"))]))
     .id()
     .unwrap()
-  let m1 = c1.create_relation("TeamMembership", p1, t1).id().unwrap()
-  let m2 = c1.create_relation("TeamMembership", p2, t1).id().unwrap()
+  let m1 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TeamMembership", p1, t1)
+    .id()
+    .unwrap()
+  let m2 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TeamMembership", p2, t1)
+    .id()
+    .unwrap()
 
   // Advance m1: invited -> probation
-  let _ = c1.create_fact(
-    "MemberPromoteSignal",
-    Map([("membership_id", @driver.SqlValue::Text(m1))]),
-  )
-  let m1_v1 = c1.storage.find_relation_by_id(driver, "TeamMembership", m1)
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MemberPromoteSignal",
+      Map([("membership_id", @driver.SqlValue::Text(m1))]),
+    )
+  let m1_v1 = c1
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m1)
   assert_eq(
     m1_v1.unwrap().get("role_state"),
     Some(@driver.SqlValue::Text("probation")),
@@ -839,8 +888,12 @@ async fn run_rsm_relation_state_graph_mapping_suite(
   )
   assert_eq(plan.execution_stats.used_batched_short_tx, batch_size is Some(_))
 
-  let m1_v2 = c2.storage.find_relation_by_id(driver, "TeamMembership", m1)
-  let m2_v2 = c2.storage.find_relation_by_id(driver, "TeamMembership", m2)
+  let m1_v2 = c2
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m1)
+  let m2_v2 = c2
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m2)
   assert_eq(
     m1_v2.unwrap().get("role_state"),
     Some(@driver.SqlValue::Text("active")),
@@ -945,52 +998,64 @@ async fn run_hierarchy_match_migration_suite(
   let _ = engine.setup(c1)
 
   // Seed two disjoint trees: root_a -> child_a1 -> grand_a1 (+ hidden child), root_b -> child_b1
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("root_a")),
-      ("name", @driver.SqlValue::Text("Root A")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("child_a1")),
-      ("name", @driver.SqlValue::Text("Child A1")),
-      ("parent_id", @driver.SqlValue::Text("root_a")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("grand_a1")),
-      ("name", @driver.SqlValue::Text("Grand A1")),
-      ("parent_id", @driver.SqlValue::Text("child_a1")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("hidden_a")),
-      ("name", @driver.SqlValue::Text("hidden")),
-      ("parent_id", @driver.SqlValue::Text("root_a")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("root_b")),
-      ("name", @driver.SqlValue::Text("Root B")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "HierarchyFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("child_b1")),
-      ("name", @driver.SqlValue::Text("Child B1")),
-      ("parent_id", @driver.SqlValue::Text("root_b")),
-    ]),
-  )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("root_a")),
+        ("name", @driver.SqlValue::Text("Root A")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("child_a1")),
+        ("name", @driver.SqlValue::Text("Child A1")),
+        ("parent_id", @driver.SqlValue::Text("root_a")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("grand_a1")),
+        ("name", @driver.SqlValue::Text("Grand A1")),
+        ("parent_id", @driver.SqlValue::Text("child_a1")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("hidden_a")),
+        ("name", @driver.SqlValue::Text("hidden")),
+        ("parent_id", @driver.SqlValue::Text("root_a")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("root_b")),
+        ("name", @driver.SqlValue::Text("Root B")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HierarchyFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("child_b1")),
+        ("name", @driver.SqlValue::Text("Child B1")),
+        ("parent_id", @driver.SqlValue::Text("root_b")),
+      ]),
+    )
 
   assert_eq(
     c1.get_global_value("active_subtree_folder_count"),
@@ -1276,7 +1341,9 @@ async test "pg_max_connections_1_migration_advisory_lock avoids pool starvation 
         assert_eq(pg.active_advisory_lock_count(), 1)
 
         // Execute a real read-write transaction on the single-connection pool while lock is held
-        let tx_res = @driver.with_transaction(db, async fn(tx) {
+        let tx_res = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+          tx,
+        ) {
           let rows = tx.query("SELECT 42::bigint AS ans", [])
           rows[0].get("ans")
         })
@@ -1302,13 +1369,15 @@ async test "pg_max_connections_1_migration_advisory_lock avoids pool starvation 
         let _ = engine.setup(c1)
 
         for i = 0; i < 5; i = i + 1 {
-          let _ = c1.create_fact(
-            "PoolLockItem",
-            Map([
-              ("name", @driver.SqlValue::Text("item-" + i.to_string())),
-              ("amount", @driver.SqlValue::Int((i + 1).to_int64() * 10L)),
-            ]),
-          )
+          let _ = c1
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "PoolLockItem",
+              Map([
+                ("name", @driver.SqlValue::Text("item-" + i.to_string())),
+                ("amount", @driver.SqlValue::Int((i + 1).to_int64() * 10L)),
+              ]),
+            )
         }
         assert_eq(
           c1.get_global_value("pool_lock_item_count"),

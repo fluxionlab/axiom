@@ -583,14 +583,16 @@ async fn run_generative_fuzz_seed(
   // Seed at least 1 base row per entity so backfills & computations always have live rows
   for ename in plan.base_entities {
     let sc = (10 + rng.next_int(80)).to_int64()
-    let _ = ctrl_v1.create_fact(
-      ename,
-      Map([
-        ("label", @driver.SqlValue::Text("seed_" + ename + "_0")),
-        ("score", @driver.SqlValue::Int(sc)),
-        ("cflag", @driver.SqlValue::Text("x")),
-      ]),
-    )
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        ename,
+        Map([
+          ("label", @driver.SqlValue::Text("seed_" + ename + "_0")),
+          ("score", @driver.SqlValue::Int(sc)),
+          ("cflag", @driver.SqlValue::Text("x")),
+        ]),
+      )
   }
 
   for op_i = 0; op_i < ops_count; op_i = op_i + 1 {
@@ -601,19 +603,21 @@ async fn run_generative_fuzz_seed(
         // create_fact
         let ename = rng.pick(plan.base_entities)
         let sc = (1 + rng.next_int(99)).to_int64()
-        let _ = ctrl_v1.create_fact(
-          ename,
-          Map([
-            (
-              "label",
-              @driver.SqlValue::Text(
-                "l_" + seed.to_string() + "_" + op_i.to_string(),
+        let _ = ctrl_v1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            ename,
+            Map([
+              (
+                "label",
+                @driver.SqlValue::Text(
+                  "l_" + seed.to_string() + "_" + op_i.to_string(),
+                ),
               ),
-            ),
-            ("score", @driver.SqlValue::Int(sc)),
-            ("cflag", @driver.SqlValue::Text("x")),
-          ]),
-        )
+              ("score", @driver.SqlValue::Int(sc)),
+              ("cflag", @driver.SqlValue::Text("x")),
+            ]),
+          )
       }
       1 => {
         // update_fact
@@ -623,14 +627,16 @@ async fn run_generative_fuzz_seed(
           let chosen = rows[rng.next_int(rows.length())]
           let cid = chosen.id().unwrap_or("")
           let new_sc = (1 + rng.next_int(99)).to_int64()
-          let _ = ctrl_v1.update_fact(
-            ename,
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-            Map([
-              ("score", @driver.SqlValue::Int(new_sc)),
-              ("label", @driver.SqlValue::Text("upd_" + op_i.to_string())),
-            ]),
-          )
+          let _ = ctrl_v1
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              ename,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+              Map([
+                ("score", @driver.SqlValue::Int(new_sc)),
+                ("label", @driver.SqlValue::Text("upd_" + op_i.to_string())),
+              ]),
+            )
         }
       }
       2 => {
@@ -641,10 +647,12 @@ async fn run_generative_fuzz_seed(
           let chosen = rows[rng.next_int(rows.length())]
           let cid = chosen.id().unwrap_or("")
           try {
-            let _ = ctrl_v1.delete_fact(
-              ename,
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-            )
+            let _ = ctrl_v1
+              .test_writer(@test_support.TestCap::mint())
+              .delete_fact(
+                ename,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+              )
           } catch {
             // Expected FK rejection if referenced by an inline FK
             _ => ()
@@ -670,12 +678,9 @@ async fn run_generative_fuzz_seed(
             Map([])
           }
           try {
-            let _ = ctrl_v1.create_relation(
-              rd.name,
-              sid,
-              tid,
-              properties=rprops,
-            )
+            let _ = ctrl_v1
+              .test_writer(@test_support.TestCap::mint())
+              .create_relation(rd.name, sid, tid, properties=rprops)
           } catch {
             // Expected duplicate link / unique 1:1 constraint rejection
             _ => ()
@@ -691,7 +696,9 @@ async fn run_generative_fuzz_seed(
           let sid = mig_fuzz_sql_text(chosen.get("source_id"))
           let tid = mig_fuzz_sql_text(chosen.get("target_id"))
           try {
-            let _ = ctrl_v1.delete_relation(rd.name, sid, tid)
+            let _ = ctrl_v1
+              .test_writer(@test_support.TestCap::mint())
+              .delete_relation(rd.name, sid, tid)
           } catch {
             _ => ()
           }
@@ -872,7 +879,7 @@ async fn run_generative_fuzz_seed(
     options=SetupMigrationOptions::attach(),
   )
   let catalog_superset_viols = find_catalog_superset_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     drv_v2,
     engine.build_manifest(plan.v2_schema),
   )
@@ -894,11 +901,13 @@ async fn run_generative_fuzz_seed(
       let rows = ctrl_v2.find_records("MgA")
       if rows.length() > 0 {
         let id0 = rows[0].id().unwrap_or("")
-        let _ = ctrl_v2.update_fact(
-          "MgA",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id0)),
-          Map([("label", @driver.SqlValue::Text("__corrupted_label__"))]),
-        )
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "MgA",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id0)),
+            Map([("label", @driver.SqlValue::Text("__corrupted_label__"))]),
+          )
       }
     }
     GenFuzzBadTruth::MissingDefaultBackfill =>
@@ -908,11 +917,13 @@ async fn run_generative_fuzz_seed(
             let rows = ctrl_v2.find_records(entity_name)
             if rows.length() > 0 {
               let id0 = rows[0].id().unwrap_or("")
-              let _ = ctrl_v2.update_fact(
-                entity_name,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id0)),
-                Map([(property_name, @driver.SqlValue::Null)]),
-              )
+              let _ = ctrl_v2
+                .test_writer(@test_support.TestCap::mint())
+                .update_fact(
+                  entity_name,
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id0)),
+                  Map([(property_name, @driver.SqlValue::Null)]),
+                )
               break
             }
           }
@@ -923,7 +934,10 @@ async fn run_generative_fuzz_seed(
       for m in plan.mutations {
         match m {
           GenMutation::AddGlobalCount(dict_name~, ..) => {
-            ctrl_v2.storage.set_global_value(
+            ctrl_v2
+            .storage(@kernel.Cap::mint())
+            .set_global_value(
+              @kernel.Cap::mint(),
               drv_v2,
               dict_name,
               @driver.SqlValue::Int(99999L),
@@ -1118,13 +1132,15 @@ async fn run_generative_fuzz_seed(
     }
   }
   for ename in all_v2_entities {
-    let created = ctrl_v2.create_fact(
-      ename,
-      Map([
-        ("label", @driver.SqlValue::Text("smoke_" + ename)),
-        ("score", @driver.SqlValue::Int(25L)),
-      ]),
-    )
+    let created = ctrl_v2
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        ename,
+        Map([
+          ("label", @driver.SqlValue::Text("smoke_" + ename)),
+          ("score", @driver.SqlValue::Int(25L)),
+        ]),
+      )
     let cid = created.id().unwrap_or("")
     if cid.length() == 0 {
       drv_v2.close()
@@ -1132,11 +1148,13 @@ async fn run_generative_fuzz_seed(
         fail_ctx("oracle-4-smoke", "create_fact returned empty id on " + ename),
       )
     }
-    let _ = ctrl_v2.update_fact(
-      ename,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-      Map([("score", @driver.SqlValue::Int(40L))]),
-    )
+    let _ = ctrl_v2
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        ename,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+        Map([("score", @driver.SqlValue::Int(40L))]),
+      )
     // Verify global computations updated incrementally
     for m in plan.mutations {
       match m {
@@ -1184,10 +1202,12 @@ async fn run_generative_fuzz_seed(
         _ => ()
       }
     }
-    let _ = ctrl_v2.delete_fact(
-      ename,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-    )
+    let _ = ctrl_v2
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact(
+        ename,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+      )
   }
 
   // Incremental smoke for AddPropertyCount (fresh source + fresh target -> link -> verify +1 -> unlink -> verify 0)
@@ -1200,23 +1220,29 @@ async fn run_generative_fuzz_seed(
         target_entity~,
         ..
       ) => {
-        let srec = ctrl_v2.create_fact(
-          host_entity,
-          Map([
-            ("label", @driver.SqlValue::Text("psmoke_s")),
-            ("score", @driver.SqlValue::Int(10L)),
-          ]),
-        )
-        let trec = ctrl_v2.create_fact(
-          target_entity,
-          Map([
-            ("label", @driver.SqlValue::Text("psmoke_t")),
-            ("score", @driver.SqlValue::Int(10L)),
-          ]),
-        )
+        let srec = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            host_entity,
+            Map([
+              ("label", @driver.SqlValue::Text("psmoke_s")),
+              ("score", @driver.SqlValue::Int(10L)),
+            ]),
+          )
+        let trec = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            target_entity,
+            Map([
+              ("label", @driver.SqlValue::Text("psmoke_t")),
+              ("score", @driver.SqlValue::Int(10L)),
+            ]),
+          )
         let sid = srec.id().unwrap_or("")
         let tid = trec.id().unwrap_or("")
-        let _ = ctrl_v2.create_relation(relation_name, sid, tid)
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation(relation_name, sid, tid)
         let after_link = ctrl_v2
           .find_one(
             host_entity,
@@ -1240,7 +1266,9 @@ async fn run_generative_fuzz_seed(
             ),
           )
         }
-        let _ = ctrl_v2.delete_relation(relation_name, sid, tid)
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .delete_relation(relation_name, sid, tid)
         let after_unlink = ctrl_v2
           .find_one(
             host_entity,
@@ -1264,14 +1292,18 @@ async fn run_generative_fuzz_seed(
             ),
           )
         }
-        let _ = ctrl_v2.delete_fact(
-          host_entity,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
-        )
-        let _ = ctrl_v2.delete_fact(
-          target_entity,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-        )
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            host_entity,
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
+          )
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            target_entity,
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+          )
       }
       _ => ()
     }
@@ -1280,7 +1312,7 @@ async fn run_generative_fuzz_seed(
   // Oracle 5: Managed constraint catalog reconciliation + fresh-install twin equivalence + live behavior probes
   let migrated_catalog = introspect_database_catalog(drv_v2)
   let c_violations = find_constraint_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     migrated_catalog,
   )
   if c_violations.length() > 0 {
@@ -1294,7 +1326,7 @@ async fn run_generative_fuzz_seed(
     )
   }
   let idx_violations = find_managed_index_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     migrated_catalog,
   )
   if idx_violations.length() > 0 {
@@ -1310,7 +1342,10 @@ async fn run_generative_fuzz_seed(
   if !is_pg {
     // Compare migrated SQLite catalog signature directly against a fresh-install v2 twin
     let table_names : Array[String] = []
-    for _, emap in ctrl_v2.storage.table_map.entities {
+    for
+      _, emap in ctrl_v2
+      .storage(@kernel.Cap::mint())
+      .table_map(@kernel.Cap::mint()).entities {
       table_names.push(emap.table_name)
     }
     let mig_sig = mig_fuzz_constraint_catalog_signature(
@@ -1343,7 +1378,9 @@ async fn run_generative_fuzz_seed(
   // Live constraint behavior probes derived independently from v2 declaration
   let probe_accepts = async fn(data : Map[String, @driver.SqlValue]) -> Bool {
     try {
-      let _ = ctrl_v2.create_fact(plan.constraint_case.entity_name, data)
+      let _ = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(plan.constraint_case.entity_name, data)
       true
     } catch {
       _ => false
@@ -2412,13 +2449,15 @@ async fn run_v2_modular_generative_fuzz_seed(
   ]
   let profile_ids : Array[String] = []
   for ps in profile_specs {
-    let p = ctrl_v1.create_fact(
-      "V2Profile",
-      Map([
-        ("tag", @driver.SqlValue::Text(ps.0)),
-        ("tier", @driver.SqlValue::Int(ps.1)),
-      ]),
-    )
+    let p = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "V2Profile",
+        Map([
+          ("tag", @driver.SqlValue::Text(ps.0)),
+          ("tier", @driver.SqlValue::Int(ps.1)),
+        ]),
+      )
     profile_ids.push(p.id().unwrap_or(""))
   }
 
@@ -2474,7 +2513,9 @@ async fn run_v2_modular_generative_fuzz_seed(
       Some(mt) => fields.set("manual_profile_tag", @driver.SqlValue::Text(mt))
       None => fields.set("manual_profile_tag", @driver.SqlValue::Null)
     }
-    let _ = ctrl_v1.create_fact("V2Account", fields)
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("V2Account", fields)
     seeded_accts.push({
       code,
       label,
@@ -2509,15 +2550,17 @@ async fn run_v2_modular_generative_fuzz_seed(
     let amount_raw = whole.to_string() + "." + frac_s
     let seq_no = (oi + 1).to_int64()
     let status = if rng.chance(1, 2) { "paid" } else { "open" }
-    let _ = ctrl_v1.create_fact(
-      "V2Order",
-      Map([
-        ("acct_code", @driver.SqlValue::Text(acct_code)),
-        ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal(amount_raw))),
-        ("seq_no", @driver.SqlValue::Int(seq_no)),
-        ("status", @driver.SqlValue::Text(status)),
-      ]),
-    )
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "V2Order",
+        Map([
+          ("acct_code", @driver.SqlValue::Text(acct_code)),
+          ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal(amount_raw))),
+          ("seq_no", @driver.SqlValue::Int(seq_no)),
+          ("status", @driver.SqlValue::Text(status)),
+        ]),
+      )
     seeded_orders.push({ acct_code, amount_raw, seq_no, status, })
   }
   drv_v1.close()
@@ -2756,7 +2799,7 @@ async fn run_v2_modular_generative_fuzz_seed(
     options=SetupMigrationOptions::attach(),
   )
   let superset_viols = find_catalog_superset_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     drv_v2,
     m_v2,
   )
@@ -2775,7 +2818,10 @@ async fn run_v2_modular_generative_fuzz_seed(
   // Optional v2 bad-truth injections right before oracle evaluation (for v2 bad-truth sensitivity qualification)
   match bad_truth {
     GenV2BadTruth::MissingManagedIndex => {
-      let managed_idxs = ctrl_v2.storage.table_map.managed_indexes()
+      let managed_idxs = ctrl_v2
+        .storage(@kernel.Cap::mint())
+        .table_map(@kernel.Cap::mint())
+        .managed_indexes()
       if managed_idxs.length() == 0 {
         drv_v2.close()
         fail(
@@ -2836,7 +2882,7 @@ async fn run_v2_modular_generative_fuzz_seed(
   // ---- Oracle 2: Catalog, constraint, managed index & system table reconciliation ----
   let mig_catalog = introspect_database_catalog(drv_v2)
   let c_viols = find_constraint_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     mig_catalog,
   )
   if c_viols.length() > 0 {
@@ -2849,7 +2895,7 @@ async fn run_v2_modular_generative_fuzz_seed(
     )
   }
   let idx_viols = find_managed_index_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     mig_catalog,
   )
   if idx_viols.length() > 0 {
@@ -3286,15 +3332,17 @@ async fn run_v2_modular_generative_fuzz_seed(
   let before_manual_cnt = mig_fuzz_sql_int(target_acct.get("manual_cnt")).unwrap_or(
     0L,
   )
-  let _ = ctrl_v2.create_fact(
-    "V2Order",
-    Map([
-      ("acct_code", @driver.SqlValue::Text(seeded_accts[0].code)),
-      ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal("999.9900"))),
-      ("seq_no", @driver.SqlValue::Int(99999L)),
-      ("status", @driver.SqlValue::Text("paid")),
-    ]),
-  )
+  let _ = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "V2Order",
+      Map([
+        ("acct_code", @driver.SqlValue::Text(seeded_accts[0].code)),
+        ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal("999.9900"))),
+        ("seq_no", @driver.SqlValue::Int(99999L)),
+        ("status", @driver.SqlValue::Text("paid")),
+      ]),
+    )
   let after_order_acct = ctrl_v2
     .find_one(
       "V2Account",
@@ -3346,11 +3394,13 @@ async fn run_v2_modular_generative_fuzz_seed(
     GenV2TakeoverKind::TakeoverLookupBackfill
     | GenV2TakeoverKind::TakeoverLookupPreserve => {
       // Point target account at profile_ids[0] and verify live Lookup update
-      let _ = ctrl_v2.update_fact(
-        "V2Account",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_acct_id)),
-        Map([("primary_profile_id", @driver.SqlValue::Text(profile_ids[0]))]),
-      )
+      let _ = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "V2Account",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_acct_id)),
+          Map([("primary_profile_id", @driver.SqlValue::Text(profile_ids[0]))]),
+        )
       let after_ptr = ctrl_v2
         .find_one(
           "V2Account",
@@ -3383,13 +3433,15 @@ async fn run_v2_modular_generative_fuzz_seed(
         Some(ia) => {
           let ia_id = ia.id().unwrap_or("")
           let prev_ver = mig_fuzz_sql_int(ia.get("job_version")).unwrap_or(0L)
-          let _ = ctrl_v2.create_fact(
-            "V2JobEvent",
-            Map([
-              ("account_id", @driver.SqlValue::Text(ia_id)),
-              ("action", @driver.SqlValue::Text("start")),
-            ]),
-          )
+          let _ = ctrl_v2
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "V2JobEvent",
+              Map([
+                ("account_id", @driver.SqlValue::Text(ia_id)),
+                ("action", @driver.SqlValue::Text("start")),
+              ]),
+            )
           let after_ev = ctrl_v2
             .find_one(
               "V2Account",
@@ -3453,13 +3505,15 @@ async fn run_v2_modular_generative_fuzz_seed(
     // Replay exact base facts onto fresh twin and compare every non-preserved column field-for-field
     let twin_profile_ids : Array[String] = []
     for ps in profile_specs {
-      let p = twin_ctrl.create_fact(
-        "V2Profile",
-        Map([
-          ("tag", @driver.SqlValue::Text(ps.0)),
-          ("tier", @driver.SqlValue::Int(ps.1)),
-        ]),
-      )
+      let p = twin_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "V2Profile",
+          Map([
+            ("tag", @driver.SqlValue::Text(ps.0)),
+            ("tier", @driver.SqlValue::Int(ps.1)),
+          ]),
+        )
       twin_profile_ids.push(p.id().unwrap_or(""))
     }
     for sa in seeded_accts {
@@ -3521,18 +3575,25 @@ async fn run_v2_modular_generative_fuzz_seed(
             None => f.set("manual_profile_tag", @driver.SqlValue::Null)
           }
       }
-      let _ = twin_ctrl.create_fact("V2Account", f)
+      let _ = twin_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("V2Account", f)
     }
     for o in seeded_orders {
-      let _ = twin_ctrl.create_fact(
-        "V2Order",
-        Map([
-          ("acct_code", @driver.SqlValue::Text(o.acct_code)),
-          ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal(o.amount_raw))),
-          ("seq_no", @driver.SqlValue::Int(o.seq_no)),
-          ("status", @driver.SqlValue::Text(o.status)),
-        ]),
-      )
+      let _ = twin_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "V2Order",
+          Map([
+            ("acct_code", @driver.SqlValue::Text(o.acct_code)),
+            (
+              "amount",
+              @driver.SqlValue::Decimal(mig_fuzz_decimal(o.amount_raw)),
+            ),
+            ("seq_no", @driver.SqlValue::Int(o.seq_no)),
+            ("status", @driver.SqlValue::Text(o.status)),
+          ]),
+        )
     }
 
     let twin_skip : Map[String, Bool] = Map([

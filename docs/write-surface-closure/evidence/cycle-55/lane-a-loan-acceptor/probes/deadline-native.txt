@@ -1,0 +1,167 @@
+HANDED 0 | SQLite | dispatched | closed to computation | timers 1
+HANDED 0 | PostgreSQL | Driver(TransactionCapability("computation 'custom' has ended while an operation of its context was still running; the transaction cannot commit")) | closed to computation | timers 1
+HANDED 1 | SQLite | dispatched | closed to computation | timers 1
+HANDED 1 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 2 | SQLite | dispatched | closed to computation | timers 1
+DEADLINE 2 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 2 | 5 x PostgreSQL, fails, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 2 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 2 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 2 | 1 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 2 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 2 | 5 x PostgreSQL, is cancelled, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 2 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 2 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 2 | 1 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+HANDED 2 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 5 | SQLite | dispatched | closed to computation | timers 1
+HANDED 5 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 10 | SQLite | dispatched | closed to computation | timers 1
+DEADLINE 5 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 5 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 5 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 5 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 5 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 5 | 2 x PostgreSQL, fails, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 5 | 1 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 5 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 5 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 5 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 5 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 5 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 5 | 2 x PostgreSQL, is cancelled, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 5 | 1 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+HANDED 10 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 20 | SQLite | dispatched | closed to computation | timers 1
+HANDED 20 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 60 | SQLite | dispatched | closed to computation | timers 1
+DEADLINE 10 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 10 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 10 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 10 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 10 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 10 | 1 x PostgreSQL, fails, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 10 | 2 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 10 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 10 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 10 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 10 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 10 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 10 | 2 x PostgreSQL, is cancelled, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 10 | 1 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+HANDED 60 | PostgreSQL | dispatched | closed to computation | timers 1
+HANDED 95 | SQLite | dispatched | used | timers 2
+HANDED 95 | PostgreSQL | dispatched | used | timers 2
+DEADLINE 15 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 15 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 15 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 15 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 15 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 15 | 1 x PostgreSQL, fails, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 15 | 2 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 15 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 15 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 15 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 15 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 15 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 15 | 1 x PostgreSQL, is cancelled, reached false, no word, rows 0: BusinessTransactionBoundary(   code=Aborted,
+  business_transaction_name=Some("akc"),
+  message="business transaction 'akc' was aborted by a failed dispatch, or by a savepoint that could not be rolled back, and cannot commit",
+)
+DEADLINE 15 | 2 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+HANDED 120 | SQLite | dispatched | used | timers 2
+HANDED 120 | PostgreSQL | dispatched | used | timers 2
+DEADLINE 20 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 20 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 20 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 20 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 20 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 20 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 20 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 20 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 20 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 20 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 20 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 20 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 30 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 30 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 30 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 30 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 30 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 30 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 30 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 30 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 30 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 30 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 30 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 30 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 40 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 40 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 40 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 40 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 40 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 40 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 40 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 40 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 40 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 40 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 40 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 40 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 60 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 60 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 60 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 60 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 60 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 60 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 60 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 60 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 60 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 60 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 60 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 60 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 100 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 100 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 100 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 100 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 100 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 100 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 100 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 100 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 100 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 100 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 100 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 100 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 300 | 2 x SQLite, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 300 | 2 x PostgreSQL, fails, reached true, closed to callback, rows 0: went on
+DEADLINE 300 | 1 x SQLite, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 300 | 1 x PostgreSQL, fails, reached true, closed to computation, rows 0: went on
+DEADLINE 300 | 3 x SQLite, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 300 | 3 x PostgreSQL, fails, reached true, closed to hook, rows 0: went on
+DEADLINE 300 | 2 x SQLite, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 300 | 2 x PostgreSQL, is cancelled, reached true, closed to callback, rows 0: went on
+DEADLINE 300 | 1 x SQLite, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 300 | 1 x PostgreSQL, is cancelled, reached true, closed to computation, rows 0: went on
+DEADLINE 300 | 3 x SQLite, is cancelled, reached true, closed to hook, rows 0: went on
+DEADLINE 300 | 3 x PostgreSQL, is cancelled, reached true, closed to hook, rows 0: went on
+Total tests: 2, passed: 2, failed: 0.

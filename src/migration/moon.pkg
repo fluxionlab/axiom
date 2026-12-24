@@ -2,6 +2,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/async_computations",
   "moonbitlang/core/async",
@@ -12,11 +13,13 @@ import {
 import {
   "moonbitlang/core/async",
   "fluxionlab/axiom/computations",
+  "fluxionlab/axiom/internal/test_support",
 } for "test"
 
 import {
   "moonbitlang/core/async",
   "fluxionlab/axiom/computations",
+  "fluxionlab/axiom/internal/test_support",
 } for "wbtest"
 
 supported_targets = "native+js"

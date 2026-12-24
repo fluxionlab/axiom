@@ -1,0 +1,4 @@
+# D-19 exclusion table after the M-04 step (2a) second batch: <declaration name> TAB <where facts.md gives the reason>.
+# The first batch (evidence/cycle-40/lane-b/p1/exclusion.tsv) excluded none. ComputationContext::advance_external_process_fence
+# is not listed: facts.md section 3 leaves it open (question to the main agent).
+mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3

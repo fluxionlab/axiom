@@ -1,0 +1,49 @@
+# Regeneration of population.md (regen.sh runs the generator on src/ of 0a81e35 with the docs of the given source). Step commit 9043118 (parent 2997531).
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 9043118 $S/r1
+population.md: identical to 9043118
+violations 0
+[exit 0]
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 2997531 $S/r0 >/dev/null; cmp $S/r0/view.md $S/r1/view.md && echo view-identical   # the no-class view is unchanged by the step
+view-identical
+[exit 0]
+$ cat $S/r1/check.txt
+rows 416 appendix-H 416 locked 145 unlocked 271
+missing disposition 0 missing step 0
+by disposition: {'不关闭': 63, '删除': 24, '暂定': 255, '加闸': 68, '保留': 4, '改为私有': 1, '不适用': 1}
+by step: {'不再裁定': 126, 'M-04 末': 281, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+[exit 0]
+$ grep -E "^\| \`[A-Z]{2}-[0-9]+\` \|" docs/write-surface-closure/population.md | awk -F"|" "\$7 ~ /M-03 末/" | wc -l   # appendix H rows at M-03 末
+0
+[exit 0]
+$ git diff 2997531 9043118 -- docs/write-surface-closure/population.md | grep -E "^[-+]\| \`?[A-Z]{2}-[0-9]{3}" | cut -c1-12 | sort | uniq -c   # changed rows (row table and appendix H)
+   1 +| HX-002 | 
+   1 +| HX-042 | 
+   1 +| HX-044 | 
+   1 +| HX-045 | 
+   1 +| HX-046 | 
+   1 +| HX-047 | 
+   1 +| HX-048 | 
+   1 +| HX-049 | 
+   1 +| HX-050 | 
+   1 +| HX-051 | 
+   1 +| HX-057 | 
+   1 +| HX-124 | 
+   1 +| SN-007 | 
+   1 +| `HX-057` 
+   1 -| HX-002 | 
+   1 -| HX-042 | 
+   1 -| HX-044 | 
+   1 -| HX-045 | 
+   1 -| HX-046 | 
+   1 -| HX-047 | 
+   1 -| HX-048 | 
+   1 -| HX-049 | 
+   1 -| HX-050 | 
+   1 -| HX-051 | 
+   1 -| HX-057 | 
+   1 -| HX-124 | 
+   1 -| SN-007 | 
+   1 -| `HX-057` 
+[exit 0]

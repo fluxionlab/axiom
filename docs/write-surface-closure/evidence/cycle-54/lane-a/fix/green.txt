@@ -1,0 +1,5 @@
+# src/ of 39cf46a
+native src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+native src/migration/returned_output_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.
+js src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+js src/migration/returned_output_changed_later_wbtest.mbt Total tests: 5, passed: 5, failed: 0.

@@ -1,0 +1,77 @@
+///|
+async fn arun(f : String, columns : Array[String], rename : Bool, mig : Bool) -> Unit raise {
+  println("\n######## \{f} rename=\{rename} migrate=\{mig}")
+  let sq = @axiom.SqliteDriver::open(path + f)
+  let db : &@axiom.DatabaseDriver = sq
+  let (rt, engine) = aruntime(columns, db)
+  println("new table name: " + engine.task_table_name("pp"))
+  let old_table = "_AsyncTask_Acct_" + columns.join("_")
+  if rename && old_table != engine.task_table_name("pp") {
+    let _ = db.execute("ALTER TABLE \"" + old_table + "\" RENAME TO \"" + engine.task_table_name("pp") + "\"", [])
+  }
+  for p in [@storage.RealTimePart::LastTime, NextTime, Generation] {
+    let t = match p { LastTime => "last"; NextTime => "next"; Generation => "gen" }
+    let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"key\"=? WHERE \"key\"=?", [
+      Text(@storage.internal_state_key("rt", RealTime(part=p, host_id=Some("a1")))),
+      Text("__axiom_rt__:rt:a1:" + t),
+    ])
+  }
+  let _ = db.execute("UPDATE \"_ScheduledTrigger_\" SET \"trigger_key\"=? WHERE \"trigger_key\"='realtime:rt:a1'", [
+    Text(@storage.ComputationTimer::{ computation_id: "rt", name: None, host_id: Some("a1") }.key()),
+  ])
+  if mig {
+    println(migrate(rt))
+  }
+  rt.setup() catch {
+    e => println("SETUP FAILED " + @debug.to_string(e))
+  }
+  adump(db, "after")
+  let out = (try {
+    let g = engine.complete_task_as_worker(db, "pp", 1L, Json::null())
+    println("  complete " + g.to_string())
+    @debug.to_string(engine.handle_async_return(rt.controller, "pp", 1L))
+  } catch {
+    e => @debug.to_string(e)
+  })
+  println("return: " + out)
+  println("drain: " + @debug.to_string(rt.drain_due_triggers(now_ms=Some(7000L))).replace_all(old="\n", new=" "))
+  println("AddAcct: " + call(rt, "AddAcct", Map([("id", Text("a2")), ("key", Text("k"))])))
+  adump(db, "end")
+  rt.close()
+}
+
+///|
+async test "async: table renamed, then migrated" {
+  for o in orders {
+    arun(o.0, o.1, true, true)
+  }
+}
+
+///|
+async test "async: not renamed" {
+  for o in orders {
+    arun("n" + o.0, o.1, false, true)
+  }
+}
+
+///|
+async test "async: renamed, no migration" {
+  for o in orders {
+    arun("m" + o.0, o.1, true, false)
+  }
+}
+
+///|
+async test "timer old key" {
+  let sq = @axiom.SqliteDriver::open(path + "tx1.db")
+  let db : &@axiom.DatabaseDriver = sq
+  let (rt, _) = aruntime(["name", "nb"], db)
+  println("\n######## old timer")
+  for i in 0..<8 {
+    let at = 7000L + 100000L * i.to_int64()
+    let r = rt.drain_due_triggers(now_ms=Some(at)) catch { e => { println("raised " + @debug.to_string(e)); [] } }
+    println("drain: " + @debug.to_string(r).replace_all(old="\n", new=" "))
+  }
+  adump(db, "old timer end")
+  rt.close()
+}

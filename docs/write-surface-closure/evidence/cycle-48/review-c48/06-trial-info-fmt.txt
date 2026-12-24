@@ -1,0 +1,6 @@
+# 7b1c270 + 01-trial-injective-key.diff only (probe files moved out): moon info, then git status; moon fmt --check
+moon info exit 0
+ M src/core/open_schema.mbt
+ M src/runtime/protocol.mbt
+moon fmt --check exit 0
+Finished. moon: ran 369 tasks, now up to date

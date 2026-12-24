@@ -1,0 +1,11 @@
+# P2 on af29440, src/runtime/v2_hierarchy_retention_audit_test.mbt alone, three times
+ src/migration/computation_writes.mbt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Total tests: 5, passed: 5, failed: 0.
+Total tests: 5, passed: 5, failed: 0.
+Total tests: 5, passed: 5, failed: 0.
+# e225a67, the same file: unchanged, then with 2500 ms before the write of the sibling
+Total tests: 5, passed: 5, failed: 0.
++        @async.sleep(2500)
+[fluxionlab/axiom] test runtime/v2_hierarchy_retention_audit_test.mbt:395 ("AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)") failed: src/runtime/v2_hierarchy_retention_audit_test.mbt:650:5-652:6@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 5, passed: 4, failed: 1.

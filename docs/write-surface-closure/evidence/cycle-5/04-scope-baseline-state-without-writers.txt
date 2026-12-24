@@ -1,0 +1,38 @@
+# BusinessTransactionScope.tx_baseline_snapshots after the four atomic methods were removed
+
+Writers of the map are pre_read_tx_baseline_if_needed / record_tx_baseline_after_atomic. Their callers:
+src/runtime/controller.mbt:916:  let pre_read = pre_read_tx_baseline_if_needed(
+src/runtime/controller.mbt:926:  record_tx_baseline_after_atomic(
+src/runtime/controller.mbt:944:  let pre_read = pre_read_tx_baseline_if_needed(
+src/runtime/controller.mbt:962:    record_tx_baseline_after_atomic(
+
+Every remaining use of the scope's field (business_transaction.mbt):
+121:  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+610:/// direct-write events, baseline snapshots, and deferred dispatches.
+612:/// dispatches recorded inside the savepoint, restores `tx_baseline_snapshots` to its
+628:  let saved_baselines = clone_tx_baseline_snapshots(self.tx_baseline_snapshots)
+669:      restore_tx_baseline_snapshots(self.tx_baseline_snapshots, saved_baselines)
+834:  let policy = if has_tx_baseline_for_entity(
+836:      self.tx_baseline_snapshots,
+866:    merge_tx_baseline_snapshots_into_events(
+868:      self.tx_baseline_snapshots,
+930:    clear_tx_baselines_for_deleted_events(
+932:      self.tx_baseline_snapshots,
+1694:      tx_baseline_snapshots: Map([]),
+1801:          bt.tx_baseline_snapshots.clear()
+1840:      bt.tx_baseline_snapshots.clear()
+
+Helpers used only by the scope:
+src/runtime/business_transaction.mbt:628:  let saved_baselines = clone_tx_baseline_snapshots(self.tx_baseline_snapshots)
+src/runtime/business_transaction.mbt:669:      restore_tx_baseline_snapshots(self.tx_baseline_snapshots, saved_baselines)
+
+Map literals: business_transaction.mbt:1694 is the scope's own initializer; controller.mbt:3395
+is the ActionWriteContext built per dispatch (also for BusinessTransactionScope::dispatch), so the
+scope's map is never shared with a handler:
+src/runtime/business_transaction.mbt:1694:      tx_baseline_snapshots: Map([]),
+src/runtime/controller.mbt:3395:          tx_baseline_snapshots: Map([]),
+
+Conclusion: the only writers (controller.mbt:916-962) are ActionWriteContext::atomic_increment /
+atomic_compare_and_set on the handler's own map. The scope's map is now only initialized, read,
+cloned/restored and cleared; it can never hold an entry. Not removed in this step (production
+change limited to the four deleted methods); listed for the acceptor and the main agent.

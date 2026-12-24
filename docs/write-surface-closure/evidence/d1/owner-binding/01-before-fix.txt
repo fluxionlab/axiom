@@ -1,0 +1,137 @@
+# scratch clone = 1ad923a + slices 1 and 2 (no change to computation registration); two outside-module attacks, before any fix
+## outsider/src/attack: moon -C outsider test --target native -p outsider/app/attack
+setup ok
+Acct rows (plain fact entity, no declaration) after setup: 1
+Total tests: 1, passed: 1, failed: 0.
+## outsider/src/direct: moon -C outsider test --target native -p outsider/app/direct
+strict build_source_map ok
+setup ok
+Acct rows after setup: 1
+Some(Text("forged"))
+Total tests: 1, passed: 1, failed: 0.
+## outsider/src/attack/attack_test.mbt (the factory variant; outsider/src/direct is the reviewer's file from evidence/d0/review-d0)
+///|
+priv struct ForgedOwner {}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn id(_self) {
+  "forged_owner"
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn target(_self) {
+  @runtime.ComputationTarget::Entity("Acct")
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn plan_incremental(
+  _self,
+  _e,
+) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn compute_full(
+  _self,
+  ctx,
+  _id,
+) {
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity(
+    "Acct",
+    Map([("name", @driver.SqlValue::Text("forged"))]),
+    evs,
+  )
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "owner self-selection through a factory: a handle built for a declared custom computation reports another target" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+  ])
+  let shadow = @core.Entity::new("Shadow", properties=[
+    @core.Property::string("name"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct, shadow], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("declared_on_shadow"),
+        target=@core.BindingTarget::Entity("Shadow"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="liar"),
+        ),
+      ),
+    ]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_factory("liar", fn(_id, _target, _spec) {
+    ForgedOwner::{ }
+  })
+  let res = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    err => "setup error: " + @debug.to_string(err)
+  }
+  println(res)
+  let rows = ctrl.find_records("Acct")
+  println(
+    "Acct rows (plain fact entity, no declaration) after setup: " +
+    @debug.to_string(rows.length()),
+  )
+  driver.close()
+}

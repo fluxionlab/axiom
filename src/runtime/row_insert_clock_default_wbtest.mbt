@@ -58,7 +58,7 @@ async fn ricd_run(drv : &@driver.DatabaseDriver) -> Unit {
     fields : Map[String, @driver.SqlValue],
     now_ms : Int64,
   ) -> String {
-    @driver.with_transaction(drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       fields.set("code", ricd_text(code))
       let before = fields.copy()
       let out = upsert_entity_row_by_key_in_tx(
@@ -76,7 +76,7 @@ async fn ricd_run(drv : &@driver.DatabaseDriver) -> Unit {
     })
   }
   let ensure = async fn(code : String, now_ms : Int64) -> String {
-    @driver.with_transaction(drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let fields : Map[String, @driver.SqlValue] = Map([
         ("code", ricd_text(code)),
       ])

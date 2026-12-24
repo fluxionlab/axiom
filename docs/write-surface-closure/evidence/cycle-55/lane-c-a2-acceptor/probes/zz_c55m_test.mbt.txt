@@ -1,0 +1,534 @@
+// Probes of the acceptance of batch A2 (cycle 55, lane C). Not part of the product; run in a clone only.
+
+///|
+fn zm_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+/// Runs once, at the next `begin_transaction` for which it says it is done.
+priv struct ZmLater {
+  mut at_begin : (async () -> Bool)?
+  mut at_dialect : (() -> Unit)?
+}
+
+///|
+priv struct ZmTx {
+  inner : &@driver.TransactionConn
+  later : ZmLater
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn dialect(self) {
+  if self.later.at_dialect is Some(change) {
+    self.later.at_dialect = None
+    change()
+  }
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZmTx with fn rollback_to_savepoint(self, name) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+priv struct ZmDriver {
+  inner : &@driver.DatabaseDriver
+  later : ZmLater
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  if self.later.at_begin is Some(act) {
+    let done = act() catch {
+      err => {
+        println("ZM at_begin raised \{err}")
+        true
+      }
+    }
+    if done {
+      self.later.at_begin = None
+    }
+  }
+  let tx : ZmTx = {
+    inner: self.inner.begin_transaction(isolation),
+    later: self.later,
+  }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for ZmDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+///|
+async fn zm_both(body : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  body(lite, "sqlite")
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("c55m", async fn(pg) { body(pg, "pg") })
+}
+
+///|
+async fn zm_rows(
+  db : &@driver.DatabaseDriver,
+  table : String,
+  columns : Array[String],
+  order : String,
+) -> String {
+  let d = db.dialect()
+  let rows = db.query(
+    "SELECT " +
+    columns.map(c => d.quote_identifier(c)).join(", ") +
+    " FROM " +
+    d.quote_identifier(table) +
+    " ORDER BY " +
+    d.quote_identifier(order),
+    [],
+  )
+  "[" +
+  rows
+  .map(row => {
+    columns
+    .map(c => {
+      match row.get(c) {
+        Some(Text(s)) => s
+        Some(Int(n)) => n.to_string()
+        _ => "-"
+      }
+    })
+    .join(" ")
+  })
+  .join("; ") +
+  "]"
+}
+
+///|
+/// An application's hook. It is registered before the framework's engine.
+priv struct ZmHook {
+  append_in_before_commit : Bool
+  give_back_in_phase1 : Bool
+  mut done : Bool
+}
+
+///|
+fn zm_forged(id : String) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name="Job",
+    record_id=id,
+    record=Some(
+      @storage.Record::new(
+        fields=Map([("id", zm_t(id)), ("status", zm_t("forged"))]),
+      ),
+    ),
+    old_record=None,
+    changed_keys=["status"],
+  )
+}
+
+///|
+impl @runtime.RuntimeHook for ZmHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZmHook with fn before_commit(self, _tx, events) {
+  if self.append_in_before_commit {
+    events.push(zm_forged("appended"))
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for ZmHook with fn after_commit(_self, _op, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZmHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _a,
+  _b,
+  _c,
+  _d,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for ZmHook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  events,
+) {
+  if self.append_in_before_commit {
+    events.push(zm_forged("appended-phase1"))
+  }
+  if self.give_back_in_phase1 && !self.done {
+    self.done = true
+    return [zm_forged("given-back")]
+  }
+  []
+}
+
+///|
+/// OOS-18 against OOS-23: what a hook appends to the array it is given, and what it gives back.
+async test "c55m events of a hook" {
+  zm_both(async fn(db, name) {
+    let schema = em_schema(
+      outboxes=[em_job_out("jobs")],
+      triggers=[em_due("due", "due_at")],
+    )
+    let ctrl = @runtime.Controller::new(schema, db)
+    let hook : ZmHook = {
+      append_in_before_commit: true,
+      give_back_in_phase1: true,
+      done: false,
+    }
+    ctrl.register_hook(hook)
+    @async_computations.OutboxEngine::new(schema).attach(ctrl)
+    @async_computations.ScheduledTriggerEngine::new(schema).attach(ctrl)
+    em_actions(ctrl)
+    ctrl.setup()
+    let _ = ctrl.dispatch(
+      "make_job",
+      @runtime.InteractionContext::new(
+        payload=Map([("id", zm_t("real")), ("status", zm_t("s"))]),
+      ),
+    )
+    println(
+      "ZM1 \{name} _Outbox_ record_id: " +
+      zm_rows(db, "_Outbox_", ["record_id"], "id"),
+    )
+  })
+}
+
+///|
+/// The settlement marker through Started and Completed of one attempt.
+async test "c55m marker" {
+  zm_both(async fn(db, name) {
+    let p = @core.ExternalProcessSpec::new(
+      name="proc",
+      host_entity="Job",
+      attempt_fence_property="attempt_fence",
+      outbox_topic="proc.topic",
+      trigger_match=Some(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("queued"))),
+      ),
+      timeout_ms=Some(5000L),
+      on_started=[em_set("result", "started")],
+      on_completed=[em_set("result", "done")],
+    )
+    let r = em_installed(db, em_schema(processes=[p]))
+    r.send("make_job", [("id", zm_t("j1")), ("status", zm_t("queued"))])
+    for
+      outcome in [
+        @async_computations.ExternalProcessOutcome::Started,
+        @async_computations.ExternalProcessOutcome::Completed(Map([])),
+      ] {
+      let got = @async_computations.settle_external_process(
+        r.ctrl, "proc", "j1", 1L, outcome,
+      )
+      println(
+        "ZM2 \{name} settled as \{em_dbg(outcome)}: applied \{got is Applied(..)}; _RealDictionary_: " +
+        zm_rows(db, "_RealDictionary_", ["key", "value_text"], "key"),
+      )
+    }
+  })
+}
+
+///|
+/// A process without a state column: its host no longer matches `trigger_match`.
+async test "c55m timeout" {
+  zm_both(async fn(db, name) {
+    let r = em_installed(db, em_schema(processes=[em_process()]))
+    r.send("make_job", [("id", zm_t("j1")), ("status", zm_t("queued"))])
+    let was = zm_rows(db, "_ScheduledTrigger_", ["trigger_key", "status"], "id")
+    r.send("change_job", [("id", zm_t("j1")), ("status", zm_t("other"))])
+    println(
+      "ZM5 \{name} \{was} -> " +
+      zm_rows(db, "_ScheduledTrigger_", ["trigger_key", "status"], "id"),
+    )
+  })
+}
+
+///|
+/// The list of topics, changed after the call began.
+async test "c55m topics" {
+  zm_both(async fn(db, name) {
+    let schema = em_schema(outboxes=[em_job_out("a"), em_job_out("b")])
+    let r = em_installed(db, schema)
+    r.send("make_job", [("id", zm_t("j1")), ("status", zm_t("s"))])
+    let topics = ["a.topic"]
+    let later : ZmLater = { at_begin: None, at_dialect: None }
+    let mine : ZmDriver = { inner: db, later }
+    // TR-028: the first call on the transaction, after the arguments were read
+    later.at_dialect = Some(() => topics[0] = "b.topic")
+    let tx = @driver.DatabaseDriver::begin_transaction(mine, ReadCommitted)
+    let got = r.outbox.claim_outbox_batch_in_tx(tx, "w", topics=Some(topics))
+    println(
+      "ZM3 \{name} in_tx: asked a.topic, list now \{topics[0]}, claimed " +
+      got.map(e => e.topic).join(","),
+    )
+    @driver.DatabaseDriver::rollback(mine, tx)
+    // TR-029: at begin_transaction
+    topics[0] = "a.topic"
+    later.at_dialect = None
+    later.at_begin = Some(async fn() {
+      topics[0] = "b.topic"
+      true
+    })
+    let got = r.outbox.claim_outbox_batch(mine, "w", topics=Some(topics))
+    println(
+      "ZM3 \{name} own transaction: asked a.topic, list now \{topics[0]}, claimed " +
+      got.map(e => e.topic).join(","),
+    )
+  })
+}
+
+///|
+/// The leases are taken back between the check of the lease and the dispatch of the target interaction.
+async test "c55m lease taken back" {
+  zm_both(async fn(db, name) {
+    let job = @core.Entity::new("Job", properties=[
+      @core.Property::string("status"),
+      @core.Property::int("due_at"),
+    ])
+    let note = @core.Entity::new("Note", properties=[
+      @core.Property::string("text"),
+    ])
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zm",
+        entities=[job, note],
+        interactions=[
+          @core.Interaction::public(
+            name="make_job",
+            action=@core.Action::new("make_job"),
+          ),
+          @core.Interaction::internal(
+            name="expire",
+            action=@core.Action::new("expire"),
+          ),
+        ],
+        scheduled_triggers=[
+          @core.ScheduledTriggerSpec::new(
+            name="due",
+            host_entity="Job",
+            due_at_property="due_at",
+            target_interaction=Some("expire"),
+          ),
+        ],
+      ),
+    ])
+    let later : ZmLater = { at_begin: None, at_dialect: None }
+    let mine : ZmDriver = { inner: db, later }
+    let clock = @runtime.ManualClock::new(initial_ms=1000L)
+    let ctrl = @runtime.Controller::new(schema, mine, clock~)
+    let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
+    engine.attach(ctrl)
+    ctrl.register_action("make_job", async fn(w, ctx) {
+      let _ = w.create_fact("Job", ctx.payload)
+    })
+    ctrl.register_action("expire", async fn(w, _ctx) {
+      let _ = w.create_fact("Note", Map([("text", zm_t("expired"))]))
+    })
+    ctrl.setup()
+    let _ = ctrl.dispatch(
+      "make_job",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("id", zm_t("j1")),
+          ("status", zm_t("s")),
+          ("due_at", @driver.SqlValue::Int(500L)),
+        ]),
+      ),
+    )
+    later.at_begin = Some(async fn() {
+      let before = zm_rows(db, "_ScheduledTrigger_", ["status", "lease_owner"], "id")
+      if !before.contains("leased") {
+        return false
+      }
+      let n = engine.reclaim_expired_leases(db, now_ms=Some(9_000_000L))
+      println(
+        "ZM4 \{name} reclaimed \{n}: \{before} -> " +
+        zm_rows(db, "_ScheduledTrigger_", ["status", "lease_owner"], "id") +
+        ", Note rows " +
+        zm_rows(db, "Note", ["text"], "id"),
+      )
+      true
+    })
+    let first = engine.drain_due_triggers(ctrl, lease_owner="first")
+    println(
+      "ZM4 \{name} first executor: outcomes \{first.length()}, Note rows " +
+      zm_rows(db, "Note", ["text"], "id") +
+      ", trigger " +
+      zm_rows(db, "_ScheduledTrigger_", ["status"], "id"),
+    )
+    let second = engine.drain_due_triggers(ctrl, lease_owner="second")
+    println(
+      "ZM4 \{name} second executor: outcomes \{second.length()}, Note rows " +
+      zm_rows(db, "Note", ["text"], "id") +
+      ", trigger " +
+      zm_rows(db, "_ScheduledTrigger_", ["status"], "id"),
+    )
+  })
+}
+
+///|
+/// The trigger is cancelled between the check of the lease and the dispatch of the target interaction.
+async test "c55m cancelled while leased" {
+  zm_both(async fn(db, name) {
+    let job = @core.Entity::new("Job", properties=[
+      @core.Property::string("status"),
+      @core.Property::int("due_at"),
+    ])
+    let note = @core.Entity::new("Note", properties=[
+      @core.Property::string("text"),
+    ])
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "zm",
+        entities=[job, note],
+        interactions=[
+          @core.Interaction::public(
+            name="make_job",
+            action=@core.Action::new("make_job"),
+          ),
+          @core.Interaction::internal(
+            name="expire",
+            action=@core.Action::new("expire"),
+          ),
+        ],
+        scheduled_triggers=[
+          @core.ScheduledTriggerSpec::new(
+            name="due",
+            host_entity="Job",
+            due_at_property="due_at",
+            target_interaction=Some("expire"),
+          ),
+        ],
+      ),
+    ])
+    let later : ZmLater = { at_begin: None, at_dialect: None }
+    let mine : ZmDriver = { inner: db, later }
+    let clock = @runtime.ManualClock::new(initial_ms=1000L)
+    let ctrl = @runtime.Controller::new(schema, mine, clock~)
+    let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
+    engine.attach(ctrl)
+    ctrl.register_action("make_job", async fn(w, ctx) {
+      let _ = w.create_fact("Job", ctx.payload)
+    })
+    ctrl.register_action("expire", async fn(w, _ctx) {
+      let _ = w.create_fact("Note", Map([("text", zm_t("expired"))]))
+    })
+    ctrl.setup()
+    let _ = ctrl.dispatch(
+      "make_job",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("id", zm_t("j1")),
+          ("status", zm_t("s")),
+          ("due_at", @driver.SqlValue::Int(500L)),
+        ]),
+      ),
+    )
+    later.at_begin = Some(async fn() {
+      let before = zm_rows(db, "_ScheduledTrigger_", ["status", "lease_owner"], "id")
+      if !before.contains("leased") {
+        return false
+      }
+      let n = engine.cancel_trigger(db, "spec:due:j1")
+      println(
+        "ZM6 \{name} cancel_trigger gave \{n}: \{before} -> " +
+        zm_rows(db, "_ScheduledTrigger_", ["status", "lease_owner"], "id") +
+        ", Note rows " +
+        zm_rows(db, "Note", ["text"], "id"),
+      )
+      true
+    })
+    let first = engine.drain_due_triggers(ctrl, lease_owner="first")
+    println(
+      "ZM6 \{name} first executor: outcomes \{first.length()}, Note rows " +
+      zm_rows(db, "Note", ["text"], "id") +
+      ", trigger " +
+      zm_rows(db, "_ScheduledTrigger_", ["status"], "id"),
+    )
+    let second = engine.drain_due_triggers(ctrl, lease_owner="second")
+    println(
+      "ZM6 \{name} second executor: outcomes \{second.length()}, Note rows " +
+      zm_rows(db, "Note", ["text"], "id") +
+      ", trigger " +
+      zm_rows(db, "_ScheduledTrigger_", ["status"], "id"),
+    )
+  })
+}

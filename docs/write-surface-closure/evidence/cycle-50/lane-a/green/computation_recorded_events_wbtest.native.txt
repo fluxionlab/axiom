@@ -1,0 +1,4 @@
+./_build/native/debug/test/runtime/runtime.whitebox_test.exe 'computation_recorded_events_wbtest.mbt:0-1,1-2'
+[fluxionlab/axiom] test runtime/computation_recorded_events_wbtest.mbt:70 ("computation recorded events: a detached event shares no part of its records, relations or keys") ok
+[fluxionlab/axiom] test runtime/computation_recorded_events_wbtest.mbt:98 ("computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing") ok
+Total tests: 2, passed: 2, failed: 0.

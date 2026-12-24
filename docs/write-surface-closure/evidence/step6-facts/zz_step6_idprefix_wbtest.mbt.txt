@@ -1,0 +1,167 @@
+///|
+/// Step-6 fact-finding probe (one-off, not part of src/): computation ids where one is
+/// another's prefix plus ':'. Three Global Average computations plus one inline dictionary
+/// computation; migration rebuilds only `avg` and `global`; reports which internal-state keys
+/// of the computations that were NOT rebuilt disappear, and whether their values stay right.
+
+///|
+fn s6p_schema(tag : String, changed : Bool) -> @core.Schema raise @core.SchemaError {
+  let item = @core.Entity::new("Q3Item", properties=[
+    @core.Property::float("v"),
+    @core.Property::float("w"),
+  ])
+  let dicts = [
+    @core.RealDictionary::new("dict_a", @core.ScalarType::Float),
+    @core.RealDictionary::new("dict_b", @core.ScalarType::Float),
+    @core.RealDictionary::new(
+      "dict_c",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Average(
+          @core.AverageSpec::new(record_name="Q3Item", value_field="v"),
+        ),
+      ),
+    ),
+    @core.RealDictionary::new("dict_d", @core.ScalarType::Float),
+  ]
+  // `avg` and `global` change their value field in v2, so the migration rebuilds them.
+  let a_field = if changed { "w" } else { "v" }
+  let d_field = if changed { "v" } else { "w" }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "s6p_" + tag,
+      entities=[item],
+      dictionaries=dicts,
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("avg"),
+          target=@core.BindingTarget::Global("dict_a"),
+          spec=@core.ComputationSpec::Average(
+            @core.AverageSpec::new(record_name="Q3Item", value_field=a_field),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("avg:b"),
+          target=@core.BindingTarget::Global("dict_b"),
+          spec=@core.ComputationSpec::Average(
+            @core.AverageSpec::new(record_name="Q3Item", value_field="w"),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("global"),
+          target=@core.BindingTarget::Global("dict_d"),
+          spec=@core.ComputationSpec::Average(
+            @core.AverageSpec::new(record_name="Q3Item", value_field=d_field),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn s6p_keys(drv : &@driver.DatabaseDriver) -> String {
+  let rows = drv.query(
+    "SELECT \"key\", \"value_text\" FROM \"" + @storage.real_dictionary_table_name +
+    "\" WHERE \"key\" LIKE '__axiom_avg__%' ORDER BY \"key\"",
+    [],
+  )
+  @debug.to_string(rows.map(fn(r) { r.values }))
+}
+
+///|
+async fn s6p_vals(c : @runtime.Controller) -> String {
+  "dict_a=" + @debug.to_string(c.get_global_value("dict_a")) +
+  " dict_b=" + @debug.to_string(c.get_global_value("dict_b")) +
+  " dict_c=" + @debug.to_string(c.get_global_value("dict_c")) +
+  " dict_d=" + @debug.to_string(c.get_global_value("dict_d"))
+}
+
+///|
+async fn s6p_run(label : String, drv : &@driver.DatabaseDriver) -> Unit raise Error {
+  let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
+  let engine = MigrationEngine::new()
+  let v1 = try {
+    let s = s6p_schema("v1", false)
+    println(label + " Schema::compile ids avg, avg:b, global, (default) global:dict_c: ACCEPTED")
+    s
+  } catch {
+    e => {
+      println(label + " Schema::compile REJECTED " + @debug.to_string(e))
+      return
+    }
+  }
+  let c1 = @runtime.Controller::new(
+    v1,
+    drv,
+    registry=@computations.builtin_computation_registry(v1),
+    clock~,
+  )
+  let _ = engine.setup(c1)
+  let ids : Array[String] = []
+  for h in c1.resolved_handles() {
+    ids.push(h.id())
+  }
+  println(label + " resolved handle ids: " + @debug.to_string(ids))
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  for p in [(1.0, 10.0), (3.0, 30.0)] {
+    let _ = tw.create_fact(
+      "Q3Item",
+      Map([("v", @driver.SqlValue::Float(p.0)), ("w", @driver.SqlValue::Float(p.1))]),
+    )
+  }
+  println(label + " v1 values: " + s6p_vals(c1))
+  println(label + " v1 avg keys: " + s6p_keys(drv))
+  let v2 = s6p_schema("v2", true)
+  let c2 = @runtime.Controller::new(
+    v2,
+    drv,
+    registry=@computations.builtin_computation_registry(v2),
+    clock~,
+  )
+  let res = try {
+    let diff = engine.generate_migration_diff(c2)
+    let decisions : Array[MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        MigrationDecisionRequirement::Computation(id~, data_context~, ..) => {
+          println(label + " rebuild requirement: id=" + id + " ctx=" + data_context)
+          decisions.push(
+            MigrationDecision::Computation(
+              id~,
+              data_context~,
+              decision=ComputationDecisionKind::Changed,
+              reason="probe",
+            ),
+          )
+        }
+        other => println(label + " other requirement: " + @debug.to_string(other))
+      }
+    }
+    let approved = { ..diff, status: MigrationDiffStatus::Approved, decisions, }
+    let _ = engine.migrate(c2, options=MigrationOptions::new(approved_diff=Some(approved)))
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " migrate: " + res)
+  println(label + " after migration avg keys: " + s6p_keys(drv))
+  println(label + " after migration values: " + s6p_vals(c2))
+  let tw2 = c2.test_writer(@test_support.TestCap::mint())
+  let _ = tw2.create_fact(
+    "Q3Item",
+    Map([("v", @driver.SqlValue::Float(5.0)), ("w", @driver.SqlValue::Float(50.0))]),
+  )
+  println(label + " after one more item (expect a=30 b=30 c=3 d=3): " + s6p_vals(c2))
+  println(label + " after one more item avg keys: " + s6p_keys(drv))
+}
+
+///|
+async test "step6 probe Q3: computation ids that are prefixes of each other" {
+  let sd = @driver.SqliteDriver::open_memory()
+  s6p_run("SQLITE", sd)
+  (sd : &@driver.DatabaseDriver).close()
+  let _ : Unit = @driver.with_isolated_pg_db("s6p", max_connections=4, async fn(pg) {
+    s6p_run("PG", pg)
+  })
+}

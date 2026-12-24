@@ -47,16 +47,6 @@ pub fn TransformHandle::new(
 }
 
 ///|
-fn tf_source_state_key(handle_id : String, source_id : String) -> String {
-  "__axiom_tf__:" + handle_id + ":" + source_id
-}
-
-///|
-fn tf_source_index_key(handle_id : String) -> String {
-  "__axiom_tf_idx__:" + handle_id
-}
-
-///|
 priv struct TfTrackedEntityEntry {
   index : Int32
   id : String
@@ -187,9 +177,8 @@ fn parse_tf_relation_entries(raw : String) -> Array[TfTrackedRelationEntry] {
 ///|
 async fn read_tf_source_index(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
 ) -> Array[String] raise @runtime.RuntimeError {
-  match ctx.get_global_value(tf_source_index_key(handle_id)) {
+  match ctx.get_internal_state(TransformIndex) {
     Some(@driver.SqlValue::Text(raw)) => parse_string_array_json(raw)
     _ => []
   }
@@ -198,7 +187,6 @@ async fn read_tf_source_index(
 ///|
 async fn write_tf_source_index(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_ids : Array[String],
 ) -> Unit raise @runtime.RuntimeError {
   let val = if source_ids.length() == 0 {
@@ -206,21 +194,20 @@ async fn write_tf_source_index(
   } else {
     @driver.SqlValue::Text(serialize_string_array_json(source_ids))
   }
-  set_internal_state_in_tx(ctx, tf_source_index_key(handle_id), val)
+  set_internal_state_in_tx(ctx, TransformIndex, val)
 }
 
 ///|
 async fn update_tf_source_index_entry(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_id : String,
   present : Bool,
 ) -> Unit raise @runtime.RuntimeError {
-  let cur = read_tf_source_index(ctx, handle_id)
+  let cur = read_tf_source_index(ctx)
   if present {
     if !cur.contains(source_id) {
       cur.push(source_id)
-      write_tf_source_index(ctx, handle_id, cur)
+      write_tf_source_index(ctx, cur)
     }
   } else if cur.contains(source_id) {
     let next : Array[String] = []
@@ -229,17 +216,16 @@ async fn update_tf_source_index_entry(
         next.push(s)
       }
     }
-    write_tf_source_index(ctx, handle_id, next)
+    write_tf_source_index(ctx, next)
   }
 }
 
 ///|
 async fn read_tf_entity_entries(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_id : String,
 ) -> Array[TfTrackedEntityEntry] raise @runtime.RuntimeError {
-  match ctx.get_global_value(tf_source_state_key(handle_id, source_id)) {
+  match ctx.get_internal_state(TransformSource(source_id~)) {
     Some(@driver.SqlValue::Text(raw)) => parse_tf_entity_entries(raw)
     _ => []
   }
@@ -248,7 +234,6 @@ async fn read_tf_entity_entries(
 ///|
 async fn write_tf_entity_entries(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_id : String,
   entries : Array[TfTrackedEntityEntry],
 ) -> Unit raise @runtime.RuntimeError {
@@ -257,16 +242,15 @@ async fn write_tf_entity_entries(
   } else {
     @driver.SqlValue::Text(serialize_tf_entity_entries(entries))
   }
-  set_internal_state_in_tx(ctx, tf_source_state_key(handle_id, source_id), val)
+  set_internal_state_in_tx(ctx, TransformSource(source_id~), val)
 }
 
 ///|
 async fn read_tf_relation_entries(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_id : String,
 ) -> Array[TfTrackedRelationEntry] raise @runtime.RuntimeError {
-  match ctx.get_global_value(tf_source_state_key(handle_id, source_id)) {
+  match ctx.get_internal_state(TransformSource(source_id~)) {
     Some(@driver.SqlValue::Text(raw)) => parse_tf_relation_entries(raw)
     _ => []
   }
@@ -275,7 +259,6 @@ async fn read_tf_relation_entries(
 ///|
 async fn write_tf_relation_entries(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_id : String,
   entries : Array[TfTrackedRelationEntry],
 ) -> Unit raise @runtime.RuntimeError {
@@ -284,7 +267,27 @@ async fn write_tf_relation_entries(
   } else {
     @driver.SqlValue::Text(serialize_tf_relation_entries(entries))
   }
-  set_internal_state_in_tx(ctx, tf_source_state_key(handle_id, source_id), val)
+  set_internal_state_in_tx(ctx, TransformSource(source_id~), val)
+}
+
+///|
+/// The rows as a callback returned them. Each is written by statements of its
+/// own; the callback can keep the array and the maps, but from here on it cannot
+/// change what is asked about and written.
+fn settled_transform_rows(
+  rows : Array[TransformRowOutput],
+) -> Array[TransformRowOutput] {
+  rows.map(fn(row) {
+    match row {
+      EntityRow(fields) => TransformRowOutput::EntityRow(fields.copy())
+      RelationLink(source_id~, target_id~, properties~) =>
+        TransformRowOutput::RelationLink(
+          source_id~,
+          target_id~,
+          properties=properties.copy(),
+        )
+    }
+  })
 }
 
 ///|
@@ -294,7 +297,10 @@ fn TransformHandle::require_data_fn(
   match self.callbacks {
     Some(cbs) =>
       match cbs.get_transform_data(self.spec.callback_name) {
-        Some(f) => f
+        Some(f) =>
+          async fn(ctx, record) raise @runtime.RuntimeError {
+            settled_transform_rows(f(ctx, record))
+          }
         None =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=self.handle_id,
@@ -342,7 +348,10 @@ fn TransformHandle::require_event_fn(
   match self.callbacks {
     Some(cbs) =>
       match cbs.get_transform_event(self.spec.callback_name) {
-        Some(f) => f
+        Some(f) =>
+          async fn(ctx, event) raise @runtime.RuntimeError {
+            settled_transform_rows(f(ctx, event))
+          }
         None =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=self.handle_id,
@@ -415,7 +424,7 @@ async fn TransformHandle::align_entity_source(
         )
     }
   }
-  let old_entries = read_tf_entity_entries(ctx, self.handle_id, source_id)
+  let old_entries = read_tf_entity_entries(ctx, source_id)
   let old_by_idx : Map[Int32, String] = Map([])
   for e in old_entries {
     old_by_idx.set(e.index, e.id)
@@ -473,7 +482,7 @@ async fn TransformHandle::align_entity_source(
       emitted,
     )
   }
-  write_tf_entity_entries(ctx, self.handle_id, source_id, next_entries)
+  write_tf_entity_entries(ctx, source_id, next_entries)
   next_entries.length() > 0
 }
 
@@ -516,14 +525,14 @@ async fn TransformHandle::align_relation_source(
         )
     }
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let base_rel = tm.resolve_base_relation_name(target_relation)
   let is_symmetric = match tm.get_relation(base_rel) {
     Some(rm) => rm.is_symmetric && rm.source_entity == rm.target_entity
     None => false
   }
-  let old_entries = read_tf_relation_entries(ctx, self.handle_id, source_id)
+  let old_entries = read_tf_relation_entries(ctx, source_id)
   let old_matched : Array[Bool] = Array::make(old_entries.length(), false)
   let retained_for_new : Array[TfTrackedRelationEntry?] = Array::make(
     desired_links.length(),
@@ -671,7 +680,7 @@ async fn TransformHandle::align_relation_source(
     }
   }
 
-  write_tf_relation_entries(ctx, self.handle_id, source_id, next_entries)
+  write_tf_relation_entries(ctx, source_id, next_entries)
   next_entries.length() > 0
 }
 
@@ -682,12 +691,14 @@ async fn TransformHandle::load_data_source_records(
   record_name : String,
   attribute_query : Array[String],
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(record_name) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let links = ctx.find_relations(record_name)
     hydrate_relation_records_in_tx(ctx, record_name, links, attribute_query)
   } else {
     let q = build_entity_attribute_query(
-      ctx.table_map(),
+      ctx.table_map(@kernel.Cap::mint()),
       record_name,
       attribute_query,
     )
@@ -703,7 +714,9 @@ async fn TransformHandle::load_single_data_source_record(
   record_id : String,
   attribute_query : Array[String],
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(record_name) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     match ctx.find_relation_by_id(record_name, record_id) {
       Some(link) => {
         let hydrated = hydrate_relation_records_in_tx(
@@ -722,7 +735,7 @@ async fn TransformHandle::load_single_data_source_record(
     }
   } else {
     let q = build_entity_attribute_query(
-      ctx.table_map(),
+      ctx.table_map(@kernel.Cap::mint()),
       record_name,
       attribute_query,
     )
@@ -972,7 +985,8 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_i
           match self.callbacks {
             Some(cbs) =>
               match cbs.get_transform_event_target(self.spec.callback_name) {
-                Some(resolver) => return resolver(ctx, event)
+                Some(resolver) =>
+                  return resolver(ctx, event_for_callback(event))
                 None => ()
               }
             None => ()
@@ -1003,7 +1017,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           let sources = self.load_data_source_records(
             ctx, record_name, attribute_query,
           )
-          let prev_source_ids = read_tf_source_index(ctx, self.handle_id)
+          let prev_source_ids = read_tf_source_index(ctx)
           let cur_source_set : Map[String, Bool] = Map([])
           let source_pairs : Array[(String, @storage.Record)] = []
           for rec in sources {
@@ -1031,15 +1045,17 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
             let outputs = data_fn(ctx, rec)
             let kept = self.align_entity_source(
               ctx, target_entity, sid, outputs, emitted,
-            )
+            ) catch {
+              err => raise @runtime.output_write_error(self.handle_id, err)
+            }
             if kept {
               push_unique_str(next_index, sid)
             }
           }
-          write_tf_source_index(ctx, self.handle_id, next_index)
+          write_tf_source_index(ctx, next_index)
           self.trace.record_full_recompute()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1049,7 +1065,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           let sources = self.load_data_source_records(
             ctx, record_name, attribute_query,
           )
-          let prev_source_ids = read_tf_source_index(ctx, self.handle_id)
+          let prev_source_ids = read_tf_source_index(ctx)
           let cur_source_set : Map[String, Bool] = Map([])
           let source_pairs : Array[(String, @storage.Record)] = []
           for rec in sources {
@@ -1077,15 +1093,17 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
             let outputs = data_fn(ctx, rec)
             let kept = self.align_relation_source(
               ctx, target_relation, sid, outputs, emitted,
-            )
+            ) catch {
+              err => raise @runtime.output_write_error(self.handle_id, err)
+            }
             if kept {
               push_unique_str(next_index, sid)
             }
           }
-          write_tf_source_index(ctx, self.handle_id, next_index)
+          write_tf_source_index(ctx, next_index)
           self.trace.record_full_recompute()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1095,7 +1113,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           let host_rec = match host_id {
             Some(rid) => {
               let aq = transform_host_attribute_query(
-                ctx.table_map(),
+                ctx.table_map(@kernel.Cap::mint()),
                 entity,
                 record_name,
                 attribute_query,
@@ -1167,11 +1185,13 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let emitted : Array[@storage.RecordMutationEvent] = []
           let kept = self.align_entity_source(
             ctx, target_entity, source_id, outputs, emitted,
-          )
-          update_tf_source_index_entry(ctx, self.handle_id, source_id, kept)
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
+          update_tf_source_index_entry(ctx, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1202,11 +1222,13 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let emitted : Array[@storage.RecordMutationEvent] = []
           let kept = self.align_relation_source(
             ctx, target_relation, source_id, outputs, emitted,
-          )
-          update_tf_source_index_entry(ctx, self.handle_id, source_id, kept)
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
+          update_tf_source_index_entry(ctx, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1216,7 +1238,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let host_rec = match host_id {
             Some(rid) => {
               let aq = transform_host_attribute_query(
-                ctx.table_map(),
+                ctx.table_map(@kernel.Cap::mint()),
                 entity,
                 record_name,
                 attribute_query,
@@ -1266,7 +1288,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
       match self.target_scope {
         @runtime.ComputationTarget::Entity(target_entity) => {
           let ev_fn = self.require_event_fn()
-          let items = ev_fn(ctx, event)
+          let items = ev_fn(ctx, event_for_callback(event))
           if items.length() == 0 {
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
@@ -1275,7 +1297,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
           for item in items {
             match item {
               TransformRowOutput::EntityRow(fields) => {
-                let _ = ctx.create_owned_entity(target_entity, fields, emitted)
+                let _ = ctx.create_owned_entity(target_entity, fields, emitted) catch {
+                  err => raise @runtime.output_write_error(self.handle_id, err)
+                }
               }
               TransformRowOutput::RelationLink(..) =>
                 raise @runtime.RuntimeError::ComputationFailed(
@@ -1287,11 +1311,11 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
             }
           }
           self.trace.record_incremental()
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }
         @runtime.ComputationTarget::Relation(target_relation) => {
           let ev_fn = self.require_event_fn()
-          let items = ev_fn(ctx, event)
+          let items = ev_fn(ctx, event_for_callback(event))
           if items.length() == 0 {
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
@@ -1310,7 +1334,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
                   target_id,
                   emitted,
                   properties~,
-                )
+                ) catch {
+                  err => raise @runtime.output_write_error(self.handle_id, err)
+                }
               }
               TransformRowOutput::EntityRow(_) =>
                 raise @runtime.RuntimeError::ComputationFailed(
@@ -1322,12 +1348,13 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
             }
           }
           self.trace.record_incremental()
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }
         @runtime.ComputationTarget::Property(..)
         | @runtime.ComputationTarget::Global(_) => {
           let ev_prop_fn = self.require_event_property_fn()
-          match ev_prop_fn(ctx, event, host_id, current_value) {
+          match
+            ev_prop_fn(ctx, event_for_callback(event), host_id, current_value) {
             Some(v) => {
               self.trace.record_incremental()
               @runtime.ComputationOutput::Value(v)

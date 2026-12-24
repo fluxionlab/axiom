@@ -1,0 +1,68 @@
+nodes 327 fullpub 169 stop 102
+DROPPED	src/async_computations/external_process.mbt:1057	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize
+DROPPED	src/async_computations/handle.mbt:521	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full
+DROPPED	src/async_computations/handle.mbt:533	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental
+DROPPED	src/async_computations/managed_worker.mbt:335	ManagedWorker::poll_outbox_once
+DROPPED	src/async_computations/managed_worker.mbt:520	ManagedWorker::poll_triggers_once
+DROPPED	src/async_computations/managed_worker.mbt:636	ManagedWorker::tick_once
+DROPPED	src/async_computations/outbox.mbt:3043	OutboxEngine::claim_outbox_batch
+DROPPED	src/async_computations/scheduled_trigger.mbt:4703	drain_due_triggers
+DROPPED	src/computations/average.mbt:285	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids
+DROPPED	src/computations/average.mbt:300	impl @runtime.ComputationHandle for AverageHandle :: compute_full
+DROPPED	src/computations/average.mbt:373	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental
+DROPPED	src/computations/bool_agg.mbt:421	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids
+DROPPED	src/computations/bool_agg.mbt:436	impl @runtime.ComputationHandle for EveryHandle :: compute_full
+DROPPED	src/computations/bool_agg.mbt:471	impl @runtime.ComputationHandle for EveryHandle :: compute_incremental
+DROPPED	src/computations/bool_agg.mbt:689	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids
+DROPPED	src/computations/bool_agg.mbt:704	impl @runtime.ComputationHandle for AnyHandle :: compute_full
+DROPPED	src/computations/bool_agg.mbt:739	impl @runtime.ComputationHandle for AnyHandle :: compute_incremental
+DROPPED	src/computations/count.mbt:193	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids
+DROPPED	src/computations/count.mbt:208	impl @runtime.ComputationHandle for CountHandle :: compute_full
+DROPPED	src/computations/count.mbt:240	impl @runtime.ComputationHandle for CountHandle :: compute_incremental
+DROPPED	src/computations/count.mbt:354	impl @runtime.ComputationHandle for CountHandle :: compute_batch_incremental
+DROPPED	src/computations/extremum.mbt:2372	impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids
+DROPPED	src/computations/extremum.mbt:2381	impl @runtime.ComputationHandle for MinHandle :: compute_full
+DROPPED	src/computations/extremum.mbt:2390	impl @runtime.ComputationHandle for MinHandle :: compute_incremental
+DROPPED	src/computations/extremum.mbt:2519	impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids
+DROPPED	src/computations/extremum.mbt:2528	impl @runtime.ComputationHandle for MaxHandle :: compute_full
+DROPPED	src/computations/extremum.mbt:2537	impl @runtime.ComputationHandle for MaxHandle :: compute_incremental
+DROPPED	src/computations/extremum.mbt:2669	impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids
+DROPPED	src/computations/extremum.mbt:2678	impl @runtime.ComputationHandle for LatestByHandle :: compute_full
+DROPPED	src/computations/extremum.mbt:2687	impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental
+DROPPED	src/computations/keyed_projection.mbt:3102	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full
+DROPPED	src/computations/keyed_projection.mbt:3120	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental
+DROPPED	src/computations/real_time.mbt:456	impl @runtime.ComputationHandle for RealTimeHandle :: compute_full
+DROPPED	src/computations/real_time.mbt:467	impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental
+DROPPED	src/computations/record_state_machine.mbt:944	impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event
+DROPPED	src/computations/scoped_sequence.mbt:2256	ScopedSequenceHandle::reserve_sequence_range_in_tx
+DROPPED	src/computations/scoped_sequence.mbt:2286	ScopedSequenceHandle::reserve_sequence_range
+DROPPED	src/computations/scoped_sequence.mbt:2380	reserve_sequence_range
+DROPPED	src/computations/scoped_sequence.mbt:2493	impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full
+DROPPED	src/computations/state_machine.mbt:506	impl @runtime.ComputationHandle for StateMachineHandle :: compute_full
+DROPPED	src/computations/state_machine.mbt:574	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event
+DROPPED	src/computations/summation.mbt:1306	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids
+DROPPED	src/computations/summation.mbt:1321	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_full
+DROPPED	src/computations/summation.mbt:1347	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental
+DROPPED	src/computations/summation.mbt:890	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids
+DROPPED	src/computations/summation.mbt:905	impl @runtime.ComputationHandle for SummationHandle :: compute_full
+DROPPED	src/computations/summation.mbt:931	impl @runtime.ComputationHandle for SummationHandle :: compute_incremental
+DROPPED	src/computations/summation.mbt:960	impl @runtime.ComputationHandle for SummationHandle :: compute_batch_incremental
+DROPPED	src/computations/transform.mbt:1130	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental
+DROPPED	src/computations/transform.mbt:1247	impl @runtime.ComputationHandle for TransformHandle :: apply_event
+DROPPED	src/computations/transform.mbt:988	impl @runtime.ComputationHandle for TransformHandle :: compute_full
+DROPPED	src/facade.mbt:1032	ManagedRuntime::drain_due_triggers
+DROPPED	src/facade.mbt:365	using @computations
+DROPPED	src/facade.mbt:428	using @async_computations
+DROPPED	src/facade.mbt:475	using @migration
+DROPPED	src/facade.mbt:699	ManagedRuntime::setup
+DROPPED	src/facade.mbt:714	ManagedRuntime::create_fact
+DROPPED	src/facade.mbt:726	ManagedRuntime::create_facts_batch
+DROPPED	src/facade.mbt:976	ManagedRuntime::dispatch
+DROPPED	src/facade.mbt:988	ManagedRuntime::dispatch_internal
+DROPPED	src/migration/setup_acceptance.mbt:1059	MigrationEngine::create_migration_baseline
+DROPPED	src/runtime/business_transaction.mbt:260	BusinessTransactionScope::dispatch_internal
+DROPPED	src/runtime/controller.mbt:1442	Controller::notify_pii_erasure_hooks_in_tx
+DROPPED	src/runtime/controller.mbt:3773	Controller::dispatch_internal
+DROPPED	src/runtime/post_commit.mbt:429	PostCommitContext::erase_subject
+DROPPED	src/runtime/scheduler.mbt:1836	Scheduler::initialize_all
+DROPPED	src/runtime/scheduler.mbt:2351	Scheduler::propagate

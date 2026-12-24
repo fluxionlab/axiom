@@ -1,0 +1,47 @@
+///|
+async test "review c10 follow-up probe: Controller::set_blob_store rebinds the kernel store and existing payloads stop resolving" {
+  let doc = @core.Entity::new("Doc", properties=[
+    @core.Property::string("name"),
+    @core.Property::string(
+      "snapshot",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=8),
+    ),
+  ])
+  let schema = @core.Schema::new(entities=[doc])
+  let sqlite = @driver.SqliteDriver::open_memory()
+  // No blob store passed: the kernel provisions its own.
+  let ctrl = @runtime.Controller::new(schema, sqlite)
+  ctrl.setup()
+  let big = "0123456789-large-payload-0123456789"
+  let rec = ctrl.create_fact(
+    "Doc",
+    Map([("name", @driver.SqlValue::Text("a")), ("snapshot", @driver.SqlValue::Text(big))]),
+  )
+  let id = match rec.get("id") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => fail("id")
+  }
+  let row = ctrl.find_one("Doc", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))).unwrap()
+  let snap = match row.get("snapshot") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => fail("snapshot")
+  }
+  println("stored column: \{snap}")
+  let store = ctrl.blob_store().unwrap()
+  // Extract the uri from the descriptor JSON.
+  let parsed : Json = @json.parse(snap) catch { _ => fail("parse") }
+  let uri = match parsed {
+    Json::Object(m) =>
+      match m.get("uri") {
+        Some(Json::String(u)) => u
+        _ => fail("uri")
+      }
+    _ => fail("not json")
+  }
+  println("before rebind: kernel store resolves uri = \{store.get(uri) is Some(_)}")
+  ctrl.set_blob_store(None)
+  let store2 = ctrl.blob_store().unwrap()
+  println("after rebind: kernel store resolves uri = \{store2.get(uri) is Some(_)}")
+  let row2 = ctrl.find_one("Doc", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))).unwrap()
+  println("row column unchanged: \{row2.get("snapshot") == row.get("snapshot")}")
+}

@@ -1,0 +1,21 @@
+# instrument.py on 7b1c270; only the test "online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL" (src/migration/execution_contract_wbtest.mbt:3868), --target js
+## test totals
+Total tests: 1, passed: 1, failed: 0.
+## comparisons: 50
+## by result (binding, manifest)
+   2 binding=same manifest=MISMATCH
+   2 binding=same manifest=no-manifest
+   6 binding=same manifest=not-recorded
+  40 binding=same manifest=same
+## by site
+   8 complete_task_as_worker#1
+   4 handle_async_return#1
+  10 insert_pending_task_in_tx#1
+  10 insert_pending_task_in_tx#2
+  16 list_tasks#1
+   2 on_setup#create
+## targets of kind properties, with the name used (distinct)
+## every line that is not (binding=same, manifest=same|no-manifest), distinct with count
+   2 TRIAL48 site=complete_task_as_worker#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v3 binding=same manifest=not-recorded
+   2 TRIAL48 site=list_tasks#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v2 binding=same manifest=MISMATCH(_AsyncTask_Note_ai_tag_v3)
+   4 TRIAL48 site=list_tasks#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v3 binding=same manifest=not-recorded

@@ -1,0 +1,77 @@
+# types that keep one
+  src/async_computations/engine.mbt:32 priv struct ControllerBoundHook | engine : AsyncComputationEngine ; declared : DeclaredTables
+  src/async_computations/engine.mbt:47 pub struct AsyncComputationEngine | priv bound : Array[DeclaredTables]
+  src/async_computations/engine_schema.mbt:25 priv struct EngineSchema | mut schema : @core.Schema ; table_map : @storage.EntityToTableMap
+  src/async_computations/external_process.mbt:442 pub struct ExternalProcessEngine | priv schema : EngineSchema ; priv mut storage_cache : @storage.ERStorage?
+  src/async_computations/managed_worker.mbt:136 pub struct ManagedWorker | priv controller : @runtime.Controller ; priv outbox : OutboxEngine ; priv triggers : ScheduledTriggerEngine? ; priv external_processes : ExternalProcessEngine?
+  src/async_computations/outbox.mbt:100 pub struct OutboxEngine | priv schema : EngineSchema
+  src/async_computations/scheduled_trigger.mbt:166 pub struct ScheduledTriggerEngine | priv schema : EngineSchema ; priv mut storage_cache : @storage.ERStorage?
+  src/async_computations/types.mbt:171 pub(all) struct AsyncCleanupHookContext | storage : @storage.ERStorage
+  src/computations/custom.mbt:8 pub struct CustomHandle | priv table_map : @storage.EntityToTableMap?
+  src/computations/keyed_projection.mbt:25 pub struct KeyedProjectionHandle | priv table_map : @storage.EntityToTableMap?
+  src/computations/real_dictionary.mbt:6 pub struct RealDictionaryHandle | priv table_map : @storage.EntityToTableMap?
+  src/computations/real_time.mbt:10 pub struct RealTimeHandle | priv table_map : @storage.EntityToTableMap?
+  src/computations/transform.mbt:6 pub struct TransformHandle | priv table_map : @storage.EntityToTableMap?
+  src/core/schema.mbt:6 pub struct Schema | plan : CompiledSchemaPlan
+  src/facade.mbt:635 pub struct ManagedRuntime | controller : Controller ; outbox : OutboxEngine? ; triggers : ScheduledTriggerEngine? ; external_processes : ExternalProcessEngine?
+  src/migration/diff.mbt:633 pub(all) struct MigrationHandlerContext | controller : @runtime.Controller
+  src/runtime/audit.mbt:31 pub struct TransactionalAuditContext | priv storage : @storage.ERStorage
+  src/runtime/business_transaction.mbt:106 pub struct BusinessTransactionScope | priv controller : Controller
+  src/runtime/business_transaction.mbt:1370 pub struct StorageTransactionScope | priv controller : Controller
+  src/runtime/controller.mbt:191 pub struct ConditionCheckContext | priv storage : @storage.ERStorage
+  src/runtime/controller.mbt:469 pub struct ActionWriteContext | priv storage : @storage.ERStorage ; priv derived_guard : DerivedFieldGuard
+  src/runtime/controller.mbt:1068 pub struct Controller | schema : @core.Schema ; priv storage : @storage.ERStorage ; derived_guard : DerivedFieldGuard ; priv registry : ComputationRegistry ; priv mut scheduler : Scheduler?
+  src/runtime/post_commit.mbt:86 pub struct AfterDispatchContext | priv storage : @storage.ERStorage
+  src/runtime/post_commit.mbt:233 pub struct PostCommitContext | priv storage : @storage.ERStorage ; priv controller : Controller
+  src/runtime/post_commit.mbt:451 pub struct SideEffectContext | priv storage : @storage.ERStorage
+  src/runtime/protocol.mbt:157 pub struct ComputationContext | priv storage : @storage.ERStorage
+  src/runtime/test_writer.mbt:9 struct TestWriter | controller : Controller
+  src/storage/er_storage.mbt:7 pub struct ERStorage | schema : @core.Schema ; table_map : EntityToTableMap
+# 28 types
+# implementations of the traits a controller takes hooks through
+  src/async_computations/engine.mbt AsyncTaskLifecycleHook for ControllerBoundHook
+  src/async_computations/external_process.mbt RuntimeHook for ExternalProcessEngine
+  src/async_computations/handle.mbt ComputationHandle for AsyncComputationHandle
+  src/async_computations/outbox.mbt RuntimeHook for OutboxEngine
+  src/async_computations/outbox.mbt PiiErasureHook for OutboxEngine
+  src/async_computations/scheduled_trigger.mbt RuntimeHook for ScheduledTriggerEngine
+  src/computations/average.mbt ComputationHandle for AverageHandle
+  src/computations/bool_agg.mbt ComputationHandle for EveryHandle
+  src/computations/bool_agg.mbt ComputationHandle for AnyHandle
+  src/computations/count.mbt ComputationHandle for CountHandle
+  src/computations/custom.mbt ComputationHandle for CustomHandle
+  src/computations/extremum.mbt ComputationHandle for MinHandle
+  src/computations/extremum.mbt ComputationHandle for MaxHandle
+  src/computations/extremum.mbt ComputationHandle for LatestByHandle
+  src/computations/keyed_projection.mbt ComputationHandle for KeyedProjectionHandle
+  src/computations/lookup.mbt ComputationHandle for LookupHandle
+  src/computations/real_dictionary.mbt ComputationHandle for RealDictionaryHandle
+  src/computations/real_time.mbt ComputationHandle for RealTimeHandle
+  src/computations/record_state_machine.mbt ComputationHandle for RecordStateMachineHandle
+  src/computations/scoped_sequence.mbt ComputationHandle for ScopedSequenceHandle
+  src/computations/state_machine.mbt ComputationHandle for StateMachineHandle
+  src/computations/summation.mbt ComputationHandle for SummationHandle
+  src/computations/summation.mbt ComputationHandle for WeightedSummationHandle
+  src/computations/transform.mbt ComputationHandle for TransformHandle
+  src/migration/setup_acceptance.mbt SetupAcceptanceHook for MigrationSetupHook
+  src/runtime/protocol.mbt ComputationHandle for PinnedHandle
+# functions given a schema (or an engine of the three) together with a controller, and functions that make a registry from a schema
+  src/async_computations/external_process.mbt:490 pub fn ExternalProcessEngine::attach
+  src/async_computations/external_process.mbt:500 fn ExternalProcessEngine::bound_to
+  src/async_computations/external_process.mbt:2006 pub async fn ExternalProcessEngine::settle_external_process
+  src/async_computations/managed_worker.mbt:156 pub fn ManagedWorker::new
+  src/async_computations/outbox.mbt:131 pub fn OutboxEngine::attach
+  src/async_computations/outbox.mbt:142 fn OutboxEngine::bound_to
+  src/async_computations/scheduled_trigger.mbt:212 pub fn ScheduledTriggerEngine::attach
+  src/async_computations/scheduled_trigger.mbt:222 fn ScheduledTriggerEngine::bound_to
+  src/async_computations/scheduled_trigger.mbt:2214 async fn propagate_trigger_events_in_tx
+  src/async_computations/scheduled_trigger.mbt:2305 async fn ScheduledTriggerEngine::record_trigger_failure
+  src/async_computations/scheduled_trigger.mbt:2770 async fn ScheduledTriggerEngine::execute_spec_trigger_atomic
+  src/async_computations/scheduled_trigger.mbt:3432 async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch
+  src/async_computations/scheduled_trigger.mbt:4086 async fn ScheduledTriggerEngine::execute_realtime_trigger
+  src/async_computations/scheduled_trigger.mbt:4305 async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger
+  src/async_computations/scheduled_trigger.mbt:4688 pub async fn ScheduledTriggerEngine::drain_due_triggers
+  src/computations/computations.mbt:245 pub fn register_builtin_computations
+  src/computations/computations.mbt:294 pub fn builtin_computation_registry
+  src/runtime/controller.mbt:1109 pub fn Controller::new
+  src/runtime/protocol.mbt:2023 pub fn ComputationRegistry::resolve_schema_handles

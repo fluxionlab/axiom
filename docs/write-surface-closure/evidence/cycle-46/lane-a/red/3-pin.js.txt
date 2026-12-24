@@ -1,0 +1,85 @@
+escape-proof: package src, target js, pre-fix ref 04e0447 (04e0447), filter 'async task table pin*'
+escape-proof: overlaid 46 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "handle_async_return",
+      -("accepted", ["applied"])
+      +("declared differently (orphan_policy)", ["success"]),
+    ),
+    (
+      "cleanup_async_tasks",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["applied"]),
+    ),
+    (
+      "list_tasks",
+      (-"accepted" +"declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "find_task",
+      (-"accepted" +"declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "complete_task_as_worker",
+      -("accepted", ["success"])
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+  ],
+  [
+    (
+      "on_setup",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["no table"]),
+    ),
+    (
+      "on_mutations_propagated",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "on_sync_output_produced",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "on_async_scheduled",
+      (
+        -"accepted" +"declared differently (orphan_policy)",
+        ["pending", -"pending"],
+      ),
+    ),
+    (
+      "invalidate_unapplied_tasks",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "handle_async_return",
+      -("accepted", ["applied"])
+      +("declared differently (orphan_policy)", ["success"]),
+    ),
+    (
+      "cleanup_async_tasks",
+      -("accepted", [])
+      +("declared differently (orphan_policy)", ["applied"]),
+    ),
+    (
+      "list_tasks",
+      (-"accepted" +"declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "find_task",
+      (-"accepted" +"declared differently (orphan_policy)", ["pending"]),
+    ),
+    (
+      "complete_task_as_worker",
+      -("accepted", ["success"])
+      +("declared differently (orphan_policy)", ["pending"]),
+    ),
+  ],
+)
+Total tests: 7, passed: 1, failed: 6.
+ESCAPE-PROOF: red [test-failure]

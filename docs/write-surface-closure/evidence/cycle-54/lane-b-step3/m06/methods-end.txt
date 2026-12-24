@@ -1,0 +1,43 @@
+# variants.py <repo> <85b486c, the tests as this step leaves them> <scratch> m06/methods.json --trees 2 --only DC|DU|DR
+   34.1  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   36.5  2 trees ready, 6 variants
+   73.4  caught DC2 create_fact is not propagated: 1 failing of 53 (files, 37s)
+            computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:908 ("v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)")
+  125.1  caught DC3 create_fact is not told to the phase 1 hooks nor after the commit: 2 failing of 53 (files, 52s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1221 ("BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baselin
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + 
+  201.7  PASSES DC1 create_fact may write a computed column: 0 failing of 1174 (whole native suite, 128s)
+  302.2  PASSES DC4 create_fact is not told to the audit: 0 failing of 1174 (whole native suite, 120s)
+  400.4  PASSES DC5 create_fact forgets its secrets: 0 failing of 1174 (whole native suite, 155s)
+  493.8  PASSES DC6 create_fact raises with its secrets: 0 failing of 1174 (whole native suite, 144s)
+  493.8  done: 4 PASSES, 2 caught
+   30.3  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   32.5  2 trees ready, 8 variants
+   51.7  caught DU2 update_fact is not propagated: 2 failing of 53 (files, 19s)
+            computations/agg_differential_oracle_test.mbt:2911 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+            computations/agg_differential_oracle_test.mbt:2925 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   91.2  caught DU3 update_fact is not told to the phase 1 hooks nor after the commit: 2 failing of 53 (files, 40s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1221 ("BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baselin
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + 
+  184.0  PASSES DU1 update_fact may write a computed column: 0 failing of 1174 (whole native suite, 116s)
+  291.3  PASSES DU4 update_fact is not told to the audit: 0 failing of 1174 (whole native suite, 151s)
+  396.8  PASSES DU5 update_fact forgets its secrets: 0 failing of 1174 (whole native suite, 155s)
+  513.5  PASSES DU6 update_fact raises with its secrets: 0 failing of 1174 (whole native suite, 173s)
+  628.1  PASSES DU7 update_fact always reads the whole old record: 0 failing of 1174 (whole native suite, 176s)
+  730.6  PASSES DU8 update_fact does not take the old values of an atomic write before it: 0 failing of 1174 (whole native suite, 162s)
+  730.6  done: 6 PASSES, 2 caught
+   29.3  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   31.7  2 trees ready, 6 variants
+   49.3  caught DR2 update_relation is not propagated: 4 failing of 53 (files, 18s)
+            merged_and_downstream_freeze_test.mbt:909 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:916 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+            computations/agg_differential_oracle_test.mbt:2911 ("Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback
+   63.3  caught DR1 update_relation may write a computed column: 2 failing of 53 (files, 32s)
+            merged_and_downstream_freeze_test.mbt:909 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite")
+            merged_and_downstream_freeze_test.mbt:916 ("Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL
+   79.1  caught DR3 update_relation is not told to the phase 1 hooks nor after the commit: 1 failing of 53 (files, 30s)
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + 
+  195.0  PASSES DR4 update_relation is not told to the audit: 0 failing of 1174 (whole native suite, 102s)
+  287.3  PASSES DR5 update_relation forgets its secrets: 0 failing of 1174 (whole native suite, 175s)
+  373.3  PASSES DR6 update_relation raises with its secrets: 0 failing of 1174 (whole native suite, 136s)
+  373.3  done: 3 PASSES, 3 caught

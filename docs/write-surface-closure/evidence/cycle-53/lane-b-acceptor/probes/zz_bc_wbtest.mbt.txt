@@ -1,0 +1,303 @@
+///|
+fn bc_controller(
+  driver : &@driver.DatabaseDriver,
+  target : @core.BindingTarget,
+  version : String,
+  out : (String) -> @runtime.ComputationOutput,
+  cardinality? : @core.Cardinality = ManyToMany,
+  symmetric? : Bool = false,
+  spec? : @core.ComputationSpec,
+  id? : String = "w",
+  rows? : (String) -> Array[@computations.TransformRowOutput] = _ => [],
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bc",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::float("v", nullable=true),
+        ]),
+        @core.Entity::new("P", properties=[
+          @core.Property::string("a", nullable=true),
+          @core.Property::string("fact", nullable=true),
+          @core.Property::boolean("_isDeleted_", nullable=true),
+        ]),
+        @core.Entity::filtered(
+          "V",
+          base_entity="P",
+          properties=[@core.Property::string("own", nullable=true), @core.Property::boolean("_isDeleted_", nullable=true)],
+          match_exp=@core.BoolExp::atom("fact", @core.MatchOp::Eq(Json::string("in"))),
+        ),
+        @core.Entity::new("C", properties=[
+          @core.Property::string("n", nullable=true),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("R"),
+          source="P",
+          source_property=if symmetric { "peers" } else { "cs" },
+          target=if symmetric { "P" } else { "C" },
+          target_property=if symmetric { "peers" } else { "ps" },
+          cardinality~,
+          is_symmetric=symmetric,
+          properties=if cardinality is ManyToMany {
+            [
+              @core.Property::string("a", nullable=true),
+              @core.Property::boolean("_isDeleted_", nullable=true),
+            ]
+          } else {
+            []
+          },
+        ),
+      ],
+      computation_bindings=[
+        crp_bind(id, target, spec.unwrap_or(crp_own()), version~),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("rows", fn(_ctx, rec) {
+    rows(rec.id().unwrap_or(""))
+  })
+  cbs.register_custom_handlers(
+    "own",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, host, _deps) {
+        out(host.unwrap_or(""))
+      }),
+    ),
+  )
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn bc_ids(driver : &@driver.DatabaseDriver, sql : String) -> String raise Error {
+  driver
+  .query(sql, [])
+  .map(r => {
+    r.values
+    .iter()
+    .map(v => if v is Text(s) { s } else { @debug.to_string(v) })
+    .collect()
+    .join("/")
+  })
+  .join(" ")
+}
+
+///|
+fn bc_scopes(diff : MigrationDiff) -> String {
+  hdo_asked(diff).map(p => "\{p.0}:\{p.1}").join(" ")
+}
+
+///|
+async test "bc deleting through a view or a link" {
+  let del : @driver.SqlValue = Bool(true)
+  for
+    case in (
+      [
+        ("view one", Property(record="V", property="_isDeleted_")),
+        ("view set", Properties(record="V", properties=["_isDeleted_", "own"])),
+        ("base set", Properties(record="P", properties=["_isDeleted_", "a"])),
+        ("link one", Property(record="R", property="_isDeleted_")),
+        ("link set", Properties(record="R", properties=["_isDeleted_", "a"])),
+      ] : Array[(String, @core.BindingTarget)]) {
+    for batch_size in rwa_batch_sizes {
+      for approve in [true, false] {
+        iskm_on_both("bc_view", async fn(driver) {
+          let (what, target) = case
+          let head = "BC1 \{what} batch=\{@debug.to_string(batch_size)} approve=\{approve} \{bb_be(driver)}"
+          try {
+            let engine = MigrationEngine::new()
+            let c1 = bc_controller(driver, target, "1", _ => Skip)
+            let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+            let w = c1.test_writer(@test_support.TestCap::mint())
+            for id in ["p1", "p2", "p3"] {
+              let _ = w.create_fact(
+                "P",
+                Map([
+                  ("id", @driver.SqlValue::Text(id)),
+                  ("fact", Text(if id == "p3" { "out" } else { "in" })),
+                ]),
+              )
+              let _ = w.create_fact("C", Map([("id", Text("c" + id))]))
+              let storage = c1.storage(@kernel.Cap::mint())
+              @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+                tx,
+              ) -> Unit {
+                let _ = storage.create_relation_in_tx(
+                  @kernel.Cap::mint(),
+                  tx,
+                  "R",
+                  id,
+                  "c" + id,
+                  [],
+                )
+              })
+            }
+            let c2 = bc_controller(driver, target, "2", host => {
+              let gone = host != "p2"
+              if target is Property(..) {
+                Value(if gone { del } else { Null })
+              } else if target is Properties(record="V", ..) {
+                // No computation can write a column a view declares (`BJ1`).
+                if gone { RecordPatch(Map([("_isDeleted_", del)])) } else { Skip }
+              } else {
+                RecordPatch(
+                  Map([
+                    ("_isDeleted_", if gone { del } else { Bool(false) }),
+                    ("a", Text("seen")),
+                  ]),
+                )
+              }
+            })
+            let diff = engine.generate_migration_diff(c2)
+            let r = hdo_migrate(engine, c2, diff, batch_size, approve)
+            println(
+              "\{head}: asks \{bc_scopes(diff)} -> \{bb_short(@debug.to_string(r))} | P \{bc_ids(driver, "SELECT \"id\",\"a\" FROM \"P\" ORDER BY \"id\"")} | R \{bc_ids(driver, "SELECT \"source_id\" FROM \"rel_R\" ORDER BY \"source_id\"")}",
+            )
+          } catch {
+            e => println("\{head}: RAISED \{bb_short(@debug.to_string(e))}")
+          }
+        })
+      }
+    }
+  }
+}
+
+///|
+async test "bc renamed over inline and symmetric links" {
+  for
+    case in (
+      [
+        ("n:n", ManyToMany, false),
+        ("n:1", ManyToOne, false),
+        ("1:n", OneToMany, false),
+        ("1:1", OneToOne, false),
+        ("symmetric", ManyToMany, true),
+      ] : Array[(String, @core.Cardinality, Bool)]) {
+    for approve in [true, false] {
+      iskm_on_both("bc_inline", async fn(driver) {
+        let (what, cardinality, symmetric) = case
+        let head = "BC2 \{what} approve=\{approve} \{bb_be(driver)}"
+        try {
+          let engine = MigrationEngine::new()
+          // v1 links s1-1, s2-2; v2 links s1-2, s2-1.
+          let rows = fn(swapped : Bool) -> (String) -> Array[
+            @computations.TransformRowOutput,
+          ] {
+            s => {
+              let n = if s == "s1" { "1" } else { "2" }
+              let m = if swapped { if n == "1" { "2" } else { "1" } } else { n }
+              [
+                RelationLink(
+                  source_id="p" + n,
+                  target_id=if symmetric { "p" + (if swapped { "4" } else { "3" }) } else { "c" + m },
+                  properties=Map([]),
+                ),
+              ]
+            }
+          }
+          let c1 = bc_controller(
+            driver,
+            Relation("R"),
+            "1",
+            _ => Skip,
+            cardinality~,
+            symmetric~,
+            spec=crp_rows_of_src(),
+            id="t",
+            rows=rows(false),
+          )
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          let w = c1.test_writer(@test_support.TestCap::mint())
+          for n in ["1", "2", "3", "4"] {
+            let _ = w.create_fact("P", Map([("id", Text("p" + n))]))
+            let _ = w.create_fact("C", Map([("id", Text("c" + n))]))
+          }
+          for s in ["s1", "s2"] {
+            let _ = w.create_fact("Src", Map([("id", Text(s))]))
+          }
+          let storage = c1.storage(@kernel.Cap::mint())
+          if !symmetric {
+            @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+              tx,
+            ) -> Unit {
+              let _ = storage.create_relation_in_tx(
+                @kernel.Cap::mint(),
+                tx,
+                "R",
+                "p3",
+                "c3",
+                [],
+              )
+            })
+          }
+          let target : @core.BindingTarget = Relation("R")
+          let before = crp_contents(driver, c1, target)
+          let c2 = bc_controller(
+            driver,
+            target,
+            "2",
+            _ => Skip,
+            cardinality~,
+            symmetric~,
+            spec=crp_rows_of_src(),
+            id="u",
+            rows=rows(true),
+          )
+          let diff = engine.generate_migration_diff(c2)
+          let r = hdo_migrate(engine, c2, diff, None, approve)
+          let after = crp_contents(driver, c2, target)
+          let w2 = c2.test_writer(@test_support.TestCap::mint())
+          let gone = try {
+            let _ = w2.delete_fact("Src", Eq("id", Text("s1")))
+            "ok"
+          } catch {
+            e => bb_short(@debug.to_string(e))
+          }
+          println(
+            "\{head}: \{before} asks \{bc_scopes(diff)} -> \{bb_short(@debug.to_string(r))} \{after} | s1 gone \{gone} \{crp_contents(driver, c2, target)}",
+          )
+        } catch {
+          e => println("\{head}: RAISED \{bb_short(@debug.to_string(e))}")
+        }
+      })
+    }
+  }
+}
+
+///|
+async test "bc one column value" {
+  for
+    case in (
+      [
+        ("one column", Properties(record="P", properties=["a"])),
+        ("two columns", Properties(record="P", properties=["a", "fact"])),
+        ("property", Property(record="P", property="a")),
+      ] : Array[(String, @core.BindingTarget)]) {
+    for batch_size in rwa_batch_sizes {
+      iskm_on_both("bc_value", async fn(driver) {
+        let (what, target) = case
+        let engine = MigrationEngine::new()
+        let c1 = bc_controller(driver, target, "1", _ => Skip)
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        let w = c1.test_writer(@test_support.TestCap::mint())
+        let _ = w.create_fact("P", Map([("id", Text("p1"))]))
+        let c2 = bc_controller(driver, target, "2", _ => Value(Text("new")))
+        let r = crp_migrate(engine, c2, batch_size?)
+        println(
+          "BC3 \{what} batch=\{@debug.to_string(batch_size)} \{bb_be(driver)}: \{bb_short(r)} \{bc_ids(driver, "SELECT \"id\",\"a\",\"fact\" FROM \"P\"")}",
+        )
+      })
+    }
+  }
+}

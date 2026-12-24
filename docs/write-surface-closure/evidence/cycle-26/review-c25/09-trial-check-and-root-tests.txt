@@ -1,0 +1,1 @@
+moon check --deny-warn after the README rewrite: native 0, js 0. moon test --target native -p fluxionlab/axiom: Total tests: 225, passed: 225, failed: 0 (the root package includes the README doctests via src/README.mbt.md).

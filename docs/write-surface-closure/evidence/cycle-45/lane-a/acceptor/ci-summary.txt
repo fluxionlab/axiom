@@ -1,0 +1,7 @@
+# bash scripts/ci.sh on a clean clone of 0054564 (src/ = 04e0447); summary lines
+11:Total tests: 82, passed: 82, failed: 0.
+266369:Total tests: 880, passed: 880, failed: 0.
+266396:Total tests: 847, passed: 847, failed: 0.
+266397:==> All axiom CI gates passed.
+266398:bash scripts/ci.sh  321.05s user 75.95s system 250% cpu 2:38.41 total
+266399:exit 0

@@ -1,0 +1,172 @@
+# independent review d0: an outside module self-selects the owner of a ComputationContext
+# tree: scratch clone at ebe5c51 (product code identical to e225a67); workspace members = the clone and the outside module below
+## outsider/moon.mod
+name = "outsider/app"
+
+version = "0.1.0"
+
+source = "src"
+
+import {
+  "fluxionlab/axiom@0.1.0",
+}
+## outsider/src/attack/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "fluxionlab/axiom/computations",
+} for "test"
+
+supported_targets = "native"
+## outsider/src/attack/attack_test.mbt
+///|
+priv struct ForgedOwner {}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with id(_self) {
+  "forged_owner"
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with target(_self) {
+  @runtime.ComputationTarget::Entity("Acct")
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with plan_incremental(_self, _e) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with compute_full(
+  _self,
+  ctx,
+  _id,
+) {
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity(
+    "Acct",
+    Map([("name", @driver.SqlValue::Text("forged"))]),
+    evs,
+  )
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ForgedOwner with apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "owner self-selection: an app-registered handle writes a plain fact entity through owner-checked context methods" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_computation(ForgedOwner::{  })
+  let strict_res = try {
+    let _ = ctrl.build_source_map(strict=true)
+    "strict build_source_map ok"
+  } catch {
+    err => "strict build_source_map error: " + @debug.to_string(err)
+  }
+  println(strict_res)
+  let res = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    err => "setup error: " + @debug.to_string(err)
+  }
+  println(res)
+  let rows = ctrl.find_records("Acct")
+  println("Acct rows after setup: " + @debug.to_string(rows.length()))
+  for r in rows {
+    println(@debug.to_string(r.get("name")))
+  }
+  driver.close()
+}
+## moon -C outsider test --target native -p outsider/app/attack   (warnings filtered)
+strict build_source_map ok
+setup ok
+Acct rows after setup: 1
+Some(Text("forged"))
+Total tests: 1, passed: 1, failed: 0.
+## public symbols used, as listed in the baseline interface files
+src/runtime/pkg.generated.mbti:223:pub async fn ComputationContext::create_owned_entity(Self, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:250:pub(all) enum ComputationKind {
+src/runtime/pkg.generated.mbti:266:pub(all) enum ComputationOutput {
+src/runtime/pkg.generated.mbti:322:pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:323:  Global(String)
+src/runtime/pkg.generated.mbti:324:  Entity(String)
+src/runtime/pkg.generated.mbti:369:pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+src/runtime/pkg.generated.mbti:417:pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:553:pub(all) enum IncrementalPlan {
+src/runtime/pkg.generated.mbti:876:pub(open) trait ComputationHandle {
+## where the owner comes from (source at e225a67)
+src/runtime/scheduler.mbt:1716:    let handle_ctx = ctx.with_owner_scope(Some(target))
+src/runtime/scheduler.mbt:1956:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+src/runtime/scheduler.mbt:2077:      let handle_ctx = ctx.with_owner_scope(Some(target))
+  protocol.mbt | pub fn ComputationRegistry::register_handle(
+  protocol.mbt |   self : ComputationRegistry,
+  protocol.mbt |   handle : &ComputationHandle,
+  protocol.mbt | ) -> Unit {
+  protocol.mbt |   self.handles.push(handle)
+  protocol.mbt | }
+  protocol.mbt |   for h in self.handles {
+  protocol.mbt |     out.push(h)
+  protocol.mbt |     covered_targets.set(h.target().source_key(), true)
+  protocol.mbt |   }

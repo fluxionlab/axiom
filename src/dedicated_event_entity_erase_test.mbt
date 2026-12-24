@@ -81,10 +81,12 @@ async fn dee_run(
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.setup()
   for uid in ["u1", "u2"] {
-    let _ = ctrl.create_fact(
-      "User",
-      Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
+      )
     let ictx = @runtime.InteractionContext::new(
       user_id=Some(uid),
       payload=Map([("note", dee_text("from " + uid))]),
@@ -173,10 +175,12 @@ async fn dee_tail_run(drv : &@driver.DatabaseDriver) -> Unit {
     )
   }
   for uid in ["u1", "u2"] {
-    let _ = ctrl.create_fact(
-      "User",
-      Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
+      )
     let _ = ctrl.dispatch("Ping", ictx(uid))
     let _ = ctrl.dispatch("PingDefault", ictx(uid))
   }
@@ -295,10 +299,12 @@ fn dee_event_rows(rows : Array[@storage.Record]) -> Array[String] {
 /// the subject.
 async fn dee_pii_seed(ctrl : @runtime.Controller) -> Unit {
   for uid in ["u1", "u2"] {
-    let _ = ctrl.create_fact(
-      "User",
-      Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
+      )
     let ictx = @runtime.InteractionContext::new(
       user_id=Some(uid),
       payload=Map([("note", dee_text("hello"))]),

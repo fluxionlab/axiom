@@ -1,0 +1,36 @@
+A53 view_n1/process postgres: value: written p=- | link: written p=<the peer's id>
+A53X view/computation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view/computation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53 view_n1/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 view_n1/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+A53X view/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X view/process postgres: COMPILE REFUSED UnknownReference(
+A53 merged/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 merged/none postgres: value: written p=- | link: written p=<the peer's id>
+A53X view/computation, plain relation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view/computation, plain relation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53 merged/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 merged/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53X view_n1/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53X view_n1/none postgres: value: written p=- | link: written p=<the peer's id>
+A53 merged/process sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 merged/process postgres: value: written p=- | link: written p=<the peer's id>
+A53X view_n1/computation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view_n1/computation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53 merged/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 merged/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+A53X view_n1/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X view_n1/process postgres: COMPILE REFUSED UnknownReference(
+A53X view_n1/computation, plain relation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view_n1/computation, plain relation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53X merged/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53X merged/none postgres: value: written p=- | link: written p=<the peer's id>
+A53X merged/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53X merged/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53X merged/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X merged/process postgres: COMPILE REFUSED UnknownReference(
+A53X merged/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53X merged/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+[fluxionlab/axiom] test zz_a53_fk_test.mbt:251 ("a53 a declaration never writes the column of another, property on the base or the input") failed: src/zz_a53_fk_test.mbt:282:3-282:23@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test zz_a53_fkrev_test.mbt:253 ("a53 a declaration never writes the column of another, property on the view or the merged entity") failed: src/zz_a53_fkrev_test.mbt:284:3-284:23@fluxionlab/axiom FAILED: `[
+Total tests: 2, passed: 0, failed: 2.

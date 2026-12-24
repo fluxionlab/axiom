@@ -1165,7 +1165,8 @@ pub fn ComputationSourceMap::route_candidates_for_event(
 /// Topological reactive scheduler executing `DataBased` (via 4-branch `plan_incremental`)
 /// and `EventBased` computations inside a single database transaction.
 pub struct Scheduler {
-  source_map : ComputationSourceMap
+  /// The graph the kernel runs by. It can be changed in place, so it is never handed out.
+  priv source_map : ComputationSourceMap
   priv handles : Array[&ComputationHandle]
   priv mut last_propagation_routed_candidates : Int32
   priv mut last_propagation_routed_ids : Array[String]
@@ -1174,6 +1175,7 @@ pub struct Scheduler {
 ///|
 /// Constructs a `Scheduler` from `handles`, validating topological acyclicity immediately.
 pub fn Scheduler::new(
+  _cap : @kernel.Cap,
   handles : Array[&ComputationHandle],
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build(handles)
@@ -1188,6 +1190,7 @@ pub fn Scheduler::new(
 ///|
 /// Constructs a schema-aware `Scheduler` that expands view dependencies into topological edges.
 pub fn Scheduler::new_with_schema(
+  _cap : @kernel.Cap,
   handles : Array[&ComputationHandle],
   schema : @core.Schema,
 ) -> Scheduler raise RuntimeError {
@@ -1202,13 +1205,13 @@ pub fn Scheduler::new_with_schema(
 
 ///|
 /// Returns the total number of `(event, handle)` candidate wakeups routed during the
-/// most recent `propagate` / `propagate_with_async_hooks` execution.
+/// most recent propagation.
 pub fn Scheduler::last_routed_candidate_count(self : Scheduler) -> Int32 {
   self.last_propagation_routed_candidates
 }
 
 ///|
-/// Returns the deduplicated computation IDs woken during the most recent `propagate` execution.
+/// Returns the deduplicated computation IDs woken during the most recent propagation.
 pub fn Scheduler::last_routed_computation_ids(
   self : Scheduler,
 ) -> Array[String] {
@@ -1264,21 +1267,21 @@ async fn read_target_current_value(
 ) -> @driver.SqlValue? raise RuntimeError {
   match target {
     ComputationTarget::Global(key) =>
-      ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+      ctx.storage.get_global_value_in_tx(ctx.tx.conn, key) catch {
         err => raise RuntimeError::Storage(err)
       }
     ComputationTarget::Property(entity~, property~) =>
       match host_id {
         Some(rid) => {
-          let row = if ctx.storage.table_map.is_relation_or_relation_view(
-              entity,
-            ) {
-            ctx.storage.find_relation_by_id_in_tx(ctx.tx, entity, rid) catch {
+          let row = if ctx.storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity) {
+            ctx.storage.find_relation_by_id_in_tx(ctx.tx.conn, entity, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
           } else {
             ctx.storage.find_one_in_tx(
-              ctx.tx,
+              ctx.tx.conn,
               entity,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
             ) catch {
@@ -1322,7 +1325,9 @@ async fn resolve_target_hosts(
 }
 
 ///|
-fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: `true`, or
+/// an integer other than 0. The scheduler and a rebuild by the migration both ask here.
+pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
   match val {
     @driver.SqlValue::Bool(true) => true
     @driver.SqlValue::Int(n) => n != 0L
@@ -1331,15 +1336,19 @@ fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
 }
 
 ///|
+/// Deletes the row a computation is running for. Deleting the row is the write
+/// of its hard-deletion property, which the caller has authorized.
 async fn hard_delete_host_in_tx(
   ctx : ComputationContext,
   record_name : String,
   rid : String,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+  if ctx.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       rid,
     ) catch {
@@ -1355,7 +1364,8 @@ async fn hard_delete_host_in_tx(
           ) {
           (Some(src_id), Some(tgt_id)) => {
             let _ = ctx.storage.delete_relation_in_tx(
-              ctx.tx,
+              @kernel.Cap::mint(),
+              ctx.tx.conn,
               record_name,
               src_id,
               tgt_id,
@@ -1369,7 +1379,7 @@ async fn hard_delete_host_in_tx(
     }
   } else {
     let existing = ctx.storage.find_one_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1379,7 +1389,8 @@ async fn hard_delete_host_in_tx(
       None => ()
       Some(_) => {
         let _ = ctx.storage.delete_in_tx(
-          ctx.tx,
+          @kernel.Cap::mint(),
+          ctx.tx.conn,
           record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
           emitted_out,
@@ -1392,11 +1403,25 @@ async fn hard_delete_host_in_tx(
 }
 
 ///|
+/// Applies the authorization rule to a write the framework is about to make for
+/// the output `computation` returned; a refusal is that computation's failure
+/// (`output_write_error`).
+fn authorize_output_write(
+  ctx : ComputationContext,
+  computation : String,
+  request : ComputationWriteRequest,
+) -> Unit raise RuntimeError {
+  ctx.authorize_write(request) catch {
+    err => raise output_write_error(computation, err)
+  }
+}
+
+///|
+/// Writes `patch`, the output of `computation`, to the row it ran for.
 async fn apply_record_patch_in_tx(
-  handle : &ComputationHandle,
+  computation : String,
   ctx : ComputationContext,
   record_name : String,
-  allowed_properties : Array[String],
   host_id : String?,
   patch : Map[String, @driver.SqlValue],
   emitted_out : Array[@storage.RecordMutationEvent],
@@ -1405,20 +1430,18 @@ async fn apply_record_patch_in_tx(
     Some(id) if id.length() > 0 => id
     _ => return
   }
-  let keys : Array[String] = []
-  patch.each(fn(k, _v) { keys.push(k) })
-  for k in keys {
-    if k != @core.hard_deletion_property_name && !allowed_properties.contains(k) {
-      raise RuntimeError::ComputationFailed(
-        computation=handle.id(),
-        message="RecordPatch attempted to write unowned property '" +
-          k +
-          "' on '" +
-          record_name +
-          "'",
-      )
-    }
+  let keys = given_columns(patch)
+  if keys.is_empty() {
+    return
   }
+  // Every key, the hard-deletion property included, must be a column of the
+  // target: hard-deleting the host through a patch changes the host's
+  // existence, which only a computation declaring that property owns.
+  authorize_output_write(
+    ctx,
+    computation,
+    RecordColumns(record=record_name, columns=keys),
+  )
   match patch.get(@core.hard_deletion_property_name) {
     Some(del_val) if is_hard_deletion_truthy(del_val) => {
       hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
@@ -1426,12 +1449,11 @@ async fn apply_record_patch_in_tx(
     }
     _ => ()
   }
-  if patch.length() == 0 {
-    return
-  }
-  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+  if ctx.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       rid,
     ) catch {
@@ -1442,10 +1464,6 @@ async fn apply_record_patch_in_tx(
       Some(rec) => {
         let effective : Map[String, @driver.SqlValue] = Map([])
         for k in keys {
-          if k == @core.hard_deletion_property_name &&
-            !allowed_properties.contains(k) {
-            continue
-          }
           match patch.get(k) {
             Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
             _ => ()
@@ -1453,7 +1471,8 @@ async fn apply_record_patch_in_tx(
         }
         if effective.length() > 0 {
           let _ = ctx.storage.update_relation_by_id_in_tx(
-            ctx.tx,
+            @kernel.Cap::mint(),
+            ctx.tx.conn,
             record_name,
             rid,
             effective,
@@ -1466,7 +1485,7 @@ async fn apply_record_patch_in_tx(
     }
   } else {
     let existing = ctx.storage.find_one_in_tx(
-      ctx.tx,
+      ctx.tx.conn,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1477,10 +1496,6 @@ async fn apply_record_patch_in_tx(
       Some(rec) => {
         let effective : Map[String, @driver.SqlValue] = Map([])
         for k in keys {
-          if k == @core.hard_deletion_property_name &&
-            !allowed_properties.contains(k) {
-            continue
-          }
           match patch.get(k) {
             Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
             _ => ()
@@ -1488,7 +1503,8 @@ async fn apply_record_patch_in_tx(
         }
         if effective.length() > 0 {
           let _ = ctx.storage.update_in_tx(
-            ctx.tx,
+            @kernel.Cap::mint(),
+            ctx.tx.conn,
             record_name,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
             effective,
@@ -1504,50 +1520,83 @@ async fn apply_record_patch_in_tx(
 }
 
 ///|
+/// Calls every `RuntimeHook::on_async_scheduled`.
+async fn tell_async_scheduled(
+  handle : &ComputationHandle,
+  ctx : ComputationContext,
+  host_id : String?,
+  payload : Json,
+  hooks : RuntimeHooks,
+) -> Unit raise RuntimeError {
+  for hook in hooks {
+    ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
+      lent,
+    ) raise RuntimeError {
+      hook.on_async_scheduled(
+        lent,
+        handle.id(),
+        handle.target().owned_copy(),
+        host_id,
+        detached_json(payload),
+      )
+    })
+  }
+}
+
+///|
+/// Writes what `output` leaves to the scheduler and collects into
+/// `emitted_out` the events to propagate: first those of the writes the
+/// computation made through `ctx`, whatever the variant is, then those of the
+/// writes made here (and by the hooks an `AsyncScheduled` output is handed to).
 async fn apply_computation_output(
   handle : &ComputationHandle,
   ctx : ComputationContext,
   host_id : String?,
   output : ComputationOutput,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   let target = handle.target()
+  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
   match output {
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
-      for hook in hooks {
-        hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
-      }
-      for ahook in async_hooks {
-        ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
-      }
+      tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+      emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+      notify_async_scheduled(
+        async_hooks,
+        ctx.tx.conn,
+        handle.id(),
+        target,
+        host_id,
+        payload,
+      )
     }
-    ComputationOutput::Mutations(muts) => {
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
-      for m in muts {
-        emitted_out.push(m)
-      }
-    }
+    ComputationOutput::Mutations =>
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx.conn,
+        handle.id(),
+        target,
+        host_id,
+      )
     ComputationOutput::RecordPatch(patch) => {
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx.conn,
+        handle.id(),
+        target,
+        host_id,
+      )
       match target {
-        ComputationTarget::Properties(record~, properties~) =>
+        ComputationTarget::Properties(record~, ..)
+        | ComputationTarget::Property(entity=record, ..) =>
           apply_record_patch_in_tx(
-            handle, ctx, record, properties, host_id, patch, emitted_out,
-          )
-        ComputationTarget::Property(entity~, property~) =>
-          apply_record_patch_in_tx(
-            handle,
+            handle.id(),
             ctx,
-            entity,
-            [property],
+            record,
             host_id,
             patch,
             emitted_out,
@@ -1563,114 +1612,46 @@ async fn apply_computation_output(
       // Unconditionally notify async hooks BEFORE any equal-value short-circuit so
       // pending/success tasks for this data context are physically invalidated even when
       // the newly computed synchronous/resolved value equals the previously stored value.
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx.conn,
+        handle.id(),
+        target,
+        host_id,
+      )
       match target {
         ComputationTarget::Global(key) => {
-          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+          let change = ctx.storage.change_global_value_in_tx(
+            @kernel.Cap::mint(),
+            ctx.tx.conn,
+            key,
+            new_val,
+          ) catch {
             err => raise RuntimeError::Storage(err)
           }
-          if old_val != Some(new_val) {
-            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
-              err => raise RuntimeError::Storage(err)
-            }
-            let new_fields : Map[String, @driver.SqlValue] = Map([])
-            new_fields.set("key", @driver.SqlValue::Text(key))
-            new_fields.set("value", new_val)
-            let old_rec = match old_val {
-              Some(ov) => {
-                let ofields : Map[String, @driver.SqlValue] = Map([])
-                ofields.set("key", @driver.SqlValue::Text(key))
-                ofields.set("value", ov)
-                Some(@storage.Record::new(fields=ofields))
-              }
-              None => None
-            }
-            let kind = match old_val {
-              None => @core.MutationEventKind::Create
-              Some(_) => @core.MutationEventKind::Update
-            }
-            emitted_out.push(
-              @storage.RecordMutationEvent::new(
-                kind~,
-                record_name=real_dictionary_table_name,
-                record_id=key,
-                record=Some(@storage.Record::new(fields=new_fields)),
-                old_record=old_rec,
-                changed_keys=["value"],
-              ),
-            )
+          if change is Some(event) {
+            emitted_out.push(event)
           }
         }
         ComputationTarget::Property(entity~, property~) =>
-          match host_id {
-            Some(rid) =>
-              if property == @core.hard_deletion_property_name &&
-                is_hard_deletion_truthy(new_val) {
-                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
-              } else if ctx.storage.table_map.is_relation_or_relation_view(
-                  entity,
-                ) {
-                let existing = ctx.storage.find_relation_by_id_in_tx(
-                  ctx.tx,
-                  entity,
-                  rid,
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_relation_by_id_in_tx(
-                        ctx.tx,
-                        entity,
-                        rid,
-                        patch,
-                        emitted_out,
-                      ) catch {
-                        err => raise RuntimeError::Storage(err)
-                      }
-                    }
-                }
-              } else {
-                let existing = ctx.storage.find_one_in_tx(
-                  ctx.tx,
-                  entity,
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_in_tx(
-                        ctx.tx,
-                        entity,
-                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                        patch,
-                        emitted_out,
-                        old_record_policy=ctx.update_old_record_policy(entity),
-                      ) catch {
-                        err => raise RuntimeError::Storage(err)
-                      }
-                    }
-                }
-              }
-            None => ()
-          }
+          apply_record_patch_in_tx(
+            handle.id(),
+            ctx,
+            entity,
+            host_id,
+            Map([(property, new_val)]),
+            emitted_out,
+          )
         ComputationTarget::Properties(record~, properties~) =>
           if properties.length() == 1 {
-            let single_patch : Map[String, @driver.SqlValue] = Map([])
-            single_patch.set(properties[0], new_val)
             apply_record_patch_in_tx(
-              handle, ctx, record, properties, host_id, single_patch, emitted_out,
+              handle.id(),
+              ctx,
+              record,
+              host_id,
+              Map([(properties[0], new_val)]),
+              emitted_out,
             )
           } else {
             raise RuntimeError::ComputationFailed(
@@ -1685,6 +1666,8 @@ async fn apply_computation_output(
 }
 
 ///|
+/// Asked for targets that are a single name, so there is nothing in them that a
+/// hook could change.
 fn any_async_hook_skips_setup(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   computation_id : String,
@@ -1701,19 +1684,24 @@ fn any_async_hook_skips_setup(
 ///|
 /// Initializes all registered computations in Kahn topological order inside `tx`
 /// during `Controller::setup`, honoring `AsyncTaskLifecycleHook::should_skip_setup_init`.
-pub async fn Scheduler::initialize_all_with_async_hooks(
+async fn Scheduler::initialize_all_with_async_hooks(
   self : Scheduler,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
 ) -> Unit raise RuntimeError {
-  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
+  let ctx = {
+    ..ComputationContext::new(@kernel.Cap::mint(), storage~, tx~, now_ms~),
+    hooks,
+  }
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
     let target = handle.target()
-    let handle_ctx = ctx.with_owner_scope(Some(target))
+    let handle_ctx = ctx.with_owner_scope(
+      Some(ComputationOwner::of_handle(handle)),
+    )
     let emitted : Array[@storage.RecordMutationEvent] = []
     match target {
       ComputationTarget::Global(key) => {
@@ -1737,7 +1725,9 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
         }
       }
       ComputationTarget::Property(entity~, property~) => {
-        let rows = if storage.table_map.is_relation_or_relation_view(entity) {
+        let rows = if storage
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(entity) {
           storage.find_relations_in_tx(tx, entity) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1769,7 +1759,9 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
         }
       }
       ComputationTarget::Properties(record~, properties~) => {
-        let rows = if storage.table_map.is_relation_or_relation_view(record) {
+        let rows = if storage
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(record) {
           storage.find_relations_in_tx(tx, record) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1835,12 +1827,19 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
 /// during `Controller::setup`. Idempotent across repeated `setup` calls.
 pub async fn Scheduler::initialize_all(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
-  self.initialize_all_with_async_hooks(storage, tx, now_ms, hooks, [])
+  self.initialize_all_with_async_hooks(
+    storage,
+    tx,
+    now_ms,
+    RuntimeHooks::of_application(hooks),
+    [],
+  )
 }
 
 ///|
@@ -1848,46 +1847,23 @@ pub async fn Scheduler::initialize_all(
 /// topological DAG inside `tx` starting at `start_rank`, invoking `async_hooks` on
 /// sync outputs, async task scheduling, and final propagated mutations (even when no
 /// computation handles are registered).
-pub async fn Scheduler::propagate_with_async_hooks(
+///
+/// When it raises, `events` holds everything written until then, what the step that failed
+/// wrote and what was taken back included. It then tells the caller what the application has
+/// seen, not what to go on with: the events of that step come last, in no particular order, and
+/// some of them twice. `left_running` then tells whether a callback has left an operation of its
+/// context running.
+async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   async_hooks : Array[&AsyncTaskLifecycleHook],
   start_rank~ : Int32 = 0,
   full_old_record_entities~ : Map[String, Bool]? = None,
-) -> Unit raise RuntimeError {
-  self.propagate_with_insert_clock(
-    storage,
-    tx,
-    now_ms,
-    events,
-    hooks,
-    async_hooks,
-    start_rank~,
-    full_old_record_entities~,
-  )
-}
-
-///|
-/// `Scheduler::propagate_with_async_hooks` whose computations insert rows with
-/// `insert_clock_ms` (default `now_ms`) as the value of `DefaultValueSpec::NowMs`
-/// columns. Business and storage transaction scopes pass the reading taken
-/// when their transaction started, so that every row of the transaction gets
-/// the same value; computations still read `now_ms`.
-async fn Scheduler::propagate_with_insert_clock(
-  self : Scheduler,
-  storage : @storage.ERStorage,
-  tx : &@driver.TransactionConn,
-  now_ms : Int64,
-  events : Array[@storage.RecordMutationEvent],
-  hooks : Array[&RuntimeHook],
-  async_hooks : Array[&AsyncTaskLifecycleHook],
-  start_rank~ : Int32 = 0,
-  full_old_record_entities~ : Map[String, Bool]? = None,
-  insert_clock_ms~ : Int64? = None,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> Unit raise RuntimeError {
   let auto_created_events : Array[@storage.RecordMutationEvent] = []
   let ctx = ComputationContext::with_full_old_record_entities(
@@ -1897,8 +1873,13 @@ async fn Scheduler::propagate_with_insert_clock(
     hooks~,
     full_old_record_entities,
     auto_created_host_events=Some(auto_created_events),
-    insert_clock_ms~,
+    left_running~,
   )
+  errdefer {
+    events.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+    events.append(auto_created_events)
+    events.append(ctx.undone_events)
+  }
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
   self.last_propagation_routed_candidates = 0
@@ -1953,13 +1934,15 @@ async fn Scheduler::propagate_with_insert_clock(
       }
       let t_handle = self.handles[t_node_idx]
       let t_target = t_handle.target()
-      let t_ctx = ctx.with_owner_scope(Some(t_target))
+      let t_ctx = ctx.with_owner_scope(
+        Some(ComputationOwner::of_handle(t_handle)),
+      )
       let is_data_based = t_handle.kind() == ComputationKind::DataBased
       match t_target {
         ComputationTarget::Property(entity~, property~) => {
-          let existing = if storage.table_map.is_relation_or_relation_view(
-              entity,
-            ) {
+          let existing = if storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity) {
             storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
@@ -1985,6 +1968,7 @@ async fn Scheduler::propagate_with_insert_clock(
               if needs_init {
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
+                errdefer events.append(emitted)
                 apply_computation_output(
                   t_handle,
                   t_ctx,
@@ -2009,9 +1993,9 @@ async fn Scheduler::propagate_with_insert_clock(
           }
         }
         ComputationTarget::Properties(record~, properties~) => {
-          let existing = if storage.table_map.is_relation_or_relation_view(
-              record,
-            ) {
+          let existing = if storage
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(record) {
             storage.find_relation_by_id_in_tx(tx, record, rid) catch {
               err => raise RuntimeError::Storage(err)
             }
@@ -2041,6 +2025,7 @@ async fn Scheduler::propagate_with_insert_clock(
               if needs_init {
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
+                errdefer events.append(emitted)
                 apply_computation_output(
                   t_handle,
                   t_ctx,
@@ -2074,7 +2059,9 @@ async fn Scheduler::propagate_with_insert_clock(
       let node_idx = self.source_map.topo_order[rank]
       let handle = self.handles[node_idx]
       let target = handle.target()
-      let handle_ctx = ctx.with_owner_scope(Some(target))
+      let handle_ctx = ctx.with_owner_scope(
+        Some(ComputationOwner::of_handle(handle)),
+      )
       let initialized_hosts = initialized_by_node[node_idx]
       let full_recomputed_hosts : Map[String, Bool] = Map([])
       let host_key_of = fn(hid : String?) -> String {
@@ -2115,11 +2102,33 @@ async fn Scheduler::propagate_with_insert_clock(
         _ => None
       }
 
+      // Events of a derived relation also wake the computations that name it
+      // as a relation source.
+      let extra_keys = match target {
+        ComputationTarget::Relation(rel_name) =>
+          [rel_name, "relation:" + rel_name]
+        _ => []
+      }
+      let propagate_own_event = fn(em : @storage.RecordMutationEvent) -> Unit {
+        events.push(em)
+        record_created(em)
+        self.route_event(
+          em,
+          rank + 1,
+          false,
+          pending,
+          extra_source_keys=extra_keys,
+        )
+      }
+
       let resolve_and_drain_auto_created = async fn(
         ev : @storage.RecordMutationEvent,
       ) -> (Array[String?], Map[String, Bool]) raise RuntimeError {
         let auto_start = auto_created_events.length()
         let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
+          propagate_own_event(em)
+        }
         let newly_auto_created : Map[String, Bool] = Map([])
         if auto_created_events.length() > auto_start {
           let end_len = auto_created_events.length()
@@ -2165,7 +2174,7 @@ async fn Scheduler::propagate_with_insert_clock(
           if !item.1 {
             all_initial_wave = false
           }
-          batch_events.push(item.0)
+          batch_events.push(detached_event(item.0))
         }
         if all_initial_wave || initialized_hosts.is_empty() {
           let skip_hosts : Map[String, Bool] = Map([])
@@ -2173,34 +2182,36 @@ async fn Scheduler::propagate_with_insert_clock(
           if all_initial_wave {
             initialized_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
           }
-          match
-            handle.compute_batch_incremental(
-              handle_ctx, batch_events, skip_hosts,
-            ) {
-            Some(batch_emitted) => {
-              for em in batch_emitted {
-                for ahook in async_hooks {
-                  ahook.on_sync_output_produced(
-                    tx,
-                    handle.id(),
-                    target,
-                    Some(em.record_id),
-                  )
-                }
-                events.push(em)
-                record_created(em)
-                self.route_event(em, rank + 1, false, pending)
-              }
-              continue
+          let processed = handle.compute_batch_incremental(
+            handle_ctx, batch_events, skip_hosts,
+          )
+          let written = handle_ctx.take_recorded_events(@kernel.Cap::mint())
+          errdefer events.append(written)
+          for em in written {
+            if processed {
+              notify_sync_output_produced(
+                async_hooks,
+                tx,
+                handle.id(),
+                target,
+                Some(em.record_id),
+              )
             }
-            None => ()
+            propagate_own_event(em)
+          }
+          if processed {
+            continue
           }
         }
       }
 
       for item in pending[node_idx] {
-        let (ev, is_initial_wave) = item
+        let (recorded, is_initial_wave) = item
+        // The computation gets a copy of its own: what it does to the event
+        // reaches neither the other readers nor the outbox.
+        let ev = detached_event(recorded)
         let emitted : Array[@storage.RecordMutationEvent] = []
+        errdefer events.append(emitted)
         match handle.kind() {
           ComputationKind::DataBased => {
             let plan = handle.plan_incremental(ev)
@@ -2209,24 +2220,20 @@ async fn Scheduler::propagate_with_insert_clock(
               IncrementalPlan::Async(payload) => {
                 let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
-                  for hook in hooks {
-                    hook.on_async_scheduled(
-                      handle_ctx,
-                      handle.id(),
-                      target,
-                      host_id,
-                      payload,
-                    )
-                  }
-                  for ahook in async_hooks {
-                    ahook.on_async_scheduled(
-                      tx,
-                      handle.id(),
-                      target,
-                      host_id,
-                      payload,
-                    )
-                  }
+                  tell_async_scheduled(
+                    handle, handle_ctx, host_id, payload, hooks,
+                  )
+                  emitted.append(
+                    handle_ctx.take_recorded_events(@kernel.Cap::mint()),
+                  )
+                  notify_async_scheduled(
+                    async_hooks,
+                    tx,
+                    handle.id(),
+                    target,
+                    host_id,
+                    payload,
+                  )
                 }
               }
               IncrementalPlan::FullRecompute(_) => {
@@ -2303,6 +2310,7 @@ async fn Scheduler::propagate_with_insert_clock(
           }
           ComputationKind::EventBased => {
             let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+            emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))
             for host_id in hosts {
               let current_val = read_target_current_value(
                 handle_ctx, target, host_id,
@@ -2321,27 +2329,15 @@ async fn Scheduler::propagate_with_insert_clock(
             }
           }
         }
-        let extra_keys = match target {
-          ComputationTarget::Relation(rel_name) =>
-            [rel_name, "relation:" + rel_name]
-          _ => []
-        }
         for em in emitted {
-          events.push(em)
-          record_created(em)
-          self.route_event(
-            em,
-            rank + 1,
-            false,
-            pending,
-            extra_source_keys=extra_keys,
-          )
+          propagate_own_event(em)
         }
       }
     }
   }
+  // Each hook is given events of its own: the caller goes on with `events`.
   for ahook in async_hooks {
-    ahook.on_mutations_propagated(tx, events)
+    ahook.on_mutations_propagated(tx, detached_events(events))
   }
 }
 
@@ -2350,11 +2346,19 @@ async fn Scheduler::propagate_with_insert_clock(
 /// topological DAG inside `tx`. Appends newly emitted derived mutation events to `events`.
 pub async fn Scheduler::propagate(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
-  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])
+  self.propagate_with_async_hooks(
+    storage,
+    tx,
+    now_ms,
+    events,
+    RuntimeHooks::of_application(hooks),
+    [],
+  )
 }

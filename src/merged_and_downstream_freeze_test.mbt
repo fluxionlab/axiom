@@ -392,10 +392,12 @@ async fn verify_m1_controller_and_counts_suite(
 
   // DerivedFieldGuard blocks abstract Contact creation
   let blocked_abstract = try {
-    let _ = ctrl.create_fact(
-      "Contact",
-      Map([("name", @driver.SqlValue::Text("Forbidden"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Contact",
+        Map([("name", @driver.SqlValue::Text("Forbidden"))]),
+      )
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity="Contact", ..) =>
@@ -405,10 +407,9 @@ async fn verify_m1_controller_and_counts_suite(
   assert_true(blocked_abstract)
 
   // Concrete Customer creation allowed via Controller and updates all 3 Count dictionaries
-  let c1 = ctrl.create_fact(
-    "Customer",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Customer", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let c1_id = c1.id().unwrap()
   assert_eq(
     ctrl.get_global_value("totalContacts"),
@@ -447,21 +448,25 @@ async fn verify_m1_controller_and_counts_suite(
   )
 
   // Activate Vendor -> ActiveContact enters -> totalActiveContacts becomes 2
-  let _ = ctrl.update_fact(
-    "Vendor",
-    @storage.MatchExp::Eq("vendorCode", @driver.SqlValue::Text("V1")),
-    Map([("isActive", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Vendor",
+      @storage.MatchExp::Eq("vendorCode", @driver.SqlValue::Text("V1")),
+      Map([("isActive", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     ctrl.get_global_value("totalActiveContacts"),
     Some(@driver.SqlValue::Int(2L)),
   )
 
   // Delete Customer -> totalContacts=1, totalCustomers=0, totalActiveContacts=1
-  let _ = ctrl.delete_fact(
-    "Customer",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Customer",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+    )
   assert_eq(
     ctrl.get_global_value("totalContacts"),
     Some(@driver.SqlValue::Int(1L)),
@@ -627,6 +632,10 @@ async fn verify_d1_downstream_freeze_suite(
           ]),
         ),
       ),
+      @core.Interaction::new(
+        name="ApprovalFlow:overrideScore",
+        action=@core.Action::new("override_score"),
+      ),
     ],
   )
 
@@ -634,18 +643,21 @@ async fn verify_d1_downstream_freeze_suite(
   let pre_storage = @storage.ERStorage::new(schema, driver.dialect())
   pre_storage.setup(driver)
   let u_seed = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("name", @driver.SqlValue::Text("SeedUser"))]),
     [],
   )
   let g_seed = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Group",
     Map([("name", @driver.SqlValue::Text("SeedGroup"))]),
     [],
   )
   let seed_link = pre_storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Membership",
     u_seed.id().unwrap(),
@@ -675,8 +687,8 @@ async fn verify_d1_downstream_freeze_suite(
   ctrl.register_hook(hook)
   // Builtin Count handles are already registered in `registry` FIRST;
   // registering upstream producer handles AFTER guarantees ComputationSourceMap::build_with_schema resolves reverse topological order!
-  ctrl.register_computation(rel_score_handle)
-  ctrl.register_computation(task_expiry_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), rel_score_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), task_expiry_handle)
 
   // Verify topological ordering: producers MUST have strictly smaller topo_rank than view Count consumers
   let smap = ctrl.build_source_map()
@@ -703,10 +715,19 @@ async fn verify_d1_downstream_freeze_suite(
     let raw = ictx.payload.get("rawScore").unwrap()
     let _ = wctx.update_relation("Membership", lid, Map([("rawScore", raw)]))
   })
+  ctrl.register_action("ApprovalFlow:overrideScore", async fn(wctx, ictx) {
+    let lid = ictx.payload.get("linkId").unwrap().as_text().unwrap()
+    let _ = wctx.update_relation(
+      "Membership",
+      lid,
+      Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
+    )
+  })
 
   // 3. Controller::setup() runs Scheduler::initialize_all on Relation Property target (Path 1)!
   ctrl.setup()
-  let initialized_seed = ctrl.storage
+  let initialized_seed = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", seed_link_id)
     .unwrap()
   assert_eq(
@@ -719,18 +740,20 @@ async fn verify_d1_downstream_freeze_suite(
   )
 
   // 4. Create new Membership link -> Scheduler::propagate Phase A initializes Relation Property target (Path 4)!
-  let u2 = ctrl.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let link2 = ctrl.create_relation(
-    "Membership",
-    u2.id().unwrap(),
-    g_seed.id().unwrap(),
-    properties=Map([("rawScore", @driver.SqlValue::Int(5L))]),
-  )
+  let u2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let link2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      u2.id().unwrap(),
+      g_seed.id().unwrap(),
+      properties=Map([("rawScore", @driver.SqlValue::Int(5L))]),
+    )
   let link2_id = link2.id().unwrap()
-  let link2_after = ctrl.storage
+  let link2_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(link2_after.get("effectiveScore"), Some(@driver.SqlValue::Int(50L)))
@@ -751,7 +774,8 @@ async fn verify_d1_downstream_freeze_suite(
     ),
   )
   assert_eq(disp.interaction_name, "ApprovalFlow:approve")
-  let link2_boosted = ctrl.storage
+  let link2_boosted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(
@@ -765,35 +789,45 @@ async fn verify_d1_downstream_freeze_suite(
   // Verify read_target_current_value actually read previous effectiveScore=50 before updating to 150!
   assert_true(rel_score_handle.read_last_values.contains(50L))
 
-  // 6. BusinessTransactionScope::update_relation + DerivedFieldGuard on Relation derived property
+  // 6. ActionWriteContext::update_relation in a business transaction + DerivedFieldGuard on Relation derived property
   let bt_res = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="demote_link"),
+    @runtime.BusinessTransactionOptions::new(
+      name="demote_link",
+      on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
+    ),
     async fn(bt) {
-      let guard_hit = try {
-        let _ = bt.update_relation(
-          "Membership",
-          link2_id,
-          Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
-        )
-        false
-      } catch {
-        @runtime.RuntimeError::DerivedFieldWriteForbidden(
-          entity="Membership",
-          field="effectiveScore",
+      let refused = bt.dispatch(
+        "ApprovalFlow:overrideScore",
+        @runtime.InteractionContext::new(
+          payload=Map([("linkId", @driver.SqlValue::Text(link2_id))]),
+        ),
+      )
+      let guard_hit = match refused.error {
+        Some(
+          @runtime.RuntimeError::DerivedFieldWriteForbidden(
+            entity="Membership",
+            field="effectiveScore",
+          ),
         ) => true
         _ => false
       }
       assert_true(guard_hit)
-      let _ = bt.update_relation(
-        "Membership",
-        link2_id,
-        Map([("rawScore", @driver.SqlValue::Int(3L))]),
+      let demoted = bt.dispatch(
+        "ApprovalFlow:approve",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("linkId", @driver.SqlValue::Text(link2_id)),
+            ("rawScore", @driver.SqlValue::Int(3L)),
+          ]),
+        ),
       )
+      assert_true(demoted.error is None)
       "ok"
     },
   )
   assert_eq(bt_res.value, "ok")
-  let link2_demoted = ctrl.storage
+  let link2_demoted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(
@@ -808,11 +842,13 @@ async fn verify_d1_downstream_freeze_suite(
 
   // Controller::update_relation also enforces DerivedFieldGuard
   let ctrl_guard_hit = try {
-    let _ = ctrl.update_relation(
-      "Membership",
-      link2_id,
-      Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(
+        "Membership",
+        link2_id,
+        Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
+      )
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
@@ -824,20 +860,24 @@ async fn verify_d1_downstream_freeze_suite(
   assert_true(ctrl_guard_hit)
 
   // 7. Controller::recompute_time_dependent drives RealTime computation as ManualClock advances
-  let t1 = ctrl.create_fact(
-    "Task",
-    Map([
-      ("title", @driver.SqlValue::Text("Soon")),
-      ("dueAt", @driver.SqlValue::Int(2000L)),
-    ]),
-  )
-  let t2 = ctrl.create_fact(
-    "Task",
-    Map([
-      ("title", @driver.SqlValue::Text("Later")),
-      ("dueAt", @driver.SqlValue::Int(5000L)),
-    ]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("title", @driver.SqlValue::Text("Soon")),
+        ("dueAt", @driver.SqlValue::Int(2000L)),
+      ]),
+    )
+  let t2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("title", @driver.SqlValue::Text("Later")),
+        ("dueAt", @driver.SqlValue::Int(5000L)),
+      ]),
+    )
   assert_eq(ctrl.now_ms(), 1000L)
   assert_eq(
     ctrl.get_global_value("expiredTaskCount"),
@@ -854,14 +894,16 @@ async fn verify_d1_downstream_freeze_suite(
   assert_eq(hook.before_commits, before_hook_cnt + 1)
   assert_eq(hook.after_commits, after_hook_cnt + 1)
   assert_true(hook.last_event_count > 0)
-  let t1_after = ctrl.storage
+  let t1_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "Task",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1.id().unwrap())),
     )
     .unwrap()
-  let t2_after = ctrl.storage
+  let t2_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "Task",
@@ -1011,7 +1053,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     property_name: "effectiveScore",
     read_last_values: [],
   }
-  ctrl.register_computation(follow_score)
+  ctrl.register_computation(@kernel.Cap::mint(), follow_score)
 
   // Verify topological ordering across MergedRelation -> FilteredRelation -> Count
   let smap = ctrl.build_source_map()
@@ -1034,13 +1076,15 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
 
   // DerivedFieldGuard propagates common_properties derived field `socialCount` onto concrete inputs `Person` and `Bot`
   let blocked_person_derived = try {
-    let _ = ctrl.create_fact(
-      "Person",
-      Map([
-        ("name", @driver.SqlValue::Text("Hacker")),
-        ("socialCount", @driver.SqlValue::Int(99L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Person",
+        Map([
+          ("name", @driver.SqlValue::Text("Hacker")),
+          ("socialCount", @driver.SqlValue::Int(99L)),
+        ]),
+      )
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
@@ -1052,22 +1096,21 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
   assert_true(blocked_person_derived)
 
   let blocked_abstract_rel = try {
-    let p_tmp = ctrl.create_fact(
-      "Person",
-      Map([("name", @driver.SqlValue::Text("Alice"))]),
-    )
-    let b_tmp = ctrl.create_fact(
-      "Bot",
-      Map([
-        ("name", @driver.SqlValue::Text("HelperBot")),
-        ("model", @driver.SqlValue::Text("v1")),
-      ]),
-    )
-    let _ = ctrl.create_relation(
-      "ActorSocial",
-      p_tmp.id().unwrap(),
-      b_tmp.id().unwrap(),
-    )
+    let p_tmp = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Person", Map([("name", @driver.SqlValue::Text("Alice"))]))
+    let b_tmp = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Bot",
+        Map([
+          ("name", @driver.SqlValue::Text("HelperBot")),
+          ("model", @driver.SqlValue::Text("v1")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ActorSocial", p_tmp.id().unwrap(), b_tmp.id().unwrap())
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
@@ -1092,14 +1135,17 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     .unwrap()
 
   // Create concrete Follow (rawScore=2 -> effectiveScore=20 -> not StrongSocial)
-  let f_link = ctrl.create_relation(
-    "Follow",
-    p1.id().unwrap(),
-    b1.id().unwrap(),
-    properties=Map([("rawScore", @driver.SqlValue::Int(2L))]),
-  )
+  let f_link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Follow",
+      p1.id().unwrap(),
+      b1.id().unwrap(),
+      properties=Map([("rawScore", @driver.SqlValue::Int(2L))]),
+    )
   let f_id = f_link.id().unwrap()
-  let f_after = ctrl.storage
+  let f_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", f_id)
     .unwrap()
   assert_eq(f_after.get("effectiveScore"), Some(@driver.SqlValue::Int(20L)))
@@ -1113,12 +1159,14 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
   )
 
   // Create concrete Mute on the SAME (p1, b1) pair -> totalSocial=2, totalStrongSocial=0
-  let _ = ctrl.create_relation(
-    "Mute",
-    p1.id().unwrap(),
-    b1.id().unwrap(),
-    properties=Map([("reason", @driver.SqlValue::Text("noisy"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Mute",
+      p1.id().unwrap(),
+      b1.id().unwrap(),
+      properties=Map([("reason", @driver.SqlValue::Text("noisy"))]),
+    )
   assert_eq(
     ctrl.get_global_value("totalSocial"),
     Some(@driver.SqlValue::Int(2L)),
@@ -1136,12 +1184,15 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
   assert_eq(p1_with_two.get("socialCount"), Some(@driver.SqlValue::Int(2L)))
 
   // Update Follow rawScore=8 -> effectiveScore=80 -> enters StrongSocial -> totalStrongSocial=1
-  let _ = ctrl.update_relation(
-    "Follow",
-    f_id,
-    Map([("rawScore", @driver.SqlValue::Int(8L))]),
-  )
-  let f_boosted = ctrl.storage
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "Follow",
+      f_id,
+      Map([("rawScore", @driver.SqlValue::Int(8L))]),
+    )
+  let f_boosted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", f_id)
     .unwrap()
   assert_eq(f_boosted.get("effectiveScore"), Some(@driver.SqlValue::Int(80L)))
@@ -1152,7 +1203,9 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
   assert_true(follow_score.read_last_values.contains(20L))
 
   // Delete Follow -> totalSocial=1, totalStrongSocial=0 (Mute preserved!)
-  let _ = ctrl.delete_relation("Follow", p1.id().unwrap(), b1.id().unwrap())
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("Follow", p1.id().unwrap(), b1.id().unwrap())
   assert_eq(
     ctrl.get_global_value("totalSocial"),
     Some(@driver.SqlValue::Int(1L)),
@@ -1380,22 +1433,22 @@ async fn verify_c5_runtime_and_count_regressions_suite(
 
   let ctrl_a = @runtime.Controller::new(schema_a, driver, registry=reg_a)
   ctrl_a.setup()
-  let n1 = ctrl_a.create_fact(
-    "Node",
-    Map([("name", @driver.SqlValue::Text("N1"))]),
-  )
-  let n2 = ctrl_a.create_fact(
-    "Node",
-    Map([("name", @driver.SqlValue::Text("N2"))]),
-  )
+  let n1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Node", Map([("name", @driver.SqlValue::Text("N1"))]))
+  let n2 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Node", Map([("name", @driver.SqlValue::Text("N2"))]))
   // External write to RelA.doubledWeight MUST be rejected by DerivedFieldGuard
   let blocked_create_derived = try {
-    let _ = ctrl_a.create_relation(
-      "RelA",
-      n1.id().unwrap(),
-      n2.id().unwrap(),
-      properties=Map([("doubledWeight", @driver.SqlValue::Int(999L))]),
-    )
+    let _ = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "RelA",
+        n1.id().unwrap(),
+        n2.id().unwrap(),
+        properties=Map([("doubledWeight", @driver.SqlValue::Int(999L))]),
+      )
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
@@ -1406,35 +1459,43 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   }
   assert_true(blocked_create_derived)
 
-  let la = ctrl_a.create_relation(
-    "RelA",
-    n1.id().unwrap(),
-    n2.id().unwrap(),
-    properties=Map([("weight", @driver.SqlValue::Int(7L))]),
-  )
+  let la = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RelA",
+      n1.id().unwrap(),
+      n2.id().unwrap(),
+      properties=Map([("weight", @driver.SqlValue::Int(7L))]),
+    )
   let la_id = la.id().unwrap()
-  let la_after = ctrl_a.storage
+  let la_after = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelA", la_id)
     .unwrap()
   assert_eq(la_after.get("doubledWeight"), Some(@driver.SqlValue::Int(14L)))
 
-  let lb = ctrl_a.create_relation(
-    "RelB",
-    n1.id().unwrap(),
-    n2.id().unwrap(),
-    properties=Map([("weight", @driver.SqlValue::Int(3L))]),
-  )
-  let lb_after = ctrl_a.storage
+  let lb = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RelB",
+      n1.id().unwrap(),
+      n2.id().unwrap(),
+      properties=Map([("weight", @driver.SqlValue::Int(3L))]),
+    )
+  let lb_after = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelB", lb.id().unwrap())
     .unwrap()
   assert_eq(lb_after.get("doubledWeight"), Some(@driver.SqlValue::Int(6L)))
 
   let blocked_upd_derived = try {
-    let _ = ctrl_a.update_relation(
-      "RelA",
-      la_id,
-      Map([("doubledWeight", @driver.SqlValue::Int(888L))]),
-    )
+    let _ = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(
+        "RelA",
+        la_id,
+        Map([("doubledWeight", @driver.SqlValue::Int(888L))]),
+      )
     false
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
@@ -1445,12 +1506,15 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   }
   assert_true(blocked_upd_derived)
 
-  let _ = ctrl_a.update_relation(
-    "RelA",
-    la_id,
-    Map([("weight", @driver.SqlValue::Int(20L))]),
-  )
-  let la_upd = ctrl_a.storage
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "RelA",
+      la_id,
+      Map([("weight", @driver.SqlValue::Int(20L))]),
+    )
+  let la_upd = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelA", la_id)
     .unwrap()
   assert_eq(la_upd.get("doubledWeight"), Some(@driver.SqlValue::Int(40L)))
@@ -1564,32 +1628,38 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     @core.CountSpec::new(record_name="C5Team", property_name=Some("team")),
     schema=Some(schema_b),
   )
-  reg_b.register_handle(active_user_team_count)
+  reg_b.register_handle(@kernel.Cap::mint(), active_user_team_count)
   let ctrl_b = @runtime.Controller::new(schema_b, driver, registry=reg_b)
   ctrl_b.setup()
 
-  let d1 = ctrl_b.create_fact(
-    "C5Dept",
-    Map([("title", @driver.SqlValue::Text("Engineering"))]),
-  )
+  let d1 = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C5Dept",
+      Map([("title", @driver.SqlValue::Text("Engineering"))]),
+    )
   let d1_id = d1.id().unwrap()
-  let d2 = ctrl_b.create_fact(
-    "C5Dept",
-    Map([
-      ("title", @driver.SqlValue::Text("Archive")),
-      ("isActive", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let d2 = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C5Dept",
+      Map([
+        ("title", @driver.SqlValue::Text("Archive")),
+        ("isActive", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let d2_id = d2.id().unwrap()
 
   // Create Person linked to active Dept d1 -> deptCount=1, activeDeptCount=1, d1.memberCount=1
-  let p1 = ctrl_b.create_fact(
-    "C5Person",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("dept", @driver.SqlValue::Text(d1_id)),
-    ]),
-  )
+  let p1 = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C5Person",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("dept", @driver.SqlValue::Text(d1_id)),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
   let p1_r1 = ctrl_b
     .find_one(
@@ -1608,11 +1678,13 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   assert_eq(d1_r1.get("memberCount"), Some(@driver.SqlValue::Int(1L)))
 
   // Rebind Person to inactive Dept d2 -> deptCount=1, activeDeptCount=0, d1.memberCount=0, d2.memberCount=1
-  let _ = ctrl_b.update_fact(
-    "C5Person",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("dept", @driver.SqlValue::Text(d2_id))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("dept", @driver.SqlValue::Text(d2_id))]),
+    )
   let p1_r2 = ctrl_b
     .find_one(
       "C5Person",
@@ -1637,11 +1709,13 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   assert_eq(d2_r2.get("memberCount"), Some(@driver.SqlValue::Int(1L)))
 
   // Activate d2 -> activeDeptCount becomes 1
-  let _ = ctrl_b.update_fact(
-    "C5Dept",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2_id)),
-    Map([("isActive", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C5Dept",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2_id)),
+      Map([("isActive", @driver.SqlValue::Bool(true))]),
+    )
   let p1_r3 = ctrl_b
     .find_one(
       "C5Person",
@@ -1651,11 +1725,13 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   assert_eq(p1_r3.get("activeDeptCount"), Some(@driver.SqlValue::Int(1L)))
 
   // Unbind dept -> deptCount=0, activeDeptCount=0
-  let _ = ctrl_b.update_fact(
-    "C5Person",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("dept", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("dept", @driver.SqlValue::Null)]),
+    )
   let p1_r4 = ctrl_b
     .find_one(
       "C5Person",
@@ -1666,19 +1742,20 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   assert_eq(p1_r4.get("activeDeptCount"), Some(@driver.SqlValue::Int(0L)))
 
   // FilteredEntity host `C5ActiveUser.teamCount` (InlineFkHost) convergence
-  let t1 = ctrl_b.create_fact(
-    "C5Team",
-    Map([("title", @driver.SqlValue::Text("Core"))]),
-  )
+  let t1 = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C5Team", Map([("title", @driver.SqlValue::Text("Core"))]))
   let t1_id = t1.id().unwrap()
-  let u1 = ctrl_b.create_fact(
-    "C5User",
-    Map([
-      ("name", @driver.SqlValue::Text("Bob")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
+  let u1 = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C5User",
+      Map([
+        ("name", @driver.SqlValue::Text("Bob")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
   let u1_id = u1.id().unwrap()
   let u1_r1 = ctrl_b
     .find_one(
@@ -1687,11 +1764,13 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     )
     .unwrap()
   assert_eq(u1_r1.get("teamCount"), Some(@driver.SqlValue::Int(1L)))
-  let _ = ctrl_b.update_fact(
-    "C5User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("team", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C5User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("team", @driver.SqlValue::Null)]),
+    )
   let u1_r2 = ctrl_b
     .find_one(
       "C5ActiveUser",
@@ -1777,19 +1856,20 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     ctrl_c.get_global_value("c5ActivePersonCount"),
     Some(@driver.SqlValue::Int(0L)),
   )
-  let fp1 = ctrl_c.create_fact(
-    "C5FiPerson",
-    Map([("name", @driver.SqlValue::Text("Carol"))]),
-  )
+  let fp1 = ctrl_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C5FiPerson", Map([("name", @driver.SqlValue::Text("Carol"))]))
   assert_eq(
     ctrl_c.get_global_value("c5ActiveActorCount"),
     Some(@driver.SqlValue::Int(1L)),
   )
-  let _ = ctrl_c.update_fact(
-    "C5FiPerson",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl_c
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C5FiPerson",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     ctrl_c.get_global_value("c5ActiveActorCount"),
     Some(@driver.SqlValue::Int(2L)),
@@ -1798,10 +1878,12 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     ctrl_c.get_global_value("c5ActivePersonCount"),
     Some(@driver.SqlValue::Int(1L)),
   )
-  let _ = ctrl_c.delete_fact(
-    "C5FiPerson",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
-  )
+  let _ = ctrl_c
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "C5FiPerson",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
+    )
   assert_eq(
     ctrl_c.get_global_value("c5ActiveActorCount"),
     Some(@driver.SqlValue::Int(1L)),
@@ -1973,6 +2055,7 @@ async fn verify_c6_view_reentry_regressions_suite(
   let reg = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(reg, schema)
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.CountHandle::new(
       "C6ActiveUser.teamCount",
       @runtime.ComputationTarget::Property(
@@ -1984,6 +2067,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     ),
   )
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.CountHandle::new(
       "C6ActiveUser.tagCount",
       @runtime.ComputationTarget::Property(
@@ -1995,6 +2079,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     ),
   )
   reg.register_handle(
+    @kernel.Cap::mint(),
     (
       {
         handle_id: "C6FRActive.doubledWeight",
@@ -2004,6 +2089,7 @@ async fn verify_c6_view_reentry_regressions_suite(
   )
   // EventBased StateMachine mounted on FilteredEntity `C6ActiveUser.stage`
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.StateMachineHandle::new(
       "C6ActiveUser.stage",
       @runtime.ComputationTarget::Property(
@@ -2041,33 +2127,34 @@ async fn verify_c6_view_reentry_regressions_suite(
   })
   ctrl.setup()
 
-  let t1 = ctrl.create_fact(
-    "C6Team",
-    Map([("title", @driver.SqlValue::Text("Platform"))]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C6Team", Map([("title", @driver.SqlValue::Text("Platform"))]))
   let t1_id = t1.id().unwrap()
-  let g1 = ctrl.create_fact(
-    "C6Tag",
-    Map([("label", @driver.SqlValue::Text("alpha"))]),
-  )
+  let g1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C6Tag", Map([("label", @driver.SqlValue::Text("alpha"))]))
   let g1_id = g1.id().unwrap()
-  let g2 = ctrl.create_fact(
-    "C6Tag",
-    Map([("label", @driver.SqlValue::Text("beta"))]),
-  )
+  let g2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C6Tag", Map([("label", @driver.SqlValue::Text("beta"))]))
   let g2_id = g2.id().unwrap()
 
   // 1. FilteredEntity enter -> teamCount=1, tagCount=1, stage="draft"
-  let u1 = ctrl.create_fact(
-    "C6User",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
+  let u1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C6User",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
   let u1_id = u1.id().unwrap()
-  let _ = ctrl.create_relation("C6UserTags", u1_id, g1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C6UserTags", u1_id, g1_id)
   let u1_enter = ctrl
     .find_one(
       "C6ActiveUser",
@@ -2098,17 +2185,23 @@ async fn verify_c6_view_reentry_regressions_suite(
   assert_eq(u1_pub.get("stage"), Some(@driver.SqlValue::Text("published")))
 
   // Leave view (`active=false`), add g2 while outside view, then re-enter (`active=true`)
-  let _ = ctrl.update_fact(
-    "C6User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.create_relation("C6UserTags", u1_id, g2_id)
-  let _ = ctrl.update_fact(
-    "C6User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C6User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C6UserTags", u1_id, g2_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C6User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   let u1_reenter1 = ctrl
     .find_one(
       "C6ActiveUser",
@@ -2127,26 +2220,34 @@ async fn verify_c6_view_reentry_regressions_suite(
   )
 
   // Leave view again, clear team=Null and unlink g1 while outside view, then re-enter
-  let _ = ctrl.update_fact(
-    "C6User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C6User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     ctrl.get_global_value("c6HighTagActiveUserCount"),
     Some(@driver.SqlValue::Int(0L)),
   )
-  let _ = ctrl.update_fact(
-    "C6User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("team", @driver.SqlValue::Null)]),
-  )
-  let _ = ctrl.delete_relation("C6UserTags", u1_id, g1_id)
-  let _ = ctrl.update_fact(
-    "C6User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C6User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("team", @driver.SqlValue::Null)]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("C6UserTags", u1_id, g1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C6User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   let u1_reenter2 = ctrl
     .find_one(
       "C6ActiveUser",
@@ -2162,17 +2263,20 @@ async fn verify_c6_view_reentry_regressions_suite(
   )
 
   // 2. FilteredRelation (`C6FRActive`) enter -> leave -> outside weight update -> re-enter
-  let link = ctrl.create_relation(
-    "C6Rel",
-    u1_id,
-    t1_id,
-    properties=Map([
-      ("enabled", @driver.SqlValue::Bool(true)),
-      ("weight", @driver.SqlValue::Int(5L)),
-    ]),
-  )
+  let link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "C6Rel",
+      u1_id,
+      t1_id,
+      properties=Map([
+        ("enabled", @driver.SqlValue::Bool(true)),
+        ("weight", @driver.SqlValue::Int(5L)),
+      ]),
+    )
   let lid = link.id().unwrap()
-  let link_enter = ctrl.storage
+  let link_enter = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "C6FRActive", lid)
     .unwrap()
   assert_eq(link_enter.get("doubledWeight"), Some(@driver.SqlValue::Int(10L)))
@@ -2182,22 +2286,25 @@ async fn verify_c6_view_reentry_regressions_suite(
   )
 
   // Leave FilteredRelation (`enabled=false`), update weight=9 while outside, then re-enter (`enabled=true`)
-  let _ = ctrl.update_relation(
-    "C6Rel",
-    lid,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.update_relation(
-    "C6Rel",
-    lid,
-    Map([("weight", @driver.SqlValue::Int(9L))]),
-  )
-  let _ = ctrl.update_relation(
-    "C6Rel",
-    lid,
-    Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
-  let link_reenter = ctrl.storage
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "C6Rel",
+      lid,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("C6Rel", lid, Map([("weight", @driver.SqlValue::Int(9L))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "C6Rel",
+      lid,
+      Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
+  let link_reenter = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "C6FRActive", lid)
     .unwrap()
   assert_eq(link_reenter.get("doubledWeight"), Some(@driver.SqlValue::Int(18L)))

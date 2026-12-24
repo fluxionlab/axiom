@@ -1,0 +1,55 @@
+# Pin trial: Eq on (target, config) vs the current pin (canonical key + config), da4a842 + instrumentation (01-*.diff), native full suite
+# command: moon test --target native (in a clean clone at da4a842, scripts/ensure-deps.sh first)
+# every line printed where the current pin ACCEPTS a definition: exact = some binding on the target has an equal ComputationTarget (Eq: order and duplicates count) and equal config; name_eq = the task table name the definition uses equals resolve_task_table_name(binding target, binding config)
+
+## totals
+15179
+## lines with exact=false or name_eq=false
+0
+## by target (count)
+  72 PINTRIAL accept exact=true name_eq=true kind=entity:CleanDerived
+  18 PINTRIAL accept exact=true name_eq=true kind=entity:DerivedSnap
+ 104 PINTRIAL accept exact=true name_eq=true kind=entity:Doc
+  10 PINTRIAL accept exact=true name_eq=true kind=entity:NmdAsyncDoc
+  30 PINTRIAL accept exact=true name_eq=true kind=entity:Recommendation
+  32 PINTRIAL accept exact=true name_eq=true kind=entity:RetDerivedRow
+  13 PINTRIAL accept exact=true name_eq=true kind=entity:Shadow
+  10 PINTRIAL accept exact=true name_eq=true kind=global:async_global_digest
+  72 PINTRIAL accept exact=true name_eq=true kind=global:clean_glob
+  90 PINTRIAL accept exact=true name_eq=true kind=global:conc_total
+6548 PINTRIAL accept exact=true name_eq=true kind=global:fuzz_global_out
+  58 PINTRIAL accept exact=true name_eq=true kind=global:g_summary
+  40 PINTRIAL accept exact=true name_eq=true kind=global:productStats
+  11 PINTRIAL accept exact=true name_eq=true kind=global:race_glob
+  32 PINTRIAL accept exact=true name_eq=true kind=global:ret_global_summary
+   1 PINTRIAL accept exact=true name_eq=true kind=properties:Acct.[name]
+  72 PINTRIAL accept exact=true name_eq=true kind=property:CleanItem.summary
+  14 PINTRIAL accept exact=true name_eq=true kind=property:CompatItem.async_enriched
+  44 PINTRIAL accept exact=true name_eq=true kind=property:ConcDoc.summary
+ 152 PINTRIAL accept exact=true name_eq=true kind=property:Doc.output
+  18 PINTRIAL accept exact=true name_eq=true kind=property:Doc.summary
+6872 PINTRIAL accept exact=true name_eq=true kind=property:FuzzHost.output
+   2 PINTRIAL accept exact=true name_eq=true kind=property:Hst.memo
+  12 PINTRIAL accept exact=true name_eq=true kind=property:Hst.name
+  71 PINTRIAL accept exact=true name_eq=true kind=property:Hst.note
+  12 PINTRIAL accept exact=true name_eq=true kind=property:Hst.summary
+  28 PINTRIAL accept exact=true name_eq=true kind=property:IsoDoc.out
+  74 PINTRIAL accept exact=true name_eq=true kind=property:Job.ephemeral_out
+ 154 PINTRIAL accept exact=true name_eq=true kind=property:Job.output
+  62 PINTRIAL accept exact=true name_eq=true kind=property:Membership.badge
+  22 PINTRIAL accept exact=true name_eq=true kind=property:Note.ai_tag
+  81 PINTRIAL accept exact=true name_eq=true kind=property:Order.external_credit_score
+   9 PINTRIAL accept exact=true name_eq=true kind=property:Order.risk_badge
+  32 PINTRIAL accept exact=true name_eq=true kind=property:RetEdge.edge_tag
+  78 PINTRIAL accept exact=true name_eq=true kind=property:RetItem.summary
+ 107 PINTRIAL accept exact=true name_eq=true kind=property:RetryItem.result_val
+  14 PINTRIAL accept exact=true name_eq=true kind=property:Shadow.tag
+  34 PINTRIAL accept exact=true name_eq=true kind=property:URL.content
+  18 PINTRIAL accept exact=true name_eq=true kind=relation:DerivedEdge
+  32 PINTRIAL accept exact=true name_eq=true kind=relation:RetDerivedLink
+  24 PINTRIAL accept exact=true name_eq=true kind=relation:UserItem
+## suite tail
+PINTRIAL accept exact=true name_eq=true kind=property:Shadow.tag table=Shared
+Total tests: 903, passed: 903, failed: 0.
+moon test --target native  171.64s user 55.37s system 260% cpu 1:27.23 total
+exit=0

@@ -1,0 +1,20 @@
+# git diff --stat 60b4915 48a2646 (slice 1 -> slice 2), after moon fmt and moon info
+ 50 files changed, 711 insertions(+), 68 deletions(-)
+## files by kind
+  non-test source: 2
+  whitebox test: 3
+  blackbox test: 44
+  interface: 1
+## interface changes
+-pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
++pub async fn ERStorage::create(Self, @kernel.Cap, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+-pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
++pub async fn ERStorage::create_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+## the compiler-driven loop (gatefix.py create,create_in_tx): per iteration, errors reported / call sites patched
+  iteration 1: 5 errors, 1 patched
+  iteration 2: 1451 errors, 292 patched
+  iteration 3: 770 errors, 154 patched
+  iteration 4: 0 errors; 447 call sites patched in total
+## capability arguments present at the slice-2 commit, by file kind
+  non-test: 7
+  test: 559

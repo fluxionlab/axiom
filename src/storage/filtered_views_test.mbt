@@ -86,6 +86,7 @@ async fn verify_f1_filtered_entity_suite(
   let create_view_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "ActiveUsers",
       Map([
@@ -105,6 +106,7 @@ async fn verify_f1_filtered_entity_suite(
   // 2. Create users: enter events across 3-level nested FilteredEntity + 3VL NULL check
   let ev_create : Array[@storage.RecordMutationEvent] = []
   let alice = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -134,6 +136,7 @@ async fn verify_f1_filtered_entity_suite(
   // Entity.identity duplicate observe must NOT emit duplicate FilteredEntity Create events
   let ev_dup : Array[@storage.RecordMutationEvent] = []
   let alice_again = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -151,6 +154,7 @@ async fn verify_f1_filtered_entity_suite(
   // Create Bob (inactive, NULL dept -> SQL 3VL NOT(NULL = 'Sales') is UNKNOWN -> NOT in NotSalesUsers!)
   let ev_bob : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -192,7 +196,13 @@ async fn verify_f1_filtered_entity_suite(
     "badges",
     @storage.RelationWriteOp::create_nested_many([(b1, Map([]))]),
   )
-  let _ = storage.create_with_relations(driver, "User", w_charlie, ev_charlie)
+  let _ = storage.create_with_relations(
+    @kernel.Cap::mint(),
+    driver,
+    "User",
+    w_charlie,
+    ev_charlie,
+  )
   assert_eq(filter_events_for(ev_charlie, "ActiveUsers"), [
     (@core.MutationEventKind::Create, "u_charlie"),
   ])
@@ -237,6 +247,7 @@ async fn verify_f1_filtered_entity_suite(
   let unknown_upd_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "ActiveUsers",
       @storage.MatchExp::All,
@@ -253,6 +264,7 @@ async fn verify_f1_filtered_entity_suite(
   // 4. Update non-predicate field (stay -> Update across all member views, exact changed_keys)
   let ev_stay : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_alice")),
@@ -286,6 +298,7 @@ async fn verify_f1_filtered_entity_suite(
   // Also test direct update on FilteredEntity name scopes ONLY to members (Bob is NOT in ActiveUsers so unaffected)
   let ev_partial : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "SeniorTechActiveUsers",
     @storage.MatchExp::All,
@@ -309,6 +322,7 @@ async fn verify_f1_filtered_entity_suite(
   // 6. Enter via update: Bob becomes active + age 31 + Tech -> enters all 4 views
   let ev_enter : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_bob")),
@@ -335,6 +349,7 @@ async fn verify_f1_filtered_entity_suite(
   // 7. Parent leave cascades leave to child views (Bob becomes inactive)
   let ev_leave : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_bob")),
@@ -357,6 +372,7 @@ async fn verify_f1_filtered_entity_suite(
   // 8. Direct delete on FilteredEntity scopes only to view members and cascades reliance cleanly
   let ev_del : Array[@storage.RecordMutationEvent] = []
   let deleted = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "SeniorActiveUsers",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_charlie")),
@@ -376,6 +392,7 @@ async fn verify_f1_filtered_entity_suite(
   // Trying to delete Bob (inactive) through ActiveUsers must match 0 rows and preserve Bob
   let ev_del_bob : Array[@storage.RecordMutationEvent] = []
   let deleted_bob = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "ActiveUsers",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_bob")),
@@ -588,6 +605,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
 
   let seed_ev : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     Map([
@@ -598,6 +616,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     seed_ev,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     Map([
@@ -608,6 +627,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     seed_ev,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     Map([
@@ -620,6 +640,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     seed_ev,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     Map([
@@ -632,6 +653,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     seed_ev,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     Map([
@@ -649,6 +671,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   ])
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -660,6 +683,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     seed_ev,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -673,6 +697,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
 
   let ev_emp : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -696,6 +721,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // 1. Cross-entity 2-hop update: Department d1 budget 80 -> 250 causes e1 to ENTER HighBudgetEmployees
   let ev_budget_up : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
@@ -710,6 +736,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Stay check on cross-entity update (250 -> 400): e1 stays member and was NOT directly updated -> no spurious event!
   let ev_budget_stay : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
@@ -721,6 +748,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Drop budget 400 -> 50 -> e1 LEAVES HighBudgetEmployees
   let ev_budget_down : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
@@ -737,6 +765,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   //    - (d1, t1) LEAVES OperationalDeptTeams (InlineFK FilteredRelation!)
   let ev_rebind : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
@@ -754,6 +783,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Rebind t1 back to d1 and check multi-level x:1 nested read parity through FilteredRelations!
   let ev_rebind_back : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
@@ -806,6 +836,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Flip Company c1 isPublic -> false: PublicOperationalDepartments emits Delete for c1->d1 and nested activeCompany becomes None
   let ev_comp : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
@@ -832,6 +863,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // 3. JoinTable multi-level FilteredRelations (attached props + target.priority + source.level)
   let ev_tasks : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     Map([
@@ -842,6 +874,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     ev_tasks,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     Map([
@@ -855,7 +888,12 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   let create_frel_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_relation(
-      driver, "HighPriorityTaskRelation", "e1", "tk1", evs,
+      @kernel.Cap::mint(),
+      driver,
+      "HighPriorityTaskRelation",
+      "e1",
+      "tk1",
+      evs,
     )
     false
   } catch {
@@ -866,6 +904,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
 
   let ev_link1 : Array[@storage.RecordMutationEvent] = []
   let link1 = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmployeeTaskRelation",
     "e1",
@@ -886,6 +925,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // HighPriorityTaskRelation stays (emits Update), SeniorLeadHighPriorityRelation enters (emits Create)!
   let ev_link_upd : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "EmployeeTaskRelation",
     link1_id,
@@ -932,6 +972,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Update endpoint entity source.level (4 -> 2): link1 LEAVES SeniorLeadHighPriorityRelation, stays in HighPriorityTaskRelation!
   let ev_lvl : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e1")),
@@ -954,6 +995,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Update endpoint entity target.priority (9 -> 3): link1 LEAVES HighPriorityTaskRelation!
   let ev_prio : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tk1")),
@@ -971,6 +1013,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
   // Restore priority 3 -> 8 & level 2 -> 5 -> re-enters both FilteredRelations, then delete Task tk1 -> emits Delete for both!
   let ev_restore : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tk1")),
@@ -978,6 +1021,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
     ev_restore,
   )
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e1")),
@@ -993,6 +1037,7 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
 
   let ev_del_task : Array[@storage.RecordMutationEvent] = []
   let _ = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tk1")),
@@ -1164,6 +1209,7 @@ async fn verify_f2_defects_c3_01_02_03(
   let seed_events : Array[@storage.RecordMutationEvent] = []
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -1175,6 +1221,7 @@ async fn verify_f2_defects_c3_01_02_03(
     seed_events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -1186,6 +1233,7 @@ async fn verify_f2_defects_c3_01_02_03(
     seed_events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1198,6 +1246,7 @@ async fn verify_f2_defects_c3_01_02_03(
     seed_events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1210,6 +1259,7 @@ async fn verify_f2_defects_c3_01_02_03(
     seed_events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     Map([
@@ -1220,6 +1270,7 @@ async fn verify_f2_defects_c3_01_02_03(
     seed_events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     Map([
@@ -1231,6 +1282,7 @@ async fn verify_f2_defects_c3_01_02_03(
   )
 
   let link_ok = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Membership",
     "u1",
@@ -1244,6 +1296,7 @@ async fn verify_f2_defects_c3_01_02_03(
   )
   let link_ok_id = link_ok.id().unwrap()
   let link_low = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Membership",
     "u2",
@@ -1260,6 +1313,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // --- update_relation_by_id & update_relation directly targeting parameterized FilteredRelation ---
   let ev_upd1 : Array[@storage.RecordMutationEvent] = []
   let upd1 = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "OpenMembership",
     link_ok_id,
@@ -1280,6 +1334,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // Nested multi-parameter FilteredRelation (SeniorOpenMembership -> OpenMembership)
   let ev_upd2 : Array[@storage.RecordMutationEvent] = []
   let upd2 = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "SeniorOpenMembership",
     link_ok_id,
@@ -1291,6 +1346,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // Multi-parameter user_where + multi-parameter view predicate on update_relation
   let ev_upd3 : Array[@storage.RecordMutationEvent] = []
   let upd3 = storage.update_relation(
+    @kernel.Cap::mint(),
     driver,
     "OpenMembership",
     @storage.MatchExp::And(
@@ -1308,6 +1364,7 @@ async fn verify_f2_defects_c3_01_02_03(
   let mut not_found_on_non_member = false
   try {
     let _ = storage.update_relation_by_id(
+      @kernel.Cap::mint(),
       driver,
       "OpenMembership",
       link_low_id,
@@ -1324,6 +1381,7 @@ async fn verify_f2_defects_c3_01_02_03(
   assert_true(not_found_on_non_member)
   let ev_upd_non_member : Array[@storage.RecordMutationEvent] = []
   let upd_nm = storage.update_relation(
+    @kernel.Cap::mint(),
     driver,
     "OpenMembership",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(link_low_id)),
@@ -1453,6 +1511,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // Raise link_low weight to 15 (p_closed is still "closed", so u2 is NOT yet in BusyUser)
   let ev_w : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "Membership",
     link_low_id,
@@ -1465,6 +1524,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // Update p_closed.status: "closed" -> "open" => link_low ENTERS OpenMembership AND u2 ENTERS BusyUser!
   let ev_open_proj : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p_closed")),
@@ -1482,6 +1542,7 @@ async fn verify_f2_defects_c3_01_02_03(
   // Update p_closed.status: "open" -> "closed" => link_low LEAVES OpenMembership AND u2 LEAVES BusyUser!
   let ev_close_proj : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p_closed")),
@@ -1500,6 +1561,7 @@ async fn verify_f2_defects_c3_01_02_03(
   assert_eq(rec_ids(storage.find(driver, "GoldTeamUser")), ["u1"])
   let ev_promote_team : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tm_silver")),
@@ -1516,6 +1578,7 @@ async fn verify_f2_defects_c3_01_02_03(
 
   let ev_demote_team : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tm_silver")),

@@ -1,0 +1,7 @@
+# the six declarations that judged_decls.py flagged (04-judged-declarations.txt), compared as whole bodies between 0a81e35 and 7e20c0a after removing whitespace, the capability wiring (accessor and mint arguments, capability parameters) and trailing commas; inline python3 -B, run from the lane worktree
+src/migration/recompute_executor.mbt	validate_takeover_preserve_checks_before_phase1	same	2754	2754
+src/migration/recompute_executor.mbt	validate_and_sync_takeover_preserve_existing_in_tx	same	5769	5769
+src/runtime/controller.mbt	Controller::ensure_scheduler	same	353	353
+src/storage/er_storage.mbt	ERStorage::delete	same	467	467
+src/storage/blob_store.mbt	ERStorage::ensure_blob_store	same	183	183
+src/driver/pg_js.mbt changed between the trees: False

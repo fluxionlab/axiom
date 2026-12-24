@@ -252,6 +252,12 @@ pub fn compile_scheduled_trigger_ddl(
     "idx_" + scheduled_trigger_table_name + "_kind_spec_host_rec",
   )
 
+  let idx_older = bounded_async_index_name(
+    schema_dialect,
+    "idx_st_old",
+    "idx_" + scheduled_trigger_table_name + "_older_timer_host",
+  )
+
   let create_idx_due = "CREATE INDEX IF NOT EXISTS " +
     d.quote_identifier(idx_due) +
     " ON " +
@@ -272,6 +278,18 @@ pub fn compile_scheduled_trigger_ddl(
     ", " +
     d.quote_identifier("lease_expires_at_ms") +
     ")"
+  // Every timer a computation sets or cancels asks for older ones on the same
+  // row; an upgraded database has none.
+  let create_idx_older = "CREATE INDEX IF NOT EXISTS " +
+    d.quote_identifier(idx_older) +
+    " ON " +
+    qtable +
+    " (" +
+    d.quote_identifier("host_entity") +
+    ", " +
+    d.quote_identifier("record_id") +
+    ") WHERE " +
+    older_computation_timer_sql(d)
   let create_idx_host = "CREATE INDEX IF NOT EXISTS " +
     d.quote_identifier(idx_host) +
     " ON " +
@@ -288,7 +306,9 @@ pub fn compile_scheduled_trigger_ddl(
     d.quote_identifier("status") +
     ")"
 
-  [create_table, create_idx_due, create_idx_lease, create_idx_host]
+  [
+    create_table, create_idx_due, create_idx_lease, create_idx_host, create_idx_older,
+  ]
 }
 
 ///|

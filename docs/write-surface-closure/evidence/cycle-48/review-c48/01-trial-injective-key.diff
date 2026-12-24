@@ -1,0 +1,77 @@
+diff --git a/src/core/open_schema.mbt b/src/core/open_schema.mbt
+index 0e6b48a..a285d9f 100644
+--- a/src/core/open_schema.mbt
++++ b/src/core/open_schema.mbt
+@@ -37,13 +37,36 @@ pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {
+     Global(name) => "global:" + name
+     Entity(name) => "entity:" + name
+     Relation(name) => "relation:" + name
+-    Property(record~, property~) => "property:" + record + "." + property
+-    Properties(record~, properties~) => {
+-      let sorted = properties.copy()
+-      sorted.sort_by(fn(a, b) { a.lexical_compare(b) })
+-      "properties:" + record + ".[" + sorted.join(",") + "]"
++    Property(record~, property~) =>
++      "property:" + rc48_key_part(record) + "." + rc48_key_part(property)
++    Properties(record~, properties~) =>
++      "properties:" +
++      rc48_key_part(record) +
++      ".[" +
++      canonical_target_properties(properties).map(rc48_key_part).join(",") +
++      "]"
++  }
++}
++
++///|
++/// Review c48 trial: escapes the separators of the key so that the key is an
++/// injective encoding of (kind, record, canonical column list). Identifiers
++/// ([A-Za-z_][A-Za-z0-9_]*) are returned unchanged.
++fn rc48_key_part(s : String) -> String {
++  if s.length() == 0 {
++    return "\\e"
++  }
++  let buf = StringBuilder()
++  for c in s {
++    match c {
++      '\\' | '.' | ',' | '[' | ']' => {
++        buf.write_char('\\')
++        buf.write_char(c)
++      }
++      _ => buf.write_char(c)
+     }
+   }
++  buf.to_string()
+ }
+ 
+ ///|
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 5e9b714..ec187c9 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -39,18 +39,16 @@ pub(all) enum ComputationTarget {
+ /// other quantity derived from a `Properties` target takes its columns from
+ /// the same function.
+ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
+-  match self {
+-    Global(name) => "global:" + name
+-    Entity(name) => "entity:" + name
+-    Property(entity~, property~) => "property:" + entity + "." + property
++  let bt = match self {
++    Global(name) => @core.BindingTarget::Global(name)
++    Entity(name) => @core.BindingTarget::Entity(name)
++    Property(entity~, property~) =>
++      @core.BindingTarget::Property(record=entity, property~)
+     Properties(record~, properties~) =>
+-      "properties:" +
+-      record +
+-      ".[" +
+-      @core.canonical_target_properties(properties).join(",") +
+-      "]"
+-    Relation(name) => "relation:" + name
++      @core.BindingTarget::Properties(record~, properties~)
++    Relation(name) => @core.BindingTarget::Relation(name)
+   }
++  bt.canonical_key()
+ }
+ 
+ ///|

@@ -1,0 +1,92 @@
+$ python3 -I docs/write-surface-closure/evidence/cycle-38/lane-b/carry/attr_check.py <scratch>/carry/work <scratch>/carry/cycle29/rows.tsv <scratch>/carry/lane-b/rows.tsv
+# rows.tsv from: bash docs/write-surface-closure/evidence/cycle-38/lane-b/run.sh 7e20c0a <scratch> (the run whose outputs are in out/)
+# (1) own identities against the row symbol
+## <scratch>/carry/cycle29/rows.tsv: rows with an own identity 413; checked 381; own identity not the row symbol 16; described positions (listed, not checked) 32
+MISMATCH	TR-112	沿用	Controller::erase_subject	fn Controller::erase_subject_in_tx
+MISMATCH	TR-119	重裁	ActionWriteContext::delete_relation	fn ActionWriteContext::update_relation
+MISMATCH	TR-120	沿用	ActionWriteContext::atomic_increment	fn ActionWriteContext::hydrate_lookups
+MISMATCH	TR-121	沿用	ActionWriteContext::atomic_compare_and_set	fn ActionWriteContext::atomic_increment
+MISMATCH	TR-128	沿用	Controller::setup_with_mode	fn lift_runtime_error
+MISMATCH	TR-129	沿用	Controller::setup	fn Controller::setup_with_mode
+MISMATCH	TR-130	沿用	Controller::dispatch_internal	fn Controller::dispatch_static_isolation
+MISMATCH	TR-131	重裁	Controller::dispatch	fn stricter_execution_isolation
+MISMATCH	TR-132	沿用	Controller::dispatch_event_source	fn Controller::build_event_source_row_data
+MISMATCH	HX-044	重裁	PostgresDriver::open	fn PostgresDriver::max_connections | fn PostgresDriver::max_connections
+MISMATCH	HX-045	重裁	SqliteDriver::open	fn SqliteDriver::active_advisory_lock_count | fn SqliteDriver::active_advisory_lock_count
+MISMATCH	HX-046	重裁	SqliteDriver::open_memory	fn SqliteDriver::open | fn SqliteDriver::open
+MISMATCH	HX-057	沿用	Controller::register_post_commit	fn Controller::register_policy_condition | fn Controller::register_policy_condition
+MISMATCH	HX-080	重裁	ERStorage::new	fn ERStorage::finish_dispatch_idempotency_in_tx | fn ERStorage::finish_dispatch_idempotency_in_tx
+MISMATCH	HX-120	沿用	InMemoryBlobStore::new	type IdentityMapping | type IdentityMapping
+MISMATCH	HX-124	重裁	Controller::set_read_replica_driver	fn Controller::new
+NAMED	SC-001	重裁	调度器构造点	fn Controller::ensure_scheduler
+NAMED	SC-002	重裁	resolve_schema_handles 第 1 个来源	fn ComputationRegistry::resolve_schema_handles
+NAMED	SC-003	重裁	resolve_schema_handles 第 2 个来源	fn ComputationRegistry::resolve_schema_handles
+NAMED	SC-004	重裁	AsyncComputationEngine::attach 内的注册调用	fn AsyncComputationEngine::attach
+NAMED	SC-005	重裁	Controller::register_computation 内的注册调用	fn Controller::register_computation
+NAMED	SC-006	重裁	定属主位置	fn AsyncComputationEngine::handle_async_return
+NAMED	SC-007	重裁	定属主位置	fn run_batched_short_tx_phase2
+NAMED	SC-008	重裁	定属主位置	fn run_batched_short_tx_phase2
+NAMED	SC-009	重裁	定属主位置	fn run_migration_recomputations_in_tx
+NAMED	SC-010	重裁	定属主位置	fn ComputationContext::new
+NAMED	SC-011	重裁	定属主位置	fn ComputationContext::with_full_old_record_entities
+NAMED	SC-012	重裁	定属主位置	fn ComputationContext::for_runtime_hook
+NAMED	SC-013	重裁	定属主位置	fn ComputationContext::with_owner_scope
+NAMED	SC-014	重裁	定属主位置	fn ComputationContext::with_owner_scope
+NAMED	SC-015	重裁	定属主位置	fn Scheduler::initialize_all_with_async_hooks
+NAMED	SC-016	重裁	定属主位置	fn Scheduler::propagate_with_insert_clock
+NAMED	SC-017	重裁	定属主位置	fn Scheduler::propagate_with_insert_clock
+NAMED	OV-001	重裁	ComputationOutput::Value(@driver.SqlValue)	type ComputationOutput | type ComputationOutput
+NAMED	OV-002	重裁	ComputationOutput::RecordPatch(Map[String, @driver.SqlValue])	type ComputationOutput | type ComputationOutput
+NAMED	OV-003	重裁	ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])	type ComputationOutput | type ComputationOutput
+NAMED	OV-005	重裁	ComputationOutput::AsyncScheduled(@json.Json)	type ComputationOutput | type ComputationOutput
+NAMED	OV-006	重裁	ComputationOutput::FullRecomputeFallback(String)	type ComputationOutput | type ComputationOutput
+NAMED	OV-007	重裁	AsyncComputeOutcome::SyncValue(@driver.SqlValue)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-008	重裁	AsyncComputeOutcome::SyncEntityRecords(Array[Map[String, @driver.SqlValue]])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-009	重裁	AsyncComputeOutcome::SyncRelationLinks(Array[AsyncRelationLink])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-010	重裁	AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-011	重裁	AsyncComputeOutcome::Resolved(result~ : @json.Json, args~ : @json.Json)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-012	重裁	AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-014	重裁	AsyncReturnApplyResult::Value(@driver.SqlValue)	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-015	重裁	AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-016	重裁	AsyncReturnApplyResult::RelationLinks(Array[AsyncRelationLink])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-017	重裁	AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+## <scratch>/carry/lane-b/rows.tsv: rows with an own identity 416; checked 384; own identity not the row symbol 0; described positions (listed, not checked) 32
+NAMED	SC-001	重裁	调度器构造点	fn Controller::ensure_scheduler
+NAMED	SC-002	重裁	resolve_schema_handles 第 1 个来源	fn ComputationRegistry::resolve_schema_handles
+NAMED	SC-003	重裁	resolve_schema_handles 第 2 个来源	fn ComputationRegistry::resolve_schema_handles
+NAMED	SC-004	重裁	AsyncComputationEngine::attach 内的注册调用	fn AsyncComputationEngine::attach
+NAMED	SC-005	重裁	Controller::register_computation 内的注册调用	fn Controller::register_computation
+NAMED	SC-006	重裁	定属主位置	fn AsyncComputationEngine::handle_async_return
+NAMED	SC-007	重裁	定属主位置	fn run_batched_short_tx_phase2
+NAMED	SC-008	重裁	定属主位置	fn run_batched_short_tx_phase2
+NAMED	SC-009	重裁	定属主位置	fn run_migration_recomputations_in_tx
+NAMED	SC-010	重裁	定属主位置	fn ComputationContext::new
+NAMED	SC-011	重裁	定属主位置	fn ComputationContext::with_full_old_record_entities
+NAMED	SC-012	重裁	定属主位置	fn ComputationContext::for_runtime_hook
+NAMED	SC-013	重裁	定属主位置	fn ComputationContext::with_owner_scope
+NAMED	SC-014	重裁	定属主位置	fn ComputationContext::with_owner_scope
+NAMED	SC-015	重裁	定属主位置	fn Scheduler::initialize_all_with_async_hooks
+NAMED	SC-016	重裁	定属主位置	fn Scheduler::propagate_with_insert_clock
+NAMED	SC-017	重裁	定属主位置	fn Scheduler::propagate_with_insert_clock
+NAMED	OV-001	重裁	ComputationOutput::Value(@driver.SqlValue)	type ComputationOutput | type ComputationOutput
+NAMED	OV-002	重裁	ComputationOutput::RecordPatch(Map[String, @driver.SqlValue])	type ComputationOutput | type ComputationOutput
+NAMED	OV-003	重裁	ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])	type ComputationOutput | type ComputationOutput
+NAMED	OV-005	重裁	ComputationOutput::AsyncScheduled(@json.Json)	type ComputationOutput | type ComputationOutput
+NAMED	OV-006	重裁	ComputationOutput::FullRecomputeFallback(String)	type ComputationOutput | type ComputationOutput
+NAMED	OV-007	重裁	AsyncComputeOutcome::SyncValue(@driver.SqlValue)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-008	重裁	AsyncComputeOutcome::SyncEntityRecords(Array[Map[String, @driver.SqlValue]])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-009	重裁	AsyncComputeOutcome::SyncRelationLinks(Array[AsyncRelationLink])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-010	重裁	AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-011	重裁	AsyncComputeOutcome::Resolved(result~ : @json.Json, args~ : @json.Json)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-012	重裁	AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)	type AsyncComputeOutcome | type AsyncComputeOutcome
+NAMED	OV-014	重裁	AsyncReturnApplyResult::Value(@driver.SqlValue)	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-015	重裁	AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-016	重裁	AsyncReturnApplyResult::RelationLinks(Array[AsyncRelationLink])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+NAMED	OV-017	重裁	AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])	type AsyncReturnApplyResult | type AsyncReturnApplyResult
+# (2) population-additions.md rows as carry.py attributes them
+HX-127	Controller::storage	src/runtime/pkg.generated.mbti:439 on e06e54e	fn Controller::storage	same symbol
+HX-128	ExternalBlobReadError	src/storage/pkg.generated.mbti:83 on 9043118	type ExternalBlobReadError	same symbol
+HX-129	ERStorage::read_external_blob	src/storage/pkg.generated.mbti:300 on 9043118	fn ERStorage::read_external_blob	same symbol
+HX-130	Controller::read_external_blob	src/runtime/pkg.generated.mbti:407 on 9043118	fn Controller::read_external_blob	same symbol
+HX-131	ManagedRuntime::settle_external_process	src/pkg.generated.mbti:246 on 2997531	fn ManagedRuntime::settle_external_process	same symbol
+exit=0

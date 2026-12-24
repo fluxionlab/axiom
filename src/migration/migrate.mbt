@@ -391,6 +391,18 @@ pub async fn MigrationEngine::migrate(
   controller : @runtime.Controller,
   options~ : MigrationOptions = MigrationOptions::default(),
 ) -> MigrationPlan raise MigrationError {
+  // The application can keep the diff it approved and the maps of its handlers.
+  // What it hands over here is what is validated, executed and recorded.
+  let options = {
+    ..options,
+    approved_diff: options.approved_diff.map(d => d.handed_over()),
+    handlers: {
+      event_rebuild: options.handlers.event_rebuild.copy(),
+      async_completion: options.handlers.async_completion.copy(),
+      default_generators: options.handlers.default_generators.copy(),
+      state_values: options.handlers.state_values.copy(),
+    },
+  }
   match options.batch_size {
     Some(bs) if bs <= 0 =>
       raise MigrationError::InvalidSetupOptions(
@@ -400,10 +412,11 @@ pub async fn MigrationEngine::migrate(
       )
     _ => ()
   }
+  require_distinct_async_task_tables(controller.schema)
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let lock_guard = acquire_migration_lock(
     driver,
     controller.now_ms(),
@@ -439,7 +452,7 @@ async fn MigrationEngine::migrate_with_lock(
   options : MigrationOptions,
   lock_guard : MigrationLockGuard?,
 ) -> MigrationPlan raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match
     (load_migration_manifest(driver) catch {
       err => raise normalize_migration_error(err, "pre-run")
@@ -606,7 +619,7 @@ async fn MigrationEngine::migrate_with_lock(
     validated.schema_plan,
     pre_catalog,
     dropped_tables~,
-    next_storage=Some(controller.storage),
+    next_storage=Some(controller.storage(@kernel.Cap::mint())),
     ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
 
@@ -676,7 +689,7 @@ async fn MigrationEngine::migrate_with_lock(
     )
 
     apply_pre_recompute_ddl_with_op_log(
-      controller.storage,
+      controller.storage(@kernel.Cap::mint()),
       driver,
       previous_manifest,
       next_manifest,
@@ -763,15 +776,19 @@ async fn MigrationEngine::migrate_with_lock(
       // switch `_MigrationManifest_`, and advance durable phase -> `manifest-written`.
       heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
       let dropped = @driver.with_transaction(
+        @kernel.Cap::mint(),
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
           let dropped_tbls = assert_and_drop_empty_fact_tables_in_tx(
             tx, approved_diff,
           )
-          reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+          reconcile_post_recompute_constraints_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+          )
           reconcile_post_recompute_managed_indexes_in_tx(
-            controller.storage,
+            controller.storage(@kernel.Cap::mint()),
             tx,
             previous_manifest,
             ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
@@ -830,6 +847,7 @@ async fn MigrationEngine::migrate_with_lock(
       // Phase 2..4: computation-applied -> constraints-applied -> manifest-written
       // atomically inside a single SERIALIZABLE transaction (with Keyset cursor pagination).
       @driver.with_transaction(
+        @kernel.Cap::mint(),
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
@@ -868,7 +886,7 @@ async fn MigrationEngine::migrate_with_lock(
 
           // 4. Re-verify computation-takeover live counts inside transaction
           assert_computation_takeover_in_tx(
-            controller.storage,
+            controller.storage(@kernel.Cap::mint()),
             tx,
             previous_manifest,
             next_manifest,
@@ -928,9 +946,12 @@ async fn MigrationEngine::migrate_with_lock(
           )
 
           // 8. Reconcile and verify all post-recompute managed constraints & secondary indexes against live catalog
-          reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+          reconcile_post_recompute_constraints_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+          )
           reconcile_post_recompute_managed_indexes_in_tx(
-            controller.storage,
+            controller.storage(@kernel.Cap::mint()),
             tx,
             previous_manifest,
             ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,

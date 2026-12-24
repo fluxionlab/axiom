@@ -1,0 +1,19 @@
+747f835a 23 14:44 docs(write-surface-closure): register N-160 (batch A1 handed in, batches A0 and A11), dispatch its acceptance; cycle 55
+aec20179 23 15:26 docs(write-surface-closure): register N-161 (batch A1: three rows returned over one sentence, two bindings may share a computation id), dispatch the fix
+a0885e44 23 16:00 docs(write-surface-closure): register N-165 (the computation ids and the plan's nodes, handed in), dispatch the acceptance with the full gate of the thr
+ab4158f1 23 16:45 docs(write-surface-closure): register N-169 (the computation ids accepted, the plan's nodes but for one case; timers across versions are fixed here) and
+9b829e7b 23 17:19 docs(write-surface-closure): register N-175 (lane C accepted, the three lanes merged), the acceptances and run records so far; cycle 55
+0bee855d 23 17:40 docs(write-surface-closure): register N-182 (batch A2 is handed in with 19 rows), dispatch its acceptance; cycle 55
+37a43de2 23 17:58 docs(write-surface-closure): register N-185 (batch A2 goes back for sentences in nine rows, twelve judgements a step again) and OOS-52; cycle 55
+35b4bb0f 23 18:05 docs(write-surface-closure): register N-187 (batch A2, 19 rows accepted), the acceptance and run records, dispatch the first part of batch A4; cycle 55
+ccdac957 23 18:20 docs(write-surface-closure): register N-190 (the first part of batch A4 handed in; the entries a cleanup admits are the ones it goes through), dispatch 
+77854caf 23 18:35 docs(write-surface-closure): register N-191 (the first part of batch A4 accepted; a task table may not have the name of a record) and OOS-22, the accept
+58641a6d 23 18:53 docs(write-surface-closure): register N-192 (the first part of batch A6 handed in), dispatch its acceptance; cycle 55
+8650f431 23 19:08 docs(write-surface-closure): register N-195 (the mapping of records to tables is closed in this task, a survey of its like first) and OOS-54, the accept
+68c7c4f1 23 19:29 docs(write-surface-closure): register N-196 (the survey of what the kernel holds: the mapping and the graph of computations are closed in this task) and
+d44975b4 23 19:47 docs(write-surface-closure): register N-199 (the first part of batch A5 handed in), dispatch its acceptance; cycle 55
+905cab02 23 20:05 docs(write-surface-closure): register N-201 (six rows of the first part of batch A5 accepted, seven sent back) and OOS-57; cycle 55
+5d2f76bf 23 20:16 docs(write-surface-closure): register N-202 (the first part of batch A5 accepted), the acceptance and run records, dispatch the first part of batch A7; 
+9b4b847a 23 20:34 docs(write-surface-closure): register N-203 (the first part of batch A7 handed in), dispatch its acceptance; cycle 55
+280011d4 23 20:49 docs(write-surface-closure): register N-204 (17 rows of the first part of batch A7 accepted, three sent back); cycle 55
+0e205432 23 20:54 docs(write-surface-closure): register N-205 (a review of the work so far is asked for: one step not accepted twice in a row); cycle 55

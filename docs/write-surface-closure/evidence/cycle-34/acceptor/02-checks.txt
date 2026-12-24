@@ -1,0 +1,450 @@
+# Cycle 34 acceptor: commands and outputs (M-03 step (4) batch B and the M-03 acceptance commands).
+# Clean clone of the task branch in the session scratch directory ($C below), checked out at e431114 (last step commit;
+# src/ and README.mbt.md identical to 49bba66, 2997531, 9043118). Acceptor scratch: $A (a directory of its own; see section 0).
+
+## 0. Scratch directory
+# The worker's scratch files of this cycle are in the same session scratch directory (.../scratchpad/c34: cb, cg, cn, g, r0, r1,
+# regen1-3, b23.out, gates.txt, out-*.txt, o28-*.txt, retro34.md, ...). The acceptor's pre-ruling files were written there too
+# (clone, pop-base.md, regen-Pp, t0, ci.log); none of the worker's files there was opened (the first listing of that directory
+# is after the independent-ruling commit 36d742e). Every run below writes to $A = .../scratchpad/c34-acc.
+
+## 1. ci.sh (clean clone at 2b8ecc9, same src/ and README.mbt.md as e431114), before the independent ruling
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 842, passed: 842, failed: 0.
+Total tests: 809, passed: 809, failed: 0.
+==> All axiom CI gates passed.
+exit=0
+# wall 2:34; git status --porcelain after the run: empty (moon info / moon fmt leave no diff)
+
+## 2. Generator gates (regen.sh), appendix H 「M-03 末」 rows
+$ regen.sh 9043118
+population.md: identical to 9043118
+violations 0
+[exit 0]
+$ regen.sh e431114
+population.md: identical to e431114
+violations 0
+[exit 0]
+rows 416 appendix-H 416 locked 145 unlocked 271
+missing disposition 0 missing step 0
+by disposition: {'不关闭': 63, '删除': 24, '暂定': 255, '加闸': 68, '保留': 4, '改为私有': 1, '不适用': 1}
+by step: {'不再裁定': 126, 'M-04 末': 281, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+$ regen.sh 2997531 (view)
+[exit 0]
+view-identical-2997531-vs-e431114
+$ appendix H M-03 末 rows
+       0
+
+## 3. disposition.py check negative controls (tree: src/ of 0a81e35, docs of e431114; input: generated population.md with one cell changed)
+# (a) HX-057 appendix H disposition 不适用 -> 暂定; (b) HX-042 appendix H disposition 不关闭 -> 不适用
+(a) violations 1 / appendix H differs at HX-057
+(b) violations 1 / appendix H differs at HX-042
+
+## 4. positions.py rerun (worktree at 36d742e): exit 0, byte-identical to evidence/cycle-34/positions.txt
+rows 13 errors 0
+
+## 5. Carry gates, M-03 end comparison, B (2)(3)(3a) (script $A/carry-run.sh, commands as in evidence/cycle-34/carry.txt)
+## gate: carry list on unchanged src = 35
+[exit 0]
+rows 416: 沿用 35, 重裁 381
+carry-list-identical-to-11-trial
+## M-03 end with --bases
+[exit 0]
+target: 9043118; default base: 0a81e35; --bases entries: 42; normalisation: full; bare-line reading: all
+rows 416: 沿用 57, 重裁 359
+## M-03 end without --bases
+[exit 0]
+target: 9043118; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 58, 重裁 358
+      67
+      67
+closed-sets-identical
+# run cb: locked rows with disposition 不关闭 / 保留 / 不适用 judged 重裁: 37
+# commits named by a last marker, src/ and README.mbt.md equal to the target: de04ad1=True
+(a) adjudicated at this step: 12: HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-124 SN-007
+(b) last adjudicated on a commit with the same src/: 6: TR-114@de04ad1 TR-116@de04ad1 TR-117@de04ad1 TR-118@de04ad1 TR-119@de04ad1 TR-131@de04ad1
+(c) appendix H step later than M-03 末: 19: TR-150:M-04 末 TR-151:M-04 末 TR-152:M-04 末 TR-153:M-04 末 TR-154:M-04 末 TR-155:M-04 末 TR-156:M-04 末 TR-157:M-04 末 TR-159:M-04 末 TR-160:M-04 末 TR-161:M-04 末 TR-162:M-04 末 HX-001:M-04 末 HX-058:M-06 末 HX-078:M-04 末 HX-080:M-04 末 HX-081:M-04 末 HX-085:M-06 末 HX-086:M-06 末
+(r) REMAINDER (to re-adjudicate now): 0: 
+# run cn: locked rows with disposition 不关闭 / 保留 / 不适用 judged 重裁: 36
+# commits named by a last marker, src/ and README.mbt.md equal to the target: de04ad1=True
+(a) adjudicated at this step: 13: HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-057 HX-124 SN-007
+(b) last adjudicated on a commit with the same src/: 4: TR-001@de04ad1 TR-112@de04ad1 TR-128@de04ad1 TR-131@de04ad1
+(c) appendix H step later than M-03 末: 19: TR-150:M-04 末 TR-151:M-04 末 TR-152:M-04 末 TR-153:M-04 末 TR-154:M-04 末 TR-155:M-04 末 TR-156:M-04 末 TR-157:M-04 末 TR-159:M-04 末 TR-160:M-04 末 TR-161:M-04 末 TR-162:M-04 末 HX-001:M-04 末 HX-058:M-06 末 HX-078:M-04 末 HX-080:M-04 末 HX-081:M-04 末 HX-085:M-06 末 HX-086:M-06 末
+(r) REMAINDER (to re-adjudicate now): 0: 
+## B(2)(3)(3a)
+[exit 0]
+b23-identical-to-worker
+# b23.txt summary lines:
+M-03 rows checked 54 of 54 ; failures 0
+B (3a) rows 4 ; failures 0
+
+## 6. evidence/cycle-29/run.sh d8989bb $A/run29w (in $C): exit 0, wall 4:26; afterwards git status --porcelain empty and
+##    git diff --quiet: the files it rewrites under evidence/cycle-29/ are byte-identical to the locked ones
+  F02	differs	quoted in (viii)-2	src/driver/moon.pkg
+  F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
+  F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
+沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-052 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+
+## 7. gates.sh 9043118 $A/g (in $C). Its exit code says nothing (run() only echoes each command's exit); read section by section:
+##    every command [exit 0]; moon info/fmt status empty; atomic_*/set_blob_store 0; F1-F5 and (1)-(5) leak forms 0;
+##    ungated-storage-symbols 0; B (5) MISSING 0; nothing printed by the final diff. Diff against the worker's gates.txt after
+##    masking commit ids and scratch paths:
+##    only the two lines that name the scratch path differ (8 diff lines)
+## commit
+$ git rev-parse --short HEAD; git rev-parse --short 9043118; git diff --stat 49bba66 9043118 -- src README.mbt.md; echo src-and-readme-diff-vs-49bba66-done
+e431114
+9043118
+src-and-readme-diff-vs-49bba66-done
+[exit 0]
+
+## interface hygiene: moon info && moon fmt leave the tree unchanged
+$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+moon-exit=0
+status-done
+[exit 0]
+
+## .mbti: Controller::atomic_*, BusinessTransactionScope::atomic_*, set_blob_store (0 expected)
+$ grep -nE 'Controller::atomic_|BusinessTransactionScope::atomic_|set_blob_store' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+       0
+[exit 0]
+
+## src/internal/kernel public face (only Cap and Cap::mint) and its package file
+$ cat src/internal/kernel/pkg.generated.mbti; cat src/internal/kernel/moon.pkg
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cap
+pub fn Cap::mint() -> Self
+
+// Type aliases
+
+// Traits
+supported_targets = "native+js"
+[exit 0]
+
+## D-02 leak forms and Cap shapes (contract 1 B (4)); gating lines of D-03 / D-15
+$ bash docs/write-surface-closure/evidence/cycle-27/acceptance/mbti_checks.sh $PWD 9043118
+non-internal mbti at 9043118:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 51
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  … plus 46 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+357:pub struct Controller {
+358-  schema : @core.Schema
+359-  derived_guard : DerivedFieldGuard
+360-  config : ControllerConfig
+361-  // private fields
+362-}
+381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
+# HEAD e431114 (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      51
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  44 Self, @kernel.Cap, 
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+
+## progress measure of M-03 steps (1)-(3): ungated storage symbols (0 expected)
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh 9043118
+# rev 9043118
+storage write methods ungated: 0 of       44
+absent Controller.storage (public field of Controller)
+gated Controller::driver
+gated Controller::read_replica_driver
+gated @driver.with_transaction
+gated Controller::blob_store
+gated ERStorage::blob_store
+gated ERStorage::ensure_blob_store
+other storage-side symbols ungated: 0
+ungated-storage-symbols: 0
+[exit 0]
+
+## D-20 (i): the read-only entry and its error type
+$ grep -nE 'read_external_blob|suberror ExternalBlobReadError|type ExternalBlobReadError' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+[exit 0]
+
+## contract 1 B (5): every pub line added since e225a67 has a population row
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | grep -cE ' MISSING$'; bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | sed -n '1,4p'
+0
+# rev 9043118
+non-internal .mbti files: 9
+added lines: 64
+## added lines that are not pub lines (printed for inspection)
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | grep -E '^[^#].* (HX-1(2[0-9]|3[01])|MISSING)'
+ExternalBlobReadError HX-128
+Controller::read_external_blob HX-130
+Controller::storage HX-127
+ExternalBlobReadError HX-128
+ERStorage::read_external_blob HX-129
+[exit 0]
+
+## contract 3 class B: reverse compare of the tests and executable documents changed since e225a67
+$ bash docs/write-surface-closure/evidence/cycle-27/gate/05-reverse-compare.sh 9043118 /private/tmp/claude-501/s/189661908435/scratchpad/c34-acc/g/rev > /private/tmp/claude-501/s/189661908435/scratchpad/c34-acc/g/rev.txt 2>&1; echo script-exit=$?; grep -E '^(# rev|occurrences|files changed|moon fmt|identical|DIFFERS|NEW|same|DIFFERENT)' /private/tmp/claude-501/s/189661908435/scratchpad/c34-acc/g/rev.txt
+script-exit=0
+# rev 9043118 exported to scratch
+occurrences: 0
+files changed or added since e225a67: 98
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 92; differ: 3; new: 3
+same src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+same src/pg_retention_and_atomic_test.mbt
+[exit 0]
+
+$ diff <(sed 's/[0-9a-f]\{7\}/REV/g' /private/tmp/claude-501/s/189661908435/scratchpad/c34-acc/g/rev.txt) <(sed 's/[0-9a-f]\{7\}/REV/g' docs/write-surface-closure/evidence/cycle-28/lane-a/05-reverse-compare.txt); echo whole-output-compared-with-cycle-28-lane-a-a23bfa2
+whole-output-compared-with-cycle-28-lane-a-a23bfa2
+[exit 0]
+
+
+## 8. Cap positions in the nine .mbti files (acceptor's own query)
+# lines with @kernel.Cap that are not pub fn signature lines: only src/internal/kernel (type Cap; Cap::mint)
+# @kernel.Cap inside a function-type parameter (a callback that would receive a Cap): 0
+# with_transaction (src/driver/pkg.generated.mbti:23) takes Cap as its own first parameter; its callback gets &TransactionConn only
+
+## 9. Contract 1 A (1)(2)(3): outsider.py 9043118 native|js and cycle-28/lane-a/04-outsider.sh 9043118 native|js (in $C)
+outsider native exit 0: OK 13 FAIL 0
+outsider js exit 0: OK 13 FAIL 0
+04-outsider native exit 0
+04-outsider js exit 0
+### outsider.py native
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+### outsider.py js
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+### 04-outsider.sh native
+# rev 9043118, target native
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+### 04-outsider.sh js
+# rev 9043118, target js
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+
+## 10. M-04 initial value of ungated-plumbing(down): bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh (worktree)
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): ungated
+ComputationContext::set_internal_state (TR-147): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::claim_idempotency_in_tx (TR-140): ungated
+Controller::finish_idempotency_in_tx (TR-141): ungated
+Controller::notify_before_commit_in_tx (TR-126): ungated
+Controller::propagate_mutations_in_tx (TR-124): ungated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): ungated
+Controller::register_computation (SC-031): ungated
+Controller::run_in_retryable_framework_transaction (HX-059): ungated
+Scheduler::initialize_all (TR-166): ungated
+Scheduler::initialize_all_with_async_hooks (TR-165): ungated
+Scheduler::new (SC-037): ungated
+Scheduler::new_with_schema (SC-038): ungated
+Scheduler::propagate (TR-168): ungated
+Scheduler::propagate_with_async_hooks (TR-167): ungated
+distinct symbols 17; ungated 17
+
+## 9b. 04-outsider.sh output compared with the worker's outsider-blob.txt (scratch path masked as $S; the worker's file
+##     has an extra 'exit 0' line after each target): no other difference. Verdict lines, js:
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+
+## 10b. Trial run of m04-initial.sh with the M-03 exclusion lifted (M03_EXCLUDE=none), worktree:
+gated symbols: 49
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): ungated
+ComputationContext::set_internal_state (TR-147): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::claim_idempotency_in_tx (TR-140): ungated
+Controller::finish_idempotency_in_tx (TR-141): ungated
+Controller::notify_before_commit_in_tx (TR-126): ungated
+Controller::propagate_mutations_in_tx (TR-124): ungated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): ungated
+Controller::register_computation (SC-031): ungated
+Controller::run_in_retryable_framework_transaction (HX-059): ungated
+Scheduler::initialize_all (TR-166): ungated
+Scheduler::initialize_all_with_async_hooks (TR-165): ungated
+Scheduler::new (SC-037): ungated
+Scheduler::new_with_schema (SC-038): ungated
+Scheduler::propagate (TR-168): ungated
+Scheduler::propagate_with_async_hooks (TR-167): ungated
+with_transaction (HX-043): absent
+distinct symbols 67; ungated 17
+
+## 11. Contract 1 B (5) name lookup rerun by the acceptor (command of additions-facts.txt section (4)), worktree:
+ExternalBlobReadError HX-128
+ERStorage::read_external_blob HX-129
+Controller::read_external_blob HX-130
+ManagedRuntime::settle_external_process HX-131
+ManagedRuntime::no_such_method MISSING
+occurrences of settle_external_process in population-additions.md at 2997531: 0

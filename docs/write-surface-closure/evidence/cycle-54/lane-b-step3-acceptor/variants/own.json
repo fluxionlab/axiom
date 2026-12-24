@@ -1,0 +1,63 @@
+{
+ "files": [
+  "src/filtered_views_cascade_test.mbt",
+  "src/pg_full_stack_transactions_e2e_test.mbt",
+  "src/runtime/external_process_coownership_guard_test.mbt",
+  "src/runtime/v21_row_lock_and_lock_records_test.mbt",
+  "src/runtime/v2_update_policy_pushdown_test.mbt",
+  "src/v21_record_reader_and_policy_test.mbt",
+  "src/v21_related_record_lock_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "T1 the test writer's create_fact asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_write(entity_name, data)\n",
+     "new": "pub async fn TestWriter::create_fact(\n  self : TestWriter,\n  entity_name : String,\n  data : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n"
+    }
+   ]
+  },
+  {
+   "name": "T2 the test writer's create_facts_batch asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::create_facts_batch(\n  self : TestWriter,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  for data in rows {\n    self.derived_guard.check_write(entity_name, data)\n",
+     "new": "pub async fn TestWriter::create_facts_batch(\n  self : TestWriter,\n  entity_name : String,\n  rows : Array[Map[String, @driver.SqlValue]],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  for data in rows {\n"
+    }
+   ]
+  },
+  {
+   "name": "T3 the test writer's update_fact asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::update_fact(\n  self : TestWriter,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_write(entity_name, patch)\n",
+     "new": "pub async fn TestWriter::update_fact(\n  self : TestWriter,\n  entity_name : String,\n  match_exp : @storage.MatchExp,\n  patch : Map[String, @driver.SqlValue],\n) -> Array[@storage.Record] raise RuntimeError {\n  let self = self.controller\n"
+    }
+   ]
+  },
+  {
+   "name": "T6 the test writer's update_relation asks no guard",
+   "edits": [
+    {
+     "file": "src/runtime/test_writer.mbt",
+     "old": "pub async fn TestWriter::update_relation(\n  self : TestWriter,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n  self.derived_guard.check_relation_write(relation_name, properties)\n",
+     "new": "pub async fn TestWriter::update_relation(\n  self : TestWriter,\n  relation_name : String,\n  link_id : String,\n  properties : Map[String, @driver.SqlValue],\n) -> @storage.Record raise RuntimeError {\n  let self = self.controller\n"
+    }
+   ]
+  },
+  {
+   "name": "E1 a business transaction counts what is committed only",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  self.controller.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {",
+     "new": "  self.controller.storage.count(self.controller.driver, entity_name, match_exp~) catch {"
+    }
+   ]
+  }
+ ]
+}

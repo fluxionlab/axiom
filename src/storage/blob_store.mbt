@@ -471,13 +471,57 @@ fn ERStorage::collect_external_blob_thresholds(
 ///|
 /// Returns the active `&ExternalBlobStore` on this storage engine, auto-provisioning
 /// an `InMemoryBlobStore` if none was explicitly bound.
-pub fn ERStorage::ensure_blob_store(self : ERStorage) -> &ExternalBlobStore {
+pub fn ERStorage::ensure_blob_store(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+) -> &ExternalBlobStore {
   match self.blob_store {
     Some(s) => s
     None => {
       let s : &ExternalBlobStore = InMemoryBlobStore::new()
       self.blob_store = Some(s)
       s
+    }
+  }
+}
+
+///|
+/// Errors raised by `ERStorage::read_external_blob` (and the forwarding
+/// `Controller::read_external_blob`).
+#derive(Debug)
+pub(all) suberror ExternalBlobReadError {
+  /// No payload is held at `uri`: either this storage engine has no
+  /// `ExternalBlobStore` bound, or the bound store has nothing stored at `uri`.
+  NotFound(uri~ : String)
+  /// The bound `ExternalBlobStore` raised while reading; carries its error.
+  Store(StorageError)
+}
+
+///|
+/// Reads the payload that `descriptor` refers to from the `ExternalBlobStore`
+/// bound to this storage engine, returning exactly the bytes the store's `get`
+/// returns for `descriptor.uri`.
+///
+/// This is a read-only entry: it never binds a store (unlike the internal
+/// store provisioning used when offloading), never hands the store out, and
+/// does not verify `descriptor.sha256` or `descriptor.byte_length` against the
+/// returned bytes. Raises `ExternalBlobReadError::NotFound` when no store is
+/// bound or the store holds nothing at the URI, and
+/// `ExternalBlobReadError::Store` when the store itself fails.
+pub async fn ERStorage::read_external_blob(
+  self : ERStorage,
+  descriptor : ExternalBlobDescriptor,
+) -> Bytes raise ExternalBlobReadError {
+  match self.blob_store {
+    None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+    Some(store) => {
+      let found = store.get(descriptor.uri) catch {
+        err => raise ExternalBlobReadError::Store(err)
+      }
+      match found {
+        Some(bytes) => bytes
+        None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+      }
     }
   }
 }
@@ -526,7 +570,7 @@ async fn ERStorage::offload_external_blob_fields(
             } else {
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
-                let store = self.ensure_blob_store()
+                let store = self.ensure_blob_store(@kernel.Cap::mint())
                 let desc = store.put(raw)
                 let desc_str = desc.to_json_string()
                 if is_bytes_col {
@@ -549,7 +593,7 @@ async fn ERStorage::offload_external_blob_fields(
             if already_desc {
               out.set(k, v)
             } else if b.length() > max_inline_bytes {
-              let store = self.ensure_blob_store()
+              let store = self.ensure_blob_store(@kernel.Cap::mint())
               let desc = store.put(b)
               let desc_str = desc.to_json_string()
               if is_bytes_col {

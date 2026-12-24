@@ -276,6 +276,7 @@ async test "v2.1 vector distance: compile_find_sql projection, alias/order negat
   sqlite_storage.setup(sqlite_drv)
   let evs : Array[@storage.RecordMutationEvent] = []
   let _ = sqlite_storage.create(
+    @kernel.Cap::mint(),
     sqlite_drv,
     "VecDoc",
     Map([
@@ -388,6 +389,7 @@ async test "v2.1 pgvector real PostgreSQL: include_distance_as exactness, NULL v
     ]
     for d in docs {
       let _ = storage.create(
+        @kernel.Cap::mint(),
         drv,
         "VecDoc",
         Map([
@@ -639,7 +641,13 @@ async test "v2.1 pgvector real PostgreSQL: include_distance_as exactness, NULL v
         ]),
       )
     }
-    let _ = storage.create_batch(drv, "HnswItem", batch_rows, evs)
+    let _ = storage.create_batch(
+      @kernel.Cap::mint(),
+      drv,
+      "HnswItem",
+      batch_rows,
+      evs,
+    )
     let _ = drv.execute("ANALYZE \"HnswItem\"", [])
 
     // Inside a tx with enable_seqscan=off & hnsw.ef_search=10: reproduce recall cliff with Off, restore 10/10 with RelaxedOrder & StrictOrder
@@ -648,7 +656,7 @@ async test "v2.1 pgvector real PostgreSQL: include_distance_as exactness, NULL v
       Int32,
       Int32,
       Int64?,
-    ) = @driver.with_transaction(drv, async fn(tx) {
+    ) = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let _ = tx.execute("SET LOCAL enable_seqscan = off", [])
       let _ = tx.execute("SET LOCAL hnsw.ef_search = 10", [])
 

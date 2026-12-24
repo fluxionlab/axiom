@@ -1,0 +1,10 @@
+///|
+test "acc55 truthy" {
+  for
+    v in [
+      @driver.SqlValue::Null, Bool(true), Bool(false), Int(0L), Int(1L), Int(2L), Int(-1L),
+      Int(-9223372036854775808L), Float(0.0), Float(1.0), Text(""), Text("true"), Text("1"),
+    ] {
+    println("\{@debug.to_string(v)} -> \{@runtime.is_hard_deletion_truthy(v)}")
+  }
+}

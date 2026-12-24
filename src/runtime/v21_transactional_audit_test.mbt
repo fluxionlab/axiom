@@ -3,8 +3,7 @@
 // - 4 multi-frame coalescing rules (Create+Update, Create+Delete net elimination, Update+Update, Update+Delete)
 // - Relation deltas (`is_relation == true`) and internal `_InteractionEvent_`/`_DispatchIdempotency_` filtering
 // - `@secret` and `SecretPii` redaction across `old_record`, `record`, `interaction_ctx`, and raised errors
-// - `TransactionalAuditContext` implementing `RecordReader` (generic + trait object), `create_fact`/`create_facts_batch`
-//   in the same transaction with zero recursion, and explicit `NestedDispatch` rejection
+// - `TransactionalAuditContext` implementing `RecordReader` (generic + trait object) and explicit `NestedDispatch` rejection
 // - Automatic `FullSnapshot` upgrade on `TransactionalAudit` dispatches & business transactions
 // - `run_in_business_transaction` single pre-commit batching, `SAVEPOINT` rollback exclusion,
 //   `Continue` failure exclusion, callback error full rollback, and non-`TransactionalAudit` silence.
@@ -30,13 +29,6 @@ fn build_tx_audit_schema() -> @core.Schema raise Error {
   ])
   let tag = @core.Entity::new("AuditTag", properties=[
     @core.Property::string("label"),
-  ])
-  let audit_log = @core.Entity::new("AuditBatchLog", properties=[
-    @core.Property::string("interaction_name"),
-    @core.Property::string("event_id"),
-    @core.Property::string("user_id", nullable=true),
-    @core.Property::int("delta_count"),
-    @core.Property::string("summary"),
   ])
   let account_tag_rel = @core.Relation::new(
     name=Some("AuditAccountTag"),
@@ -142,7 +134,7 @@ fn build_tx_audit_schema() -> @core.Schema raise Error {
   @core.Schema::compile([
     @core.SchemaModule::new(
       "tx_audit_mod",
-      entities=[account, tag, audit_log],
+      entities=[account, tag],
       relations=[account_tag_rel],
       interactions=[
         audited_multi, audited_step_a, audited_step_b, audited_fail, auto_update,
@@ -182,33 +174,39 @@ async fn run_tx_audit_single_dispatch_suite(
   ctrl.setup()
 
   // Seed existing accounts C (for Update+Update), D (for Update+Delete), and a Tag
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_c")),
-      ("name", @driver.SqlValue::Text("orig_c")),
-      ("balance", @driver.SqlValue::Int(100L)),
-      ("api_key", @driver.SqlValue::Text("SEC_ORIG_C")),
-      ("tax_id", @driver.SqlValue::Text("TAX_ORIG_C")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_d")),
-      ("name", @driver.SqlValue::Text("orig_d")),
-      ("balance", @driver.SqlValue::Int(50L)),
-      ("api_key", @driver.SqlValue::Text("SEC_ORIG_D")),
-      ("tax_id", @driver.SqlValue::Text("TAX_ORIG_D")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AuditTag",
-    Map([
-      ("id", @driver.SqlValue::Text("tag_1")),
-      ("label", @driver.SqlValue::Text("vip")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_c")),
+        ("name", @driver.SqlValue::Text("orig_c")),
+        ("balance", @driver.SqlValue::Int(100L)),
+        ("api_key", @driver.SqlValue::Text("SEC_ORIG_C")),
+        ("tax_id", @driver.SqlValue::Text("TAX_ORIG_C")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_d")),
+        ("name", @driver.SqlValue::Text("orig_d")),
+        ("balance", @driver.SqlValue::Int(50L)),
+        ("api_key", @driver.SqlValue::Text("SEC_ORIG_D")),
+        ("tax_id", @driver.SqlValue::Text("TAX_ORIG_D")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditTag",
+      Map([
+        ("id", @driver.SqlValue::Text("tag_1")),
+        ("label", @driver.SqlValue::Text("vip")),
+      ]),
+    )
 
   ctrl.register_action("AuditedMultiFrame", async fn(wctx, _ictx) {
     // 1. Create + Update -> Create(None, final)
@@ -363,39 +361,6 @@ async fn run_tx_audit_single_dispatch_suite(
       }
       saw_nested_dispatch_err.val = got_nested
 
-      // Write independent audit table rows inside the SAME transaction (no recursion!)
-      let _ = actx.create_fact(
-        "AuditBatchLog",
-        Map([
-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
-          (
-            "user_id",
-            match actx.user_id {
-              Some(u) => @driver.SqlValue::Text(u)
-              None => @driver.SqlValue::Null
-            },
-          ),
-          (
-            "delta_count",
-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
-          ),
-          ("summary", @driver.SqlValue::Text("primary")),
-        ]),
-      )
-      let _ = actx.create_facts_batch("AuditBatchLog", [
-        Map([
-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
-          ("user_id", @driver.SqlValue::Null),
-          (
-            "delta_count",
-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
-          ),
-          ("summary", @driver.SqlValue::Text("batch-1")),
-        ]),
-      ])
-
       if fail_audit_callback.val {
         raise @runtime.RuntimeError::ActionFailed(
           interaction=actx.interaction_name,
@@ -428,11 +393,13 @@ async fn run_tx_audit_single_dispatch_suite(
   assert_eq(captured_calls.val, 0)
 
   // Reset acc_c balance back to 100L before the multi-frame dispatch
-  let _ = ctrl.update_fact(
-    "AuditAccount",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
-    Map([("balance", @driver.SqlValue::Int(100L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "AuditAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
+      Map([("balance", @driver.SqlValue::Int(100L))]),
+    )
 
   // Dispatch AuditedMultiFrame with idempotency key and secret payload
   let ictx = @runtime.InteractionContext::new(
@@ -526,16 +493,12 @@ async fn run_tx_audit_single_dispatch_suite(
     Some(@driver.SqlValue::Text("updated")),
   )
 
-  // Verify audit table rows were committed atomically (primary + batch-1 = 2)
-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
-
   // Replayed idempotent dispatch MUST NOT re-trigger audit callback
   let replay_res = ctrl.dispatch("AuditedMultiFrame", ictx)
   assert_eq(replay_res.outcome, Some(@runtime.DispatchOutcome::Replayed))
   assert_eq(captured_calls.val, 1)
-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
 
-  // Negative control: audit callback raising error rolls back BOTH business writes AND audit rows,
+  // Negative control: audit callback raising error rolls back the business writes,
   // and sanitizes leaked secret text from error!
   fail_audit_callback.val = true
   ctrl.register_action("AuditedStepA", async fn(wctx, _ictx) {
@@ -561,7 +524,7 @@ async fn run_tx_audit_single_dispatch_suite(
   }
   assert_true(saw_audit_rollback_err)
   assert_true(err_msg_clean)
-  // Both business mutation (balance 777) and audit log inserts were rolled back!
+  // The business mutation (balance 777) was rolled back!
   let acc_c_after_rb = ctrl
     .find_one(
       "AuditAccount",
@@ -569,7 +532,6 @@ async fn run_tx_audit_single_dispatch_suite(
     )
     .unwrap()
   assert_eq(acc_c_after_rb.get("balance"), Some(@driver.SqlValue::Int(350L)))
-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
 }
 
 ///|
@@ -581,21 +543,28 @@ async fn run_tx_audit_business_tx_suite(
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_x")),
-      ("name", @driver.SqlValue::Text("v1")),
-      ("balance", @driver.SqlValue::Int(10L)),
-      ("api_key", @driver.SqlValue::Text("BT_SECRET_1")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("bt_x")),
+        ("name", @driver.SqlValue::Text("v1")),
+        ("balance", @driver.SqlValue::Int(10L)),
+        ("api_key", @driver.SqlValue::Text("BT_SECRET_1")),
+      ]),
+    )
 
-  ctrl.register_action("AutoUpdate", async fn(wctx, _ictx) {
+  ctrl.register_action("AutoUpdate", async fn(wctx, ictx) {
     let _ = wctx.update_fact(
       "AuditAccount",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
-      Map([("balance", @driver.SqlValue::Int(15L))]),
+      Map([
+        (
+          "balance",
+          ictx.payload.get("balance").unwrap_or(@driver.SqlValue::Int(15L)),
+        ),
+      ]),
     )
   })
   ctrl.register_action("AuditedStepA", async fn(wctx, ictx) {
@@ -668,13 +637,19 @@ async fn run_tx_audit_business_tx_suite(
   let bt_inter_names : Array[String] = []
   let bt_name_seen : Ref[String?] = Ref(None)
   let bt_user_seen : Ref[String?] = Ref(None)
+  // What the callback reads through its context, before the outer COMMIT.
+  let bt_row_read : Ref[@storage.Record?] = Ref(None)
   let fail_bt_audit : Ref[Bool] = Ref(false)
 
   ctrl.register_transactional_audit_callback(
-    async fn(actx) {
+    actx => {
       bt_audit_calls.val = bt_audit_calls.val + 1
       bt_name_seen.val = actx.business_transaction_name
       bt_user_seen.val = actx.user_id
+      bt_row_read.val = actx.find_one(
+        "AuditAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
+      )
       bt_deltas.clear()
       for d in actx.deltas {
         bt_deltas.push(d)
@@ -683,19 +658,6 @@ async fn run_tx_audit_business_tx_suite(
       for n in actx.interaction_names {
         bt_inter_names.push(n)
       }
-      let _ = actx.create_fact(
-        "AuditBatchLog",
-        Map([
-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
-          ("user_id", @driver.SqlValue::Text(actx.user_id.unwrap_or(""))),
-          (
-            "delta_count",
-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
-          ),
-          ("summary", @driver.SqlValue::Text("bt-audit")),
-        ]),
-      )
       if fail_bt_audit.val {
         raise @runtime.RuntimeError::ActionFailed(
           interaction=actx.interaction_name,
@@ -743,19 +705,21 @@ async fn run_tx_audit_business_tx_suite(
   )
   assert_eq(bt_audit_calls.val, 0)
 
-  // Case C: Multi-step BT with direct write + AuditedStepA + rolled-back SAVEPOINT + Continue soft-failure + AuditedStepB
+  // Case C: Multi-step BT with AutoUpdate + AuditedStepA + rolled-back SAVEPOINT + Continue soft-failure + AuditedStepB
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(
       name="bt_full_batch",
       on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
     ),
     async fn(bt) {
-      // Direct write updates bt_x balance 15 -> 20
-      let _ = bt.update_fact(
-        "AuditAccount",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
-        Map([("balance", @driver.SqlValue::Int(20L))]),
+      // AutoUpdate, not audited itself, updates bt_x balance 15 -> 20
+      let r0 = bt.dispatch(
+        "AutoUpdate",
+        @runtime.InteractionContext::new(
+          payload=Map([("balance", @driver.SqlValue::Int(20L))]),
+        ),
       )
+      assert_true(r0.error is None)
       // AuditedStepA updates bt_x -> (v3, 30) and creates bt_temp
       let r1 = bt.dispatch(
         "AuditedStepA",
@@ -805,13 +769,18 @@ async fn run_tx_audit_business_tx_suite(
   assert_eq(bt_name_seen.val, Some("bt_full_batch"))
   assert_eq(bt_user_seen.val, Some("bt_actor"))
   assert_eq(bt_inter_names, ["AuditedStepA", "AuditedStepB"])
+  // The callback reads inside the transaction: it sees what AuditedStepB wrote,
+  // which another connection cannot see before COMMIT (it reads the name v1).
+  let row_read = bt_row_read.val.unwrap()
+  assert_eq(row_read.get("name"), Some(@driver.SqlValue::Text("v4")))
+  assert_eq(row_read.get("balance"), Some(@driver.SqlValue::Int(40L)))
   // Only bt_x survives in deltas! bt_temp eliminated, bt_sp_ghost & bt_continue_ghost excluded!
   assert_eq(bt_deltas.length(), 1)
   let dx = bt_deltas[0]
   assert_eq(dx.record_name, "AuditAccount")
   assert_eq(dx.record_id, "bt_x")
   assert_eq(dx.kind, @core.MutationEventKind::Update)
-  // First-frame old_record captured BEFORE direct write (v1, 15L) with secret redacted!
+  // First-frame old_record captured BEFORE AutoUpdate (v1, 15L) with secret redacted!
   let dx_old = dx.old_record.unwrap()
   let dx_new = dx.record.unwrap()
   assert_eq(dx_old.get("name"), Some(@driver.SqlValue::Text("v1")))
@@ -821,7 +790,6 @@ async fn run_tx_audit_business_tx_suite(
   )
   assert_eq(dx_new.get("name"), Some(@driver.SqlValue::Text("v4")))
   assert_eq(dx_new.get("balance"), Some(@driver.SqlValue::Int(40L)))
-  assert_eq(ctrl.count("AuditBatchLog"), 1L)
 
   // Case D: Audit callback error rolls back the ENTIRE outer business transaction!
   fail_bt_audit.val = true
@@ -842,7 +810,7 @@ async fn run_tx_audit_business_tx_suite(
     _ => fail("expected ActionFailed rollback")
   }
   assert_true(saw_bt_rb)
-  // bt_x remains (v4, 40L), bt_temp was NOT created, AuditBatchLog count remains 1L
+  // bt_x remains (v4, 40L), bt_temp was NOT created
   let x_after = ctrl
     .find_one(
       "AuditAccount",
@@ -857,7 +825,6 @@ async fn run_tx_audit_business_tx_suite(
     )
     is None,
   )
-  assert_eq(ctrl.count("AuditBatchLog"), 1L)
 }
 
 ///|

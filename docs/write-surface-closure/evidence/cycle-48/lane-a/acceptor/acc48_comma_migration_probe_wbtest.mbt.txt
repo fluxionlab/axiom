@@ -1,0 +1,20 @@
+// Cycle 48 lane A acceptor probe (not part of src/, migration package white
+// box, uses the helpers of async_task_table_target_identity_migration_wbtest.mbt):
+// `pp_async` is declared on `Properties(Acct, [name, note])`; the engine's
+// definition lists one column written "name,note"; then a migration removes
+// `pp_async`. Compared with the definition written as declared.
+
+///|
+async test "acc48 comma migration probe: a definition whose single column is written name,note, then pp_async is removed" {
+  for defined in [["name,note"], ["name", "note"]] {
+    let (on_sqlite, on_pg) = tidm_run_on_both(
+      "acc48_comma_mig",
+      fn() raise Error { tidm_schema(Some(["name", "note"])) },
+      defined,
+      fn() raise Error { tidm_schema(None) },
+    )
+    println("ACC48-COMMA-MIG defined=" + @debug.to_string(defined))
+    println("  sqlite " + @debug.to_string(on_sqlite))
+    println("  pg " + @debug.to_string(on_pg))
+  }
+}

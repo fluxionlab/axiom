@@ -1,0 +1,309 @@
+## commit
+$ git rev-parse --short HEAD; git rev-parse --short d9076f6; git diff --stat d9076f6 HEAD -- src README.mbt.md; echo src-and-readme-diff-vs-step-done
+d9076f6
+d9076f6
+src-and-readme-diff-vs-step-done
+[exit 0]
+
+$ git diff --stat aefaae5 d9076f6 -- src README.mbt.md
+ README.mbt.md                  | 378 ++++++++++++++++++++++++---------
+ src/facade.mbt                 |  23 --
+ src/pkg.generated.mbti         |   2 -
+ src/runtime/controller.mbt     | 468 -----------------------------------------
+ src/runtime/pkg.generated.mbti |   7 -
+ src/runtime/test_writer.mbt    | 442 +++++++++++++++++++++++++++++++++++---
+ 6 files changed, 696 insertions(+), 624 deletions(-)
+[exit 0]
+
+## interface hygiene: moon info && moon fmt leave the tree unchanged
+$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+moon-exit=0
+status-done
+[exit 0]
+
+## .mbti lines changed since the dispatch commit aefaae5
+$ git diff aefaae5 d9076f6 -- 'src/*pkg.generated.mbti' 'src/pkg.generated.mbti' 'src/*/*/pkg.generated.mbti' | grep -E '^([-+][^-+]|\+\+\+ )'
++++ b/src/pkg.generated.mbti
+-pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
+-pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
++++ b/src/runtime/pkg.generated.mbti
+-pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+-pub async fn Controller::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+-pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+[exit 0]
+
+## test-support boundary (contract 1 B (5) rows of the test-support entry; D-07)
+### (i) the capability package is under internal/ and exposes only the abstract TestCap and TestCap::mint (R-01)
+$ git ls-files src/internal/test_support; cat src/internal/test_support/pkg.generated.mbti | grep -vE '^(//|$)'
+src/internal/test_support/moon.pkg
+src/internal/test_support/pkg.generated.mbti
+src/internal/test_support/test_support.mbt
+package "fluxionlab/axiom/internal/test_support"
+type TestCap
+pub fn TestCap::mint() -> Self
+[exit 0]
+
+### (ii) the acquiring signature carries @test_support.TestCap (B (3)); TestWriter is abstract
+$ grep -nE 'test_writer|^type TestWriter|^pub.*TestWriter' src/runtime/pkg.generated.mbti
+436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+810:type TestWriter
+811:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+812:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+813:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+814:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+815:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+816:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+817:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+[exit 0]
+
+$ echo acquirer-lines-without-TestCap=$(grep -nE 'Controller::test_writer' src/runtime/pkg.generated.mbti | grep -vc '@test_support\.TestCap')
+acquirer-lines-without-TestCap=0
+[exit 0]
+
+### (iii) imports of internal/test_support: only runtime in its main import block (B (6)); other packages only in for "test" / "wbtest"
+$ python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/imports.py; echo main-blocks-outside-runtime=$(python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+src/async_computations/moon.pkg block: test
+src/async_computations/moon.pkg block: wbtest
+src/computations/moon.pkg block: test
+src/migration/moon.pkg block: test
+src/migration/moon.pkg block: wbtest
+src/moon.pkg block: test
+src/runtime/moon.pkg block: main
+main-blocks-outside-runtime=0
+[exit 0]
+
+$ grep -l 'internal/test_support' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti)
+src/runtime/pkg.generated.mbti
+[exit 0]
+
+### (iv) B (4) leak forms for TestCap and TestWriter in the non-internal .mbti (each 0, except the one acquirer returning TestWriter)
+$ echo returns-TestCap=$(grep -cE -- '-> *(@test_support\.)?TestCap([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | awk -F: '{n+=$NF} END{print n+0}')
+returns-TestCap=0
+[exit 0]
+
+$ echo field-typed=$(grep -hE '^[[:space:]]+(mut )?[[:alnum:]_]+ *: .*(TestCap|TestWriter)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' ')
+field-typed=0
+[exit 0]
+
+$ echo inside-function-type=$(grep -hE 'TestCap|TestWriter' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | sed -E 's/^pub (async )?fn [^(]+\(//' | grep -cE '\([^()]*(TestCap|TestWriter)[^()]*\) *(async )?->|async \([^()]*(TestCap|TestWriter)')
+inside-function-type=0
+[exit 0]
+
+$ echo in-open-trait=$(awk '/^pub\(open\) trait/{f=1} f&&/^}/{f=0} f&&/TestCap|TestWriter/{print}' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' ')
+in-open-trait=0
+[exit 0]
+
+$ echo using-or-reexport=$(grep -hE 'using' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | grep -cE 'test_support|TestCap|TestWriter')
+using-or-reexport=0
+[exit 0]
+
+$ echo returns-TestWriter=$(grep -hE -- '-> *(@runtime\.)?TestWriter([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' '); grep -nE -- '-> *(@runtime\.)?TestWriter([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti)
+returns-TestWriter=1
+src/runtime/pkg.generated.mbti:436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+[exit 0]
+
+$ echo other-mentions-outside-runtime=$(grep -lE 'TestCap|TestWriter' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | grep -vc '^src/runtime/')
+other-mentions-outside-runtime=0
+[exit 0]
+
+### (v) the seven Controller direct writes and the two ManagedRuntime forwards are in no .mbti; TestWriter keeps the deleted signatures
+$ grep -nE '^pub async fn (Controller::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)|ManagedRuntime::(create_fact|create_facts_batch))\(' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti); echo deleted-lines-left=$(grep -hcE '^pub async fn (Controller::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)|ManagedRuntime::(create_fact|create_facts_batch))\(' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | awk '{n+=$1} END{print n+0}')
+deleted-lines-left=0
+[exit 0]
+
+$ diff <(git show 652d219:src/runtime/pkg.generated.mbti | grep -E '^pub async fn Controller::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(' | sed 's/Controller:://' | sort) <(grep -E '^pub async fn TestWriter::' src/runtime/pkg.generated.mbti | sed 's/TestWriter:://' | sort) && echo identical-7
+identical-7
+[exit 0]
+
+### (vi) the TestWriter bodies are the deleted Controller bodies moved in (only the receiver lines differ)
+$ python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/move_compare.py 652d219 d9076f6 | tail -3
+
+allowed removed lines 14, allowed added lines 21, OTHER 0
+Controller definitions of the seven methods left at d9076f6: 0
+[exit 0]
+
+$ python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/move_compare.py 652d219 d9076f6 --mutate | grep -E '^OTHER|^allowed'
+OTHER: -  self.derived_guard.check_write(entity_name, patch)
+allowed removed lines 14, allowed added lines 21, OTHER 1
+[exit 0]
+
+## D-02 leak forms and Cap shapes for @kernel.Cap (unchanged by this step)
+$ bash docs/write-surface-closure/evidence/cycle-27/acceptance/mbti_checks.sh $PWD d9076f6
+non-internal mbti at d9076f6:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 65
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+  src/runtime/pkg.generated.mbti: pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+  … plus 46 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+358:pub struct Controller {
+359-  schema : @core.Schema
+360-  derived_guard : DerivedFieldGuard
+361-  config : ControllerConfig
+362-  // private fields
+363-}
+377:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+404:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+435:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
+# HEAD d9076f6 (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      65
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  54 Self, @kernel.Cap, 
+   1 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+   1 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+   1 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+
+## contract 1 B (5): every pub line added since e225a67 has a population row
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh d9076f6 | grep -cE ' MISSING$'; bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh d9076f6 | sed -n '1,4p'
+0
+# rev d9076f6
+non-internal .mbti files: 9
+added lines: 89
+## added lines that are not pub lines (printed for inspection)
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh d9076f6 | grep -E '^(Controller::test_writer|TestWriter::)'
+Controller::test_writer HX-132
+TestWriter::create_fact HX-133
+TestWriter::create_facts_batch HX-134
+TestWriter::create_relation HX-137
+TestWriter::delete_fact HX-136
+TestWriter::delete_relation HX-139
+TestWriter::update_fact HX-135
+TestWriter::update_relation HX-138
+[exit 0]
+
+## contract 3 class B with rules 1-5 and the screening table: see evidence/cycle-40/lane-a/rev_compare.py / rev-compare.txt (run separately)
+## ungated storage symbols (contract 1 B (2)(3), M-03) and outsider attacks (contract 1 A (1)-(3), test-support boundary)
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh d9076f6 | tail -1
+ungated-storage-symbols: 0
+[exit 0]
+
+$ diff docs/write-surface-closure/evidence/cycle-34/outsider.py /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-c34.py | grep -c '^[<>]'
+2
+[exit 0]
+
+$ python3 -B /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-c34.py d9076f6 native 2>&1 | tail -2
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+[exit 0]
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-a/acceptor/outsider_ts.py $PWD d9076f6 native /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-ts-native 2>&1 | tail -6
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-ts-native/outsider/src/x/moon.pkg:2:3 ]
+    |    │
+    |  2 │   "fluxionlab/axiom/storage",
+    |    │   ─────────────┬────────────  
+    |    │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/storage'
+# summary: 4/4 as expected
+[exit 0]
+
+$ python3 -B /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-c34.py d9076f6 js 2>&1 | tail -2
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+[exit 0]
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-a/acceptor/outsider_ts.py $PWD d9076f6 js /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-ts-js 2>&1 | tail -6
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates/outsider-ts-js/outsider/src/x/moon.pkg:2:3 ]
+    |    │
+    |  2 │   "fluxionlab/axiom/storage",
+    |    │   ─────────────┬────────────  
+    |    │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/storage'
+# summary: 4/4 as expected
+[exit 0]
+
+## population.md unchanged by this lane
+$ git diff --stat aefaae5 HEAD -- docs/write-surface-closure/population.md; echo population-diff-done
+population-diff-done
+[exit 0]
+

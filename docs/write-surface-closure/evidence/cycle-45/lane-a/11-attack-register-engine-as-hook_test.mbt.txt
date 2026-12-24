@@ -1,0 +1,16 @@
+// Outsider attack (root package test file, i.e. outside async_computations):
+// register an AsyncComputationEngine directly as a controller's lifecycle hook,
+// bypassing `attach`. After the rework this must not compile.
+
+///|
+test "attack: register the engine itself as a lifecycle hook" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("attack_hook", entities=[
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  ctrl.register_async_hook(engine)
+}

@@ -1,0 +1,6 @@
+   17.0  unchanged source: PASSES, 0 failing of 62 in the 3 selected files
+   19.1  2 trees ready, 2 variants
+  132.9  caught z07 a number that is part of the key is not found by: 1 failing of 1137 (whole native suite, 98s)
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+  215.6  PASSES z09 a row without a number takes any: 0 failing of 1137 (whole native suite, 181s)
+  215.6  done: 1 PASSES, 1 caught

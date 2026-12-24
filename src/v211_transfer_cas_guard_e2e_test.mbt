@@ -273,6 +273,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
   // Flow 1 + Flow 3: User concurrent version CAS edge + Webhook double-HostSnapshot edge
   // ---------------------------------------------------------------------------
   let ord_user_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
       Map([
@@ -402,6 +403,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
   //         fence_guard=Inherit -> payload.generation_fence)
   // ---------------------------------------------------------------------------
   let ord_timer_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
       Map([
@@ -519,6 +521,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
   // Flow 2b: Real ScheduledTriggerSpec fence re-arming & stale-fence safety
   // ---------------------------------------------------------------------------
   let ord_rearm_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
       Map([
@@ -529,14 +532,16 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     .id()
     .unwrap()
   // Advance generation_fence (10 -> 11) and extend due_at_ms to 9000L
-  let _ = ctrl.update_fact(
-    "HeteroCasOrder",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ord_rearm_id)),
-    Map([
-      ("generation_fence", @axiom.SqlValue::Int(11L)),
-      ("due_at_ms", @axiom.SqlValue::Int(9000L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "HeteroCasOrder",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ord_rearm_id)),
+      Map([
+        ("generation_fence", @axiom.SqlValue::Int(11L)),
+        ("due_at_ms", @axiom.SqlValue::Int(9000L)),
+      ]),
+    )
   // Draining at old due_at_ms=6000L fires nothing; stale fence 10L is rejected by RSM
   let early_out = managed.drain_due_triggers(now_ms=Some(6000L))
   assert_eq(early_out.length(), 0)

@@ -193,7 +193,9 @@ async fn run_secret_pii_runtime_channels_and_erasure(
       assert_eq(r.get("oauth_token"), None)
     }
   }
-  let ie_rows = ctrl.storage.find(driver, @core.interaction_event_entity_name)
+  let ie_rows = ctrl
+    .storage(@kernel.Cap::mint())
+    .find(driver, @core.interaction_event_entity_name)
   assert_eq(ie_rows.length(), 1)
   let ie_payload = match ie_rows[0].get("payload_json") {
     Some(@driver.SqlValue::Text(s)) => s
@@ -290,7 +292,8 @@ async fn run_secret_pii_runtime_channels_and_erasure(
     @runtime.PiiErasureMode::Pseudonymize("anon-token"),
   )
   assert_eq(pseudo_report.fact_rows_pseudonymized, 1)
-  let raw_after_pseudo = ctrl.storage
+  let raw_after_pseudo = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "Customer",
@@ -318,7 +321,9 @@ async fn run_secret_pii_runtime_channels_and_erasure(
   )
   assert_eq(erase_report.fact_rows_erased, 1)
   assert_eq(
-    ctrl.storage.find_one(
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .find_one(
       driver,
       "Customer",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c_alice")),

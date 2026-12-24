@@ -1,0 +1,15 @@
+A53N Sqlite fresh setup, both declared: failed: InstallFailed(   phase="controller_setup",   message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"duplicate column name: fk_p_id\",\n    ),\n  ),\n)). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).", )
+A53N Sqlite computed relation, fact: migrated; before [Some(Text("mine"))]; after [Some(Text("rec_2"))], peer rec_2
+A53N Postgres fresh setup, both declared: failed: InstallFailed(   phase="controller_setup",   message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"42701\"),\n      message=\"column \\\"fk_p_id\\\" specified more than once\",\n    ),\n  ),\n)). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).", )
+A53N Sqlite property first, then both, computed false: migrated; before [Some(Text("mine"))]; linked; after [Some(Text("rec_2"))], peer rec_2
+A53N Postgres computed relation, fact: migrated; before [Some(Text("mine"))]; after [Some(Text("rec_2"))], peer rec_2
+A53N Sqlite plain relation, computed property: migrated; before [Some(Text("derived"))]; after [Some(Text("rec_2"))], peer rec_2
+A53N Postgres property first, then both, computed false: migrated; before [Some(Text("mine"))]; linked; after [Some(Text("rec_2"))], peer rec_2
+A53N Sqlite property first, then both, computed true: migrated; before [Some(Text("mine"))]; DerivedFieldWriteForbidden(entity="Lk", field="*"); after [Some(Text("mine"))], peer rec_2
+A53N Postgres plain relation, computed property: migrated; before [Some(Text("derived"))]; after [Some(Text("rec_2"))], peer rec_2
+A53N Postgres property first, then both, computed true: migrated; before [Some(Text("mine"))]; DerivedFieldWriteForbidden(entity="Lk", field="*"); after [Some(Text("mine"))], peer rec_2
+A53N Sqlite relation first, then both, computed false: migrated; before [Some(Null)]; linked; after [Some(Text("rec_2"))], peer rec_2
+A53N Postgres relation first, then both, computed false: migrated; before [Some(Null)]; linked; after [Some(Text("rec_2"))], peer rec_2
+A53N Sqlite relation first, then both, computed true: migrated; before [Some(Null)]; DerivedFieldWriteForbidden(entity="Lk", field="*"); after [Some(Null)], peer rec_2
+A53N Postgres relation first, then both, computed true: migrated; before [Some(Null)]; DerivedFieldWriteForbidden(entity="Lk", field="*"); after [Some(Null)], peer rec_2
+Total tests: 2, passed: 2, failed: 0.

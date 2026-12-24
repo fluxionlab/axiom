@@ -1,0 +1,72 @@
+== native
+LENT SQLite computation at=phase 1 | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+NESTED SQLite at=phase 1 | outer false | results PutLate | nested true;audit of PutLate;post_commit of PutLate | rows  | host  | top(echo=late)  | events 0
+OTHER SQLite negative max_retries, caught, Abort | committed | rows late | host  | top(echo=late) 
+NESTED PostgreSQL at=phase 1 | outer false | results PutLate | nested true;audit of PutLate;post_commit of PutLate | rows  | host  | top(echo=late)  | events 0
+LENT PostgreSQL computation at=phase 1 | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+OTHER SQLite timeout around a dispatch, Continue | committed:  timed out; again true results PutLate | rows box,late,late | host  | top(echo=late) 
+LENT SQLite computation at=after_dispatch | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+OTHER PostgreSQL negative max_retries, caught, Abort | committed | rows late | host  | top(echo=late) 
+LENT PostgreSQL computation at=after_dispatch | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite computation at=before_commit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+OTHER PostgreSQL timeout around a dispatch, Continue | committed:  timed out; again true results PutLate | rows box,late,late | host  | top(echo=late) 
+LENT PostgreSQL computation at=before_commit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite computation at=audit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=audit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite computation at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL computation at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite computation at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL computation at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite computation at=body | committed, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=body | committed, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite action at=phase 1 | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=phase 1 | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after_dispatch | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after_dispatch | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=before_commit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=before_commit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=audit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=audit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=body | committed, 4 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=body | committed, 4 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+Total tests: 3, passed: 3, failed: 0.
+== js
+LENT SQLite computation at=phase 1 | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+NESTED SQLite at=phase 1 | outer false | results PutLate | nested true;audit of PutLate;post_commit of PutLate | rows  | host  | top(echo=late)  | events 0
+OTHER SQLite negative max_retries, caught, Abort | committed | rows late | host  | top(echo=late) 
+NESTED PostgreSQL at=phase 1 | outer false | results PutLate | nested true;audit of PutLate;post_commit of PutLate | rows  | host  | top(echo=late)  | events 0
+OTHER SQLite timeout around a dispatch, Continue | committed:  timed out; again true results PutLate | rows box,late,late | host  | top(echo=late) 
+LENT PostgreSQL computation at=phase 1 | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+OTHER PostgreSQL negative max_retries, caught, Abort | committed | rows late | host  | top(echo=late) 
+LENT SQLite computation at=after_dispatch | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=after_dispatch | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+OTHER PostgreSQL timeout around a dispatch, Continue | committed:  timed out; again true results PutLate | rows box,late,late | host  | top(echo=late) 
+LENT SQLite computation at=before_commit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=before_commit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite computation at=audit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=audit | dispatched, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite computation at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL computation at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite computation at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL computation at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite computation at=body | committed, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT PostgreSQL computation at=body | committed, 4 mutations | written | rows box | host boxes=1 echo=late | top(echo=late) hosts=0
+LENT SQLite action at=phase 1 | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=phase 1 | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after_dispatch | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after_dispatch | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=before_commit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=before_commit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=audit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=audit | dispatched, 5 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after_commit | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=after | dispatched, 4 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows box | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT SQLite action at=body | committed, 4 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+LENT PostgreSQL action at=body | committed, 4 mutations | written | rows box,kept | host boxes=1 echo=now | top(echo=late) hosts=0
+Total tests: 3, passed: 3, failed: 0.

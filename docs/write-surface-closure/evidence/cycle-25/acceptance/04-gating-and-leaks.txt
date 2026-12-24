@@ -1,0 +1,73 @@
+# 44 names from population.md section 3 rows SW-001..SW-044 (symbol column), each looked up in src/storage/pkg.generated.mbti at aeb6e9c
+GATED atomic_compare_and_set
+GATED atomic_compare_and_set_global
+GATED atomic_compare_and_set_global_in_tx
+GATED atomic_compare_and_set_in_tx
+GATED atomic_delta
+GATED atomic_delta_in_tx
+GATED atomic_increment
+GATED atomic_increment_global
+GATED atomic_increment_global_in_tx
+GATED atomic_increment_in_tx
+GATED claim_dispatch_idempotency_in_tx
+GATED compare_and_set_record
+GATED compare_and_set_record_in_tx
+GATED compare_and_set_relation
+GATED compare_and_set_relation_in_tx
+GATED create
+GATED create_batch
+GATED create_batch_in_tx
+GATED create_in_tx
+GATED create_relation
+GATED create_relation_in_tx
+GATED create_with_relations
+GATED create_with_relations_in_tx
+GATED delete
+GATED delete_beyond_cap_window_in_tx
+GATED delete_dispatch_idempotency_entries_in_tx
+GATED delete_in_tx
+GATED delete_relation
+GATED delete_relation_in_tx
+GATED ensure_record_by_key_in_tx
+GATED finish_dispatch_idempotency_in_tx
+GATED lock_global_key_in_tx
+GATED set_global_value
+GATED set_global_value_in_tx
+GATED update
+GATED update_in_tx
+GATED update_relation
+GATED update_relation_by_id
+GATED update_relation_by_id_in_tx
+GATED update_relation_in_tx
+GATED update_with_relations
+GATED update_with_relations_in_tx
+GATED upsert_by_key
+GATED upsert_by_key_in_tx
+# gated set (lines 'pub ... fn ERStorage::x(Self, @kernel.Cap, ...') == SW-44 names: gated-set-equals-SW44
+# removed baseline lines (git diff e225a67..HEAD, non-internal mbti) minus the 4 M-01 atomic methods == SW-44; old vs new signatures differ only by the inserted '@kernel.Cap, ': only-cap-inserted
+# added lines: 45 = 44 'pub' (all SW rows in population.md) + 1 import line
+# D-02 forms over 9 non-internal mbti: only src/storage mentions kernel (45 lines = 44 method signatures with 'Self, @kernel.Cap, ' + import); no return, field, callback, pub(open) trait, using
+
+# Cap::mint() sites in src/storage (non-test) and their enclosing declarations
+src/storage/atomic.mbt:429 -> 421: pub async fn ERStorage::atomic_increment(
+src/storage/atomic.mbt:694 -> 682: pub async fn ERStorage::atomic_compare_and_set(
+src/storage/atomic.mbt:717 -> 709: pub async fn ERStorage::atomic_increment_global_in_tx(
+src/storage/atomic.mbt:734 -> 726: pub async fn ERStorage::atomic_increment_global(
+src/storage/atomic.mbt:754 -> 743: pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
+src/storage/atomic.mbt:776 -> 766: pub async fn ERStorage::atomic_compare_and_set_global(
+src/storage/concurrency_primitives.mbt:475 -> 459: pub async fn ERStorage::compare_and_set_record(
+src/storage/concurrency_primitives.mbt:771 -> 756: pub async fn ERStorage::compare_and_set_relation(
+src/storage/concurrency_primitives.mbt:1490 -> 1478: pub async fn ERStorage::upsert_by_key(
+src/storage/concurrency_primitives.mbt:1949 -> 1936: pub async fn ERStorage::atomic_delta(
+src/storage/er_storage.mbt:5197 -> 5186: pub async fn ERStorage::create(
+src/storage/er_storage.mbt:5227 -> 5216: pub async fn ERStorage::create_batch(
+src/storage/er_storage.mbt:5259 -> 5246: pub async fn ERStorage::update(
+src/storage/er_storage.mbt:5291 -> 5280: pub async fn ERStorage::delete(
+src/storage/er_storage.mbt:5322 -> 5309: pub async fn ERStorage::create_relation(
+src/storage/er_storage.mbt:5354 -> 5342: pub async fn ERStorage::delete_relation(
+src/storage/relation_writes.mbt:705 -> 693: pub async fn ERStorage::update_relation(
+src/storage/relation_writes.mbt:803 -> 791: pub async fn ERStorage::update_relation_by_id(
+src/storage/relation_writes.mbt:1587 -> 1576: pub async fn ERStorage::create_with_relations(
+src/storage/relation_writes.mbt:1881 -> 1869: pub async fn ERStorage::update_with_relations(
+
+# kernel occurrences in non-test, non-internal src: 147 lines = 44 '_cap : @kernel.Cap,' params (all inside the 44 SW definitions) + 102 '@kernel.Cap::mint()' call arguments + 1 unrelated doc comment (compliance.mbt:1296 'erasure kernel')

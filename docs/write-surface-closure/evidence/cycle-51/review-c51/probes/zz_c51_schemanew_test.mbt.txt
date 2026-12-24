@@ -1,0 +1,7 @@
+///|
+test "z51 Schema::new with one sequence name twice" {
+  let seq = fn(r : String) { @axiom.ScopedSequenceSpec::new(name="shared", scope=z51_scope("tenant"), step=if r == "InvA" { 1L } else { 2L }) }
+  let mk = fn(r : String) { @axiom.Entity::new(r, properties=[@axiom.Property::string("tenant"), @axiom.Property::int("no", nullable=true, computation=Some(@axiom.ComputationSpec::ScopedSequence(seq(r))))]) }
+  let out = try { let _ = @axiom.Schema::new(entities=[mk("InvA"), mk("InvB")]); "accepted" } catch { e => "REFUSED " + @debug.to_string(e) }
+  println("Schema::new inline: " + out)
+}

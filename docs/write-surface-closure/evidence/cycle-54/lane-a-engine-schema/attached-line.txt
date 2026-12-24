@@ -1,0 +1,11 @@
+# src/given_values_changed_later_test.mbt with the line engine.attach(ctrl), product code of the fix
+## as it is: moon test --target native src/given_values_changed_later_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+## as it is: moon test --target js src/given_values_changed_later_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+## fail_outbox reads the caller's list (secret_values.copy() -> secret_values): moon test --target native src/given_values_changed_later_test.mbt
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:758 ("a secret taken from the list after a failure was reported is not stored") failed: src/given_values_changed_later_test.mbt:780:3-780:51@fluxionlab/axiom FAILED: `"reported true, secret true" != "reported true, secret false"`
+Total tests: 7, passed: 6, failed: 1.
+## fail_outbox reads the caller's list (secret_values.copy() -> secret_values): moon test --target js src/given_values_changed_later_test.mbt
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:758 ("a secret taken from the list after a failure was reported is not stored") failed: src/given_values_changed_later_test.mbt:780:3-780:51@fluxionlab/axiom FAILED: `"reported true, secret true" != "reported true, secret false"`
+Total tests: 7, passed: 6, failed: 1.

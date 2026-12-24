@@ -1,0 +1,11 @@
+round 1 native: Total tests: 6, passed: 6, failed: 0.
+round 1 js: Total tests: 6, passed: 6, failed: 0.
+round 2 native: Total tests: 6, passed: 6, failed: 0.
+round 2 js: Total tests: 6, passed: 6, failed: 0.
+round 3 native: Total tests: 6, passed: 6, failed: 0.
+round 3 js: Total tests: 6, passed: 6, failed: 0.
+round 4 native: Total tests: 6, passed: 6, failed: 0.
+round 4 js: Total tests: 6, passed: 6, failed: 0.
+round 5 native: Total tests: 6, passed: 6, failed: 0.
+round 5 js: Total tests: 6, passed: 6, failed: 0.
+exit 0

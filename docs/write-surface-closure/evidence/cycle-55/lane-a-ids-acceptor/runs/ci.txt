@@ -1,0 +1,44 @@
+ci.sh on the trial merge a5948f18 (f3688598 + a4ecbf72 + 2a58aec5, no conflict); src tree a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+start 2026-12-23 16:01:27 head a5948f18701fe34678fe821a197257dfccc596ca src a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+exit 2  end 2026-12-23 16:04:48
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 99, passed: 99, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 1260, passed: 1260, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 1227, passed: 1214, failed: 13.
+
+failed on js: 12 show ConnectionFailed, the 13th only MigrationError.Driver; all pass alone (below):
+  declared_column_owner_test.mbt:847  declared column owner: a key column the declaration could never write is refused  [ConnectionFailed]
+  computation_write_authorization_test.mbt:1028  computation write authorization: a computation of one column writes no other col  [ConnectionFailed]
+  computation_write_authorization_test.mbt:1004  computation write authorization: the computation that owns a relation whose fore  [ConnectionFailed]
+  computation_write_authorization_test.mbt:1089  computation write authorization: the computation of one column writes it on an e  [ConnectionFailed]
+  computation_write_authorization_test.mbt:933  computation write authorization: writing links of a relation the computation doe  [ConnectionFailed]
+  computation_write_authorization_test.mbt:894  computation write authorization: creating a link with a column another computati  [ConnectionFailed]
+  computation_write_authorization_test.mbt:913  computation write authorization: updating a column of an owned link another comp  [ConnectionFailed]
+  migration/kill_resume_contract_wbtest.mbt:2145  phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across   [ConnectionFailed]
+  migration/hard_delete_output_wbtest.mbt:225  a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler  [ConnectionFailed]
+  migration/execution_contract_wbtest.mbt:3874  online default backfill, FilteredEntity/FilteredRelation diff, topological recom  [MigrationError.Driver]
+  migration/computation_replaced_wbtest.mbt:583  two Transforms that trade their records make there what they make in an empty da  [ConnectionFailed]
+  migration/computation_replaced_wbtest.mbt:543  a Transform that moves to another record makes there what it makes in an empty d  [ConnectionFailed]
+  migration/migration_generative_fuzz_wbtest.mbt:1473  migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/  [ConnectionFailed]
+
+each of the files alone, on js, in the same tree:
+$ moon test --target js src/declared_column_owner_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+$ moon test --target js src/computation_write_authorization_test.mbt
+Total tests: 50, passed: 50, failed: 0.
+$ [ci a5948f18] moon test --target js src/migration/kill_resume_contract_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+$ [ci a5948f18] moon test --target js src/migration/hard_delete_output_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+$ [ci a5948f18] moon test --target js src/migration/execution_contract_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+$ [ci a5948f18] moon test --target js src/migration/computation_replaced_wbtest.mbt
+Total tests: 14, passed: 14, failed: 0.
+$ [ci a5948f18] moon test --target js src/migration/migration_generative_fuzz_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.

@@ -172,13 +172,15 @@ async fn run_post_commit_borrow_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "PcUser",
-    Map([
-      ("id", @driver.SqlValue::Text("u_pc_1")),
-      ("email", @driver.SqlValue::Text("pc@example.com")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "PcUser",
+      Map([
+        ("id", @driver.SqlValue::Text("u_pc_1")),
+        ("email", @driver.SqlValue::Text("pc@example.com")),
+      ]),
+    )
 
   ctrl.register_action("PcTrigger", async fn(wctx, _ictx) {
     let _ = wctx.create_fact(
@@ -446,15 +448,18 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
     uid : String,
     payload : String,
   ) -> String {
-    let _ = ctrl.create_fact(
-      "AeUser",
-      Map([
-        ("id", @driver.SqlValue::Text(uid)),
-        ("email", @driver.SqlValue::Text(uid + "@example.com")),
-        ("avatar_blob", @driver.SqlValue::Text(payload)),
-      ]),
-    )
-    let raw_row = ctrl.storage
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AeUser",
+        Map([
+          ("id", @driver.SqlValue::Text(uid)),
+          ("email", @driver.SqlValue::Text(uid + "@example.com")),
+          ("avatar_blob", @driver.SqlValue::Text(payload)),
+        ]),
+      )
+    let raw_row = ctrl
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "AeUser",
@@ -870,13 +875,15 @@ async fn run_internal_visibility_suite(
   let ctrl = @runtime.Controller::new(schema, driver)
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "IntJob",
-    Map([
-      ("id", @driver.SqlValue::Text("j_int_1")),
-      ("title", @driver.SqlValue::Text("initial")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "IntJob",
+      Map([
+        ("id", @driver.SqlValue::Text("j_int_1")),
+        ("title", @driver.SqlValue::Text("initial")),
+      ]),
+    )
 
   let mut allow_flag = false
   ctrl.register_condition("check_allow_flag", fn(_cctx) { allow_flag })

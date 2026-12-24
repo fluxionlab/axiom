@@ -1,0 +1,56 @@
+///|
+/// A rebuild whose target holds `_isDeleted_`, alone or with other columns, and
+/// that deletes none of the rows or cannot be simulated.
+async test "bh a target with _isDeleted_ that deletes nothing" {
+  for
+    case in (
+      [
+        ("one", Property(record="P", property="_isDeleted_")),
+        ("set", Properties(record="P", properties=["_isDeleted_", "a"])),
+      ] : Array[(String, @core.BindingTarget)]) {
+    for simulated in [true, false] {
+      for approve in [true, false] {
+        iskm_on_both("bh_none", async fn(driver) {
+          let (what, target) = case
+          let head = "BH1 \{what} simulated=\{simulated} approve=\{approve} \{bb_be(driver)}"
+          try {
+            let engine = MigrationEngine::new()
+            let c1 = bc_controller(driver, target, "1", _ => Skip)
+            let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+            let w = c1.test_writer(@test_support.TestCap::mint())
+            for id in ["p1", "p2"] {
+              let _ = w.create_fact("P", Map([("id", @driver.SqlValue::Text(id))]))
+            }
+            let simulating = Ref(true)
+            let c2 = bc_controller(driver, target, "2", _ => {
+              if !simulated && simulating.val {
+                AsyncScheduled(Json::null())
+              } else if target is Property(..) {
+                Value(Bool(false))
+              } else {
+                RecordPatch(Map([("_isDeleted_", Bool(false)), ("a", Text("seen"))]))
+              }
+            })
+            let diff = engine.generate_migration_diff(c2)
+            simulating.val = false
+            let needs = diff.required_decisions
+              .filter(r => r is MigrationDecisionRequirement::DestructiveScope(..))
+              .length()
+            let blocks = diff.safety.blocking_changes
+              .filter(b => b.kind is DestructiveComputedOutput)
+              .length()
+            let scopes = diff.safety.destructive_scopes
+              .map(s => "\{s.data_context}#\{s.count}")
+              .join(" ")
+            let r = hdo_migrate(engine, c2, diff, None, approve)
+            println(
+              "\{head}: scopes [\{scopes}] needs \{needs} blocks \{blocks} -> \{bb_short(@debug.to_string(r))} | P \{bc_ids(driver, "SELECT \"id\",\"a\" FROM \"P\" ORDER BY \"id\"")}",
+            )
+          } catch {
+            e => println("\{head}: RAISED \{bb_short(@debug.to_string(e))}")
+          }
+        })
+      }
+    }
+  }
+}

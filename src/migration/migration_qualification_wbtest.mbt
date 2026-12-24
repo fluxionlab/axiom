@@ -277,10 +277,12 @@ async fn q1_run_qualification_on_backend(
   let legacy_ctrl = @runtime.Controller::new(compat_schema, drv, clock~)
   @computations.register_builtin_computations_on_controller(legacy_ctrl)
   legacy_ctrl.setup()
-  let row1 = legacy_ctrl.create_fact(
-    "CompatItem",
-    Map([("name", @driver.SqlValue::Text("legacy-1"))]),
-  )
+  let row1 = legacy_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CompatItem",
+      Map([("name", @driver.SqlValue::Text("legacy-1"))]),
+    )
   assert_true(row1.id() is Some(_))
   assert_eq(
     legacy_ctrl.get_global_value("compat_cnt"),

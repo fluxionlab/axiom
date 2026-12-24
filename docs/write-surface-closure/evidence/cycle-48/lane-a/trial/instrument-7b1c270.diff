@@ -1,0 +1,508 @@
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -17,6 +17,7 @@
+   others : Map[String, String]
+   async_configs : Map[String, Array[@core.AsyncConfig]]
+   task_tables : Map[String, Array[String]]
++  binding_names : Map[String, Array[String]]
+ }
+ 
+ ///|
+@@ -163,10 +164,19 @@
+   let schema = controller.schema
+   let async_configs : Map[String, Array[@core.AsyncConfig]] = Map([])
+   let task_tables : Map[String, Array[String]] = Map([])
++  let binding_names : Map[String, Array[String]] = Map([])
+   for binding in schema.resolved_bindings() {
+     match binding.spec.async_config() {
+       Some(config) => {
+         let target_key = binding.target.canonical_key()
++        let trial_name = resolve_task_table_name(
++          declared_target(binding.target),
++          config,
++        )
++        match binding_names.get(target_key) {
++          Some(names) => names.push(trial_name)
++          None => binding_names.set(target_key, [trial_name])
++        }
+         match async_configs.get(target_key) {
+           Some(configs) => configs.push(config)
+           None => async_configs.set(target_key, [config])
+@@ -189,6 +199,7 @@
+     others: other_table_names(@storage.EntityToTableMap::from_schema(schema)),
+     async_configs,
+     task_tables,
++    binding_names,
+   }
+ }
+ 
+@@ -461,6 +472,7 @@
+ async fn invalidate_unapplied_in_tx(
+   tx : &@driver.TransactionConn,
+   entry : AsyncComputationEntry,
++  trial : Array[DeclaredTables],
+   scope : AsyncInvalidationScope,
+ ) -> Int64 raise @runtime.RuntimeError {
+   let d = tx.dialect()
+@@ -483,6 +495,7 @@
+         " AND " +
+         qstatus +
+         " IN ('pending', 'success')"
++      trial48(Trial48Conn::Tx(tx), "invalidate_unapplied_in_tx#1", entry.task_table_name, entry.def.target, trial)
+       let res = tx.execute(sql, [@driver.SqlValue::Text(host_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -494,6 +507,7 @@
+         " WHERE " +
+         qstatus +
+         " IN ('pending', 'success')"
++      trial48(Trial48Conn::Tx(tx), "invalidate_unapplied_in_tx#2", entry.task_table_name, entry.def.target, trial)
+       let res = tx.execute(sql, []) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -506,6 +520,7 @@
+ async fn insert_pending_task_in_tx(
+   tx : &@driver.TransactionConn,
+   entry : AsyncComputationEntry,
++  trial : Array[DeclaredTables],
+   host_id : String?,
+   args : Json,
+   freshness_key : String,
+@@ -528,6 +543,7 @@
+             d.quote_identifier("host_record_id") +
+             " = " +
+             d.placeholder(1)
++          trial48(Trial48Conn::Tx(tx), "insert_pending_task_in_tx#1", entry.task_table_name, entry.def.target, trial)
+           let _ = tx.execute(detach_sql, [@driver.SqlValue::Text(rid)]) catch {
+             err => raise @runtime.RuntimeError::Driver(err)
+           }
+@@ -560,6 +576,7 @@
+         d.placeholder(4) +
+         ") RETURNING " +
+         d.quote_identifier("id")
++      trial48(Trial48Conn::Tx(tx), "insert_pending_task_in_tx#2", entry.task_table_name, entry.def.target, trial)
+       let rows = tx.query(ins_sql, [
+         @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),
+         @driver.SqlValue::Text(args_text),
+@@ -609,6 +626,7 @@
+         d.placeholder(4) +
+         ") RETURNING " +
+         d.quote_identifier("id")
++      trial48(Trial48Conn::Tx(tx), "insert_pending_task_in_tx#3", entry.task_table_name, entry.def.target, trial)
+       let rows = tx.query(ins_sql, [
+         @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),
+         @driver.SqlValue::Text(args_text),
+@@ -639,6 +657,7 @@
+ async fn detach_host_tasks_on_delete_in_tx(
+   tx : &@driver.TransactionConn,
+   entry : AsyncComputationEntry,
++  trial : Array[DeclaredTables],
+   host_record_id : String,
+ ) -> Unit raise @runtime.RuntimeError {
+   let d = tx.dialect()
+@@ -655,6 +674,7 @@
+         " AND " +
+         d.quote_identifier("status") +
+         " IN ('pending', 'success')"
++      trial48(Trial48Conn::Tx(tx), "detach_host_tasks_on_delete_in_tx#1", entry.task_table_name, entry.def.target, trial)
+       let _ = tx.execute(del_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -666,6 +686,7 @@
+         qhost +
+         " = " +
+         d.placeholder(1)
++      trial48(Trial48Conn::Tx(tx), "detach_host_tasks_on_delete_in_tx#2", entry.task_table_name, entry.def.target, trial)
+       let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -679,6 +700,7 @@
+         qhost +
+         " = " +
+         d.placeholder(1)
++      trial48(Trial48Conn::Tx(tx), "detach_host_tasks_on_delete_in_tx#3", entry.task_table_name, entry.def.target, trial)
+       let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -697,6 +719,13 @@
+     admit_for_hook(entry, hook.declared)
+   }
+   for entry in self.entries {
++    trial48(
++      Trial48Conn::Db(driver),
++      "on_setup#create",
++      entry.task_table_name,
++      entry.def.target,
++      [hook.declared],
++    )
+     setup_async_task_table(
+       storage.schema_dialect,
+       driver,
+@@ -744,7 +773,7 @@
+         | @runtime.ComputationTarget::Entity(_)
+         | @runtime.ComputationTarget::Relation(_) => AsyncInvalidationScope::All
+       }
+-      let _ = invalidate_unapplied_in_tx(tx, entry, scope)
++      let _ = invalidate_unapplied_in_tx(tx, entry, [hook.declared], scope)
+     }
+   }
+ }
+@@ -770,7 +799,14 @@
+         entry.def.config,
+         host_id,
+       )
+-      let _ = insert_pending_task_in_tx(tx, entry, host_id, args, freshness_key)
++      let _ = insert_pending_task_in_tx(
++        tx,
++        entry,
++        [hook.declared],
++        host_id,
++        args,
++        freshness_key,
++      )
+     }
+   }
+ }
+@@ -798,7 +834,12 @@
+           admit_for_hook(self.entries[idx], hook.declared)
+         }
+         for idx in entry_indices {
+-          detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)
++          detach_host_tasks_on_delete_in_tx(
++            tx,
++            self.entries[idx],
++            [hook.declared],
++            ev.record_id,
++          )
+         }
+       }
+       None => ()
+@@ -840,6 +881,7 @@
+     " ORDER BY " +
+     d.quote_identifier("id") +
+     " ASC"
++  trial48(Trial48Conn::Db(driver), "list_tasks#1", entry.task_table_name, entry.def.target, self.bound)
+   let rows = driver.query(sql, []) catch {
+     err => raise AsyncError::Driver(err)
+   }
+@@ -871,6 +913,7 @@
+     d.quote_identifier("id") +
+     " = " +
+     d.placeholder(1)
++  trial48(Trial48Conn::Db(driver), "find_task#1", entry.task_table_name, entry.def.target, self.bound)
+   let rows = driver.query(sql, [@driver.SqlValue::Int(task_id)]) catch {
+     err => raise AsyncError::Driver(err)
+   }
+@@ -909,6 +952,7 @@
+     d.quote_identifier("id") +
+     " = " +
+     d.placeholder(3)
++  trial48(Trial48Conn::Db(driver), "complete_task_as_worker#1", entry.task_table_name, entry.def.target, self.bound)
+   let res = driver.execute(sql, [
+     @driver.SqlValue::Text(result.stringify()),
+     @driver.SqlValue::Text(AsyncTaskStatus::Success.to_db_string()),
+@@ -934,7 +978,12 @@
+     @kernel.Cap::mint(),
+     "invalidateAsyncTasks:" + entry.task_table_name,
+     async fn(tx, _iso, _attempt) {
+-      invalidate_unapplied_in_tx(tx, entry, scope)
++      invalidate_unapplied_in_tx(
++        tx,
++        entry,
++        [controller_tables(controller)],
++        scope,
++      )
+     },
+     options~,
+   ) catch {
+@@ -947,6 +996,8 @@
+ async fn mark_task_status_in_tx(
+   tx : &@driver.TransactionConn,
+   task_table_name : String,
++  trial_target : @runtime.ComputationTarget,
++  trial : Array[DeclaredTables],
+   task_id : Int64,
+   status : AsyncTaskStatus,
+ ) -> Unit raise @runtime.RuntimeError {
+@@ -961,6 +1012,7 @@
+     d.quote_identifier("id") +
+     " = " +
+     d.placeholder(2)
++  trial48(Trial48Conn::Tx(tx), "mark_task_status_in_tx#1", task_table_name, trial_target, trial)
+   let _ = tx.execute(sql, [
+     @driver.SqlValue::Text(status.to_db_string()),
+     @driver.SqlValue::Int(task_id),
+@@ -1023,6 +1075,7 @@
+         qid +
+         " = " +
+         d.placeholder(1)
++      trial48(Trial48Conn::Tx(tx), "handle_async_return#1", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+       let pre_rows = tx.query(pre_sql, [@driver.SqlValue::Int(task_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -1055,6 +1108,7 @@
+           " ORDER BY " +
+           qid +
+           " ASC FOR UPDATE"
++        trial48(Trial48Conn::Tx(tx), "handle_async_return#2", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+         let _ = tx.query(lock_sql, [@driver.SqlValue::Text(pre_fk)]) catch {
+           err => raise @runtime.RuntimeError::Driver(err)
+         }
+@@ -1069,6 +1123,7 @@
+         qid +
+         " = " +
+         d.placeholder(1)
++      trial48(Trial48Conn::Tx(tx), "handle_async_return#3", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+       let rows = tx.query(read_sql, [@driver.SqlValue::Int(task_id)]) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -1096,6 +1151,8 @@
+               mark_task_status_in_tx(
+                 tx,
+                 entry.task_table_name,
++                entry.def.target,
++                [controller_tables(controller)],
+                 task_id,
+                 AsyncTaskStatus::Skipped,
+               )
+@@ -1130,6 +1187,8 @@
+                 mark_task_status_in_tx(
+                   tx,
+                   entry.task_table_name,
++                  entry.def.target,
++                  [controller_tables(controller)],
+                   task_id,
+                   AsyncTaskStatus::Skipped,
+                 )
+@@ -1157,6 +1216,7 @@
+         " ORDER BY " +
+         qid +
+         " DESC LIMIT 1"
++      trial48(Trial48Conn::Tx(tx), "handle_async_return#4", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+       let latest_rows = tx.query(latest_sql, [
+         @driver.SqlValue::Text(task.freshness_key),
+       ]) catch {
+@@ -1174,6 +1234,8 @@
+         mark_task_status_in_tx(
+           tx,
+           entry.task_table_name,
++          entry.def.target,
++          [controller_tables(controller)],
+           task_id,
+           AsyncTaskStatus::Skipped,
+         )
+@@ -1227,6 +1289,8 @@
+       mark_task_status_in_tx(
+         tx,
+         entry.task_table_name,
++        entry.def.target,
++        [controller_tables(controller)],
+         task_id,
+         AsyncTaskStatus::Applied,
+       )
+@@ -1339,6 +1403,7 @@
+     qstatus +
+     " IN ('pending', 'success')"
+   }
++  trial48(Trial48Conn::Tx(tx), "cleanup_single_task_table_in_tx#1", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+   let live_rows = tx.query(live_sql, []) catch {
+     err => raise @runtime.RuntimeError::Driver(err)
+   }
+@@ -1413,6 +1478,7 @@
+       " ORDER BY " +
+       qid +
+       " ASC FOR UPDATE"
++    trial48(Trial48Conn::Tx(tx), "cleanup_single_task_table_in_tx#2", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+     let cand_rows = tx.query(lock_sql, params) catch {
+       err => raise @runtime.RuntimeError::Driver(err)
+     }
+@@ -1443,6 +1509,7 @@
+         build_placeholder_list(d, 1, chunk_params.length()) +
+         ") RETURNING " +
+         ret_cols
++      trial48(Trial48Conn::Tx(tx), "cleanup_single_task_table_in_tx#3", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+       let del_rows = tx.query(del_sql, chunk_params) catch {
+         err => raise @runtime.RuntimeError::Driver(err)
+       }
+@@ -1461,6 +1528,7 @@
+       where_sql +
+       " RETURNING " +
+       ret_cols
++    trial48(Trial48Conn::Tx(tx), "cleanup_single_task_table_in_tx#4", entry.task_table_name, entry.def.target, [controller_tables(controller)])
+     let del_rows = tx.query(del_sql, params) catch {
+       err => raise @runtime.RuntimeError::Driver(err)
+     }
+@@ -1679,3 +1747,173 @@
+   }
+   reports
+ }
++
++///|
++/// TRIAL48: the connection a statement of the engine uses.
++priv enum Trial48Conn {
++  Tx(&@driver.TransactionConn)
++  Db(&@driver.DatabaseDriver)
++}
++
++///|
++async fn Trial48Conn::rows(
++  self : Trial48Conn,
++  sql : String,
++) -> Array[@driver.SqlRow] raise @driver.DriverError {
++  match self {
++    Tx(tx) => tx.query(sql, [])
++    Db(driver) => driver.query(sql, [])
++  }
++}
++
++///|
++fn Trial48Conn::dialect(self : Trial48Conn) -> @driver.Dialect {
++  match self {
++    Tx(tx) => tx.dialect()
++    Db(driver) => driver.dialect()
++  }
++}
++
++///|
++/// TRIAL48: the task table names the manifest `text` records for the
++/// asynchronous computations whose target has the canonical key `target_key`
++/// (the target is rebuilt from the recorded kind, record and properties as the
++/// migration engine's `computation_target_from_manifest` does). `None` when
++/// the manifest cannot be read.
++fn trial48_manifest_names(text : String, target_key : String) -> Array[String]? {
++  let json = @json.parse(text) catch { _ => return None }
++  let names : Array[String] = []
++  let computations = match json {
++    Object(top) =>
++      match top.get("computations") {
++        Some(Array(cs)) => cs
++        _ => return None
++      }
++    _ => return None
++  }
++  for c in computations {
++    match c {
++      Object(o) => {
++        let str = fn(key : String) -> String {
++          match o.get(key) {
++            Some(String(s)) => s
++            _ => ""
++          }
++        }
++        let properties : Array[String] = []
++        match o.get("target_properties") {
++          Some(Array(ps)) =>
++            for p in ps {
++              match p {
++                String(s) => properties.push(s)
++                _ => ()
++              }
++            }
++          _ => ()
++        }
++        let record = str("target_record")
++        let target = match str("target_kind") {
++          "entity" => @runtime.ComputationTarget::Entity(record)
++          "relation" => @runtime.ComputationTarget::Relation(record)
++          "property" =>
++            @runtime.ComputationTarget::Property(
++              entity=record,
++              property=str("target_property"),
++            )
++          "properties" =>
++            @runtime.ComputationTarget::Properties(record~, properties~)
++          _ => @runtime.ComputationTarget::Global(record)
++        }
++        if target.source_key() == target_key {
++          match o.get("spec") {
++            Some(Object(spec)) =>
++              match spec.get("args") {
++                Some(Object(args)) =>
++                  match args.get("async_config") {
++                    Some(Object(ac)) =>
++                      match ac.get("task_table_name") {
++                        Some(String(t)) => names.push(t)
++                        _ => ()
++                      }
++                    _ => ()
++                  }
++                _ => ()
++              }
++            _ => ()
++          }
++        }
++      }
++      _ => ()
++    }
++  }
++  Some(names)
++}
++
++///|
++/// TRIAL48: prints the comparison for one statement on the task table `used`
++/// of the definition on `target`.
++async fn trial48(
++  conn : Trial48Conn,
++  site : String,
++  used : String,
++  target : @runtime.ComputationTarget,
++  declared : Array[DeclaredTables],
++) -> Unit noraise {
++  let target_key = target.source_key()
++  let mut binding = if declared.length() == 0 { "no-declarations" } else { "same" }
++  for d in declared {
++    match d.binding_names.get(target_key) {
++      Some(names) =>
++        for n in names {
++          if n != used {
++            binding = "MISMATCH(" + names.join("|") + ")"
++          }
++        }
++      None => if binding == "same" { binding = "no-binding" }
++    }
++  }
++  let exists_sql = match conn.dialect() {
++    @driver.Dialect::Postgres =>
++      "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = '_MigrationManifest_'"
++    @driver.Dialect::Sqlite =>
++      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_MigrationManifest_'"
++  }
++  let manifest = try {
++    if conn.rows(exists_sql).length() == 0 {
++      "no-manifest"
++    } else {
++      let rows = conn.rows(
++        "SELECT \"manifest_json\" FROM \"_MigrationManifest_\" WHERE \"key\" = 'current'",
++      )
++      if rows.length() == 0 {
++        "no-manifest"
++      } else {
++        match rows[0].get("manifest_json") {
++          Some(@driver.SqlValue::Text(text)) =>
++            match trial48_manifest_names(text, target_key) {
++              None => "UNREADABLE"
++              Some(names) =>
++                if names.length() == 0 {
++                  "not-recorded"
++                } else {
++                  let mut r = "same"
++                  for n in names {
++                    if n != used {
++                      r = "MISMATCH(" + names.join("|") + ")"
++                    }
++                  }
++                  r
++                }
++            }
++          _ => "UNREADABLE"
++        }
++      }
++    }
++  } catch {
++    _ => "ERROR"
++  }
++  println(
++    "TRIAL48 site=" + site + " target=" + target_key + " used=" + used +
++    " binding=" + binding + " manifest=" + manifest,
++  )
++}

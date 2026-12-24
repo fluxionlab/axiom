@@ -1,0 +1,2 @@
+control A (wrong order): identical=37 differ=58 new=1
+control B (one literal changed in src/async_computations/async_cleanup_test.mbt): detected

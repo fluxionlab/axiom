@@ -1,0 +1,62 @@
+   15.9  unchanged source: PASSES, 0 failing of 61 in the 11 selected files
+   21.5  6 trees ready, 27 variants
+   50.0  caught O3 events are applied under another id: 3 failing of 61 (files, 29s)
+            computation_state_scope_test.mbt:917 ("timers of two computations never meet, whatever their ids and hosts are")
+            migration/internal_state_key_wbtest.mbt:179 ("rebuilding `avg` and `global` leaves the state of `avg:b` and `global:dict_c`")
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+   57.2  caught O2 a new host is initialized under another id: 14 failing of 61 (files, 36s)
+            computation_state_scope_test.mbt:639 ("numbers are reserved by the declaration of the sequence only")
+            computation_state_scope_test.mbt:917 ("timers of two computations never meet, whatever their ids and hosts are")
+            internal_state_key_test.mbt:510 ("a sequence counter stored under the older key format stops the next number")
+   57.3  caught O1 the scheduler runs setup under another id: 1 failing of 61 (files, 36s)
+            migration/internal_state_key_wbtest.mbt:179 ("rebuilding `avg` and `global` leaves the state of `avg:b` and `global:dict_c`")
+   58.2  caught O4 migration recomputes under another id: 1 failing of 61 (files, 37s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+  165.8  caught T1 a timer whose row is gone fires: 1 failing of 61 (files, 26s)
+            computation_timer_test.mbt:374 ("a timer for a row that is not there, or is of another record, is skipped and changes nothing")
+  167.0  caught F2 a key without its own older row does not ask for the others: 1 failing of 61 (files, 28s)
+            storage/internal_state_key_test.mbt:512 ("any row under the older key format stops every access to state, until it is gone")
+  169.7  caught T2 a due timer of the older format is taken for one without a host: 1 failing of 61 (files, 23s)
+            computation_timer_test.mbt:532 ("a timer under the older key format stops the next one on its row, and is never fired")
+  193.6  caught S1 state is read for a context without a computation under an empty id: 2 failing of 61 (files, 24s)
+            computation_state_scope_test.mbt:326 ("a hook, which runs for no computation, reaches no state")
+            runtime/state_authorization_wbtest.mbt:168 ("state authorization: every method reaches the state of the computation that runs and no other")
+  200.2  PASSES O5 keyset migration recomputes a whole target under another id: 0 failing of 1111 (whole native suite, 150s)
+  280.1  PASSES O6 keyset migration recomputes hosts under another id: 0 failing of 1111 (whole native suite, 230s)
+  354.3  caught N1 the manifest names a computation by the binding's id as written: 24 failing of 1111 (whole native suite, 154s)
+            full_stack_parity_e2e_test.mbt:2263 ("full-stack 7-subsystem E2E via @axiom facade on SQLite")
+            full_stack_parity_e2e_test.mbt:2274 ("full-stack 7-subsystem E2E via @axiom facade on PostgreSQL")
+            migration/v2_modular_migration_contract_wbtest.mbt:548 ("Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingTarget variants in manifest")
+  409.1  CRASHED N2 a default id is the key of the target: 0 failing of 0 (whole native suite, 129s)
+            runs=0 savepoint-rollbacks=0
+Error: failed to run test for target Native
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/var-m52/t5/_b
+  492.5  caught C Sum is not cleared before a rebuild: 2 failing of 1111 (whole native suite, 138s)
+            migration/v2_modular_migration_contract_wbtest.mbt:2125 ("MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)")
+            migration/v2_column_promotion_and_takeover_wbtest.mbt:5305 ("TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real 
+  575.4  PASSES C JoinItem is not cleared before a rebuild: 0 failing of 1111 (whole native suite, 166s)
+  654.8  caught C BooleanCounters is not cleared before a rebuild: 2 failing of 1111 (whole native suite, 162s)
+            migration/v2_bool_agg_backfill_wbtest.mbt:400 ("migration set_backfill aligns persisted Every/Any dual counters for zero-drift post-migration witness-loss on SQLite")
+            migration/v2_bool_agg_backfill_wbtest.mbt:408 ("migration set_backfill aligns persisted Every/Any dual counters for zero-drift post-migration witness-loss on PostgreSQL")
+  735.4  caught C Extremum is not cleared before a rebuild: 2 failing of 1111 (whole native suite, 160s)
+            migration/v2_modular_migration_contract_wbtest.mbt:2125 ("MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)")
+            migration/v2_column_promotion_and_takeover_wbtest.mbt:5305 ("TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real 
+  821.8  caught C ProjectionKey is not cleared before a rebuild: 1 failing of 1111 (whole native suite, 167s)
+            migration/v2_modular_migration_contract_wbtest.mbt:2125 ("MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)")
+  905.3  PASSES C RealTime is not cleared before a rebuild: 0 failing of 1111 (whole native suite, 170s)
+  984.8  caught C ProjectionSource is not cleared before a rebuild: 1 failing of 1111 (whole native suite, 163s)
+            migration/v2_modular_migration_contract_wbtest.mbt:2125 ("MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)")
+ 1065.0  PASSES C TransformIndex is not cleared on a takeover: 0 failing of 1111 (whole native suite, 160s)
+ 1145.4  caught C2 a rebuild clears state machines as well: 2 failing of 1111 (whole native suite, 161s)
+            migration/v2_modular_migration_contract_wbtest.mbt:2125 ("MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)")
+            migration/v2_column_promotion_and_takeover_wbtest.mbt:5305 ("TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real 
+ 1225.8  PASSES C TransformSource is not cleared on a takeover: 0 failing of 1111 (whole native suite, 161s)
+ 1318.4  PASSES C3 a rebuild clears what an application keeps as well: 0 failing of 1111 (whole native suite, 173s)
+ 1407.7  PASSES F1 older rows are found by a pattern: 0 failing of 1111 (whole native suite, 182s)
+ 1501.1  PASSES T3 only pending older timers stop a request: 0 failing of 1111 (whole native suite, 183s)
+ 1590.2  PASSES Q1 a reservation compares the name only, in every place: 0 failing of 1111 (whole native suite, 183s)
+ 1674.4  PASSES Q2 a sequence's owner is found by target only: 0 failing of 1111 (whole native suite, 173s)
+ 1674.4  done: 1 CRASHED, 11 PASSES, 15 caught
+exit 1

@@ -1,0 +1,20 @@
+"""rounds.py <out> <clone> <rounds> <busy loops>: the three files as they are, several times beside busy loops of the same priority; the loops are stopped by the numbers noted here"""
+import sys,subprocess,os,re,time
+out=open(sys.argv[1],'a',buffering=1); d=sys.argv[2]
+F=['src/runtime/business_transaction_running_read_test.mbt']
+subprocess.run(['git','checkout','-q','--','src'],cwd=d,check=True)
+for t in ('native','js'): subprocess.run(['moon','test','--target',t,'--build-only']+F,cwd=d,capture_output=True)
+P=[subprocess.Popen([sys.executable,'-I','-c','while True: pass']) for _ in range(int(sys.argv[4]))]
+try:
+    time.sleep(5)
+    for r in range(int(sys.argv[3])):
+        for t in ('native','js'):
+            s=time.time()
+            try: o=subprocess.run(['moon','test','--target',t]+F,cwd=d,capture_output=True,text=True,timeout=150).stdout
+            except subprocess.TimeoutExpired: o='Total: OVER 150 s'
+            print(os.path.basename(d),'round',r+1,t,'loops',len(P),'load %.1f'%os.getloadavg()[0],' '.join(re.findall(r'^Total.*',o,re.M)),'%.1f s'%(time.time()-s),'ConnectionFailed',o.count('ConnectionFailed'),file=out)
+            for l in re.findall(r'^\[fluxionlab.* failed.*',o,re.M): print('   ',l[:300],file=out)
+finally:
+    for p in P: p.kill()
+    for p in P: p.wait()
+print('loops ended',all(p.returncode is not None for p in P),file=out)

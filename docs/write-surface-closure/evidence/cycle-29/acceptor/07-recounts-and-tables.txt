@@ -1,0 +1,66 @@
+# 1. reason-kind combinations recomputed from rows.tsv column 3 (kind = text before the first ':' of each ' ; '-separated reason; python, see the acceptor's record)
+36	-
+3	differs
+45	differs,premise-differs
+1	differs,premise-unknown
+299	no-adjudication
+16	premise
+3	premise,premise-differs
+12	premise-differs
+1	premise-differs,target-missing
+kinds: 9 rows: 416
+# 2. premise states recomputed from premises.txt headers
+   3 C differs
+  47 C same
+   2 C unknown
+   3 F differs
+   1 F same
+# 3. command premises whose raw stdout differs but the masked stdout is the same (from premises.txt is not available for same premises; rerun on both premise trees)
+14 C01 C02 C03 C04 C05 C06 C23 C28 C29 C32 C33 C34 C35 C43 (note: the target text of a sed -n with literal src lines is carried by carry.py; rerun here with the base text)
+# 4. changed declarations after normalisation (non-test src .mbt outside internal), 0a81e35 -> d8989bb and -> da991a5
+## d8989bb
+src/facade.mbt
+src/runtime/controller.mbt
+    <   storage : @storage.ERStorage
+    >   priv storage : @storage.ERStorage
+    > pub fn Controller::storage(self : Controller) -> @storage.ERStorage {
+## da991a5
+src/facade.mbt
+src/runtime/controller.mbt
+    <   storage : @storage.ERStorage
+    >   priv storage : @storage.ERStorage
+    < pub fn Controller::set_blob_store(
+    > pub async fn Controller::read_external_blob(
+    > pub fn Controller::storage(self : Controller) -> @storage.ERStorage {
+src/storage/blob_store.mbt
+    > pub(all) suberror ExternalBlobReadError {
+    > pub async fn ERStorage::read_external_blob(
+src/storage/er_storage.mbt
+    < pub fn ERStorage::set_blob_store(
+# 5. those declarations (and the rebind site er_storage.mbt:81 inside ERStorage::set_blob_store) in the $D tables the premise commands read
+handout.tsv	3
+rebind-sites.tsv	1
+rebind-edges.tsv	1
+rebind-seeds.tsv	1
+storage-edges.tsv	0
+storage-seeds.tsv	0
+storage-nondml-edges.tsv	0
+storage-nondml-seeds.tsv	0
+# body of the new ERStorage::read_external_blob on da991a5 (it calls only the store's get: no DML, DDL, session or sequence statement, so the storage closures do not change)
+    pub async fn ERStorage::read_external_blob(
+      self : ERStorage,
+      descriptor : ExternalBlobDescriptor,
+    ) -> Bytes raise ExternalBlobReadError {
+      match self.blob_store {
+        None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+        Some(store) => {
+          let found = store.get(descriptor.uri) catch {
+            err => raise ExternalBlobReadError::Store(err)
+          }
+          match found {
+            Some(bytes) => bytes
+            None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+          }
+        }
+      }
+    }

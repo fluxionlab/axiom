@@ -1,0 +1,305 @@
+// Probe: an interaction dispatched through `BusinessTransactionScope::dispatch`
+// inside a business transaction whose isolation is lower than the isolation the
+// interaction requires. Write-surface closure task, candidate H-3, cells
+// {SQLite, PostgreSQL}.
+//
+// Required isolation comes from two independent mechanisms; both are probed:
+// - `RecordLedger`: the static plan (Pass 6) itself is `Serializable`, because its
+//   `data` is the record observed by a `requires_serializable` binding.
+// - `RecordNoteAndLedger`: the static plan is `ReadCommitted` (its `data` is not
+//   observed), and `Controller::dispatch` raises it to `Serializable` before BEGIN
+//   because a write action handler is registered.
+//
+// Contract asserted: dispatching such an interaction inside a lower-isolation
+// business transaction is either rejected (any raised error), or runs at no less
+// than the required isolation. A silent run below it is the defect.
+//
+// Observables per dispatch: whether `bt.dispatch` / `run_in_business_transaction`
+// raised; `DispatchResult.isolation`; the handler's `current_isolation()`; and the
+// isolation of the physical transaction read inside the dispatch by a
+// `RuntimeHook::before_commit` (PostgreSQL: `current_setting('transaction_isolation')`;
+// SQLite: the driver always opens `BEGIN IMMEDIATE` on its single connection).
+//
+// Data enters only through interaction dispatch; no direct write entry is used.
+
+///|
+fn btpi_iso(level : @driver.IsolationLevel?) -> String {
+  match level {
+    Some(@driver.IsolationLevel::ReadCommitted) => "ReadCommitted"
+    Some(@driver.IsolationLevel::Serializable) => "Serializable"
+    None => "none"
+  }
+}
+
+///|
+fn btpi_schema() -> @core.Schema raise @core.SchemaError {
+  let ledger = @core.Entity::new("BtpiLedger", properties=[
+    @core.Property::int("amount"),
+  ])
+  let note = @core.Entity::new("BtpiNote", properties=[
+    @core.Property::string("body"),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "btpi_mod",
+      entities=[ledger, note],
+      dictionaries=[
+        @core.RealDictionary::new("btpi_ledger_count", @core.ScalarType::Int),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="RecordLedger",
+          action=@core.Action::new(
+            "RecordLedger",
+            kind=@core.ActionKind::Create,
+          ),
+          data=Some(@core.Data::new("BtpiLedger")),
+        ),
+        @core.Interaction::public(
+          name="RecordNoteAndLedger",
+          action=@core.Action::new(
+            "RecordNoteAndLedger",
+            kind=@core.ActionKind::Create,
+          ),
+          data=Some(@core.Data::new("BtpiNote")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("btpi_ledger_count"),
+          target=@core.BindingTarget::Global("btpi_ledger_count"),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="BtpiLedger"),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// Reads the isolation of the physical transaction from inside the dispatch.
+priv struct BtpiTxIsolationSpy {
+  readings : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for BtpiTxIsolationSpy with fn on_setup(
+  _self,
+  _storage,
+  _driver,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for BtpiTxIsolationSpy with fn before_commit(
+  self,
+  tx,
+  _events,
+) {
+  match tx.dialect() {
+    @driver.Dialect::Postgres => {
+      let rows = tx.query(
+        "SELECT current_setting('transaction_isolation') AS iso",
+        [],
+      ) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      let iso = match rows.get(0).bind(fn(r) { r.get("iso") }) {
+        Some(@driver.SqlValue::Text(s)) => s
+        other => "unreadable " + @debug.to_string(other)
+      }
+      self.readings.push(iso)
+    }
+    @driver.Dialect::Sqlite => self.readings.push("sqlite BEGIN IMMEDIATE")
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for BtpiTxIsolationSpy with fn after_commit(
+  _self,
+  _event_id,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for BtpiTxIsolationSpy with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+priv struct BtpiHarness {
+  schema : @core.Schema
+  ctrl : @runtime.Controller
+  handler_seen : Ref[@driver.IsolationLevel?]
+  spy : BtpiTxIsolationSpy
+}
+
+///|
+async fn btpi_harness(drv : &@driver.DatabaseDriver) -> BtpiHarness {
+  let schema = btpi_schema()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let handler_seen : Ref[@driver.IsolationLevel?] = Ref(None)
+  for name in ["RecordLedger", "RecordNoteAndLedger"] {
+    ctrl.register_action(name, async fn(wctx, _ictx) {
+      handler_seen.val = Some(wctx.current_isolation())
+      let _ = wctx.create_fact(
+        "BtpiLedger",
+        Map([("amount", @driver.SqlValue::Int(1L))]),
+      )
+    })
+  }
+  let spy : BtpiTxIsolationSpy = { readings: [], }
+  ctrl.register_hook(spy)
+  ctrl.setup()
+  { schema, ctrl, handler_seen, spy, }
+}
+
+///|
+fn btpi_render(
+  h : BtpiHarness,
+  res : @runtime.DispatchResult,
+) -> (String, Bool) {
+  let tx_iso = h.spy.readings.get(0).unwrap_or("none")
+  let ok = res.isolation == @driver.IsolationLevel::Serializable &&
+    h.handler_seen.val == Some(@driver.IsolationLevel::Serializable) &&
+    (tx_iso == "serializable" || tx_iso == "sqlite BEGIN IMMEDIATE")
+  (
+    "ran: result=" +
+    btpi_iso(Some(res.isolation)) +
+    ",handler=" +
+    btpi_iso(h.handler_seen.val) +
+    ",tx=" +
+    tx_iso +
+    ",attempts=" +
+    res.attempts.to_string(),
+    ok,
+  )
+}
+
+///|
+/// Dispatches `name` through `Controller::dispatch` (control).
+async fn btpi_direct(h : BtpiHarness, name : String) -> (String, Bool) {
+  h.handler_seen.val = None
+  h.spy.readings.clear()
+  let res = h.ctrl.dispatch(name, @runtime.InteractionContext::new())
+  btpi_render(h, res)
+}
+
+///|
+/// Dispatches `name` through `BusinessTransactionScope::dispatch` inside a business
+/// transaction opened with the default options (`ReadCommitted`).
+async fn btpi_in_bt(h : BtpiHarness, name : String) -> (String, Bool) {
+  h.handler_seen.val = None
+  h.spy.readings.clear()
+  let inner : Ref[(String, Bool)?] = Ref(None)
+  let outer = try {
+    let bt_res = h.ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::default(),
+      async fn(bt) {
+        let rejected : Ref[@runtime.RuntimeError?] = Ref(None)
+        try bt.dispatch(name, @runtime.InteractionContext::new()) catch {
+          err => rejected.val = Some(err)
+        } noraise {
+          res => inner.val = Some(btpi_render(h, res))
+        }
+        if rejected.val is Some(err) {
+          inner.val = Some(
+            ("rejected by bt.dispatch: " + @debug.to_string(err), true),
+          )
+          raise err
+        }
+        bt.current_isolation()
+      },
+    )
+    "committed, scope isolation=" + btpi_iso(Some(bt_res.value))
+  } catch {
+    err => "business transaction raised: " + @debug.to_string(err)
+  }
+  match inner.val {
+    Some((desc, ok)) => (desc + " | " + outer, ok)
+    None => ("dispatch not reached | " + outer, outer.has_prefix("business"))
+  }
+}
+
+///|
+async fn btpi_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let h = btpi_harness(drv)
+  let cell = match drv.dialect() {
+    @driver.Dialect::Sqlite => "[SQLite] "
+    @driver.Dialect::Postgres => "[PostgreSQL] "
+  }
+  let plan_iso = fn(name : String) -> String {
+    @debug.to_string(
+      h.schema.plan().find_interaction_plan(name).map(fn(p) { p.isolation }),
+    )
+  }
+  // Control 1: which mechanism requires Serializable for each interaction.
+  let plan_ledger = plan_iso("RecordLedger")
+  let plan_note = plan_iso("RecordNoteAndLedger")
+  println(cell + "control plan(RecordLedger)=" + plan_ledger)
+  println(cell + "control plan(RecordNoteAndLedger)=" + plan_note)
+  // Control 2: `Controller::dispatch` runs both at Serializable.
+  let (direct_ledger, direct_ledger_ok) = btpi_direct(h, "RecordLedger")
+  let (direct_note, direct_note_ok) = btpi_direct(h, "RecordNoteAndLedger")
+  println(cell + "control Controller::dispatch RecordLedger: " + direct_ledger)
+  println(
+    cell + "control Controller::dispatch RecordNoteAndLedger: " + direct_note,
+  )
+  // Probe: the same interactions inside a default (ReadCommitted) business transaction.
+  let (bt_ledger, bt_ledger_ok) = btpi_in_bt(h, "RecordLedger")
+  let (bt_note, bt_note_ok) = btpi_in_bt(h, "RecordNoteAndLedger")
+  println(cell + "probe bt.dispatch RecordLedger: " + bt_ledger)
+  println(cell + "probe bt.dispatch RecordNoteAndLedger: " + bt_note)
+  println(
+    cell +
+    "rows BtpiLedger=" +
+    h.ctrl.count("BtpiLedger").to_string() +
+    ", btpi_ledger_count=" +
+    @debug.to_string(h.ctrl.get_global_value("btpi_ledger_count")),
+  )
+  // Fixture checks: the controls must hold, or the probe is not a conclusion.
+  assert_eq(plan_ledger, "Some(Serializable)")
+  assert_eq(plan_note, "Some(ReadCommitted)")
+  assert_true(direct_ledger_ok)
+  assert_true(direct_note_ok)
+  // Target assertion: no silent run below the required isolation.
+  let silent : Array[String] = []
+  if !bt_ledger_ok {
+    silent.push("RecordLedger")
+  }
+  if !bt_note_ok {
+    silent.push("RecordNoteAndLedger")
+  }
+  assert_eq(silent, [])
+}
+
+///|
+async test "business transaction dispatch below the required isolation is rejected or runs at the required isolation (SQLite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  btpi_run(drv)
+  drv.close()
+}
+
+///|
+async test "business transaction dispatch below the required isolation is rejected or runs at the required isolation (PostgreSQL)" {
+  @driver.with_isolated_pg_db("btpi", max_connections=6, async fn(pg) {
+    let drv : &@driver.DatabaseDriver = pg
+    btpi_run(drv)
+  })
+}

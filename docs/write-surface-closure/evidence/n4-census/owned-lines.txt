@@ -1,0 +1,4 @@
+# from census-native-full-2.log (instrumented clone, compile.mbt + protocol.mbt hooks; same command)
+Total tests: 843, passed: 843, failed: 0.
+N4OWNED runtime lines: 0
+N4CENSUS post lines: 104

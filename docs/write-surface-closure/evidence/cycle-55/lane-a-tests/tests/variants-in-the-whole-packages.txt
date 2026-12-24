@@ -1,0 +1,12 @@
+== A7 fluxionlab/axiom Total tests: 479, passed: 369, failed: 110.
+== A7 fluxionlab/axiom/async_computations Total tests: 94, passed: 86, failed: 8.
+== A7 fluxionlab/axiom/migration Total tests: 144, passed: 130, failed: 14.
+== A7 fluxionlab/axiom/computations 
+== C3 fluxionlab/axiom Total tests: 479, passed: 479, failed: 0.
+== C3 fluxionlab/axiom/async_computations Total tests: 94, passed: 94, failed: 0.
+== C3 fluxionlab/axiom/migration Total tests: 144, passed: 144, failed: 0.
+== C3 fluxionlab/axiom/computations Total tests: 184, passed: 184, failed: 0.
+== D5 fluxionlab/axiom Total tests: 479, passed: 479, failed: 0.
+== D5 fluxionlab/axiom/async_computations Total tests: 94, passed: 94, failed: 0.
+== D5 fluxionlab/axiom/migration Total tests: 144, passed: 144, failed: 0.
+== D5 fluxionlab/axiom/computations Total tests: 184, passed: 184, failed: 0.

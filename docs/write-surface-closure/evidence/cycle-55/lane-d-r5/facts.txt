@@ -1,0 +1,103 @@
+# src/ of 3292a25a
+## 1. the two functions with the async hooks: in no interface file; what Scheduler has there; their definitions; their callers
+interface files: 11; lines that name them: 0
+3292a25a:src/runtime/pkg.generated.mbti:731:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+3292a25a:src/runtime/pkg.generated.mbti:732:pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+3292a25a:src/runtime/pkg.generated.mbti:733:pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
+3292a25a:src/runtime/pkg.generated.mbti:734:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+3292a25a:src/runtime/pkg.generated.mbti:735:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+3292a25a:src/runtime/pkg.generated.mbti:736:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+3292a25a:src/runtime/scheduler.mbt:1687:async fn Scheduler::initialize_all_with_async_hooks(
+3292a25a:src/runtime/scheduler.mbt:1828:pub async fn Scheduler::initialize_all(
+3292a25a:src/runtime/scheduler.mbt:1856:async fn Scheduler::propagate_with_async_hooks(
+3292a25a:src/runtime/scheduler.mbt:2347:pub async fn Scheduler::propagate(
+3292a25a:src/runtime/compliance.mbt:2219:    sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:1759:  sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:1809:  sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:1846:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:1926:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:2284:      sched.initialize_all_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:2321:    sched.initialize_all_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:3213:    sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:3689:    sched.propagate_with_async_hooks(
+3292a25a:src/runtime/controller.mbt:4642:            sched.propagate_with_async_hooks(
+3292a25a:src/runtime/retention.mbt:200:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/retention.mbt:290:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/retention.mbt:374:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/scheduler.mbt:1836:  self.initialize_all_with_async_hooks(
+3292a25a:src/runtime/scheduler.mbt:2356:  self.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:48:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:133:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:219:    sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:279:    sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:328:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:392:      sched.propagate_with_async_hooks(
+3292a25a:src/runtime/test_writer.mbt:456:    sched.propagate_with_async_hooks(
+## 2. on_registered: its calls, and who calls the function each is in
+3292a25a:src/runtime/controller.mbt:1419:  hook.on_registered(self.schema)
+3292a25a:src/runtime/controller.mbt:1431:  hook.on_registered(self.schema)
+3292a25a:src/runtime/controller.mbt:1576:  hook.on_registered(self.schema)
+3292a25a:src/async_computations/external_process.mbt:495:  controller.register_engine_hook(@kernel.Cap::mint(), bound)
+3292a25a:src/async_computations/outbox.mbt:141:  controller.register_engine_hook(@kernel.Cap::mint(), bound)
+3292a25a:src/async_computations/outbox.mbt:142:  controller.register_pii_erasure_hook(bound)
+3292a25a:src/async_computations/scheduled_trigger.mbt:221:  controller.register_engine_hook(@kernel.Cap::mint(), bound)
+3292a25a:src/runtime/controller.mbt:1415:pub fn Controller::register_hook(
+3292a25a:src/runtime/controller.mbt:1426:pub fn Controller::register_engine_hook(
+3292a25a:src/runtime/controller.mbt:1572:pub fn Controller::register_pii_erasure_hook(
+## 3. Scheduler.source_map: private, and no function hands it out
+3292a25a:src/runtime/pkg.generated.mbti:397:pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+647:fn build_source_map_impl(
+806:  build_source_map_impl(handles, None)
+820:  build_source_map_impl(handles, Some(table_map))
+1169:  priv source_map : ComputationSourceMap
+1181:  let source_map = ComputationSourceMap::build(handles)
+1183:    source_map,
+1197:  let source_map = ComputationSourceMap::build_with_schema(handles, schema)
+1199:    source_map,
+1233:  self.source_map.route_candidates_for_event(probe).length() > 0
+1245:  let candidates = self.source_map.route_candidates_for_event(
+1250:    if self.source_map.topo_rank[node_idx] >= min_topo_rank {
+1254:      let cid = self.source_map.nodes[node_idx].computation_id
+1699:  for node_idx in self.source_map.topo_order {
+1887:  if n > 0 && effective_start < self.source_map.topo_order.length() {
+1931:      let t_node_idx = self.source_map.topo_order[target_rank]
+2057:        rank < self.source_map.topo_order.length()
+2059:      let node_idx = self.source_map.topo_order[rank]
+2150:                let prev_node = self.source_map.topo_order[prev_rank]
+## 4. the hooks a rebuilt context has; its callers; for_runtime_hook; schedule_timer; require_own_timer
+pub fn Controller::rebuild_context(
+  self : Controller,
+  cap : @kernel.Cap,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  owner~ : ComputationOwner,
+) -> ComputationContext {
+  {
+    ..ComputationContext::new(
+      cap,
+      storage=self.storage,
+      tx~,
+      now_ms~,
+      active_owner=Some(owner),
+    ),
+    hooks: self.hooks,
+  }
+}
+3292a25a:src/async_computations/engine.mbt:1272:      let comp_ctx = controller.rebuild_context(
+3292a25a:src/async_computations/scheduled_trigger.mbt:1085:  ctx.require_own_timer(request)
+3292a25a:src/computations/real_time.mbt:189:      ctx.schedule_timer(host_id~, due_at_ms~, generation_fence=gen)
+3292a25a:src/computations/real_time.mbt:194:        ctx.schedule_timer(
+3292a25a:src/migration/keyset_batch.mbt:1589:              let comp_ctx = controller.rebuild_context(
+3292a25a:src/migration/keyset_batch.mbt:1686:                let comp_ctx = controller.rebuild_context(
+3292a25a:src/migration/recompute_executor.mbt:4096:      controller.rebuild_context(
+3292a25a:src/runtime/controller.mbt:1620:pub fn Controller::rebuild_context(
+3292a25a:src/runtime/controller.mbt:1824:      let phase1_ctx = ComputationContext::for_runtime_hook(
+3292a25a:src/runtime/controller.mbt:3200:  let phase1_ctx = ComputationContext::for_runtime_hook(
+3292a25a:src/runtime/protocol.mbt:217:fn ComputationContext::with_full_old_record_entities(
+3292a25a:src/runtime/protocol.mbt:243:fn ComputationContext::for_runtime_hook(
+3292a25a:src/runtime/protocol.mbt:270:fn ComputationContext::with_owner_scope(
+3292a25a:src/runtime/protocol.mbt:657:pub fn ComputationContext::require_own_timer(
+3292a25a:src/runtime/scheduler.mbt:1702:    let handle_ctx = ctx.with_owner_scope(
+3292a25a:src/runtime/scheduler.mbt:1869:  let ctx = ComputationContext::with_full_old_record_entities(
+3292a25a:src/runtime/scheduler.mbt:1937:      let t_ctx = ctx.with_owner_scope(
+3292a25a:src/runtime/scheduler.mbt:2062:      let handle_ctx = ctx.with_owner_scope(

@@ -1,0 +1,9 @@
+# acceptor: run.sh d8989bb rerun in a clean clone of 0d900b4 (exit 0, 4 min 46 s); git status --short afterwards (empty = every output byte-identical to the commit):
+(end of git status)
+
+# src/ and README.mbt.md changed between da991a5 and 0d900b4:
+       0
+# files changed by the worker (da991a5..dd89521):
+  18 docs/write-surface-closure/evidence/cycle-29/<file>
+   1 docs/write-surface-closure/retro.md
+   1 docs/write-surface-closure/write-surface-closure-acceptance.md

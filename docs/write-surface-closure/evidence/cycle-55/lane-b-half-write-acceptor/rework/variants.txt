@@ -1,0 +1,69 @@
+# variants-all.sh on 16bdc105
+== none native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== none native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== none native computation_context_kept: Total tests: 7, passed: 7, failed: 0.
+== none native action_context_kept: Total tests: 4, passed: 4, failed: 0.
+== none js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== none js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== none js computation_context_kept: Total tests: 7, passed: 7, failed: 0.
+== none js action_context_kept: Total tests: 4, passed: 4, failed: 0.
+== R20-savepoint-cancellable native write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R20-savepoint-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R20-savepoint-cancellable js write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R20-savepoint-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P2-turn-back-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P2-turn-back-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R35-outer-loan-not-asked native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== R35-outer-loan-not-asked native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R35-outer-loan-not-asked js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== R35-outer-loan-not-asked js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R33-refused-afterwards native write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R33-refused-afterwards native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R33-refused-afterwards js write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R33-refused-afterwards js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P3-left-running-never-commits-anywhere native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P3-left-running-never-commits-anywhere native computation_write_whole_wbtest.mbt: does not end
+== P3-left-running-never-commits-anywhere js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P3-left-running-never-commits-anywhere js computation_write_whole_wbtest.mbt: Total tests: 3, passed: 3, failed: 0.
+== R29-kept-inside-only native write_takes_effect_whole: Total tests: 19, passed: 17, failed: 2.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R29-kept-inside-only native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R29-kept-inside-only js write_takes_effect_whole: Total tests: 19, passed: 17, failed: 2.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R29-kept-inside-only js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== O9-conflict-kept-inside-only native write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== O9-conflict-kept-inside-only native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== O9-conflict-kept-inside-only js write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== O9-conflict-kept-inside-only js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P4-any-failure-goes-first native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P4-any-failure-goes-first native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P4-any-failure-goes-first js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P4-any-failure-goes-first js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R36-baseline-stays-after-a-deletion native write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R36-baseline-stays-after-a-deletion native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R36-baseline-stays-after-a-deletion js write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R36-baseline-stays-after-a-deletion js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P1-left-running-kept-inside-only native write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== P1-left-running-kept-inside-only native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P1-left-running-kept-inside-only js write_takes_effect_whole: Total tests: 19, passed: 18, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== P1-left-running-kept-inside-only js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-mark-removed-before-the-turn native write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P5-mark-removed-before-the-turn native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-mark-removed-before-the-turn js write_takes_effect_whole: Total tests: 19, passed: 19, failed: 0.
+== P5-mark-removed-before-the-turn js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.

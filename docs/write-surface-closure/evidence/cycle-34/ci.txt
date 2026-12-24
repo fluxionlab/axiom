@@ -1,0 +1,9 @@
+# bash scripts/ci.sh on the working tree at 2997531 before the step commit (src/ and README.mbt.md identical to 49bba66 and to the step commit 9043118; the step changes docs only). Summary lines of the full log:
+11:Total tests: 82, passed: 82, failed: 0.
+266369:Total tests: 842, passed: 842, failed: 0.
+266396:Total tests: 809, passed: 809, failed: 0.
+266397:==> All axiom CI gates passed.
+exit 0 (wall clock 2:15)
+
+$ git diff --stat 49bba66 9043118 -- src README.mbt.md
+(no output above = src/ and README.mbt.md unchanged)

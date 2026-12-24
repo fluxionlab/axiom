@@ -1,0 +1,29 @@
+# rev 296daad; baseline e225a67
+M-05 call sites: 2476; files: 107; units: 339
+  by receiver type: {'Controller': 2450, 'ManagedRuntime': 26}
+  units with both receiver types: 1
+M-06 call sites (for the overlap only): 98; units: 31
+class 1: 273
+class 2 adjudicated in M-05: 44
+class 2 adjudicated in M-04 step (3) / step (5) (unit placed there by a decision): 1 / 1
+class 2 adjudicated in M-06 (unit also calls an M-06 symbol): 20
+  of which class 2 by M-05's own rules too: 6
+class 2 total: 66
+rule hits among all units (a unit can hit several):
+  R1: 12
+  R2: 38 (R2a 1, R2b 37, R2c 0)
+  R3: 0 (every deleted symbol has a same-name, same-parameter TestWriter method)
+  R4: 2
+  README units: 6
+  units with a postfix catch that only re-raises or has no assertion (fixture): 1
+diagnostic beyond the literal R2c: class-1 units with a call inside a group directly followed by `catch`
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt Postgres concurrent multi-source CAS & self-loop row lock (zero lost update): 625:no-assert
+  class-1 units whose enclosing catch contains an assertion: 0
+units without a baseline counterpart: 1
+by package (class 1 / class 2 in M-05 / class 2 in M-06 / class 2 in M-04):
+  README: 0 / 6 / 0 / 0
+  async_computations: 47 / 2 / 3 / 0
+  computations: 98 / 7 / 3 / 0
+  migration: 56 / 5 / 0 / 0
+  root: 43 / 17 / 9 / 1
+  runtime: 29 / 7 / 5 / 1

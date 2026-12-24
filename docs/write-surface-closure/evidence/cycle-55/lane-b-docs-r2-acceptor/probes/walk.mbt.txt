@@ -1,0 +1,127 @@
+///|
+/// Steps 4 to 7 of 1.1 on the database `f`. `pick`: what the migration is told for each computation, by id.
+async fn upgrade(f : String, s : @axiom.Schema, mig : Bool, pick : Map[String, @migration.ComputationDecisionKind], rename? : Bool = true) -> &@axiom.DatabaseDriver raise {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + f)
+  println("left before: " + db.query(left_state, []).length().to_string() + " + " + db.query(left_timers, []).length().to_string())
+  let ids : Map[String, String] = { "legacy-visits": "visits" }
+  let first = rewrite_keys(db, s, ids, Map([]))
+  println("undecided: " + first.length().to_string() + "; the database after it: " + db.query(left_state, []).length().to_string())
+  let depts = db.query("SELECT \"id\" FROM \"Dept\"", []).map(r => show(r.get("id").unwrap()))
+  let decided : Map[String, String?] = Map([])
+  for u in first {
+    let (old, keys) = u
+    if keys.is_empty() {
+      let to = match (old.strip_prefix("__axiom_visits:"), old.strip_prefix("nag:")) {
+        (Some(h), _) => @storage.internal_state_key("visits", Application(name="visits:" + h.to_owned()))
+        (_, Some(h)) => @storage.ComputationTimer::{ computation_id: "visits", name: Some("nag"), host_id: Some(h.to_owned()) }.key()
+        _ => abort("no idea what " + old + " is")
+      }
+      println("  mine: " + old + " -> " + to)
+      decided[old] = Some(to)
+    } else {
+      // "看哪一个宿主行真的存在"
+      let good = keys.filter(k => {
+        let host = match @storage.decode_internal_state_key(k) {
+          Some((_, JoinItem(host_id~, ..))) => Some(host_id)
+          Some((_, RealTime(host_id~, ..))) => host_id
+          Some(_) => abort("another kind " + k)
+          None => @storage.ComputationTimer::from_key(k).unwrap().host_id
+        }
+        match host { None => true; Some(h) => depts.contains(h) }
+      })
+      println("  one of \{keys.length()}, \{good.length()} on a row: " + old)
+      if good.length() != 1 { println("  !! " + good.join("  ")) }
+      decided[old] = Some(good[0])
+    }
+  }
+  println("second: " + @debug.to_string(rewrite_keys(db, s, ids, decided)))
+  println("third: " + @debug.to_string(rewrite_keys(db, s, ids, decided)))
+  println("left after: " + db.query(left_state, []).length().to_string() + " + " + db.query(left_timers, []).length().to_string())
+  if rename {
+    let _ = db.execute("ALTER TABLE \"_AsyncTask_Dept_nb_area\" RENAME TO \"_AsyncTask_Dept_area_nb\"", [])
+  }
+  if mig { decide(shop(s, db, @runtime.ManualClock::new(initial_ms=5200L)).0, pick) }
+  db
+}
+
+///|
+async fn decide(rt : @axiom.ManagedRuntime, pick : Map[String, @migration.ComputationDecisionKind]) -> Unit raise {
+  let me = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(
+    event_rebuild=Map([("h", async fn(_) raise @migration.MigrationError { None })]),
+    async_completion=Map([("a", async fn(c) raise @migration.MigrationError { println("  async handler called, row: " + c.record.bind(r => r.id()).unwrap_or("none")); Some(@axiom.SqlValue::Text("from the handler")) })]),
+  )
+  try {
+    println("setup: " + @debug.to_string(me.setup(rt.controller)).replace_all(old="\n", new=" "))
+    return
+  } catch { e => println("setup: " + (@debug.to_string(e).split("(").collect()[0].to_owned())) }
+  try {
+    let diff = me.generate_migration_diff(rt.controller, handlers~)
+    let ds : Array[@migration.MigrationDecision] = []
+    for r in diff.required_decisions {
+      println("  asks: " + @debug.to_string(r).replace_all(old="\n", new=" "))
+      match r {
+        Computation(id~, data_context~, recommended_decision~, reason~) => {
+          let d = pick.get(id).unwrap_or(recommended_decision)
+          println("    told: " + d.as_str())
+          ds.push(Computation(id~, data_context~, decision=d, reason~))
+        }
+        DestructiveScope(data_context~, record_name~, ids~, reason~) => ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~))
+        EventRebuildHandler(data_context~, reason~) => if pick.values().any(k => k is Changed) { ds.push(EventRebuildHandler(data_context~, handler_ref="h", reason~)) }
+        AsyncCompletionHandler(data_context~, reason~) => if pick.values().any(k => k is Changed) { ds.push(AsyncCompletionHandler(data_context~, handler_ref="a", reason~)) }
+        ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy~, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason~) =>
+          ds.push(ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy=if keep.val { "takeover-preserve-existing" } else { old_data_strategy }, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason~))
+        _ => println("    (not answered)")
+      }
+    }
+    let approved = @migration.approve_migration_diff(diff, ds)
+    let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(approved), handlers~))
+    println("migrated; setup: " + @debug.to_string(me.setup(rt.controller)).replace_all(old="\n", new=" "))
+  } catch { e => println("  !! MIGRATION FAILED: " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+}
+
+///|
+/// Whether a takeover keeps the values that are there.
+let keep : Ref[Bool] = Ref(true)
+
+///|
+let normal : Map[String, @migration.ComputationDecisionKind] = { "addr": Unchanged, "visits": StateOnly }
+
+///|
+async fn walk(f : String, c : String, mig : Bool, full : Bool) -> Unit raise {
+  println("\n######## " + f)
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let db = upgrade(f + ".db", schema(true), mig, normal)
+  if full { dump(db, "upgraded", true) }
+  let (rt, engine) = shop(schema(true), db, clock)
+  if mig { println("start: " + @debug.to_string(@migration.MigrationEngine::new().setup(rt.controller)).replace_all(old="\n", new=" ")) } else { rt.setup() }
+  later(rt, engine, db, clock, c)
+  dump(db, "END upgraded", true)
+  rt.close()
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + f + "-new.db")
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let (rt, engine) = shop(schema(true), db, clock)
+  if mig { let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install()) } else { rt.setup() }
+  life(rt, engine, db, clock, c)
+  later(rt, engine, db, clock, c)
+  dump(db, "END new", true)
+  rt.close()
+}
+
+///|
+async test "walk plain" { walk("plain", "", true, true) }
+
+///|
+async test "walk noengine" { walk("noengine", "", false, false) }
+
+///|
+async test "walk colon" { walk("colon", "x:", true, false) }
+
+///|
+async test "takeover as listed" {
+  keep.val = false
+  println("\n######## listed strategy, visits: changed")
+  let db = upgrade("plain.db", schema(true), true, { "addr": Unchanged, "visits": Changed })
+  dump(db, "after", true)
+  keep.val = true
+}

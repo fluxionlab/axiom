@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cap
+pub fn Cap::mint() -> Self
+
+// Type aliases
+
+// Traits

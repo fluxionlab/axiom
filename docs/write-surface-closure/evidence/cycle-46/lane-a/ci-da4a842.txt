@@ -1,0 +1,8 @@
+# bash scripts/ci.sh on da4a842 (working tree at 20af374, src/ identical), summary lines
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 903, passed: 903, failed: 0.
+Total tests: 870, passed: 870, failed: 0.
+==> All axiom CI gates passed.
+exit=0
+# git status --short after ci.sh:
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/proposal.md

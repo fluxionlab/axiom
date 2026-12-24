@@ -1814,10 +1814,9 @@ async fn run_event_fuzz_seed(
   let org_ids : Array[String] = []
   for oi = 0; oi < 2; oi = oi + 1 {
     let code = if oi == 0 { "ORG_US" } else { "ORG_EU" }
-    let orec = ctrl.create_fact(
-      "EvOrg",
-      Map([("code", @driver.SqlValue::Text(code))]),
-    )
+    let orec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("EvOrg", Map([("code", @driver.SqlValue::Text(code))]))
     let oid = orec.id().unwrap()
     org_ids.push(oid)
     model.orgs.set(oid, code)
@@ -1875,7 +1874,9 @@ async fn run_event_fuzz_seed(
       if !use_default_score {
         fields.set("score", @driver.SqlValue::Int(score))
       }
-      let created = ctrl.create_fact("EvA", fields)
+      let created = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("EvA", fields)
       let aid = created.id().unwrap()
       a_ids.push(aid)
       model.register_create("EvA", {
@@ -1916,7 +1917,9 @@ async fn run_event_fuzz_seed(
       if !use_default_score {
         fields.set("score", @driver.SqlValue::Int(score))
       }
-      let created = ctrl.create_fact("EvB", fields)
+      let created = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("EvB", fields)
       let bid = created.id().unwrap()
       b_ids.push(bid)
       model.register_create("EvB", {
@@ -1959,11 +1962,13 @@ async fn run_event_fuzz_seed(
         patch.set("kind", @driver.SqlValue::Text(k))
         new_kind = Some(k)
       }
-      let _ = ctrl.update_fact(
-        entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
-        patch,
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          entity,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+          patch,
+        )
       model.register_update(entity, target_id, new_lbl, new_kind, new_score)
       op_desc = "update_" + entity + "(" + target_id + ")"
       executed = executed + 1
@@ -2033,7 +2038,9 @@ async fn run_event_fuzz_seed(
         }
       }
       if !exists {
-        let lrec = ctrl.create_relation("EvRelAB", aid, bid)
+        let lrec = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation("EvRelAB", aid, bid)
         let lid = lrec.id().unwrap()
         link_entries.push((lid, aid, bid))
         model.register_link_create(lid, aid, bid)
@@ -2053,7 +2060,9 @@ async fn run_event_fuzz_seed(
       // Delete EvRelAB link
       let idx = rng.next_int(link_entries.length())
       let (lid, aid, bid) = link_entries[idx]
-      let _ = ctrl.delete_relation("EvRelAB", aid, bid)
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_relation("EvRelAB", aid, bid)
       let _ = link_entries.remove(idx)
       model.register_link_delete(lid)
       op_desc = "unlink_AB(" + aid + "->" + bid + ")"
@@ -2067,10 +2076,12 @@ async fn run_event_fuzz_seed(
       }
       if del_a {
         let aid = rng.pick(a_ids)
-        let _ = ctrl.delete_fact(
-          "EvA",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "EvA",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
+          )
         remove_str(a_ids, aid)
         let mut j = 0
         while j < link_entries.length() {
@@ -2084,10 +2095,12 @@ async fn run_event_fuzz_seed(
         op_desc = "delete_EvA(" + aid + ")"
       } else {
         let bid = rng.pick(b_ids)
-        let _ = ctrl.delete_fact(
-          "EvB",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "EvB",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+          )
         remove_str(b_ids, bid)
         let mut j = 0
         while j < link_entries.length() {

@@ -1,0 +1,4 @@
+src/async_computations/pkg.generated.mbti:54:  storage : @storage.ERStorage
+src/async_computations/pkg.generated.mbti:55:  tx : &@driver.TransactionConn
+src/driver/pkg.generated.mbti:148:  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+src/migration/pkg.generated.mbti:359:pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver

@@ -1,0 +1,79 @@
+# Cycle 45 lane A acceptor: checks made after the advisor call (after 8c5694c)
+
+## 1. Task table name longer than 63 bytes whose first 63 bytes are an entity's physical name (PostgreSQL identifier truncation)
+# probe acc45_longname_probe_test.mbt.txt via run-probes.sh; P3 path (attach, setup, late register, delete host)
+### 04e0447
+# acc45_longname_probe_test.mbt on src/ of 04e0447
+LONG sqlite entity physical name length 63, equals entity name: true
+LONG sqlite [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG sqlite [late register] accepted
+LONG sqlite [delete host] raised Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late",
+  ),
+)
+LONG sqlite [after] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres entity physical name length 63, equals entity name: true
+LONG postgres [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres [late register] accepted
+LONG postgres [delete host] accepted
+LONG postgres [after] entity rows: ["t2/done"]
+Total tests: 1, passed: 1, failed: 0.
+exit=0
+### 40ff5e7
+# acc45_longname_probe_test.mbt on src/ of 40ff5e7
+LONG sqlite entity physical name length 63, equals entity name: true
+LONG sqlite [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG sqlite [late register] accepted
+LONG sqlite [delete host] raised Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late",
+  ),
+)
+LONG sqlite [after] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres entity physical name length 63, equals entity name: true
+LONG postgres [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres [late register] accepted
+LONG postgres [delete host] accepted
+LONG postgres [after] entity rows: ["t2/done"]
+Total tests: 1, passed: 1, failed: 0.
+exit=0
+
+# where the identifier length is checked (non-test): only inside the DDL builders
+04e0447:src/async_computations/ddl.mbt:234:  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
+04e0447:src/async_computations/ddl.mbt:269:  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
+04e0447:src/async_computations/ddl.mbt:290:  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
+04e0447:src/async_computations/ddl.mbt:314:      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
+04e0447:src/migration/ddl_executor.mbt:139:  storage.schema_dialect.validate_identifier_length("table", mapping.table_name) catch {
+04e0447:src/migration/ddl_executor.mbt:144:    storage.schema_dialect.validate_identifier_length("column", col.column_name) catch {
+04e0447:src/migration/ddl_executor.mbt:327:      storage.schema_dialect.validate_identifier_length(
+04e0447:src/migration/ddl_executor.mbt:334:        storage.schema_dialect.validate_identifier_length(
+04e0447:src/migration/ddl_executor.mbt:847:  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
+04e0447:src/migration/ddl_executor.mbt:890:  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
+04e0447:src/migration/ddl_executor.mbt:910:  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
+04e0447:src/migration/ddl_executor.mbt:932:      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
+04e0447:src/migration/ddl_executor.mbt:1054:        storage.schema_dialect.validate_identifier_length("column", column_name) catch {
+04e0447:src/migration/ddl_executor.mbt:1402:    storage.schema_dialect.validate_identifier_length("column", column_name) catch {
+# migration invalidation statements run only when the live catalog has the exact name:
+04e0447:src/migration/recompute_executor.mbt:1643:    !catalog.tables.contains(task_table) {
+
+## 2. Census closure
+### task table names outside async_computations and migration (non-test src)
+04e0447:src/facade.mbt:468:  resolve_task_table_name,
+### non-test callers of list_tasks / find_task / complete_task_as_worker
+(none)
+### destructive_audit.mbt:758 is in get_cascade_aware_deletion_scope; its callers, and where plan_migration_schema is called before them
+src/migration/diff_validation.mbt:1475:  let schema_plan = plan_migration_schema(
+src/migration/diff_validation.mbt:1487:  let expected_diff = enrich_diff_with_live_db(
+src/migration/diff_validation.mbt:1531:    let scope_res = get_cascade_aware_deletion_scope(
+src/migration/diff.mbt:3986:  let schema_plan = plan_migration_schema(
+src/migration/diff.mbt:3998:  enrich_diff_with_live_db(
+src/migration/diff.mbt:4272:    let scope_res = get_cascade_aware_deletion_scope(
+
+## 3. Worker's (e2) test read (src/migration/async_task_table_retired_name_migration_wbtest.mbt:173-195, :213-226):
+run_retired_name_e2 sets up v1 (entity Tk and async task table Tk) without the engine, saves build_migration_manifest(v1) with
+save_migration_manifest, writes three Tk entity rows with the TestWriter, migrates; the test expects (rejected, seeded rows) on both DBs.
+escape-proof src/migration 40ff5e7 'async task table retired name*': red [test-failure] (2 of 3), 3/3 on 04e0447 (escape-retired-*.txt, green-retired-*.txt).
+Acceptor's P10b is (e1), not (e2): v1 has no entity Tk; the two deleted rows are task rows of the retired task table.

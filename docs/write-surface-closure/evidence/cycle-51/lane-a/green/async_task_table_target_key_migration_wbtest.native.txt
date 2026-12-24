@@ -1,0 +1,4 @@
+./_build/native/debug/test/migration/migration.whitebox_test.exe async_task_table_target_key_migration_wbtest.mbt:0-2
+[fluxionlab/axiom] test migration/async_task_table_target_key_migration_wbtest.mbt:194 ("async task table target key control: a definition that lists the declared columns uses the declared task table, and removing the computation clears it, on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/async_task_table_target_key_migration_wbtest.mbt:176 ("async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL") ok
+Total tests: 2, passed: 2, failed: 0.

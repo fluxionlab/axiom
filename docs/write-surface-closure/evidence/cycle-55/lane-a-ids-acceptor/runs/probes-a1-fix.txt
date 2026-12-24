@@ -1,0 +1,144 @@
+$ [fix dec3adfb] moon test --target native src/zz_acceptor_id_probe_test.mbt
+tasks 1
+compile refuses: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both global:avg and property:Acct.name)",
+)
+Total tests: 1, passed: 1, failed: 0.
+$ [fix dec3adfb] moon test --target native src/zz_acceptor_id_probe2_test.mbt
+[fluxionlab/axiom] test zz_acceptor_id_probe2_test.mbt:28 ("probe: timers and state of two computations with one id") failed: fluxionlab/axiom/core.SchemaError.DuplicateName
+Total tests: 1, passed: 0, failed: 1.
+$ [fix dec3adfb] moon test --target native src/zz_acceptor_id_probe3_test.mbt
+global inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both global:g and property:Acct.name)",
+)
+entity inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both entity:Made and property:Acct.name)",
+)
+relation inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both relation:Rel and property:Acct.name)",
+)
+column inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Made.p and property:Acct.name)",
+)
+columns inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both properties:Made.[p,q] and property:Acct.name)",
+)
+global inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and global:g)",
+)
+entity inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and entity:Made)",
+)
+relation inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and relation:Rel)",
+)
+column inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and property:Made.p)",
+)
+columns inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and properties:Made.[p,q])",
+)
+global inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and global:g)",
+)
+entity inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and entity:Made)",
+)
+relation inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and relation:Rel)",
+)
+column inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and property:Made.p)",
+)
+columns inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and properties:Made.[p,q])",
+)
+Total tests: 1, passed: 1, failed: 0.
+$ [fix dec3adfb] moon test --target js src/zz_acceptor_id_probe_test.mbt
+tasks 1
+compile refuses: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both global:avg and property:Acct.name)",
+)
+Total tests: 1, passed: 1, failed: 0.
+$ [fix dec3adfb] moon test --target js src/zz_acceptor_id_probe2_test.mbt
+[fluxionlab/axiom] test zz_acceptor_id_probe2_test.mbt:28 ("probe: timers and state of two computations with one id") failed: fluxionlab/axiom/core.SchemaError.DuplicateName
+Total tests: 1, passed: 0, failed: 1.
+$ [fix dec3adfb] moon test --target js src/zz_acceptor_id_probe3_test.mbt
+global inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both global:g and property:Acct.name)",
+)
+entity inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both entity:Made and property:Acct.name)",
+)
+relation inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both relation:Rel and property:Acct.name)",
+)
+column inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Made.p and property:Acct.name)",
+)
+columns inline=false explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both properties:Made.[p,q] and property:Acct.name)",
+)
+global inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and global:g)",
+)
+entity inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and entity:Made)",
+)
+relation inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and relation:Rel)",
+)
+column inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and property:Made.p)",
+)
+columns inline=false explicit first=false: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and properties:Made.[p,q])",
+)
+global inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and global:g)",
+)
+entity inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and entity:Made)",
+)
+relation inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and relation:Rel)",
+)
+column inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and property:Made.p)",
+)
+columns inline=true explicit first=true: refused: DuplicateName(
+  kind="ComputationBinding",
+  name="Acct.name (the computation id of both property:Acct.name and properties:Made.[p,q])",
+)
+Total tests: 1, passed: 1, failed: 0.

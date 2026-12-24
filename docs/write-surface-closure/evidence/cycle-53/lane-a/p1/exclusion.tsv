@@ -1,0 +1,26 @@
+# D-19 exclusion table of M-04 step (6c), run-time side: <declaration name> TAB <where the reason is given>.
+# The first 19 rows are the table of cycle 45 (evidence/cycle-45/lane-b/p1t/exclusion.tsv) unchanged; the last four are new.
+mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
+detach_host_tasks_on_delete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+insert_outbox_entry_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+refresh_pending_trigger_payload_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+apply_pre_recompute_constraint_cleanup_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+ensure_entity_identity_index_for_entity_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+ensure_entity_identity_indexes_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+MigrationLockGuard::heartbeat	evidence/cycle-44/lane-b/facts.md section 3
+invalidate_async_task_table_by_name_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+apply_fact_backfill_row_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+mark_migration_op_complete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+update_migration_run_phase_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+update_migration_run_checkpoint_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+try_backfill_fact_property_set_sql_in_tx	evidence/cycle-45/lane-b/facts.md section 3
+impl @driver.TransactionConn for FaultInjectingTxConn :: query	evidence/cycle-45/lane-b/facts.md section 3
+impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+impl @driver.DatabaseDriver for FaultInjectingDriver :: query	evidence/cycle-45/lane-b/facts.md section 3
+impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+insert_pending_task_in_tx	evidence/cycle-53/lane-a/p1/facts.md
+invalidate_unapplied_in_tx	evidence/cycle-53/lane-a/p1/facts.md
+upsert_scheduled_trigger_in_tx	evidence/cycle-53/lane-a/p1/facts.md
+cancel_scheduled_trigger_by_key_in_tx	evidence/cycle-53/lane-a/p1/facts.md
+clear_waiting_timers_in_tx	evidence/cycle-55/lane-c-a3/exclusion.md

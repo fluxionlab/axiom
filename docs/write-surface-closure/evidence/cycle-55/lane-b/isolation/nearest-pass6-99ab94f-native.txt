@@ -1,0 +1,6 @@
+escape-proof: package src/runtime, target native, pre-fix ref 99ab94f (99ab94f2), filter 'Pass 6 static transaction isolation direct dispatch*'
+escape-proof: overlaid 44 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

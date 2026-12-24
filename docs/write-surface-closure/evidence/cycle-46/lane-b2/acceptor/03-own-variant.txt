@@ -1,0 +1,23 @@
+# tree: d575acf
+## variant control / C2-16 (src/computations/transform_contract_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-18 (src/computations/v21_mealy_rsm_and_atomic_init_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-21 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+edit applied: 1 site
+## variant tw-mask-create-error / C2-16 (src/computations/transform_contract_test.mbt, block 0)
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1115 ("Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite") failed: src/computations/transform_contract_test.mbt:931:3-931:36@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-mask-create-error / C2-18 (src/computations/v21_mealy_rsm_and_atomic_init_test.mbt, block 0)
+[fluxionlab/axiom] test computations/v21_mealy_rsm_and_atomic_init_test.mbt:496 ("Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)") failed: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:372:3-375:4@fluxionlab/axiom FAILED: sqlite: cancel from failed must raise StateCasMismatch
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-mask-create-error / C2-21 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+[fluxionlab/axiom] test computations/v2_keyed_projection_contract_test.mbt:328 ("v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation") failed: src/computations/v2_keyed_projection_contract_test.mbt:448:10-448:65@fluxionlab/axiom FAILED: expected ComputationFailed for null natural key
+Total tests: 1, passed: 0, failed: 1.
+

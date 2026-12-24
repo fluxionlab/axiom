@@ -8,6 +8,9 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::RequireSerializableRetry(reason~)
     @runtime.RuntimeError::RetryableWriteConflict(reason~) =>
       @runtime.RuntimeError::RetryableWriteConflict(reason~)
+    // The callback asked for the write itself: the refusal names that write.
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
     @runtime.RuntimeError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @runtime.RuntimeError::Storage(s) => @runtime.RuntimeError::Storage(s)
     @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
@@ -73,6 +76,10 @@ fn lift_async_callback_error(
           message~,
         ),
       )
+    @storage.StorageError::OlderInternalState(key~, message~) =>
+      @runtime.RuntimeError::Storage(
+        @storage.StorageError::OlderInternalState(key~, message~),
+      )
     @storage.StorageError::InvalidRecord(s) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
     @storage.StorageError::InvalidQuery(s) =>
@@ -127,8 +134,8 @@ async fn replace_entity_records_in_tx(
   ctx : @runtime.ComputationContext,
   entity_name : String,
   new_records : Array[Map[String, @driver.SqlValue]],
-  emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
+  let emitted : Array[@storage.RecordMutationEvent] = []
   let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
   for rec_fields in new_records {
     let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
@@ -141,8 +148,8 @@ async fn replace_relation_links_in_tx(
   ctx : @runtime.ComputationContext,
   relation_name : String,
   new_links : Array[AsyncRelationLink],
-  emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
+  let emitted : Array[@storage.RecordMutationEvent] = []
   let existing = ctx.find_relations(relation_name)
   let seen_pairs : Map[String, Bool] = Map([])
   for row in existing {
@@ -169,25 +176,48 @@ async fn replace_relation_links_in_tx(
 }
 
 ///|
-/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`, collecting all
-/// resulting `RecordMutationEvent`s into `emitted` for downstream propagation.
+/// What `result` is at the moment the definition returns it: the definition can
+/// keep the arrays and the maps, but from here on it cannot change what is asked
+/// about and written.
+fn AsyncReturnApplyResult::settled(
+  self : AsyncReturnApplyResult,
+) -> AsyncReturnApplyResult {
+  match self {
+    EntityRecords(records) => EntityRecords(records.map(fn(r) { r.copy() }))
+    RelationLinks(links) =>
+      RelationLinks(
+        links.map(fn(link) {
+          {
+            source_id: link.source_id,
+            target_id: link.target_id,
+            properties: link.properties.copy(),
+          }
+        }),
+      )
+    Value(_) | Mutations | NoOp => self
+  }
+}
+
+///|
+/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. Everything is
+/// written through `ctx`, which records the events. Rows and links with a column that
+/// `computation`, the one that returned `result`, may not write are its own failure; a
+/// value goes to `target` itself, which is always its own.
 async fn apply_return_result_in_tx(
+  computation : String,
   ctx : @runtime.ComputationContext,
   target : @runtime.ComputationTarget,
   host_id : String?,
   result : AsyncReturnApplyResult,
-  emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  match result {
-    AsyncReturnApplyResult::NoOp => ()
-    AsyncReturnApplyResult::Mutations(muts) =>
-      for m in muts {
-        emitted.push(m)
-      }
+  match result.settled() {
+    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
     AsyncReturnApplyResult::EntityRecords(records) =>
       match target {
         @runtime.ComputationTarget::Entity(entity_name) =>
-          replace_entity_records_in_tx(ctx, entity_name, records, emitted)
+          replace_entity_records_in_tx(ctx, entity_name, records) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::EntityRecords is only valid for Entity targets",
@@ -196,7 +226,9 @@ async fn apply_return_result_in_tx(
     AsyncReturnApplyResult::RelationLinks(links) =>
       match target {
         @runtime.ComputationTarget::Relation(rel_name) =>
-          replace_relation_links_in_tx(ctx, rel_name, links, emitted)
+          replace_relation_links_in_tx(ctx, rel_name, links) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::RelationLinks is only valid for Relation targets",
@@ -204,49 +236,25 @@ async fn apply_return_result_in_tx(
       }
     AsyncReturnApplyResult::Value(new_val) =>
       match target {
-        @runtime.ComputationTarget::Global(key) => {
-          let old_val = ctx.get_global_value(key)
-          if old_val != Some(new_val) {
-            ctx.set_owned_global_value(key, new_val)
-            let new_fields : Map[String, @driver.SqlValue] = Map([])
-            new_fields.set("key", @driver.SqlValue::Text(key))
-            new_fields.set("value", new_val)
-            let old_rec = match old_val {
-              Some(ov) => {
-                let ofields : Map[String, @driver.SqlValue] = Map([])
-                ofields.set("key", @driver.SqlValue::Text(key))
-                ofields.set("value", ov)
-                Some(@storage.Record::new(fields=ofields))
-              }
-              None => None
-            }
-            let kind = match old_val {
-              None => @core.MutationEventKind::Create
-              Some(_) => @core.MutationEventKind::Update
-            }
-            emitted.push(
-              @storage.RecordMutationEvent::new(
-                kind~,
-                record_name=@runtime.real_dictionary_table_name,
-                record_id=key,
-                record=Some(@storage.Record::new(fields=new_fields)),
-                old_record=old_rec,
-                changed_keys=["value"],
-              ),
-            )
-          }
-        }
+        @runtime.ComputationTarget::Global(key) =>
+          ctx.set_owned_global_value(key, new_val)
         @runtime.ComputationTarget::Property(entity~, property~) =>
           match host_id {
             Some(rid) =>
-              if ctx.table_map().is_relation_or_relation_view(entity) {
+              if ctx
+                .table_map(@kernel.Cap::mint())
+                .is_relation_or_relation_view(entity) {
                 let existing = ctx.find_relation_by_id(entity, rid)
                 match existing {
                   None => ()
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
                       ctx.update_owned_property(
-                        entity, rid, property, new_val, emitted,
+                        entity,
+                        rid,
+                        property,
+                        new_val,
+                        [],
                       )
                     }
                 }
@@ -260,7 +268,11 @@ async fn apply_return_result_in_tx(
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
                       ctx.update_owned_property(
-                        entity, rid, property, new_val, emitted,
+                        entity,
+                        rid,
+                        property,
+                        new_val,
+                        [],
                       )
                     }
                 }
@@ -278,6 +290,24 @@ async fn apply_return_result_in_tx(
 }
 
 ///|
+/// Calls a function of the definition `id` with `ctx` lent to it; its failure becomes one of
+/// that computation.
+async fn[T] lend_to_definition(
+  ctx : @runtime.ComputationContext,
+  id : String,
+  function : String,
+  call : async (@runtime.ComputationContext) -> T,
+) -> T raise @runtime.RuntimeError {
+  ctx.lend(@kernel.Cap::mint(), "callback", id + "." + function, async fn(
+    lent,
+  ) raise @runtime.RuntimeError {
+    call(lent) catch {
+      err => raise lift_async_callback_error(id, err)
+    }
+  })
+}
+
+///|
 /// Converts an `AsyncComputeOutcome` returned inside `Scheduler::propagate` into a
 /// `@runtime.ComputationOutput`, executing `Resolved` short-circuit and `SyncEntityRecords` /
 /// `SyncRelationLinks` atomically inside `ctx.tx`.
@@ -290,70 +320,48 @@ async fn execute_compute_outcome_in_tx(
   match outcome {
     AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
     AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
-    AsyncComputeOutcome::SyncMutations(muts) =>
-      @runtime.ComputationOutput::Mutations(muts)
+    AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
     AsyncComputeOutcome::SyncEntityRecords(records) => {
-      let emitted : Array[@storage.RecordMutationEvent] = []
       apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
         AsyncReturnApplyResult::EntityRecords(records),
-        emitted,
       )
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::SyncRelationLinks(links) => {
-      let emitted : Array[@storage.RecordMutationEvent] = []
       apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
         AsyncReturnApplyResult::RelationLinks(links),
-        emitted,
       )
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::Resolved(result~, args~) => {
-      let rctx : AsyncReturnContext = {
-        comp_ctx: ctx,
-        isolation: @driver.IsolationLevel::ReadCommitted,
-        attempt: 1,
-        host_id,
-      }
-      let applied = (def.async_return)(rctx, Some(result), args) catch {
-        err => raise lift_async_callback_error(def.id, err)
-      }
+      let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+        let rctx : AsyncReturnContext = {
+          comp_ctx,
+          isolation: @driver.IsolationLevel::ReadCommitted,
+          attempt: 1,
+          host_id,
+        }
+        (def.async_return)(rctx, Some(result), args)
+      })
       match applied {
         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
-        AsyncReturnApplyResult::EntityRecords(records) => {
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          apply_return_result_in_tx(
-            ctx,
-            def.target,
-            host_id,
-            AsyncReturnApplyResult::EntityRecords(records),
-            emitted,
-          )
-          @runtime.ComputationOutput::Mutations(emitted)
+        AsyncReturnApplyResult::EntityRecords(_)
+        | AsyncReturnApplyResult::RelationLinks(_) => {
+          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+          @runtime.ComputationOutput::Mutations
         }
-        AsyncReturnApplyResult::RelationLinks(links) => {
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          apply_return_result_in_tx(
-            ctx,
-            def.target,
-            host_id,
-            AsyncReturnApplyResult::RelationLinks(links),
-            emitted,
-          )
-          @runtime.ComputationOutput::Mutations(emitted)
-        }
-        AsyncReturnApplyResult::Mutations(muts) =>
-          @runtime.ComputationOutput::Mutations(muts)
-        AsyncReturnApplyResult::NoOp =>
-          // Emitting empty Mutations still triggers `on_sync_output_produced` so
-          // pending/success tasks for this context are invalidated on Resolved short-circuit.
-          @runtime.ComputationOutput::Mutations([])
+        AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+          // `Mutations` still triggers `on_sync_output_produced`, so pending/success tasks
+          // for this context are invalidated on a `Resolved` short-circuit that is a no-op.
+          @runtime.ComputationOutput::Mutations
       }
     }
     AsyncComputeOutcome::Async(args~, freshness_key~) => {
@@ -373,7 +381,9 @@ async fn execute_compute_outcome_in_tx(
 ///|
 /// Immutable `@runtime.ComputationHandle` adapter bridging an `AsyncComputationDef`
 /// into `Scheduler`. Holds zero back-references to `Controller` or `AsyncComputationEngine`
-/// (strictly cycle-free under Perceus RC).
+/// (strictly cycle-free under Perceus RC). Its target is its own: the array of a
+/// target of several columns is copied when it comes in and when it goes out, since
+/// whoever holds the registry of a controller can ask the handles in it.
 pub struct AsyncComputationHandle {
   priv def : AsyncComputationDef
 }
@@ -382,7 +392,7 @@ pub struct AsyncComputationHandle {
 pub fn AsyncComputationHandle::new(
   def : AsyncComputationDef,
 ) -> AsyncComputationHandle {
-  { def, }
+  { def: { ..def, target: def.target.owned_copy(), }, }
 }
 
 ///|
@@ -394,7 +404,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn id(self) 
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn target(
   self,
 ) {
-  self.def.target
+  self.def.target.owned_copy()
 }
 
 ///|
@@ -485,9 +495,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
 ) {
   match self.def.resolve_target_ids {
     Some(resolver) =>
-      resolver(ctx, event) catch {
-        err => raise lift_async_callback_error(self.def.id, err)
-      }
+      lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+        resolver(lent, event)
+      })
     None =>
       match self.def.target {
         @runtime.ComputationTarget::Property(entity~, ..) =>
@@ -498,7 +508,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
               []
             }
           } else {
-            let rows = if ctx.table_map().is_relation_or_relation_view(entity) {
+            let rows = if ctx
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity) {
               ctx.find_relations(entity)
             } else {
               ctx.find_records(entity)
@@ -523,9 +535,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_f
   ctx,
   host_id,
 ) {
-  let outcome = (self.def.compute)(ctx, host_id) catch {
-    err => raise lift_async_callback_error(self.def.id, err)
-  }
+  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+    (self.def.compute)(lent, host_id)
+  })
   execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
 }
 
@@ -537,9 +549,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_i
   host_id,
   _last_value,
 ) {
-  let outcome = (self.def.compute)(ctx, host_id) catch {
-    err => raise lift_async_callback_error(self.def.id, err)
-  }
+  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+    (self.def.compute)(lent, host_id)
+  })
   execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
 }
 

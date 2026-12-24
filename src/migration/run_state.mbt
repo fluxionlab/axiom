@@ -1094,6 +1094,7 @@ pub async fn discard_unfinished_migration_run(
   let d = driver.dialect()
   let mut deleted = false
   @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {

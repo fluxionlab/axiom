@@ -223,46 +223,54 @@ async fn run_v21_def_init_case(
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
 
-  let ref1 = ctrl.create_fact(
-    "DefInitRef",
-    Map([
-      ("title", @driver.SqlValue::Text("AlphaRef")),
-      ("rank", @driver.SqlValue::Int(42L)),
-    ]),
-  )
+  let ref1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DefInitRef",
+      Map([
+        ("title", @driver.SqlValue::Text("AlphaRef")),
+        ("rank", @driver.SqlValue::Int(42L)),
+      ]),
+    )
   let ref1_id = ref1.id().unwrap()
 
   // Insert source items BEFORE creating the host bucket.
-  let _ = ctrl.create_fact(
-    "DefInitItem",
-    Map([
-      ("group_code", @driver.SqlValue::Text("g1")),
-      ("amount", @driver.SqlValue::Int(15L)),
-      ("seq", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("first")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "DefInitItem",
-    Map([
-      ("group_code", @driver.SqlValue::Text("g1")),
-      ("amount", @driver.SqlValue::Int(25L)),
-      ("seq", @driver.SqlValue::Int(2L)),
-      ("tag", @driver.SqlValue::Text("second")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DefInitItem",
+      Map([
+        ("group_code", @driver.SqlValue::Text("g1")),
+        ("amount", @driver.SqlValue::Int(15L)),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("first")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DefInitItem",
+      Map([
+        ("group_code", @driver.SqlValue::Text("g1")),
+        ("amount", @driver.SqlValue::Int(25L)),
+        ("seq", @driver.SqlValue::Int(2L)),
+        ("tag", @driver.SqlValue::Text("second")),
+      ]),
+    )
 
   // Create host bucket: all DataBased derived columns have non-null default_values,
   // and EventBased RSM `phase` has non-null default "sealed" (while `phase_ver` is null).
   // Scheduler Phase A MUST run compute_full for all DataBased columns while EventBased
   // RSM preserves non-null `phase` = "sealed" and initializes null `phase_ver` = 0.
-  let created = ctrl.create_fact(
-    "DefInitBucket",
-    Map([
-      ("code", @driver.SqlValue::Text("g1")),
-      ("ref_id", @driver.SqlValue::Text(ref1_id)),
-    ]),
-  )
+  let created = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DefInitBucket",
+      Map([
+        ("code", @driver.SqlValue::Text("g1")),
+        ("ref_id", @driver.SqlValue::Text(ref1_id)),
+      ]),
+    )
   let created_id = created.id().unwrap()
 
   let host_rec = ctrl
@@ -326,10 +334,12 @@ async fn run_v21_def_init_case(
   )
 
   // Also verify an EventBased host with null phase/phase_ver still initializes to ("draft", 0)
-  let b2 = ctrl.create_fact(
-    "DefInitBucketNullPhase",
-    Map([("code", @driver.SqlValue::Text("g_empty"))]),
-  )
+  let b2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DefInitBucketNullPhase",
+      Map([("code", @driver.SqlValue::Text("g_empty"))]),
+    )
   let b2_rec = ctrl
     .find_one(
       "DefInitBucketNullPhase",
@@ -621,28 +631,39 @@ async fn run_v21_auto_create_host_matrix(
           auto_create_host=true,
         ),
       ],
+      interactions=[
+        @core.Interaction::public(
+          name="add_ac_mat_event",
+          action=@core.Action::new("add_ac_mat_event"),
+        ),
+      ],
     ),
   ])
   let ctrl = @runtime.Controller::new(schema, drv)
   @computations.register_builtin_computations_on_controller(ctrl)
+  ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
+  })
   ctrl.setup()
 
   // 1. Source with partial NULL join key ("acme", NULL) must NOT create any host row
-  let _ = ctrl.create_fact(
-    "AcMatEvent",
-    Map([
-      ("org", @driver.SqlValue::Text("acme")),
-      ("bucket", @driver.SqlValue::Null),
-      ("pk_group", @driver.SqlValue::Null),
-      ("req_group", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Int(10L)),
-      ("weight", @driver.SqlValue::Int(2L)),
-      ("score", @driver.SqlValue::Int(5L)),
-      ("seq", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("null_key")),
-      ("ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AcMatEvent",
+      Map([
+        ("org", @driver.SqlValue::Text("acme")),
+        ("bucket", @driver.SqlValue::Null),
+        ("pk_group", @driver.SqlValue::Null),
+        ("req_group", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Int(10L)),
+        ("weight", @driver.SqlValue::Int(2L)),
+        ("score", @driver.SqlValue::Int(5L)),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("null_key")),
+        ("ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_eq(
     ctrl.find_records("AcMatSummary").length(),
     0,
@@ -655,21 +676,23 @@ async fn run_v21_auto_create_host_matrix(
   )
 
   // 2. First source with ("acme", "b1") and pk_group="pk-1" auto-creates BOTH hosts
-  let e1 = ctrl.create_fact(
-    "AcMatEvent",
-    Map([
-      ("org", @driver.SqlValue::Text("acme")),
-      ("bucket", @driver.SqlValue::Text("b1")),
-      ("pk_group", @driver.SqlValue::Text("pk-1")),
-      ("req_group", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Int(10L)),
-      ("weight", @driver.SqlValue::Int(2L)),
-      ("score", @driver.SqlValue::Int(50L)),
-      ("seq", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("t1")),
-      ("ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let e1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AcMatEvent",
+      Map([
+        ("org", @driver.SqlValue::Text("acme")),
+        ("bucket", @driver.SqlValue::Text("b1")),
+        ("pk_group", @driver.SqlValue::Text("pk-1")),
+        ("req_group", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Int(10L)),
+        ("weight", @driver.SqlValue::Int(2L)),
+        ("score", @driver.SqlValue::Int(50L)),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("t1")),
+        ("ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let e1_id = e1.id().unwrap()
 
   let sums1 = ctrl.find_records("AcMatSummary")
@@ -711,21 +734,23 @@ async fn run_v21_auto_create_host_matrix(
   assert_eq(pk1.get("max_score"), Some(@driver.SqlValue::Int(50L)))
 
   // 3. Second source for same group reuses existing host without duplication
-  let _ = ctrl.create_fact(
-    "AcMatEvent",
-    Map([
-      ("org", @driver.SqlValue::Text("acme")),
-      ("bucket", @driver.SqlValue::Text("b1")),
-      ("pk_group", @driver.SqlValue::Text("pk-1")),
-      ("req_group", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Int(30L)),
-      ("weight", @driver.SqlValue::Int(3L)),
-      ("score", @driver.SqlValue::Int(80L)),
-      ("seq", @driver.SqlValue::Int(2L)),
-      ("tag", @driver.SqlValue::Text("t2")),
-      ("ok", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AcMatEvent",
+      Map([
+        ("org", @driver.SqlValue::Text("acme")),
+        ("bucket", @driver.SqlValue::Text("b1")),
+        ("pk_group", @driver.SqlValue::Text("pk-1")),
+        ("req_group", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Int(30L)),
+        ("weight", @driver.SqlValue::Int(3L)),
+        ("score", @driver.SqlValue::Int(80L)),
+        ("seq", @driver.SqlValue::Int(2L)),
+        ("tag", @driver.SqlValue::Text("t2")),
+        ("ok", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let sums2 = ctrl.find_records("AcMatSummary")
   assert_eq(sums2.length(), 1, msg=label + ": second row must reuse same host")
   let s2 = sums2[0]
@@ -741,11 +766,13 @@ async fn run_v21_auto_create_host_matrix(
   assert_eq(s2.get("latest_tag"), Some(@driver.SqlValue::Text("t2")))
 
   // 4. Update e1 moving from ("acme", "b1") -> non-existent ("acme", "b2") auto-creates b2!
-  let _ = ctrl.update_fact(
-    "AcMatEvent",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
-    Map([("bucket", @driver.SqlValue::Text("b2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "AcMatEvent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
+      Map([("bucket", @driver.SqlValue::Text("b2"))]),
+    )
   let b1_after = ctrl
     .find_one(
       "AcMatSummary",
@@ -777,35 +804,39 @@ async fn run_v21_auto_create_host_matrix(
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="batch_b3"),
     async fn(bt) {
-      let _ = bt.create_fact(
-        "AcMatEvent",
-        Map([
-          ("org", @driver.SqlValue::Text("acme")),
-          ("bucket", @driver.SqlValue::Text("b3")),
-          ("pk_group", @driver.SqlValue::Null),
-          ("req_group", @driver.SqlValue::Null),
-          ("amount", @driver.SqlValue::Int(12L)),
-          ("weight", @driver.SqlValue::Int(1L)),
-          ("score", @driver.SqlValue::Int(30L)),
-          ("seq", @driver.SqlValue::Int(1L)),
-          ("tag", @driver.SqlValue::Text("b3_a")),
-          ("ok", @driver.SqlValue::Bool(true)),
-        ]),
+      let _ = bt.dispatch(
+        "add_ac_mat_event",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("org", @driver.SqlValue::Text("acme")),
+            ("bucket", @driver.SqlValue::Text("b3")),
+            ("pk_group", @driver.SqlValue::Null),
+            ("req_group", @driver.SqlValue::Null),
+            ("amount", @driver.SqlValue::Int(12L)),
+            ("weight", @driver.SqlValue::Int(1L)),
+            ("score", @driver.SqlValue::Int(30L)),
+            ("seq", @driver.SqlValue::Int(1L)),
+            ("tag", @driver.SqlValue::Text("b3_a")),
+            ("ok", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
-      let _ = bt.create_fact(
-        "AcMatEvent",
-        Map([
-          ("org", @driver.SqlValue::Text("acme")),
-          ("bucket", @driver.SqlValue::Text("b3")),
-          ("pk_group", @driver.SqlValue::Null),
-          ("req_group", @driver.SqlValue::Null),
-          ("amount", @driver.SqlValue::Int(18L)),
-          ("weight", @driver.SqlValue::Int(2L)),
-          ("score", @driver.SqlValue::Int(90L)),
-          ("seq", @driver.SqlValue::Int(2L)),
-          ("tag", @driver.SqlValue::Text("b3_b")),
-          ("ok", @driver.SqlValue::Bool(true)),
-        ]),
+      let _ = bt.dispatch(
+        "add_ac_mat_event",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("org", @driver.SqlValue::Text("acme")),
+            ("bucket", @driver.SqlValue::Text("b3")),
+            ("pk_group", @driver.SqlValue::Null),
+            ("req_group", @driver.SqlValue::Null),
+            ("amount", @driver.SqlValue::Int(18L)),
+            ("weight", @driver.SqlValue::Int(2L)),
+            ("score", @driver.SqlValue::Int(90L)),
+            ("seq", @driver.SqlValue::Int(2L)),
+            ("tag", @driver.SqlValue::Text("b3_b")),
+            ("ok", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
       ()
     },
@@ -827,17 +858,21 @@ async fn run_v21_auto_create_host_matrix(
   assert_eq(b3_rows[0].get("latest_tag"), Some(@driver.SqlValue::Text("b3_b")))
 
   // 6. Delete of source row when host was previously deleted must NOT re-create host
-  let _ = ctrl.delete_fact(
-    "AcMatSummary",
-    @storage.MatchExp::And(
-      @storage.MatchExp::Eq("org", @driver.SqlValue::Text("acme")),
-      @storage.MatchExp::Eq("bucket", @driver.SqlValue::Text("b2")),
-    ),
-  )
-  let _ = ctrl.delete_fact(
-    "AcMatEvent",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "AcMatSummary",
+      @storage.MatchExp::And(
+        @storage.MatchExp::Eq("org", @driver.SqlValue::Text("acme")),
+        @storage.MatchExp::Eq("bucket", @driver.SqlValue::Text("b2")),
+      ),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "AcMatEvent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
+    )
   let b2_gone = ctrl.find_records(
     "AcMatSummary",
     match_exp=@storage.MatchExp::And(
@@ -854,21 +889,23 @@ async fn run_v21_auto_create_host_matrix(
   // 7. Auto-create against host with missing NOT NULL non-key column must fail cleanly (not swallow!)
   let mut strict_failed = false
   try {
-    let _ = ctrl.create_fact(
-      "AcMatEvent",
-      Map([
-        ("org", @driver.SqlValue::Null),
-        ("bucket", @driver.SqlValue::Null),
-        ("pk_group", @driver.SqlValue::Null),
-        ("req_group", @driver.SqlValue::Text("strict-1")),
-        ("amount", @driver.SqlValue::Int(1L)),
-        ("weight", @driver.SqlValue::Int(1L)),
-        ("score", @driver.SqlValue::Int(1L)),
-        ("seq", @driver.SqlValue::Int(1L)),
-        ("tag", @driver.SqlValue::Text("x")),
-        ("ok", @driver.SqlValue::Bool(true)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AcMatEvent",
+        Map([
+          ("org", @driver.SqlValue::Null),
+          ("bucket", @driver.SqlValue::Null),
+          ("pk_group", @driver.SqlValue::Null),
+          ("req_group", @driver.SqlValue::Text("strict-1")),
+          ("amount", @driver.SqlValue::Int(1L)),
+          ("weight", @driver.SqlValue::Int(1L)),
+          ("score", @driver.SqlValue::Int(1L)),
+          ("seq", @driver.SqlValue::Int(1L)),
+          ("tag", @driver.SqlValue::Text("x")),
+          ("ok", @driver.SqlValue::Bool(true)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::Storage(_) => strict_failed = true
     err => raise err
@@ -1243,14 +1280,17 @@ async fn run_v21_rsm_cas_guard_case(
   ctrl.setup()
 
   let jf_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("CasFailJob", Map([("fence", @driver.SqlValue::Int(7L))]))
     .id()
     .unwrap()
   let ji_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("CasIgnoreJob", Map([("fence", @driver.SqlValue::Int(7L))]))
     .id()
     .unwrap()
   let jimp_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("CasImplicitJob", Map([("fence", @driver.SqlValue::Int(7L))]))
     .id()
     .unwrap()

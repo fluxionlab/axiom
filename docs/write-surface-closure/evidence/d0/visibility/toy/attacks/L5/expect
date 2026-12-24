@@ -1,0 +1,3 @@
+fail
+Error
+a public package re-exports the capability type with pub using

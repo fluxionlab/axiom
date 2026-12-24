@@ -1,0 +1,35 @@
+运行期复评 c6 的核验记录（独立评审，2026-12-21）
+
+树：本分支 HEAD dc43081，src/ 与 0a81e35 相同。所用中间文件是 evidence/cycle-6/derive/ 下的 all-edges2.tsv 与 all-seeds.tsv（第 6 圈验收者已在干净克隆上复跑，逐段相同）。脚本在本目录，都是一次性取数，不入契约。
+
+1. 3.1 的两种读法（stop96.py → stop96.out）
+   命令：python3 -I docs/write-surface-closure/evidence/cycle-7/review-c6/stop96.py docs/write-surface-closure/evidence/cycle-6/derive .
+   - 闭包节点 327；字面读法的公开节点 169 = 3.1 的 168 行 - 2 个非 pub 的 impl（TR-088、TR-089，种子行，源码行不以 pub 开头）+ 3 个根门面 using（facade.mbt:365、428、475，3.1 不另成行）。与 population.md 一致。
+   - 「遇到第一个公开符号即停」：本脚本得 102 个，工作者报告 96 个，没有复现。裁定不依赖这个数。
+   - 字面读法有、即停读法没有的 67 个（stop96.out 的 DROPPED 行）里有：
+     · ManagedRuntime::create_fact、ManagedRuntime::create_facts_batch —— Task G1 点名、设计 D-06 删除清单上的成员，核心目标 1 要求关闭；
+     · reserve_sequence_range、ScopedSequenceHandle::reserve_sequence_range*、drain_due_triggers、ManagedRuntime::drain_due_triggers、ManagedWorker 的三个方法 —— Task G4 与 P-1 点名、要求逐个写明所凭声明的成员；
+     · ManagedRuntime::dispatch / setup、BusinessTransactionScope::dispatch_internal、Controller::dispatch_internal、PostCommitContext::erase_subject、Scheduler::initialize_all / propagate；
+     · 内建计算的全部 ComputationHandle 实现（42 行）。
+   结论：即停读法删掉 Task 点名的成员，违反 REQ-01「按原样保留」与固定约束 1；3.1 取字面读法。
+
+2. 内建计算 handle 实现的写路径（via.py → via.out）
+   命令：python3 -I docs/write-surface-closure/evidence/cycle-7/review-c6/via.py docs/write-surface-closure/evidence/cycle-6/derive .
+   对闭包里每个 `impl @runtime.ComputationHandle for …` 节点（42 个，含 AsyncComputationHandle 的 2 个），沿调用边向下找汇点种子，遇到 ComputationContext:: 节点即不再展开。
+   结果：42 个全部为 VIA-CTX-ONLY，即每条到汇点的路径都经过 3.1 的 ComputationContext 公开方法（TR-145–163）。同一路径集合可由命令给出，说明这 42 行共用依据的一部分；各行自己补充的（调用哪些上下文方法、目标从哪里来、谁能从模块之外调用它）仍要逐行写。另读源码一处：CountHandle 的 SQL 差值下推经 ctx.atomic_delta_owned（src/computations/agg_common.mbt:799 起），不直接调 ERStorage。
+
+3. 卡片 1 的闭合定义（抽查）
+   对九份 .mbti 中 pub / pub(all) 的 struct 与 enum 成员检索 14 个类型名（12 个基础类型加两个包装类型），命令见本复评记录：
+   - 值位置持有句柄的公开类型：AsyncCleanupHookContext（storage、tx）、AsyncReturnContext（comp_ctx）、Controller（storage，按 D-05 排除）；
+   - 只在回调参数里出现的：AsyncComputationDef（resolve_target_ids、compute、async_return）、CustomComputationHandlers（四个回调字段）；
+   - 没有 enum 变体的载荷含句柄；没有以 Option / Array 包装持有句柄的字段（AsyncComputationDef.resolve_target_ids 的 Option 包的是函数类型）。
+   不动点 = 12 个基础类型 + AsyncReturnContext + AsyncCleanupHookContext，与验收者第 11 节 d 相同。第二轮没有公开类型在值位置持有这两个包装类型。
+
+4. 契约 3 B 类的文件核对命令（N-14）
+   - git diff --name-only e225a67..HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' → 5 个文件，其中 2 个是 docs/write-surface-closure/evidence/d0/visibility/toy/ 下的玩具测试。
+   - 加 ':!docs/**' → 3 个，都在 src/，正是 M-01 第 4 步改写的三个测试文件。
+   - 仓库中 .mbt.md 只有 README.mbt.md 与 src/README.mbt.md，都不在 docs/ 下；docs/ 下的 *_test.mbt 共 11 个，都是本任务与上一个任务的证据或玩具模块，不属于产品测试。
+
+5. 补充核对（同一次复评，提交 1fce97e 之后）
+   - 第 2 节的可见性：via.py 遇到任何 ComputationContext:: 节点即停，不分公私。42 条路径上出现的上下文方法共 18 个，名字与 3.1 的 TR-145–162 逐一对应（schedule_timer、lock_internal_state、set_internal_state、atomic_compare_and_set_internal_state、atomic_increment_internal_state、set_owned_global_value、create_owned_entity、update_owned_entity、upsert_owned_entity_by_key、delete_owned_entity、create_owned_relation、update_owned_relation_by_id、delete_owned_relation、ensure_group_host_by_key、update_owned_property、atomic_delta_owned、compare_and_set_owned、compare_and_set_relation_owned），都是公开方法；没有经私有上下文方法的路径。TR-163 advance_external_process_fence 不在其中。
+   - 第 3 节的补查：九份 .mbti 中一行形式的类型声明里含句柄类型名的，只有 17 个回调类型别名（函数类型，按回调参数规则处理，不并入）及其根门面重导出；没有元组结构体持有句柄；suberror 的载荷里没有句柄类型（命中的只有 Driver(@driver.DriverError)，不是句柄）。不动点按此确定。

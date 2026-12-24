@@ -1,0 +1,11 @@
+== diff cycle-38 vs mine: sink-encl
+== diff cycle-38 vs mine: all-edges2
+236a237
+> src/runtime/controller.mbt:4656	Controller::create_fact	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:31:19
+237a239,244
+> src/runtime/controller.mbt:4723	Controller::create_facts_batch	src/runtime/test_writer.mbt:37	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:42:19
+> src/runtime/controller.mbt:4820	Controller::update_fact	src/runtime/test_writer.mbt:47	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:53:19
+> src/runtime/controller.mbt:4891	Controller::delete_fact	src/runtime/test_writer.mbt:58	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:63:19
+> src/runtime/controller.mbt:4941	Controller::create_relation	src/runtime/test_writer.mbt:68	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:75:19
+> src/runtime/controller.mbt:5008	Controller::update_relation	src/runtime/test_writer.mbt:86	TestWriter::update_relation	pub	fn	src/runtime/test_writer.mbt:92:19
+> src/runtime/controller.mbt:5073	Controller::delete_relation	src/runtime/test_writer.mbt:97	TestWriter::delete_relation	pub	fn	src/runtime/test_writer.mbt:103:19

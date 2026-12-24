@@ -1,0 +1,540 @@
+$ [base 552a16fc] moon test --target native src/zz_m06_sweep_test.mbt
+ZZ unsuccessful Abort, unknown name: error caught | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ unsuccessful Abort, payload missing: error caught | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ unsuccessful Abort, internal: error caught | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ unsuccessful Abort, negative retries: error caught | committed [First] | rows [First] counted 1 events [First,Shelve] audited [First] announced [First]
+ZZ unsuccessful Abort, action fails: error caught | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ unsuccessful Abort, dispatch_internal, unknown: error caught | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ unsuccessful Abort, inside a savepoint that catches it: no error | refused | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ conflicts 1 at BEGIN, retryable true: got 1, begins asked 2, open 0
+ZZ conflicts 5 at BEGIN, retryable true: got 1, begins asked 6, open 0
+ZZ conflicts 6 at BEGIN, retryable true: Driver RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 9 at BEGIN, retryable true: Driver RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 1 at BEGIN, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 5 at BEGIN, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 6 at BEGIN, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 9 at BEGIN, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 1 at UPDATE, retryable true: got 1, begins asked 2, open 0
+ZZ conflicts 5 at UPDATE, retryable true: got 1, begins asked 6, open 0
+ZZ conflicts 6 at UPDATE, retryable true: Storage(Driver) RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 9 at UPDATE, retryable true: Storage(Driver) RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 1 at UPDATE, retryable false: Storage(Driver) QueryFailed q, begins asked 1, open 0
+ZZ conflicts 5 at UPDATE, retryable false: Storage(Driver) QueryFailed q, begins asked 1, open 0
+ZZ conflicts 6 at UPDATE, retryable false: Storage(Driver) QueryFailed q, begins asked 1, open 0
+ZZ conflicts 9 at UPDATE, retryable false: Storage(Driver) QueryFailed q, begins asked 1, open 0
+ZZ conflicts 1 at COMMIT, retryable true: got 1, begins asked 2, open 0
+ZZ conflicts 5 at COMMIT, retryable true: got 1, begins asked 6, open 0
+ZZ conflicts 6 at COMMIT, retryable true: Driver RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 9 at COMMIT, retryable true: Driver RetryableConflict c, begins asked 6, open 0
+ZZ conflicts 1 at COMMIT, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 5 at COMMIT, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 6 at COMMIT, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ conflicts 9 at COMMIT, retryable false: Driver QueryFailed q, begins asked 1, open 0
+ZZ batch of 3: ok, rows 0, counted true
+ZZ batch of 20000: ok, rows 19800, counted true
+ZZ in action create_fact before cancelled
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: true
+ZZ      at 2:
+ZZ unsuccessful Abort, two at once: no error | committed [First,Last,Edit] | rows [Edit,Last,First] counted 3 events [Edit,Last,First,Shelve] audited [First,Last,Edit] announced [First,Last]
+ZZ unsuccessful Abort, isolation: committed returned | rows [Last] counted 1 events [Last,Shelve] audited [Last] announced [Last]
+ZZ unsuccessful Continue, unknown name: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, payload missing: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, internal: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, negative retries: error caught | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, action fails: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, dispatch_internal, unknown: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ unsuccessful Continue, inside a savepoint that catches it: no error | committed [First,Step2] | rows [First,Step2] counted 2 events [First,Step2,Shelve] audited [First,Step2] announced [First,Step2]
+ZZ in action create_fact after cancelled
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: false
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: true
+ZZ      at 2:
+ZZ in action create_facts_batch before cancelled
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: true
+ZZ      at 2:
+ZZ unsuccessful Continue, two at once: no error | committed [First,Last,Edit,Step2] | rows [Edit,Last,First,Step2] counted 4 events [Edit,Last,First,Step2,Shelve] audited [First,Last,Edit,Step2] announced [First,Last,Step2]
+ZZ unsuccessful Continue, isolation: committed returned | rows [Last] counted 1 events [Last,Shelve] audited [Last] announced [Last]
+ZZ in action create_facts_batch after cancelled
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: false
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: true
+ZZ      at 2:
+ZZ backoff Abort, dispatch: went through | dispatch ok tries 2 | committed [First,Last,Conflict] | rows [Last,First,Conflict] counted 3 events [Last,First,Shelve,Conflict] audited [First,Last,Conflict] announced [First,Last]
+ZZ reserve before cancelled
+ZZ    1 x first 1 told timed out; begun 0; next ok, reserves 2; open=0
+ZZ      at 1:BEGIN
+ZZ    4 x first 1 told timed out; begun 1; next fluxionlab/axiom/runtime.RuntimeError.Driver; open=1
+ZZ      at 2:SELECT  3:INSERT  4:UPDATE  5:COMMIT
+ZZ    1 x first 1 told got 2; begun 1; next ok, reserves 3; open=0
+ZZ      at 6:
+ZZ in action update_fact before cancelled
+ZZ    2 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT  2:UPDATE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ overlap Abort, the later one fails first: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ two at once: 1Edit 2Edit
+ZZ in action update_fact after cancelled
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: false
+ZZ      at 2:UPDATE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ backoff Abort, savepoint: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+ZZ reserve after cancelled
+ZZ    2 x first 1 told got 2; begun 1; next ok, reserves 3; open=0
+ZZ      at 1: 6:
+ZZ    3 x first 1 told timed out; begun 1; next fluxionlab/axiom/runtime.RuntimeError.Driver; open=1
+ZZ      at 2:SELECT  3:INSERT  4:UPDATE 
+ZZ    1 x first 1 told timed out; begun 1; next ok, reserves 3; open=0
+ZZ      at 5:COMMIT
+ZZ reserve before fails
+ZZ    1 x first 1 told raised fluxionlab/axiom/runtime.RuntimeError.Driver; begun 0; next ok, reserves 2; open=0
+ZZ      at 1:BEGIN
+ZZ    3 x first 1 told raised fluxionlab/axiom/runtime.RuntimeError.Storage; begun 1; next ok, reserves 2; open=0
+ZZ      at 2:SELECT  3:INSERT  4:UPDATE 
+ZZ    1 x first 1 told raised fluxionlab/axiom/runtime.RuntimeError.Driver; begun 1; next ok, reserves 2; open=0
+ZZ      at 5:COMMIT
+ZZ    1 x first 1 told got 2; begun 1; next ok, reserves 3; open=0
+ZZ      at 6:
+ZZ reserve after fails
+ZZ    2 x first 1 told got 2; begun 1; next ok, reserves 3; open=0
+ZZ      at 1: 6:
+ZZ    3 x first 1 told raised fluxionlab/axiom/runtime.RuntimeError.Storage; begun 1; next ok, reserves 2; open=0
+ZZ      at 2:SELECT  3:INSERT  4:UPDATE 
+ZZ    1 x first 1 told raised fluxionlab/axiom/runtime.RuntimeError.Driver; begun 1; next ok, reserves 3; open=0
+ZZ      at 5:COMMIT
+ZZ in action delete_fact before cancelled
+ZZ    2 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT  2:DELETE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ given up on the wire: raised, boxes with the code 1, agrees true
+ZZ bt step=Step Abort before cancelled
+ZZ    2 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 3:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:INSERT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 5:SELECT  6:UPDATE 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 7:SELECT  8:SELECT  9:UPDATE 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 13:
+ZZ ctrl.dispatch before cancelled
+ZZ    11 x told timed out; rows [] counted 0 events [Shelve] audited [] announced []; next ok open=0
+ZZ      at 1:BEGIN 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE 
+ZZ    1 x told timed out; rows [] counted 0 events [Shelve] audited [Step] announced []; next ok open=0
+ZZ      at 12:COMMIT
+ZZ    1 x told ok; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced [Step]; next ok open=0
+ZZ      at 13:
+ZZ in action delete_fact after cancelled
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: false
+ZZ      at 2:DELETE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ in action create_fact before fails
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: true
+ZZ      at 2:
+ZZ in action create_fact after fails
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: false
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 2, agrees with the count: true
+ZZ      at 2:
+ZZ in action create_facts_batch before fails
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: true
+ZZ      at 2:
+ZZ in action create_facts_batch after fails
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: false
+ZZ      at 1:INSERT 
+ZZ    1 x told ok; boxes with the code 3, agrees with the count: true
+ZZ      at 2:
+ZZ in action update_fact before fails
+ZZ    2 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT  2:UPDATE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ in action update_fact after fails
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: false
+ZZ      at 2:UPDATE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ in action delete_fact before fails
+ZZ    2 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT  2:DELETE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ in action delete_fact after fails
+ZZ    1 x told ok; boxes with the code 1, agrees with the count: true
+ZZ      at 1:SELECT 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: false
+ZZ      at 2:DELETE 
+ZZ    1 x told ok; boxes with the code 0, agrees with the count: true
+ZZ      at 3:
+ZZ backoff Abort, read: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+ZZ overlap Abort, the earlier one fails last: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B ok | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ backoff Abort, cancel: - | dispatch timed out tries 1 | committed [First] | rows [First] counted 1 events [First,Shelve] audited [First] announced [First]
+ZZ overlap Abort, the earlier one fails first: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last] counted 1 events [Last,Shelve] audited [] announced []
+ZZ backoff Continue, dispatch: went through | dispatch ok tries 2 | committed [First,Last,Conflict] | rows [Last,First,Conflict] counted 3 events [Last,First,Shelve,Conflict] audited [First,Last,Conflict] announced [First,Last]
+ZZ overlap Abort, both end, earlier first: A ok | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last,First] counted 2 events [Last,First,Shelve] audited [] announced []
+ZZ ctrl.dispatch after cancelled
+ZZ    2 x told ok; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced [Step]; next ok open=0
+ZZ      at 1: 13:
+ZZ    10 x told timed out; rows [] counted 0 events [Shelve] audited [] announced []; next ok open=0
+ZZ      at 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE 
+ZZ    1 x told timed out; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced []; next ok open=0
+ZZ      at 12:COMMIT
+ZZ ctrl.dispatch before fails
+ZZ    11 x told raised; rows [] counted 0 events [Shelve] audited [] announced []; next ok open=0
+ZZ      at 1:BEGIN 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE 
+ZZ    1 x told raised; rows [] counted 0 events [Shelve] audited [Step] announced []; next ok open=0
+ZZ      at 12:COMMIT
+ZZ    1 x told ok; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced [Step]; next ok open=0
+ZZ      at 13:
+ZZ bt step=Step Abort after cancelled
+ZZ    1 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI
+ZZ    1 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 2:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 3:INSERT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:INSERT  5:SELECT 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 6:UPDATE  7:SELECT  8:SELECT 
+ZZ    4 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 9:UPDATE  10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 13:
+ZZ ctrl.dispatch after fails
+ZZ    2 x told ok; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced [Step]; next ok open=0
+ZZ      at 1: 13:
+ZZ    10 x told raised; rows [] counted 0 events [Shelve] audited [] announced []; next ok open=0
+ZZ      at 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE 
+ZZ    1 x told raised; rows [Step,Step-c] counted 2 events [Step,Shelve] audited [Step] announced []; next ok open=0
+ZZ      at 12:COMMIT
+ZZ backoff Continue, savepoint: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+ZZ overlap Continue, the later one fails first: A ok | B fluxionlab/axiom/runtime.RuntimeError.ActionFailed | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ backoff Continue, read: went through | dispatch ok tries 2 | committed [First,Conflict] | rows [First,Conflict] counted 2 events [First,Shelve,Conflict] audited [First,Conflict] announced [First]
+ZZ backoff Continue, cancel: - | dispatch timed out tries 1 | committed [First] | rows [First] counted 1 events [First,Shelve] audited [First] announced [First]
+ZZ bt step=Step Continue before cancelled
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 3:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:INSERT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 5:SELECT  6:UPDATE 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 7:SELECT  8:SELECT  9:UPDATE 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 13:
+ZZ overlap Continue, the earlier one fails last: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B ok | committed [] | rows [] counted 0 events [Shelve] audited [] announced []
+ZZ overlap Continue, the earlier one fails first: A fluxionlab/axiom/runtime.RuntimeError.ActionFailed | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last] counted 1 events [Last,Shelve] audited [] announced []
+ZZ overlap Continue, both end, earlier first: A ok | B fluxionlab/axiom/runtime.RuntimeError.Driver | committed [] | rows [Last,First] counted 2 events [Last,First,Shelve] audited [] announced []
+ZZ bt step=Step Continue after cancelled
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 2:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 3:INSERT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:INSERT  5:SELECT 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 6:UPDATE  7:SELECT  8:SELECT 
+ZZ    4 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 9:UPDATE  10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 13:
+ZZ bt step=List Abort before cancelled
+ZZ    3 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:
+ZZ bt step=List Abort after cancelled
+ZZ    3 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:
+ZZ bt step=List Continue before cancelled
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:
+ZZ bt step=List Continue after cancelled
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:
+ZZ bt step=savepoint Abort before cancelled
+ZZ    3 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 5:INSERT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 6:SELECT  7:UPDATE 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 8:SELECT  9:SELECT  10:UPDATE 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 11:SELECT  12:UPDATE  13:RELEASE
+ZZ    2 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 14:SAVEPOI 15:INSERT 
+ZZ    1 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 16:INSERT 
+ZZ    4 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 17:SELECT  18:SELECT  19:SELECT  20:UPDATE 
+ZZ    3 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Abort after cancelled
+ZZ    2 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI
+ZZ    1 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 3:INSERT 
+ZZ    1 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:INSERT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 5:INSERT  6:SELECT 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 7:UPDATE  8:SELECT  9:SELECT 
+ZZ    4 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE
+ZZ    1 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 14:SAVEPOI
+ZZ    1 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 15:INSERT 
+ZZ    4 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 16:INSERT  17:SELECT  18:SELECT  19:SELECT 
+ZZ    4 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Continue before cancelled
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 5:INSERT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 6:SELECT  7:UPDATE 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 8:SELECT  9:SELECT  10:UPDATE 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 11:SELECT  12:UPDATE  13:RELEASE
+ZZ    2 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 14:SAVEPOI 15:INSERT 
+ZZ    1 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 16:INSERT 
+ZZ    4 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 17:SELECT  18:SELECT  19:SELECT  20:UPDATE 
+ZZ    3 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Continue after cancelled
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 3:INSERT 
+ZZ    1 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:INSERT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 5:INSERT  6:SELECT 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 7:UPDATE  8:SELECT  9:SELECT 
+ZZ    4 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 14:SAVEPOI
+ZZ    1 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 15:INSERT 
+ZZ    4 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 16:INSERT  17:SELECT  18:SELECT  19:SELECT 
+ZZ    4 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 25:
+ZZ bt step=Step Abort before fails
+ZZ    12 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 1:SAVEPOI 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 13:
+ZZ bt step=Step Abort after fails
+ZZ    12 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 1:SAVEPOI 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 13:
+ZZ bt step=Step Continue before fails
+ZZ    12 x told error; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE  12:RELEASE
+ZZ    1 x told ok; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 13:
+ZZ bt step=Step Continue after fails
+ZZ    11 x told error; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:INSERT  3:INSERT  4:INSERT  5:SELECT  6:UPDATE  7:SELECT  8:SELECT  9:UPDATE  10:SELECT  11:UPDATE 
+ZZ    1 x told error; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 12:RELEASE
+ZZ    1 x told ok; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 13:
+ZZ bt step=List Abort before fails
+ZZ    3 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:
+ZZ bt step=List Abort after fails
+ZZ    3 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:
+ZZ bt step=List Continue before fails
+ZZ    3 x told error; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:
+ZZ bt step=List Continue after fails
+ZZ    3 x told error; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SELECT  3:RELEASE
+ZZ    1 x told ok; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:
+ZZ bt step=savepoint Abort before fails
+ZZ    2 x told raised; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 24:RELEASE
+ZZ    22 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 2:SAVEPOI 3:INSERT  4:INSERT  5:INSERT  6:SELECT  7:UPDATE  8:SELECT  9:SELECT  10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE 14:SAVEPOI 15:INSERT  16:INSERT  17:SELECT  18:SELECT  19:SELECT  20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Abort after fails
+ZZ    1 x told raised; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI
+ZZ    22 x told raised; refused; rows [] counted 0 events [Shelve] audited [] announced [] open=0
+ZZ      at 2:SAVEPOI 3:INSERT  4:INSERT  5:INSERT  6:SELECT  7:UPDATE  8:SELECT  9:SELECT  10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE 14:SAVEPOI 15:INSERT  16:INSERT  17:SELECT  18:SELECT  19:SELECT  20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told raised; committed [First]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First] announced [First] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Continue before fails
+ZZ    24 x told raised; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:INSERT  4:INSERT  5:INSERT  6:SELECT  7:UPDATE  8:SELECT  9:SELECT  10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE 14:SAVEPOI 15:INSERT  16:INSERT  17:SELECT  18:SELECT  19:SELECT  20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 25:
+ZZ bt step=savepoint Continue after fails
+ZZ    23 x told raised; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:INSERT  4:INSERT  5:INSERT  6:SELECT  7:UPDATE  8:SELECT  9:SELECT  10:UPDATE  11:SELECT  12:UPDATE  13:RELEASE 14:SAVEPOI 15:INSERT  16:INSERT  17:SELECT  18:SELECT  19:SELECT  20:UPDATE  21:SELECT  22:UPDATE  23:RELEASE
+ZZ    1 x told raised; committed [First,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 24:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 25:
+ZZ PostgreSQL bt step=Step Abort after cancelled
+ZZ    2 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 3:INSERT  4:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 5:INSERT  6:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 7:INSERT  8:SELECT 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 9:UPDATE  10:SELECT  11:SELECT 
+ZZ    4 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 12:UPDATE  13:SELECT  14:UPDATE  15:RELEASE
+ZZ    1 x told ok; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 16:
+ZZ PostgreSQL bt step=Step Continue after cancelled
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 3:INSERT  4:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 5:INSERT  6:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 7:INSERT  8:SELECT 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 9:UPDATE  10:SELECT  11:SELECT 
+ZZ    4 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 12:UPDATE  13:SELECT  14:UPDATE  15:RELEASE
+ZZ    1 x told ok; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 16:
+ZZ PostgreSQL bt step=savepoint Abort after cancelled
+ZZ    3 x told timed out; committed [First]; rows [First] counted 1 events [First,Shelve] audited [First] announced [First] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 4:INSERT  5:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 6:INSERT  7:SELECT 
+ZZ    2 x told timed out; committed [First]; rows [Step,First,Step-b] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 8:INSERT  9:SELECT 
+ZZ    3 x told timed out; committed [First]; rows [Step,First,Step-c] counted 1 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 10:UPDATE  11:SELECT  12:SELECT 
+ZZ    4 x told timed out; committed [First]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First] announced [First] open=0
+ZZ      at 13:UPDATE  14:SELECT  15:UPDATE  16:RELEASE
+ZZ    2 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 17:SAVEPOI 18:SELECT 
+ZZ    2 x told timed out; committed [First,Step]; rows [Step,First,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 19:INSERT  20:SELECT 
+ZZ    4 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 3 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 21:INSERT  22:SELECT  23:SELECT  24:SELECT 
+ZZ    4 x told timed out; committed [First,Step]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step] announced [First,Step] open=0
+ZZ      at 25:UPDATE  26:SELECT  27:UPDATE  28:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 29:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2]; rows [Step,First,Step2,Step-c] counted 4 events [Step,First,Step2,Shelve] audited [First,Step,Step2] announced [First,Step,Step2] open=0
+ZZ      at 30:
+ZZ PostgreSQL bt step=savepoint Continue after cancelled
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 1:SAVEPOI 2:SAVEPOI 3:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 4:INSERT  5:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 6:INSERT  7:SELECT 
+ZZ    2 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-b] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 8:INSERT  9:SELECT 
+ZZ    3 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 2 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 10:UPDATE  11:SELECT  12:SELECT 
+ZZ    4 x told timed out; committed [First,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Last] announced [First,Last] open=0
+ZZ      at 13:UPDATE  14:SELECT  15:UPDATE  16:RELEASE
+ZZ    2 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 17:SAVEPOI 18:SELECT 
+ZZ    2 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 19:INSERT  20:SELECT 
+ZZ    4 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 4 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 21:INSERT  22:SELECT  23:SELECT  24:SELECT 
+ZZ    4 x told timed out; committed [First,Step,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Last] announced [First,Step,Last] open=0
+ZZ      at 25:UPDATE  26:SELECT  27:UPDATE  28:RELEASE
+ZZ    1 x told timed out; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 29:RELEASE
+ZZ    1 x told ok; committed [First,Step,Step2,Last]; rows [Last,Step,First,Step2,Step-c] counted 5 events [Last,Step,First,Step2,Shelve] audited [First,Step,Step2,Last] announced [First,Step,Step2,Last] open=0
+ZZ      at 30:
+Total tests: 11, passed: 11, failed: 0.

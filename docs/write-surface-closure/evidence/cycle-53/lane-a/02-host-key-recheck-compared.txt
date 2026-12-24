@@ -1,0 +1,108 @@
+# probes/zz_host_key_probe_wbtest.mbt.txt placed in src/runtime, src of ebbfc6d, native
+Plain  accepted, now allowed, before allowed: 78
+Plain view accepted, now allowed, before allowed: 6
+Plain key column refused: 96
+Plain other: DuplicateName(kind="RelationProperty", name="Plain.k"): 144
+Base  accepted, now allowed, before allowed: 366
+Base view accepted, now allowed, before allowed: 6
+Base key column refused: 240
+Base other: DuplicateName(kind="RelationProperty", name="Base.k"): 144
+Base two owners: 432
+Base other: UnknownReference(
+  owner_kind="IndexSpec",
+  owner_name="Base.by_key",
+  ref_kind="Property",
+  ref_name="k",: 1224
+Base other: DuplicateName(kind="RelationProperty", name="Va.k"): 144
+Base other: DuplicateName(kind="RelationProperty", name="Vb.k"): 144
+In1  accepted, now allowed, before allowed: 402
+In1 view accepted, now allowed, before allowed: 6
+In1 key column refused: 384
+In1 other: DuplicateName(kind="RelationProperty", name="In1.k"): 144
+In1  accepted, now allowed, before refused: 36
+In1 two owners: 216
+In1 other: UnknownReference(
+  owner_kind="IndexSpec",
+  owner_name="In1.by_key",
+  ref_kind="Property",
+  ref_name="k",
+: 1224
+In1 other: DuplicateName(kind="RelationProperty", name="In2.k"): 144
+In1 other: DuplicateName(kind="RelationProperty", name="Both.k"): 144
+accepted and refused before: 36
+In1: In1.k OneToOne | In2.k OneToOne computed 
+In1: In1.k OneToOne | In2.k OneToOne self computed 
+In1: In1.k OneToOne | In2.k ManyToOne computed 
+In1: In1.k OneToOne | In2.k ManyToOne self computed 
+In1: In1.k OneToOne | In2.k OneToMany computed 
+In1: In1.k OneToOne | In2.k OneToMany self computed 
+In1: In1.k OneToOne self | In2.k OneToOne computed 
+In1: In1.k OneToOne self | In2.k OneToOne self computed 
+In1: In1.k OneToOne self | In2.k ManyToOne computed 
+In1: In1.k OneToOne self | In2.k ManyToOne self computed 
+In1: In1.k OneToOne self | In2.k OneToMany computed 
+In1: In1.k OneToOne self | In2.k OneToMany self computed 
+In1: In1.k ManyToOne | In2.k OneToOne computed 
+In1: In1.k ManyToOne | In2.k OneToOne self computed 
+In1: In1.k ManyToOne | In2.k ManyToOne computed 
+In1: In1.k ManyToOne | In2.k ManyToOne self computed 
+In1: In1.k ManyToOne | In2.k OneToMany computed 
+In1: In1.k ManyToOne | In2.k OneToMany self computed 
+In1: In1.k ManyToOne self | In2.k OneToOne computed 
+In1: In1.k ManyToOne self | In2.k OneToOne self computed 
+In1: In1.k ManyToOne self | In2.k ManyToOne computed 
+In1: In1.k ManyToOne self | In2.k ManyToOne self computed 
+In1: In1.k ManyToOne self | In2.k OneToMany computed 
+In1: In1.k ManyToOne self | In2.k OneToMany self computed 
+In1: In1.k OneToMany | In2.k OneToOne computed 
+In1: In1.k OneToMany | In2.k OneToOne self computed 
+In1: In1.k OneToMany | In2.k ManyToOne computed 
+In1: In1.k OneToMany | In2.k ManyToOne self computed 
+In1: In1.k OneToMany | In2.k OneToMany computed 
+In1: In1.k OneToMany | In2.k OneToMany self computed 
+In1: In1.k OneToMany self | In2.k OneToOne computed 
+In1: In1.k OneToMany self | In2.k OneToOne self computed 
+In1: In1.k OneToMany self | In2.k ManyToOne computed 
+In1: In1.k OneToMany self | In2.k ManyToOne self computed 
+In1: In1.k OneToMany self | In2.k OneToMany computed 
+In1: In1.k OneToMany self | In2.k OneToMany self computed 
+Total tests: 1, passed: 1, failed: 0.
+
+# probes/zz_merged_input_host_test.mbt.txt placed in src, src of ebbfc6d, native
+sqlite merged=false unique=index: written 1
+postgres merged=false unique=index: written 1
+sqlite merged=false unique=constraint: written 1
+postgres merged=false unique=constraint: written 1
+sqlite merged=true unique=index: failed: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint",
+    ),
+  ),
+)
+postgres merged=true unique=index: failed: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P10"),
+      message="there is no unique or exclusion constraint matching the ON CONFLICT specification",
+    ),
+  ),
+)
+sqlite merged=true unique=constraint: failed: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint",
+    ),
+  ),
+)
+postgres merged=true unique=constraint: failed: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P10"),
+      message="there is no unique or exclusion constraint matching the ON CONFLICT specification",
+    ),
+  ),
+)
+Total tests: 1, passed: 1, failed: 0.

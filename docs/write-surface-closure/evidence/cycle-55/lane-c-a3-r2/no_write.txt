@@ -1,0 +1,215 @@
+== 0 mint sites the climb came from that going down does not reach: 0 
+== 1 per function: signature; capability sites reached going down, by the callee the capability is handed to; statements sent without the storage
+ExternalProcessEngine::attach	src/async_computations/external_process.mbt:490	reached 12	register_engine_hook x1	statements 0	fn ExternalProcessEngine::attach( self : ExternalProcessEngine, controller : @runtime.Controller, ) -> Unit
+OutboxEngine::attach	src/async_computations/outbox.mbt:136	reached 13	register_engine_hook x1	statements 0	fn OutboxEngine::attach( self : OutboxEngine, controller : @runtime.Controller, ) -> Unit
+ScheduledTriggerEngine::attach	src/async_computations/scheduled_trigger.mbt:216	reached 12	register_engine_hook x1	statements 0	fn ScheduledTriggerEngine::attach( self : ScheduledTriggerEngine, controller : @runtime.Controller, ) -> Unit
+impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	src/computations/custom.mbt:235	reached 130	lend x2; table_map x10	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for LookupHandle :: resolve_target_ids	src/computations/lookup.mbt:1099	reached 115	table_map x9	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids	src/computations/real_time.mbt:348	reached 133	authorize_computation_write x1; table_map x10	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	src/computations/transform.mbt:958	reached 130	lend x2; table_map x10	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for CustomHandle :: compute_full	src/computations/custom.mbt:286	reached 197	lend x2; table_map x16	statements 0	async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	src/computations/custom.mbt:353	reached 199	lend x2; table_map x16	statements 0	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	src/computations/real_dictionary.mbt:225	reached 197	lend x2; table_map x16	statements 0	async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	src/computations/real_dictionary.mbt:245	reached 202	lend x2; table_map x16	statements 0	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: apply_event	src/computations/scoped_sequence.mbt:2616	reached 150	table_map x12	statements 0	async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for LookupHandle :: compute_full	src/computations/lookup.mbt:1204	reached 121	table_map x9	statements 0	async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for LookupHandle :: compute_incremental	src/computations/lookup.mbt:1217	reached 121	table_map x9	statements 0	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids	src/computations/record_state_machine.mbt:676	reached 139	lend x2; table_map x5	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: compute_full	src/computations/record_state_machine.mbt:767	reached 102	table_map x5	statements 0	async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: resolve_target_ids	src/computations/scoped_sequence.mbt:2482	reached 6	table_map x2	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_incremental	src/computations/scoped_sequence.mbt:2563	reached 6	table_map x2	statements 0	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for CustomHandle :: plan_incremental	src/computations/custom.mbt:169	reached 42	lend x2	statements 0	fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+impl @runtime.ComputationHandle for CustomHandle :: apply_event	src/computations/custom.mbt:409	reached 38	lend x2	statements 0	async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental	src/computations/real_dictionary.mbt:179	reached 46	lend x2	statements 0	fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids	src/computations/state_machine.mbt:466	reached 135	lend x2; table_map x5	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup	src/migration/setup_acceptance.mbt:1334	reached 231	table_map x4	statements 6	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+BusinessTransactionScope::find_records	src/runtime/business_transaction.mbt:888	reached 30	table_map x2	statements 0	async fn BusinessTransactionScope::find_records( self : BusinessTransactionScope, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, for_update~ : Bool = false, lock_mode~ : @storage.RowLockMode? = None, ) -> Array[@storage.Record] raise RuntimeError
+BusinessTransactionScope::find_one	src/runtime/business_transaction.mbt:921	reached 30	table_map x2	statements 0	async fn BusinessTransactionScope::find_one( self : BusinessTransactionScope, entity_name : String, match_exp : @storage.MatchExp, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, for_update~ : Bool = false, lock_mode~ : @storage.RowLockMode? = None, ) -> @storage.Record? raise RuntimeError
+BusinessTransactionScope::find_relations	src/runtime/business_transaction.mbt:973	reached 30	table_map x2	statements 0	async fn BusinessTransactionScope::find_relations( self : BusinessTransactionScope, relation_name : String, source_id~ : String? = None, target_id~ : String? = None, ) -> Array[@storage.Record] raise RuntimeError
+BusinessTransactionScope::find_page	src/runtime/business_transaction.mbt:1040	reached 30	table_map x2	statements 0	async fn BusinessTransactionScope::find_page( self : BusinessTransactionScope, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, order_by~ : Array[@storage.OrderBy] = [], page~ : @storage.PageRequest, include_total~ : Bool = false, include_distance_as~ : String? = None, iterative_scan~ : @storage.HnswIterativeScan? = None, ) -> @storage.PageResult raise RuntimeError
+Controller::redact_mutation_events	src/runtime/compliance.mbt:312	reached 12	table_map x2	statements 0	fn Controller::redact_mutation_events( self : Controller, events : Array[@storage.RecordMutationEvent], ) -> Array[@storage.RecordMutationEvent]
+ConditionCheckContext::find_records	src/runtime/controller.mbt:242	reached 47	table_map x4	statements 0	async fn ConditionCheckContext::find_records( self : ConditionCheckContext, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, ) -> Array[@storage.Record] raise RuntimeError
+ConditionCheckContext::find_one	src/runtime/controller.mbt:267	reached 47	table_map x4	statements 0	async fn ConditionCheckContext::find_one( self : ConditionCheckContext, entity_name : String, match_exp : @storage.MatchExp, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, ) -> @storage.Record? raise RuntimeError
+ConditionCheckContext::find_relations	src/runtime/controller.mbt:294	reached 47	table_map x4	statements 0	async fn ConditionCheckContext::find_relations( self : ConditionCheckContext, relation_name : String, source_id~ : String? = None, target_id~ : String? = None, ) -> Array[@storage.Record] raise RuntimeError
+ConditionCheckContext::find_page	src/runtime/controller.mbt:345	reached 47	table_map x4	statements 0	async fn ConditionCheckContext::find_page( self : ConditionCheckContext, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, order_by~ : Array[@storage.OrderBy] = [], page~ : @storage.PageRequest, include_total~ : Bool = false, include_distance_as~ : String? = None, iterative_scan~ : @storage.HnswIterativeScan? = None, ) -> @storage.PageResult raise RuntimeError
+ActionWriteContext::find_records	src/runtime/controller.mbt:796	reached 30	table_map x2	statements 0	async fn ActionWriteContext::find_records( self : ActionWriteContext, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, for_update~ : Bool = false, lock_mode~ : @storage.RowLockMode? = None, ) -> Array[@storage.Record] raise RuntimeError
+ActionWriteContext::find_one	src/runtime/controller.mbt:829	reached 30	table_map x2	statements 0	async fn ActionWriteContext::find_one( self : ActionWriteContext, entity_name : String, match_exp : @storage.MatchExp, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, for_update~ : Bool = false, lock_mode~ : @storage.RowLockMode? = None, ) -> @storage.Record? raise RuntimeError
+ActionWriteContext::find_relations	src/runtime/controller.mbt:881	reached 30	table_map x2	statements 0	async fn ActionWriteContext::find_relations( self : ActionWriteContext, relation_name : String, source_id~ : String? = None, target_id~ : String? = None, ) -> Array[@storage.Record] raise RuntimeError
+ActionWriteContext::find_page	src/runtime/controller.mbt:948	reached 30	table_map x2	statements 0	async fn ActionWriteContext::find_page( self : ActionWriteContext, entity_name : String, match_exp~ : @storage.MatchExp = @storage.MatchExp::All, query~ : @storage.AttributeQuery = @storage.AttributeQuery::All, order_by~ : Array[@storage.OrderBy] = [], page~ : @storage.PageRequest, include_total~ : Bool = false, include_distance_as~ : String? = None, iterative_scan~ : @storage.HnswIterativeScan? = None, ) -> @storage.PageResult raise RuntimeError
+Controller::effective_update_old_record_policy	src/runtime/controller.mbt:1535	reached 15	table_map x3	statements 0	fn Controller::effective_update_old_record_policy( self : Controller, entity_name : String, ) -> @storage.UpdateOldRecordPolicy
+Controller::rerun_post_commit	src/runtime/post_commit.mbt:889	reached 47	table_map x3	statements 0	async fn Controller::rerun_post_commit( self : Controller, interaction_name : String, ctx : InteractionContext, event_id~ : String = "", mutations~ : Array[@storage.RecordMutationEvent] = [], after_dispatch_context~ : Map[String, Json] = Map([]), ) -> PostCommitRerunResult raise RuntimeError
+Controller::rerun_create_mutation_side_effects	src/runtime/post_commit.mbt:965	reached 102	table_map x9	statements 0	async fn Controller::rerun_create_mutation_side_effects( self : Controller, record_name : String, record_id : String, mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create, ) -> PostCommitRerunResult raise RuntimeError
+impl ComputationHandle for PinnedHandle :: resolve_target_ids	src/runtime/protocol.mbt:2051	reached 13	lend x1	statements 0	async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+impl ComputationHandle for PinnedHandle :: compute_full	src/runtime/protocol.mbt:2062	reached 17	lend x1	statements 0	async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+impl ComputationHandle for PinnedHandle :: compute_incremental	src/runtime/protocol.mbt:2069	reached 17	lend x1	statements 0	async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+impl ComputationHandle for PinnedHandle :: compute_batch_incremental	src/runtime/protocol.mbt:2082	reached 13	lend x1	statements 0	async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Bool raise RuntimeError
+impl ComputationHandle for PinnedHandle :: apply_event	src/runtime/protocol.mbt:2094	reached 17	lend x1	statements 0	async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+TransactionalAuditContext::hydrate_lookups	src/runtime/audit.mbt:109	reached 37	table_map x2	statements 0	async fn TransactionalAuditContext::hydrate_lookups( self : TransactionalAuditContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+BusinessTransactionScope::hydrate_lookups	src/runtime/business_transaction.mbt:1082	reached 37	table_map x2	statements 0	async fn BusinessTransactionScope::hydrate_lookups( self : BusinessTransactionScope, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+ConditionCheckContext::hydrate_lookups	src/runtime/controller.mbt:382	reached 37	table_map x2	statements 0	async fn ConditionCheckContext::hydrate_lookups( self : ConditionCheckContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+ActionWriteContext::hydrate_lookups	src/runtime/controller.mbt:990	reached 37	table_map x2	statements 0	async fn ActionWriteContext::hydrate_lookups( self : ActionWriteContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+Controller::hydrate_lookups	src/runtime/controller.mbt:4940	reached 37	table_map x2	statements 0	async fn Controller::hydrate_lookups( self : Controller, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+AfterDispatchContext::hydrate_lookups	src/runtime/post_commit.mbt:198	reached 37	table_map x2	statements 0	async fn AfterDispatchContext::hydrate_lookups( self : AfterDispatchContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+PostCommitContext::hydrate_lookups	src/runtime/post_commit.mbt:354	reached 37	table_map x2	statements 0	async fn PostCommitContext::hydrate_lookups( self : PostCommitContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+SideEffectContext::hydrate_lookups	src/runtime/post_commit.mbt:566	reached 37	table_map x2	statements 0	async fn SideEffectContext::hydrate_lookups( self : SideEffectContext, records : Array[@storage.Record], lookups : Array[@storage.EquiJoinLookupSpec], ) -> Array[@storage.Record] raise RuntimeError
+BusinessTransactionScope::lock_records	src/runtime/business_transaction.mbt:956	reached 40	table_map x3	statements 0	async fn BusinessTransactionScope::lock_records( self : BusinessTransactionScope, targets : Array[LockRecordTarget], lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate, ) -> Array[@storage.Record] raise RuntimeError
+ActionWriteContext::lock_records	src/runtime/controller.mbt:864	reached 40	table_map x3	statements 0	async fn ActionWriteContext::lock_records( self : ActionWriteContext, targets : Array[LockRecordTarget], lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate, ) -> Array[@storage.Record] raise RuntimeError
+functions 54, not in a group 0
+== 2 every place reached that obtains the map of the kernel, and what becomes of it; a private function it is given to is in turn listed under 3
+src/computations/agg_common.mbt:2062	find_all_host_ids	method is_relation_or_relation_view
+src/computations/agg_common.mbt:3347	precompute_single_entity_atom	local; given to classify_entity_dotted_path
+src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	given to classify_data_dep_event_impact
+src/computations/deps_common.mbt:1280	resolve_event_property_default_target_ids	local; given to same_physical_entity, method get_relation, method is_relation_or_relation_view, method resolve_base_relation_name
+src/computations/deps_common.mbt:1336	load_property_host_record	method is_relation_or_relation_view
+src/computations/deps_common.mbt:1336	load_property_host_record	given to build_entity_attribute_query
+src/computations/deps_common.mbt:1379	filter_entity_records_in_tx	local; given to bool_exp_all_atoms_sql_compilable, given to build_entity_attribute_query
+src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	local; given to resolve_relation_logical_endpoints
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	local; given to build_entity_attribute_query, given to is_qualified_property_dep, method is_relation_or_relation_view
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	local; given to build_entity_attribute_query, given to resolve_relation_logical_endpoints
+src/computations/lookup.mbt:1099	LookupHandle::resolve_target_ids	method is_relation_or_relation_view
+src/computations/lookup.mbt:759	LookupHandle::resolve_projection_kind_and_default	given to lookup_find_host_column_mapping
+src/computations/lookup.mbt:799	LookupHandle::evaluate_host_lookup	method is_relation_or_relation_view
+src/computations/lookup.mbt:799	LookupHandle::evaluate_host_lookup	method is_relation_or_relation_view
+src/computations/record_state_machine.mbt:233	RecordStateMachineHandle::extract_transfer_targets	method is_relation_or_relation_view
+src/computations/record_state_machine.mbt:739	RecordStateMachineHandle::fetch_host_record	method is_relation_or_relation_view
+src/computations/scoped_sequence.mbt:1860	record_matches_bool_exp_in_tx	local; given to bool_exp_all_atoms_sql_compilable, given to resolve_relation_logical_endpoints, method is_relation_or_relation_view
+src/computations/scoped_sequence.mbt:2482	ScopedSequenceHandle::resolve_target_ids	given to ensure_non_reenterable_host
+src/computations/scoped_sequence.mbt:2563	ScopedSequenceHandle::compute_incremental	given to ensure_non_reenterable_host
+src/computations/scoped_sequence.mbt:2616	ScopedSequenceHandle::apply_event	given to ensure_non_reenterable_host
+src/migration/setup_acceptance.mbt:412	collect_structural_index_keys	field entities.each
+src/migration/setup_acceptance.mbt:412	collect_structural_index_keys	field relations.each
+src/migration/setup_acceptance.mbt:412	collect_structural_index_keys	method managed_constraints
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	method managed_indexes
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	given to resolve_column_map_for_managed_index
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	field entities.each
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	field relations.each
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	method managed_constraints
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	given to resolve_column_map_for_constraint
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	given to resolve_column_map_for_constraint
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	field entities.each
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	field relations.each
+src/runtime/business_transaction.mbt:1040	BusinessTransactionScope::find_page	given to append_record_secret_values
+src/runtime/business_transaction.mbt:888	BusinessTransactionScope::find_records	given to append_record_secret_values
+src/runtime/business_transaction.mbt:921	BusinessTransactionScope::find_one	given to append_record_secret_values
+src/runtime/business_transaction.mbt:973	BusinessTransactionScope::find_relations	given to append_record_secret_values
+src/runtime/compliance.mbt:312	Controller::redact_mutation_events	local; given to redact_single_record_secrets
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	field entity_order
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	method resolve_base_entity_name
+src/runtime/controller.mbt:242	ConditionCheckContext::find_records	given to append_record_secret_values
+src/runtime/controller.mbt:267	ConditionCheckContext::find_one	given to append_record_secret_values
+src/runtime/controller.mbt:294	ConditionCheckContext::find_relations	given to append_record_secret_values
+src/runtime/controller.mbt:345	ConditionCheckContext::find_page	given to append_record_secret_values
+src/runtime/controller.mbt:796	ActionWriteContext::find_records	given to append_record_secret_values
+src/runtime/controller.mbt:829	ActionWriteContext::find_one	given to append_record_secret_values
+src/runtime/controller.mbt:881	ActionWriteContext::find_relations	given to append_record_secret_values
+src/runtime/controller.mbt:948	ActionWriteContext::find_page	given to append_record_secret_values
+src/runtime/post_commit.mbt:889	Controller::rerun_post_commit	given to collect_secret_values_from_events
+src/runtime/post_commit.mbt:965	Controller::rerun_create_mutation_side_effects	given to collect_secret_values_from_events
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	method resolve_base_entity_name
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	method get_entity
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	method resolve_merged_entity_input
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	field merged_entity_inputs.each
+src/runtime/protocol.mbt:718	ComputationContext::table_map	given to ?
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	given to redact_equi_join_lookups
+src/runtime/row_locking.mbt:28	resolve_lock_target_base_entity	method get_entity
+src/runtime/row_locking.mbt:28	resolve_lock_target_base_entity	method get_view
+src/runtime/row_locking.mbt:48	lock_records_in_tx	given to append_record_secret_values
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	given to authorize_computation_write
+== 3 the functions the map is given to: public or not, their return type, and what they do with their parameter
+src/runtime/compliance.mbt:159	append_record_secret_values	private	-> Unit	given to collect_secret_columns, method get_relation_endpoint
+src/runtime/write_authorization.mbt:163	authorize_computation_write	PUBLIC	-> Unit raise RuntimeError	method get_entity, method get_merged_entity_input, method get_merged_relation_input, method get_relation
+src/computations/agg_common.mbt:149	bool_exp_all_atoms_sql_compilable	private	-> Bool	given to classify_entity_dotted_path
+src/computations/deps_common.mbt:115	build_entity_attribute_query	private	-> @storage.AttributeQuery	method get_entity, method get_relation_endpoint, method resolve_base_entity_name
+src/computations/deps_common.mbt:991	classify_data_dep_event_impact	private	-> DataDepEventImpact	given to classify_path_relation_hop_impact, given to inline_fk_host_info, given to is_qualified_property_dep
+src/computations/agg_common.mbt:101	classify_entity_dotted_path	private	-> EntityPathKind	method get_relation_endpoint
+src/computations/deps_common.mbt:840	classify_path_relation_hop_impact	private	-> DataDepEventImpact	given to ?, given to classify_path_relation_hop_impact, given to inline_fk_host_info
+src/runtime/read_query.mbt:596	collect_secret_columns	private	-> Map[String, Bool]	method resolve_base_entity_name, method resolve_base_relation_name
+src/runtime/compliance.mbt:257	collect_secret_values_from_events	private	-> Unit	given to append_record_secret_values
+src/computations/scoped_sequence.mbt:82	ensure_non_reenterable_host	private	-> Unit raise @runtime.RuntimeError	given to is_dynamic_reenterable_view_host, method get_view
+src/computations/deps_common.mbt:5	inline_fk_host_info	private	-> (String, String)?	given to ?
+src/computations/scoped_sequence.mbt:61	is_dynamic_reenterable_view_host	private	-> Bool	method get_merged_entity_input, method get_merged_relation_input, method get_view
+src/computations/deps_common.mbt:71	is_qualified_property_dep	private	-> Bool	given to ?
+src/computations/lookup.mbt:69	lookup_find_host_column_mapping	private	-> @storage.ColumnMapping?	method get_entity, method get_relation, method is_relation_or_relation_view, method resolve_base_entity_name, method resolve_base_relation_name
+src/runtime/read_query.mbt:215	redact_equi_join_lookups	private	-> Array[@storage.Record]	given to collect_secret_columns
+src/runtime/compliance.mbt:292	redact_single_record_secrets	private	-> @storage.Record	given to redact_secret_columns_from_records
+src/runtime/read_query.mbt:728	redact_secret_columns_from_records	private	-> Array[@storage.Record]	given to collect_secret_columns, given to redact_related_record, method get_relation_endpoint
+src/runtime/read_query.mbt:651	redact_related_record	private	-> @storage.RelatedRecord	given to collect_secret_columns, method get_relation_endpoint
+src/migration/setup_acceptance.mbt:348	resolve_column_map_for_constraint	private	-> Map[String, @storage.ColumnMapping]	field entities.each, field relations.each, method get_entity, method get_relation
+src/migration/setup_acceptance.mbt:379	resolve_column_map_for_managed_index	private	-> Map[String, @storage.ColumnMapping]	field entities.each, field relations.each, method get_entity, method get_relation
+src/computations/agg_common.mbt:1268	resolve_relation_logical_endpoints	private	-> (String, String)	method get_relation, method get_relation_endpoint, method get_view, method resolve_base_relation_name
+src/computations/agg_common.mbt:1040	same_physical_entity	private	-> Bool	method resolve_base_entity_name
+== 4 every place reached that hands the capability to lend, and the body around it
+src/computations/trace_and_callbacks.mbt:755	lend_to	{ ctx.lend(@kernel.Cap::mint(), "", name, callback) }
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	{ ctx.lend(@kernel.Cap::mint(), "", self.pinned_id, method_) }
+== 5 statements reached that do not go through the storage
+src/migration/catalog.mbt:340	resolve_pg_regtype	driver.query
+src/migration/catalog.mbt:836	introspect_database_catalog	driver.query
+src/migration/fault_injector.mbt:490	FaultInjectingTxConn::query	inner.query
+src/migration/fault_injector.mbt:550	FaultInjectingDriver::query	inner.query
+src/migration/fault_injector.mbt:550	FaultInjectingDriver::query	inner.query
+src/migration/manifest.mbt:4461	load_migration_manifest	driver.query
+first words of the statements written in what is reached: src/migration CREATE x2, src/migration PRAGMA x1, src/migration SELECT x8, src/migration WITH x2
+== 5b what is reached that sets a field of its receiver
+src/async_computations/engine_schema.mbt:125	EngineSchema::attached_to	given
+src/async_computations/engine_schema.mbt:73	EngineSchema::against	schema
+src/computations/real_dictionary.mbt:67	RealDictionaryHandle::effective_data_deps	spec.dictionary_name
+src/computations/trace_and_callbacks.mbt:16	ExecutionTrace::record_incremental	incremental_hits
+src/computations/trace_and_callbacks.mbt:21	ExecutionTrace::record_full_recompute	full_recompute_hits
+src/computations/trace_and_callbacks.mbt:26	ExecutionTrace::record_skip	skip_hits
+src/computations/trace_and_callbacks.mbt:46	ExecutionTrace::reset	full_recompute_hits, incremental_hits, skip_hits
+src/migration/catalog.mbt:1474	PredParser::advance	pos
+src/migration/catalog.mbt:1493	PredParser::consume_kw	pos
+src/migration/catalog.mbt:1503	PredParser::consume_lparen	pos
+src/migration/catalog.mbt:1514	PredParser::consume_rparen	pos
+src/migration/catalog.mbt:1525	PredParser::consume_comma	pos
+src/migration/catalog.mbt:1580	PredParser::parse_scalar_atom	pos
+src/migration/catalog.mbt:1631	PredParser::parse_scalar_value	pos
+src/migration/catalog.mbt:1651	PredParser::parse_paren_value_list	pos
+src/migration/catalog.mbt:1670	PredParser::parse_pg_array_values	pos
+src/migration/catalog.mbt:1695	PredParser::parse_comparison_tail	pos
+src/migration/fault_injector.mbt:306	DriverFaultState::maybe_fault_before	armed, call_count, killed, triggered_at, triggered_op, triggered_sql
+src/migration/fault_injector.mbt:347	DriverFaultState::maybe_fault_after	armed, call_count, killed, triggered_at, triggered_op, triggered_sql
+src/migration/setup_acceptance.mbt:1334	MigrationSetupHook::before_setup	last_error, last_mode
+src/runtime/business_transaction.mbt:280	BusinessTransactionScope::read	state.reading
+src/runtime/clock.mbt:19	ManualClock::advance	current_ms
+src/runtime/clock.mbt:24	ManualClock::set	current_ms
+src/runtime/context_tx.mbt:134	ContextTx::keep	failure
+src/runtime/context_tx.mbt:83	ContextTx::take_turn	lent_inside
+src/runtime/loan.mbt:48	Loan::enter	running
+src/runtime/loan.mbt:57	Loan::leave	running
+src/runtime/loan.mbt:70	Loan::lasts_for	left_running.val, open
+== 5c a function kept in a value, called: what is given to it
+src/computations/trace_and_callbacks.mbt:764	ComputationCallbacks::get_state_target	f(lent, event)
+src/computations/trace_and_callbacks.mbt:844	ComputationCallbacks::get_transform_event_target	f(lent, event)
+src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks::get_dictionary_compute	f(lent, deps)
+src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	f(lent, event, last, deps)
+src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	f(lent, host_id, deps)
+src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	f(lent, event, host_id, last, deps)
+src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	f(lent, event, host_id, current)
+src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	f(lent, event)
+src/runtime/business_transaction.mbt:280	BusinessTransactionScope::read	f()
+src/runtime/loan.mbt:70	Loan::lasts_for	callback()
+src/runtime/post_commit.mbt:670	Controller::run_post_commit_handlers	entry.handler(pc_ctx)
+src/runtime/post_commit.mbt:746	Controller::run_record_mutation_side_effects	handler(se_ctx, ev)
+== 6 methods of open traits called in what is reached (their bodies may be the application's)
+AdvisoryLockHandle::release	2	src/runtime/context_tx.mbt:158 src/runtime/context_tx.mbt:83
+ComputationHandle::apply_event	1	src/runtime/protocol.mbt:2094
+ComputationHandle::compute_batch_incremental	1	src/runtime/protocol.mbt:2082
+ComputationHandle::compute_full	1	src/runtime/protocol.mbt:2062
+ComputationHandle::compute_incremental	1	src/runtime/protocol.mbt:2069
+ComputationHandle::data_dep_sources	2	src/runtime/controller.mbt:1477 src/runtime/protocol.mbt:2023
+ComputationHandle::event_dep_sources	2	src/runtime/controller.mbt:1477 src/runtime/protocol.mbt:2028
+ComputationHandle::id	11	src/computations/agg_common.mbt:2062 src/computations/agg_common.mbt:2817 src/computations/agg_common.mbt:3200 src/computations/agg_common.mbt:3347
+ComputationHandle::resolve_target_ids	1	src/runtime/protocol.mbt:2051
+ComputationHandle::target	1	src/runtime/controller.mbt:1477
+ExternalBlobStore::get	68	src/async_computations/engine.mbt:226 src/computations/agg_common.mbt:3200 src/computations/deps_common.mbt:115 src/computations/deps_common.mbt:1659
+RecordReader::find_one	13	src/computations/deps_common.mbt:1336 src/computations/lookup.mbt:799 src/computations/record_state_machine.mbt:233 src/computations/record_state_machine.mbt:739
+RecordReader::find_page	7	src/runtime/audit.mbt:81 src/runtime/controller.mbt:345 src/runtime/controller.mbt:4911 src/runtime/post_commit.mbt:171
+RecordReader::find_records	10	src/computations/agg_common.mbt:2062 src/computations/agg_common.mbt:3200 src/computations/agg_common.mbt:3347 src/computations/deps_common.mbt:1379
+RecordReader::find_relations	14	src/computations/agg_common.mbt:2062 src/computations/agg_common.mbt:2817 src/computations/deps_common.mbt:1437 src/computations/deps_common.mbt:1522
+RecordReader::get_global_value	8	src/computations/deps_common.mbt:1522 src/runtime/audit.mbt:151 src/runtime/controller.mbt:319 src/runtime/controller.mbt:4972
+RecordReader::now_ms	4	src/runtime/business_transaction.mbt:186 src/runtime/controller.mbt:1899 src/runtime/post_commit.mbt:670 src/runtime/post_commit.mbt:746
+RuntimeHook::on_registered	2	src/runtime/controller.mbt:1426 src/runtime/controller.mbt:1572
+RuntimeHook::requires_full_old_record	1	src/runtime/protocol.mbt:489
+TransactionConn::dialect	8	src/computations/lookup.mbt:799 src/computations/record_state_machine.mbt:739 src/migration/catalog.mbt:836 src/migration/fault_injector.mbt:485
+TransactionConn::tx_id	2	src/computations/record_state_machine.mbt:309 src/runtime/protocol.mbt:705

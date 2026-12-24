@@ -1,0 +1,66 @@
+第 40 圈 A 路验收者的检查索引（M-05 第 (5) 步）
+核验对象：claude/charming-noyce-71b73c-lane-a 的 a23e9fb（src/、README.mbt.md 与步提交 d9076f6 相同）。
+所有命令在本角色暂存子目录的干净克隆上运行（c40a-acceptor/repo 跑 ci.sh，c40a-acceptor/w 跑其余），
+PATH 照 AGENTS.md；PostgreSQL 只用 127.0.0.1:55439。下列文件都在本目录。
+
+A. 删除与 .mbti
+   git diff aefaae5 d9076f6 -- 'src/**/pkg.generated.mbti' src/pkg.generated.mbti
+   -> 删 9 行（Controller 7、ManagedRuntime 2），增 0 行；src/internal/test_support 的 .mbti 未变。
+   git diff --stat aefaae5 d9076f6 -- src/runtime/controller.mbt src/facade.mbt -> 只有删除，468、23 行。
+B. 编译器取数（direct-write-units）
+   ci.sh 第 3 段 moon check --deny-warn native/js 通过（ci-summary.txt）-> 剩余调用 0。
+   模块之外的攻击：外部模块调用九个被删方法 -> 两个目标各 9 处 [4015]，全在攻击者文件（outsider-g1.txt）。
+C. README 的范围与探针
+   readme-range-check.txt：README 与 e225a67 的 diff -U0 共 39 块，按锁定表 C2-01..C2-06 基线行范围归属，范围外 0。
+   probes.sh -> readme-probes-own.txt：P0 原样 7/7；P1 删 identity -> C2-01 `2 != 1`；P2 删 check_constraints
+   -> check_failed 断言失败；P3 max_inline_bytes=100000 -> blob_store.len 断言失败。
+   p4-detail.txt：C2-06 中 _InteractionEvent_ 的编号，显式建行后 [rec_1]，自动建行后 [rec_1, rec_2]。
+   README 中 test_support / TestCap / kernel.Cap / test_writer 各 0 次。
+   独立裁定：01-independent-readme-adjudication.md（提交 573fc85，早于读提案）。
+D. 契约 3 B 类
+   aefaae5..d9076f6 改动的测试与可执行文档只有 README.mbt.md。
+   rev-compare-d9076f6.txt：第 39 圈 rev_compare.py 原样（不用工作者改过 README 规则的副本）在 d9076f6 上：
+   相同 138、不同 3（README 与 M-01 两个文件）、新增 4；还原结果与参照不同的只有 README。
+   其「README 37 块在范围外」是该脚本只认 314、322 两行所致，单元范围以 C 节为准。
+E. D-07 搬入
+   body_cmp.py aefaae5 d9076f6 -> body-cmp.txt：七个方法归一后相同（delete_relation 只差块尾空行），
+   末行「methods differing or unknown: 1」就是 delete_relation，其差异只有 `@@ -50 +49,0 @@` 删去的一个空行
+   （块尾，它在 test_writer.mbt 是文件最后一项）；d9076f6 上 Controller::<M> 定义 0 个；controller.mbt 删去 468 行 = 65+99+71+51+66+66+50。
+   负对照 body-cmp-neg.txt：改搬入后 create_fact 的 check_write 参数 -> 报出该行。
+F. CI
+   ci-summary.txt：bash scripts/ci.sh 退出码 0；wasm-gc 82、native 843、js 810；23:47:16 -> 23:50:13。
+G. test_writer_test 在搬入后的方法体上
+   tw_mutations.sh -> tw-mutations.txt：原样两目标通过；M1 update_fact 空补丁 -> :57 `0 != 1`；
+   M2 delete_relation 对调两端 -> :87；M3 create_relation 丢属性 -> :74 `Some(Null) != Some(Int(3))`；还原后通过。
+H. population-additions.md
+   popadd-cols.txt：两侧都是 13 行；HX-132 只改第 4 栏；HX-133..139 改第 4、5、7 栏；第 6 栏「测试支撑例外」
+   与处置「例外（P-5 (b)）」未变；定义行 16,26,94,192,264,315,383,449、汇点调用行逐个核对。population.md 未改。
+   06-new-pub-lines.sh d9076f6：MISSING 0（见 gates38-on-d9076f6.txt）。
+I. 测试支撑边界（第 38 圈 gates.sh 在 d9076f6 上）
+   gates38-on-d9076f6.txt；gates38-i-iv-vs-c38.txt：(i) 与第 38 圈 acceptor/gates-own.txt 相同；
+   (ii)(iv) 只差 .mbti 行号（441->436，817..824->810..817）；(iii) 与第 39 圈 acceptor/gates38-on-652d219.txt
+   除暂存路径外相同（主导入块只有 runtime）；(v)(vi) 按上一版记录换成 A、E 节。
+   moon info && moon fmt 后工作树无改动；@kernel.Cap 65 行，五种泄漏形态 0。
+J. 其他不得退化
+   outsider34-native.txt / outsider34-js.txt：evidence/cycle-34/outsider.py 只改工作目录的副本，13 例失败 0。
+   outsider-ts-native.txt / outsider-ts-js.txt：4/4。
+   07-ungated-storage-symbols.sh d9076f6：0（gates38-on-d9076f6.txt）。
+K. B (7) 铸造点
+   mint-sites.txt：非测试、非内部的 Cap::mint() 358 处，前后相同；controller.mbt -11、test_writer.mbt +11。
+L. M-04 的量（A 路下一步换回）
+   m04-ungated-on-d9076f6.txt：evidence/cycle-34/acceptor/m04-initial.sh 在 a23e9fb 上 ungated 3（TR-158、SC-026、SC-031）。
+M. 读提案后的核对
+   C2-23 的已有覆盖（src/declaration_taboo_fuzz_test.mbt:4342-4368）读过：经 TestWriter::create_fact 断言第二次同键
+   建行返回第一次的 id 与载荷。设计第 723 行（M-04 (3) 的 attach 临时铸造）、第 480 行（C2-65 待裁）、M-05 末条
+   （新写测试经 TestWriter 播种）核对过，用于 acceptance.md「下一步要达成的结果」。
+   AGENTS.md、docs/agent-project-profile.md、docs/architecture/ 中检索 Controller::create_fact|create_facts_batch：0 个文件。
+   test-changes.md A1 一行的三处引用：controller.mbt:519 在 ActionWriteContext::create_fact（定义 :500）内调用
+   insert_entity_row_in_tx，test_writer.mbt:40 调用同一函数；v21_cross_dialect_decode_and_batch_test.mbt:526 在
+   run_create_batch_storage_contracts（定义 :342）内，:535 断言批内重复键同一 id。
+   src/pg_identity_concurrency_test.mbt：dispatch 6 处、test_writer( 0 处；断言两事务合计 1 个 Create 事件。
+N. 顾问调用之后补跑的探针
+   probes2.sh <克隆> -> readme-probes2.txt：P5 第二次同键 CreateWorkspace 派发的 latest_record("Workspace") 为 none；
+   P6 CreateStudioOwner 之后 _InteractionEvent_ 共 1 行，文本列含 sk-owner-private 的 0 处；还原后 7/7。
+脚本用法（都不含写死的暂存路径，参数是干净克隆的路径）：
+   python3 -I body_cmp.py <仓库> <起点提交> <步提交>；bash probes.sh <克隆>；bash probes2.sh <克隆>；
+   bash tw_mutations.sh <步提交上的克隆>。

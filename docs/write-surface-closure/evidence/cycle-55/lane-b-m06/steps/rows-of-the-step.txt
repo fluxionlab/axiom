@@ -1,0 +1,4 @@
+# the rows of appendix H of population.md with step M-06 末: git show <rev>:docs/write-surface-closure/population.md | grep -E '^\| `[A-Z]{2}-[0-9]+` \|.*\| M-06 末 \|'
+fb0990e: TR-100 TR-101 TR-111 HX-058 HX-082 HX-083 HX-085 HX-086 HX-087 
+HEAD: TR-100 TR-101 TR-111 
+the task names: TR-100 TR-101 TR-111 HX-058 HX-082 HX-083 HX-085 HX-086 HX-087

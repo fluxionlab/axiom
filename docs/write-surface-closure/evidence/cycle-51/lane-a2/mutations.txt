@@ -1,0 +1,88 @@
+# variants on bbcd3ee, native: failing tests of each new test file
+passes  none (the step itself): none
+caught  A1  rows: a foreign key is a column like any other: scenarios 10, rule 1
+caught  A2  rows: a column another declaration owns is allowed: scenarios 8, rule 2
+caught  A3  rows: an unknown column is allowed: rule 2
+caught  A4  rows: of any entity: scenarios 4, rule 2
+caught  A5  links: a column another declaration owns is allowed: scenarios 2, rule 2
+caught  A6  links: an unknown column is allowed: rule 2
+caught  A7  links: of any relation: scenarios 1, rule 2
+caught  A8  columns: any column: scenarios 4, rule 3
+caught  A9  columns: a write of no column is allowed: scenarios 1, rule 2
+caught  A10 columns: a Property of another record: rule 1
+caught  A11 columns: Properties of another record: rule 1
+caught  A12 host: on any entity: rule 2
+caught  A13 host: without auto_create_host: scenarios 1, rule 2
+caught  A14 host: the binding of another target: rule 2
+caught  A15 host: the join key of Min is not read: rule 2
+caught  A16 host: the join key of Max is not read: rule 1
+caught  A17 host: the join key of LatestBy is not read: rule 1
+caught  A18 host: the join key of the binding is not read: scenarios 7, rule 4
+caught  A19 host: no declared column: scenarios 1, rule 2
+caught  A20 host: columns the declaration does not name: scenarios 1, rule 2
+caught  A21 host: a declared column left out: rule 2
+caught  A22 host: only the key is compared: rule 1
+caught  A23 host: only the fields are compared: rule 1
+caught  A24 host: a column another declaration owns: scenarios 2
+caught  A25 host: the foreign key of a relation another declaration owns: scenarios 1, rule 1
+caught  A26 host: no foreign key at all: scenarios 1, rule 1
+caught  A27 host: the relation of another record with the same property: rule 1
+caught  A28 global: any key: scenarios 1, rule 1
+caught  A29 fence: on any entity: rule 1
+caught  A30 fence: any column: rule 1
+caught  A31 fence: an undeclared process: rule 1
+caught  A32 fence: for a computation: rule 1
+caught  A33 rows and hosts of any other owner: scenarios 4, rule 2
+caught  A34 links of any other owner: scenarios 1, rule 3
+caught  A35 dictionary entries of any other owner: scenarios 1, rule 2
+caught  A36 fences of any other owner: rule 1
+caught  A37 a manual sequence value is refused: scenarios 31, rule 2
+caught  A38 an input of a merged entity has the columns of the others: rule 1
+caught  A39 a merged entity's table is not looked up: rule 2
+caught  A40 a merged relation's columns are not looked up: rule 1
+caught  D1  a factory's handle is kept with the columns it reports: scenarios 1, pinning 1
+caught  D2  a state machine is kept with the columns as reported: pinning 1
+caught  D3  a state machine on another record: pinning 1
+caught  D4  a state machine with any column: pinning 1
+caught  D5  an offered handle is kept with the columns it reports: pinning 1
+caught  D6  the owner of a new context is shared: rule 1
+caught  E1  the output of columns is not authorized: scenarios 3
+passes  E2  the output of a dictionary entry is not authorized: none  (equivalent: the owner of the context and the target of the handle are the same pinned value, so the rule never refuses here)
+caught  E3  a refused output is raised as a forbidden write: scenarios 3
+caught  E4  a refused output does not name the computation: scenarios 3
+caught  F1  no column takes a manual value: scenarios 31, rule 2, core 2
+caught  F2  every sequence takes a manual value: rule 2, core 1
+caught  F3  a second owner does not count: core 1
+caught  G1  migration drops the events recorded before a value: migration window 1
+caught  G2  migration drops the events recorded before a record patch: migration window 1
+caught  G3  migration puts them after the framework's own writes: migration window 2
+caught  G4  a callback shares the old record of its event: old record 1
+caught  F4  a computation on the property itself does not count: core 1
+caught  E5  output: the columns of a link are taken again after the read: rule 1
+caught  E6  output: the columns of an entity are taken again after the read: rule 1
+caught  B  set_owned_global_value does not ask the rule: scenarios 1, rule 1
+caught  B  create_owned_entity does not ask the rule: scenarios 11, rule 1
+caught  C  create_owned_entity: fields is not copied: rule 1
+caught  B  update_owned_entity does not ask the rule: scenarios 5, rule 1
+caught  C  update_owned_entity: patch is not copied: rule 1
+caught  B  upsert_owned_entity_by_key does not ask the rule: scenarios 5, rule 1
+caught  C  upsert_owned_entity_by_key: fields is not copied: rule 1
+caught  C  upsert_owned_entity_by_key: key_properties is not copied: rule 1
+caught  B  delete_owned_entity does not ask the rule: scenarios 1, rule 1
+caught  B  create_owned_relation does not ask the rule: scenarios 2, rule 1
+caught  C  create_owned_relation: properties is not copied: rule 1
+caught  B  update_owned_relation_by_id does not ask the rule: scenarios 2, rule 1
+caught  C  update_owned_relation_by_id: patch is not copied: rule 1
+caught  B  delete_owned_relation does not ask the rule: scenarios 1, rule 1
+caught  B  ensure_group_host_by_key does not ask the rule: scenarios 5, rule 1
+caught  C  ensure_group_host_by_key: key_properties is not copied: rule 1
+caught  C  ensure_group_host_by_key: fields is not copied: rule 1
+caught  B  update_owned_property does not ask the rule: scenarios 1, rule 2
+caught  B  atomic_delta_owned does not ask the rule: scenarios 1, rule 1
+passes  C  atomic_delta_owned: deltas is not copied: none  (equivalent: storage collects the columns it writes from the request before its first statement (atomic_delta_in_tx, ordered_delta_cols))
+caught  B  compare_and_set_owned does not ask the rule: scenarios 1, rule 1
+caught  C  compare_and_set_owned: patch is not copied: rule 1
+caught  B  compare_and_set_relation_owned does not ask the rule: scenarios 1, rule 1
+caught  C  compare_and_set_relation_owned: patch is not copied: rule 1
+passes  B  advance_external_process_fence does not ask the rule: none  (equivalent: the method refuses every owner and every undeclared process itself and takes the host and the column from the declaration, so its request is one the rule allows)
+variants: 85 not as expected: 0

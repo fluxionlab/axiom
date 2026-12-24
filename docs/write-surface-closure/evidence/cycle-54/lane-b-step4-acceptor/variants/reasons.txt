@@ -1,0 +1,56 @@
+## own/A1_the_test_writer_s_delete_fact_tells_the_async_hooks_nothing
+src/async_computations/async_freshness_and_orphan_test.mbt:1802:3-1805:4@fluxionlab/axiom FAILED: `Some("rec_6") != None`
+## own/A2_the_test_writer_s_delete_relation_tells_the_async_hooks_nothing
+src/async_computations/async_freshness_and_orphan_test.mbt:1754:3-1757:4@fluxionlab/axiom FAILED: `Some("rec_5") != None`
+## own/C1_the_test_writer_s_create_fact_loses_the_kind_of_the_error
+fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+## own/DB8_rows_create_facts_batch_makes_get_neither_their_initial_state_nor_their_defaults_of_th-full
+## own/DB8_rows_create_facts_batch_makes_get_neither_their_initial_state_nor_their_defaults_of_th
+## own/DR1_update_relation_asks_no_guard-full
+## own/DR1_update_relation_asks_no_guard
+## own/DU2_update_fact_is_not_propagated-full
+## own/DU2_update_fact_is_not_propagated
+## own/F1_a_business_transaction_refuses_a_dispatch_that_is_to_run_at_a_stricter_isolation-full
+## own/F1_a_business_transaction_refuses_a_dispatch_that_is_to_run_at_a_stricter_isolation
+## own/O1_op_14_of_the_sweep_leaves_the_link_out
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=1 step=14 (single_tx_multi_write_link_target_cust) oracle mismatch: dict.g_rel_jt_pure_cnt: inc=Int(1) ora=Int(0) | DiffOrder[rec_12].heavy_tag_cnt: inc=Int(1) ora=Int(0)
+## own/O2_op_14_of_the_sweep_leaves_the_tag_out
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=3 step=2 (single_tx_multi_write_link_target_cust) oracle mismatch: DiffOrder[rec_12].jt_tag_wsum: inc=Float(38.25) ora=Float(15)
+## own/O3_op_14_of_the_sweep_leaves_the_customer_out
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=1 step=15 (single_tx_multi_write_link_target_cust) oracle mismatch: dict.g_agg_over_agg_sum: inc=Float(210) ora=Float(0) | DiffStore[rec_3].ord_cnt_m2m: inc=Int(1) ora=Int(0) | DiffStore[rec_3].ord_sum_o2m: inc=Float(10) ora=Float(0) | D
+## own/T1_the_test_writer_s_create_fact_asks_no_guard
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:1097:3-1101:4@fluxionlab/axiom FAILED: sqlite: DerivedFieldGuard must still reject direct write to state_property
+## own/T2_the_test_writer_s_create_facts_batch_asks_no_guard
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:1118:3-1122:4@fluxionlab/axiom FAILED: sqlite: DerivedFieldGuard must still reject direct write to version_property in batch
+## own/T6_the_test_writer_s_update_relation_asks_no_guard
+src/merged_and_downstream_freeze_test.mbt:1507:3-1507:35@fluxionlab/axiom FAILED: `false` is not true
+src/merged_and_downstream_freeze_test.mbt:860:3-860:30@fluxionlab/axiom FAILED: `false` is not true
+## worker/U1_S10_what_an_aborted_business_transaction_wrote_is_committed
+src/async_computations/async_freshness_and_orphan_test.mbt:2094:3-2097:4@fluxionlab/axiom FAILED: `None != Some("rec_17")`
+## worker/U2_P6_the_writes_of_a_dispatch_in_a_business_transaction_are_not_propagated
+src/async_computations/async_freshness_and_orphan_test.mbt:2042:3-2045:4@fluxionlab/axiom FAILED: `Some("rec_13") != None`
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=1 step=14 (single_tx_multi_write_link_target_cust) oracle mismatch: dict.g_rel_jt_pure_cnt: inc=Int(1) ora=Int(0) | DiffOrder[rec_12].heavy_tag_cnt: inc=Int(1) ora=Int(0)
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:851:3-851:33@fluxionlab/axiom FAILED: `0 != 1`
+src/merged_and_downstream_freeze_test.mbt:833:3-836:4@fluxionlab/axiom FAILED: `Some(Int(150)) != Some(Int(30))`
+## worker/U3_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back
+## worker/U4_find_one_of_a_business_transaction_reads_outside_it
+## worker/U5_a_handler_may_write_a_computed_column_of_a_relation
+fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+## worker/U6_a_dispatch_in_a_business_transaction_is_propagated_twice
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=1 step=15 (single_tx_multi_write_link_target_cust) oracle mismatch: dict.g_rel_jt_pure_cnt: inc=Int(2) ora=Int(1) | dict.g_agg_over_agg_sum: inc=Float(-210) ora=Float(0)
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:852:3-852:75@fluxionlab/axiom FAILED: `Some(Int(3)) != Some(Int(2))`
+src/merged_and_downstream_freeze_test.mbt:837:3-840:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))`
+## worker/U7_P3_a_failed_dispatch_under_Continue_loses_the_kind_of_its_error
+fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+## split/U3a_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back_async_freshness_and_orphan_
+src/async_computations/async_freshness_and_orphan_test.mbt:2035:3-2041:4@fluxionlab/axiom FAILED: `Some(
+## split/U3b_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back_agg_differential_oracle_tes
+src/computations/agg_differential_oracle_test.mbt:211:5-211:69@fluxionlab/axiom FAILED: seed=1 step=14 (single_tx_multi_write_link_target_cust) oracle mismatch: dict.g_rel_jt_pure_cnt: inc=Int(1) ora=Int(0) | DiffOrder[rec_12].heavy_tag_cnt: inc=Int(1) ora=Int(0)
+## split/U3c_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back_v21_ivm_auto_host_and_rsm_c
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:851:3-851:33@fluxionlab/axiom FAILED: `0 != 1`
+## split/U3d_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back_v21_mealy_rsm_and_atomic_in
+## split/U3e_S1_the_writes_of_a_dispatch_that_ends_well_are_rolled_back_merged_and_downstream_freez
+src/merged_and_downstream_freeze_test.mbt:833:3-836:4@fluxionlab/axiom FAILED: `Some(Int(150)) != Some(Int(30))`
+## split/U4a_find_one_of_a_business_transaction_reads_outside_it_async_freshness_and_orphan_test_mb
+src/async_computations/async_freshness_and_orphan_test.mbt:2092:3-2092:26@fluxionlab/axiom FAILED: `false` is not true
+## split/U4d_find_one_of_a_business_transaction_reads_outside_it_v21_mealy_rsm_and_atomic_init_test

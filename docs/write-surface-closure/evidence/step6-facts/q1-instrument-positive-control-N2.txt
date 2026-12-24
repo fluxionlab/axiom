@@ -1,0 +1,10 @@
+# 3ab3a2a + q1-instrument.patch, cycle-40 probes.mbt.txt as src/wsc_c40b_probes_test.mbt
+N2 before: Some(Text("a")) note=Some(Text("orig-a")) tag=None; Some(Text("b")) note=Some(Text("orig-b")) tag=None
+N2 computation decisions=1
+S6Q1 PATCH_KEY_OUTSIDE_TARGET comp=mhost_tag target=property:MHost.tag key=note
+S6Q1 PATCH_KEY_OUTSIDE_TARGET comp=mhost_tag target=property:MHost.tag key=note
+N2 migrate: ok
+N2 after migration: Some(Text("a")) note=Some(Text("rogue-note")) tag=Some(Text("t")); Some(Text("b")) note=Some(Text("rogue-note")) tag=Some(Text("t"))
+N2 control runtime setup and create (compute runs on create through the property dependency): raised: ComputationFailed(
+N2 control rows: 
+Total tests: 5, passed: 5, failed: 0.

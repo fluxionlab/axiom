@@ -278,12 +278,16 @@ fn redact_equi_join_lookups(
 }
 
 ///|
+/// Reads the rows and takes their secret columns out by the lookups as they are
+/// when it is called: the application may change its own array while the rows
+/// are being read.
 async fn ReadExecutor::hydrate_lookups(
   self : ReadExecutor,
   storage : @storage.ERStorage,
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let lookups = lookups.copy()
   let hydrated = match self {
     ReadExecutor::Driver(driver) =>
       storage.hydrate_equi_joins(driver, records, lookups) catch {
@@ -296,7 +300,7 @@ async fn ReadExecutor::hydrate_lookups(
   }
   redact_equi_join_lookups(
     storage.schema.plan(),
-    storage.table_map,
+    storage.table_map(@kernel.Cap::mint()),
     hydrated,
     lookups,
   )
@@ -868,7 +872,9 @@ async fn Controller::execute_get_query_with_audit_ids(
     None => return ([], [])
   }
   let record_name = data_spec.record_name
-  if self.storage.table_map.is_relation_or_relation_view(record_name) {
+  if self.storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     match caller_query {
       Some(q) if q.include_distance_as is Some(_) =>
         raise RuntimeError::Storage(
@@ -890,7 +896,7 @@ async fn Controller::execute_get_query_with_audit_ids(
     }
     let redacted = redact_secret_columns_from_records(
       self.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       record_name,
       rels,
     )
@@ -923,7 +929,12 @@ async fn Controller::execute_get_query_with_audit_ids(
     policy_attrs,
     caller_attr,
   )
-  let effective_modifier = merge_get_modifier(policy_mod, caller_mod)
+  // The order that is checked below is the one that is executed: the caller may
+  // change its own array before the query is compiled.
+  let effective_modifier = merge_get_modifier(policy_mod, caller_mod).map(m => {
+    ..m,
+    order_by: m.order_by.copy(),
+  })
   // Protect @secret / @secretPii vector columns from distance ordering/projection leakage.
   match effective_modifier {
     Some(m) =>
@@ -932,7 +943,7 @@ async fn Controller::execute_get_query_with_audit_ids(
           @storage.OrderByExpr::Distance(property~, ..) =>
             if is_property_path_secret(
                 self.schema.plan(),
-                self.storage.table_map,
+                self.storage.table_map(@kernel.Cap::mint()),
                 record_name,
                 property,
               ) {
@@ -981,7 +992,7 @@ async fn Controller::execute_get_query_with_audit_ids(
   }
   let redacted = redact_secret_columns_from_records(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     record_name,
     visible_rows,
   )

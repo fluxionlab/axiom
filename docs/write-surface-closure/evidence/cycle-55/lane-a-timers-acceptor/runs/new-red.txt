@@ -1,0 +1,32 @@
+$ [base ad2a72a0] moon test --target native src/computation_timer_migration_test.mbt
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:381 ("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed: src/computation_timer_migration_test.mbt:423:9-423:49@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:461 ("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed: src/computation_timer_migration_test.mbt:529:7-529:50@fluxionlab/axiom FAILED: `(0, (true, false)) != (0, (false, false))`
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: src/computation_timer_migration_test.mbt:377:3-377:23@fluxionlab/axiom FAILED: `[
+Total tests: 3, passed: 0, failed: 3.
+exit 2
+$ [base ad2a72a0] moon test --target native src/timers_set_in_migration_test.mbt
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:359 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:376:7-376:65@fluxionlab/axiom FAILED: accepted
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:405 ("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed: src/timers_set_in_migration_test.mbt:457:7-460:8@fluxionlab/axiom FAILED: `(0, true, ["no table"], 0) != (0, true, [], 0)`
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:211 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:284:3-284:23@fluxionlab/axiom FAILED: `[
+Total tests: 3, passed: 0, failed: 3.
+exit 2
+$ [base ad2a72a0] moon test --target native src/async_tasks_after_migration_test.mbt
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:195:3-195:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+exit 2
+$ [base ad2a72a0] moon test --target js src/computation_timer_migration_test.mbt
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:381 ("a computation made anew on its target keeps its timers, and so do those that only look like one that moves") failed: src/computation_timer_migration_test.mbt:423:9-423:49@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:461 ("a migration that fails leaves the timers and the state of a computation both or neither, and goes on from there") failed: src/computation_timer_migration_test.mbt:529:7-529:50@fluxionlab/axiom FAILED: `(0, (true, false)) != (0, (false, false))`
+[fluxionlab/axiom] test computation_timer_migration_test.mbt:283 ("after a migration a timer that waits fires for the computation that set it on its target or for none") failed: src/computation_timer_migration_test.mbt:377:3-377:23@fluxionlab/axiom FAILED: `[
+Total tests: 3, passed: 0, failed: 3.
+exit 2
+$ [base ad2a72a0] moon test --target js src/timers_set_in_migration_test.mbt
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:359 ("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed: src/timers_set_in_migration_test.mbt:376:7-376:65@fluxionlab/axiom FAILED: accepted
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:405 ("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed: src/timers_set_in_migration_test.mbt:457:7-460:8@fluxionlab/axiom FAILED: `(0, true, ["no table"], 0) != (0, true, [], 0)`
+[fluxionlab/axiom] test timers_set_in_migration_test.mbt:211 ("a RealTime computation that a migration makes anew ticks when it is due") failed: src/timers_set_in_migration_test.mbt:284:3-284:23@fluxionlab/axiom FAILED: `[
+Total tests: 3, passed: 0, failed: 3.
+exit 2
+$ [base ad2a72a0] moon test --target js src/async_tasks_after_migration_test.mbt
+[fluxionlab/axiom] test async_tasks_after_migration_test.mbt:101 ("after a migration an answer goes to the computation that asked for it, or to none") failed: src/async_tasks_after_migration_test.mbt:195:3-195:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.
+exit 2

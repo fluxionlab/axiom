@@ -1,0 +1,46 @@
+# the 12 rows of the control: cycle 29 script, then this copy (id, verdict, reasons)
+cycle29	HX-002	重裁	unresolved-row:HX-127
+lane-b	HX-002	沿用	-
+cycle29	HX-042	重裁	unresolved-own:no interface item at src/driver/pkg.generated.mbti:20 ; unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22
+lane-b	HX-042	沿用	-
+cycle29	HX-044	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-044	沿用	-
+cycle29	HX-045	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-045	沿用	-
+cycle29	HX-046	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-046	沿用	-
+cycle29	HX-047	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-047	沿用	-
+cycle29	HX-048	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-048	沿用	-
+cycle29	HX-049	重裁	unresolved-cite:no interface item at src/driver/pkg.generated.mbti:4 ; unresolved-cite:not a MoonBit source file src/driver/moon.pkg ; unresolved-row:HX-043:no interface item at src/driver/pkg.generated.mbti:22 ; unresolved-row:HX-042:no interface item at src/driver/pkg.generated.mbti:20
+lane-b	HX-049	沿用	-
+cycle29	HX-050	重裁	unresolved-row:HX-127
+lane-b	HX-050	沿用	-
+cycle29	HX-051	重裁	unresolved-row:HX-127
+lane-b	HX-051	沿用	-
+cycle29	HX-124	重裁	unresolved-cite:no declaration block at src/runtime/controller.mbt:1054 ; unresolved-cite:no declaration block at src/runtime/controller.mbt:1095 ; unresolved-cite:no declaration block at src/facade.mbt:1095 ; unresolved-cite:no declaration block at src/runtime/read_query.mbt:1095 ; unresolved-cite:no interface item at src/runtime/pkg.generated.mbti:1095 ; premise-unknown:C37[HX-124 cell] ; premise-unknown:C38[HX-124 cell]
+lane-b	HX-124	重裁	premise-unknown:C37[HX-124 cell] ; premise-unknown:C38[HX-124 cell] ; base-missing:src/runtime{fn Controller::set_blob_store} ; base-missing:src/storage{fn ERStorage::set_blob_store}
+cycle29	SN-007	重裁	unresolved-row:HX-127
+lane-b	SN-007	沿用	-
+# every row whose verdict differs between the two runs (id, cycle 29, this copy)
+HX-002	重裁	沿用
+HX-042	重裁	沿用
+HX-044	重裁	沿用
+HX-045	重裁	沿用
+HX-046	重裁	沿用
+HX-047	重裁	沿用
+HX-048	重裁	沿用
+HX-049	重裁	沿用
+HX-050	重裁	沿用
+HX-051	重裁	沿用
+SN-007	重裁	沿用
+TR-114	重裁	沿用
+TR-116	重裁	沿用
+TR-117	重裁	沿用
+TR-118	重裁	沿用
+TR-119	重裁	沿用
+TR-131	重裁	沿用
+# rows with an unresolved-* reason
+cycle29 18
+lane-b 0

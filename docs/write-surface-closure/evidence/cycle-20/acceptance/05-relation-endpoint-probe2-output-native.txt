@@ -1,0 +1,48 @@
+# clone at 4f1c6fa (src identical to 0a81e35); probe placed at src/ as a root black-box test, not committed
+$ moon test --target native src/c20_relation_endpoint_probe2_test.mbt
+layout R1: JoinTable(
+  table_name="rel_R1",
+  source_column="source_id",
+  target_column="target_id",
+)
+layout R3: InlineForeignKey(
+  host_entity="DE",
+  fk_property="link",
+  fk_column="fk_link_id",
+  target_entity="R1",
+)
+layout R4: JoinTable(
+  table_name="rel_R4",
+  source_column="source_id",
+  target_column="target_id",
+)
+create DE (no link) error: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: main.R1",
+    ),
+  ),
+)
+layout R1: JoinTable(
+  table_name="rel_R1",
+  source_column="source_id",
+  target_column="target_id",
+)
+layout R4: JoinTable(
+  table_name="rel_R4",
+  source_column="source_id",
+  target_column="target_id",
+)
+create R4: error: Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: main.R1",
+    ),
+  ),
+)
+create DE with link field: created
+counts: R1=1 R4=0 DE=2
+Total tests: 2, passed: 2, failed: 0.
+exit=0

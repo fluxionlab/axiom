@@ -1,0 +1,41 @@
+blocks 839 1373
+files gone []
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 3 -> 3
+   - async test "BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baseline_snapshots (SQLite + PostgreSQL)" {
+   - async test "BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
+   + async test "BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint (SQLite + PostgreSQL)" {
+   + async test "BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
+src/core/external_process_coownership_and_settle_match_test.mbt 3 -> 4
+   + test "a process sets the state of a record state machine only to a state the machine declares, whether or not it names it as its state_property" {
+src/insert_time_rsm_initial_state_write_api_test.mbt 2 -> 2
+   - async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)" {
+   - async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (pg)" {
+   + async test "insert-time RSM initial state write APIs: relation links (sqlite)" {
+   + async test "insert-time RSM initial state write APIs: relation links (pg)" {
+src/now_ms_default_insert_paths_test.mbt 36 -> 30
+   - async test "NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)" {
+   - async test "NowMs default on insert paths: business transaction create_fact, batch and relation (pg)" {
+   - async test "NowMs default on insert paths: storage transaction create_fact and batch (sqlite)" {
+   - async test "NowMs default on insert paths: storage transaction create_fact and batch (pg)" {
+   - async test "NowMs default on insert paths: transactional audit create_fact and batch (sqlite)" {
+   - async test "NowMs default on insert paths: transactional audit create_fact and batch (pg)" {
+   - async test "NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)" {
+   - async test "NowMs default on insert paths: computation rows inside business and storage transactions (pg)" {
+   - async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)" {
+   - async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)" {
+   - async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)" {
+   - async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
+   + async test "NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)" {
+   + async test "NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)" {
+   + async test "NowMs default on insert paths: dispatch rows of a business transaction (sqlite)" {
+   + async test "NowMs default on insert paths: dispatch rows of a business transaction (pg)" {
+   + async test "NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)" {
+   + async test "NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)" {
+src/runtime/async_hook_test.mbt 1 -> 1
+   - async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths" {
+   + async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths" {
+src/runtime/pg_business_tx_and_post_commit_test.mbt 3 -> 3
+   - async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL" {
+   + async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQL" {
+new files 106 blocks 539
+inline tests 0 0

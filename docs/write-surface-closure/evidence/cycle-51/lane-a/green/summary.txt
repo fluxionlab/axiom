@@ -1,0 +1,17 @@
+# step 36d36f6, red tests of 2dee63d
+same as in 2dee63d: src/async_computations/async_target_key_identity_wbtest.mbt
+same as in 2dee63d: src/async_task_table_target_key_test.mbt
+same as in 2dee63d: src/core/binding_target_key_test.mbt
+same as in 2dee63d: src/migration/async_task_table_target_key_migration_wbtest.mbt
+same as in 2dee63d: src/runtime/computation_target_key_test.mbt
+src/async_computations/async_target_key_identity_wbtest.mbt native: exit 0, Total tests: 2, passed: 2, failed: 0.
+src/async_computations/async_target_key_identity_wbtest.mbt js: exit 0, Total tests: 2, passed: 2, failed: 0.
+src/async_task_table_target_key_test.mbt native: exit 0, Total tests: 5, passed: 5, failed: 0.
+src/async_task_table_target_key_test.mbt js: exit 0, Total tests: 5, passed: 5, failed: 0.
+src/core/binding_target_key_test.mbt native: exit 0, Total tests: 3, passed: 3, failed: 0.
+src/core/binding_target_key_test.mbt js: exit 0, Total tests: 3, passed: 3, failed: 0.
+src/core/binding_target_key_test.mbt wasm-gc: exit 0, Total tests: 3, passed: 3, failed: 0.
+src/migration/async_task_table_target_key_migration_wbtest.mbt native: exit 0, Total tests: 2, passed: 2, failed: 0.
+src/migration/async_task_table_target_key_migration_wbtest.mbt js: exit 0, Total tests: 2, passed: 2, failed: 0.
+src/runtime/computation_target_key_test.mbt native: exit 0, Total tests: 3, passed: 3, failed: 0.
+src/runtime/computation_target_key_test.mbt js: exit 0, Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,56 @@
+## base (native)
+V sqlite sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, Skip: g1=Some(Int(5)) g2=None g1 events 
+V sqlite sync set, same Value: g1=Some(Int(5)) g2=None g1 events 
+V sqlite sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(6))
+V sqlite sync set twice the same, Skip: g1=Some(Int(5)) g2=None g1 events 
+V sqlite sync set, Mutations: g1=Some(Int(5)) g2=None g1 events 
+V sqlite async compute: set, Skip: g1=Some(Int(5)) g2=None g1 events 
+V sqlite async resolved: set, NoOp: g1=Some(Int(5)) g2=None g1 events 
+V sqlite async delivered: set, NoOp: g1=Some(Int(5)) g2=None g1 events 
+V sqlite async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(6))
+V postgres sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, Skip: g1=Some(Int(5)) g2=None g1 events 
+V postgres sync set, same Value: g1=Some(Int(5)) g2=None g1 events 
+V postgres sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(6))
+V postgres sync set twice the same, Skip: g1=Some(Int(5)) g2=None g1 events 
+V postgres sync set, Mutations: g1=Some(Int(5)) g2=None g1 events 
+V postgres async compute: set, Skip: g1=Some(Int(5)) g2=None g1 events 
+V postgres async resolved: set, NoOp: g1=Some(Int(5)) g2=None g1 events 
+V postgres async delivered: set, NoOp: g1=Some(Int(5)) g2=None g1 events 
+V postgres async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(6))
+Total tests: 1, passed: 1, failed: 0.
+W sqlite set 1, Skip: events 
+W sqlite set 1, Value 1: events 
+W postgres set 1, Skip: events 
+Total tests: 1, passed: 1, failed: 0.
+## trial (native)
+V sqlite sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, same Value: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V sqlite sync set twice the same, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, Mutations: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async compute: set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async resolved: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V postgres sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, same Value: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V postgres sync set twice the same, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, Mutations: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async compute: set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async resolved: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+Total tests: 1, passed: 1, failed: 0.
+W sqlite set 1, Skip: events Some(Int(1))
+W sqlite set 1, Value 1: events Some(Int(1))
+W postgres set 1, Skip: events Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.

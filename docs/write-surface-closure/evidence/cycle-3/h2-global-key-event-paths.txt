@@ -1,0 +1,142 @@
+# Global-key cells of H-2: is there a write path for an unowned global key that emits a mutation event?
+# Raw command output on the baseline product code (identical to e225a67, see 00-baseline-equivalence.txt).
+
+## 1. Sites outside the driver and storage packages that build a mutation event on _RealDictionary_
+$ rg -n "record_name=.*real_dictionary_table_name" src -g "*.mbt" -g "!*_test.mbt" -g "!*_wbtest.mbt"
+src/migration/recompute_executor.mbt:2652:            record_name=@storage.real_dictionary_table_name,
+src/runtime/scheduler.mbt:1597:                record_name=real_dictionary_table_name,
+src/async_computations/handle.mbt:230:                record_name=@runtime.real_dictionary_table_name,
+
+## 1a. The enclosing match arm of each site (the target is ComputationTarget::Global, i.e. a key that a computation owns)
+$ sed -n 1568,1576p src/runtime/scheduler.mbt
+      }
+      match target {
+        ComputationTarget::Global(key) => {
+          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          if old_val != Some(new_val) {
+            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
+              err => raise RuntimeError::Storage(err)
+$ sed -n 205,214p src/async_computations/handle.mbt
+    AsyncReturnApplyResult::Value(new_val) =>
+      match target {
+        @runtime.ComputationTarget::Global(key) => {
+          let old_val = ctx.get_global_value(key)
+          if old_val != Some(new_val) {
+            ctx.set_owned_global_value(key, new_val)
+            let new_fields : Map[String, @driver.SqlValue] = Map([])
+            new_fields.set("key", @driver.SqlValue::Text(key))
+            new_fields.set("value", new_val)
+            let old_rec = match old_val {
+$ sed -n 2624,2632p src/migration/recompute_executor.mbt
+  match target {
+    @runtime.ComputationTarget::Global(key) => {
+      let old_val = storage.get_global_value_in_tx(tx, key) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      if old_val != Some(new_val) {
+        storage.set_global_value_in_tx(tx, key, new_val) catch {
+          err => raise MigrationError::Storage(err)
+        }
+
+## 2. Every non-test writer of a _RealDictionary_ key outside the storage package
+$ rg -n "set_global_value|atomic_increment_global|atomic_compare_and_set_global|\.atomic_increment(_in_tx)?\(|\.atomic_compare_and_set(_in_tx)?\(" src -g "*.mbt" -g "!*_test.mbt" -g "!*_wbtest.mbt" -g "!src/storage/**"
+src/migration/state_machine_migration.mbt:52:  storage.set_global_value_in_tx(tx, key, @driver.SqlValue::Text(state_name)) catch {
+src/migration/recompute_executor.mbt:2630:        storage.set_global_value_in_tx(tx, key, new_val) catch {
+src/migration/recompute_executor.mbt:4927:          storage.set_global_value_in_tx(
+src/computations/scoped_sequence.mbt:17:///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
+src/async_computations/external_process.mbt:1870:      controller.storage.set_global_value_in_tx(
+src/async_computations/scheduled_trigger.mbt:4504:      controller.storage.set_global_value_in_tx(
+src/runtime/business_transaction.mbt:1376:  let next_val = self.controller.storage.atomic_increment_in_tx(
+src/runtime/business_transaction.mbt:1409:  let ok = self.controller.storage.atomic_compare_and_set_in_tx(
+src/runtime/scheduler.mbt:1575:            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
+src/runtime/protocol.mbt:559:  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+src/runtime/protocol.mbt:574:  self.storage.atomic_compare_and_set_global_in_tx(
+src/runtime/protocol.mbt:593:  self.storage.atomic_increment_global_in_tx(self.tx, key, delta) catch {
+src/runtime/protocol.mbt:607:  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+src/runtime/controller.mbt:923:  let next_val = self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+src/runtime/controller.mbt:951:  let ok = self.storage.atomic_compare_and_set_in_tx(
+src/runtime/controller.mbt:5189:  self.storage.atomic_increment(self.driver, target, delta) catch {
+src/runtime/controller.mbt:5203:  self.storage.atomic_compare_and_set(
+
+## 3. The whole public surface of the runtime package that names a global key, AtomicTarget or RealDictionary
+# Writers among these: the six atomic methods under test (three holders) and ComputationContext::set_owned_global_value,
+# which requires the active computation to own the key (require_global_owner, src/runtime/protocol.mbt).
+# ComputationContext::set_internal_state / *_internal_state accept only keys prefixed "__axiom_" (require_internal_state_key).
+$ rg -n "global|Global|AtomicTarget|RealDictionary" src/runtime/pkg.generated.mbti
+75:pub async fn ActionWriteContext::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+76:pub async fn ActionWriteContext::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+90:pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+124:pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+181:pub async fn BusinessTransactionScope::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+182:pub async fn BusinessTransactionScope::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+197:pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+235:pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+241:pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
+323:  Global(String)
+350:pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+366:pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+367:pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+394:pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+646:pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+741:pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+853:pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+904:  async fn get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+
+## 4. DictionaryDep is triggered only by a mutation event on _RealDictionary_ with record_id == the key
+$ sed -n 1038,1045p src/computations/deps_common.mbt
+  for d in data_deps {
+    match d.dep {
+      @core.DataDepKind::DictionaryDep(dictionary_name~) =>
+        if event.record_name == @runtime.real_dictionary_table_name &&
+          event.record_id == dictionary_name {
+          hits_all = true
+        }
+      @core.DataDepKind::RecordDep(record_name~, attribute_query~, match_exp~) => {
+$ sed -n 979,986p src/runtime/scheduler.mbt
+    None => {
+      let rec = event.record_name
+      if rec == real_dictionary_table_name {
+        let dict_keys = [
+          "global:" + event.record_id,
+          "dict:" + event.record_id,
+          event.record_id,
+        ]
+
+## 5. Schema::compile accepts DictionaryDep on any declared dictionary, owned or not (only existence is checked)
+$ sed -n 1963,1972p src/core/schema.mbt
+      DictionaryDep(dictionary_name~) =>
+        if !dict_map.contains(dictionary_name) {
+          raise SchemaError::UnknownReference(
+            owner_kind="Computation",
+            owner_name=owner,
+            ref_kind="RealDictionary",
+            ref_name=dictionary_name,
+          )
+        }
+    }
+
+## 6. Every DictionaryDep in the existing tests, with the declaration of the key it reads
+# Read from the test sources (one-off reading, not a checker):
+# - computation-owned keys: global_ticks (StateMachine, state_machine_contract_test.mbt:305), totalOrders (Count,
+#   manifest_contract_wbtest.mbt:190), appMode (StateMachine, state_machine_and_audit_contract_wbtest.mbt:1973),
+#   totalPosts (Count, core_test.mbt:356), d_cnt (Count, scoped_sequence_contract_test.mbt:1747), r_cnt (Count,
+#   realtime_dict_custom_contract_test.mbt:1542), r_dict and d_c13_cycle_guard (RealDictionary computations, same file
+#   :1634, :3938), dc_active_revenue and rt_grace_ms (RealDictionary / Summation, same file), rt2_grace_ms (Summation,
+#   v2_sequence_range_and_realtime_timer_test.mbt:1205).
+# - unowned key: taxRate (v2_modular_migration_contract_wbtest.mbt:2036, no computation). The test never writes it;
+#   it asserts only the static data channel "dict:taxRate" of the migration manifest (line 2212).
+# - g_rate (deps_common_wbtest.mbt): no dictionary declaration; the test builds the _RealDictionary_ event by hand
+#   (line 435) to unit-test the event-impact function.
+# So no existing test changes an unowned key and expects a DictionaryDep reader to move.
+$ rg -n "taxRate" src/migration/v2_modular_migration_contract_wbtest.mbt
+2036:  let tax_rate = @core.RealDictionary::new("taxRate", @core.ScalarType::Float)
+2126:      // KeyedProjection reading FileNode(proj_size) + TagItem(rank) + DictionaryDep(taxRate)
+2148:                @core.DataDepKind::DictionaryDep(dictionary_name="taxRate"),
+2212:  assert_true(kp_cons.data_channels.contains("dict:taxRate"))
+
+## 7. Negative probe: an interaction handler cannot change a _RealDictionary_ key through the generic fact writes
+# Source: global_key_generic_write_probe_test.mbt.txt; output: h2-global-key-generic-write-probe.txt
+#   create_fact on _RealDictionary_: rejected: Storage(UnknownEntity("_RealDictionary_"))
+#   update_fact on _RealDictionary_: rejected: Storage(UnknownEntity("_RealDictionary_"))

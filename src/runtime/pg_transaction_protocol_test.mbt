@@ -565,8 +565,16 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
       }
       if barrier_round.val == round_no.to_int() && barrier_arrived.val < 2 {
         barrier_arrived.val = barrier_arrived.val + 1
+        // Neither writes before both have read, however long the other takes on a
+        // busy machine. If it does not come at all, that is the failure reported.
         let mut spins = 0
-        while barrier_arrived.val < 2 && spins < 200 {
+        while barrier_arrived.val < 2 {
+          if spins >= 30_000 {
+            raise @runtime.RuntimeError::ActionFailed(
+              interaction="leave_on_call",
+              message="the other dispatch did not come to read, so there is no race to judge",
+            )
+          }
           @async.sleep(1)
           spins = spins + 1
         }
@@ -590,22 +598,26 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
     let rounds = 6
     let mut retried_rounds = 0
     for r = 1; r <= rounds; r = r + 1 {
-      let _ = ctrl.create_fact(
-        "Shift",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("doctor", @driver.SqlValue::Text("doc_a")),
-          ("on_call", @driver.SqlValue::Bool(true)),
-        ]),
-      )
-      let _ = ctrl.create_fact(
-        "Shift",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("doctor", @driver.SqlValue::Text("doc_b")),
-          ("on_call", @driver.SqlValue::Bool(true)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Shift",
+          Map([
+            ("round_no", @driver.SqlValue::Int(r.to_int64())),
+            ("doctor", @driver.SqlValue::Text("doc_a")),
+            ("on_call", @driver.SqlValue::Bool(true)),
+          ]),
+        )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Shift",
+          Map([
+            ("round_no", @driver.SqlValue::Int(r.to_int64())),
+            ("doctor", @driver.SqlValue::Text("doc_b")),
+            ("on_call", @driver.SqlValue::Bool(true)),
+          ]),
+        )
       barrier_round.val = r
       barrier_arrived.val = 0
       round_action_calls.val = 0
@@ -635,6 +647,8 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
         } catch {
           @runtime.RuntimeError::AdmissionDenied(..) =>
             denied_count = denied_count + 1
+          @runtime.RuntimeError::ActionFailed(message~, ..) =>
+            unexpected_err = Some(doc_name + ": " + message)
           other => unexpected_err = Some(doc_name + ": " + rt_err_str(other))
         }
       }
@@ -907,13 +921,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   register_admission_handlers(s_ctrl, 0)
   s_ctrl.setup()
 
-  let item = s_ctrl.create_fact(
-    "Inventory",
-    Map([
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("stock", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let item = s_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Inventory",
+      Map([
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("stock", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let item_id = item.id().unwrap()
   let _ = s_ctrl.dispatch(
     "reserve_item",
@@ -944,13 +960,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   assert_true(denied)
   assert_eq(s_ctrl.find_records("Reservation").length(), 1)
 
-  let _ = s_ctrl.create_fact(
-    "Voucher",
-    Map([
-      ("batch", @driver.SqlValue::Text("b1")),
-      ("status", @driver.SqlValue::Text("available")),
-    ]),
-  )
+  let _ = s_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Voucher",
+      Map([
+        ("batch", @driver.SqlValue::Text("b1")),
+        ("status", @driver.SqlValue::Text("available")),
+      ]),
+    )
   let _ = s_ctrl.dispatch(
     "claim_voucher",
     @runtime.InteractionContext::new(
@@ -990,13 +1008,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
 
     // 6 concurrent RecordLock rounds under READ COMMITTED: never oversells stock=1
     for r = 1; r <= 6; r = r + 1 {
-      let inv = pg_ctrl.create_fact(
-        "Inventory",
-        Map([
-          ("sku", @driver.SqlValue::Text("PG-SKU-" + r.to_string())),
-          ("stock", @driver.SqlValue::Int(1L)),
-        ]),
-      )
+      let inv = pg_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Inventory",
+          Map([
+            ("sku", @driver.SqlValue::Text("PG-SKU-" + r.to_string())),
+            ("stock", @driver.SqlValue::Int(1L)),
+          ]),
+        )
       let iid = inv.id().unwrap()
       let mut ok_n = 0
       let mut denied_n = 0
@@ -1049,13 +1069,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
 
     // 5 concurrent MatchLock rounds under READ COMMITTED: never double-claims single available voucher
     for r = 1; r <= 5; r = r + 1 {
-      let _ = pg_ctrl.create_fact(
-        "Voucher",
-        Map([
-          ("batch", @driver.SqlValue::Text("batch_" + r.to_string())),
-          ("status", @driver.SqlValue::Text("available")),
-        ]),
-      )
+      let _ = pg_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Voucher",
+          Map([
+            ("batch", @driver.SqlValue::Text("batch_" + r.to_string())),
+            ("status", @driver.SqlValue::Text("available")),
+          ]),
+        )
       let mut ok_n = 0
       let mut denied_n = 0
       let mut err_msg : String? = None
@@ -1470,8 +1492,13 @@ async fn run_idempotency_contract_on_driver(
   assert_eq(r_cust_other.outcome, Some(@runtime.DispatchOutcome::Applied))
 
   // 7. InFlight & Conflict typed errors without leaking raw 23505 or aborting PG transaction
-  @driver.with_transaction(driver, async fn(tx) {
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held")
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-inflight-held",
+    )
   })
   let mut got_inflight_dispatch = false
   try {
@@ -1500,9 +1527,14 @@ async fn run_idempotency_contract_on_driver(
 
   // Direct claim conflict inside a transaction must raise typed InFlight/Conflict AND leave
   // the PostgreSQL transaction un-aborted so subsequent load_idempotency_in_tx still succeeds!
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let mut got_claim_inflight = false
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held") catch {
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-inflight-held",
+    ) catch {
       @runtime.RuntimeError::Idempotency(
         code=@runtime.IdempotencyErrorCode::InFlight,
         ..
@@ -1520,7 +1552,12 @@ async fn run_idempotency_contract_on_driver(
     assert_eq(row1.unwrap().state, @storage.DispatchIdempotencyState::InFlight)
 
     let mut got_claim_conflict = false
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-1") catch {
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-1",
+    ) catch {
       @runtime.RuntimeError::Idempotency(
         code=@runtime.IdempotencyErrorCode::Conflict,
         ..

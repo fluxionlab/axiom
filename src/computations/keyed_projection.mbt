@@ -10,8 +10,8 @@
 /// - Existing natural keys are locked (`RowLockMode::ForUpdate` on PG) and updated
 ///   in place strictly preserving primary key `id` (or relation `link_id`), emitting
 ///   0 writes and 0 events when normalized fields are unchanged.
-/// - Per-key contributor sets (`__axiom_kp_key__:<handle_id>:<canonical_key>`) and
-///   per-source key lists (`__axiom_kp_src__:<handle_id>:<alias>:<source_id>`) are
+/// - Per-key contributor sets (`ProjectionKey` keys) and
+///   per-source key lists (`ProjectionSource` keys) are
 ///   maintained inside `ctx.tx` with ZERO shared global index row on incremental paths,
 ///   so disjoint keys never contend and same-key writers serialize on the target row lock.
 /// - Deterministic canonical precedence `(source_index DESC, source_id DESC)` matches
@@ -108,20 +108,6 @@ async fn[T] kp_run_with_upsert_race_retry(
     }
   }
   abort("unreachable")
-}
-
-///|
-fn kp_source_state_key(
-  handle_id : String,
-  source_alias : String,
-  source_id : String,
-) -> String {
-  "__axiom_kp_src__:" + handle_id + ":" + source_alias + ":" + source_id
-}
-
-///|
-fn kp_key_state_key(handle_id : String, canonical_key_id : String) -> String {
-  "__axiom_kp_key__:" + handle_id + ":" + canonical_key_id
 }
 
 ///|
@@ -329,14 +315,10 @@ fn kp_parse_key_state(raw : String) -> KpKeyContributorsState? {
 ///|
 async fn kp_read_source_keys(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_alias : String,
   source_id : String,
 ) -> Array[KpNormalizedKey] raise @runtime.RuntimeError {
-  match
-    ctx.get_global_value(
-      kp_source_state_key(handle_id, source_alias, source_id),
-    ) {
+  match ctx.get_internal_state(ProjectionSource(source_alias~, source_id~)) {
     Some(@driver.SqlValue::Text(raw)) => kp_parse_source_keys(raw)
     _ => []
   }
@@ -345,7 +327,6 @@ async fn kp_read_source_keys(
 ///|
 async fn kp_write_source_keys(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   source_alias : String,
   source_id : String,
   key_properties : Array[String],
@@ -358,7 +339,7 @@ async fn kp_write_source_keys(
   }
   set_internal_state_in_tx(
     ctx,
-    kp_source_state_key(handle_id, source_alias, source_id),
+    ProjectionSource(source_alias~, source_id~),
     val,
   )
 }
@@ -366,10 +347,9 @@ async fn kp_write_source_keys(
 ///|
 async fn kp_read_key_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   canonical_key_id : String,
 ) -> KpKeyContributorsState? raise @runtime.RuntimeError {
-  match ctx.get_global_value(kp_key_state_key(handle_id, canonical_key_id)) {
+  match ctx.get_internal_state(ProjectionKey(canonical_key=canonical_key_id)) {
     Some(@driver.SqlValue::Text(raw)) => kp_parse_key_state(raw)
     _ => None
   }
@@ -378,7 +358,6 @@ async fn kp_read_key_state(
 ///|
 async fn kp_write_key_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   canonical_key_id : String,
   key_properties : Array[String],
   state : KpKeyContributorsState?,
@@ -394,7 +373,7 @@ async fn kp_write_key_state(
   }
   set_internal_state_in_tx(
     ctx,
-    kp_key_state_key(handle_id, canonical_key_id),
+    ProjectionKey(canonical_key=canonical_key_id),
     val,
   )
 }
@@ -969,7 +948,7 @@ async fn kp_load_single_matching_source_record(
   src : @core.KeyedProjectionSourceSpec,
   source_id : String,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   if tm.is_relation_or_relation_view(src.record_name) {
     let link = match ctx.find_relation_by_id(src.record_name, source_id) {
       Some(l) => l
@@ -1111,7 +1090,9 @@ async fn kp_load_all_matching_source_records(
   ctx : @runtime.ComputationContext,
   src : @core.KeyedProjectionSourceSpec,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  let rows = if ctx.table_map().is_relation_or_relation_view(src.record_name) {
+  let rows = if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(src.record_name) {
     filter_relation_records_in_tx(
       ctx,
       src.record_name,
@@ -1170,7 +1151,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let existing_id = match existing.id() {
     Some(id) if id.length() > 0 => id
     _ =>
@@ -1223,7 +1204,9 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
     patch,
     emitted,
     old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-  )
+  ) catch {
+    err => raise @runtime.output_write_error(self.handle_id, err)
+  }
   if updated.length() > 0 {
     updated[0]
   } else {
@@ -1249,7 +1232,9 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
       fields,
       emitted,
     )
-  })
+  }) catch {
+    err => raise @runtime.output_write_error(self.handle_id, err)
+  }
 }
 
 ///|
@@ -1267,7 +1252,7 @@ async fn KeyedProjectionHandle::resolve_surviving_entity_winner(
 ) -> (Array[String], KpEntityEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -1336,8 +1321,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
   match existing_opt {
     Some(existing) => {
       // Holding FOR UPDATE lock on existing row; read contributor set inside critical section.
-      let contributors : Array[String] = match
-        kp_read_key_state(ctx, self.handle_id, key_id) {
+      let contributors : Array[String] = match kp_read_key_state(ctx, key_id) {
         Some(st) => st.contributors.copy()
         None => []
       }
@@ -1354,7 +1338,6 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
           )
           kp_write_key_state(
             ctx,
-            self.handle_id,
             key_id,
             self.spec.key_properties,
             Some({
@@ -1387,7 +1370,6 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
           }
           kp_write_key_state(
             ctx,
-            self.handle_id,
             key_id,
             self.spec.key_properties,
             Some({
@@ -1412,8 +1394,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
         | @storage.UpsertOutcome::Updated(r)
         | @storage.UpsertOutcome::Unchanged(r) => r
       }
-      let contributors : Array[String] = match
-        kp_read_key_state(ctx, self.handle_id, key_id) {
+      let contributors : Array[String] = match kp_read_key_state(ctx, key_id) {
         Some(st) => st.contributors.copy()
         None => []
       }
@@ -1444,7 +1425,6 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
           }
           kp_write_key_state(
             ctx,
-            self.handle_id,
             key_id,
             self.spec.key_properties,
             Some({
@@ -1457,7 +1437,6 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
         _ =>
           kp_write_key_state(
             ctx,
-            self.handle_id,
             key_id,
             self.spec.key_properties,
             Some({
@@ -1495,7 +1474,7 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
   )
   // Step 2: Read contributors and remove `cur_token`.
   let remaining : Array[String] = []
-  match kp_read_key_state(ctx, self.handle_id, key_id) {
+  match kp_read_key_state(ctx, key_id) {
     Some(st) =>
       for c in st.contributors {
         if c != cur_token {
@@ -1537,7 +1516,6 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
       }
       kp_write_key_state(
         ctx,
-        self.handle_id,
         key_id,
         self.spec.key_properties,
         Some({
@@ -1563,13 +1541,7 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
           }
         None => ()
       }
-      kp_write_key_state(
-        ctx,
-        self.handle_id,
-        key_id,
-        self.spec.key_properties,
-        None,
-      )
+      kp_write_key_state(ctx, key_id, self.spec.key_properties, None)
     }
   }
 }
@@ -1649,7 +1621,7 @@ async fn KeyedProjectionHandle::find_and_lock_relation_by_key(
   kp_key : KpNormalizedKey,
   hint_link_id : String?,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let base_rel = tm.resolve_base_relation_name(target_relation)
   let rel_map_opt = tm.get_relation(base_rel)
   match rel_map_opt {
@@ -1764,7 +1736,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
   entry : KpRelationEntry,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> String? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let is_sym = kp_is_symmetric_self_relation(tm, target_relation)
   match existing_opt {
@@ -1817,7 +1789,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         if diff_patch.length() > 0 {
           let _ = ctx.update_owned_relation_by_id(
             target_relation, lid, diff_patch, emitted,
-          )
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
         }
         return Some(lid)
       }
@@ -1831,7 +1805,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         entry.target_id,
         emitted,
         properties=entry.properties,
-      )
+      ) catch {
+        err => raise @runtime.output_write_error(self.handle_id, err)
+      }
       created.id()
     }
     None => {
@@ -1841,7 +1817,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         entry.target_id,
         emitted,
         properties=entry.properties,
-      )
+      ) catch {
+        err => raise @runtime.output_write_error(self.handle_id, err)
+      }
       if is_inline_fk {
         None
       } else {
@@ -1863,7 +1841,7 @@ async fn KeyedProjectionHandle::resolve_surviving_relation_winner(
 ) -> (Array[String], KpRelationEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -1919,7 +1897,7 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
   let key_id = entry.key.key_id
-  let prev_state = kp_read_key_state(ctx, self.handle_id, key_id)
+  let prev_state = kp_read_key_state(ctx, key_id)
   let hint_lid = match prev_state {
     Some(st) => st.link_id
     None => None
@@ -1931,8 +1909,7 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
     hint_lid,
   )
   // Re-read contributors after row lock on PG.
-  let contributors : Array[String] = match
-    kp_read_key_state(ctx, self.handle_id, key_id) {
+  let contributors : Array[String] = match kp_read_key_state(ctx, key_id) {
     Some(st) => st.contributors.copy()
     None => []
   }
@@ -1945,7 +1922,6 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
       )
       kp_write_key_state(
         ctx,
-        self.handle_id,
         key_id,
         self.spec.key_properties,
         Some({ contributors, key_fields: entry.key.key_fields, link_id: lid, }),
@@ -1969,7 +1945,6 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
       }
       kp_write_key_state(
         ctx,
-        self.handle_id,
         key_id,
         self.spec.key_properties,
         Some({
@@ -1993,7 +1968,7 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
   let key_id = old_key.key_id
-  let prev_state = kp_read_key_state(ctx, self.handle_id, key_id)
+  let prev_state = kp_read_key_state(ctx, key_id)
   let hint_lid = match prev_state {
     Some(st) => st.link_id
     None => None
@@ -2002,7 +1977,7 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
     ctx, target_relation, old_key, hint_lid,
   )
   let remaining : Array[String] = []
-  match kp_read_key_state(ctx, self.handle_id, key_id) {
+  match kp_read_key_state(ctx, key_id) {
     Some(st) =>
       for c in st.contributors {
         if c != cur_token {
@@ -2026,7 +2001,6 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
       )
       kp_write_key_state(
         ctx,
-        self.handle_id,
         key_id,
         self.spec.key_properties,
         Some({
@@ -2049,13 +2023,7 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
         }
         None => ()
       }
-      kp_write_key_state(
-        ctx,
-        self.handle_id,
-        key_id,
-        self.spec.key_properties,
-        None,
-      )
+      kp_write_key_state(ctx, key_id, self.spec.key_properties, None)
     }
   }
 }
@@ -2087,14 +2055,9 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let cur_token = kp_source_token(src.alias_name, source_id)
-  let old_keys = kp_read_source_keys(
-    ctx,
-    self.handle_id,
-    src.alias_name,
-    source_id,
-  )
+  let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
   let new_by_key : Map[String, KpEntityEntry] = if is_delete {
     Map([])
   } else {
@@ -2139,7 +2102,6 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
   if !kp_keys_list_equal(old_keys, new_keys_sorted) {
     kp_write_source_keys(
       ctx,
-      self.handle_id,
       src.alias_name,
       source_id,
       self.spec.key_properties,
@@ -2159,14 +2121,9 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let cur_token = kp_source_token(src.alias_name, source_id)
-  let old_keys = kp_read_source_keys(
-    ctx,
-    self.handle_id,
-    src.alias_name,
-    source_id,
-  )
+  let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
   let new_by_key : Map[String, KpRelationEntry] = if is_delete {
     Map([])
   } else {
@@ -2210,7 +2167,6 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
   if !kp_keys_list_equal(old_keys, new_keys_sorted) {
     kp_write_source_keys(
       ctx,
-      self.handle_id,
       src.alias_name,
       source_id,
       self.spec.key_properties,
@@ -2247,7 +2203,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     )
     return
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2258,12 +2214,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
   ] = []
   for src in matching_sources {
     let cur_token = kp_source_token(src.alias_name, source_id)
-    let old_keys = kp_read_source_keys(
-      ctx,
-      self.handle_id,
-      src.alias_name,
-      source_id,
-    )
+    let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
     let new_by_key : Map[String, KpEntityEntry] = if is_delete {
       Map([])
     } else {
@@ -2340,7 +2291,6 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     if !kp_keys_list_equal(old_keys, new_keys_sorted) {
       kp_write_source_keys(
         ctx,
-        self.handle_id,
         src.alias_name,
         source_id,
         self.spec.key_properties,
@@ -2373,7 +2323,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     )
     return
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2384,12 +2334,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
   ] = []
   for src in matching_sources {
     let cur_token = kp_source_token(src.alias_name, source_id)
-    let old_keys = kp_read_source_keys(
-      ctx,
-      self.handle_id,
-      src.alias_name,
-      source_id,
-    )
+    let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
     let new_by_key : Map[String, KpRelationEntry] = if is_delete {
       Map([])
     } else {
@@ -2462,7 +2407,6 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     if !kp_keys_list_equal(old_keys, new_keys_sorted) {
       kp_write_source_keys(
         ctx,
-        self.handle_id,
         src.alias_name,
         source_id,
         self.spec.key_properties,
@@ -2479,7 +2423,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
   target_entity : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {
@@ -2500,7 +2444,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
     match self.extract_entity_key_from_record(tm, target_entity, row) {
       Some(k) => {
         existing_by_key.set(k.key_id, row)
-        match kp_read_key_state(ctx, self.handle_id, k.key_id) {
+        match kp_read_key_state(ctx, k.key_id) {
           Some(st) =>
             for t in st.contributors {
               push_unique_str(prev_tokens, t)
@@ -2586,7 +2530,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
         }
       None => ()
     }
-    kp_write_key_state(ctx, self.handle_id, kid, self.spec.key_properties, None)
+    kp_write_key_state(ctx, kid, self.spec.key_properties, None)
   }
 
   // Upsert / in-place update desired keys in deterministic sorted order.
@@ -2618,7 +2562,6 @@ async fn KeyedProjectionHandle::compute_full_entity(
         let contribs = contributors_by_key.get(kid).unwrap_or([])
         kp_write_key_state(
           ctx,
-          self.handle_id,
           kid,
           self.spec.key_properties,
           Some({
@@ -2637,14 +2580,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
     if !active_tokens.contains(old_tok) {
       match kp_split_source_token(old_tok) {
         Some((alias_name, sid)) =>
-          kp_write_source_keys(
-            ctx,
-            self.handle_id,
-            alias_name,
-            sid,
-            self.spec.key_properties,
-            [],
-          )
+          kp_write_source_keys(ctx, alias_name, sid, self.spec.key_properties, [])
         None => ()
       }
     }
@@ -2658,7 +2594,6 @@ async fn KeyedProjectionHandle::compute_full_entity(
         let src_keys = keys_by_token.get(tok).unwrap_or([])
         kp_write_source_keys(
           ctx,
-          self.handle_id,
           alias_name,
           sid,
           self.spec.key_properties,
@@ -2671,7 +2606,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
 
   self.trace.record_full_recompute()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }
@@ -2684,7 +2619,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
   target_relation : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {
@@ -2705,7 +2640,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
     match self.extract_relation_key_from_record(tm, target_relation, link) {
       Some(k) => {
         existing_by_key.set(k.key_id, link)
-        match kp_read_key_state(ctx, self.handle_id, k.key_id) {
+        match kp_read_key_state(ctx, k.key_id) {
           Some(st) =>
             for t in st.contributors {
               push_unique_str(prev_tokens, t)
@@ -2785,7 +2720,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
       }
       None => ()
     }
-    kp_write_key_state(ctx, self.handle_id, kid, self.spec.key_properties, None)
+    kp_write_key_state(ctx, kid, self.spec.key_properties, None)
   }
 
   let desired_key_ids : Array[String] = []
@@ -2801,7 +2736,6 @@ async fn KeyedProjectionHandle::compute_full_relation(
         let contribs = contributors_by_key.get(kid).unwrap_or([])
         kp_write_key_state(
           ctx,
-          self.handle_id,
           kid,
           self.spec.key_properties,
           Some({
@@ -2819,14 +2753,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
     if !active_tokens.contains(old_tok) {
       match kp_split_source_token(old_tok) {
         Some((alias_name, sid)) =>
-          kp_write_source_keys(
-            ctx,
-            self.handle_id,
-            alias_name,
-            sid,
-            self.spec.key_properties,
-            [],
-          )
+          kp_write_source_keys(ctx, alias_name, sid, self.spec.key_properties, [])
         None => ()
       }
     }
@@ -2840,7 +2767,6 @@ async fn KeyedProjectionHandle::compute_full_relation(
         let src_keys = keys_by_token.get(tok).unwrap_or([])
         kp_write_source_keys(
           ctx,
-          self.handle_id,
           alias_name,
           sid,
           self.spec.key_properties,
@@ -2853,7 +2779,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
 
   self.trace.record_full_recompute()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }
@@ -3187,7 +3113,7 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn compute_in
   }
   self.trace.record_incremental()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }

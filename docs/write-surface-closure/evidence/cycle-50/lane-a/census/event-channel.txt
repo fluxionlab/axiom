@@ -1,0 +1,57 @@
+# Event channel census, rerun of evidence/cycle-43/review-c42/01-event-channel-census.txt section 1 on the step commit 8e161af
+# (non-internal .mbti signatures by which code outside the kernel returns events to it)
+$ git grep -nE '\(Array\[@storage\.RecordMutationEvent\]\)$|-> Array\[@storage\.RecordMutationEvent\]' <rev> -- 'src/*pkg.generated.mbti'
+
+## b3fda4d
+src/async_computations/pkg.generated.mbti:113:  SyncMutations(Array[@storage.RecordMutationEvent])
+src/async_computations/pkg.generated.mbti:138:  Mutations(Array[@storage.RecordMutationEvent])
+src/computations/pkg.generated.mbti:59:pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
+src/computations/pkg.generated.mbti:292:pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+src/pkg.generated.mbti:1023:pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:271:  Mutations(Array[@storage.RecordMutationEvent])
+src/runtime/pkg.generated.mbti:409:pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+src/runtime/pkg.generated.mbti:410:pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
+src/runtime/pkg.generated.mbti:894:  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+src/runtime/pkg.generated.mbti:916:  async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+
+## 8e161af
+src/runtime/pkg.generated.mbti:245:pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+src/runtime/pkg.generated.mbti:410:pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+src/runtime/pkg.generated.mbti:411:pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
+src/runtime/pkg.generated.mbti:917:  async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+
+## .mbti difference b3fda4d..8e161af
+diff --git a/src/async_computations/pkg.generated.mbti b/src/async_computations/pkg.generated.mbti
+--- a/src/async_computations/pkg.generated.mbti
++++ b/src/async_computations/pkg.generated.mbti
+-  SyncMutations(Array[@storage.RecordMutationEvent])
++  SyncMutations
+-  Mutations(Array[@storage.RecordMutationEvent])
++  Mutations
+diff --git a/src/computations/pkg.generated.mbti b/src/computations/pkg.generated.mbti
+--- a/src/computations/pkg.generated.mbti
++++ b/src/computations/pkg.generated.mbti
+-pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
++pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError) -> Unit
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
+diff --git a/src/pkg.generated.mbti b/src/pkg.generated.mbti
+--- a/src/pkg.generated.mbti
++++ b/src/pkg.generated.mbti
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
++pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+-  Mutations(Array[@storage.RecordMutationEvent])
++  Mutations
+-  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
++  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Bool raise RuntimeError = _
+
+## Reading
+On 8e161af four signatures are left. `take_recorded_events` hands the kernel's own record to a holder of
+`@kernel.Cap`; `recompute_time_dependent` and `redact_mutation_events` return events to the application. Only
+`RuntimeHook::after_propagation_before_finalize` returns events to the kernel: the hook channel (ledger OOS-23), not
+part of this step. The five payloads of design D-13 (iii) (I2) are gone; `register_state_mutation` and the two
+listings of `StateMutationFn` are one of them.

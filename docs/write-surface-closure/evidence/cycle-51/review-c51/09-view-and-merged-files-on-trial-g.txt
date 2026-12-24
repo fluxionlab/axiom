@@ -1,0 +1,62 @@
+[fluxionlab/axiom] test core/accepts_manual_value_test.mbt:71 ("accepts manual value: a sequence that allows it, a sequence that does not, another computation, no computation") failed: fluxionlab/axiom/core.SchemaError.DuplicateName
+[fluxionlab/axiom] test core/accepts_manual_value_test.mbt:104 ("accepts manual value: a column of a merged entity follows its declaration, and one other owner is enough to refuse") failed: fluxionlab/axiom/core.SchemaError.DuplicateName
+Total tests: 87, passed: 85, failed: 2.
+src/v21_related_record_lock_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/vertical_spine_e2e_test.mbt Total tests: 5, passed: 5, failed: 0.
+src/now_ms_default_insert_paths_test.mbt Total tests: 36, passed: 36, failed: 0.
+src/filtered_views_cascade_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/v21_codec_and_rich_read_facade_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/external_process_coownership_facade_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/merged_and_downstream_freeze_test.mbt Total tests: 10, passed: 10, failed: 0.
+src/declaration_taboo_fuzz_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/full_stack_parity_e2e_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/merged_default_precedence_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/runtime/v2_properties_and_routing_test.mbt Total tests: 9, passed: 9, failed: 0.
+src/runtime/write_authorization_wbtest.mbt Total tests: 7, passed: 7, failed: 0.
+src/runtime/external_process_coownership_guard_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/runtime/v21_vector_and_lookup_hydration_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/runtime/v21_exists_policy_and_lock_test.mbt Total tests: 1, passed: 1, failed: 0.
+src/runtime/setup_hook_and_hard_delete_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/runtime/event_folded_classification_test.mbt Total tests: 1, passed: 1, failed: 0.
+src/runtime/v21_schema_codec_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/runtime/v21_row_lock_and_lock_records_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/runtime/v2_compliance_secret_pii_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/runtime/runtime_test.mbt Total tests: 6, passed: 6, failed: 0.
+src/storage/driver_differential_fuzz_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/storage/write_path_structural_fuzz_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/storage/v21_exists_pushdown_test.mbt Total tests: 1, passed: 1, failed: 0.
+src/storage/v21_schema_codec_test.mbt Total tests: 5, passed: 5, failed: 0.
+src/storage/match_semantics_fuzz_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/storage/v21_cross_dialect_decode_and_batch_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/storage/v21_concurrency_row_lock_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/computations/transform_contract_test.mbt Total tests: 8, passed: 8, failed: 0.
+src/storage/v2_storage_ddl_contracts_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/computations/v2_lookup_contract_test.mbt Total tests: 9, passed: 9, failed: 0.
+src/storage/v2_pushdown_and_primitives_test.mbt Total tests: 5, passed: 5, failed: 0.
+src/storage/v21_equi_join_hydration_test.mbt Total tests: 2, passed: 2, failed: 0.
+src/storage/filtered_views_test.mbt Total tests: 6, passed: 6, failed: 0.
+src/computations/state_machine_contract_test.mbt Total tests: 8, passed: 8, failed: 0.
+src/computations/agg_differential_oracle_test.mbt Total tests: 8, passed: 8, failed: 0.
+src/computations/computation_generative_fuzz_test.mbt Total tests: 3, passed: 3, failed: 0.
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt Total tests: 4, passed: 4, failed: 0.
+src/computations/numeric_agg_contract_test.mbt Total tests: 18, passed: 18, failed: 0.
+src/storage/merged_views_test.mbt Total tests: 6, passed: 6, failed: 0.
+src/computations/deps_common_wbtest.mbt Total tests: 1, passed: 1, failed: 0.
+src/computations/bool_agg_contract_test.mbt Total tests: 12, passed: 12, failed: 0.
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt Total tests: 6, passed: 6, failed: 0.
+src/migration/execution_contract_wbtest.mbt Total tests: 2, passed: 2, failed: 0.
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt Total tests: 3, passed: 3, failed: 0.
+src/migration/kill_resume_contract_wbtest.mbt Total tests: 2, passed: 2, failed: 0.
+src/computations/scoped_sequence_contract_test.mbt Total tests: 8, passed: 8, failed: 0.
+src/computations/realtime_dict_custom_contract_test.mbt Total tests: 12, passed: 12, failed: 0.
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt Total tests: 8, passed: 8, failed: 0.
+src/computations/scoped_sequence_host_boundary_test.mbt Total tests: 6, passed: 6, failed: 0.
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt Total tests: 11, passed: 11, failed: 0.
+src/migration/diff_contract_wbtest.mbt Total tests: 2, passed: 2, failed: 0.
+src/migration/migration_destructive_fuzz_wbtest.mbt Total tests: 1, passed: 1, failed: 0.
+src/migration/manifest_contract_wbtest.mbt Total tests: 3, passed: 3, failed: 0.
+src/migration/v2_modular_migration_contract_wbtest.mbt Total tests: 6, passed: 6, failed: 0.
+src/migration/v21_exists_manifest_and_dep_graph_wbtest.mbt Total tests: 2, passed: 2, failed: 0.
+src/migration/state_machine_and_audit_contract_wbtest.mbt Total tests: 2, passed: 2, failed: 0.
+
+[exited with code 0]

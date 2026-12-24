@@ -1,0 +1,446 @@
+######## phase: state-only, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="phase", data_context="Item.phase", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="Item.phase", computation_id="phase", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.phase changes from fact authority to computation authority and existing output must be disc
+ asks: EventRebuildHandler( data_context="Item.phase", reason="event-based computation needs an external migration rebuild handler", )
+ !! MIGRATION FAILED: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for phase")
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:sm:5:phase:1:i1 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i2 i=- t=one
+ key=tally i=2 t=-
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## tally: state-only, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="tally", data_context="global:tally", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", database_model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=- pb=-
+ id=i3 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=1 t=-
+ key=tally i=1 t=-
+
+######## note: state-only, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="note", data_context="entity:Note", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="entity:Note", computation_id="note", target_type=Entity, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=None, destructive_scope_ref=Some("entity:Note:Note"), reason="entity:Note changes from fact authority to computation authority and existing out
+ asks: DestructiveScope( data_context="entity:Note", record_name=Some("Note"), ids=["rec_2", "rec_4"], reason="fact output records will be discarded during computation takeover", )
+ !! MIGRATION FAILED: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for note")
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="aba0b9d6e6911a8593a1f07ae9dfd490f021555a2fc8a6b07593404220df817e", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## geo: state-only, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="geo", data_context="Item.geo", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="Item.geo", computation_id="geo", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.geo changes from fact authority to computation authority and existing output must be discarded 
+ asks: AsyncCompletionHandler( data_context="Item.geo", reason="async computation needs an external migration completion handler", )
+ !! MIGRATION FAILED: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for geo")
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="63a11225f3cb276402e68a11b76a02e59399db82a2f0e09ab14a05e91684f8cb", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## pair: state-only, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="pair", data_context="properties:Item:pa,pb", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="properties:Item:pa,pb", computation_id="pair", target_type=Properties, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="properties:Item:pa,pb changes from fact authority to computation authority and exist
+ asks: AsyncCompletionHandler( data_context="properties:Item:pa,pb", reason="async computation needs an external migration completion handler", )
+ !! MIGRATION FAILED: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for pair")
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="c9b0c8450beaefa6e8bd9f20453f90bd218cdb2e4388a73478559da2e7b802ec", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## phase: state-only, existing values kept
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="phase", data_context="Item.phase", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="Item.phase", computation_id="phase", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.phase changes from fact authority to computation authority and existing output must be disc
+ asks: EventRebuildHandler( data_context="Item.phase", reason="event-based computation needs an external migration rebuild handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", database_model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:sm:5:phase:1:i1 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i2 i=- t=one
+ key=tally i=2 t=-
+start: Some(Exact)
+## END
+ id=i1 name=n phase=three geo=- pa=- pb=-
+ id=i2 name=changed phase=two geo=- pa=- pb=-
+ id=i3 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:sm:5:phase:1:i1 i=- t=three
+ key=__axiom_state__:sm:5:phase:1:i2 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i3 i=- t=one
+ key=tally i=2 t=-
+
+######## geo: state-only, existing values kept
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="geo", data_context="Item.geo", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="Item.geo", computation_id="geo", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.geo changes from fact authority to computation authority and existing output must be discarded 
+ asks: AsyncCompletionHandler( data_context="Item.geo", reason="async computation needs an external migration completion handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "63a11225f3cb276402e68a11b76a02e59399db82a2f0e09ab14a05e91684f8cb", database_model_hash: "63a11225f3cb276402e68a11b76a02e59399db82a2f0e09ab14a05e91684f8cb", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+start: Some(Exact)
+ task 1: Applied
+ task 2: Skipped(OrphanedRecord)
+ task 3: Applied
+ task 4: Applied
+## END
+ id=i1 name=n phase=two geo=geo done pa=- pb=-
+ id=i2 name=changed phase=one geo=geo done pa=- pb=-
+ id=i3 name=n phase=- geo=geo done pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=applied freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_geo id=3 status=applied freshness_key=i3
+ tasks=_AsyncTask_Item_geo id=2 status=skipped freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+
+######## pair: state-only, existing values kept
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="pair", data_context="properties:Item:pa,pb", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="properties:Item:pa,pb", computation_id="pair", target_type=Properties, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="properties:Item:pa,pb changes from fact authority to computation authority and exist
+ asks: AsyncCompletionHandler( data_context="properties:Item:pa,pb", reason="async computation needs an external migration completion handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "c9b0c8450beaefa6e8bd9f20453f90bd218cdb2e4388a73478559da2e7b802ec", database_model_hash: "c9b0c8450beaefa6e8bd9f20453f90bd218cdb2e4388a73478559da2e7b802ec", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+start: Some(Exact)
+ task 1: Applied
+ task 2: Skipped(StaleTask)
+ task 3: Applied
+ task 4: Applied
+## END
+ id=i1 name=n phase=two geo=- pa=A pb=B
+ id=i2 name=changed phase=one geo=- pa=A pb=B
+ id=i3 name=n phase=- geo=- pa=A pb=B
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=applied freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=3 status=applied freshness_key=i3
+ tasks=_AsyncTask_Item_pa_pb id=2 status=skipped freshness_key=i2
+
+######## phase: changed, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="phase", data_context="Item.phase", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: changed
+ asks: ComputationTakeover( data_context="Item.phase", computation_id="phase", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.phase changes from fact authority to computation authority and existing output must be disc
+ asks: EventRebuildHandler( data_context="Item.phase", reason="event-based computation needs an external migration rebuild handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", database_model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", }
+## after
+ id=i1 name=n phase=- geo=- pa=- pb=-
+ id=i2 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=two geo=- pa=- pb=-
+ id=i3 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:sm:5:phase:1:i1 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i2 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i3 i=- t=one
+ key=tally i=2 t=-
+
+######## tally: changed, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="tally", data_context="global:tally", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: changed
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", database_model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=- pb=-
+ id=i3 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=1 t=-
+ key=tally i=1 t=-
+
+######## note: changed, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="note", data_context="entity:Note", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: changed
+ asks: ComputationTakeover( data_context="entity:Note", computation_id="note", target_type=Entity, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=None, destructive_scope_ref=Some("entity:Note:Note"), reason="entity:Note changes from fact authority to computation authority and existing out
+ asks: DestructiveScope( data_context="entity:Note", record_name=Some("Note"), ids=["rec_2", "rec_4"], reason="fact output records will be discarded during computation takeover", )
+ !! MIGRATION FAILED: UnrebuildableComputation( data_context="entity:Note", computation_id="note", reason="entity/relation computed output 'entity:Note' requires a data-based Transform or an approved event-rebuild-handler", )
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="aba0b9d6e6911a8593a1f07ae9dfd490f021555a2fc8a6b07593404220df817e", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## geo: changed, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="geo", data_context="Item.geo", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: changed
+ asks: ComputationTakeover( data_context="Item.geo", computation_id="geo", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.geo changes from fact authority to computation authority and existing output must be discarded 
+ asks: AsyncCompletionHandler( data_context="Item.geo", reason="async computation needs an external migration completion handler", )
+ async handler called, row: i1
+ async handler called, row: i2
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "63a11225f3cb276402e68a11b76a02e59399db82a2f0e09ab14a05e91684f8cb", database_model_hash: "63a11225f3cb276402e68a11b76a02e59399db82a2f0e09ab14a05e91684f8cb", }
+## after
+ id=i1 name=n phase=two geo=from the handler pa=- pb=-
+ id=i2 name=n phase=one geo=from the handler pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+start: Some(Exact)
+ task 3: Applied
+ task 4: Applied
+## END
+ id=i1 name=n phase=two geo=from the handler pa=- pb=-
+ id=i2 name=changed phase=one geo=geo done pa=- pb=-
+ id=i3 name=n phase=- geo=geo done pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_geo id=3 status=applied freshness_key=i3
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+
+######## pair: changed, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="pair", data_context="properties:Item:pa,pb", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: changed
+ asks: ComputationTakeover( data_context="properties:Item:pa,pb", computation_id="pair", target_type=Properties, old_data_strategy="discard-and-rebuild", expected_existing_count=0, expected_host_count=Some(2), destructive_scope_ref=None, reason="properties:Item:pa,pb changes from fact authority to computation authority and exist
+ asks: AsyncCompletionHandler( data_context="properties:Item:pa,pb", reason="async computation needs an external migration completion handler", )
+ async handler called, row: none
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "c9b0c8450beaefa6e8bd9f20453f90bd218cdb2e4388a73478559da2e7b802ec", database_model_hash: "c9b0c8450beaefa6e8bd9f20453f90bd218cdb2e4388a73478559da2e7b802ec", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+start: Some(Exact)
+ task 3: Applied
+ task 4: Applied
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=A pb=B
+ id=i3 name=n phase=- geo=- pa=A pb=B
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=3 status=applied freshness_key=i3
+
+######## phase: state-only, existing values kept, state put aside during the migration  (UniqueViolation when put back: the migration had made the state again from the column)
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="phase", data_context="Item.phase", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+ asks: ComputationTakeover( data_context="Item.phase", computation_id="phase", target_type=Property, old_data_strategy="discard-and-rebuild", expected_existing_count=2, expected_host_count=Some(2), destructive_scope_ref=None, reason="Item.phase changes from fact authority to computation authority and existing output must be disc
+ asks: EventRebuildHandler( data_context="Item.phase", reason="event-based computation needs an external migration rebuild handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", database_model_hash: "9fc2b5fc73de01732e6b4431b93a84120e8ee8c51b39d62248eaede0a6dad1d6", }
+
+######## phase: baseline
+baseline made
+start: Some(Exact)
+## END
+ id=i1 name=n phase=three geo=- pa=- pb=-
+ id=i2 name=changed phase=two geo=- pa=- pb=-
+ id=i3 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:sm:5:phase:1:i1 i=- t=three
+ key=__axiom_state__:sm:5:phase:1:i2 i=- t=two
+ key=__axiom_state__:sm:5:phase:1:i3 i=- t=one
+ key=tally i=2 t=-
+
+######## tally: baseline
+baseline made
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=- pb=-
+ id=i3 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=3 t=-
+ key=tally i=3 t=-
+
+######## note: baseline
+baseline made
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=- pb=-
+ id=i3 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ of=i3
+ key=tally i=2 t=-
+
+######## geo: baseline
+baseline made
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=geo done pa=- pb=-
+ id=i2 name=changed phase=one geo=geo done pa=- pb=-
+ id=i3 name=n phase=- geo=geo done pa=- pb=-
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=applied freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_geo id=3 status=applied freshness_key=i3
+ tasks=_AsyncTask_Item_geo id=2 status=skipped freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=2 status=pending freshness_key=i2
+
+######## pair: baseline
+baseline made
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=A pb=B
+ id=i2 name=changed phase=one geo=- pa=A pb=B
+ id=i3 name=n phase=- geo=- pa=A pb=B
+ of=i1
+ of=i2
+ key=tally i=2 t=-
+ tasks=_AsyncTask_Item_geo id=1 status=pending freshness_key=i1
+ tasks=_AsyncTask_Item_geo id=2 status=pending freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=1 status=applied freshness_key=i1
+ tasks=_AsyncTask_Item_pa_pb id=4 status=applied freshness_key=i2
+ tasks=_AsyncTask_Item_pa_pb id=3 status=applied freshness_key=i3
+ tasks=_AsyncTask_Item_pa_pb id=2 status=skipped freshness_key=i2
+
+######## tally: unchanged, takeover as listed
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="tally", data_context="global:tally", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: unchanged
+ !! MIGRATION FAILED: InvalidApprovedDiff(message="New computation 'tally' (global:tally) requires an approved 'changed' computation decision")
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=2 t=-
+ key=tally i=2 t=-
+start: ManifestMismatch( database_model_hash="fdd30bfae815afd13e6a1681cd485dbb57bd7a6460fe611b2a93a492a5e8d21b", declared_model_hash="ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", compatible_from=None, accept_model_hashes=[], incompatibility_reasons=[], message="Model manifest mismatch (database modelHash=fd
+
+######## tally: state-only, existing values kept, state put aside during the migration
+rewritten: []
+setup: ManifestMismatch
+ asks: Computation( id="tally", data_context="global:tally", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+ told: state-only
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", database_model_hash: "ba43e0a373ab97e53ba6ffc141772e728517a04817460254b1d374d0b7bef696", }
+## after
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=n phase=one geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=2 t=-
+ key=tally i=2 t=-
+start: Some(Exact)
+## END
+ id=i1 name=n phase=two geo=- pa=- pb=-
+ id=i2 name=changed phase=one geo=- pa=- pb=-
+ id=i3 name=n phase=- geo=- pa=- pb=-
+ of=i1
+ of=i2
+ key=__axiom_state__:app:5:tally:1:tally i=3 t=-
+ key=tally i=3 t=-
+

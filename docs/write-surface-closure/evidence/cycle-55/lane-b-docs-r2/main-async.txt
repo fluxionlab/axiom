@@ -1,0 +1,43 @@
+## name-nb
+  task 1: Applied
+  task 2: worker done
+  -- left
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## nb-name
+  task 1: Applied
+  task 2: worker done
+  -- left
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## name-code
+  task 1: Applied
+  task 2: worker done
+  -- left
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## zz-a-bbb
+  task 1: Applied
+  task 2: worker done
+  -- left
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+## named-nb-name
+  task 1: Applied
+  task 2: worker done
+  -- left
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## global-nb-name
+  task 1: Applied
+  task 2: worker done
+  -- left
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("pending"), Text("Acct.[nb,name]")] [Int(2), Text("success"), Text("Acct.[nb,name]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 1: Applied
+  task 2: worker done
+## nb-name, rt.setup() once more on the older version
+  -- after
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+Total tests: 2, passed: 2, failed: 0.

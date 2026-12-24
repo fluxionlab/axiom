@@ -851,7 +851,9 @@ async fn try_backfill_fact_property_set_sql_in_tx(
   now_ms : Int64,
   stats : ExecutionStatsTracker?,
 ) -> Bool raise MigrationError {
-  let tm = controller.storage.table_map
+  let tm = controller
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
   let prop = match
     find_schema_property_def(
       controller.schema,
@@ -1760,6 +1762,7 @@ fn self_table_write_conflicts_with_reads(
 async fn try_recompute_lookup_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  owner : @runtime.ComputationOwner,
   host_record : String,
   spec : @core.LookupSpec,
   binding_join_key : @core.JoinKeySpec?,
@@ -1768,7 +1771,9 @@ async fn try_recompute_lookup_set_sql_in_tx(
   if spec.projections.length() == 0 {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s
@@ -1957,6 +1962,14 @@ async fn try_recompute_lookup_set_sql_in_tx(
     " AS h SET " +
     set_assignments.join(", ") +
     host_where_sql
+  authorize_rebuild_write(
+    controller.storage(@kernel.Cap::mint()),
+    owner,
+    RecordColumns(
+      record=host_record,
+      columns=spec.projections.map(fn(proj) { proj.host_property }),
+    ),
+  )
   let _ = tx.execute(sql, params) catch {
     err => raise MigrationError::Driver(err)
   }
@@ -2004,7 +2017,7 @@ fn extract_direct_source_col(
 async fn try_recompute_abelian_agg_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
-  handle_id : String,
+  owner : @runtime.ComputationOwner,
   host_record : String,
   host_property : String,
   source_record : String,
@@ -2019,7 +2032,9 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     host_property == @core.hard_deletion_property_name {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s
@@ -2549,11 +2564,10 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
   }
 
   // For boolean aggregations (`Every` / `Any`), prepare the set-based SQL statement
-  // that clears stale `__axiom_bool__:<handle_id>:%` cache entries and upserts exact
+  // that follows the clearing of stale `BooleanCounters` entries and upserts exact
   // `(total_count, matched_count)` dual counters into `_RealDictionary_` in the same
   // transaction so post-migration O(1) incremental updates never drift.
-  let bool_dict_sync : (String, String, String, Array[@driver.SqlValue])? = match
-    op_kind {
+  let bool_dict_sync : (String, Array[@driver.SqlValue])? = match op_kind {
     SetAggOpKind::Every(..) | SetAggOpKind::Any => {
       let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
       let qkey = d.quote_identifier("key")
@@ -2562,15 +2576,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
       let qvf = d.quote_identifier("value_float")
       let qvs = d.quote_identifier("value_text")
       let qvb = d.quote_identifier("value_bytes")
-      let pfx = "__axiom_bool__:" + handle_id + ":"
-      let del_pat = escape_sql_like_literal(pfx) + "%"
-      let del_sql = "DELETE FROM " +
-        qdict +
-        " WHERE " +
-        qkey +
-        " LIKE " +
-        d.placeholder(1) +
-        " ESCAPE '\\'"
+      // The key of a host is this text followed by the host id.
+      let pfx = @storage.internal_state_key(
+        owner.id,
+        BooleanCounters(host_id=Some("")),
+      )
       let dict_params : Array[@driver.SqlValue] = [@driver.SqlValue::Text(pfx)]
       let pfx_expr = match d {
         @driver.Dialect::Postgres => "CAST(" + d.placeholder(1) + " AS TEXT)"
@@ -2636,10 +2646,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
         ", " +
         qvb +
         ") SELECT " +
-        pfx_expr +
-        " || CAST(h." +
-        d.quote_identifier("id") +
-        " AS TEXT), 'text', NULL, NULL, (SELECT '{\"t\":' || CAST(COUNT(*) AS TEXT) || ',\"m\":' || CAST(" +
+        @storage.internal_state_key_sql(
+          pfx_expr,
+          "CAST(h." + d.quote_identifier("id") + " AS TEXT)",
+        ) +
+        ", 'text', NULL, NULL, (SELECT '{\"t\":' || CAST(COUNT(*) AS TEXT) || ',\"m\":' || CAST(" +
         dict_matched_expr +
         " AS TEXT) || '}' " +
         dict_from_sql +
@@ -2670,11 +2681,66 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
         qvb +
         " = excluded." +
         qvb
-      Some((del_sql, del_pat, dict_sql, dict_params))
+      Some((dict_sql, dict_params))
     }
     _ => None
   }
 
+  let storage = controller.storage(@kernel.Cap::mint())
+  authorize_rebuild_write(
+    storage,
+    owner,
+    RecordColumns(record=host_record, columns=[host_property]),
+  )
+  // The counters come first: `false` leaves the hosts as they were.
+  match bool_dict_sync {
+    Some((dict_sql, dict_params)) => {
+      authorize_rebuild_write(
+        storage,
+        owner,
+        InternalState(family=BooleanCounters),
+      )
+      let clear_counters = async fn() raise MigrationError {
+        storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, owner.id, [
+          BooleanCounters,
+        ]) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      }
+      clear_counters()
+      let _ = tx.execute(dict_sql, dict_params) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      // A NUL in the id of a host, which only SQLite stores, stays as it is in
+      // the key the statement writes. No key contains one: rebuild by rows.
+      if d is Sqlite {
+        let qkey = d.quote_identifier("key")
+        let not_keys = tx.query(
+          "SELECT 1 FROM " +
+          d.quote_identifier(@storage.real_dictionary_table_name) +
+          " WHERE instr(" +
+          qkey +
+          ", " +
+          d.placeholder(1) +
+          ") = 1 AND instr(CAST(" +
+          qkey +
+          " AS BLOB), X'00') > 0 LIMIT 1",
+          [
+            @driver.SqlValue::Text(
+              @storage.internal_state_namespace(BooleanCounters, owner.id),
+            ),
+          ],
+        ) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        if not_keys.length() > 0 {
+          clear_counters()
+          return false
+        }
+      }
+    }
+    None => ()
+  }
   let sql = "UPDATE " +
     d.quote_identifier(host_spec.table_name) +
     " AS h SET " +
@@ -2688,17 +2754,6 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     host_where_sql
   let _ = tx.execute(sql, params) catch {
     err => raise MigrationError::Driver(err)
-  }
-  match bool_dict_sync {
-    Some((del_sql, del_pat, dict_sql, dict_params)) => {
-      let _ = tx.execute(del_sql, [@driver.SqlValue::Text(del_pat)]) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute(dict_sql, dict_params) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    }
-    None => ()
   }
   record_set_based_sql_backfill_opt(stats)
   true
@@ -2719,6 +2774,7 @@ priv enum SetExtremumKind {
 async fn try_recompute_extremum_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  owner : @runtime.ComputationOwner,
   host_record : String,
   host_property : String,
   source_record : String,
@@ -2733,7 +2789,9 @@ async fn try_recompute_extremum_set_sql_in_tx(
   if host_property == @core.hard_deletion_property_name {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s
@@ -2976,6 +3034,11 @@ async fn try_recompute_extremum_set_sql_in_tx(
     " = " +
     rhs +
     host_where_sql
+  authorize_rebuild_write(
+    controller.storage(@kernel.Cap::mint()),
+    owner,
+    RecordColumns(record=host_record, columns=[host_property]),
+  )
   let _ = tx.execute(sql, params) catch {
     err => raise MigrationError::Driver(err)
   }
@@ -2993,8 +3056,7 @@ async fn try_recompute_extremum_set_sql_in_tx(
 async fn try_recompute_computation_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
-  handle_id : String,
-  target : @runtime.ComputationTarget,
+  owner : @runtime.ComputationOwner,
   binding_opt : @core.ComputationBinding?,
   schema_spec_opt : @core.ComputationSpec?,
   stats : ExecutionStatsTracker?,
@@ -3007,14 +3069,14 @@ async fn try_recompute_computation_set_sql_in_tx(
     Some(b) => b.join_key
     None => None
   }
-  match (target, spec) {
+  match (owner.target, spec) {
     (
       @runtime.ComputationTarget::Property(entity=host_record, ..)
       | @runtime.ComputationTarget::Properties(record=host_record, ..),
       @core.ComputationSpec::Lookup(lspec),
     ) =>
       try_recompute_lookup_set_sql_in_tx(
-        controller, tx, host_record, lspec, binding_jk, stats,
+        controller, tx, owner, host_record, lspec, binding_jk, stats,
       )
     (
       @runtime.ComputationTarget::Property(
@@ -3026,7 +3088,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         cspec.record_name,
@@ -3047,7 +3109,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         sspec.record_name,
@@ -3068,7 +3130,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         wspec.record_name,
@@ -3092,7 +3154,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         aspec.record_name,
@@ -3113,7 +3175,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         espec.record_name,
@@ -3134,7 +3196,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
-        handle_id,
+        owner,
         host_record,
         host_property,
         aspec.record_name,
@@ -3159,6 +3221,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_extremum_set_sql_in_tx(
         controller,
         tx,
+        owner,
         host_record,
         host_property,
         mspec.record_name,
@@ -3185,6 +3248,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_extremum_set_sql_in_tx(
         controller,
         tx,
+        owner,
         host_record,
         host_property,
         mspec.record_name,
@@ -3211,6 +3275,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_extremum_set_sql_in_tx(
         controller,
         tx,
+        owner,
         host_record,
         host_property,
         lspec.record_name,

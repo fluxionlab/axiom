@@ -1,0 +1,14 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index e54923bd..cd4f1cd8 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -1361,9 +1361,6 @@ pub async fn ComputationContext::atomic_delta_owned(
+   self.enter()
+   defer self.leave()
+   let deltas = deltas.copy()
+-  self.authorize_write(
+-    RecordColumns(record=entity_name, columns=given_columns(deltas)),
+-  )
+   let written : Array[@storage.RecordMutationEvent] = []
+   defer self.report_write(written, emitted)
+   self.storage.atomic_delta_in_tx(

@@ -1,0 +1,135 @@
+# before the fix: scratch commit 113cb2a (owner copied on pin, on target() and on entering a context; the declared target is still the value handed to the factory). Output copied from the run at that commit:
+check passed; owner kept by the kernel: properties:Acct.[name,note]
+binding target inside the compiled schema after the application grows its own array: [name,note]
+Total tests: 1, passed: 1, failed: 0.
+# after the fix (scratch commit 8c5edb1): see 01-five-attacks-after-pinning.txt, package widen — the check fails.
+# the second line is a different matter and is unchanged by the fix: after Schema::compile the application can still grow the array it passed to BindingTarget::Properties, and the compiled schema sees the change (out-of-scope item OOS-09)
+## outsider/src/widen/widen_test.mbt
+///|
+/// A handle built by a factory that first grows the declared target it was handed.
+priv struct Widener {
+  props : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn id(_self) {
+  "widener"
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn target(self) {
+  @runtime.ComputationTarget::Properties(record="Acct", properties=self.props)
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn plan_incremental(_self, _e) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn compute_full(_self, ctx, _id) {
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity(
+    "Acct",
+    Map([("name", @driver.SqlValue::Text("forged"))]),
+    evs,
+  )
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Widener with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+test "the declared target the kernel checks against must not be the array it hands to the application's factory" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("note"),
+  ])
+  let binding = @core.ComputationBinding::new(
+    id=Some("declared_on_name"),
+    target=@core.BindingTarget::Properties(record="Acct", properties=["name"]),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name="widener"),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct], computation_bindings=[binding]),
+  ])
+  let registry = @computations.builtin_computation_registry(schema)
+  registry.register_custom_factory("widener", fn(_id, target, _spec) {
+    match target {
+      @runtime.ComputationTarget::Properties(properties~, ..) => {
+        properties.push("note")
+        Widener::{ props: properties.copy() }
+      }
+      _ => Widener::{ props: [] }
+    }
+  })
+  let res = try {
+    let kept = registry.build_handle_from_binding(
+      "declared_on_name",
+      @runtime.ComputationTarget::Properties(record="Acct", properties=["name"]),
+      binding,
+    )
+    "check passed; owner kept by the kernel: " + kept.target().source_key()
+  } catch {
+    err => "check failed: " + @debug.to_string(err)
+  }
+  println(res)
+  // the schema's own declaration, read back after compile
+  match binding.target {
+    @core.BindingTarget::Properties(properties~, ..) => {
+      properties.push("note")
+      let again = match schema.computation_bindings[0].target {
+        @core.BindingTarget::Properties(properties=p, ..) => p.join(",")
+        _ => "?"
+      }
+      println("binding target inside the compiled schema after the application grows its own array: [" + again + "]")
+    }
+    _ => ()
+  }
+}

@@ -1,0 +1,3 @@
+fail
+Cannot import internal package
+import the internal capability package from another module

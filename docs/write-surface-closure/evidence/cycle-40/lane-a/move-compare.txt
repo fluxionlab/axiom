@@ -1,0 +1,81 @@
+$ python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/move_compare.py 652d219 d9076f6
+## create_fact: Controller::create_fact at 652d219 vs TestWriter::create_fact at d9076f6 (64 / 65 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::create_fact(
+-  self : Controller,
++pub async fn TestWriter::create_fact(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+
+## create_facts_batch: Controller::create_facts_batch at 652d219 vs TestWriter::create_facts_batch at d9076f6 (98 / 99 lines)
+--- 
++++ 
+@@ -6,2 +6,2 @@
+-pub async fn Controller::create_facts_batch(
+-  self : Controller,
++pub async fn TestWriter::create_facts_batch(
++  self : TestWriter,
+@@ -10,0 +11 @@
++  let self = self.controller
+
+## update_fact: Controller::update_fact at 652d219 vs TestWriter::update_fact at d9076f6 (70 / 71 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::update_fact(
+-  self : Controller,
++pub async fn TestWriter::update_fact(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+
+## delete_fact: Controller::delete_fact at 652d219 vs TestWriter::delete_fact at d9076f6 (50 / 51 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::delete_fact(
+-  self : Controller,
++pub async fn TestWriter::delete_fact(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+
+## create_relation: Controller::create_relation at 652d219 vs TestWriter::create_relation at d9076f6 (65 / 66 lines)
+--- 
++++ 
+@@ -3,2 +3,2 @@
+-pub async fn Controller::create_relation(
+-  self : Controller,
++pub async fn TestWriter::create_relation(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+
+## update_relation: Controller::update_relation at 652d219 vs TestWriter::update_relation at d9076f6 (65 / 66 lines)
+--- 
++++ 
+@@ -4,2 +4,2 @@
+-pub async fn Controller::update_relation(
+-  self : Controller,
++pub async fn TestWriter::update_relation(
++  self : TestWriter,
+@@ -9,0 +10 @@
++  let self = self.controller
+
+## delete_relation: Controller::delete_relation at 652d219 vs TestWriter::delete_relation at d9076f6 (49 / 50 lines)
+--- 
++++ 
+@@ -3,2 +3,2 @@
+-pub async fn Controller::delete_relation(
+-  self : Controller,
++pub async fn TestWriter::delete_relation(
++  self : TestWriter,
+@@ -8,0 +9 @@
++  let self = self.controller
+
+allowed removed lines 14, allowed added lines 21, OTHER 0
+Controller definitions of the seven methods left at d9076f6: 0
+[exit 0]

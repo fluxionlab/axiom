@@ -202,47 +202,58 @@ async test "realtime_targeted_wakeup_no_full_scan" {
     ctrl.setup()
 
     // Seed 500+ rows in LargeLease: 495 bulk-inserted rows + 5 future armed rows + 1 target due row (`lease_target_250`)
-    let _ : Unit = @axiom.with_transaction(spy_drv, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), spy_drv, async fn(
+      tx,
+    ) {
       let evs : Array[@axiom.RecordMutationEvent] = []
       for i = 0; i < 495; i = i + 1 {
-        let _ = ctrl.storage.create_in_tx(
-          tx,
-          "LargeLease",
-          Map([
-            ("id", @axiom.SqlValue::Text("lease_bulk_" + i.to_string())),
-            ("expires_at", @axiom.SqlValue::Int(9_000_000L)),
-            ("expired", @axiom.SqlValue::Bool(false)),
-          ]),
-          evs,
-        )
+        let _ = ctrl
+          .storage(@kernel.Cap::mint())
+          .create_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            "LargeLease",
+            Map([
+              ("id", @axiom.SqlValue::Text("lease_bulk_" + i.to_string())),
+              ("expires_at", @axiom.SqlValue::Int(9_000_000L)),
+              ("expired", @axiom.SqlValue::Bool(false)),
+            ]),
+            evs,
+          )
       }
     })
     for i = 0; i < 5; i = i + 1 {
-      let _ = ctrl.create_fact(
-        "LargeLease",
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "LargeLease",
+          Map([
+            ("id", @axiom.SqlValue::Text("lease_future_" + i.to_string())),
+            (
+              "expires_at",
+              @axiom.SqlValue::Int(8_000_000L + i.to_int64() * 1000L),
+            ),
+          ]),
+        )
+    }
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "OtherTimedRow",
         Map([
-          ("id", @axiom.SqlValue::Text("lease_future_" + i.to_string())),
-          (
-            "expires_at",
-            @axiom.SqlValue::Int(8_000_000L + i.to_int64() * 1000L),
-          ),
+          ("id", @axiom.SqlValue::Text("other_row_1")),
+          ("expires_at", @axiom.SqlValue::Int(8_500_000L)),
         ]),
       )
-    }
-    let _ = ctrl.create_fact(
-      "OtherTimedRow",
-      Map([
-        ("id", @axiom.SqlValue::Text("other_row_1")),
-        ("expires_at", @axiom.SqlValue::Int(8_500_000L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "LargeLease",
-      Map([
-        ("id", @axiom.SqlValue::Text("lease_target_250")),
-        ("expires_at", @axiom.SqlValue::Int(1_000_500L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LargeLease",
+        Map([
+          ("id", @axiom.SqlValue::Text("lease_target_250")),
+          ("expires_at", @axiom.SqlValue::Int(1_000_500L)),
+        ]),
+      )
     assert_eq(ctrl.count("LargeLease"), 501L)
 
     // Advance clock so ONLY `lease_target_250` is due, then drain via ScheduledTriggerEngine

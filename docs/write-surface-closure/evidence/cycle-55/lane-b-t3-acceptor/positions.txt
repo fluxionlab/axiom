@@ -1,0 +1,138 @@
+rows 416 416 changed 10 TR-072 HX-056 HX-057 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 AD-009
+HX-056 insert '' -> '设计契约'
+HX-056 replace '节' -> 'C'
+HX-056 replace '(viii) ' -> '类「只交出句柄、自身不到达写汇点'
+HX-056 replace '归类口径' -> '行」一条'
+HX-057 insert '' -> '`），以及 `now_ms` 只读 `current_ms`（`:248'
+HX-057 delete '被写的是 `_ScheduledTrigger_` 中正在排空的那一行，' -> ''
+## HX-066
+  …是开放 trait `ComputationHandle` 的方法（ ▸ pkg.generated.mbti:899 ▸ async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEve
+  …类。内核经 `PinnedHandle` 的同名方法把上下文借给它（ ▸ protocol.mbt:2057 ▸ self.inner.resolve_target_ids(lent, event)
+  …处有一处，在调度器的 `resolve_target_hosts`（ ▸ scheduler.mbt:1312 ▸ let ids = handle.resolve_target_ids(ctx, event)
+  …种极值 handle 另把收到的上下文原样转给内层的 handle（ ▸ extremum.mbt:2327 ▸ self.core.resolve_target_ids(ctx, event)
+  …c/computations/extremum.mbt:2327`、 ▸ extremum.mbt:2474 ▸ self.core.resolve_target_ids(ctx, event)
+  …2474`、 ▸ extremum.mbt:2624 ▸ self.core.resolve_target_ids(ctx, event)
+  …子：计划交回 `IncrementalPlan::Async` 时（ ▸ scheduler.mbt:2223 ▸ tell_async_scheduled(
+  …（`src/runtime/scheduler.mbt:2223`、 ▸ scheduler.mbt:2230 ▸ async_hooks,
+  …问规则 `authorize_computation_write`（ ▸ write_authorization.mbt:163 ▸ pub fn authorize_computation_write(
+  …ion.mbt:163`），不符即抛错。规则许可的是：目标实体的行（ ▸ write_authorization.mbt:216 ▸ (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+  …216`），其中外键列与归别的声明的列不许可（ ▸ write_authorization.mbt:222 ▸ if mapping.is_foreign_key || owned_by_other(entity, column) {
+  …222`）；目标关系的连接（ ▸ write_authorization.mbt:228 ▸ RelationLinks(relation~, columns~),
+  …228`），其中归别的声明的列不许可（ ▸ write_authorization.mbt:235 ▸ if owned_by_other(relation, column) {
+  …存在实体上的关系，写的是那一行的外键列；两处都除开许可手填的序列列（ ▸ write_authorization.mbt:181 ▸ let owned_by_other = fn(record : String, column : String) -> Bool {
+  …181`）；目标的各列（ ▸ write_authorization.mbt:239 ▸ (RecordColumns(record~, columns~), target) => {
+  …239`）；目标的字典项（ ▸ write_authorization.mbt:296 ▸ (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+  …296`）；这个计算自己的内部状态（ ▸ write_authorization.mbt:298 ▸ (InternalState(family~), _) =>
+  …298`）与计时器（ ▸ write_authorization.mbt:302 ▸ (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+  …；绑定声明了 `auto_create_host` 时宿主实体的行（ ▸ write_authorization.mbt:257 ▸ GroupHost(entity~, key_columns~, columns~),
+  …257`、 ▸ write_authorization.mbt:263 ▸ if binding.auto_create_host && binding.target.canonical_key() == key {
+  …最后一种要经 `ensure_group_host_by_key`（ ▸ pkg.generated.mbti:229 ▸ pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, Str
+  …29`），写内部状态另有 `set_internal_state`（ ▸ pkg.generated.mbti:245 ▸ pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.
+  …直接调；应用把收到的上下文转给内建的 handle 时，由后者调用（ ▸ agg_common.mbt:2268 ▸ let (ensured, _created) = ctx.ensure_group_host_by_key(
+  …computations/agg_common.mbt:2268`、 ▸ agg_common.mbt:2328 ▸ let (ensured, _created) = ctx.ensure_group_host_by_key(
+  …2328`、 ▸ agg_common.mbt:2928 ▸ ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
+  …有则建行，没有则拒绝）。`schedule_timer` 问过规则（ ▸ protocol.mbt:609 ▸ self.authorize_write(Timer(host_id~))
+  …mer`，钩子在那里做的写归 HX-077。属主是上下文的私有字段（ ▸ protocol.mbt:169 ▸ priv active_owner : ComputationOwner?
+  …的同一个属主（`ComputationContext::lend`， ▸ protocol.mbt:292 ▸ pub async fn[T] ComputationContext::lend(
+  …与目标（`ComputationOwner::of_handle`， ▸ write_authorization.mbt:23 ▸ pub fn ComputationOwner::of_handle(
+  …ntime/write_authorization.mbt:23`； ▸ scheduler.mbt:1703 ▸ Some(ComputationOwner::of_handle(handle)),
+  …；`src/runtime/scheduler.mbt:1703`、 ▸ scheduler.mbt:1938 ▸ Some(ComputationOwner::of_handle(t_handle)),
+  …1938`、 ▸ scheduler.mbt:2063 ▸ Some(ComputationOwner::of_handle(handle)),
+  …istry::build_handle_from_binding`， ▸ protocol.mbt:1928 ▸ Some(declared)
+  …`，`src/runtime/protocol.mbt:1928`、 ▸ protocol.mbt:1930 ▸ state_machine_target(reported, declared, state_machine_owned)
+  …1930`、 ▸ protocol.mbt:1933 ▸ raise RuntimeError::Unsupported(
+  …1933`、 ▸ protocol.mbt:1943 ▸ PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+  …le` 登记的，要求 schema 在它报的目标上有异步计算的绑定（ ▸ protocol.mbt:2203 ▸ guard declared_async_computation(schema, key) is Some(declared) else {
+  …2203`、 ▸ protocol.mbt:2212 ▸ out.push(PinnedHandle::{
+  …ionContext::new` 都带 `@kernel.Cap`（ ▸ pkg.generated.mbti:302 ▸ pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+  …c/runtime/pkg.generated.mbti:302`、 ▸ pkg.generated.mbti:441 ▸ pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+  …441`、 ▸ pkg.generated.mbti:734 ▸ pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise Runt
+  …734`、 ▸ pkg.generated.mbti:735 ▸ pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.
+  …735`、 ▸ pkg.generated.mbti:240 ▸ pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ :
+## HX-067
+  …是开放 trait `ComputationHandle` 的方法（ ▸ pkg.generated.mbti:900 ▸ async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput ra
+  …类。内核经 `PinnedHandle` 的同名方法把上下文借给它（ ▸ protocol.mbt:2064 ▸ self.inner.compute_full(lent, id).settled()
+  …针 tv1b）。内核运行 handle 时的调用处，在调度器有十处（ ▸ scheduler.mbt:1715 ▸ let out = handle.compute_full(handle_ctx, None)
+  …（`src/runtime/scheduler.mbt:1715`、 ▸ scheduler.mbt:1744 ▸ let out = handle.compute_full(handle_ctx, Some(rid))
+  …1744`、 ▸ scheduler.mbt:1790 ▸ let out = handle.compute_full(handle_ctx, Some(rid))
+  …1790`、 ▸ scheduler.mbt:1810 ▸ let out = handle.compute_full(handle_ctx, None)
+  …1810`、 ▸ scheduler.mbt:1969 ▸ let out = t_handle.compute_full(t_ctx, Some(rid))
+  …1969`、 ▸ scheduler.mbt:2026 ▸ let out = t_handle.compute_full(t_ctx, Some(rid))
+  …2026`、 ▸ scheduler.mbt:2246 ▸ let out = handle.compute_full(handle_ctx, host_id)
+  …2246`、 ▸ scheduler.mbt:2267 ▸ let out = handle.compute_full(handle_ctx, Some(rid))
+  …2267`、 ▸ scheduler.mbt:2299 ▸ out = handle.compute_full(handle_ctx, host_id)
+  …2299`、 ▸ scheduler.mbt:2323 ▸ out = handle.compute_full(handle_ctx, host_id)
+  …2323`），在迁移有四处（ ▸ recompute_executor.mbt:4108 ▸ let out = handle.compute_full(comp_ctx, None) catch {
+  …tion/recompute_executor.mbt:4108`、 ▸ recompute_executor.mbt:4154 ▸ let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+  …4154`， ▸ keyset_batch.mbt:1595 ▸ let out = handle.compute_full(comp_ctx, None) catch {
+  …/migration/keyset_batch.mbt:1595`、 ▸ keyset_batch.mbt:1698 ▸ let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+  …种极值 handle 另把收到的上下文原样转给内层的 handle（ ▸ extremum.mbt:2336 ▸ self.core.compute_full(ctx, host_id)
+  …c/computations/extremum.mbt:2336`、 ▸ extremum.mbt:2483 ▸ self.core.compute_full(ctx, host_id)
+  …2483`、 ▸ extremum.mbt:2633 ▸ self.core.compute_full(ctx, host_id)
+  …2063`； ▸ recompute_executor.mbt:4085 ▸ let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+  …tion/recompute_executor.mbt:4085`， ▸ keyset_batch.mbt:1593 ▸ owner=@runtime.ComputationOwner::of_handle(handle),
+  …/migration/keyset_batch.mbt:1593`、 ▸ keyset_batch.mbt:1690 ▸ owner=@runtime.ComputationOwner::of_handle(handle),
+## HX-068
+  …是开放 trait `ComputationHandle` 的方法（ ▸ pkg.generated.mbti:901 ▸ async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEv
+  …类。内核经 `PinnedHandle` 的同名方法把上下文借给它（ ▸ protocol.mbt:2077 ▸ self.inner.compute_incremental(lent, event, id, last).settled()
+  …a、tv1e）。内核运行 handle 时的调用处有一处，在调度器（ ▸ scheduler.mbt:2294 ▸ let mut out = handle.compute_incremental(
+  …种极值 handle 另把收到的上下文原样转给内层的 handle（ ▸ extremum.mbt:2347 ▸ self.core.compute_incremental(ctx, event, host_id, last_value)
+  …c/computations/extremum.mbt:2347`、 ▸ extremum.mbt:2494 ▸ self.core.compute_incremental(ctx, event, host_id, last_value)
+  …2494`、 ▸ extremum.mbt:2644 ▸ self.core.compute_incremental(ctx, event, host_id, last_value)
+## HX-069
+  …是开放 trait `ComputationHandle` 的方法（ ▸ pkg.generated.mbti:902 ▸ async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.Reco
+  …类。内核经 `PinnedHandle` 的同名方法把上下文借给它（ ▸ protocol.mbt:2089 ▸ self.inner.compute_batch_incremental(lent, events, seen)
+  …回后借出的上下文不能再用（探针 tv1c）。调用处有一处，在调度器（ ▸ scheduler.mbt:2185 ▸ let processed = handle.compute_batch_incremental(
+  …与值：为真时，内核以它这次写下的各个事件的记录 id 通知异步钩子（ ▸ scheduler.mbt:2192 ▸ notify_sync_output_produced(
+  …-008 与 HX-063；为假时照常逐个事件处理。缺省实现交回假（ ▸ protocol.mbt:1665 ▸ impl ComputationHandle with fn compute_batch_incremental(
+## HX-070
+  …是开放 trait `ComputationHandle` 的方法（ ▸ pkg.generated.mbti:903 ▸ async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, Str
+  …类。内核经 `PinnedHandle` 的同名方法把上下文借给它（ ▸ protocol.mbt:2102 ▸ self.inner.apply_event(lent, event, id, last).settled()
+  …回后借出的上下文不能再用（探针 tv1d）。调用处有一处，在调度器（ ▸ scheduler.mbt:2318 ▸ let mut out = handle.apply_event(
+## HX-076
+  …xt`）本行是开放 trait `RuntimeHook` 的方法（ ▸ pkg.generated.mbti:929 ▸ async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget,
+  …下文还剩的写归类。应用用不带能力的 `register_hook`（ ▸ pkg.generated.mbti:449 ▸ pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+  …nel.Cap` 的 `register_engine_hook`（ ▸ pkg.generated.mbti:448 ▸ pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+  …448`）由内核自己的三个引擎用，它们的这个方法都是空的（ ▸ outbox.mbt:2395 ▸ pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+  …ync_computations/outbox.mbt:2395`、 ▸ external_process.mbt:1611 ▸ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_schedul
+  …ations/external_process.mbt:1611`、 ▸ scheduled_trigger.mbt:1486 ▸ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_schedu
+  …_scheduled` 里把正在运行的那个计算的上下文借给每个钩子（ ▸ scheduler.mbt:1535 ▸ hook.on_async_scheduled(
+  …omputationOutput::AsyncScheduled`（ ▸ scheduler.mbt:1566 ▸ tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+  …`），与计划交回 `IncrementalPlan::Async`（ ▸ scheduler.mbt:2220 ▸ IncrementalPlan::Async(payload) => {
+  …2220`、 ▸ scheduler.mbt:2223 ▸ tell_async_scheduled(
+  …不能再用（探针 tv3）。它写下的事件在全部钩子返回之后由内核收下（ ▸ scheduler.mbt:1567 ▸ emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
+  …1567`、 ▸ scheduler.mbt:2227 ▸ handle_ctx.take_recorded_events(@kernel.Cap::mint()),
+## TR-072
+  …/cycle-55/lane-b-t3/probe.txt`）本行（ ▸ scoped_sequence.mbt:2387 ▸ pub async fn reserve_sequence_range(
+  …/scoped_sequence.mbt:2387`；根门面重导出  ▸ facade.mbt:423 ▸ reserve_sequence_range,
+  …里声明的：`owner_of_declared_sequence`（ ▸ scoped_sequence.mbt:2405 ▸ let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
+  …定（`ComputationOwner::of_sequence`， ▸ write_authorization.mbt:31 ▸ pub fn ComputationOwner::of_sequence(
+  …e_steps_in_tx_for_spec` 在读写之前再比一次（ ▸ scoped_sequence.mbt:2110 ▸ let declared = ctx.declared_sequence()
+  …tations/scoped_sequence.mbt:2110`、 ▸ scoped_sequence.mbt:2111 ▸ guard declared is Some(spec) && declared == Some(given) else {
+  …c_compare_and_set_internal_state`， ▸ scoped_sequence.mbt:2161 ▸ let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+  …`atomic_increment_internal_state`， ▸ scoped_sequence.mbt:2174 ▸ let next_val = ctx.atomic_increment_internal_state(
+  …n.mbt:163`），请求种类是 `InternalState`（ ▸ write_authorization.mbt:298 ▸ (InternalState(family~), _) =>
+  …298`），键的命名空间是声明的序列名（ ▸ write_authorization.mbt:77 ▸ SequenceCounter => sequence_of_owner(schema, owner).map(spec => spec.name)
+  …的对象。调用方定的是哪个范围与预留几个。存储与事务都取自给的控制器（ ▸ scoped_sequence.mbt:2404 ▸ let storage = controller.storage(@kernel.Cap::mint())
+  …tations/scoped_sequence.mbt:2404`、 ▸ scoped_sequence.mbt:2406 ▸ let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+## AD-009
+  …/cycle-55/lane-b-t3/probe.txt`）本行（ ▸ handle.mbt:314 ▸ async fn execute_compute_outcome_in_tx(
+  …sync_computations/handle.mbt:314`– ▸ handle.mbt:379 ▸ }
+  …e_full` 与 `compute_incremental` 里（ ▸ handle.mbt:541 ▸ execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+  …541`、 ▸ handle.mbt:555 ▸ execute_compute_outcome_in_tx(self.def, ctx, host_id, outcome)
+  …555`）。它用到定义自报的 id 四次（ ▸ handle.mbt:326 ▸ def.id,
+  …326`、 ▸ handle.mbt:336 ▸ def.id,
+  …336`、 ▸ handle.mbt:345 ▸ let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+  …345`、 ▸ handle.mbt:358 ▸ apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+  …mputation`，到 `output_write_error`（ ▸ write_authorization.mbt:340 ▸ pub fn output_write_error(
+  …；内部状态、计时器与任务行用的是解析 handle 时固定的 id（ ▸ protocol.mbt:2212 ▸ out.push(PinnedHandle::{
+  …`def.target`：整批替换实体的行时是删全部行、再逐行新建（ ▸ handle.mbt:139 ▸ let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+  …sync_computations/handle.mbt:139`、 ▸ handle.mbt:141 ▸ let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+  … TR-154、TR-151），替换关系的连接时是逐对删、再逐条建（ ▸ handle.mbt:161 ▸ let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
+  …161`、 ▸ handle.mbt:168 ▸ let _ = ctx.create_owned_relation(
+  …ization.mbt:163`），定义的目标不是属主的目标即拒绝（ ▸ write_authorization.mbt:216 ▸ (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+  …216`、 ▸ write_authorization.mbt:228 ▸ RelationLinks(relation~, columns~),
+  …/p1.txt`）。`async_return` 收到借出的上下文（ ▸ handle.mbt:345 ▸ let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+  …001 与 OV-003 至 OV-005；异步一支另定下新鲜度键（ ▸ handle.mbt:368 ▸ let resolved_fk = resolve_freshness_key(
+  …/handle.mbt:368`），它是值。属主是上下文的私有字段（ ▸ protocol.mbt:169 ▸ priv active_owner : ComputationOwner?
+positions 318 bad 0

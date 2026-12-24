@@ -1,0 +1,68 @@
+== none native: Total tests: 15, passed: 15, failed: 0.
+== none js: Total tests: 15, passed: 15, failed: 0.
+== L1 native: Total tests: 8, passed: 3, failed: 5.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== L1 js: Total tests: 8, passed: 3, failed: 5.
+     ("kept computation context: closed after every callback of a migration") failed
+     ("kept computation context: closed after every callback that is given one") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: every method is closed") failed
+== L2 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L2 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+== L3 native: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== L3 js: Total tests: 8, passed: 5, failed: 3.
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+== L4 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L4 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L5 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L5 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L6 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L6 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L7 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L7 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L8 native: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L8 js: Total tests: 8, passed: 7, failed: 1.
+     ("kept computation context: an operation is running when the callback ends") failed
+== L9 native: Total tests: 8, passed: 6, failed: 2.
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+== L9 js: Total tests: 8, passed: 6, failed: 2.
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+== T1 native: Total tests: 3, passed: 0, failed: 3.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+== T1 js: Total tests: 3, passed: 0, failed: 3.
+     ("a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine") failed
+     ("a timer set in async_return is told to the hooks once, and they hear of nothing else through it") failed
+     ("a timer set in async_return waits and fires as one set in a dispatch") failed
+== C1 native: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C1 js: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C2 native: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed
+== C2 js: Total tests: 1, passed: 0, failed: 1.
+     ("a definition registered while the engine waits is not acted on by what was going on") failed

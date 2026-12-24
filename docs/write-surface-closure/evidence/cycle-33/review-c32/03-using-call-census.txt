@@ -1,0 +1,72 @@
+# N-48 census (review c32, rewritten after the advisor review): names imported by `using` blocks (whole blocks parsed, every name, `as` aliases resolved) and `fnalias`/`traitalias` in non-test source; every unqualified call to them in the importing package's non-test files; the enclosing declaration; whether all-edges2.tsv has the call site; whether the callee is a population row. Script: using_census.py (this directory).
+# tree: src/ of 0a81e35, docs/ of b719730; run: python3 -I using_census.py; plus the alias grep
+$ git grep -nE "^[[:space:]]*(pub[[:space:]]+)?(fnalias|traitalias|using)[[:space:]]" -- "src/*.mbt" ":!*_test.mbt" ":!*_wbtest.mbt"
+src/facade.mbt:7:pub using @core {
+src/facade.mbt:140:pub using @driver {
+src/facade.mbt:164:pub using @storage {
+src/facade.mbt:274:pub using @runtime {
+src/facade.mbt:365:pub using @computations {
+src/facade.mbt:428:pub using @async_computations {
+src/facade.mbt:475:pub using @migration {
+# package src: 99 function names imported by using; non-test files: src/axiom.mbt, src/facade.mbt
+src/facade.mbt:655 calls builtin_computation_registry | enclosing 644: pub fn new_managed_controller( | edges at this call site: 0 | population rows whose symbol is `builtin_computation_registry`: 0
+src/facade.mbt:1017 calls settle_external_process | enclosing 1007: pub async fn ManagedRuntime::settle_external_process( | edges at this call site: 0 | population rows whose symbol is `settle_external_process`: 1
+src/facade.mbt:1053 calls drain_due_triggers | enclosing 1032: pub async fn ManagedRuntime::drain_due_triggers( | edges at this call site: 0 | population rows whose symbol is `drain_due_triggers`: 1
+unqualified calls found: 3
+
+# same census on HEAD (src/ of 49bba66), run in the worktree
+src/facade.mbt:7:pub using @core {
+src/facade.mbt:140:pub using @driver {
+src/facade.mbt:163:pub using @storage {
+src/facade.mbt:274:pub using @runtime {
+src/facade.mbt:365:pub using @computations {
+src/facade.mbt:428:pub using @async_computations {
+src/facade.mbt:475:pub using @migration {
+# package src: 98 function names imported by using; non-test files: src/axiom.mbt, src/facade.mbt
+src/facade.mbt:655 calls builtin_computation_registry | enclosing 644: pub fn new_managed_controller( | edges at this call site: 0 | population rows whose symbol is `builtin_computation_registry`: 0
+src/facade.mbt:1017 calls settle_external_process | enclosing 1007: pub async fn ManagedRuntime::settle_external_process( | edges at this call site: 0 | population rows whose symbol is `settle_external_process`: 1
+src/facade.mbt:1053 calls drain_due_triggers | enclosing 1032: pub async fn ManagedRuntime::drain_due_triggers( | edges at this call site: 0 | population rows whose symbol is `drain_due_triggers`: 1
+unqualified calls found: 3
+
+# Bare (non-call) references to the imported names in src/axiom.mbt and src/facade.mbt outside the using blocks: 0 (function values passed without a call would also be invisible to the edge table).
+
+$ grep -nE "facade.mbt:1007|ManagedRuntime::settle" evidence/cycle-6/derive/*.tsv population.md population-additions.md
+(none)
+
+$ grep -n "ManagedRuntime::settle_external_process" src/pkg.generated.mbti   (0a81e35, then HEAD)
+248:pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+246:pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+
+$ sed -n 1007,1027p src/facade.mbt  (HEAD)
+pub async fn ManagedRuntime::settle_external_process(
+  self : ManagedRuntime,
+  process_name : String,
+  record_id : String,
+  attempt_fence : Int64,
+  outcome : ExternalProcessOutcome,
+  now_ms~ : Int64? = None,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
+) -> SettleOutcome raise AsyncError {
+  settle_external_process(
+    self.controller,
+    process_name,
+    record_id,
+    attempt_fence,
+    outcome,
+    now_ms~,
+    options~,
+    max_chain_depth~,
+  )
+}
+
+$ grep -E "^\| TR-019 \|" population.md | cut -d"|" -f2-6
+ TR-019 | (i) | `settle_external_process` | `src/async_computations/external_process.mbt:1966` | 经调用；trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+4)；根门面重导出（src/facade.mbt:428） 
+# Reading (review c32)
+- `using` appears only in src/facade.mbt (7 blocks); there is no `fnalias` or `traitalias` in non-test source. The names are visible to the whole root package, whose non-test files are src/axiom.mbt and src/facade.mbt; both were searched.
+- The three unqualified calls have no edge in all-edges2.tsv: the edge table records only the name in the `pub using` list (e.g. call site src/facade.mbt:470:3 for settle_external_process), not calls through it.
+- 655: callee builtin_computation_registry is not a population row (does not reach the sink set), so new_managed_controller gains no write.
+- 1053: enclosing ManagedRuntime::drain_due_triggers is already TR-006 (reached through ScheduledTriggerEngine::drain_due_triggers); the missing edge adds no row.
+- 1017: enclosing ManagedRuntime::settle_external_process (public; src/pkg.generated.mbti:248 on 0a81e35, :246 on HEAD) calls TR-019 settle_external_process, which reaches the sink set. It is in no row of population.md or population-additions.md: one population member missing.
+- Same three calls, same single missing member, on 0a81e35 and on HEAD (49bba66).
+- The first version of this file took names from lines 7-520 only (the @migration block ends at line 584) and one name per line: 81 names. The whole-block parse gives 99 (98 on HEAD); the result is unchanged.

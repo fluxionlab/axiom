@@ -39,13 +39,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 1: Zombie old `attempt_fence = 1` vs active `attempt_fence = 2`
     //         concurrent settlement across 8 PG connections
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r1")),
-        ("name", @driver.SqlValue::Text("Race 1 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r1")),
+          ("name", @driver.SqlValue::Text("Race 1 Account")),
+        ]),
+      )
     let _ = controller.dispatch(
       "StartRender",
       @runtime.InteractionContext::new(
@@ -142,7 +144,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     assert_eq(r1_active_applied.val, 1)
     assert_eq(r1_active_already.val, 3)
 
-    let job_r1 = controller.storage
+    let job_r1 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",
@@ -170,7 +173,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
           "Race 1 unexpected output_url: " + Debug::to_repr(other).to_string(),
         )
     }
-    let acc_r1 = controller.storage
+    let acc_r1 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -186,13 +190,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 2: 8-way concurrent duplicate terminal settlement (mixed Completed/Failed/Cancelled)
     //         on the SAME `attempt_fence = 1`
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r2")),
-        ("name", @driver.SqlValue::Text("Race 2 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r2")),
+          ("name", @driver.SqlValue::Text("Race 2 Account")),
+        ]),
+      )
     let _ = controller.dispatch(
       "StartRender",
       @runtime.InteractionContext::new(
@@ -243,7 +249,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     assert_eq(r2_applied.val, 1)
     assert_eq(r2_already.val, 7)
 
-    let job_r2 = controller.storage
+    let job_r2 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",
@@ -263,7 +270,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       job_r2.get("held_credits"),
       Some(@driver.SqlValue::Decimal(ep_dec("0.00"))),
     )
-    let acc_r2 = controller.storage
+    let acc_r2 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -279,13 +287,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 3: 8-way concurrent `drain_due_triggers` timeout (`Expired`) vs
     //         `settle_external_process` (`Completed`) across 6 independent jobs
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r3")),
-        ("name", @driver.SqlValue::Text("Race 3 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r3")),
+          ("name", @driver.SqlValue::Text("Race 3 Account")),
+        ]),
+      )
     clock.set(10000L)
     let r3_job_count = 6
     for j = 0; j < r3_job_count; j = j + 1 {
@@ -381,7 +391,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       // EXACTLY 1 terminal winner per job (either Completed or Expired, NEVER both!)
       assert_eq(r3_settle_applied[j] + r3_timer_fired[j], 1)
       let jid = "job_r3_" + j.to_string()
-      let rec = controller.storage
+      let rec = controller
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "RenderJob",
@@ -411,7 +422,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
         assert_eq(rf, ep_dec("15.50"))
       }
     }
-    let acc_r3 = controller.storage
+    let acc_r3 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -438,13 +450,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       let _ = outbox_engine.ack_outbox(driver, pc.id, "cleanup-worker")
     }
 
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r4")),
-        ("name", @driver.SqlValue::Text("Race 4 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r4")),
+          ("name", @driver.SqlValue::Text("Race 4 Account")),
+        ]),
+      )
     clock.set(40000L)
     let r4_job_count = 24
     for j = 0; j < r4_job_count; j = j + 1 {
@@ -522,7 +536,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       }
     }
     assert_eq(total_claimed, r4_job_count)
-    let acc_r4 = controller.storage
+    let acc_r4 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -538,13 +553,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 5: Concurrent external `RecordStateMachine` `CancelRender` racing with
     //         `drain_due_triggers` timeout & late settlement on real PostgreSQL
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r5")),
-        ("name", @driver.SqlValue::Text("Race 5 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r5")),
+          ("name", @driver.SqlValue::Text("Race 5 Account")),
+        ]),
+      )
     clock.set(60000L)
     let _ = controller.dispatch(
       "StartRender",
@@ -588,7 +605,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
         })
       }
     })
-    let job_r5 = controller.storage
+    let job_r5 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",

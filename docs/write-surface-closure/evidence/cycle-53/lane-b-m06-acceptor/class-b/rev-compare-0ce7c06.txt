@@ -1,0 +1,19 @@
+# evidence/cycle-51/lane-b/rev_compare.py at 0ce7c06: every line that names one of the five files, then the totals
+payloads restored src/now_ms_default_insert_paths_test.mbt: 1 place(s); equal to b3fda4d: yes
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | yes | yes |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | yes | yes |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | yes | yes |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | yes | yes |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | yes | yes |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | yes | yes |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | yes | yes |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | yes | yes |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | yes | yes |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | yes | yes |
+python3 -I docs/write-surface-closure/evidence/cycle-51/lane-b/rev_compare.py  14.75s user 11.26s system 158% cpu 16.446 total
+# the five files of the reversed tree of 0ce7c06, byte for byte against e225a67
+equal   src/insert_time_rsm_initial_state_write_api_test.mbt
+equal   src/now_ms_default_insert_paths_test.mbt
+equal   src/perceus_stress_test.mbt
+equal   src/runtime/v21_transactional_audit_test.mbt
+equal   src/v21_managed_worker_and_audit_facade_test.mbt

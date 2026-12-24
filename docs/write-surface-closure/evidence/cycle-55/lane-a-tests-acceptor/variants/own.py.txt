@@ -1,0 +1,93 @@
+"""The acceptor's variants. usage: own.py list | files <name> | <name> (in the root of a clone)"""
+import sys
+R='src/runtime/'; B=R+'business_transaction.mbt'; L=R+'loan.mbt'; T='src/driver/traits.mbt'
+N,J,C='src/driver/pg_native.mbt','src/driver/pg_js.mbt','src/driver/pg_common.mbt'
+E,D,M='src/async_computations/engine.mbt','src/async_computations/ddl.mbt','src/migration/ddl_executor.mbt'
+b=lambda *n:' '.join(R+'business_transaction_%s_test.mbt'%x for x in n)
+CTX='src/computation_context_kept_test.mbt src/action_context_kept_test.mbt'
+SEQ='src/computations/sequence_reserve_transaction_test.mbt'
+COM='src/driver/commit_answered_with_the_conflict_test.mbt'
+CLN='src/async_cleanup_admits_every_definition_test.mbt'
+NAM='src/async_task_table_name_of_a_dictionary_or_base_test.mbt'
+RUN='    if self.running > 0 {\n        self.left_running.val = true\n'
+CXL='@async.is_being_cancelled()'
+V={
+'none':([],''),
+# the loan: what the callback was given stays open where the callback failed
+'Z1-open-after-a-failure':([(L,'      self.open = false\n','      self.open = failed.val\n'),(L,'  let result = {\n','  let failed = Ref(false)\n  let result = {\n'),(L,'      err => raise tx.rerun_for().unwrap_or(err)\n','      err => {\n        failed.val = true\n        raise tx.rerun_for().unwrap_or(err)\n      }\n')],CTX),
+'Z2-open-after-a-cancellation':([(L,'      self.open = false\n','      self.open = '+CXL+'\n')],CTX),
+# an operation still running is not noticed where the callback was cancelled; where it failed
+'Z3-running-not-noticed-when-cancelled':([(L,'      if self.running > 0 {\n        self.left','      if self.running > 0 && !'+CXL+' {\n        self.left')],CTX),
+'Z4-running-not-noticed-when-failed':([(L,'      if self.running > 0 {\n        self.left','      if self.running > 0 && !failed.val {\n        self.left'),(L,'  let result = {\n','  let failed = Ref(false)\n  let result = {\n'),(L,'      err => raise tx.rerun_for().unwrap_or(err)\n','      err => {\n        failed.val = true\n        raise tx.rerun_for().unwrap_or(err)\n      }\n')],CTX),
+# noticed by the loan, not by the dispatch in a business transaction
+'Z5-dispatch-does-not-look':([(B,'          if left_running.val {\n','          if false && left_running.val {\n')],CTX),
+# a context handed on stays open after the one it was made from
+'Z6-outer-loan-not-asked':([(L,'    outer.require_open()\n','    ignore(outer)\n')],CTX),
+# a transaction is rolled back after an error, not after a cancellation
+'Z7-no-rollback-when-cancelled':([(T,'''  errdefer @async.protect_from_cancel(async fn() {
+    driver.rollback(tx) catch {
+      _ => ()
+    }
+  })
+  let result = f(tx)
+''','''  let result = f(tx) catch {
+    err => {
+      driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+  }
+''')],SEQ),
+# a cancelled dispatch, a cancelled read-only one, is not rolled back
+'Z8-cancelled-dispatch-not-undone':([(B,'          undone = self.undo_savepoint(sp_name)\n','          undone = '+CXL+' || self.undo_savepoint(sp_name)\n')],b('cancelled')),
+'Z10-cancelled-under-Abort-may-commit':([(B,'  errdefer (if self.on_dispatch_error ==\n    BusinessTransactionOnDispatchError::Abort {\n','  errdefer (if !'+CXL+' && self.on_dispatch_error ==\n    BusinessTransactionOnDispatchError::Abort {\n')],b('cancelled')),
+'Z11-failed-rollback-forgotten-when-cancelled':([(B,'  if !undone {\n    self.state','  if !undone && !'+CXL+' {\n    self.state')],b('cancelled')),
+# the connection a cancellation met at work is used again
+'Z12-busy-connection-kept':([(N,'  errdefer (if wire_busy { slot.broken = true })\n','  errdefer (if wire_busy { slot.broken = false })\n')],b('cancelled')+' '+SEQ),
+# between two attempts the scope may be read
+'Z13-read-between-attempts':([(B,'                @async.sleep(delay)\n','''                self.occupant = None
+                self.state.reading = self.state.reading + 1
+                defer {
+                  self.state.reading = self.state.reading - 1
+                }
+                @async.sleep(delay)
+                self.occupant = Some(Dispatch)
+''')],b('running_dispatch')),
+# what the callback of a savepoint left running does not count where it was cancelled
+'Z16-left-running-when-cancelled':([(B,'        if inner.occupant is Some(_) {\n          self.state.aborted','        if inner.occupant is Some(_) && !'+CXL+' {\n          self.state.aborted')],b('savepoint_scope','running_dispatch')),
+# the scope around is free while the savepoint is released
+'Z17-free-while-released':([(B,'    self.tx.release_savepoint(sp_name) catch {\n      err => raise RuntimeError::Driver(err)\n    }\n    value\n','    self.occupant = None\n    self.tx.release_savepoint(sp_name) catch {\n      err => raise RuntimeError::Driver(err)\n    }\n    value\n')],b('savepoint_scope')),
+# the scope of the body is open until the audit callbacks have run
+'Z20-open-until-the-audit-is-over':([(B,'      defer {\n        bt.state.active = false\n      }\n      f(bt)\n','      f(bt)\n'),(B,'    res\n  }) catch {\n','    bt.state.active = false\n    res\n  }) catch {\n')],b('scope_kept','running_read')),
+# a savepoint the body left open does not keep the transaction from committing
+'Z21-only-a-left-dispatch-counts':([(B,'    if bt.is_running() {\n      raise','    if bt.occupant is Some(Dispatch) {\n      raise')],b('scope_kept')),
+# the answer to COMMIT
+'Z22-55P03-not-a-conflict':([(C,'    Some(RetryableConflict(sqlstate~, ..)) =>\n','    Some(RetryableConflict(sqlstate~, ..)) if sqlstate != Some("55P03") =>\n')],COM),
+'Z23-tells-the-text-of-a-conflict':([(C,'    Some(RetryableConflict(sqlstate~, ..)) =>\n      raise DriverError::RetryableConflict(sqlstate~, message~)\n','    Some(RetryableConflict(sqlstate~, message=first)) =>\n      raise DriverError::RetryableConflict(sqlstate~, message=message + first)\n')],COM),
+# each definition is admitted when its turn comes
+'Z24-admitted-one-by-one':([(E,'  let entries = self.admit_all(declared)\n  let use','  let entries = self.entries.copy()\n  let use'),(E,'  for entry in entries {\n    let op_name = "cleanup','  for entry in entries {\n    admit(entry, declared)\n    let op_name = "cleanup')],CLN),
+'Z25-base-of-a-relation-forgotten':([(D,'''    names.set(name, "relation '" + name + "'")\n''','''    if !name.has_prefix("__") {\n      names.set(name, "relation '" + name + "'")\n    }\n''')],NAM),
+'Z26-base-of-an-entity-forgotten':([(D,'''    names.set(name, "entity '" + name + "'")\n''','''    if !name.has_prefix("__") {\n      names.set(name, "entity '" + name + "'")\n    }\n''')],NAM),
+'Z27-migration-lets-a-dictionary-pass':([(M,'        is None =>\n        raise MigrationError::Runtime(\n','        is None && !other.has_prefix("dictionary") =>\n        raise MigrationError::Runtime(\n')],NAM),
+# HANGS? the transaction is refused where the body left a read behind
+'H1-refused-with-a-read-left':([(B,'    if bt.is_running() {\n      raise','    if bt.is_running() || bt.state.reading > 0 {\n      raise')],b('running_read')),
+}
+# the worker's M-<method>, written for the code lane B left: the method does not go through the loan
+METHODS=('set_internal_state','count','upsert_owned_entity_by_key','schedule_timer')
+if __name__=='__main__':
+    v=sys.argv[1]
+    if v.startswith('M-') or (v=='files' and sys.argv[2].startswith('M-')):
+        if v=='files': print('src/computation_context_kept_test.mbt'); sys.exit()
+        P=R+'protocol.mbt'; t=open(P,encoding='utf-8').read()
+        i=t.index('pub async fn ComputationContext::'+v[2:]+'('); j=t.index('\n}\n',i); m=t[i:j]
+        k=[x for x in ('  self.read(','  self.write(') if m.count(x)==1]
+        if len(k)!=1: sys.exit('does not apply')
+        m=m.replace(k[0],'  ComputationContext::'+k[0].strip()[5:]+'{ ..self, loan: None, }, ')
+        open(P,'w',encoding='utf-8').write(t[:i]+m+t[j:]); sys.exit()
+    if v=='list': print('\n'.join(V)); sys.exit()
+    if v=='files': print(V[sys.argv[2]][1]); sys.exit()
+    for f,old,new in V[v][0]:
+        t=open(f,encoding='utf-8').read()
+        if t.count(old)!=1: sys.exit('%s does not apply to %s: %d'%(v,f,t.count(old)))
+        open(f,'w',encoding='utf-8').write(t.replace(old,new))

@@ -1,16 +1,7 @@
 ///|
-fn avg_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_avg__:" + handle_id + ":" + host_key
-}
-
-///|
 /// Data-based `Average` computation handle supporting `Global` and `Property` scopes.
 /// Persists numerator (`sum`) and denominator (`count`) transactionally in `_RealDictionary_`
-/// under the `__axiom_avg__:<handle_id>:<host_key>` namespace so aborted transactions
+/// under `Average` keys so aborted transactions
 /// atomically roll back both the derived value and internal state, with `Null`/non-finite
 /// values counted as `0.0` in the numerator and included in the denominator.
 pub struct AverageHandle {
@@ -302,7 +293,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
   ctx,
   host_id,
 ) {
-  let state_key = avg_state_key(self.handle_id, host_id)
+  let state_slot = @storage.InternalStateSlot::Average(host_id~)
   match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
     HostLockOutcome::Missing => {
       self.trace.record_skip()
@@ -310,7 +301,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
     }
     HostLockOutcome::Locked(_) => ()
     HostLockOutcome::NotApplicable =>
-      lock_internal_state_for_update_if_pg(ctx, state_key)
+      lock_internal_state_for_update_if_pg(ctx, state_slot)
   }
   self.trace.record_full_recompute()
   match self.output_kind {
@@ -329,7 +320,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
         eval_decimal,
       )
       let clean_sum = if count <= 0L { decimal_zero(scale~) } else { dsum }
-      write_decimal_sum_count_state(ctx, state_key, clean_sum, count)
+      write_decimal_sum_count_state(ctx, state_slot, clean_sum, count)
       @runtime.ComputationOutput::Value(
         compute_decimal_average_output(
           self.handle_id,
@@ -356,7 +347,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
         eval_value,
       )
       let clean_sum = if count <= 0L { 0.0 } else { sanitize_double(sum) }
-      write_sum_count_state(ctx, state_key, clean_sum, count)
+      write_sum_count_state(ctx, state_slot, clean_sum, count)
       let avg = if count > 0L {
         sanitize_double(clean_sum / count.to_double())
       } else {
@@ -377,7 +368,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
   host_id,
   last_value,
 ) {
-  let state_key = avg_state_key(self.handle_id, host_id)
+  let state_slot = @storage.InternalStateSlot::Average(host_id~)
   let mut locked_host_rec : @storage.Record? = None
   match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
     HostLockOutcome::Missing => {
@@ -386,11 +377,13 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
     }
     HostLockOutcome::Locked(rec) => locked_host_rec = Some(rec)
     HostLockOutcome::NotApplicable => {
-      lock_internal_state_for_update_if_pg(ctx, state_key)
+      lock_internal_state_for_update_if_pg(ctx, state_slot)
       match (self.target_scope, last_value) {
         (@runtime.ComputationTarget::Property(entity~, ..), _) if ctx.dialect() ==
           @driver.Dialect::Postgres &&
-          ctx.table_map().is_relation_or_relation_view(entity) =>
+          ctx
+          .table_map(@kernel.Cap::mint())
+          .is_relation_or_relation_view(entity) =>
           match host_id {
             Some(rid) =>
               match ctx.find_relation_by_id(entity, rid) {
@@ -417,7 +410,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
   match self.output_kind {
     AggNumericOutputKind::Decimal(precision~, scale~) => {
       let (old_sum, old_count) = match
-        read_decimal_sum_count_state(ctx, state_key) {
+        read_decimal_sum_count_state(ctx, state_slot) {
         Some(prev) => prev
         None =>
           return @runtime.ComputationOutput::FullRecomputeFallback(
@@ -427,7 +420,6 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
       let eval_decimal = self.resolve_decimal_evaluator()
       match
         compute_agg_decimal_delta(
-          self.handle_id,
           self.binding,
           self.spec.match_exp,
           true,
@@ -456,7 +448,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
           } else {
             old_sum.add(sum_delta)
           }
-          write_decimal_sum_count_state(ctx, state_key, new_sum, new_count)
+          write_decimal_sum_count_state(ctx, state_slot, new_sum, new_count)
           self.trace.record_incremental()
           @runtime.ComputationOutput::Value(
             compute_decimal_average_output(
@@ -474,7 +466,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
           }
-          write_decimal_sum_count_state(ctx, state_key, clean_sum, count)
+          write_decimal_sum_count_state(ctx, state_slot, clean_sum, count)
           self.trace.record_incremental()
           @runtime.ComputationOutput::Value(
             compute_decimal_average_output(
@@ -490,7 +482,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
     }
     AggNumericOutputKind::Int | AggNumericOutputKind::Float => {
       let output_is_int = self.output_kind == AggNumericOutputKind::Int
-      let (old_sum, old_count) = match read_sum_count_state(ctx, state_key) {
+      let (old_sum, old_count) = match read_sum_count_state(ctx, state_slot) {
         Some(prev) => prev
         None =>
           return @runtime.ComputationOutput::FullRecomputeFallback(
@@ -500,7 +492,6 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
       let eval_value = self.resolve_evaluator()
       match
         compute_agg_delta(
-          self.handle_id,
           self.binding,
           self.spec.match_exp,
           true,
@@ -529,7 +520,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
           } else {
             sanitize_double(old_sum + sum_delta)
           }
-          write_sum_count_state(ctx, state_key, new_sum, new_count)
+          write_sum_count_state(ctx, state_slot, new_sum, new_count)
           self.trace.record_incremental()
           let avg = if new_count > 0L {
             sanitize_double(new_sum / new_count.to_double())
@@ -546,7 +537,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
           }
-          write_sum_count_state(ctx, state_key, clean_sum, count)
+          write_sum_count_state(ctx, state_slot, clean_sum, count)
           self.trace.record_incremental()
           let avg = if count > 0L {
             sanitize_double(clean_sum / count.to_double())

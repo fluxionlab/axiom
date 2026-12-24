@@ -1,0 +1,10 @@
+moon info exit 0
+moon fmt exit 0
+git status --short -- src scripts moon.mod:
+(end)
+git status --short (all):
+ M docs/write-surface-closure/evidence/cycle-48/lane-a/properties-list-readers.sh
+ M docs/write-surface-closure/evidence/cycle-48/lane-a/properties-list-readers.txt
+?? docs/write-surface-closure/evidence/cycle-48/lane-a/derived-traits-probe.py
+?? docs/write-surface-closure/evidence/cycle-48/lane-a/derived-traits-probe.txt
+?? docs/write-surface-closure/evidence/cycle-48/lane-a/fmt-check-7b1c270.txt

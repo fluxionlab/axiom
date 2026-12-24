@@ -1,0 +1,357 @@
+// Observation only, not a verdict: atomic writes on a global key that no
+// declaration owns and that a downstream computation reads through
+// `DataDepKind::DictionaryDep`.
+// Write-surface closure task, candidate H-2, the twelve global-key cells
+// {Controller, BusinessTransactionScope, ActionWriteContext} x
+// {atomic_increment, atomic_compare_and_set} x {unowned GlobalKey read
+// downstream} x {SQLite, PostgreSQL}.
+//
+// These cells have no conclusion in this step. The positive control that the
+// step requires (the same downstream computation updated by a change of the same
+// unowned key that enters through a write path which emits events) could not be
+// built: every site in the kernel that emits a `_RealDictionary_` mutation event
+// writes a key that a computation owns. The question is raised with the main
+// agent. This file records what the kernel does today, so the answer can be
+// applied without re-running exploration. It asserts only fixture facts:
+// - the schema with a `DictionaryDep` on an unowned key compiles and sets up;
+// - the dependency mechanism is live: a mirror reading a key that a `Count`
+//   owns moves when a row is inserted through interaction dispatch;
+// - the atomic write is accepted and changes the stored value of the key.
+// The value of the mirror of the unowned key is printed, never asserted.
+//
+// Minimal schema (no application code):
+// - entity `NgItem` with `code`;
+// - global `ng_base`, no computation (an unowned key);
+// - global `ng_base_mirror`, a `RealDictionary` computation whose only data
+//   dependency is `DictionaryDep(ng_base)` and whose value is that key (0 when
+//   absent);
+// - global `ng_item_count`, the `Count` of `NgItem` (an owned key), and
+//   `ng_count_mirror`, a `RealDictionary` computation over
+//   `DictionaryDep(ng_item_count)` (the mechanism control);
+// - public interactions `CreateItem` and `AtomicWrite` (handler runs only the
+//   atomic write named in the payload on `ng_base`).
+
+///|
+priv enum NgHolder {
+  Ctrl
+  Scope
+  Action
+}
+
+///|
+priv enum NgOp {
+  Increment
+  CompareAndSet
+}
+
+///|
+fn ng_holder_name(h : NgHolder) -> String {
+  match h {
+    Ctrl => "Controller"
+    Scope => "BusinessTransactionScope"
+    Action => "ActionWriteContext"
+  }
+}
+
+///|
+fn ng_op_name(op : NgOp) -> String {
+  match op {
+    Increment => "atomic_increment"
+    CompareAndSet => "atomic_compare_and_set"
+  }
+}
+
+///|
+fn ng_mirror_spec(name : String, source : String) -> @axiom.RealDictionary {
+  @axiom.RealDictionary::new(
+    name,
+    @axiom.ScalarType::Int,
+    computation=Some(
+      @axiom.ComputationSpec::RealDictionary({
+        dictionary_name: name,
+        data_deps: [
+          @axiom.DataDepSpec::new(
+            "src",
+            @axiom.DataDepKind::DictionaryDep(dictionary_name=source),
+          ),
+        ],
+        callback_name: "ng_mirror",
+      }),
+    ),
+  )
+}
+
+///|
+fn ng_schema() -> @axiom.Schema raise {
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "ng_mod",
+      entities=[
+        @axiom.Entity::new("NgItem", properties=[
+          @axiom.Property::string("code"),
+        ]),
+      ],
+      dictionaries=[
+        @axiom.RealDictionary::new("ng_base", @axiom.ScalarType::Int),
+        ng_mirror_spec("ng_base_mirror", "ng_base"),
+        @axiom.RealDictionary::new(
+          "ng_item_count",
+          @axiom.ScalarType::Int,
+          computation=Some(
+            @axiom.ComputationSpec::Count(
+              @axiom.CountSpec::new(record_name="NgItem"),
+            ),
+          ),
+        ),
+        ng_mirror_spec("ng_count_mirror", "ng_item_count"),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="CreateItem",
+          action=@axiom.Action::new(
+            "CreateItem",
+            kind=@axiom.ActionKind::Custom("CreateItem"),
+          ),
+        ),
+        @axiom.Interaction::public(
+          name="AtomicWrite",
+          action=@axiom.Action::new(
+            "AtomicWrite",
+            kind=@axiom.ActionKind::Custom("AtomicWrite"),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn ng_atomic(
+  op : NgOp,
+  inc : async (@axiom.AtomicTarget, @axiom.SqlValue) -> @axiom.SqlValue raise Error,
+  cas : async (@axiom.AtomicTarget, @axiom.SqlValue, @axiom.SqlValue) -> Bool raise Error,
+) -> String {
+  let target = @axiom.AtomicTarget::GlobalKey("ng_base")
+  try {
+    match op {
+      Increment =>
+        "accepted, returned " +
+        @debug.to_string(inc(target, @axiom.SqlValue::Int(5L)))
+      CompareAndSet =>
+        "accepted, returned " +
+        @debug.to_string(
+          cas(target, @axiom.SqlValue::Int(0L), @axiom.SqlValue::Int(7L)),
+        )
+    }
+  } catch {
+    err => "rejected: " + @debug.to_string(err)
+  }
+}
+
+///|
+async fn ng_controller(
+  driver : &@axiom.DatabaseDriver,
+  seen : Ref[String],
+) -> @axiom.Controller {
+  let schema = ng_schema()
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_dictionary_compute("ng_mirror", fn(_ctx, deps) {
+    match deps.get_value("src") {
+      Some(@axiom.SqlValue::Int(n)) => @axiom.SqlValue::Int(n)
+      Some(@axiom.SqlValue::Float(f)) => @axiom.SqlValue::Int(f.to_int64())
+      _ => @axiom.SqlValue::Int(0L)
+    }
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.register_action("CreateItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "NgItem",
+      Map([("code", ictx.payload.get("code").unwrap())]),
+    )
+  })
+  ctrl.register_action("AtomicWrite", async fn(wctx, ictx) {
+    let op = match ictx.payload.get("op") {
+      Some(@axiom.SqlValue::Text("increment")) => NgOp::Increment
+      _ => NgOp::CompareAndSet
+    }
+    seen.val = ng_atomic(op, async fn(t, d) { wctx.atomic_increment(t, d) }, async fn(
+      t,
+      e,
+      n,
+    ) {
+      wctx.atomic_compare_and_set(
+        t,
+        e,
+        n,
+        default_value=Some(@axiom.SqlValue::Int(0L)),
+      )
+    })
+  })
+  ctrl.setup()
+  ctrl
+}
+
+///|
+async fn ng_observe(
+  driver : &@axiom.DatabaseDriver,
+  holder : NgHolder,
+  op : NgOp,
+) -> Unit {
+  let dialect = match driver.dialect() {
+    @axiom.Dialect::Sqlite => "SQLite"
+    @axiom.Dialect::Postgres => "PostgreSQL"
+  }
+  let cell = "[" +
+    ng_holder_name(holder) +
+    ", " +
+    ng_op_name(op) +
+    ", unowned GlobalKey read by a DictionaryDep, " +
+    dialect +
+    "] "
+  let seen : Ref[String] = { val: "handler not run", }
+  let ctrl = ng_controller(driver, seen)
+  // Mechanism control: a mirror of an owned key follows it.
+  let count_mirror_0 = ctrl.get_global_value("ng_count_mirror")
+  let created = ctrl.dispatch(
+    "CreateItem",
+    @axiom.InteractionContext::new(
+      payload=Map([("code", @axiom.SqlValue::Text("a"))]),
+    ),
+  )
+  let count_1 = ctrl.get_global_value("ng_item_count")
+  let count_mirror_1 = ctrl.get_global_value("ng_count_mirror")
+  println(
+    cell +
+    "mechanism control (owned key ng_item_count): count " +
+    @debug.to_string(count_1) +
+    ", ng_count_mirror " +
+    @debug.to_string(count_mirror_0) +
+    " -> " +
+    @debug.to_string(count_mirror_1),
+  )
+  // Observation on the unowned key.
+  let base_0 = ctrl.get_global_value("ng_base")
+  let mirror_0 = ctrl.get_global_value("ng_base_mirror")
+  let (outcome, dispatch_note) = match holder {
+    Ctrl => {
+      let o = ng_atomic(op, async fn(t, d) { ctrl.atomic_increment(t, d) }, async fn(
+        t,
+        e,
+        n,
+      ) {
+        ctrl.atomic_compare_and_set(
+          t,
+          e,
+          n,
+          default_value=Some(@axiom.SqlValue::Int(0L)),
+        )
+      })
+      (o, "")
+    }
+    Scope => {
+      let r = ctrl.run_in_business_transaction(
+        @axiom.BusinessTransactionOptions::new(),
+        async fn(scope) {
+          ng_atomic(op, async fn(t, d) { scope.atomic_increment(t, d) }, async fn(
+            t,
+            e,
+            n,
+          ) {
+            scope.atomic_compare_and_set(
+              t,
+              e,
+              n,
+              default_value=Some(@axiom.SqlValue::Int(0L)),
+            )
+          })
+        },
+      )
+      (r.value, "; business transaction committed")
+    }
+    Action => {
+      let res = ctrl.dispatch(
+        "AtomicWrite",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            (
+              "op",
+              @axiom.SqlValue::Text(
+                match op {
+                  Increment => "increment"
+                  CompareAndSet => "compare_and_set"
+                },
+              ),
+            ),
+          ]),
+        ),
+      )
+      (
+        seen.val,
+        "; dispatch error=" +
+        @debug.to_string(res.error) +
+        ", _RealDictionary_ events in DispatchResult.mutations=" +
+        res.mutations
+        .filter(fn(ev) { ev.record_name == "_RealDictionary_" })
+        .length()
+        .to_string(),
+      )
+    }
+  }
+  let base_1 = ctrl.get_global_value("ng_base")
+  let mirror_1 = ctrl.get_global_value("ng_base_mirror")
+  println(
+    cell +
+    "observation (unowned key ng_base): " +
+    outcome +
+    dispatch_note +
+    "; ng_base " +
+    @debug.to_string(base_0) +
+    " -> " +
+    @debug.to_string(base_1) +
+    "; ng_base_mirror " +
+    @debug.to_string(mirror_0) +
+    " -> " +
+    @debug.to_string(mirror_1) +
+    " (printed, not asserted)",
+  )
+  // Fixture facts only.
+  assert_eq(created.error is None, true)
+  assert_eq(count_mirror_1 == count_1, true)
+  assert_eq(count_mirror_1 != count_mirror_0, true)
+  assert_eq(outcome.has_prefix("accepted"), true)
+  assert_eq(outcome.has_prefix("accepted, returned false"), false)
+  assert_eq(base_1 != base_0, true)
+}
+
+///|
+async test "observation: atomic writes on an unowned global key read through DictionaryDep (SQLite)" {
+  for holder in [NgHolder::Ctrl, NgHolder::Scope, NgHolder::Action] {
+    for op in [NgOp::Increment, NgOp::CompareAndSet] {
+      let driver : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+      ng_observe(driver, holder, op)
+      driver.close()
+    }
+  }
+}
+
+///|
+async test "observation: atomic writes on an unowned global key read through DictionaryDep (PostgreSQL)" {
+  let mut i = 0
+  for holder in [NgHolder::Ctrl, NgHolder::Scope, NgHolder::Action] {
+    for op in [NgOp::Increment, NgOp::CompareAndSet] {
+      i = i + 1
+      @driver.with_isolated_pg_db(
+        "ng_obs_" + i.to_string(),
+        max_connections=6,
+        async fn(pg) {
+          let driver : &@axiom.DatabaseDriver = pg
+          ng_observe(driver, holder, op)
+        },
+      )
+    }
+  }
+}

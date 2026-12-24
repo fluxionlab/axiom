@@ -1,0 +1,31 @@
+# Regeneration of population.md (one-off; regen.sh runs the generator on src/ of 0a81e35 with the docs of the given source)
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 7a7b9b8 $S/r1
+population.md: identical to 7a7b9b8
+violations 0
+[exit 0]
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE $S/r2   # working tree = the second step commit
+population.md: identical to WORKTREE
+violations 0
+[exit 0]
+$ cmp $S/r1/view.md $S/r2/view.md && echo view-identical   # --view (no 归类/依据 columns) unchanged
+view-identical
+[exit 0]
+$ grep -c "| 归类 | 依据 |" $S/r2/view.md
+0
+[exit 1]
+
+## disposition.py check on the generated file (second step commit)
+rows 416 appendix-H 416 locked 121 unlocked 295
+missing disposition 0 missing step 0
+by disposition: {'不关闭': 40, '删除': 24, '暂定': 279, '加闸': 68, '保留': 4, '改为私有': 1}
+by step: {'不再裁定': 102, 'M-03 末': 30, 'M-04 末': 275, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+
+## disposition.py check on the generated file (7a7b9b8)
+rows 416 appendix-H 416 locked 117 unlocked 299
+missing disposition 0 missing step 0
+by disposition: {'暂定': 283, '删除': 24, '不关闭': 36, '加闸': 68, '保留': 4, '改为私有': 1}
+by step: {'M-03 末': 36, '不再裁定': 98, 'M-04 末': 273, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0

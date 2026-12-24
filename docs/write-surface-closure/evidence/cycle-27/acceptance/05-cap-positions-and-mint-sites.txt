@@ -1,0 +1,308 @@
+non-test, non-internal source lines containing 'kernel' at b536eba:      350
+param declarations (_cap : @kernel.Cap): 48
+lines with @kernel.Cap::mint() in call-argument position: 300 (occurrences 300; contexts: '(...)' 168, '(...,' 17, ' ...,' 115; assignments 0)
+other lines: 2 doc comments without @kernel.Cap (compliance.mbt:1296, controller.mbt:1466)
+mint sites by package: migration 148, runtime 60, async_computations 52, storage 38, computations 1, root 1
+
+== mint sites
+src/async_computations/engine.mbt:739:              let host_row = if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/async_computations/engine.mbt:743:                .storage(@kernel.Cap::mint())
+src/async_computations/engine.mbt:749:                .storage(@kernel.Cap::mint())
+src/async_computations/engine.mbt:825:        storage=controller.storage(@kernel.Cap::mint()),
+src/async_computations/engine.mbt:1123:          storage: controller.storage(@kernel.Cap::mint()),
+src/async_computations/external_process.mbt:1603:        .storage(@kernel.Cap::mint())
+src/async_computations/external_process.mbt:1644:        .storage(@kernel.Cap::mint())
+src/async_computations/external_process.mbt:1730:          controller.storage(@kernel.Cap::mint()),
+src/async_computations/external_process.mbt:1781:        controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/external_process.mbt:1797:          .storage(@kernel.Cap::mint())
+src/async_computations/external_process.mbt:1799:            @kernel.Cap::mint(),
+src/async_computations/external_process.mbt:1881:      .storage(@kernel.Cap::mint())
+src/async_computations/external_process.mbt:1883:        @kernel.Cap::mint(),
+src/async_computations/managed_worker.mbt:357:  let driver = self.controller.driver(@kernel.Cap::mint())
+src/async_computations/managed_worker.mbt:530:  let driver = self.controller.driver(@kernel.Cap::mint())
+src/async_computations/outbox.mbt:3077:    @kernel.Cap::mint(),
+src/async_computations/outbox.mbt:3330:    @kernel.Cap::mint(),
+src/async_computations/scheduled_trigger.mbt:1973:      let base_entity = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/async_computations/scheduled_trigger.mbt:1977:        controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+src/async_computations/scheduled_trigger.mbt:1984:            .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2281:                  .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2347:                        controller.storage(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:2377:              let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/async_computations/scheduled_trigger.mbt:2380:              if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+src/async_computations/scheduled_trigger.mbt:2385:                  .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2414:                  .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2470:                      .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2518:        controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/scheduled_trigger.mbt:2727:        .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2861:        controller.storage(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:2904:        controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/scheduled_trigger.mbt:2923:          .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:2925:            @kernel.Cap::mint(),
+src/async_computations/scheduled_trigger.mbt:3374:      controller.driver(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:3542:            controller.driver(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:3579:        controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/scheduled_trigger.mbt:3679:          .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:3814:            controller.storage(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:3857:          controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/scheduled_trigger.mbt:3876:            .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:3878:              @kernel.Cap::mint(),
+src/async_computations/scheduled_trigger.mbt:4042:        let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/async_computations/scheduled_trigger.mbt:4045:        if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+src/async_computations/scheduled_trigger.mbt:4050:            .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:4257:        .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:4332:        .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:4404:          controller.storage(@kernel.Cap::mint()),
+src/async_computations/scheduled_trigger.mbt:4446:        controller.storage(@kernel.Cap::mint()).table_map,
+src/async_computations/scheduled_trigger.mbt:4460:          .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:4462:            @kernel.Cap::mint(),
+src/async_computations/scheduled_trigger.mbt:4542:      .storage(@kernel.Cap::mint())
+src/async_computations/scheduled_trigger.mbt:4544:        @kernel.Cap::mint(),
+src/computations/scoped_sequence.mbt:2401:        storage=controller.storage(@kernel.Cap::mint()),
+src/facade.mbt:1086:  self.controller.driver(@kernel.Cap::mint()).close()
+src/migration/column_promotion.mbt:1401:    @kernel.Cap::mint(),
+src/migration/column_promotion.mbt:1654:    @kernel.Cap::mint(),
+src/migration/destructive_audit.mbt:453:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/destructive_audit.mbt:497:      @kernel.Cap::mint(),
+src/migration/destructive_audit.mbt:505:          controller.storage(@kernel.Cap::mint()),
+src/migration/destructive_audit.mbt:511:          controller.storage(@kernel.Cap::mint()),
+src/migration/destructive_audit.mbt:773:        controller.driver(@kernel.Cap::mint()),
+src/migration/diff.mbt:3969:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/diff.mbt:3982:    controller.storage(@kernel.Cap::mint()),
+src/migration/diff.mbt:4012:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/diff_validation.mbt:1465:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/diff_validation.mbt:1478:    controller.storage(@kernel.Cap::mint()),
+src/migration/diff_validation.mbt:1558:              controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:472:  @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
+src/migration/keyset_batch.mbt:547:          controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:559:          controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:586:    let tm = controller.storage(@kernel.Cap::mint()).table_map
+src/migration/keyset_batch.mbt:664:              controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1020:            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/keyset_batch.mbt:1044:                    controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1158:                          controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1237:            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/keyset_batch.mbt:1249:                    controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1350:            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/keyset_batch.mbt:1355:                controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1370:                    controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1467:                    controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1484:                      controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1519:                    controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1590:                storage=controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1600:                controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1629:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/keyset_batch.mbt:1678:                  controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1686:                  storage=controller.storage(@kernel.Cap::mint()),
+src/migration/keyset_batch.mbt:1701:                    controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:406:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/migrate.mbt:442:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/migrate.mbt:609:    next_storage=Some(controller.storage(@kernel.Cap::mint())),
+src/migration/migrate.mbt:679:      controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:766:        @kernel.Cap::mint(),
+src/migration/migrate.mbt:774:            controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:778:            controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:837:        @kernel.Cap::mint(),
+src/migration/migrate.mbt:876:            controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:937:            controller.storage(@kernel.Cap::mint()),
+src/migration/migrate.mbt:941:            controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:187:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:204:          @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:215:          @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:243:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:726:    property_types=Some(controller.storage(@kernel.Cap::mint()).property_types),
+src/migration/recompute_executor.mbt:727:    ignore_unsupported_index_methods=controller.storage(@kernel.Cap::mint()).ignore_unsupported_index_methods,
+src/migration/recompute_executor.mbt:787:                controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:826:                    controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:896:                    controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:986:              .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:1010:                  .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:1032:                  .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:2012:  let driver = controller.driver(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:2045:            controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2059:          mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
+src/migration/recompute_executor.mbt:2085:            controller.storage(@kernel.Cap::mint()).schema_dialect,
+src/migration/recompute_executor.mbt:2097:              controller.storage(@kernel.Cap::mint()).schema_dialect,
+src/migration/recompute_executor.mbt:2178:      controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2196:    mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
+src/migration/recompute_executor.mbt:2261:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:2267:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2284:                    controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2332:      let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:2338:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2428:    controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:2640:        storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, new_val) catch {
+src/migration/recompute_executor.mbt:2690:                        @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2715:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2737:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2763:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2808:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2819:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2867:              @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:2878:              @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:3139:          controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/migration/recompute_executor.mbt:3154:        controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/migration/recompute_executor.mbt:3170:        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/migration/recompute_executor.mbt:3181:            let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/migration/recompute_executor.mbt:3185:              controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+src/migration/recompute_executor.mbt:3200:        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+src/migration/recompute_executor.mbt:3204:          controller.storage(@kernel.Cap::mint()).table_map.get_entity(base_e) {
+src/migration/recompute_executor.mbt:3268:        controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3278:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3322:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3347:        controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3369:                controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3395:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3548:    if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:3552:        .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:3554:          @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:3565:        .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:3567:          @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:3642:    controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3657:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3877:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:3883:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3924:                controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:3990:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:3996:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4061:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:4066:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4075:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4129:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4146:                controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4160:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4220:            .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:4222:              @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:4233:            controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4244:            .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:4256:                  .storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:4258:                    @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:4277:      storage=controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4291:          controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4317:          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+src/migration/recompute_executor.mbt:4323:              controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4342:                controller.storage(@kernel.Cap::mint()),
+src/migration/recompute_executor.mbt:4802:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/recompute_executor.mbt:4997:            @kernel.Cap::mint(),
+src/migration/run_state.mbt:1097:    @kernel.Cap::mint(),
+src/migration/set_backfill.mbt:854:  let tm = controller.storage(@kernel.Cap::mint()).table_map
+src/migration/set_backfill.mbt:1771:  let tm = controller.storage(@kernel.Cap::mint()).table_map
+src/migration/set_backfill.mbt:2022:  let tm = controller.storage(@kernel.Cap::mint()).table_map
+src/migration/set_backfill.mbt:2736:  let tm = controller.storage(@kernel.Cap::mint()).table_map
+src/migration/setup_acceptance.mbt:1065:    controller.storage(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1066:    controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1085:    controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1134:    controller.storage(@kernel.Cap::mint()).schema_dialect,
+src/migration/setup_acceptance.mbt:1135:    controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1138:    controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1161:    controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1192:        controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1228:              controller.storage(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1229:              controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1254:              controller.driver(@kernel.Cap::mint()),
+src/migration/setup_acceptance.mbt:1257:              controller.storage(@kernel.Cap::mint()),
+src/migration/state_machine_migration.mbt:53:    @kernel.Cap::mint(),
+src/migration/state_machine_migration.mbt:113:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/state_machine_migration.mbt:295:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/state_machine_migration.mbt:435:  let storage = controller.storage(@kernel.Cap::mint())
+src/migration/state_machine_migration.mbt:491:                @kernel.Cap::mint(),
+src/migration/state_machine_migration.mbt:502:                @kernel.Cap::mint(),
+src/migration/state_machine_migration.mbt:546:  let storage = controller.storage(@kernel.Cap::mint())
+src/runtime/business_transaction.mbt:857:      @kernel.Cap::mint(),
+src/runtime/business_transaction.mbt:924:      @kernel.Cap::mint(),
+src/runtime/business_transaction.mbt:1062:      @kernel.Cap::mint(),
+src/runtime/business_transaction.mbt:1123:      @kernel.Cap::mint(),
+src/runtime/compliance.mbt:1838:              @kernel.Cap::mint(),
+src/runtime/compliance.mbt:1889:                  @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2045:          @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2099:                @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2238:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:602:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:630:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:695:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:715:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:928:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:961:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:1559:  @driver.with_transaction(@kernel.Cap::mint(), self.driver, isolation~, async fn(
+src/runtime/controller.mbt:3278:        @kernel.Cap::mint(),
+src/runtime/controller.mbt:3624:        @kernel.Cap::mint(),
+src/runtime/controller.mbt:3716:        @kernel.Cap::mint(),
+src/runtime/controller.mbt:4352:              @kernel.Cap::mint(),
+src/runtime/controller.mbt:4483:              @kernel.Cap::mint(),
+src/runtime/controller.mbt:4814:      @kernel.Cap::mint(),
+src/runtime/controller.mbt:4877:      @kernel.Cap::mint(),
+src/runtime/controller.mbt:4991:        @kernel.Cap::mint(),
+src/runtime/controller.mbt:5056:      @kernel.Cap::mint(),
+src/runtime/idempotency.mbt:996:    @kernel.Cap::mint(),
+src/runtime/idempotency.mbt:1061:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:545:  self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), self.tx, key) catch {
+src/runtime/protocol.mbt:559:  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+src/runtime/protocol.mbt:575:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:595:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:613:  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+src/runtime/protocol.mbt:651:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:696:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:742:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:765:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:837:      @kernel.Cap::mint(),
+src/runtime/protocol.mbt:848:      @kernel.Cap::mint(),
+src/runtime/protocol.mbt:873:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:901:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:931:    @kernel.Cap::mint(),
+src/runtime/protocol.mbt:978:    @kernel.Cap::mint(),
+src/runtime/retention.mbt:48:      return @driver.with_transaction(@kernel.Cap::mint(), self.driver, f)
+src/runtime/retention.mbt:191:        @kernel.Cap::mint(),
+src/runtime/retention.mbt:246:        @kernel.Cap::mint(),
+src/runtime/retention.mbt:283:        @kernel.Cap::mint(),
+src/runtime/retention.mbt:369:        @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:50:  storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:69:    @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:105:    @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:139:    @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:166:    @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1358:              @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1383:          @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1458:            @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1494:            @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1580:              @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1638:                        @kernel.Cap::mint(),
+src/runtime/scheduler.mbt:1664:                        @kernel.Cap::mint(),
+src/runtime/transaction_retry.mbt:218:        @kernel.Cap::mint(),
+src/storage/atomic.mbt:428:  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+src/storage/atomic.mbt:429:    self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta)
+src/storage/atomic.mbt:692:  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+src/storage/atomic.mbt:694:      @kernel.Cap::mint(),
+src/storage/atomic.mbt:717:    @kernel.Cap::mint(),
+src/storage/atomic.mbt:734:    @kernel.Cap::mint(),
+src/storage/atomic.mbt:754:    @kernel.Cap::mint(),
+src/storage/atomic.mbt:776:    @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:473:    @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:478:        @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:773:    @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:778:        @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:1496:    @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:1501:        @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:1959:    @kernel.Cap::mint(),
+src/storage/concurrency_primitives.mbt:1964:        @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5127:      @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+src/storage/er_storage.mbt:5194:  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+src/storage/er_storage.mbt:5199:      @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5227:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5232:        @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5263:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5268:        @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5299:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5304:        @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5333:  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+src/storage/er_storage.mbt:5338:      @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5368:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5373:        @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:703:    @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:708:        @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:804:  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+src/storage/relation_writes.mbt:809:      @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:1590:  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+src/storage/relation_writes.mbt:1595:      @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:1887:    @kernel.Cap::mint(),
+src/storage/relation_writes.mbt:1892:        @kernel.Cap::mint(),
+src/storage/rich_queries.mbt:1650:      @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+== mint-site sets vs worker gate/04: acceptor 300, worker 300, symmetric difference 0

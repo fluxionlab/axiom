@@ -152,13 +152,17 @@ fn SubscriptionRealTimeHandle::new() -> SubscriptionRealTimeHandle {
 }
 
 ///|
-fn sub_rt_next_key(rid : String) -> String {
-  "__axiom_test_sub_rt__:" + rid + ":next"
+fn sub_rt_next(rid : String) -> @storage.InternalStateSlot {
+  Application(name="next:" + rid)
 }
 
 ///|
 fn sub_rt_trigger_key(rid : String) -> String {
-  "realtime:Subscription.stage:" + rid
+  @storage.ComputationTimer::{
+    computation_id: "Subscription.stage",
+    name: None,
+    host_id: Some(rid),
+  }.key()
 }
 
 ///|
@@ -176,15 +180,7 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   let rec = match rec_opt {
     Some(r) => r
     None => {
-      ctx.schedule_timer(
-        @runtime.TimerScheduleRequest::new(
-          trigger_key=sub_rt_trigger_key(rid),
-          record_name="Subscription",
-          record_id=rid,
-          due_at_ms=0L,
-          cancel=true,
-        ),
-      )
+      ctx.schedule_timer(host_id=Some(rid), due_at_ms=0L, cancel=true)
       return @runtime.ComputationOutput::Skip
     }
   }
@@ -197,16 +193,16 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
     _ => 0L
   }
   if cancelled {
-    ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
+    ctx.set_internal_state(
+      @kernel.Cap::mint(),
+      sub_rt_next(rid),
+      @driver.SqlValue::Null,
+    )
     ctx.schedule_timer(
-      @runtime.TimerScheduleRequest::new(
-        trigger_key=sub_rt_trigger_key(rid),
-        record_name="Subscription",
-        record_id=rid,
-        due_at_ms=0L,
-        generation_fence=fence,
-        cancel=true,
-      ),
+      host_id=Some(rid),
+      due_at_ms=0L,
+      generation_fence=fence,
+      cancel=true,
     )
     return @runtime.ComputationOutput::Value(
       @driver.SqlValue::Text("cancelled"),
@@ -230,23 +226,25 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   match next_opt {
     Some(next_ms) => {
       ctx.set_internal_state(
-        sub_rt_next_key(rid),
+        @kernel.Cap::mint(),
+        sub_rt_next(rid),
         @driver.SqlValue::Int(next_ms),
       )
       ctx.schedule_timer(
-        @runtime.TimerScheduleRequest::new(
-          trigger_key=sub_rt_trigger_key(rid),
-          record_name="Subscription",
-          record_id=rid,
-          due_at_ms=next_ms,
-          generation_fence=fence,
-          payload_json=Some(
-            "{\"computation_id\":\"Subscription.stage\",\"fence_property\":\"fence\"}",
-          ),
+        host_id=Some(rid),
+        due_at_ms=next_ms,
+        generation_fence=fence,
+        payload_json=Some(
+          "{\"computation_id\":\"Subscription.stage\",\"fence_property\":\"fence\"}",
         ),
       )
     }
-    None => ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
+    None =>
+      ctx.set_internal_state(
+        @kernel.Cap::mint(),
+        sub_rt_next(rid),
+        @driver.SqlValue::Null,
+      )
   }
   @runtime.ComputationOutput::Value(@driver.SqlValue::Text(stage))
 }
@@ -314,7 +312,7 @@ impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn resolve_t
     for r in all {
       match r.id() {
         Some(rid) =>
-          match ctx.get_global_value(sub_rt_next_key(rid)) {
+          match ctx.get_internal_state(sub_rt_next(rid)) {
             Some(@driver.SqlValue::Int(next_ms)) if ctx.now_ms >= next_ms =>
               due.push(rid)
             _ => ()
@@ -353,7 +351,7 @@ impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn compute_i
   if ev.record_name == @runtime.clock_tick_event_record_name {
     match host_id {
       Some(rid) =>
-        match ctx.get_global_value(sub_rt_next_key(rid)) {
+        match ctx.get_internal_state(sub_rt_next(rid)) {
           Some(@driver.SqlValue::Int(next_ms)) if ctx.now_ms >= next_ms =>
             self.evaluate_host(ctx, rid)
           _ => @runtime.ComputationOutput::Skip
@@ -557,7 +555,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
             )
             return match out {
               @storage.CasUpdateOutcome::Applied(_) =>
-                @runtime.ComputationOutput::Mutations(emitted)
+                @runtime.ComputationOutput::Mutations
               _ => @runtime.ComputationOutput::Skip
             }
           }
@@ -591,7 +589,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
   )
   match out {
     @storage.CasUpdateOutcome::Applied(_) =>
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     _ => @runtime.ComputationOutput::Skip
   }
 }
@@ -913,17 +911,19 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
   // Second setup must be idempotent
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Hold",
-    Map([
-      ("id", @driver.SqlValue::Text("h1")),
-      ("account_id", @driver.SqlValue::Text("a1")),
-      ("initial_amount", @driver.SqlValue::Decimal(st_dec("25.00"))),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("v1")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Hold",
+      Map([
+        ("id", @driver.SqlValue::Text("h1")),
+        ("account_id", @driver.SqlValue::Text("a1")),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("25.00"))),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("v1")),
+      ]),
+    )
 
   // Clear spy log and update ONLY unrelated column `note` (not in live_old_columns)
   spy.select_sqls.clear()
@@ -1076,14 +1076,16 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   assert_true(!t_ok.payload.stringify().contains("api_token"))
 
   // 2. Refresh due_at_ms & fence -> idempotent upsert on same row (count remains 1)
-  let _ = controller.update_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-    Map([
-      ("due_at_ms", @driver.SqlValue::Int(9500L)),
-      ("fence", @driver.SqlValue::Int(2L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Hold",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
+      Map([
+        ("due_at_ms", @driver.SqlValue::Int(9500L)),
+        ("fence", @driver.SqlValue::Int(2L)),
+      ]),
+    )
   let all_after_refresh = trig_engine.list_triggers(driver)
   assert_eq(all_after_refresh.length(), 1)
   assert_eq(all_after_refresh[0].due_at_ms, 9500L)
@@ -1116,28 +1118,34 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   )
 
   // 4. Clear due_at_ms to NULL -> cancelled; set due_at_ms back -> pending; Delete host -> cancelled
-  let _ = controller.update_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-    Map([("due_at_ms", @driver.SqlValue::Null)]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Hold",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
+      Map([("due_at_ms", @driver.SqlValue::Null)]),
+    )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:expire_hold:h_ok").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
-  let _ = controller.update_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-    Map([("due_at_ms", @driver.SqlValue::Int(12000L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Hold",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
+      Map([("due_at_ms", @driver.SqlValue::Int(12000L))]),
+    )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:expire_hold:h_ok").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Pending,
   )
-  let _ = controller.delete_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Hold",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
+    )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:expire_hold:h_ok").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
@@ -1268,49 +1276,57 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
   let sum_handle = HoldTotalSummationHandle::new()
   let controller = @runtime.Controller::new(schema, driver, clock~)
   register_hold_rsm_factory(controller)
-  controller.register_computation(sum_handle)
+  controller.register_computation(@kernel.Cap::mint(), sum_handle)
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("acc1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Hold",
-    Map([
-      ("id", @driver.SqlValue::Text("h_due")),
-      ("account_id", @driver.SqlValue::Text("acc1")),
-      ("initial_amount", @driver.SqlValue::Decimal(st_dec("40.50"))),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("auto-release-quota")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Hold",
-    Map([
-      ("id", @driver.SqlValue::Text("h_future")),
-      ("account_id", @driver.SqlValue::Text("acc1")),
-      ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.25"))),
-      ("due_at_ms", @driver.SqlValue::Int(9000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Hold",
-    Map([
-      ("id", @driver.SqlValue::Text("h_stale")),
-      ("account_id", @driver.SqlValue::Text("acc1")),
-      ("initial_amount", @driver.SqlValue::Decimal(st_dec("20.00"))),
-      ("due_at_ms", @driver.SqlValue::Int(4500L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("acc1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Hold",
+      Map([
+        ("id", @driver.SqlValue::Text("h_due")),
+        ("account_id", @driver.SqlValue::Text("acc1")),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("40.50"))),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("auto-release-quota")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Hold",
+      Map([
+        ("id", @driver.SqlValue::Text("h_future")),
+        ("account_id", @driver.SqlValue::Text("acc1")),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.25"))),
+        ("due_at_ms", @driver.SqlValue::Int(9000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Hold",
+      Map([
+        ("id", @driver.SqlValue::Text("h_stale")),
+        ("account_id", @driver.SqlValue::Text("acc1")),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("20.00"))),
+        ("due_at_ms", @driver.SqlValue::Int(4500L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
 
   // Verify initial downstream Summation = 40.50 + 10.25 + 20.00 = 70.75
   let acc_before = controller
@@ -1610,29 +1626,33 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
   controller.setup()
 
   // 1. `target_interaction` (non-nested tx on SQLite & zero self-deadlock on PG)
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j1")),
-      ("status", @driver.SqlValue::Text("queued_inter")),
-      ("due_at_ms", @driver.SqlValue::Int(3000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("alpha")),
-      ("amount", @driver.SqlValue::Decimal(st_dec("12.00"))),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j1")),
+        ("status", @driver.SqlValue::Text("queued_inter")),
+        ("due_at_ms", @driver.SqlValue::Int(3000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("alpha")),
+        ("amount", @driver.SqlValue::Decimal(st_dec("12.00"))),
+      ]),
+    )
   // 2. `target_event_source` (creates JobTimeoutEvent + cascades to _Outbox_)
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j2")),
-      ("status", @driver.SqlValue::Text("queued_es")),
-      ("due_at_ms", @driver.SqlValue::Int(3000L)),
-      ("fence", @driver.SqlValue::Int(7L)),
-      ("tag", @driver.SqlValue::Text("beta")),
-      ("amount", @driver.SqlValue::Decimal(st_dec("8.00"))),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j2")),
+        ("status", @driver.SqlValue::Text("queued_es")),
+        ("due_at_ms", @driver.SqlValue::Int(3000L)),
+        ("fence", @driver.SqlValue::Int(7L)),
+        ("tag", @driver.SqlValue::Text("beta")),
+        ("amount", @driver.SqlValue::Decimal(st_dec("8.00"))),
+      ]),
+    )
 
   clock.set(3000L)
   let outcomes = @async_computations.drain_due_triggers(controller)
@@ -1679,17 +1699,19 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
   )
 
   // 3. Failure backoff -> DeadLetter when target_interaction fails > max_retries (1)
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j_fail")),
-      ("status", @driver.SqlValue::Text("queued_inter")),
-      ("due_at_ms", @driver.SqlValue::Int(4000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("err")),
-      ("amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j_fail")),
+        ("status", @driver.SqlValue::Text("queued_inter")),
+        ("due_at_ms", @driver.SqlValue::Int(4000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("err")),
+        ("amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
+      ]),
+    )
   fail_next_interaction = true
   clock.set(4000L)
   let f1 = trig_engine.drain_due_triggers(controller)
@@ -1779,22 +1801,24 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
   let controller = @runtime.Controller::new(schema, driver, clock~)
-  controller.register_computation(rt_handle)
+  controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
   controller.setup()
 
   // Path A: ManualClock advance (effective_now == controller.now_ms())
-  let _ = controller.create_fact(
-    "Subscription",
-    Map([
-      ("id", @driver.SqlValue::Text("sub_clock")),
-      ("trial_end_ms", @driver.SqlValue::Int(5000L)),
-      ("grace_end_ms", @driver.SqlValue::Int(9000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("cancelled", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscription",
+      Map([
+        ("id", @driver.SqlValue::Text("sub_clock")),
+        ("trial_end_ms", @driver.SqlValue::Int(5000L)),
+        ("grace_end_ms", @driver.SqlValue::Int(9000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("cancelled", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1806,7 +1830,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("trial")),
   )
   let rt_t1 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap()
   assert_eq(
     rt_t1.trigger_kind,
@@ -1830,7 +1854,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("grace")),
   )
   let rt_t2 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap()
   assert_eq(rt_t2.status, @async_computations.ScheduledTriggerStatus::Pending)
   assert_eq(rt_t2.due_at_ms, 9000L)
@@ -1851,23 +1875,25 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
 
   // Path B: Explicit `now_ms=Some(...)` while ManualClock stays FIXED at 10000L!
   clock.set(10000L)
-  let _ = controller.create_fact(
-    "Subscription",
-    Map([
-      ("id", @driver.SqlValue::Text("sub_explicit")),
-      ("trial_end_ms", @driver.SqlValue::Int(15000L)),
-      ("grace_end_ms", @driver.SqlValue::Int(20000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("cancelled", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscription",
+      Map([
+        ("id", @driver.SqlValue::Text("sub_explicit")),
+        ("trial_end_ms", @driver.SqlValue::Int(15000L)),
+        ("grace_end_ms", @driver.SqlValue::Int(20000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("cancelled", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1895,7 +1921,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("grace")),
   )
   let rt_b2 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_explicit")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_explicit"))
     .unwrap()
   assert_eq(rt_b2.status, @async_computations.ScheduledTriggerStatus::Pending)
   assert_eq(rt_b2.due_at_ms, 20000L)
@@ -1918,7 +1944,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_explicit")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_explicit"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
@@ -1931,30 +1957,34 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   assert_true(ob_stage.length() >= 4)
 
   // Path C: `on_schedule_timer(..., cancel=true)` cancels pending timer atomically
-  let _ = controller.create_fact(
-    "Subscription",
-    Map([
-      ("id", @driver.SqlValue::Text("sub_cancel")),
-      ("trial_end_ms", @driver.SqlValue::Int(25000L)),
-      ("grace_end_ms", @driver.SqlValue::Int(30000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("cancelled", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscription",
+      Map([
+        ("id", @driver.SqlValue::Text("sub_cancel")),
+        ("trial_end_ms", @driver.SqlValue::Int(25000L)),
+        ("grace_end_ms", @driver.SqlValue::Int(30000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("cancelled", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_cancel")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_cancel"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Pending,
   )
-  let _ = controller.update_fact(
-    "Subscription",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sub_cancel")),
-    Map([("cancelled", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Subscription",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sub_cancel")),
+      Map([("cancelled", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_cancel")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_cancel"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
@@ -1984,16 +2014,18 @@ async fn run_c02_06_concurrent_drain_suite(
   // Seed `total_items` due Hold records
   for i = 0; i < total_items; i = i + 1 {
     let hid = "ch_" + i.to_string()
-    let _ = controller.create_fact(
-      "Hold",
-      Map([
-        ("id", @driver.SqlValue::Text(hid)),
-        ("account_id", @driver.SqlValue::Text("acc_conc")),
-        ("initial_amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
-        ("due_at_ms", @driver.SqlValue::Int(2000L + i.to_int64())),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Hold",
+        Map([
+          ("id", @driver.SqlValue::Text(hid)),
+          ("account_id", @driver.SqlValue::Text("acc_conc")),
+          ("initial_amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
+          ("due_at_ms", @driver.SqlValue::Int(2000L + i.to_int64())),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
   }
 
   clock.set(5000L)
@@ -2064,16 +2096,18 @@ async fn run_c02_06_concurrent_drain_suite(
   let exp_count = 12
   for i = 0; i < exp_count; i = i + 1 {
     let hid = "exp_" + i.to_string()
-    let _ = controller.create_fact(
-      "Hold",
-      Map([
-        ("id", @driver.SqlValue::Text(hid)),
-        ("account_id", @driver.SqlValue::Text("acc_conc")),
-        ("initial_amount", @driver.SqlValue::Decimal(st_dec("2.00"))),
-        ("due_at_ms", @driver.SqlValue::Int(6000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Hold",
+        Map([
+          ("id", @driver.SqlValue::Text(hid)),
+          ("account_id", @driver.SqlValue::Text("acc_conc")),
+          ("initial_amount", @driver.SqlValue::Decimal(st_dec("2.00"))),
+          ("due_at_ms", @driver.SqlValue::Int(6000L)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     // Simulate crashed worker holding an expired lease (`lease_expires_at_ms = 6500 <= 7000`)
     let d = driver.dialect()
     let upd_sql = "UPDATE " +
@@ -2163,16 +2197,18 @@ async fn run_c02_06_concurrent_drain_suite(
   }
 
   // Also test explicit `reclaim_expired_leases` API directly
-  let _ = controller.create_fact(
-    "Hold",
-    Map([
-      ("id", @driver.SqlValue::Text("exp_api")),
-      ("account_id", @driver.SqlValue::Text("acc_conc")),
-      ("initial_amount", @driver.SqlValue::Decimal(st_dec("3.00"))),
-      ("due_at_ms", @driver.SqlValue::Int(8000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Hold",
+      Map([
+        ("id", @driver.SqlValue::Text("exp_api")),
+        ("account_id", @driver.SqlValue::Text("acc_conc")),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("3.00"))),
+        ("due_at_ms", @driver.SqlValue::Int(8000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let d = driver.dialect()
   let _ = driver.execute(
     "UPDATE " +
@@ -2368,14 +2404,13 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
   )
   let rt_handle = SubscriptionRealTimeHandle::new()
   let controller = @runtime.Controller::new(schema, driver, clock~)
-  controller.register_computation(rt_handle)
+  controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Reminder",
-    Map([("id", @driver.SqlValue::Text("rem1"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Reminder", Map([("id", @driver.SqlValue::Text("rem1"))]))
   // Fire #1 at t = 5000 -> fire_count=1, due_at_ms=8000, fee=1.25, trigger RE-ARMED to Pending!
   let o1 = @async_computations.drain_due_triggers(
     controller,
@@ -2431,26 +2466,30 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
   )
 
   // 2. RealTime stale fence & deleted host guards -> StaleFenceSkipped with zero side effects
-  let _ = controller.create_fact(
-    "Subscription",
-    Map([
-      ("id", @driver.SqlValue::Text("sub_stale")),
-      ("trial_end_ms", @driver.SqlValue::Int(20000L)),
-      ("grace_end_ms", @driver.SqlValue::Int(25000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("cancelled", @driver.SqlValue::Bool(false)),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Subscription",
-    Map([
-      ("id", @driver.SqlValue::Text("sub_deleted")),
-      ("trial_end_ms", @driver.SqlValue::Int(20000L)),
-      ("grace_end_ms", @driver.SqlValue::Int(25000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("cancelled", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscription",
+      Map([
+        ("id", @driver.SqlValue::Text("sub_stale")),
+        ("trial_end_ms", @driver.SqlValue::Int(20000L)),
+        ("grace_end_ms", @driver.SqlValue::Int(25000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("cancelled", @driver.SqlValue::Bool(false)),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscription",
+      Map([
+        ("id", @driver.SqlValue::Text("sub_deleted")),
+        ("trial_end_ms", @driver.SqlValue::Int(20000L)),
+        ("grace_end_ms", @driver.SqlValue::Int(25000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("cancelled", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   // Directly bump fence on `sub_stale` and delete `sub_deleted` in DB (simulating concurrent race)
   let d = driver.dialect()
   let _ = driver.execute(
@@ -2663,16 +2702,18 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
   controller.setup()
 
   // Test 1: Combo 1 (on_due_patches + target_interaction fails once, then retries & succeeds!)
-  let _ = controller.create_fact(
-    "ComboOrder",
-    Map([
-      ("id", @driver.SqlValue::Text("co1")),
-      ("lane", @driver.SqlValue::Text("a")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("t1")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ComboOrder",
+      Map([
+        ("id", @driver.SqlValue::Text("co1")),
+        ("lane", @driver.SqlValue::Text("a")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("t1")),
+      ]),
+    )
   let r1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
   assert_eq(r1.length(), 1)
   match r1[0] {
@@ -2735,17 +2776,19 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
 
   // Test 2: Combo 2 (target_interaction succeeds & mutates host out of match_exp,
   // then target_event_source fails on attempt 1 -> retry MUST NOT re-run target_interaction!)
-  let _ = controller.create_fact(
-    "ComboOrder",
-    Map([
-      ("id", @driver.SqlValue::Text("co2")),
-      ("lane", @driver.SqlValue::Text("b")),
-      ("stage_b", @driver.SqlValue::Text("pending_b")),
-      ("due_at_ms", @driver.SqlValue::Int(6000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("t2")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ComboOrder",
+      Map([
+        ("id", @driver.SqlValue::Text("co2")),
+        ("lane", @driver.SqlValue::Text("b")),
+        ("stage_b", @driver.SqlValue::Text("pending_b")),
+        ("due_at_ms", @driver.SqlValue::Int(6000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("t2")),
+      ]),
+    )
   // Force ComboAuditEs creation to fail on attempt 1 by passing a duplicate/bad or failing after_dispatch?
   // Register an after_dispatch on ComboAuditEs that fails once!
   let mut fail_es_once = true
@@ -2877,30 +2920,36 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
   trig_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_vip")),
-      ("tier", @driver.SqlValue::Text("vip")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_free")),
-      ("tier", @driver.SqlValue::Text("free")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_vip")),
+        ("tier", @driver.SqlValue::Text("vip")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_free")),
+        ("tier", @driver.SqlValue::Text("free")),
+      ]),
+    )
 
   // 1. Create Task under VIP org -> trigger MUST be registered immediately in same tx!
-  let _ = controller.create_fact(
-    "RelTask",
-    Map([
-      ("id", @driver.SqlValue::Text("t_vip")),
-      ("org", @driver.SqlValue::Text("o_vip")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RelTask",
+      Map([
+        ("id", @driver.SqlValue::Text("t_vip")),
+        ("org", @driver.SqlValue::Text("o_vip")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ]),
+    )
   let tv = trig_engine
     .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
     .unwrap()
@@ -2908,25 +2957,29 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
   assert_eq(tv.due_at_ms, 5000L)
 
   // 2. Create Task under FREE org -> trigger must NOT be registered
-  let _ = controller.create_fact(
-    "RelTask",
-    Map([
-      ("id", @driver.SqlValue::Text("t_free")),
-      ("org", @driver.SqlValue::Text("o_free")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RelTask",
+      Map([
+        ("id", @driver.SqlValue::Text("t_free")),
+        ("org", @driver.SqlValue::Text("o_free")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ]),
+    )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:vip_task_expire:t_free"),
     None,
   )
 
   // 3. Reassign t_free.org from o_free -> o_vip: trigger registered!
-  let _ = controller.update_fact(
-    "RelTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_free")),
-    Map([("org", @driver.SqlValue::Text("o_vip"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RelTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_free")),
+      Map([("org", @driver.SqlValue::Text("o_vip"))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "spec:vip_task_expire:t_free")
@@ -2935,11 +2988,13 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
   )
 
   // 4. Reassign t_vip.org from o_vip -> o_free: trigger cancelled!
-  let _ = controller.update_fact(
-    "RelTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
-    Map([("org", @driver.SqlValue::Text("o_free"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RelTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
+      Map([("org", @driver.SqlValue::Text("o_free"))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
@@ -2948,11 +3003,13 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
   )
 
   // 5. Upgrade o_free.tier from "free" -> "vip": t_vip (linked to o_free) re-registers!
-  let _ = controller.update_fact(
-    "Org",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_free")),
-    Map([("tier", @driver.SqlValue::Text("vip"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Org",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_free")),
+      Map([("tier", @driver.SqlValue::Text("vip"))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
@@ -2977,11 +3034,13 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     }
   }
   // Updating unrelated `note` on fired task must NOT resurrect trigger!
-  let _ = controller.update_fact(
-    "RelTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
-    Map([("note", @driver.SqlValue::Text("post-fire-note"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RelTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
+      Map([("note", @driver.SqlValue::Text("post-fire-note"))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
@@ -3083,41 +3142,53 @@ async fn run_c02_external_process_timeout_suite(
   controller.setup()
 
   // Seed 3 hosts directly via storage (bypassing DerivedFieldGuard on attempt_fence for direct timeout tests)
-  let _ = controller.storage.create(
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_hit")),
-      ("status", @driver.SqlValue::Text("queued")),
-      ("attempt_fence", @driver.SqlValue::Int(2L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("15.50"))),
-    ]),
-    [],
-  )
-  let _ = controller.storage.create(
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_stale")),
-      ("status", @driver.SqlValue::Text("queued")),
-      ("attempt_fence", @driver.SqlValue::Int(3L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("20.00"))),
-    ]),
-    [],
-  )
-  let _ = controller.storage.create(
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_settled")),
-      ("status", @driver.SqlValue::Text("completed")),
-      ("attempt_fence", @driver.SqlValue::Int(2L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("0.00"))),
-    ]),
-    [],
-  )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_hit")),
+        ("status", @driver.SqlValue::Text("queued")),
+        ("attempt_fence", @driver.SqlValue::Int(2L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("15.50"))),
+      ]),
+      [],
+    )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_stale")),
+        ("status", @driver.SqlValue::Text("queued")),
+        ("attempt_fence", @driver.SqlValue::Int(3L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("20.00"))),
+      ]),
+      [],
+    )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_settled")),
+        ("status", @driver.SqlValue::Text("completed")),
+        ("attempt_fence", @driver.SqlValue::Int(2L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("0.00"))),
+      ]),
+      [],
+    )
   // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_
-  controller.storage.set_global_value(
+  controller
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "__axiom_ep_settled__:render_video:rj_settled",
     @driver.SqlValue::Text("2:completed"),
@@ -3339,6 +3410,26 @@ async test "ScheduledTriggerKind::ExternalProcessTimeout drain_due_triggers hit/
 }
 
 ///|
+/// Whether the dictionary has the progress row an older version kept for the
+/// first attempt of a trigger. No access by key reads one.
+async fn progress_kept(
+  driver : &@driver.DatabaseDriver,
+  trigger_id : Int64,
+) -> Bool raise Error {
+  !driver
+  .query(
+    "SELECT 1 FROM \"_RealDictionary_\" WHERE \"key\" = " +
+    driver.dialect().placeholder(1),
+    [
+      @driver.SqlValue::Text(
+        "__axiom_st_prog__:" + trigger_id.to_string() + ":1",
+      ),
+    ],
+  )
+  .is_empty()
+}
+
+///|
 async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
@@ -3501,23 +3592,27 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
       ("o_c", "t_c", "mode_c", 7000L),
     ] {
     let (oid, tid, mode, due) = pair
-    let _ = controller.create_fact(
-      "B4Org",
-      Map([
-        ("id", @driver.SqlValue::Text(oid)),
-        ("tier", @driver.SqlValue::Text("vip")),
-      ]),
-    )
-    let _ = controller.create_fact(
-      "B4Task",
-      Map([
-        ("id", @driver.SqlValue::Text(tid)),
-        ("status", @driver.SqlValue::Text(mode)),
-        ("org", @driver.SqlValue::Text(oid)),
-        ("due_at_ms", @driver.SqlValue::Int(due)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B4Org",
+        Map([
+          ("id", @driver.SqlValue::Text(oid)),
+          ("tier", @driver.SqlValue::Text("vip")),
+        ]),
+      )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B4Task",
+        Map([
+          ("id", @driver.SqlValue::Text(tid)),
+          ("status", @driver.SqlValue::Text(mode)),
+          ("org", @driver.SqlValue::Text(oid)),
+          ("due_at_ms", @driver.SqlValue::Int(due)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
   }
 
   // Variant A at t = 5000: target_interaction updates B4Org.tier="free", then on_due_patches MUST run!
@@ -3552,10 +3647,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     @async_computations.ScheduledTriggerStatus::Fired,
   )
   // Progress key in _RealDictionary_ must NOT be leaked!
-  let prog_a = controller.get_global_value(
-    "__axiom_st_prog__:" + ta_id.to_string() + ":1",
-  )
-  assert_true(prog_a is None || prog_a == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, ta_id))
 
   // Variant B at t = 6000: target_interaction only (no on_due_patches), updates B4Org.tier="free" -> Fired!
   let out_b = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
@@ -3623,10 +3715,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
-  let prog_c = controller.get_global_value(
-    "__axiom_st_prog__:" + tc_id.to_string() + ":1",
-  )
-  assert_true(prog_c is None || prog_c == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, tc_id))
 }
 
 ///|
@@ -3840,17 +3929,21 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
         )
         assert_true(ok)
       } else if action_mode == "ext_host_update" {
-        let _ = controller.update_fact(
-          "B5Order",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-          Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
-        )
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "B5Order",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
+          )
       } else if action_mode == "ext_rel_update" {
-        let _ = controller.update_fact(
-          "B5Org",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_b5")),
-          Map([("tier", @driver.SqlValue::Text("free"))]),
-        )
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "B5Org",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_b5")),
+            Map([("tier", @driver.SqlValue::Text("free"))]),
+          )
       }
     }
     raise @runtime.RuntimeError::ActionFailed(
@@ -3860,26 +3953,30 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
   })
   controller.setup()
 
-  let _ = controller.create_fact(
-    "B5Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_b5")),
-      ("tier", @driver.SqlValue::Text("vip")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B5Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_b5")),
+        ("tier", @driver.SqlValue::Text("vip")),
+      ]),
+    )
 
   // Case 0 (SQLite + real PG): External `cancel_trigger` runs outside any tx after Stage 1,
   // then Stage 2 fails -> Cancelled MUST NOT be resurrected to Pending and progress key cleaned!
-  let _ = controller.create_fact(
-    "B5Order",
-    Map([
-      ("id", @driver.SqlValue::Text("ord_two_stage")),
-      ("status", @driver.SqlValue::Text("two_stage")),
-      ("org", @driver.SqlValue::Text("o_b5")),
-      ("due_at_ms", @driver.SqlValue::Int(4500L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B5Order",
+      Map([
+        ("id", @driver.SqlValue::Text("ord_two_stage")),
+        ("status", @driver.SqlValue::Text("two_stage")),
+        ("org", @driver.SqlValue::Text("o_b5")),
+        ("due_at_ms", @driver.SqlValue::Int(4500L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let ts_id = trig_engine
     .find_trigger_by_key(driver, "spec:b5_two_stage_cancel:ord_two_stage")
     .unwrap().id
@@ -3892,10 +3989,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     .unwrap()
   assert_eq(t0.status, @async_computations.ScheduledTriggerStatus::Cancelled)
   assert_eq(t0.attempts, 0)
-  let prog0 = controller.get_global_value(
-    "__axiom_st_prog__:" + ts_id.to_string() + ":1",
-  )
-  assert_true(prog0 is None || prog0 == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, ts_id))
   assert_eq(
     trig_engine.drain_due_triggers(controller, now_ms=Some(9000L)).length(),
     0,
@@ -3903,16 +3997,18 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
   if use_concurrent_external_tx {
     // Case 1 (Real PG multi-connection): External `cancel_trigger` concurrently while Stage 1 fails!
-    let _ = controller.create_fact(
-      "B5Order",
-      Map([
-        ("id", @driver.SqlValue::Text("ord_cancel_api")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("org", @driver.SqlValue::Text("o_b5")),
-        ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B5Order",
+        Map([
+          ("id", @driver.SqlValue::Text("ord_cancel_api")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("org", @driver.SqlValue::Text("o_b5")),
+          ("due_at_ms", @driver.SqlValue::Int(5000L)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     action_mode = "cancel_api"
     let o1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
     assert_eq(o1.length(), 0)
@@ -3928,16 +4024,18 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
     // Case 2 (Real PG multi-connection): External concurrent tx updates host status="user_cancelled"
     // while `target_interaction` is in-flight and fails -> trigger MUST become Cancelled, NOT Pending!
-    let _ = controller.create_fact(
-      "B5Order",
-      Map([
-        ("id", @driver.SqlValue::Text("ord_ext_host")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("org", @driver.SqlValue::Text("o_b5")),
-        ("due_at_ms", @driver.SqlValue::Int(6000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B5Order",
+        Map([
+          ("id", @driver.SqlValue::Text("ord_ext_host")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("org", @driver.SqlValue::Text("o_b5")),
+          ("due_at_ms", @driver.SqlValue::Int(6000L)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     action_mode = "ext_host_update"
     let o2 = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
     assert_eq(o2.length(), 0)
@@ -3953,16 +4051,18 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
     // Case 3 (Real PG multi-connection): External concurrent tx updates related Org.tier="free"
     // while relation-path trigger's `target_interaction` is in-flight and fails -> Cancelled, NOT Pending!
-    let _ = controller.create_fact(
-      "B5Order",
-      Map([
-        ("id", @driver.SqlValue::Text("ord_ext_rel")),
-        ("status", @driver.SqlValue::Text("vip_act")),
-        ("org", @driver.SqlValue::Text("o_b5")),
-        ("due_at_ms", @driver.SqlValue::Int(7000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B5Order",
+        Map([
+          ("id", @driver.SqlValue::Text("ord_ext_rel")),
+          ("status", @driver.SqlValue::Text("vip_act")),
+          ("org", @driver.SqlValue::Text("o_b5")),
+          ("due_at_ms", @driver.SqlValue::Int(7000L)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     action_mode = "ext_rel_update"
     let o3 = trig_engine.drain_due_triggers(controller, now_ms=Some(7000L))
     assert_eq(o3.length(), 0)
@@ -4276,14 +4376,16 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   controller.setup()
 
   // --- Scenario 1: Leave match_exp (Cancelled) -> re-enter & re-arm (VERIFIER-C4-PROBE-1) ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j1")),
-      ("status", @driver.SqlValue::Text("s1_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j1")),
+        ("status", @driver.SqlValue::Text("s1_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ]),
+    )
   fail_es_remaining = 1
   let o1_a = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
   assert_eq(o1_a.length(), 1)
@@ -4294,23 +4396,27 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(es_calls.get("j1"), None)
 
   // Host leaves match_exp -> Cancelled, then re-enters with new due_at_ms -> Pending(attempts=0)
-  let _ = controller.update_fact(
-    "B6Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
-    Map([("status", @driver.SqlValue::Text("paused"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
+      Map([("status", @driver.SqlValue::Text("paused"))]),
+    )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:b6_leave_rearm:j1").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
-  let _ = controller.update_fact(
-    "B6Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
-    Map([
-      ("status", @driver.SqlValue::Text("s1_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(8000L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
+      Map([
+        ("status", @driver.SqlValue::Text("s1_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(8000L)),
+      ]),
+    )
   let t1_rearmed = trig_engine
     .find_trigger_by_key(driver, "spec:b6_leave_rearm:j1")
     .unwrap()
@@ -4328,15 +4434,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(es_calls.get("j1"), Some(1))
 
   // --- Scenario 2: Explicit cancel_trigger -> re-arm with unchanged fence ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j2")),
-      ("status", @driver.SqlValue::Text("s2_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j2")),
+        ("status", @driver.SqlValue::Text("s2_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   // Stage 1 succeeds, then Step 3 (on_due_patches tx) fails once via FailingOnceBeforeCommitHook!
   // Note: Stage 1 is a dispatch with no mutations, so before_commit runs only on Step 3 patch tx!
   fail_before_commit_hook.remaining_failures = 1
@@ -4370,11 +4478,13 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   )
 
   // Re-arm with new due_at_ms (same fence = 1!)
-  let _ = controller.update_fact(
-    "B6Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j2")),
-    Map([("due_at_ms", @driver.SqlValue::Int(8500L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j2")),
+      Map([("due_at_ms", @driver.SqlValue::Int(8500L))]),
+    )
   let o2_b = trig_engine.drain_due_triggers(controller, now_ms=Some(8500L))
   assert_eq(o2_b.length(), 1)
   assert_true(o2_b[0] is @async_computations.DrainTriggerOutcome::Fired(..))
@@ -4389,15 +4499,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(j2_done.get("note"), Some(@driver.SqlValue::Text("s2-done")))
 
   // --- Scenario 3a: Direct due_at_ms postponement re-arm (VERIFIER-C4-PROBE-4) ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j3a")),
-      ("status", @driver.SqlValue::Text("s3a_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j3a")),
+        ("status", @driver.SqlValue::Text("s3a_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   fail_es_remaining = 1
   let o3a_1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
   assert_eq(o3a_1.length(), 1)
@@ -4407,11 +4519,13 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(notify_calls.get("j3a"), Some(1))
 
   // Directly postpone due_at_ms without leaving match_exp or cancelling
-  let _ = controller.update_fact(
-    "B6Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3a")),
-    Map([("due_at_ms", @driver.SqlValue::Int(9000L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3a")),
+      Map([("due_at_ms", @driver.SqlValue::Int(9000L))]),
+    )
   let t3a_mid = trig_engine
     .find_trigger_by_key(driver, "spec:b6_postpone_ie:j3a")
     .unwrap()
@@ -4425,14 +4539,16 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(es_calls.get("j3a"), Some(1))
 
   // --- Scenario 3b: Direct due_at_ms postponement on target_event_source + on_due_patches ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j3b")),
-      ("status", @driver.SqlValue::Text("s3b_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j3b")),
+        ("status", @driver.SqlValue::Text("s3b_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ]),
+    )
   // Stage 1 (B6AuditEs) commits -> before_commit runs once for B6AuditEs event creation,
   // then Step 3 (on_due_patches) runs before_commit a 2nd time!
   // Use after_commit_cb_hook on B6AuditEs to arm fail_before_commit_hook for Step 3!
@@ -4451,11 +4567,13 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     o3b_1[0] is @async_computations.DrainTriggerOutcome::FailedRetry(..),
   )
   assert_eq(es_calls.get("j3b"), Some(1))
-  let _ = controller.update_fact(
-    "B6Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3b")),
-    Map([("due_at_ms", @driver.SqlValue::Int(9500L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3b")),
+      Map([("due_at_ms", @driver.SqlValue::Int(9500L))]),
+    )
   let o3b_2 = trig_engine.drain_due_triggers(controller, now_ms=Some(9500L))
   assert_eq(o3b_2.length(), 1)
   assert_true(o3b_2[0] is @async_computations.DrainTriggerOutcome::Fired(..))
@@ -4471,15 +4589,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
 
   // --- Scenario 4a: Expired lease reclaimed by Worker B advancing Stage 1; late Worker A enters
   // record_trigger_failure (!lease_ok) and MUST NOT wipe Worker B's progress! ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j4a")),
-      ("status", @driver.SqlValue::Text("s4a_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j4a")),
+        ("status", @driver.SqlValue::Text("s4a_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   // Worker A claims j4a at t = 5000 with lease_timeout_ms = 500 (expires at 5500).
   // In Stage 1 after_commit (outside tx): Worker B reclaims at t = 5600, runs Stage 1
   // (persisting inter_done=true) and fails Stage 2 once (leaving Pending with inter_done=true).
@@ -4552,15 +4672,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
 
   // --- Scenario 4b: Late Worker A reaches Step 3 finalize (!lease_ok) AFTER Worker B reclaimed
   // expired lease and advanced Stage 1 -> Step 3 MUST NOT wipe Worker B's progress! ---
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j4b")),
-      ("status", @driver.SqlValue::Text("s4b_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j4b")),
+        ("status", @driver.SqlValue::Text("s4b_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   // Worker A runs Stage 1 (B6Notify -> inter_done=true) then Stage 2 (B6AuditEs).
   // After B6Notify's after_commit, arm callback for B6AuditEs's after_commit (right before Step 3!).
   after_commit_cb_hook.armed = true
@@ -4619,15 +4741,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
 
   // --- Scenario 4c (PG multi-connection): Active `Leased` Worker B protected from late Worker A ---
   if use_concurrent_pg {
-    let _ = controller.create_fact(
-      "B6Job",
-      Map([
-        ("id", @driver.SqlValue::Text("j4c")),
-        ("status", @driver.SqlValue::Text("s4b_armed")),
-        ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "B6Job",
+        Map([
+          ("id", @driver.SqlValue::Text("j4c")),
+          ("status", @driver.SqlValue::Text("s4b_armed")),
+          ("due_at_ms", @driver.SqlValue::Int(5000L)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     // Worker A runs Stage 1 -> inter_done=true -> runs Stage 2 -> right before Step 3,
     // simulate Worker B actively holding `status='leased', lease_owner='worker_b'`!
     after_commit_cb_hook.armed = true
@@ -4713,15 +4837,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
 
   // Same `lease_owner` ("default-timer-worker") reclaims expired lease and advances Stage 1;
   // late first call MUST still lose its lease via `lease_expires_at_ms` fencing token!
-  let _ = controller.create_fact(
-    "B6Job",
-    Map([
-      ("id", @driver.SqlValue::Text("j4d")),
-      ("status", @driver.SqlValue::Text("s4b_armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j4d")),
+        ("status", @driver.SqlValue::Text("s4b_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   after_commit_cb_hook.armed = true
   after_commit_cb_hook.skip_next = 0
   after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {

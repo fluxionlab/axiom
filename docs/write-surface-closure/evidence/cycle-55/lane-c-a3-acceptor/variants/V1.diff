@@ -1,0 +1,14 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 7332a767..0322ac37 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -1220,9 +1220,6 @@ pub async fn ComputationContext::create_owned_relation(
+   let properties = properties.copy()
+   let record = written => self.report_write(written, emitted)
+   self.write(record, async fn(tx, written) raise RuntimeError {
+-    self.authorize_write(
+-      RelationLinks(relation=relation_name, columns=given_columns(properties)),
+-    )
+     insert_relation_link_in_tx(
+       self.storage,
+       tx,

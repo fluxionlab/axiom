@@ -45,12 +45,22 @@ fn build_row_locking_test_schema() -> @core.Schema raise @core.SchemaError {
     ),
     visibility=@core.InteractionVisibility::Public,
   )
+  // Takes no lock itself: what keeps its updates from being lost are the locks
+  // the business transaction around it has.
+  let bump = @core.Interaction::new(
+    name="BumpUnlocked",
+    action=@core.Action::new(
+      "bump_unlocked",
+      kind=@core.ActionKind::Custom("bump_unlocked"),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
   @core.Schema::compile([
     @core.SchemaModule::new(
       "row_locking_mod",
       entities=[child_ent, parent_ent, active_child_view],
       relations=[parent_children],
-      interactions=[lock_action],
+      interactions=[lock_action, bump],
     ),
   ])
 }
@@ -61,7 +71,7 @@ async fn run_row_locking_parity_suite(drv : &@driver.DatabaseDriver) -> Unit {
   let ctrl = @runtime.Controller::new(schema, drv)
 
   // Verify topological order puts ZParent before AChild despite alphabetical & declaration order
-  let topo = ctrl.storage.entity_creation_order()
+  let topo = ctrl.storage(@kernel.Cap::mint()).entity_creation_order()
   let mut idx_parent = -1
   let mut idx_child = -1
   for i = 0; i < topo.length(); i = i + 1 {
@@ -150,45 +160,40 @@ async fn run_row_locking_parity_suite(drv : &@driver.DatabaseDriver) -> Unit {
 
   ctrl.setup()
 
-  let _ = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::default(),
-    async fn(bt) {
-      let _ = bt.create_fact(
-        "ZParent",
-        Map([
-          ("id", @driver.SqlValue::Text("p1")),
-          ("name", @driver.SqlValue::Text("parent1")),
-          ("counter", @driver.SqlValue::Int(0L)),
-        ]),
-      )
-      let _ = bt.create_fact(
-        "ZParent",
-        Map([
-          ("id", @driver.SqlValue::Text("p2")),
-          ("name", @driver.SqlValue::Text("parent2")),
-          ("counter", @driver.SqlValue::Int(0L)),
-        ]),
-      )
-      let _ = bt.create_fact(
-        "AChild",
-        Map([
-          ("id", @driver.SqlValue::Text("c1")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("counter", @driver.SqlValue::Int(0L)),
-          ("parent", @driver.SqlValue::Text("p1")),
-        ]),
-      )
-      let _ = bt.create_fact(
-        "AChild",
-        Map([
-          ("id", @driver.SqlValue::Text("c2")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("counter", @driver.SqlValue::Int(0L)),
-          ("parent", @driver.SqlValue::Text("p2")),
-        ]),
-      )
-      ()
-    },
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact(
+    "ZParent",
+    Map([
+      ("id", @driver.SqlValue::Text("p1")),
+      ("name", @driver.SqlValue::Text("parent1")),
+      ("counter", @driver.SqlValue::Int(0L)),
+    ]),
+  )
+  let _ = tw.create_fact(
+    "ZParent",
+    Map([
+      ("id", @driver.SqlValue::Text("p2")),
+      ("name", @driver.SqlValue::Text("parent2")),
+      ("counter", @driver.SqlValue::Int(0L)),
+    ]),
+  )
+  let _ = tw.create_fact(
+    "AChild",
+    Map([
+      ("id", @driver.SqlValue::Text("c1")),
+      ("status", @driver.SqlValue::Text("active")),
+      ("counter", @driver.SqlValue::Int(0L)),
+      ("parent", @driver.SqlValue::Text("p1")),
+    ]),
+  )
+  let _ = tw.create_fact(
+    "AChild",
+    Map([
+      ("id", @driver.SqlValue::Text("c2")),
+      ("status", @driver.SqlValue::Text("active")),
+      ("counter", @driver.SqlValue::Int(0L)),
+      ("parent", @driver.SqlValue::Text("p2")),
+    ]),
   )
 
   // 1. ActionWriteContext::lock_records returns deterministic topological + id-ascending order
@@ -339,47 +344,73 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
       }
     })
 
+    ctrl.register_action("BumpUnlocked", async fn(wctx, _ctx) {
+      for pid in ["p1", "p2"] {
+        let p = wctx
+          .find_one(
+            "ZParent",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+          )
+          .unwrap()
+        let cur = p.get("counter").unwrap().as_int().unwrap()
+        let _ = wctx.update_fact(
+          "ZParent",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+          Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+        )
+      }
+      for cid in ["c1", "c2"] {
+        let c = wctx
+          .find_one(
+            "AChild",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+          )
+          .unwrap()
+        let cur = c.get("counter").unwrap().as_int().unwrap()
+        let _ = wctx.update_fact(
+          "AChild",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+          Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+        )
+      }
+    })
+
     ctrl.setup()
 
-    let _ = ctrl.run_in_business_transaction(
-      @runtime.BusinessTransactionOptions::default(),
-      async fn(bt) {
-        let _ = bt.create_fact(
-          "ZParent",
-          Map([
-            ("id", @driver.SqlValue::Text("p1")),
-            ("name", @driver.SqlValue::Text("parent1")),
-            ("counter", @driver.SqlValue::Int(0L)),
-          ]),
-        )
-        let _ = bt.create_fact(
-          "ZParent",
-          Map([
-            ("id", @driver.SqlValue::Text("p2")),
-            ("name", @driver.SqlValue::Text("parent2")),
-            ("counter", @driver.SqlValue::Int(0L)),
-          ]),
-        )
-        let _ = bt.create_fact(
-          "AChild",
-          Map([
-            ("id", @driver.SqlValue::Text("c1")),
-            ("status", @driver.SqlValue::Text("active")),
-            ("counter", @driver.SqlValue::Int(0L)),
-            ("parent", @driver.SqlValue::Text("p1")),
-          ]),
-        )
-        let _ = bt.create_fact(
-          "AChild",
-          Map([
-            ("id", @driver.SqlValue::Text("c2")),
-            ("status", @driver.SqlValue::Text("active")),
-            ("counter", @driver.SqlValue::Int(0L)),
-            ("parent", @driver.SqlValue::Text("p2")),
-          ]),
-        )
-        ()
-      },
+    let tw = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact(
+      "ZParent",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("name", @driver.SqlValue::Text("parent1")),
+        ("counter", @driver.SqlValue::Int(0L)),
+      ]),
+    )
+    let _ = tw.create_fact(
+      "ZParent",
+      Map([
+        ("id", @driver.SqlValue::Text("p2")),
+        ("name", @driver.SqlValue::Text("parent2")),
+        ("counter", @driver.SqlValue::Int(0L)),
+      ]),
+    )
+    let _ = tw.create_fact(
+      "AChild",
+      Map([
+        ("id", @driver.SqlValue::Text("c1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("counter", @driver.SqlValue::Int(0L)),
+        ("parent", @driver.SqlValue::Text("p1")),
+      ]),
+    )
+    let _ = tw.create_fact(
+      "AChild",
+      Map([
+        ("id", @driver.SqlValue::Text("c2")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("counter", @driver.SqlValue::Int(0L)),
+        ("parent", @driver.SqlValue::Text("p2")),
+      ]),
     )
 
     // 1. Verify BusinessTransactionScope::find_one(for_update=true) actually acquires PG FOR UPDATE
@@ -452,34 +483,10 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
             ])
             assert_eq(locked.length(), 4)
             @async.sleep(10)
-            for pid in ["p1", "p2"] {
-              let p = bt
-                .find_one(
-                  "ZParent",
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-                )
-                .unwrap()
-              let cur = p.get("counter").unwrap().as_int().unwrap()
-              let _ = bt.update_fact(
-                "ZParent",
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
-              )
-            }
-            for cid in ["c1", "c2"] {
-              let c = bt
-                .find_one(
-                  "AChild",
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-                )
-                .unwrap()
-              let cur = c.get("counter").unwrap().as_int().unwrap()
-              let _ = bt.update_fact(
-                "AChild",
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
-              )
-            }
+            let _ = bt.dispatch(
+              "BumpUnlocked",
+              @runtime.InteractionContext::new(),
+            )
             ()
           })
         })
@@ -493,34 +500,10 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
             ])
             assert_eq(locked.length(), 4)
             @async.sleep(10)
-            for pid in ["p1", "p2"] {
-              let p = bt
-                .find_one(
-                  "ZParent",
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-                )
-                .unwrap()
-              let cur = p.get("counter").unwrap().as_int().unwrap()
-              let _ = bt.update_fact(
-                "ZParent",
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
-              )
-            }
-            for cid in ["c1", "c2"] {
-              let c = bt
-                .find_one(
-                  "AChild",
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-                )
-                .unwrap()
-              let cur = c.get("counter").unwrap().as_int().unwrap()
-              let _ = bt.update_fact(
-                "AChild",
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
-              )
-            }
+            let _ = bt.dispatch(
+              "BumpUnlocked",
+              @runtime.InteractionContext::new(),
+            )
             ()
           })
         })
@@ -563,7 +546,8 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
 
     // Total increments: 6*2 + 4*2 = 20 on every parent and child row (0 lost updates, 0 deadlocks!)
     for pid in ["p1", "p2"] {
-      let p = ctrl.storage
+      let p = ctrl
+        .storage(@kernel.Cap::mint())
         .find_one(
           pg_drv,
           "ZParent",
@@ -573,7 +557,8 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
       assert_eq(p.get("counter"), Some(@driver.SqlValue::Int(20L)))
     }
     for cid in ["c1", "c2"] {
-      let c = ctrl.storage
+      let c = ctrl
+        .storage(@kernel.Cap::mint())
         .find_one(
           pg_drv,
           "AChild",

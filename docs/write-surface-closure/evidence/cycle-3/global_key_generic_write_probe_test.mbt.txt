@@ -1,0 +1,64 @@
+// Negative probe: can an interaction handler change a `_RealDictionary_` key
+// through the generic fact-write methods, which would emit a mutation event?
+
+///|
+async test "handler create_fact / update_fact on the dictionary table" {
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "gw_mod",
+      dictionaries=[
+        @axiom.RealDictionary::new("gw_base", @axiom.ScalarType::Int),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="Write",
+          action=@axiom.Action::new(
+            "Write",
+            kind=@axiom.ActionKind::Custom("Write"),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  let seen : Array[String] = []
+  ctrl.register_action("Write", async fn(wctx, _ictx) {
+    let c = try {
+      let _ = wctx.create_fact(
+        "_RealDictionary_",
+        Map([
+          ("key", @axiom.SqlValue::Text("gw_base")),
+          ("value", @axiom.SqlValue::Int(5L)),
+        ]),
+      )
+      "accepted"
+    } catch {
+      err => "rejected: " + @debug.to_string(err)
+    }
+    seen.push("create_fact on _RealDictionary_: " + c)
+    let u = try {
+      let _ = wctx.update_fact(
+        "_RealDictionary_",
+        @axiom.MatchExp::Eq("key", @axiom.SqlValue::Text("gw_base")),
+        Map([("value", @axiom.SqlValue::Int(6L))]),
+      )
+      "accepted"
+    } catch {
+      err => "rejected: " + @debug.to_string(err)
+    }
+    seen.push("update_fact on _RealDictionary_: " + u)
+  })
+  ctrl.setup()
+  let res = ctrl.dispatch("Write", @axiom.InteractionContext::new())
+  for s in seen {
+    println(s)
+  }
+  println("dispatch error=" + @debug.to_string(res.error))
+  println("gw_base after=" + @debug.to_string(ctrl.get_global_value("gw_base")))
+  driver.close()
+}

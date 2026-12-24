@@ -1,0 +1,115 @@
+# .mbti files: 10 src/async_computations/pkg.generated.mbti src/computations/pkg.generated.mbti src/core/pkg.generated.mbti src/driver/pkg.generated.mbti src/internal/kernel/pkg.generated.mbti src/migration/pkg.generated.mbti src/pkg.generated.mbti src/runtime/pkg.generated.mbti src/storage/pkg.generated.mbti src/write_model_prototype/pkg.generated.mbti
+HX-043	重裁	加闸	with_transaction	src/driver/pkg.generated.mbti:23; all with @kernel.Cap: True; root re-exports 0	OK
+HX-052	沿用	加闸	ComputationContext::new	not an M-03 row (decision: 照抄依据栏的处置（加能力参数）; 裁定步 不再裁定): not checked here
+HX-053	重裁	改为私有	Controller.storage	field lines in runtime .mbti: 0; accessor src/runtime/pkg.generated.mbti:439 has @kernel.Cap: True	OK
+HX-054	重裁	加闸	Controller::driver	src/runtime/pkg.generated.mbti:381; all with @kernel.Cap: True; root re-exports 0	OK
+HX-055	重裁	加闸	Controller::read_replica_driver	src/runtime/pkg.generated.mbti:408; all with @kernel.Cap: True; root re-exports 0	OK
+HX-059	沿用	加闸	Controller::run_in_retryable_framework_transaction	not an M-03 row (decision: 照抄依据栏的处置（加能力参数）; 裁定步 不再裁定): not checked here
+HX-060	沿用	删除	Controller::run_in_storage_transaction	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+HX-061	沿用	删除	StorageTransactionScope::run_in_business_transaction	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+HX-116	沿用	加闸	Controller::blob_store	src/runtime/pkg.generated.mbti:364; all with @kernel.Cap: True; root re-exports 0	OK
+HX-118	重裁	加闸	ERStorage::blob_store	src/storage/pkg.generated.mbti:252; all with @kernel.Cap: True; root re-exports 0	OK
+HX-119	沿用	加闸	ERStorage::ensure_blob_store	src/storage/pkg.generated.mbti:275; all with @kernel.Cap: True; root re-exports 0	OK
+HX-125	重裁	删除	Controller::set_blob_store	.mbti lines: 0	OK
+HX-126	重裁	删除	ERStorage::set_blob_store	.mbti lines: 0	OK
+HX-127	附加文件	加闸	Controller::storage	src/runtime/pkg.generated.mbti:439; all with @kernel.Cap: True; root re-exports 0	OK
+SC-010	重裁	加闸	定属主位置（ComputationContext::new）	not an M-03 row (decision: D-04 本提交上已知; 裁定步 M-04 末): not checked here
+SC-026	重裁	加闸	ComputationRegistry::register_handle	not an M-03 row (decision: D-11 (i); 裁定步 M-04 末): not checked here
+SC-031	重裁	加闸	Controller::register_computation	not an M-03 row (decision: D-11 (i); 裁定步 M-04 末): not checked here
+SC-037	重裁	加闸	Scheduler::new	not an M-03 row (decision: D-04 本提交上已知; 裁定步 M-04 末): not checked here
+SC-038	重裁	加闸	Scheduler::new_with_schema	not an M-03 row (decision: D-04 本提交上已知; 裁定步 M-04 末): not checked here
+SW-001	重裁	加闸	ERStorage::atomic_compare_and_set	src/storage/pkg.generated.mbti:242; all with @kernel.Cap: True; root re-exports 0	OK
+SW-002	重裁	加闸	ERStorage::atomic_compare_and_set_global	src/storage/pkg.generated.mbti:243; all with @kernel.Cap: True; root re-exports 0	OK
+SW-003	重裁	加闸	ERStorage::atomic_compare_and_set_global_in_tx	src/storage/pkg.generated.mbti:244; all with @kernel.Cap: True; root re-exports 0	OK
+SW-004	重裁	加闸	ERStorage::atomic_compare_and_set_in_tx	src/storage/pkg.generated.mbti:245; all with @kernel.Cap: True; root re-exports 0	OK
+SW-005	重裁	加闸	ERStorage::atomic_delta	src/storage/pkg.generated.mbti:246; all with @kernel.Cap: True; root re-exports 0	OK
+SW-006	重裁	加闸	ERStorage::atomic_delta_in_tx	src/storage/pkg.generated.mbti:247; all with @kernel.Cap: True; root re-exports 0	OK
+SW-007	重裁	加闸	ERStorage::atomic_increment	src/storage/pkg.generated.mbti:248; all with @kernel.Cap: True; root re-exports 0	OK
+SW-008	重裁	加闸	ERStorage::atomic_increment_global	src/storage/pkg.generated.mbti:249; all with @kernel.Cap: True; root re-exports 0	OK
+SW-009	重裁	加闸	ERStorage::atomic_increment_global_in_tx	src/storage/pkg.generated.mbti:250; all with @kernel.Cap: True; root re-exports 0	OK
+SW-010	重裁	加闸	ERStorage::atomic_increment_in_tx	src/storage/pkg.generated.mbti:251; all with @kernel.Cap: True; root re-exports 0	OK
+SW-011	重裁	加闸	ERStorage::claim_dispatch_idempotency_in_tx	src/storage/pkg.generated.mbti:253; all with @kernel.Cap: True; root re-exports 0	OK
+SW-012	重裁	加闸	ERStorage::compare_and_set_record	src/storage/pkg.generated.mbti:254; all with @kernel.Cap: True; root re-exports 0	OK
+SW-013	重裁	加闸	ERStorage::compare_and_set_record_in_tx	src/storage/pkg.generated.mbti:255; all with @kernel.Cap: True; root re-exports 0	OK
+SW-014	重裁	加闸	ERStorage::compare_and_set_relation	src/storage/pkg.generated.mbti:256; all with @kernel.Cap: True; root re-exports 0	OK
+SW-015	重裁	加闸	ERStorage::compare_and_set_relation_in_tx	src/storage/pkg.generated.mbti:257; all with @kernel.Cap: True; root re-exports 0	OK
+SW-016	重裁	加闸	ERStorage::create	src/storage/pkg.generated.mbti:261; all with @kernel.Cap: True; root re-exports 0	OK
+SW-017	重裁	加闸	ERStorage::create_batch	src/storage/pkg.generated.mbti:262; all with @kernel.Cap: True; root re-exports 0	OK
+SW-018	重裁	加闸	ERStorage::create_batch_in_tx	src/storage/pkg.generated.mbti:263; all with @kernel.Cap: True; root re-exports 0	OK
+SW-019	重裁	加闸	ERStorage::create_in_tx	src/storage/pkg.generated.mbti:264; all with @kernel.Cap: True; root re-exports 0	OK
+SW-020	重裁	加闸	ERStorage::create_relation	src/storage/pkg.generated.mbti:265; all with @kernel.Cap: True; root re-exports 0	OK
+SW-021	重裁	加闸	ERStorage::create_relation_in_tx	src/storage/pkg.generated.mbti:266; all with @kernel.Cap: True; root re-exports 0	OK
+SW-022	重裁	加闸	ERStorage::create_with_relations	src/storage/pkg.generated.mbti:267; all with @kernel.Cap: True; root re-exports 0	OK
+SW-023	重裁	加闸	ERStorage::create_with_relations_in_tx	src/storage/pkg.generated.mbti:268; all with @kernel.Cap: True; root re-exports 0	OK
+SW-024	重裁	加闸	ERStorage::delete	src/storage/pkg.generated.mbti:269; all with @kernel.Cap: True; root re-exports 0	OK
+SW-025	重裁	加闸	ERStorage::delete_beyond_cap_window_in_tx	src/storage/pkg.generated.mbti:270; all with @kernel.Cap: True; root re-exports 0	OK
+SW-026	重裁	加闸	ERStorage::delete_dispatch_idempotency_entries_in_tx	src/storage/pkg.generated.mbti:271; all with @kernel.Cap: True; root re-exports 0	OK
+SW-027	重裁	加闸	ERStorage::delete_in_tx	src/storage/pkg.generated.mbti:272; all with @kernel.Cap: True; root re-exports 0	OK
+SW-028	重裁	加闸	ERStorage::delete_relation	src/storage/pkg.generated.mbti:273; all with @kernel.Cap: True; root re-exports 0	OK
+SW-029	重裁	加闸	ERStorage::delete_relation_in_tx	src/storage/pkg.generated.mbti:274; all with @kernel.Cap: True; root re-exports 0	OK
+SW-030	重裁	加闸	ERStorage::ensure_record_by_key_in_tx	src/storage/pkg.generated.mbti:276; all with @kernel.Cap: True; root re-exports 0	OK
+SW-031	重裁	加闸	ERStorage::finish_dispatch_idempotency_in_tx	src/storage/pkg.generated.mbti:292; all with @kernel.Cap: True; root re-exports 0	OK
+SW-032	重裁	加闸	ERStorage::lock_global_key_in_tx	src/storage/pkg.generated.mbti:298; all with @kernel.Cap: True; root re-exports 0	OK
+SW-033	重裁	加闸	ERStorage::set_global_value	src/storage/pkg.generated.mbti:301; all with @kernel.Cap: True; root re-exports 0	OK
+SW-034	重裁	加闸	ERStorage::set_global_value_in_tx	src/storage/pkg.generated.mbti:302; all with @kernel.Cap: True; root re-exports 0	OK
+SW-035	重裁	加闸	ERStorage::update	src/storage/pkg.generated.mbti:304; all with @kernel.Cap: True; root re-exports 0	OK
+SW-036	重裁	加闸	ERStorage::update_in_tx	src/storage/pkg.generated.mbti:305; all with @kernel.Cap: True; root re-exports 0	OK
+SW-037	重裁	加闸	ERStorage::update_relation	src/storage/pkg.generated.mbti:306; all with @kernel.Cap: True; root re-exports 0	OK
+SW-038	重裁	加闸	ERStorage::update_relation_by_id	src/storage/pkg.generated.mbti:307; all with @kernel.Cap: True; root re-exports 0	OK
+SW-039	重裁	加闸	ERStorage::update_relation_by_id_in_tx	src/storage/pkg.generated.mbti:308; all with @kernel.Cap: True; root re-exports 0	OK
+SW-040	重裁	加闸	ERStorage::update_relation_in_tx	src/storage/pkg.generated.mbti:309; all with @kernel.Cap: True; root re-exports 0	OK
+SW-041	重裁	加闸	ERStorage::update_with_relations	src/storage/pkg.generated.mbti:310; all with @kernel.Cap: True; root re-exports 0	OK
+SW-042	重裁	加闸	ERStorage::update_with_relations_in_tx	src/storage/pkg.generated.mbti:311; all with @kernel.Cap: True; root re-exports 0	OK
+SW-043	重裁	加闸	ERStorage::upsert_by_key	src/storage/pkg.generated.mbti:312; all with @kernel.Cap: True; root re-exports 0	OK
+SW-044	重裁	加闸	ERStorage::upsert_by_key_in_tx	src/storage/pkg.generated.mbti:313; all with @kernel.Cap: True; root re-exports 0	OK
+TR-002	沿用	删除	ManagedRuntime::create_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-003	沿用	删除	ManagedRuntime::create_facts_batch	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-098	沿用	删除	TransactionalAuditContext::create_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-099	沿用	删除	TransactionalAuditContext::create_facts_batch	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-102	沿用	删除	BusinessTransactionScope::create_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-103	沿用	删除	BusinessTransactionScope::create_facts_batch	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-104	沿用	删除	BusinessTransactionScope::update_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-105	沿用	删除	BusinessTransactionScope::delete_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-106	沿用	删除	BusinessTransactionScope::create_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-107	沿用	删除	BusinessTransactionScope::update_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-108	沿用	删除	BusinessTransactionScope::delete_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-109	沿用	删除	StorageTransactionScope::create_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-110	沿用	删除	StorageTransactionScope::create_facts_batch	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-124	重裁	加闸	Controller::propagate_mutations_in_tx	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-125	重裁	加闸	Controller::propagate_mutations_with_phase1_in_tx	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-126	重裁	加闸	Controller::notify_before_commit_in_tx	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-133	沿用	删除	Controller::create_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-134	沿用	删除	Controller::create_facts_batch	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-135	沿用	删除	Controller::update_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-136	沿用	删除	Controller::delete_fact	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-137	沿用	删除	Controller::create_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-138	沿用	删除	Controller::update_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-139	沿用	删除	Controller::delete_relation	not an M-03 row (decision: 照抄归类栏; 裁定步 不再裁定): not checked here
+TR-140	重裁	加闸	Controller::claim_idempotency_in_tx	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-141	重裁	加闸	Controller::finish_idempotency_in_tx	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-147	重裁	加闸	ComputationContext::set_internal_state	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-158	重裁	加闸	ComputationContext::ensure_group_host_by_key	not an M-03 row (decision: D-11 (iv); 裁定步 M-04 末): not checked here
+TR-165	重裁	加闸	Scheduler::initialize_all_with_async_hooks	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-166	重裁	加闸	Scheduler::initialize_all	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-167	重裁	加闸	Scheduler::propagate_with_async_hooks	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+TR-168	重裁	加闸	Scheduler::propagate	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
+M-03 rows checked 54 of 54 ; failures 0
+
+## contract 1 B (3a): rows with disposition 保留
+HX-001	AsyncCleanupHookContext.storage	M-04 末	premise text: SW-001–SW-044 加闸，M-03
+    premise rows landed in M-03 (checked above, failures 0): 44 (SW-001–SW-044); premise rows landing later: none
+    member present and without @kernel.Cap: True (src/async_computations/pkg.generated.mbti:54 `storage : @storage.ERStorage`)
+    OK
+HX-058	Controller::register_transactional_audit_callback	M-06 末	premise text: TR-098、TR-099 删除，M-06
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: TR-098 TR-099
+    member present and without @kernel.Cap: True (src/runtime/pkg.generated.mbti:427 `pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditCo`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-080	ERStorage::new	M-04 末	premise text: HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04，M-04
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: HX-052 TR-165 TR-166 TR-167 TR-168 TR-071
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:299 `pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistr`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-081	ERStorage::with_blob_store	M-04 末	premise text: SW-001–SW-044 加闸，M-03
+    premise rows landed in M-03 (checked above, failures 0): 44 (SW-001–SW-044); premise rows landing later: none
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:314 `pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, prope`)
+    OK
+B (3a) rows 4 ; failures 0

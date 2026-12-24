@@ -1,0 +1,26 @@
+///|
+async test "zz names" {
+  for c in [("id", "x"), ("_rowId", "x"), ("p", "fk_p_id"), ("_type", "x"), ("__type", "x")] {
+    let r = try {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new("zz", entities=[
+          @core.Entity::new("Peer", properties=[@core.Property::string("label", nullable=true)]),
+          @core.Entity::new("Host", properties=[@core.Property::string(c.1, nullable=true)]),
+          @core.Entity::new("H2", properties=[@core.Property::string("y", nullable=true)]),
+          @core.Entity::merged("M", input_entities=["Host", "H2"], common_properties=[]),
+        ], relations=[
+          @core.Relation::new(name=Some("Lk"), source="Host", source_property=c.0, target="Peer", target_property="hosts", cardinality=@core.Cardinality::ManyToOne),
+        ]),
+      ])
+      let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let ctrl = @runtime.Controller::new(schema, d)
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let h = tw.create_fact("Host", Map([(c.1, @driver.SqlValue::Text("v"))])).id().unwrap_or("")
+      let p = tw.create_fact("Peer", Map([])).id().unwrap_or("")
+      let _ = tw.create_relation("Lk", h, p)
+      "h \{h} p \{p} " + @debug.to_string(ctrl.find_records("Host"))
+    } catch { e => "ERR " + @debug.to_string(e) }
+    println("ZZ \{c.0}/\{c.1}: " + r.split("\n").map(s => s.trim().to_string()).join(" "))
+  }
+}

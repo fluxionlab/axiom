@@ -1,0 +1,49 @@
+# E1
+> BG3 pg Int(1): ok [p1/seen] run time ok [p1/seen]
+> BG3 sqlite Int(1): ok [p1/seen] run time ok [p1/seen]
+# F1
+> BG2 pg entry Unchanged there=false: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+> BG2 pg entry Unchanged there=true: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+> BG2 pg rows Unchanged there=false: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+> BG2 sqlite entry Unchanged there=false: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+> BG2 sqlite entry Unchanged there=true: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+> BG2 sqlite rows Unchanged there=false: ok left [__axiom_state__:sm:1:t:1:h, __axiom_state__:app:1:t:1:n]
+# F2
+> BG1 pg Entity("E1") not json: false ok [s1, s1, s2]
+> BG1 pg Entity("E1") {}: false ok [s1, s1, s2]
+> BG1 pg Relation("L1") not json: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 pg Relation("L1") {}: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 sqlite Entity("E1") not json: false ok [s1, s1, s2]
+> BG1 sqlite Entity("E1") {}: false ok [s1, s1, s2]
+> BG1 sqlite Relation("L1") not json: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 sqlite Relation("L1") {}: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+# F3
+> BG1 pg Entity("E1") [1]: false ok [s1, s1, s2]
+> BG1 pg Entity("E1") [{"id":7}]: false ok [s1, s1, s2]
+> BG1 pg Entity("E1") [{"source_id":"s1"}]: false ok [s1, s1, s2]
+> BG1 pg Relation("L1") [1]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 pg Relation("L1") [{"id":7}]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 pg Relation("L1") [{"source_id":"s1"}]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 sqlite Entity("E1") [1]: false ok [s1, s1, s2]
+> BG1 sqlite Entity("E1") [{"id":7}]: false ok [s1, s1, s2]
+> BG1 sqlite Entity("E1") [{"source_id":"s1"}]: false ok [s1, s1, s2]
+> BG1 sqlite Relation("L1") [1]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 sqlite Relation("L1") [{"id":7}]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+> BG1 sqlite Relation("L1") [{"source_id":"s1"}]: false Runtime( Storage( Driver( UniqueViolatio [s1-s1, s2-s2]
+# D3
+> BH1 set simulated=false approve=false pg: scopes [properties:P:a,_isDeleted_#2] needs 1 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+> BH1 set simulated=false approve=false sqlite: scopes [properties:P:a,_isDeleted_#2] needs 1 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+> BH1 set simulated=true approve=false pg: scopes [] needs 0 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+> BH1 set simulated=true approve=false sqlite: scopes [] needs 0 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+> BH1 set simulated=true approve=true pg: scopes [] needs 0 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+> BH1 set simulated=true approve=true sqlite: scopes [] needs 0 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=None, unexpected_ids=[], missing_ids=[], reason="destructive computed output 'properties:P:a,_isDeleted_' requires an approved destructive-scope decision", ), ) | P p1/Null p2/Null
+# D4
+> BH1 set simulated=false approve=true pg: scopes [properties:P:a,_isDeleted_#2] needs 1 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=Some("P"), unexpected_ids=["p1", "p2"], missing_ids=[], reason="Destructive-scope decision IDs do not match expected deletion scope for properties:P:a,_isDeleted_", ), ) | P p1/Null p2/Null
+> BH1 set simulated=false approve=true sqlite: scopes [properties:P:a,_isDeleted_#2] needs 1 blocks 0 -> Some( DestructiveComputedOutput( data_context="properties:P:a,_isDeleted_", record_name=Some("P"), unexpected_ids=["p1", "p2"], missing_ids=[], reason="Destructive-scope decision IDs do not match expected deletion scope for properties:P:a,_isDeleted_", ), ) | P p1/Null p2/Null
+# D5
+# D6
+# D7
+# D1
+# F9
+BI1 pg: ok rows Int(2) app
+BI1 sqlite: ok rows Int(2) app

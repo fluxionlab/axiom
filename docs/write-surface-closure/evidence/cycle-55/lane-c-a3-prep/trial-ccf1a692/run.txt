@@ -1,0 +1,35 @@
+# batch A3 on ccf1a69, cycle 55, documents of 5d264acf
+exclusion added for this run, not accepted yet: clear_waiting_timers_in_tx	evidence/cycle-55/lane-c-a3-prep/exclusion.md
+step (7) took 500 s; every part exits 0 but: batches exit 1
+ok    every part of step (7) but the batches exits 0
+ok    P1 from all entries reports nothing, every exclusion is used once
+ok    every excluded declaration reads as when its reason was read
+ok    no closing row fails
+ok    every row left is in one batch, batches in order (a batch over the limit is printed below and not a failure here)
+unadjudicated-m04-rows: 357
+# rows left 357, in batches 357, missing 0 ; judgements 193; problems 1
+# over the limit: A8 31 20
+# condition (1): entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24 -> True
+# condition (2): 6 probe files on native and js, all passed -> True
+declarations the wording rests on that have changed since it was read: none
+planned 106, in batches.py now 106; with a group 97 in 8 groups, left 9
+  A3 宿主行 9: TR-043 TR-046 TR-049 TR-052 TR-056 TR-059 TR-062 TR-076 TR-080
+  A3 聚合的状态与增量 19: TR-044 TR-045 TR-047 TR-048 TR-050 TR-051 TR-053 TR-055 TR-057 TR-058 TR-060 TR-061 TR-063 TR-064 TR-077 TR-078 TR-079 TR-081 TR-082
+  A3 状态机与实时 5: TR-067 TR-068 TR-069 TR-074 TR-075
+  A3 产出行与连接 5: TR-065 TR-066 TR-083 TR-084 TR-085
+  A3 序列 2: TR-070 TR-073
+  A3 异步定义 2: TR-020 TR-021
+  A3 造 handle 17: HX-093 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113
+  A3 交出上下文 38: HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041
+  left: AD-009 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 TR-016 TR-072
+planned rows that are not B3 any more: 0 
+ok    a3_rows.py: rows go with a group
+violations 0
+ok    population.md generated again is the same, violations 0
+rows of population.md that changed: 97; not of A3: []; bases that cite another row: 0
+ok    the rows that changed are the rows of the groups, and none cites a row
+rows 212 errors 0
+ok    every position in a basis of step (8) names a line of code
+unadjudicated-m04-rows: 260 with these bases in place
+took 511 s
+result: every check passed, with 1 exclusion(s) that are not accepted yet

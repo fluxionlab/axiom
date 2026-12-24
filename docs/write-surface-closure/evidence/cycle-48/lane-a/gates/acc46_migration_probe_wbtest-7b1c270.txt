@@ -1,0 +1,35 @@
+# src/migration/acc46_migration_probe_wbtest.mbt on src/ of 7b1c270
+sqlite insert failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite insert failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite: engine attach+setup accepted; engine lists 0 tasks
+sqlite [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; _AsyncTask_Acct_name_note: []
+sqlite: migration accepted
+sqlite [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: []
+postgres insert failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres insert failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres: engine attach+setup accepted; engine lists 0 tasks
+postgres [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; _AsyncTask_Acct_name_note: []
+postgres: migration accepted
+postgres [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: []
+control (definition in the declared order) sqlite: engine attach+setup accepted; engine lists 2 tasks
+control (definition in the declared order) sqlite [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; _AsyncTask_Acct_name_note: ["pending", "success"]
+control (definition in the declared order) sqlite: migration accepted
+control (definition in the declared order) sqlite [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: ["pending", "success"]
+control (definition in the declared order) postgres: engine attach+setup accepted; engine lists 2 tasks
+control (definition in the declared order) postgres [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; _AsyncTask_Acct_name_note: ["pending", "success"]
+control (definition in the declared order) postgres: migration accepted
+control (definition in the declared order) postgres [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: ["pending", "success"]
+Total tests: 1, passed: 1, failed: 0.
+exit=0

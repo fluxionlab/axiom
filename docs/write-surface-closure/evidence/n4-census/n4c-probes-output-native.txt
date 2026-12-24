@@ -1,0 +1,62 @@
+# clean clone of 5031a92 (src unmodified) + src/n4c_probes_test.mbt
+$ moon test --target native src/n4c_probes_test.mbt
+A Schema::compile accepted
+A item g1 amount=10: ok
+A src g1 create (owner puts 99 / 123.0 / owner): ok
+A after owner create Bucket code=Some(Text("g1")) item_count=Some(Int(1)) avg_amount=Some(Float(10)) tag=Some(Text("owner"))
+A after owner create dict Some(Text("__axiom_avg__:bk_avg:rec_3")) int=Some(Null) float=Some(Null) text=Some(Text("{\"sum\":10,\"count\":1}"))
+A src g1 update (owner puts 99 / 123.0 / owner-upd): ok
+A after owner update Bucket code=Some(Text("g1")) item_count=Some(Int(99)) avg_amount=Some(Float(123)) tag=Some(Text("owner-upd"))
+A item g1 amount=20 (truth: count=2 avg=15): ok
+A after 2nd item Bucket code=Some(Text("g1")) item_count=Some(Int(100)) avg_amount=Some(Float(15)) tag=Some(Text("owner-upd"))
+A after 2nd item dict Some(Text("__axiom_avg__:bk_avg:rec_3")) int=Some(Null) float=Some(Null) text=Some(Text("{\"sum\":30,\"count\":2}"))
+A item g2 amount=7: ok
+A src g2 create-plain: ok
+A after control create Bucket code=Some(Text("g1")) item_count=Some(Int(100)) avg_amount=Some(Float(15)) tag=Some(Text("owner-upd"))
+A after control create Bucket code=Some(Text("g2")) item_count=Some(Int(1)) avg_amount=Some(Float(7)) tag=Some(Null)
+B1 Schema::compile accepted
+B1 src k plain #1: ok
+B1 src k own (sm=s1 seq=2 status=sealed version=5): raised ComputationFailed(
+  computation="box_seq",
+  message="ScopedSequence property Box.seq cannot be set manually (allow_manual_value=false)",
+)
+B1 src k plain #3: ok
+B1 after creates Box code=Some(Text("k")) sm=Some(Text("s0")) seq=Some(Int(1)) status=Some(Text("draft")) version=Some(Int(0))
+B1 after creates Box code=Some(Text("k")) sm=Some(Text("s0")) seq=Some(Int(2)) status=Some(Text("draft")) version=Some(Int(0))
+B1 after creates dict Some(Text("__axiom_seq__:box_seq:[[\"code\",\"string\",\"k\"]]")) int=Some(Int(2)) float=Some(Null) text=Some(Null)
+B1 after creates dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+B1 after creates dict Some(Text("__axiom_sm__:box_sm:rec_6")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+B1 ping rec_2: ok
+B1 ping rec_6: ok
+B1 after one ping each Box code=Some(Text("k")) sm=Some(Text("s1")) seq=Some(Int(1)) status=Some(Text("draft")) version=Some(Int(0))
+B1 after one ping each Box code=Some(Text("k")) sm=Some(Text("s1")) seq=Some(Int(2)) status=Some(Text("draft")) version=Some(Int(0))
+B1 after one ping each dict Some(Text("__axiom_seq__:box_seq:[[\"code\",\"string\",\"k\"]]")) int=Some(Int(2)) float=Some(Null) text=Some(Null)
+B1 after one ping each dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s1"))
+B1 after one ping each dict Some(Text("__axiom_sm__:box_sm:rec_6")) int=Some(Null) float=Some(Null) text=Some(Text("s1"))
+B2 Schema::compile accepted
+B2 src k plain #1: ok
+B2 src k own (sm=s1 seq=2 status=sealed version=5): ok
+B2 src k plain #3: ok
+B2 after creates Box code=Some(Text("k")) sm=Some(Text("s0")) seq=Some(Int(1)) status=Some(Text("draft")) version=Some(Int(0))
+B2 after creates Box code=Some(Text("k")) sm=Some(Text("s1")) seq=Some(Int(2)) status=Some(Text("sealed")) version=Some(Int(5))
+B2 after creates Box code=Some(Text("k")) sm=Some(Text("s0")) seq=Some(Int(2)) status=Some(Text("draft")) version=Some(Int(0))
+B2 after creates dict Some(Text("__axiom_seq__:box_seq:[[\"code\",\"string\",\"k\"]]")) int=Some(Int(2)) float=Some(Null) text=Some(Null)
+B2 after creates dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+B2 after creates dict Some(Text("__axiom_sm__:box_sm:rec_6")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+B2 ping rec_2: ok
+B2 ping rec_4: ok
+B2 ping rec_6: ok
+B2 after one ping each Box code=Some(Text("k")) sm=Some(Text("s1")) seq=Some(Int(1)) status=Some(Text("draft")) version=Some(Int(0))
+B2 after one ping each Box code=Some(Text("k")) sm=Some(Text("s2")) seq=Some(Int(2)) status=Some(Text("sealed")) version=Some(Int(5))
+B2 after one ping each Box code=Some(Text("k")) sm=Some(Text("s1")) seq=Some(Int(2)) status=Some(Text("draft")) version=Some(Int(0))
+B2 after one ping each dict Some(Text("__axiom_seq__:box_seq:[[\"code\",\"string\",\"k\"]]")) int=Some(Int(2)) float=Some(Null) text=Some(Null)
+B2 after one ping each dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s1"))
+B2 after one ping each dict Some(Text("__axiom_sm__:box_sm:rec_4")) int=Some(Null) float=Some(Null) text=Some(Text("s2"))
+B2 after one ping each dict Some(Text("__axiom_sm__:box_sm:rec_6")) int=Some(Null) float=Some(Null) text=Some(Text("s1"))
+C after plain create Box sm=Some(Text("s0"))
+C after plain create dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+C after owner update sm=s2 Box sm=Some(Text("s2"))
+C after owner update sm=s2 dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s0"))
+C after one ping Box sm=Some(Text("s1"))
+C after one ping dict Some(Text("__axiom_sm__:box_sm:rec_2")) int=Some(Null) float=Some(Null) text=Some(Text("s1"))
+Total tests: 4, passed: 4, failed: 0.

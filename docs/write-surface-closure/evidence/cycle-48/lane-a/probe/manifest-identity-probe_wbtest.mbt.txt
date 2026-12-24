@@ -1,0 +1,35 @@
+// Cycle 48 lane A, one-off probe (not part of the tree): the manifest's own
+// identity key of a Properties target, for column lists that are one set.
+///|
+fn probe48_binding(props : Array[String]) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some("pp"),
+    target=@core.BindingTarget::Properties(record="Acct", properties=props),
+    spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="pp")),
+  )
+}
+
+///|
+test "probe48 manifest identity of a Properties target" {
+  let lists : Array[Array[String]] = [
+    ["name", "note"],
+    ["note", "name"],
+    ["name", "nb"],
+    ["nb", "name"],
+    ["b", "aa", "c"],
+    ["c", "b", "aa"],
+    ["aa", "c", "b"],
+    ["name", "note", "name"],
+  ]
+  for l in lists {
+    let (_, dc, _, _, _, tprops) = normalize_binding_target_identity(
+      probe48_binding(l),
+    )
+    let rt = manifest_data_context_for_target(
+      @runtime.ComputationTarget::Properties(record="Acct", properties=l),
+    )
+    println(
+      "PROBE48 written=\{l} binding.data_context=\{dc} binding.target_properties=\{tprops} runtime.data_context=\{rt} canonical=\{@core.canonical_target_properties(l)}",
+    )
+  }
+}

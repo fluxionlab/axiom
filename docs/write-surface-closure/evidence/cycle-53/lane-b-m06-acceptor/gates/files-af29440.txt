@@ -1,0 +1,8 @@
+# moon test --target native (7 files) at af29440
+AXIOM_V21_POSTCOMMIT_PERCEUS:iters=200,ops=1400
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+Total tests: 61, passed: 61, failed: 0.
+# moon test --target js (7 files) at af29440
+AXIOM_V21_POSTCOMMIT_PERCEUS:iters=200,ops=1400
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+Total tests: 61, passed: 61, failed: 0.

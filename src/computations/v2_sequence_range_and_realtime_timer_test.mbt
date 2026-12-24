@@ -92,7 +92,6 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
   self.requests.push(request)
   match self.persist_prefix {
     Some(prefix) => {
-      let key = prefix + request.trigger_key
       let status_str = if request.cancel { "cancelled" } else { "armed" }
       let encoded = status_str +
         "|due=" +
@@ -103,7 +102,11 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
         request.record_name +
         "|id=" +
         request.record_id
-      ctx.set_internal_state(key, @driver.SqlValue::Text(encoded))
+      ctx.set_internal_state(
+        @kernel.Cap::mint(),
+        Application(name=prefix + request.record_id),
+        @driver.SqlValue::Text(encoded),
+      )
     }
     None => ()
   }
@@ -442,406 +445,23 @@ async fn verify_m032_scoped_sequence_range_suite(
     ],
   )
 
-  let schema = @core.Schema::new(
-    entities=[org, order, legacy_inv, invoice, filtered_inv, tag],
-    relations=[order_org_rel, inv_order_rel, org_tag_rel],
+  let k_scope = @core.ScopedSequenceScopeItem::ScalarScope(
+    name="k",
+    scalar_type=@core.ScalarType::String,
+    path="k",
   )
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
-  ctrl.setup()
-
-  // Seed legacy data before any SrInvoice or reservation touches sr_seeded_seq
-  let _ = ctrl.create_fact(
-    "SrLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("T-batch")),
-      ("legacy_num", @driver.SqlValue::Int(50L)),
-      ("legacy_status", @driver.SqlValue::Text("final")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SrLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("T-batch")),
-      ("legacy_num", @driver.SqlValue::Int(999L)),
-      ("legacy_status", @driver.SqlValue::Text("draft")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SrLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("T-single")),
-      ("legacy_num", @driver.SqlValue::Int(40L)),
-      ("legacy_status", @driver.SqlValue::Text("final")),
-    ]),
-  )
-
-  let org1 = ctrl.create_fact(
-    "SrOrg",
-    Map([("name", @driver.SqlValue::Text("Org1"))]),
-  )
-  let org2 = ctrl.create_fact(
-    "SrOrg",
-    Map([("name", @driver.SqlValue::Text("Org2"))]),
-  )
-  let org1_id = org1.id().unwrap()
-  let org2_id = org2.id().unwrap()
-  let ord1 = ctrl.create_fact(
-    "SrOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-1")),
-      ("org", @driver.SqlValue::Text(org1_id)),
-    ]),
-  )
-  let ord2 = ctrl.create_fact(
-    "SrOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-2")),
-      ("org", @driver.SqlValue::Text(org2_id)),
-    ]),
-  )
-  let ord1_id = ord1.id().unwrap()
-  let ord2_id = ord2.id().unwrap()
-
-  // --- A. Empty scope (`""` and `"[]"`) ---
-  let empty_spec = @core.ScopedSequenceSpec::new(
-    name="sr_global_empty_scope",
-    scope=[],
-    initial_value=1L,
-    step=1L,
-  )
-  let e_r1 = @computations.reserve_sequence_range(ctrl, empty_spec, "", 3)
-  assert_eq(e_r1.sequence_name, "sr_global_empty_scope")
-  assert_eq(e_r1.scope_key, "[]")
-  assert_eq(e_r1.start, 1L)
-  assert_eq(e_r1.end, 3L)
-  assert_eq(e_r1.step, 1L)
-  assert_eq(e_r1.count, 3)
-  assert_eq(e_r1.values(), [1L, 2L, 3L])
-  let e_r2 = @computations.reserve_sequence_range(ctrl, empty_spec, "[]", 2)
-  assert_eq(e_r2.scope_key, "[]")
-  assert_eq(e_r2.values(), [4L, 5L])
-  for bad_empty in ["foo", "{}", "[1]", "   "] {
-    assert_seq_computation_failed_async("empty scope reject " + bad_empty, async fn() {
-      let _ = @computations.reserve_sequence_range(
-        ctrl, empty_spec, bad_empty, 1,
-      )
-    })
-  }
-
-  // --- B. Single-dim RefScope (`order.org`) + ScalarScope (`initialize_from`) interleaved ---
-  // Batch reserve FIRST on T-batch (must seed from 50 -> [52, 54, 56])
-  let seed_batch_first = @computations.reserve_sequence_range(
-    ctrl, seeded_spec, "T-batch", 3,
-  )
-  assert_eq(seed_batch_first.values(), [52L, 54L, 56L])
-  assert_eq(seed_batch_first.scope_key, "[[\"tenant\",\"string\",\"T-batch\"]]")
-
-  // Single create on org1 + T-batch:
-  //   org_seq -> 100 (initial)
-  //   seeded_seq -> 58 (immediately continues after batch [52, 54, 56]!)
-  //   comp_seq -> 1
-  let inv1_raw = ctrl.create_fact(
-    "SrInvoice",
-    Map([
-      ("order", @driver.SqlValue::Text(ord1_id)),
-      ("tenant", @driver.SqlValue::Text("T-batch")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let inv1 = ctrl
-    .find_one(
-      "SrInvoice",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(inv1_raw.id().unwrap()),
-      ),
-    )
-    .unwrap()
-  assert_eq(inv1.get("org_seq"), Some(@driver.SqlValue::Int(100L)))
-  assert_eq(inv1.get("seeded_seq"), Some(@driver.SqlValue::Int(58L)))
-  assert_eq(inv1.get("comp_seq"), Some(@driver.SqlValue::Int(1L)))
-
-  // Batch reserve on org1 via raw text ID -> [105, 110, 115]
-  let org_r1 = @computations.reserve_sequence_range(
-    ctrl, single_ref_spec, org1_id, 3,
-  )
-  assert_eq(org_r1.values(), [105L, 110L, 115L])
-  assert_eq(
-    org_r1.scope_key,
-    "[[\"org\",\"ref\",\"SrOrg\",\"" + org1_id + "\"]]",
-  )
-
-  // Single create on org1 + T-single (single create seeds T-single from 40 -> 42!):
-  //   org_seq -> 120 (continues after [105, 110, 115]!)
-  //   seeded_seq -> 42
-  let inv2_raw = ctrl.create_fact(
-    "SrInvoice",
-    Map([
-      ("order", @driver.SqlValue::Text(ord1_id)),
-      ("tenant", @driver.SqlValue::Text("T-single")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let inv2 = ctrl
-    .find_one(
-      "SrInvoice",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(inv2_raw.id().unwrap()),
-      ),
-    )
-    .unwrap()
-  assert_eq(inv2.get("org_seq"), Some(@driver.SqlValue::Int(120L)))
-  assert_eq(inv2.get("seeded_seq"), Some(@driver.SqlValue::Int(42L)))
-
-  // Batch reserve on T-single via JSON object -> continues after 42 -> [44, 46, 48]
-  let seed_single_then_batch = @computations.reserve_sequence_range(
-    ctrl, seeded_spec, "{\"tenant\":\"T-single\"}", 3,
-  )
-  assert_eq(seed_single_then_batch.values(), [44L, 46L, 48L])
-
-  // Handle-level standalone `reserve_sequence_range` with embedded `{id}` JSON object -> [125, 130]
-  let ref_handle = @computations.ScopedSequenceHandle::new(
-    "SrInvoice.org_seq",
-    @runtime.ComputationTarget::Property(entity="SrInvoice", property="org_seq"),
-    single_ref_spec,
-    schema=Some(schema),
-  )
-  let org_r2 = ref_handle.reserve_sequence_range(
-    ctrl.storage,
-    driver,
-    "{\"org\":{\"id\":\"" + org1_id + "\"}}",
-    2,
-  )
-  assert_eq(org_r2.values(), [125L, 130L])
-
-  // Handle-level `reserve_sequence_range_in_tx` with canonical encoded scope key -> [135, 140]
-  let canonical_org1 = ref_handle.encode_scope_key(
-    Map([("org", @driver.SqlValue::Text(org1_id))]),
-  )
-  let org_r3 = @driver.with_transaction(driver, async fn(tx) {
-    let ctx = @runtime.ComputationContext::new(
-      storage=ctrl.storage,
-      tx~,
-      now_ms=ctrl.now_ms(),
-    )
-    ref_handle.reserve_sequence_range_in_tx(ctx, canonical_org1, 2)
-  })
-  assert_eq(org_r3.values(), [135L, 140L])
-
-  // Next single create on org1 -> 145; org2 stays completely isolated -> 100!
-  let inv3_raw = ctrl.create_fact(
-    "SrInvoice",
-    Map([
-      ("order", @driver.SqlValue::Text(ord1_id)),
-      ("tenant", @driver.SqlValue::Text("T-single")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let inv3 = ctrl
-    .find_one(
-      "SrInvoice",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(inv3_raw.id().unwrap()),
-      ),
-    )
-    .unwrap()
-  assert_eq(inv3.get("org_seq"), Some(@driver.SqlValue::Int(145L)))
-  assert_eq(inv3.get("seeded_seq"), Some(@driver.SqlValue::Int(50L)))
-
-  let inv_org2_raw = ctrl.create_fact(
-    "SrInvoice",
-    Map([
-      ("order", @driver.SqlValue::Text(ord2_id)),
-      ("tenant", @driver.SqlValue::Text("T-other")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-    ]),
-  )
-  let inv_org2 = ctrl
-    .find_one(
-      "SrInvoice",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(inv_org2_raw.id().unwrap()),
-      ),
-    )
-    .unwrap()
-  assert_eq(inv_org2.get("org_seq"), Some(@driver.SqlValue::Int(100L)))
-  assert_eq(inv_org2.get("seeded_seq"), Some(@driver.SqlValue::Int(10L)))
-
-  // --- C. Multi-dimensional composite scope (shuffled JSON object & canonical array) ---
-  // inv1 already took comp_seq=1 for (org1, T-batch, 2026, true)
-  let comp_json_shuffled = "{\"rush\":true,\"year\":2026,\"tenant\":\"T-batch\",\"org\":\"" +
-    org1_id +
-    "\"}"
-  let comp_r1 = @computations.reserve_sequence_range(
-    ctrl, composite_spec, comp_json_shuffled, 3,
-  )
-  assert_eq(comp_r1.values(), [2L, 3L, 4L])
-
-  let comp_canonical = @computations.encode_scoped_sequence_key(
-    composite_spec,
-    Map([
-      ("org", @driver.SqlValue::Text(org1_id)),
-      ("tenant", @driver.SqlValue::Text("T-batch")),
-      ("year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  assert_eq(comp_r1.scope_key, comp_canonical)
-  let comp_r2 = @computations.reserve_sequence_range(
-    ctrl, composite_spec, comp_canonical, 2,
-  )
-  assert_eq(comp_r2.values(), [5L, 6L])
-
-  let inv4_raw = ctrl.create_fact(
-    "SrInvoice",
-    Map([
-      ("order", @driver.SqlValue::Text(ord1_id)),
-      ("tenant", @driver.SqlValue::Text("T-batch")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let inv4 = ctrl
-    .find_one(
-      "SrInvoice",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(inv4_raw.id().unwrap()),
-      ),
-    )
-    .unwrap()
-  assert_eq(inv4.get("comp_seq"), Some(@driver.SqlValue::Int(7L)))
-
-  // Different rush=false tuple is isolated and starts at 1
-  let comp_other = @computations.reserve_sequence_range(
-    ctrl,
-    composite_spec,
-    "{\"org\":\"" +
-    org1_id +
-    "\",\"tenant\":\"T-batch\",\"year\":2026,\"rush\":false}",
-    2,
-  )
-  assert_eq(comp_other.values(), [1L, 2L])
-
-  // --- D. Relation-hosted sequence (negative initial_value=-10, step=3) ---
-  let tag1 = ctrl.create_fact(
-    "SrTag",
-    Map([("label", @driver.SqlValue::Text("T1"))]),
-  )
-  let tag2 = ctrl.create_fact(
-    "SrTag",
-    Map([("label", @driver.SqlValue::Text("T2"))]),
-  )
-  let link1_raw = ctrl.create_relation("SrOrgTag", org1_id, tag1.id().unwrap())
-  let link1 = ctrl.storage
-    .find_relation_by_id(driver, "SrOrgTag", link1_raw.id().unwrap())
-    .unwrap()
-  assert_eq(link1.get("link_seq"), Some(@driver.SqlValue::Int(-10L)))
-  let rel_r1 = @computations.reserve_sequence_range(
-    ctrl, rel_seq_spec, org1_id, 3,
-  )
-  assert_eq(rel_r1.values(), [-7L, -4L, -1L])
-  let link2_raw = ctrl.create_relation("SrOrgTag", org1_id, tag2.id().unwrap())
-  let link2 = ctrl.storage
-    .find_relation_by_id(driver, "SrOrgTag", link2_raw.id().unwrap())
-    .unwrap()
-  assert_eq(link2.get("link_seq"), Some(@driver.SqlValue::Int(2L)))
-
-  // --- E. Atomic rollback of reserve_sequence_range_in_tx leaks ZERO numbers ---
-  let mut aborted = false
-  try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
-      let ctx = @runtime.ComputationContext::new(
-        storage=ctrl.storage,
-        tx~,
-        now_ms=ctrl.now_ms(),
-      )
-      let rolled = ref_handle.reserve_sequence_range_in_tx(ctx, org1_id, 4)
-      // Current counter for org1 was 150 (inv4 took 150); rolled back range would be [155, 160, 165, 170]
-      assert_eq(rolled.values(), [155L, 160L, 165L, 170L])
-      raise V2M032TestAbort::IntentionalRollback
-    })
-  } catch {
-    V2M032TestAbort::IntentionalRollback => aborted = true
-    other => fail("unexpected error on rollback test: " + other.to_string())
-  }
-  assert_true(aborted)
-  // After rollback, next reservation starts right at 155!
-  let after_rb = ref_handle.reserve_sequence_range(
-    ctrl.storage,
-    driver,
-    org1_id,
-    2,
-  )
-  assert_eq(after_rb.values(), [155L, 160L])
-
-  // --- F. Strict rejections: count <= 0, step <= 0, Int64 overflow, invalid scope_key, dynamic view ---
-  for bad_count in [0, -1, -100] {
-    assert_seq_computation_failed_async(
-      "reject count=" + bad_count.to_string(),
-      async fn() {
-        let _ = @computations.reserve_sequence_range(
-          ctrl, single_ref_spec, org1_id, bad_count,
-        )
-      },
-    )
-    assert_seq_computation_failed_async(
-      "handle reject count=" + bad_count.to_string(),
-      async fn() {
-        let _ = ref_handle.reserve_sequence_range(
-          ctrl.storage,
-          driver,
-          org1_id,
-          bad_count,
-        )
-      },
-    )
-  }
-
-  let zero_step_spec = @core.ScopedSequenceSpec::new(
-    name="sr_bad_step",
-    scope=[],
-    step=0L,
-  )
-  assert_seq_computation_failed_async("reject step=0", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, zero_step_spec, "", 1)
-  })
-  let empty_name_spec = @core.ScopedSequenceSpec::new(
-    name="",
-    scope=[],
-    step=1L,
-  )
-  assert_seq_computation_failed_async("reject empty name", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, empty_name_spec, "", 1)
-  })
   let mul_overflow_spec = @core.ScopedSequenceSpec::new(
     name="sr_mul_overflow",
-    scope=[],
+    scope=[k_scope],
     initial_value=1L,
     step=5000000000000000000L,
   )
-  assert_seq_computation_failed_async("reject step*count overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, mul_overflow_spec, "", 2)
-  })
   let add_overflow_spec = @core.ScopedSequenceSpec::new(
     name="sr_add_overflow",
-    scope=[],
+    scope=[k_scope],
     initial_value=9223372036854775800L,
     step=5L,
   )
-  assert_seq_computation_failed_async("reject counter+delta overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, add_overflow_spec, "", 3)
-  })
-
-  // Invalid single-dim and multi-dim scope_key cases
   let int_scope_spec = @core.ScopedSequenceSpec::new(name="sr_int_scope", scope=[
     @core.ScopedSequenceScopeItem::ScalarScope(
       name="year",
@@ -891,6 +511,455 @@ async fn verify_m032_scoped_sequence_range_suite(
       path="at_ms",
     ),
   ])
+  let max_bound_spec = @core.ScopedSequenceSpec::new(
+    name="sr_max_bound",
+    scope=[k_scope],
+    initial_value=9223372036854775807L,
+    step=1L,
+  )
+  let misc = @core.Entity::new(
+    "SrMisc",
+    properties=[
+      @core.Property::string("k"),
+      @core.Property::int("year"),
+      @core.Property::boolean("flag"),
+      @core.Property::bytes("bin"),
+      @core.Property::float("ratio"),
+      @core.Property::decimal("rate", precision=10, scale=2),
+      @core.Property::json("meta"),
+      @core.Property::timestamp("at_ms"),
+      ..[
+        mul_overflow_spec, add_overflow_spec, int_scope_spec, bool_scope_spec, bytes_scope_spec,
+        float_scope_spec, dec_scope_spec, json_scope_spec, ts_scope_spec, max_bound_spec,
+      ].map(fn(spec) {
+        @core.Property::int(
+          spec.name,
+          nullable=true,
+          computation=Some(@core.ComputationSpec::ScopedSequence(spec)),
+        )
+      }),
+    ],
+  )
+  let schema = @core.Schema::new(
+    entities=[org, order, legacy_inv, invoice, filtered_inv, tag, misc],
+    relations=[order_org_rel, inv_order_rel, org_tag_rel],
+  )
+  let ctrl = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(ctrl)
+  ctrl.setup()
+
+  // Seed legacy data before any SrInvoice or reservation touches sr_seeded_seq
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("T-batch")),
+        ("legacy_num", @driver.SqlValue::Int(50L)),
+        ("legacy_status", @driver.SqlValue::Text("final")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("T-batch")),
+        ("legacy_num", @driver.SqlValue::Int(999L)),
+        ("legacy_status", @driver.SqlValue::Text("draft")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("T-single")),
+        ("legacy_num", @driver.SqlValue::Int(40L)),
+        ("legacy_status", @driver.SqlValue::Text("final")),
+      ]),
+    )
+
+  let org1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SrOrg", Map([("name", @driver.SqlValue::Text("Org1"))]))
+  let org2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SrOrg", Map([("name", @driver.SqlValue::Text("Org2"))]))
+  let org1_id = org1.id().unwrap()
+  let org2_id = org2.id().unwrap()
+  let ord1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-1")),
+        ("org", @driver.SqlValue::Text(org1_id)),
+      ]),
+    )
+  let ord2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-2")),
+        ("org", @driver.SqlValue::Text(org2_id)),
+      ]),
+    )
+  let ord1_id = ord1.id().unwrap()
+  let ord2_id = ord2.id().unwrap()
+
+  // --- A. A sequence the schema does not declare gives no number and leaves no counter ---
+  let undeclared_spec = @core.ScopedSequenceSpec::new(
+    name="sr_undeclared",
+    scope=[k_scope],
+    initial_value=1L,
+    step=1L,
+  )
+  assert_seq_computation_failed_async("reject undeclared sequence", async fn() {
+    let _ = @computations.reserve_sequence_range(ctrl, undeclared_spec, "x", 3)
+  })
+  assert_eq(
+    driver
+    .query(
+      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%sr_undeclared%'",
+      [],
+    )
+    .length(),
+    0,
+  )
+
+  // --- B. Single-dim RefScope (`order.org`) + ScalarScope (`initialize_from`) interleaved ---
+  // Batch reserve FIRST on T-batch (must seed from 50 -> [52, 54, 56])
+  let seed_batch_first = @computations.reserve_sequence_range(
+    ctrl, seeded_spec, "T-batch", 3,
+  )
+  assert_eq(seed_batch_first.values(), [52L, 54L, 56L])
+  assert_eq(seed_batch_first.scope_key, "[[\"tenant\",\"string\",\"T-batch\"]]")
+
+  // Single create on org1 + T-batch:
+  //   org_seq -> 100 (initial)
+  //   seeded_seq -> 58 (immediately continues after batch [52, 54, 56]!)
+  //   comp_seq -> 1
+  let inv1_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrInvoice",
+      Map([
+        ("order", @driver.SqlValue::Text(ord1_id)),
+        ("tenant", @driver.SqlValue::Text("T-batch")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let inv1 = ctrl
+    .find_one(
+      "SrInvoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv1_raw.id().unwrap()),
+      ),
+    )
+    .unwrap()
+  assert_eq(inv1.get("org_seq"), Some(@driver.SqlValue::Int(100L)))
+  assert_eq(inv1.get("seeded_seq"), Some(@driver.SqlValue::Int(58L)))
+  assert_eq(inv1.get("comp_seq"), Some(@driver.SqlValue::Int(1L)))
+
+  // Batch reserve on org1 via raw text ID -> [105, 110, 115]
+  let org_r1 = @computations.reserve_sequence_range(
+    ctrl, single_ref_spec, org1_id, 3,
+  )
+  assert_eq(org_r1.values(), [105L, 110L, 115L])
+  assert_eq(
+    org_r1.scope_key,
+    "[[\"org\",\"ref\",\"SrOrg\",\"" + org1_id + "\"]]",
+  )
+
+  // Single create on org1 + T-single (single create seeds T-single from 40 -> 42!):
+  //   org_seq -> 120 (continues after [105, 110, 115]!)
+  //   seeded_seq -> 42
+  let inv2_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrInvoice",
+      Map([
+        ("order", @driver.SqlValue::Text(ord1_id)),
+        ("tenant", @driver.SqlValue::Text("T-single")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let inv2 = ctrl
+    .find_one(
+      "SrInvoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv2_raw.id().unwrap()),
+      ),
+    )
+    .unwrap()
+  assert_eq(inv2.get("org_seq"), Some(@driver.SqlValue::Int(120L)))
+  assert_eq(inv2.get("seeded_seq"), Some(@driver.SqlValue::Int(42L)))
+
+  // Batch reserve on T-single via JSON object -> continues after 42 -> [44, 46, 48]
+  let seed_single_then_batch = @computations.reserve_sequence_range(
+    ctrl, seeded_spec, "{\"tenant\":\"T-single\"}", 3,
+  )
+  assert_eq(seed_single_then_batch.values(), [44L, 46L, 48L])
+
+  // Handle-level standalone `reserve_sequence_range` with embedded `{id}` JSON object -> [125, 130]
+  let ref_handle = @computations.ScopedSequenceHandle::new(
+    "SrInvoice.org_seq",
+    @runtime.ComputationTarget::Property(entity="SrInvoice", property="org_seq"),
+    single_ref_spec,
+    schema=Some(schema),
+  )
+  let org_r2 = ref_handle.reserve_sequence_range(
+    ctrl.storage(@kernel.Cap::mint()),
+    driver,
+    "{\"org\":{\"id\":\"" + org1_id + "\"}}",
+    2,
+  )
+  assert_eq(org_r2.values(), [125L, 130L])
+
+  // Handle-level `reserve_sequence_range_in_tx` with canonical encoded scope key -> [135, 140]
+  let canonical_org1 = ref_handle.encode_scope_key(
+    Map([("org", @driver.SqlValue::Text(org1_id))]),
+  )
+  let org_r3 = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
+    let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
+      storage=ctrl.storage(@kernel.Cap::mint()),
+      tx~,
+      now_ms=ctrl.now_ms(),
+      active_owner=@runtime.ComputationOwner::of_sequence(
+        schema, single_ref_spec,
+      ),
+    )
+    ref_handle.reserve_sequence_range_in_tx(ctx, canonical_org1, 2)
+  })
+  assert_eq(org_r3.values(), [135L, 140L])
+
+  // Next single create on org1 -> 145; org2 stays completely isolated -> 100!
+  let inv3_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrInvoice",
+      Map([
+        ("order", @driver.SqlValue::Text(ord1_id)),
+        ("tenant", @driver.SqlValue::Text("T-single")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let inv3 = ctrl
+    .find_one(
+      "SrInvoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv3_raw.id().unwrap()),
+      ),
+    )
+    .unwrap()
+  assert_eq(inv3.get("org_seq"), Some(@driver.SqlValue::Int(145L)))
+  assert_eq(inv3.get("seeded_seq"), Some(@driver.SqlValue::Int(50L)))
+
+  let inv_org2_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrInvoice",
+      Map([
+        ("order", @driver.SqlValue::Text(ord2_id)),
+        ("tenant", @driver.SqlValue::Text("T-other")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+      ]),
+    )
+  let inv_org2 = ctrl
+    .find_one(
+      "SrInvoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv_org2_raw.id().unwrap()),
+      ),
+    )
+    .unwrap()
+  assert_eq(inv_org2.get("org_seq"), Some(@driver.SqlValue::Int(100L)))
+  assert_eq(inv_org2.get("seeded_seq"), Some(@driver.SqlValue::Int(10L)))
+
+  // --- C. Multi-dimensional composite scope (shuffled JSON object & canonical array) ---
+  // inv1 already took comp_seq=1 for (org1, T-batch, 2026, true)
+  let comp_json_shuffled = "{\"rush\":true,\"year\":2026,\"tenant\":\"T-batch\",\"org\":\"" +
+    org1_id +
+    "\"}"
+  let comp_r1 = @computations.reserve_sequence_range(
+    ctrl, composite_spec, comp_json_shuffled, 3,
+  )
+  assert_eq(comp_r1.values(), [2L, 3L, 4L])
+
+  let comp_canonical = @computations.encode_scoped_sequence_key(
+    composite_spec,
+    Map([
+      ("org", @driver.SqlValue::Text(org1_id)),
+      ("tenant", @driver.SqlValue::Text("T-batch")),
+      ("year", @driver.SqlValue::Int(2026L)),
+      ("rush", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  assert_eq(comp_r1.scope_key, comp_canonical)
+  let comp_r2 = @computations.reserve_sequence_range(
+    ctrl, composite_spec, comp_canonical, 2,
+  )
+  assert_eq(comp_r2.values(), [5L, 6L])
+
+  let inv4_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SrInvoice",
+      Map([
+        ("order", @driver.SqlValue::Text(ord1_id)),
+        ("tenant", @driver.SqlValue::Text("T-batch")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let inv4 = ctrl
+    .find_one(
+      "SrInvoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv4_raw.id().unwrap()),
+      ),
+    )
+    .unwrap()
+  assert_eq(inv4.get("comp_seq"), Some(@driver.SqlValue::Int(7L)))
+
+  // Different rush=false tuple is isolated and starts at 1
+  let comp_other = @computations.reserve_sequence_range(
+    ctrl,
+    composite_spec,
+    "{\"org\":\"" +
+    org1_id +
+    "\",\"tenant\":\"T-batch\",\"year\":2026,\"rush\":false}",
+    2,
+  )
+  assert_eq(comp_other.values(), [1L, 2L])
+
+  // --- D. Relation-hosted sequence (negative initial_value=-10, step=3) ---
+  let tag1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SrTag", Map([("label", @driver.SqlValue::Text("T1"))]))
+  let tag2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SrTag", Map([("label", @driver.SqlValue::Text("T2"))]))
+  let link1_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SrOrgTag", org1_id, tag1.id().unwrap())
+  let link1 = ctrl
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "SrOrgTag", link1_raw.id().unwrap())
+    .unwrap()
+  assert_eq(link1.get("link_seq"), Some(@driver.SqlValue::Int(-10L)))
+  let rel_r1 = @computations.reserve_sequence_range(
+    ctrl, rel_seq_spec, org1_id, 3,
+  )
+  assert_eq(rel_r1.values(), [-7L, -4L, -1L])
+  let link2_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SrOrgTag", org1_id, tag2.id().unwrap())
+  let link2 = ctrl
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "SrOrgTag", link2_raw.id().unwrap())
+    .unwrap()
+  assert_eq(link2.get("link_seq"), Some(@driver.SqlValue::Int(2L)))
+
+  // --- E. Atomic rollback of reserve_sequence_range_in_tx leaks ZERO numbers ---
+  let mut aborted = false
+  try {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
+      let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage=ctrl.storage(@kernel.Cap::mint()),
+        tx~,
+        now_ms=ctrl.now_ms(),
+        active_owner=@runtime.ComputationOwner::of_sequence(
+          schema, single_ref_spec,
+        ),
+      )
+      let rolled = ref_handle.reserve_sequence_range_in_tx(ctx, org1_id, 4)
+      // Current counter for org1 was 150 (inv4 took 150); rolled back range would be [155, 160, 165, 170]
+      assert_eq(rolled.values(), [155L, 160L, 165L, 170L])
+      raise V2M032TestAbort::IntentionalRollback
+    })
+  } catch {
+    V2M032TestAbort::IntentionalRollback => aborted = true
+    other => fail("unexpected error on rollback test: " + other.to_string())
+  }
+  assert_true(aborted)
+  // After rollback, next reservation starts right at 155!
+  let after_rb = ref_handle.reserve_sequence_range(
+    ctrl.storage(@kernel.Cap::mint()),
+    driver,
+    org1_id,
+    2,
+  )
+  assert_eq(after_rb.values(), [155L, 160L])
+
+  // --- F. Strict rejections: count <= 0, step <= 0, Int64 overflow, invalid scope_key, dynamic view ---
+  for bad_count in [0, -1, -100] {
+    assert_seq_computation_failed_async(
+      "reject count=" + bad_count.to_string(),
+      async fn() {
+        let _ = @computations.reserve_sequence_range(
+          ctrl, single_ref_spec, org1_id, bad_count,
+        )
+      },
+    )
+    assert_seq_computation_failed_async(
+      "handle reject count=" + bad_count.to_string(),
+      async fn() {
+        let _ = ref_handle.reserve_sequence_range(
+          ctrl.storage(@kernel.Cap::mint()),
+          driver,
+          org1_id,
+          bad_count,
+        )
+      },
+    )
+  }
+
+  let zero_step_spec = @core.ScopedSequenceSpec::new(
+    name="sr_bad_step",
+    scope=[],
+    step=0L,
+  )
+  assert_seq_computation_failed_async("reject step=0", async fn() {
+    let _ = @computations.reserve_sequence_range(ctrl, zero_step_spec, "", 1)
+  })
+  let empty_name_spec = @core.ScopedSequenceSpec::new(
+    name="",
+    scope=[],
+    step=1L,
+  )
+  assert_seq_computation_failed_async("reject empty name", async fn() {
+    let _ = @computations.reserve_sequence_range(ctrl, empty_name_spec, "", 1)
+  })
+  assert_seq_computation_failed_async("reject step*count overflow", async fn() {
+    let _ = @computations.reserve_sequence_range(
+      ctrl, mul_overflow_spec, "x", 2,
+    )
+  })
+  assert_seq_computation_failed_async("reject counter+delta overflow", async fn() {
+    let _ = @computations.reserve_sequence_range(
+      ctrl, add_overflow_spec, "x", 3,
+    )
+  })
+
+  // Invalid single-dim and multi-dim scope_key cases
   // Valid raw/JSON scalar cases across all remaining ScalarTypes
   assert_eq(
     @computations.reserve_sequence_range(ctrl, int_scope_spec, "2026", 1).scope_key,
@@ -941,16 +1010,10 @@ async fn verify_m032_scoped_sequence_range_suite(
   assert_eq(ts_r1.scope_key, "[[\"at_ms\",\"timestamp\",\"1700000000123\"]]")
   assert_eq(ts_r1.values(), [1L])
   // Exact Int64::max_value boundary: allocating max_value succeeds, subsequent +1 fails cleanly
-  let max_bound_spec = @core.ScopedSequenceSpec::new(
-    name="sr_max_bound",
-    scope=[],
-    initial_value=9223372036854775807L,
-    step=1L,
-  )
-  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
+  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
   assert_eq(max_r.values(), [9223372036854775807L])
   assert_seq_computation_failed_async("reject overflow past Int64::max_value", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
+    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
   })
   // Invalid scalar / ref / multi-dim cases
   for
@@ -1009,7 +1072,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     })
   }
 
-  // Dynamic view host constructed without schema still rejected at reserve time via storage.table_map
+  // Dynamic view host constructed without schema still rejected at reserve time via storage.table_map(@kernel.Cap::mint())
   let bad_view_handle = @computations.ScopedSequenceHandle::new(
     "SrRushInvoice.org_seq",
     @runtime.ComputationTarget::Property(
@@ -1020,7 +1083,7 @@ async fn verify_m032_scoped_sequence_range_suite(
   )
   assert_seq_computation_failed_async("reject dynamic view host on reserve", async fn() {
     let _ = bad_view_handle.reserve_sequence_range(
-      ctrl.storage,
+      ctrl.storage(@kernel.Cap::mint()),
       driver,
       org1_id,
       2,
@@ -1131,10 +1194,12 @@ async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connect
       assert_true(seen.contains(expected))
     }
     // Single create right after concurrent reservations continues cleanly at 260!
-    let created_raw = ctrl_a.create_fact(
-      "ConcTicket",
-      Map([("merchant", @driver.SqlValue::Text("M-CONC"))]),
-    )
+    let created_raw = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcTicket",
+        Map([("merchant", @driver.SqlValue::Text("M-CONC"))]),
+      )
     let created = ctrl_a
       .find_one(
         "ConcTicket",
@@ -1146,6 +1211,31 @@ async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connect
       .unwrap()
     assert_eq(created.get("ticket_no"), Some(@driver.SqlValue::Int(260L)))
   })
+}
+
+///|
+/// The request a computation makes for its unnamed timer on `host_id`.
+fn rt2_timer_request(
+  computation_id : String,
+  record_name : String,
+  host_id : String?,
+  due_at_ms~ : Int64,
+  generation_fence~ : Int64,
+  cancel~ : Bool,
+) -> @runtime.TimerScheduleRequest {
+  @runtime.TimerScheduleRequest::new(
+    computation_id~,
+    trigger_key=@storage.ComputationTimer::{
+      computation_id,
+      name: None,
+      host_id,
+    }.key(),
+    record_name~,
+    record_id=host_id.unwrap_or("__global__"),
+    due_at_ms~,
+    generation_fence~,
+    cancel~,
+  )
 }
 
 ///|
@@ -1297,7 +1387,7 @@ async fn verify_m032_realtime_schedule_timer_suite(
   })
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("__axiom_test_timer__:"))
+  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("timer:"))
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -1326,10 +1416,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=2000L,
       generation_fence=1L,
       cancel=false,
@@ -1348,10 +1438,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=3000L,
       generation_fence=2L,
       cancel=false,
@@ -1365,10 +1455,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=3000L,
       generation_fence=3L,
       cancel=true,
@@ -1380,22 +1470,23 @@ async fn verify_m032_realtime_schedule_timer_suite(
   clock.set(4000L)
   let _ = ctrl.recompute_time_dependent()
   assert_eq(hook.requests.length(), 0)
-  let cfg = ctrl.create_fact(
-    "Rt2Config",
-    Map([("grace_ms", @driver.SqlValue::Int(0L))]),
-  )
+  let cfg = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Rt2Config", Map([("grace_ms", @driver.SqlValue::Int(0L))]))
   assert_eq(hook.requests.length(), 0)
 
   // 2. Entity property host lifecycle: finite -> updated finite -> None (cancel) -> None (no-op) -> re-arm finite
   clock.set(5000L)
   hook.clear()
-  let t1_raw = ctrl.create_fact(
-    "Rt2Task",
-    Map([
-      ("title", @driver.SqlValue::Text("ActiveTask")),
-      ("deadline_ms", @driver.SqlValue::Int(6000L)),
-    ]),
-  )
+  let t1_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Rt2Task",
+      Map([
+        ("title", @driver.SqlValue::Text("ActiveTask")),
+        ("deadline_ms", @driver.SqlValue::Int(6000L)),
+      ]),
+    )
   let t1_id = t1_raw.id().unwrap()
   let t1 = ctrl
     .find_one(
@@ -1407,10 +1498,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6000L,
       generation_fence=1L,
       cancel=false,
@@ -1419,13 +1510,15 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // Already-expired task created with next_recompute_time == None -> ZERO timer requests!
   hook.clear()
-  let t_expired_raw = ctrl.create_fact(
-    "Rt2Task",
-    Map([
-      ("title", @driver.SqlValue::Text("AlreadyExpired")),
-      ("deadline_ms", @driver.SqlValue::Int(1000L)),
-    ]),
-  )
+  let t_expired_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Rt2Task",
+      Map([
+        ("title", @driver.SqlValue::Text("AlreadyExpired")),
+        ("deadline_ms", @driver.SqlValue::Int(1000L)),
+      ]),
+    )
   let t_expired = ctrl
     .find_one(
       "Rt2Task",
@@ -1440,18 +1533,20 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // Update Rt2Config.grace_ms -> 500: t1 re-armed at 6500 with gen=2; global & t_expired emit nothing!
   hook.clear()
-  let _ = ctrl.update_fact(
-    "Rt2Config",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cfg.id().unwrap())),
-    Map([("grace_ms", @driver.SqlValue::Int(500L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Rt2Config",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cfg.id().unwrap())),
+      Map([("grace_ms", @driver.SqlValue::Int(500L))]),
+    )
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6500L,
       generation_fence=2L,
       cancel=false,
@@ -1465,10 +1560,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6500L,
       generation_fence=3L,
       cancel=true,
@@ -1483,18 +1578,20 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // Re-arm t1 by extending deadline to 9000 (+ grace 500 = 9500) -> gen=4, cancel=false!
   hook.clear()
-  let _ = ctrl.update_fact(
-    "Rt2Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("deadline_ms", @driver.SqlValue::Int(9000L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Rt2Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("deadline_ms", @driver.SqlValue::Int(9000L))]),
+    )
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=9500L,
       generation_fence=4L,
       cancel=false,
@@ -1502,29 +1599,31 @@ async fn verify_m032_realtime_schedule_timer_suite(
   )
 
   // 3. Relation property host lifecycle (Rt2UserTaskLease.lease_expired)
-  let u1 = ctrl.create_fact(
-    "Rt2User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let u1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Rt2User", Map([("name", @driver.SqlValue::Text("Alice"))]))
   hook.clear()
-  let lease1_raw = ctrl.create_relation(
-    "Rt2UserTaskLease",
-    u1.id().unwrap(),
-    t1_id,
-    properties=Map([("lease_until_ms", @driver.SqlValue::Int(8000L))]),
-  )
+  let lease1_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Rt2UserTaskLease",
+      u1.id().unwrap(),
+      t1_id,
+      properties=Map([("lease_until_ms", @driver.SqlValue::Int(8000L))]),
+    )
   let lease1_id = lease1_raw.id().unwrap()
-  let lease1 = ctrl.storage
+  let lease1 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Rt2UserTaskLease", lease1_id)
     .unwrap()
   assert_eq(lease1.get("lease_expired"), Some(@driver.SqlValue::Bool(false)))
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2UserTaskLease.lease_expired:" + lease1_id,
-      record_name="Rt2UserTaskLease",
-      record_id=lease1_id,
+    rt2_timer_request(
+      "Rt2UserTaskLease.lease_expired",
+      "Rt2UserTaskLease",
+      Some(lease1_id),
       due_at_ms=8000L,
       generation_fence=1L,
       cancel=false,
@@ -1537,10 +1636,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2UserTaskLease.lease_expired:" + lease1_id,
-      record_name="Rt2UserTaskLease",
-      record_id=lease1_id,
+    rt2_timer_request(
+      "Rt2UserTaskLease.lease_expired",
+      "Rt2UserTaskLease",
+      Some(lease1_id),
       due_at_ms=8000L,
       generation_fence=2L,
       cancel=true,
@@ -1553,8 +1652,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // 4. Transactional rollback atomicity: aborted update rolls back BOTH gen counter AND tx-persisted timer row!
   abort_task_id[0] = t1_id
-  let t1_timer_db_key = "__axiom_test_timer__:realtime:Rt2Task.is_expired:" +
-    t1_id
+  let t1_timer_db_key = @storage.internal_state_key(
+    "Rt2Task.is_expired",
+    Application(name="timer:" + t1_id),
+  )
   let before_abort_timer = ctrl.get_global_value(t1_timer_db_key)
   assert_eq(
     before_abort_timer,
@@ -1570,29 +1671,41 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_true(dispatch_aborted)
   // Both _RealDictionary_ gen/next AND hook's transactional timer record rolled back cleanly!
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:Rt2Task.is_expired:" + t1_id + ":gen"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "Rt2Task.is_expired",
+        RealTime(part=Generation, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(4L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:Rt2Task.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "Rt2Task.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(9500L)),
   )
   assert_eq(ctrl.get_global_value(t1_timer_db_key), before_abort_timer)
 
   // Subsequent committed update advances monotonically to gen=5!
   hook.clear()
-  let _ = ctrl.update_fact(
-    "Rt2Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("deadline_ms", @driver.SqlValue::Int(11000L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Rt2Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("deadline_ms", @driver.SqlValue::Int(11000L))]),
+    )
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=11500L,
       generation_fence=5L,
       cancel=false,
@@ -1647,10 +1760,12 @@ async fn verify_m032_realtime_schedule_timer_suite(
   )
   open_ctrl.register_hook(open_hook)
   open_ctrl.setup()
-  let item_raw = open_ctrl.create_fact(
-    "RtOpenItem",
-    Map([("created_at", @driver.SqlValue::Int(2000L))]),
-  )
+  let item_raw = open_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtOpenItem",
+      Map([("created_at", @driver.SqlValue::Int(2000L))]),
+    )
   let item = open_ctrl
     .find_one(
       "RtOpenItem",
@@ -1723,10 +1838,12 @@ async fn verify_m032_realtime_no_hook_compat(
   )
   // Zero RuntimeHooks registered!
   ctrl.setup()
-  let t_raw = ctrl.create_fact(
-    "RtNoHookTask",
-    Map([("deadline_ms", @driver.SqlValue::Int(500L))]),
-  )
+  let t_raw = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtNoHookTask",
+      Map([("deadline_ms", @driver.SqlValue::Int(500L))]),
+    )
   let t = ctrl
     .find_one(
       "RtNoHookTask",

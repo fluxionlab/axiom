@@ -1,0 +1,13 @@
+# summarize.sh on the C1 tree's js full-run log (run started Tue Dec 22 02:24:56 CST 2026)
+Total tests: 816, passed: 816, failed: 0.
+js exit=0
+channel                 calls   events    rej   unused  nontarget   noninc
+ov017h                     18       18      0        0          0        0
+hook                     2592     2596      2        0       2596        0
+batch                      16       36      0        0          0        0
+migration                 408      772      0        0        132        0
+sched                   27580    37288      0        0       2111        0
+-- unchecked migration outputs (no context passed): 0
+-- lines with rej>0:
+W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=_InteractionEvent_|first=Create _InteractionEvent_/nmd-phase1-event|keymatch=no|ord=inc
+W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=_InteractionEvent_|first=Create _InteractionEvent_/nmd-phase1-event|keymatch=no|ord=inc

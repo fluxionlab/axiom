@@ -317,9 +317,13 @@ async fn run_v2_extremum_spy_suite(
   max_ctrl.setup()
 
   // Pre-existing sample created BEFORE host `b1` (with non-null default `-1`) is created!
-  let b1 = max_ctrl.create_fact("Bucket", Map([]))
+  let b1 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bucket", Map([]))
   let b1_id = b1.id().unwrap()
-  let b2 = max_ctrl.create_fact("Bucket", Map([]))
+  let b2 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bucket", Map([]))
   let b2_id = b2.id().unwrap()
   assert_eq(
     max_ctrl
@@ -334,15 +338,17 @@ async fn run_v2_extremum_spy_suite(
 
   // 1. Optimal insert into empty group -> 0 source SELECTs, 1 host UPDATE, PG FOR UPDATE >= 1
   spy.reset()
-  let s1 = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b1_id)),
-      ("val", @driver.SqlValue::Int(50L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("first")),
-    ]),
-  )
+  let s1 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b1_id)),
+        ("val", @driver.SqlValue::Int(50L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("first")),
+      ]),
+    )
   let s1_id = s1.id().unwrap()
   assert_eq(spy.count_selects_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 1)
@@ -362,30 +368,34 @@ async fn run_v2_extremum_spy_suite(
 
   // 2. Non-optimal insert (val = 30 < 50) -> 0 source SELECTs, 0 host UPDATEs
   spy.reset()
-  let s_low = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b1_id)),
-      ("val", @driver.SqlValue::Int(30L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("low")),
-    ]),
-  )
+  let s_low = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b1_id)),
+        ("val", @driver.SqlValue::Int(30L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("low")),
+      ]),
+    )
   let s_low_id = s_low.id().unwrap()
   assert_eq(spy.count_selects_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 0)
 
   // 3. Strictly better insert (val = 100 > 50) -> 0 source SELECTs, 1 host UPDATE
   spy.reset()
-  let s_high1 = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b1_id)),
-      ("val", @driver.SqlValue::Int(100L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("high1")),
-    ]),
-  )
+  let s_high1 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b1_id)),
+        ("val", @driver.SqlValue::Int(100L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("high1")),
+      ]),
+    )
   let s_high1_id = s_high1.id().unwrap()
   assert_eq(spy.count_selects_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 1)
@@ -395,67 +405,79 @@ async fn run_v2_extremum_spy_suite(
 
   // 4. Tied extremum insert (val = 100 == 100) -> 0 source SELECTs, 0 host UPDATEs
   spy.reset()
-  let s_high2 = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b1_id)),
-      ("val", @driver.SqlValue::Int(100L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("high2")),
-    ]),
-  )
+  let s_high2 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b1_id)),
+        ("val", @driver.SqlValue::Int(100L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("high2")),
+      ]),
+    )
   let s_high2_id = s_high2.id().unwrap()
   assert_eq(spy.count_selects_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 0)
 
   // 5. Unrelated column update (`note`) -> 4D routing pruned: 0 post-write source SELECTs, 0 host UPDATEs, not routed
   spy.reset()
-  let _ = max_ctrl.update_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high1_id)),
-    Map([("note", @driver.SqlValue::Text("edited-memo"))]),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high1_id)),
+      Map([("note", @driver.SqlValue::Text("edited-memo"))]),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 0)
   assert_false(max_ctrl.last_routed_computation_ids().contains("bucket_peak"))
 
   // 6. Non-winner delete (`s_low`) -> 0 post-write source SELECTs, 0 host UPDATEs
   spy.reset()
-  let _ = max_ctrl.delete_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_low_id)),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_low_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 0)
 
   // 7. Non-winner tied-value delete (`s_high2`, while `s_high1` is winner) -> 0 post-write source SELECTs, 0 host UPDATEs
   spy.reset()
-  let _ = max_ctrl.delete_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high2_id)),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high2_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 0)
   assert_eq(spy.count_updates_on("Bucket"), 0)
 
   // Re-insert a tied 100 (`s_high3`), then delete the ACTIVE WINNER (`s_high1`)!
-  let s_high3 = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b1_id)),
-      ("val", @driver.SqlValue::Int(100L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("high3")),
-    ]),
-  )
+  let s_high3 = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b1_id)),
+        ("val", @driver.SqlValue::Int(100L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("high3")),
+      ]),
+    )
   let s_high3_id = s_high3.id().unwrap()
 
   // 8. Winner delete with tied survivor (`s_high1` deleted, `s_high3` survives at 100):
   //    EXACTLY 1 post-write source SELECT with LIMIT 1, elects `s_high3`, 0 host UPDATE (value stays 100)!
   spy.reset()
-  let _ = max_ctrl.delete_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high1_id)),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high1_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Sample"), 1)
   assert_eq(spy.count_updates_on("Bucket"), 0)
@@ -473,11 +495,13 @@ async fn run_v2_extremum_spy_suite(
   // 9. Cross-group migration of ACTIVE WINNER `s_high3` from `b1` -> `b2`:
   //    EXACTLY 1 post-write `LIMIT 1` SELECT (for `b1` to elect `50`), 0 SELECT for `b2` (O(1) optimal insert to `100`)!
   spy.reset()
-  let _ = max_ctrl.update_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high3_id)),
-    Map([("bucket_id", @driver.SqlValue::Text(b2_id))]),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high3_id)),
+      Map([("bucket_id", @driver.SqlValue::Text(b2_id))]),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Sample"), 1)
   assert_eq(
@@ -503,10 +527,12 @@ async fn run_v2_extremum_spy_suite(
 
   // 10. Delete last item `s1` in `b1` -> EXACTLY 1 post-write `LIMIT 1` SELECT, resets `b1.peak` to default `-1`!
   spy.reset()
-  let _ = max_ctrl.delete_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s1_id)),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s1_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Sample"), 1)
   assert_eq(spy.count_updates_on("Bucket"), 1)
@@ -523,20 +549,24 @@ async fn run_v2_extremum_spy_suite(
 
   // 11. Winner downgrade (`s_high3` on `b2` lowered from 100 -> 20 after inserting 60) ->
   //     EXACTLY 1 post-write `LIMIT 1` SELECT elects 60!
-  let _ = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(b2_id)),
-      ("val", @driver.SqlValue::Int(60L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(b2_id)),
+        ("val", @driver.SqlValue::Int(60L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   spy.reset()
-  let _ = max_ctrl.update_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high3_id)),
-    Map([("val", @driver.SqlValue::Int(20L))]),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s_high3_id)),
+      Map([("val", @driver.SqlValue::Int(20L))]),
+    )
   assert_eq(spy.count_selects_after_write_on("Sample"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Sample"), 1)
   assert_eq(
@@ -551,18 +581,19 @@ async fn run_v2_extremum_spy_suite(
   )
 
   // 12. Host created AFTER pre-existing matching source rows even with non-null default `-1`!
-  let _ = max_ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text("pre-bucket")),
-      ("val", @driver.SqlValue::Int(777L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let b_pre = max_ctrl.create_fact(
-    "Bucket",
-    Map([("id", @driver.SqlValue::Text("pre-bucket"))]),
-  )
+  let _ = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text("pre-bucket")),
+        ("val", @driver.SqlValue::Int(777L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let b_pre = max_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bucket", Map([("id", @driver.SqlValue::Text("pre-bucket"))]))
   assert_eq(b_pre.id(), Some("pre-bucket"))
   assert_eq(
     max_ctrl
@@ -581,7 +612,9 @@ async fn run_v2_extremum_spy_suite(
   @computations.register_builtin_computations_on_controller(lb_ctrl)
   lb_ctrl.setup()
 
-  let d1 = lb_ctrl.create_fact("Doc", Map([]))
+  let d1 = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", Map([]))
   let d1_id = d1.id().unwrap()
   assert_eq(
     lb_ctrl
@@ -590,27 +623,31 @@ async fn run_v2_extremum_spy_suite(
     .get("latest_label"),
     Some(@driver.SqlValue::Text("NONE")),
   )
-  let r1 = lb_ctrl.create_fact(
-    "DocRev",
-    Map([
-      ("doc_id", @driver.SqlValue::Text(d1_id)),
-      ("rev_no", @driver.SqlValue::Int(1L)),
-      ("sub_no", @driver.SqlValue::Int(1L)),
-      ("label", @driver.SqlValue::Text("v1")),
-      ("comment", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let r1 = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocRev",
+      Map([
+        ("doc_id", @driver.SqlValue::Text(d1_id)),
+        ("rev_no", @driver.SqlValue::Int(1L)),
+        ("sub_no", @driver.SqlValue::Int(1L)),
+        ("label", @driver.SqlValue::Text("v1")),
+        ("comment", @driver.SqlValue::Text("init")),
+      ]),
+    )
   let r1_id = r1.id().unwrap()
-  let r2 = lb_ctrl.create_fact(
-    "DocRev",
-    Map([
-      ("doc_id", @driver.SqlValue::Text(d1_id)),
-      ("rev_no", @driver.SqlValue::Int(2L)),
-      ("sub_no", @driver.SqlValue::Int(1L)),
-      ("label", @driver.SqlValue::Text("v2")),
-      ("comment", @driver.SqlValue::Text("second")),
-    ]),
-  )
+  let r2 = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocRev",
+      Map([
+        ("doc_id", @driver.SqlValue::Text(d1_id)),
+        ("rev_no", @driver.SqlValue::Int(2L)),
+        ("sub_no", @driver.SqlValue::Int(1L)),
+        ("label", @driver.SqlValue::Text("v2")),
+        ("comment", @driver.SqlValue::Text("second")),
+      ]),
+    )
   let r2_id = r2.id().unwrap()
   assert_eq(
     lb_ctrl
@@ -623,11 +660,13 @@ async fn run_v2_extremum_spy_suite(
   // Value-only update on active winner `r2` (`label`: "v2" -> "v2-final", order unchanged):
   // 0 post-write source SELECTs, 1 host UPDATE!
   spy.reset()
-  let _ = lb_ctrl.update_fact(
-    "DocRev",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
-    Map([("label", @driver.SqlValue::Text("v2-final"))]),
-  )
+  let _ = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocRev",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
+      Map([("label", @driver.SqlValue::Text("v2-final"))]),
+    )
   assert_eq(spy.count_selects_after_write_on("DocRev"), 0)
   assert_eq(spy.count_updates_on("Doc"), 1)
   if expect_for_update {
@@ -643,11 +682,13 @@ async fn run_v2_extremum_spy_suite(
 
   // Value-only update to `Null` on active winner `r2`: LatestBy returns `Null` (NOT default `"NONE"`)!
   spy.reset()
-  let _ = lb_ctrl.update_fact(
-    "DocRev",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
-    Map([("label", @driver.SqlValue::Null)]),
-  )
+  let _ = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocRev",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
+      Map([("label", @driver.SqlValue::Null)]),
+    )
   assert_eq(spy.count_selects_after_write_on("DocRev"), 0)
   assert_eq(spy.count_updates_on("Doc"), 1)
   assert_eq(
@@ -660,19 +701,23 @@ async fn run_v2_extremum_spy_suite(
 
   // Delete non-winner `r1` -> 0 post-write source SELECTs, 0 host UPDATEs
   spy.reset()
-  let _ = lb_ctrl.delete_fact(
-    "DocRev",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
-  )
+  let _ = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DocRev",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("DocRev"), 0)
   assert_eq(spy.count_updates_on("Doc"), 0)
 
   // Delete active winner `r2` -> group becomes empty -> 1 post-write `LIMIT 1` SELECT, resets to default `"NONE"`!
   spy.reset()
-  let _ = lb_ctrl.delete_fact(
-    "DocRev",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
-  )
+  let _ = lb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DocRev",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("DocRev"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("DocRev"), 1)
   assert_eq(spy.count_updates_on("Doc"), 1)
@@ -689,18 +734,22 @@ async fn run_v2_extremum_spy_suite(
   let min_ctrl = @runtime.Controller::new(min_schema, drv)
   @computations.register_builtin_computations_on_controller(min_ctrl)
   min_ctrl.setup()
-  let p1 = min_ctrl.create_fact("Pool", Map([]))
+  let p1 = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Pool", Map([]))
   let p1_id = p1.id().unwrap()
 
   spy.reset()
-  let bid1 = min_ctrl.create_fact(
-    "Bid",
-    Map([
-      ("pool_id", @driver.SqlValue::Text(p1_id)),
-      ("val", @driver.SqlValue::Int(200L)),
-      ("eligible", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let bid1 = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Bid",
+      Map([
+        ("pool_id", @driver.SqlValue::Text(p1_id)),
+        ("val", @driver.SqlValue::Int(200L)),
+        ("eligible", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let bid1_id = bid1.id().unwrap()
   assert_eq(spy.count_selects_on("Bid"), 0)
   if expect_for_update {
@@ -708,14 +757,16 @@ async fn run_v2_extremum_spy_suite(
   }
 
   spy.reset()
-  let bid2 = min_ctrl.create_fact(
-    "Bid",
-    Map([
-      ("pool_id", @driver.SqlValue::Text(p1_id)),
-      ("val", @driver.SqlValue::Int(50L)),
-      ("eligible", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let bid2 = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Bid",
+      Map([
+        ("pool_id", @driver.SqlValue::Text(p1_id)),
+        ("val", @driver.SqlValue::Int(50L)),
+        ("eligible", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let bid2_id = bid2.id().unwrap()
   assert_eq(spy.count_selects_on("Bid"), 0)
   assert_eq(
@@ -731,31 +782,37 @@ async fn run_v2_extremum_spy_suite(
 
   // Non-winner `bid1` becomes ineligible -> 0 post-write source SELECTs, 0 host UPDATEs
   spy.reset()
-  let _ = min_ctrl.update_fact(
-    "Bid",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
-    Map([("eligible", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Bid",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
+      Map([("eligible", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(spy.count_selects_after_write_on("Bid"), 0)
   assert_eq(spy.count_updates_on("Pool"), 0)
 
   // Re-enable `bid1` (200 > 50, still non-winner) -> 0 post-write SELECTs, 0 host UPDATEs
   spy.reset()
-  let _ = min_ctrl.update_fact(
-    "Bid",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
-    Map([("eligible", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Bid",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
+      Map([("eligible", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(spy.count_selects_after_write_on("Bid"), 0)
   assert_eq(spy.count_updates_on("Pool"), 0)
 
   // Winner `bid2` sets `val = Null` -> 1 post-write `LIMIT 1` SELECT elects `bid1` (200)!
   spy.reset()
-  let _ = min_ctrl.update_fact(
-    "Bid",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid2_id)),
-    Map([("val", @driver.SqlValue::Null)]),
-  )
+  let _ = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Bid",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid2_id)),
+      Map([("val", @driver.SqlValue::Null)]),
+    )
   assert_eq(spy.count_selects_after_write_on("Bid"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Bid"), 1)
   assert_eq(
@@ -771,10 +828,12 @@ async fn run_v2_extremum_spy_suite(
 
   // Winner `bid1` deleted -> 1 post-write `LIMIT 1` SELECT, resets to `Null`!
   spy.reset()
-  let _ = min_ctrl.delete_fact(
-    "Bid",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
-  )
+  let _ = min_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Bid",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid1_id)),
+    )
   assert_eq(spy.count_selects_after_write_on("Bid"), 1)
   assert_eq(spy.count_selects_with_limit_1_after_write_on("Bid"), 1)
   assert_eq(
@@ -1049,18 +1108,21 @@ async fn run_v2_extremum_bindings_and_types_suite(
 
   // Initial Global values: default `"0.000000"` and `Null`
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("0.000000")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Null),
   )
 
-  let t1 = ctrl.create_fact(
-    "Team",
-    Map([("code", @driver.SqlValue::Text("A"))]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("code", @driver.SqlValue::Text("A"))]))
   let t1_id = t1.id().unwrap()
 
   // Insert tasks testing:
@@ -1069,19 +1131,21 @@ async fn run_v2_extremum_bindings_and_types_suite(
   // - LatestBy tie_breaker: Null vs non-null (`DESC NULLS LAST`) and `id DESC`
   // - Bool `false` -> `true` -> `false`
   // - Float negative vs positive
-  let k_null = ctrl.create_fact(
-    "Task",
-    Map([
-      ("team", @driver.SqlValue::Text(t1_id)),
-      ("name", @driver.SqlValue::Text("ignored-null")),
-      ("prio", @driver.SqlValue::Null),
-      ("created_ms", @driver.SqlValue::Null),
-      ("tie_seq", @driver.SqlValue::Null),
-      ("flag", @driver.SqlValue::Null),
-      ("ratio", @driver.SqlValue::Null),
-      ("big_dec", @driver.SqlValue::Null),
-    ]),
-  )
+  let k_null = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("team", @driver.SqlValue::Text(t1_id)),
+        ("name", @driver.SqlValue::Text("ignored-null")),
+        ("prio", @driver.SqlValue::Null),
+        ("created_ms", @driver.SqlValue::Null),
+        ("tie_seq", @driver.SqlValue::Null),
+        ("flag", @driver.SqlValue::Null),
+        ("ratio", @driver.SqlValue::Null),
+        ("big_dec", @driver.SqlValue::Null),
+      ]),
+    )
   let _ = k_null
   let t1_row0 = ctrl
     .find_one(
@@ -1096,52 +1160,58 @@ async fn run_v2_extremum_bindings_and_types_suite(
 
   // Task A: created_ms=9007199254740993 (> 2^53 to prove lossless 64-bit Int64 metadata!),
   // tie_seq=NULL, big_dec=999999999999.000001, flag=false, ratio=2.5
-  let ka = ctrl.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("task-z")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-      ("name", @driver.SqlValue::Text("alpha-null-tb")),
-      ("prio", @driver.SqlValue::Int(10L)),
-      ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
-      ("tie_seq", @driver.SqlValue::Null),
-      ("flag", @driver.SqlValue::Bool(false)),
-      ("ratio", @driver.SqlValue::Float(2.5)),
-      ("big_dec", ext_dec_sql("999999999999.000001")),
-    ]),
-  )
+  let ka = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("task-z")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+        ("name", @driver.SqlValue::Text("alpha-null-tb")),
+        ("prio", @driver.SqlValue::Int(10L)),
+        ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
+        ("tie_seq", @driver.SqlValue::Null),
+        ("flag", @driver.SqlValue::Bool(false)),
+        ("ratio", @driver.SqlValue::Float(2.5)),
+        ("big_dec", ext_dec_sql("999999999999.000001")),
+      ]),
+    )
   let _ = ka
   // Task B: created_ms=9007199254740993, tie_seq=5 (NON-NULL tie-breaker must beat NULL even though "task-a" < "task-z"!)
-  let kb = ctrl.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("task-a")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-      ("name", @driver.SqlValue::Text("beta-tb5")),
-      ("prio", @driver.SqlValue::Int(-5L)),
-      ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
-      ("tie_seq", @driver.SqlValue::Int(5L)),
-      ("flag", @driver.SqlValue::Bool(true)),
-      ("ratio", @driver.SqlValue::Float(-1.25)),
-      ("big_dec", ext_dec_sql("999999999999.000002")),
-    ]),
-  )
+  let kb = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("task-a")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+        ("name", @driver.SqlValue::Text("beta-tb5")),
+        ("prio", @driver.SqlValue::Int(-5L)),
+        ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
+        ("tie_seq", @driver.SqlValue::Int(5L)),
+        ("flag", @driver.SqlValue::Bool(true)),
+        ("ratio", @driver.SqlValue::Float(-1.25)),
+        ("big_dec", ext_dec_sql("999999999999.000002")),
+      ]),
+    )
   let _ = kb
   // Task C: created_ms=9007199254740993, tie_seq=5, id="task-m" > "task-a" -> id DESC breaks tie in favor of "task-m"!
-  let kc = ctrl.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("task-m")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-      ("name", @driver.SqlValue::Text("gamma-id-win")),
-      ("prio", @driver.SqlValue::Int(25L)),
-      ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
-      ("tie_seq", @driver.SqlValue::Int(5L)),
-      ("flag", @driver.SqlValue::Bool(false)),
-      ("ratio", @driver.SqlValue::Float(0.5)),
-      ("big_dec", ext_dec_sql("-500.123456")),
-    ]),
-  )
+  let kc = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("task-m")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+        ("name", @driver.SqlValue::Text("gamma-id-win")),
+        ("prio", @driver.SqlValue::Int(25L)),
+        ("created_ms", @driver.SqlValue::Int(9007199254740993L)),
+        ("tie_seq", @driver.SqlValue::Int(5L)),
+        ("flag", @driver.SqlValue::Bool(false)),
+        ("ratio", @driver.SqlValue::Float(0.5)),
+        ("big_dec", ext_dec_sql("-500.123456")),
+      ]),
+    )
   let _ = kc
 
   let t1_row1 = ctrl
@@ -1163,19 +1233,25 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(ext_dec_sql("999999999999.000002")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("999999999999.000002")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Text("gamma-id-win")),
   )
 
   // Delete `task-m` -> `LIMIT 1` must elect `task-a` ("beta-tb5", tie_seq=5 > NULL)!
-  let _ = ctrl.delete_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-m")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-m")),
+    )
   let t1_row2 = ctrl
     .find_one(
       "Team",
@@ -1187,15 +1263,19 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(@driver.SqlValue::Text("beta-tb5")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Text("beta-tb5")),
   )
 
   // Delete `task-a` -> `LIMIT 1` must elect `task-z` (big_dec drops to `999999999999.000001`, flag drops to `false`)!
-  let _ = ctrl.delete_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-a")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-a")),
+    )
   let t1_row3 = ctrl
     .find_one(
       "Team",
@@ -1212,44 +1292,60 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(ext_dec_sql("999999999999.000001")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("999999999999.000001")),
   )
 
   // Delete `task-z` -> group becomes empty (only `k_null` remains) -> Global resets to `"0.000000"` & `Null`!
-  let _ = ctrl.delete_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-z")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-z")),
+    )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("0.000000")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Null),
   )
 
   // --- JoinTable n:n (`TeamTags`) Max(Decimal) & Min(Text `COLLATE "C"` / `BINARY`) ---
-  let tag1 = ctrl.create_fact(
-    "Tag",
-    Map([
-      ("code", @driver.SqlValue::Text("alpha")),
-      ("weight", ext_dec_sql("12.345678")),
-    ]),
-  )
-  let tag2 = ctrl.create_fact(
-    "Tag",
-    Map([
-      ("code", @driver.SqlValue::Text("Zebra")), // ASCII 'Z'(90) < 'a'(97) in BINARY / COLLATE "C"!
-      ("weight", ext_dec_sql("99.999999")),
-    ]),
-  )
+  let tag1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Tag",
+      Map([
+        ("code", @driver.SqlValue::Text("alpha")),
+        ("weight", ext_dec_sql("12.345678")),
+      ]),
+    )
+  let tag2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Tag",
+      Map([
+        ("code", @driver.SqlValue::Text("Zebra")), // ASCII 'Z'(90) < 'a'(97) in BINARY / COLLATE "C"!
+        ("weight", ext_dec_sql("99.999999")),
+      ]),
+    )
   let tag1_id = tag1.id().unwrap()
   let tag2_id = tag2.id().unwrap()
-  let l1 = ctrl.create_relation("TeamTags", t1_id, tag1_id)
+  let l1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TeamTags", t1_id, tag1_id)
   let _ = l1
-  let l2 = ctrl.create_relation("TeamTags", t1_id, tag2_id)
+  let l2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TeamTags", t1_id, tag2_id)
   let _ = l2
   let t1_tags1 = ctrl
     .find_one(
@@ -1261,11 +1357,13 @@ async fn run_v2_extremum_bindings_and_types_suite(
   assert_eq(t1_tags1.get("min_tag_code"), Some(@driver.SqlValue::Text("Zebra")))
 
   // Update target `tag2.weight` downward (99.999999 -> 5.000000) -> re-elects `tag1` (12.345678)!
-  let _ = ctrl.update_fact(
-    "Tag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag2_id)),
-    Map([("weight", ext_dec_sql("5.000000"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag2_id)),
+      Map([("weight", ext_dec_sql("5.000000"))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1278,7 +1376,9 @@ async fn run_v2_extremum_bindings_and_types_suite(
   )
 
   // Delete join link `l2` -> `min_tag_code` re-elects `"alpha"`!
-  let _ = ctrl.delete_relation("TeamTags", t1_id, tag2_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("TeamTags", t1_id, tag2_id)
   assert_eq(
     ctrl
     .find_one(
@@ -1529,13 +1629,15 @@ async fn run_v2_extremum_oracle_seed(
   // Seed 4 hosts covering all (tenant, bucket) combinations
   for t in tenants {
     for b in buckets {
-      let hrec = ctrl.create_fact(
-        "Portfolio",
-        Map([
-          ("tenant_id", @driver.SqlValue::Text(t)),
-          ("bucket", @driver.SqlValue::Text(b)),
-        ]),
-      )
+      let hrec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Portfolio",
+          Map([
+            ("tenant_id", @driver.SqlValue::Text(t)),
+            ("bucket", @driver.SqlValue::Text(b)),
+          ]),
+        )
       hosts.push({ id: hrec.id().unwrap(), tenant_id: t, bucket: b, })
     }
   }
@@ -1649,7 +1751,9 @@ async fn run_v2_extremum_oracle_seed(
         ("active", @driver.SqlValue::Bool(act)),
         ("memo", @driver.SqlValue::Text("m-" + step.to_string())),
       ])
-      let _ = ctrl.create_fact("Quote", fields)
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Quote", fields)
       quotes.push({
         id: qid,
         tenant_id: qt,
@@ -1670,136 +1774,152 @@ async fn run_v2_extremum_oracle_seed(
         // Cross-group migration
         let nt = pick_opt_str(tenants)
         let nb = pick_opt_str(buckets)
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([
-            (
-              "tenant_id",
-              match nt {
-                Some(s) => @driver.SqlValue::Text(s)
-                None => @driver.SqlValue::Null
-              },
-            ),
-            (
-              "bucket",
-              match nb {
-                Some(s) => @driver.SqlValue::Text(s)
-                None => @driver.SqlValue::Null
-              },
-            ),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([
+              (
+                "tenant_id",
+                match nt {
+                  Some(s) => @driver.SqlValue::Text(s)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+              (
+                "bucket",
+                match nb {
+                  Some(s) => @driver.SqlValue::Text(s)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+            ]),
+          )
         q.tenant_id = nt
         q.bucket = nb
       } else if sub == 1 {
         // Score & Price change
         let nsc = pick_opt_score()
         let npr = pick_opt_price()
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([
-            (
-              "score",
-              match nsc {
-                Some(v) => @driver.SqlValue::Int(v)
-                None => @driver.SqlValue::Null
-              },
-            ),
-            (
-              "price",
-              match npr {
-                Some(d) => @driver.SqlValue::Decimal(d)
-                None => @driver.SqlValue::Null
-              },
-            ),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([
+              (
+                "score",
+                match nsc {
+                  Some(v) => @driver.SqlValue::Int(v)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+              (
+                "price",
+                match npr {
+                  Some(d) => @driver.SqlValue::Decimal(d)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+            ]),
+          )
         q.score = nsc
         q.price = npr
       } else if sub == 2 {
         // LatestBy value-only update (`status`)
         let nst = statuses[rng.next_int(statuses.length())]
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([
-            (
-              "status",
-              match nst {
-                Some(s) => @driver.SqlValue::Text(s)
-                None => @driver.SqlValue::Null
-              },
-            ),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([
+              (
+                "status",
+                match nst {
+                  Some(s) => @driver.SqlValue::Text(s)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+            ]),
+          )
         q.status = nst
       } else if sub == 3 {
         // LatestBy order & tie-breaker update
         let nts = pick_opt_ts()
         let nsq = pick_opt_seq()
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([
-            (
-              "ts",
-              match nts {
-                Some(v) => @driver.SqlValue::Int(v)
-                None => @driver.SqlValue::Null
-              },
-            ),
-            (
-              "seq",
-              match nsq {
-                Some(v) => @driver.SqlValue::Int(v)
-                None => @driver.SqlValue::Null
-              },
-            ),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([
+              (
+                "ts",
+                match nts {
+                  Some(v) => @driver.SqlValue::Int(v)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+              (
+                "seq",
+                match nsq {
+                  Some(v) => @driver.SqlValue::Int(v)
+                  None => @driver.SqlValue::Null
+                },
+              ),
+            ]),
+          )
         q.ts = nts
         q.seq = nsq
       } else if sub == 4 {
         // Toggle `active` filter
         let nact = !q.active
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([("active", @driver.SqlValue::Bool(nact))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([("active", @driver.SqlValue::Bool(nact))]),
+          )
         q.active = nact
       } else {
         // Unrelated `memo` update (4D pruned!)
-        let _ = ctrl.update_fact(
-          "Quote",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
-          Map([("memo", @driver.SqlValue::Text("u-" + step.to_string()))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "Quote",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(q.id)),
+            Map([("memo", @driver.SqlValue::Text("u-" + step.to_string()))]),
+          )
       }
     } else if op <= 8 {
       // Delete Quote
       let idx = rng.next_int(quotes.length())
       let removed = quotes.remove(idx)
-      let _ = ctrl.delete_fact(
-        "Quote",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "Quote",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
+        )
     } else {
       // Host rekey (`Portfolio.tenant_id` / `bucket` changed -> FullRecompute + refresh winner metadata!)
       let hidx = rng.next_int(hosts.length())
       let h = hosts[hidx]
       let nt = tenants[rng.next_int(tenants.length())]
       let nb = buckets[rng.next_int(buckets.length())]
-      let _ = ctrl.update_fact(
-        "Portfolio",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h.id)),
-        Map([
-          ("tenant_id", @driver.SqlValue::Text(nt)),
-          ("bucket", @driver.SqlValue::Text(nb)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "Portfolio",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h.id)),
+          Map([
+            ("tenant_id", @driver.SqlValue::Text(nt)),
+            ("bucket", @driver.SqlValue::Text(nb)),
+          ]),
+        )
       h.tenant_id = nt
       h.bucket = nb
     }
@@ -1827,9 +1947,9 @@ async fn run_v2_extremum_oracle_seed(
       Some(v) => @driver.SqlValue::Decimal(v)
       None => @driver.SqlValue::Null
     }
-    let act_global_sql = ctrl.storage.get_global_value(
-      drv, "global_peak_portfolio_price",
-    )
+    let act_global_sql = ctrl
+      .storage(@kernel.Cap::mint())
+      .get_global_value(drv, "global_peak_portfolio_price")
     if !comp_fuzz_sql_eq(act_global_sql, Some(exp_global_sql)) {
       fail(
         "extremum-global-cascade seed=" +
@@ -1852,6 +1972,7 @@ async fn run_v2_extremum_oracle_seed(
   let dummy_events : Array[@storage.RecordMutationEvent] = []
   for h in hosts {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "Portfolio",
       Map([
@@ -1865,6 +1986,7 @@ async fn run_v2_extremum_oracle_seed(
   }
   for q in quotes {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "Quote",
       Map([
@@ -2008,29 +2130,37 @@ async test "v2 Extremum: bad-truth injection self-check (stale delete, spurious 
   let ctrl = @runtime.Controller::new(schema, drv)
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
-  let b = ctrl.create_fact("Bucket", Map([]))
+  let b = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bucket", Map([]))
   let bid = b.id().unwrap()
-  let _ = ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(bid)),
-      ("val", @driver.SqlValue::Int(100L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let low = ctrl.create_fact(
-    "Sample",
-    Map([
-      ("bucket_id", @driver.SqlValue::Text(bid)),
-      ("val", @driver.SqlValue::Int(10L)),
-      ("valid", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(bid)),
+        ("val", @driver.SqlValue::Int(100L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let low = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("bucket_id", @driver.SqlValue::Text(bid)),
+        ("val", @driver.SqlValue::Int(10L)),
+        ("valid", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "Sample",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(low.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Sample",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(low.id().unwrap())),
+    )
   // Real implementation: 0 post-write source SELECTs on non-winner delete
   assert_eq(spy.count_selects_after_write_on("Sample"), 0)
   // Inject spurious post-write source SELECT (simulating pseudo-incremental scan on non-winner delete)

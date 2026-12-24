@@ -119,6 +119,7 @@ flowchart TD
     - 若为 Pass 1 判定的无锁无幂等纯只读 `Get` → 推导为 **`ExecutionIsolation::ReadOnly`**（无写事务；若标注 `ReadConsistency::Replica` 且配置了只读副本驱动则自动分流至副本）；
     - 若可达写路径仅包含主键/唯一键点写、显式 `FOR UPDATE` 准入锁、带数据库级 CAS 的 `RecordStateMachine`、原子 `ScopedSequence`、原子 SQL 增量 `SET col = col + $delta`，或带行级锁同步协议的关系算子（`Lookup` 目标 `FOR SHARE` + 宿主 `FOR UPDATE`、`Min/Max/LatestBy/Average` 宿主 `FOR UPDATE`、`KeyedProjection` 自然键唯一索引原子 Upsert + 重数校验） → 推导为 **`ExecutionIsolation::ReadCommitted`**；
     - 若可达计算显式声明需要可串行化快照保护（如无行锁锚点的跨表范围不变量自定义计算）→ 静态推导为 **`ExecutionIsolation::Serializable`**，在 **`BEGIN` 第一步即按目标隔离级别开启连接**，彻底消灭中途探测式回滚风暴！
+  - 登记了动作处理器的非 `Get` 交互，所需级别取推导值与全部计算绑定所需的最严一级；业务事务中的派发不能改变已开事务的级别，低于所需时以 `RuntimeError::InsufficientIsolation` 拒绝。
 
 ---
 

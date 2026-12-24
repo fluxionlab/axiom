@@ -1,0 +1,395 @@
+{
+ "files": [
+  "src/async_task_table_name_key_test.mbt",
+  "src/async_task_table_pin_test.mbt",
+  "src/async_task_table_declared_late_registration_test.mbt",
+  "src/async_task_table_late_registration_test.mbt",
+  "src/async_computations/async_task_table_collision_test.mbt",
+  "src/async_computations/async_declared_target_test.mbt",
+  "src/migration/async_task_table_between_migration_wbtest.mbt",
+  "src/migration/async_task_table_collision_migration_wbtest.mbt",
+  "src/migration/async_task_table_retired_name_migration_wbtest.mbt",
+  "src/migration/async_task_table_migration_names_wbtest.mbt",
+  "src/async_task_table_target_identity_test.mbt",
+  "src/migration/async_task_table_target_identity_migration_wbtest.mbt",
+  "src/async_task_table_target_key_test.mbt",
+  "src/async_computations/async_target_key_identity_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "m48 K1 key = ASCII lower case only (no truncation)",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "    if bytes + width > 63 {\n      break\n    }\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m48 K2 key = truncation only (no case fold)",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "    if c >= 'A' && c <= 'Z' {\n      buf.write_char((cp + 32).unsafe_to_char())\n    } else {\n      buf.write_char(c)\n    }",
+     "new": "    buf.write_char(c)"
+    }
+   ]
+  },
+  {
+   "name": "m48 K3 key truncates at 64 bytes",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "if bytes + width > 63 {",
+     "new": "if bytes + width > 64 {"
+    }
+   ]
+  },
+  {
+   "name": "m48 K4 key counts UTF-16 units, not UTF-8 bytes",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "    let width : Int32 = if cp <= 0x7f {\n      1\n    } else if cp <= 0x7ff {\n      2\n    } else if cp <= 0xffff {\n      3\n    } else {\n      4\n    }",
+     "new": "    let width : Int32 = if cp <= 0xffff { 1 } else { 2 }"
+    }
+   ]
+  },
+  {
+   "name": "m48 K5 engine occupancy by raw name",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "let task_table_key = table_name_key(task_table_name)",
+     "new": "let task_table_key = task_table_name"
+    }
+   ]
+  },
+  {
+   "name": "m48 T1 engine: no check against other targets' declared task tables",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  match declared.task_tables.get(table_name_key(entry.task_table_name)) {",
+     "new": "  match (None : Array[String]?) {"
+    }
+   ]
+  },
+  {
+   "name": "m48 T2 migration: no between check (both places)",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "    match declared_by_key.get(key) {\n      Some(other_target) =>",
+     "new": "    match (None : String?) {\n      Some(other_target) =>"
+    },
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "    match declared_by_key.get(@async_computations.table_name_key(task_table)) {",
+     "new": "    match (None : String?) {"
+    }
+   ]
+  },
+  {
+   "name": "m48 T3 migration: no between check for previous-manifest names",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "            computation_target_from_manifest(c).source_key(),",
+     "new": "            \"\","
+    }
+   ]
+  },
+  {
+   "name": "m48 T4 migration: collect dedups by task table name again",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "            let target_key = target.source_key()\n            if !seen.contains(target_key) {\n              seen.set(target_key, true)",
+     "new": "            let target_key = @async_computations.resolve_task_table_name(target, ac)\n            if !seen.contains(target_key) {\n              seen.set(target_key, true)"
+    }
+   ]
+  },
+  {
+   "name": "m48 P0 pin removed everywhere",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "    None => pin_refusal(entry, declared)",
+     "new": "    None => None"
+    }
+   ]
+  },
+  {
+   "name": "m48 P1 pin compares task_record_name only",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      if configs.contains(entry.def.config) {",
+     "new": "      if configs.iter().any(fn(c) { c.task_record_name == entry.def.config.task_record_name }) {"
+    }
+   ]
+  },
+  {
+   "name": "m48 P2 pin compares target only",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      if configs.contains(entry.def.config) {",
+     "new": "      if true {"
+    }
+   ]
+  },
+  {
+   "name": "m48 P3 pin removed on on_setup",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  for entry in self.entries {\n    admit_for_hook(entry, hook.declared)\n  }\n  for entry in self.entries {\n    setup_async_task_table(",
+     "new": "  for entry in self.entries {\n    acc_admit_nopin(entry, hook.declared)\n  }\n  for entry in self.entries {\n    setup_async_task_table("
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 P4 pin removed on on_sync_output_produced",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      admit_for_hook(entry, hook.declared)\n      let scope =",
+     "new": "      acc_admit_nopin(entry, hook.declared)\n      let scope ="
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 P5 pin removed on on_async_scheduled",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      admit_for_hook(entry, hook.declared)\n      let (args, freshness_key)",
+     "new": "      acc_admit_nopin(entry, hook.declared)\n      let (args, freshness_key)"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 P6 pin removed on on_mutations_propagated",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "          admit_for_hook(self.entries[idx], hook.declared)",
+     "new": "          acc_admit_nopin(self.entries[idx], hook.declared)"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 P7 pin removed on the driver-only methods",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  for declared in self.bound {\n    match admission_refusal(entry, declared) {",
+     "new": "  for declared in self.bound {\n    match collision_refusal(entry, declared) {"
+    }
+   ]
+  },
+  {
+   "name": "m48 P8 pin removed on invalidate_unapplied_tasks",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  let entry = self.admitted_entry(computation_id, controller_tables(controller))\n  let (removed,",
+     "new": "  let entry = acc_entry_nopin(self, computation_id, controller_tables(controller))\n  let (removed,"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 P9 pin removed on handle_async_return",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  let entry = self.admitted_entry(computation_id, declared)\n  let owner =",
+     "new": "  let entry = acc_entry_nopin(self, computation_id, declared)\n  let owner ="
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 C1 pin checked before the collision",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  match collision_refusal(entry, declared) {\n    Some(message) => Some(message)\n    None => pin_refusal(entry, declared)\n  }",
+     "new": "  match pin_refusal(entry, declared) {\n    Some(message) => Some(message)\n    None => collision_refusal(entry, declared)\n  }"
+    }
+   ]
+  },
+  {
+   "name": "m48 C2 collision check removed from admission (pin only)",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  match collision_refusal(entry, declared) {\n    Some(message) => Some(message)\n    None => pin_refusal(entry, declared)\n  }",
+     "new": "  pin_refusal(entry, declared)"
+    }
+   ]
+  },
+  {
+   "name": "m48 P10 pin removed on cleanup_async_tasks",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  self.admit_all(declared)\n",
+     "new": "  for e in self.entries { let _ = acc_entry_nopin(self, e.def.id, declared) }\n"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_admit_nopin(entry : AsyncComputationEntry, declared : DeclaredTables) -> Unit raise @runtime.RuntimeError {\n  match collision_refusal(entry, declared) {\n    Some(message) => raise @runtime.RuntimeError::Unsupported(message)\n    None => ()\n  }\n}\n\n///|\nfn acc_entry_nopin(eng : AsyncComputationEngine, computation_id : String, declared : DeclaredTables) -> AsyncComputationEntry raise AsyncError {\n  let entry = eng.require_entry(computation_id)\n  match collision_refusal(entry, declared) {\n    Some(message) => raise AsyncError::InvalidConfiguration(message)\n    None => ()\n  }\n  entry\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 R1 name and freshness key from the columns as written",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "@core.canonical_target_properties(properties).join(\"_\")",
+     "new": "properties.join(\"_\")"
+    },
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "@core.canonical_target_properties(properties).join(\",\")",
+     "new": "properties.join(\",\")"
+    }
+   ]
+  },
+  {
+   "name": "m48 R2 only the task table name from the columns as written",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "@core.canonical_target_properties(properties).join(\"_\")",
+     "new": "properties.join(\"_\")"
+    }
+   ]
+  },
+  {
+   "name": "m48 R3 only the freshness key from the columns as written",
+   "edits": [
+    {
+     "file": "src/async_computations/ddl.mbt",
+     "old": "@core.canonical_target_properties(properties).join(\",\")",
+     "new": "properties.join(\",\")"
+    }
+   ]
+  },
+  {
+   "name": "m48 R4 canonical list keeps duplicates",
+   "edits": [
+    {
+     "file": "src/core/open_schema.mbt",
+     "old": "    if !seen.contains(p) {\n      seen.set(p, true)\n      uniq.push(p)\n    }",
+     "new": "    uniq.push(p)"
+    }
+   ]
+  },
+  {
+   "name": "m48 R5 canonical list not sorted",
+   "edits": [
+    {
+     "file": "src/core/open_schema.mbt",
+     "old": "  uniq.sort_by(fn(a, b) { a.lexical_compare(b) })\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m48 R6 engine: definition's name from the columns as written (second derivation)",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "  let task_table_name = resolve_task_table_name(def.target, def.config)",
+     "new": "  let task_table_name = acc_raw_name(def.target, def.config)"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_raw_name(target : @runtime.ComputationTarget, config : @core.AsyncConfig) -> String {\n  match target {\n    @runtime.ComputationTarget::Properties(record~, properties~) if config.task_record_name.length() == 0 =>\n      \"_AsyncTask_\" + record + \"_\" + properties.join(\"_\")\n    _ => resolve_task_table_name(target, config)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 R7 engine: binding's name from the columns as written (DeclaredTables)",
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "          resolve_task_table_name(declared_target(binding.target), config),",
+     "new": "          acc_raw_name(declared_target(binding.target), config),"
+    },
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "\n      failures~,\n    )\n  }\n  reports\n}\n",
+     "new": "\n      failures~,\n    )\n  }\n  reports\n}\n\n///|\nfn acc_raw_name(target : @runtime.ComputationTarget, config : @core.AsyncConfig) -> String {\n  match target {\n    @runtime.ComputationTarget::Properties(record~, properties~) if config.task_record_name.length() == 0 =>\n      \"_AsyncTask_\" + record + \"_\" + properties.join(\"_\")\n    _ => resolve_task_table_name(target, config)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 R8 migration: tables built from the binding's columns as written",
+   "edits": [
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "                  @async_computations.resolve_task_table_name(target, ac),",
+     "new": "                  acc_raw_name_mig(target, ac),"
+    },
+    {
+     "file": "src/migration/ddl_executor.mbt",
+     "old": "econdary index verification failed: \" +\n        reasons.join(\"; \"),\n    )\n  }\n}\n",
+     "new": "econdary index verification failed: \" +\n        reasons.join(\"; \"),\n    )\n  }\n}\n\n///|\nfn acc_raw_name_mig(target : @runtime.ComputationTarget, config : @core.AsyncConfig) -> String {\n  match target {\n    @runtime.ComputationTarget::Properties(record~, properties~) if config.task_record_name.length() == 0 =>\n      \"_AsyncTask_\" + record + \"_\" + properties.join(\"_\")\n    _ => @async_computations.resolve_task_table_name(target, config)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "m48 R9 manifest records the name from its (shortlex) column list as written",
+   "edits": [
+    {
+     "file": "src/migration/manifest.mbt",
+     "old": "        Json::string(@async_computations.resolve_task_table_name(target, cfg)),",
+     "new": "        Json::string(acc_raw_name_man(target, cfg)),"
+    },
+    {
+     "file": "src/migration/manifest.mbt",
+     "old": "ome(decode_manifest_row(rows[0]))\n  }\n}\n",
+     "new": "ome(decode_manifest_row(rows[0]))\n  }\n}\n\n///|\nfn acc_raw_name_man(target : @runtime.ComputationTarget, config : @core.AsyncConfig) -> String {\n  match target {\n    @runtime.ComputationTarget::Properties(record~, properties~) if config.task_record_name.length() == 0 =>\n      \"_AsyncTask_\" + record + \"_\" + properties.join(\"_\")\n    _ => @async_computations.resolve_task_table_name(target, config)\n  }\n}\n"
+    }
+   ]
+  }
+ ]
+}

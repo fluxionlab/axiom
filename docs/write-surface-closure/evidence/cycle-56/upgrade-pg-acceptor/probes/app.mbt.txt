@@ -1,0 +1,368 @@
+///|
+/// A lending library. `stage`: "old" what the older version declared, "up" the same with what the
+/// upgrade needs, "full" with the ordinary changes besides.
+fn schema(stage : String) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let int = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int)
+  let ix = (name : String, items : Array[(String, @axiom.PayloadItemType)]) => @axiom.Interaction::public(
+    name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+    payload=Some(@axiom.Payload::new(items.map(i => @axiom.PayloadItem::new(i.0, i.1)))),
+  )
+  let up = stage != "old"
+  let full = stage == "full"
+  let seqno = (name : String) => @axiom.Property::new("no", @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), computation=Some(ScopedSequence(
+    @axiom.ScopedSequenceSpec::new(name~, initial_value=10L, scope=[ScalarScope(name="desk", scalar_type=@axiom.ScalarType::String, path="desk")]),
+  )))
+  let bs : Array[@axiom.ComputationBinding] = []
+  bs.push(@axiom.ComputationBinding::new(id=Some("place"), target=Properties(record="Loan", properties=["lane", "bin"]), spec=Custom(@core.CustomComputationSpec::new(name="place", async_config=Some(@core.AsyncConfig::new(freshness_strategy=ByComputationGlobal))))))
+  if up {
+    let b = (id : String, target : @axiom.BindingTarget, spec : @axiom.ComputationSpec) => bs.push(@axiom.ComputationBinding::new(id=Some(id), target~, spec~))
+    let own = (name : String) => @axiom.ComputationSpec::Custom(@core.CustomComputationSpec::new(name~))
+    b("streak", Property(record="Reader", property="streak"), own("streak"))
+    b("rank", Properties(record="Reader", properties=["title", "grade"]), own("rank"))
+    b("turns", Global("turns"), own("turns"))
+    b("digest", Entity("Digest"), own("digest"))
+    b("likes", Relation("Likes"), own("likes"))
+    b("level", Property(record="Reader", property="level"), StateMachine(levels()))
+    b("shelf", Entity("Shelf"), KeyedProjection(shelf_spec()))
+    b("journal", Entity("Journal"), Transform(journal_spec()))
+    b("ticket", Property(record="Loan", property="ticket"), ScopedSequence(ticket_spec()))
+    b("fines", Property(record="Reader", property="fines"), Summation(fines_spec()))
+    b("spot", Properties(record="Reader", properties=["zone", "bay"]), Custom(@core.CustomComputationSpec::new(name="spot", async_config=Some(@core.AsyncConfig::new()))))
+  }
+  @axiom.Schema::compile([@axiom.SchemaModule::new("library",
+    entities=[
+      @axiom.Entity::new("Reader", properties=[
+        @axiom.Property::string("name"),
+        @axiom.Property::string("city", nullable=full),
+        @axiom.Property::int("streak", nullable=true),
+        @axiom.Property::string("title", nullable=true),
+        @axiom.Property::int("grade", nullable=true),
+        @axiom.Property::string("level", nullable=true),
+        @axiom.Property::float("fines", nullable=true),
+        @axiom.Property::string("zone", nullable=true),
+        @axiom.Property::string("bay", nullable=true),
+        @axiom.Property::new("loanCount", @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), nullable=true, computation_version=if full { Some("2") } else { None }, computation=Some(Count(@core.CountSpec::new(record_name="Loan", property_name=Some("loans"))))),
+      ] + (if full { [
+        @axiom.Property::string("email", nullable=true),
+        @axiom.Property::new("dearest", @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), nullable=true, computation=Some(Max(@core.MaxSpec::new(record_name="Loan", value_field="fine", property_name=Some("loans"))))),
+      ] } else { [] })),
+      @axiom.Entity::new("Loan", properties=[@axiom.Property::string("desk"), @axiom.Property::int("fine"), @axiom.Property::int("ticket", nullable=true), @axiom.Property::string("lane", nullable=true), @axiom.Property::string("bin", nullable=true), seqno("paper")]),
+      @axiom.Entity::new("Bill", properties=[@axiom.Property::string("desk"), seqno(if up { "bill" } else { "paper" })]),
+      @axiom.Entity::new("Book", properties=[@axiom.Property::string("row"), @axiom.Property::int("pages")]),
+      @axiom.Entity::new("Box", properties=[@axiom.Property::string("row"), @axiom.Property::int("pages")]),
+      @axiom.Entity::new("Shelf", constraints=[@axiom.UniqueConstraint::new("shelf_row", ["row"])], properties=[@axiom.Property::string("row"), @axiom.Property::int("last")]),
+      @axiom.Entity::new("Digest", properties=[@axiom.Property::string("of"), @axiom.Property::int("nth")]),
+      @axiom.Entity::new("Journal", properties=[@axiom.Property::string("what")]),
+    ] + (if full { [@axiom.Entity::new("Room", properties=[@axiom.Property::string("name")])] } else { [] }),
+    relations=[
+      @axiom.Relation::new(source="Loan", source_property="reader", target="Reader", target_property="loans", cardinality=ManyToOne, name=Some("LoanOf")),
+      @axiom.Relation::new(source="Reader", source_property="liked", target="Book", target_property="likedBy", cardinality=ManyToMany, name=Some("Likes"), properties=[@axiom.Property::int("nth", nullable=true)]),
+    ],
+    dictionaries=[
+      @axiom.RealDictionary::new("turns", Int),
+      @axiom.RealDictionary::new("pages", Int, computation_version=if full { Some("2") } else { None }, computation=Some(Max(@core.MaxSpec::new(record_name="Book", value_field="pages")))),
+    ],
+    interactions=[
+      ix("AddReader", [("id", text), ("name", text)]), ix("Rename", [("id", text), ("name", text)]),
+      ix("AddLoan", [("id", text), ("desk", text), ("fine", int), ("reader", text)]), ix("SetFine", [("id", text), ("fine", int)]), ix("DelLoan", [("id", text)]),
+      ix("AddBill", [("id", text), ("desk", text)]),
+      ix("AddBook", [("id", text), ("row", text), ("pages", int)]), ix("AddBox", [("id", text), ("row", text), ("pages", int)]),
+      ix("DelBook", [("id", text)]), ix("DelBox", [("id", text)]), ix("Promote", [("id", text)]),
+    ] + (if full { [ix("AddRoom", [("id", text), ("name", text)])] } else { [] }),
+    computation_bindings=bs,
+  )])
+}
+
+///|
+fn levels() -> @core.StateMachineSpec raise {
+  let step = (current : String, next : String) => @core.StateTransferSpec::new(
+    current~, next~, trigger_record=@axiom.interaction_event_entity_name, target_id_path="payload.id",
+    trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Promote")))),
+  )
+  @core.StateMachineSpec::new(states=["low", "mid", "high"].map(s => @core.StateNodeSpec::new(s)), initial_state="low", transfers=[step("low", "mid"), step("mid", "high")])
+}
+
+///|
+fn shelf_spec() -> @axiom.KeyedProjectionSpec raise {
+  let src = (alias_name : String, record_name : String) => @axiom.KeyedProjectionSourceSpec::new(alias_name~, record_name~, attribute_query=["id", "row", "pages"])
+  @axiom.KeyedProjectionSpec::new(sources=[src("book", "Book"), src("box", "Box")], key_properties=["row"], callback_name="shelf")
+}
+
+///|
+fn journal_spec() -> @core.TransformSpec raise {
+  @core.TransformSpec::new(track=EventTrack(event_deps=[@core.EventDepSpec::for_interactions("e", ["Promote"])]), callback_name="journal")
+}
+
+///|
+fn ticket_spec() -> @axiom.ScopedSequenceSpec raise {
+  @axiom.ScopedSequenceSpec::new(name="tickets", initial_value=500L, scope=[ScalarScope(name="desk", scalar_type=@axiom.ScalarType::String, path="desk")])
+}
+
+///|
+fn fines_spec() -> @axiom.SummationSpec raise {
+  @axiom.SummationSpec::new(record_name="Loan", value_field="fine", property_name=Some("loans"))
+}
+
+///|
+/// A computation the application wrote itself, that remembers things the data does not tell.
+priv struct Own {
+  reported : String
+  target : @runtime.ComputationTarget
+  on : String
+  timers : Bool
+  run : async (@runtime.ComputationContext, (String, String), String) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+}
+
+///|
+impl @runtime.ComputationHandle for Own with fn id(self) { self.reported }
+
+///|
+impl @runtime.ComputationHandle for Own with fn target(self) { self.target }
+
+///|
+impl @runtime.ComputationHandle for Own with fn kind(_) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for Own with fn data_dep_sources(self) { if self.timers { [@runtime.clock_tick_event_record_name, self.on] } else { [self.on] } }
+
+///|
+impl @runtime.ComputationHandle for Own with fn event_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for Own with fn plan_incremental(_, e) {
+  if e.record_name == @runtime.clock_tick_event_record_name || e.kind == @core.MutationEventKind::Create || e.changed_keys.contains("name") { Incremental([], false) } else { Skip("no") }
+}
+
+///|
+impl @runtime.ComputationHandle for Own with fn resolve_target_ids(self, ctx, e) {
+  if e.record_name == @runtime.clock_tick_event_record_name {
+    return match own_nag(ctx, e.record.bind(r => r.get("trigger_key")).bind(@axiom.SqlValue::as_text).unwrap_or("")) { Some(h) => [h]; None => [] }
+  }
+  match self.target { Property(..) | Properties(..) => [e.record_id]; _ => ["__global__"] }
+}
+
+///|
+impl @runtime.ComputationHandle for Own with fn compute_full(self, ctx, host) {
+  match self.target { Property(..) | Properties(..) => (self.run)(ctx, (self.on, host.unwrap()), host.unwrap()); _ => Skip }
+}
+
+///|
+impl @runtime.ComputationHandle for Own with fn compute_incremental(self, ctx, e, host, _) { (self.run)(ctx, (e.record_name, e.record_id), host.unwrap_or("")) }
+
+///|
+impl @runtime.ComputationHandle for Own with fn apply_event(_, _, _, _, _) { Skip }
+
+///|
+fn owns(ids : (String) -> String) -> Array[(String, Own)] {
+  let out : Array[(String, Own)] = []
+  let add = (name : String, target : @runtime.ComputationTarget, on : String, timers : Bool, run : async (@runtime.ComputationContext, (String, String), String) -> @runtime.ComputationOutput raise @runtime.RuntimeError) => out.push((name, { reported: ids(name), target, on, timers, run }))
+  add("streak", Property(entity="Reader", property="streak"), "Reader", true, async fn(ctx, e, h) raise @runtime.RuntimeError {
+    let n = bump(ctx, "streak:" + h, if e.0 == "Reader" { 1L } else { 100L })
+    nag(ctx, h, ctx.now_ms + 1500L)
+    Value(Int(n))
+  })
+  add("rank", Properties(record="Reader", properties=["title", "grade"]), "Reader", false, async fn(ctx, _, h) raise @runtime.RuntimeError {
+    let n = bump(ctx, "rank:" + h, 1L)
+    let evs : Array[@axiom.RecordMutationEvent] = []
+    ctx.update_owned_property("Reader", h, "grade", Int(n), evs)
+    ctx.update_owned_property("Reader", h, "title", Text("t\{n}"), evs)
+    done(evs)
+  })
+  add("turns", Global("turns"), "Loan", false, async fn(ctx, _, _) raise @runtime.RuntimeError { Value(Int(bump(ctx, "turns", 1L))) })
+  // one digest for every second loan ever made
+  add("digest", Entity("Digest"), "Loan", false, async fn(ctx, e, _) raise @runtime.RuntimeError {
+    let n = bump(ctx, "digest", 1L)
+    if n % 2L != 0L { return Skip }
+    let evs : Array[@axiom.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity("Digest", Map([("of", Text(e.1)), ("nth", Int(n))]), evs)
+    done(evs)
+  })
+  // every second book is liked by reader r1
+  add("likes", Relation("Likes"), "Book", false, async fn(ctx, e, _) raise @runtime.RuntimeError {
+    let n = bump(ctx, "likes", 1L)
+    if n % 2L != 0L { return Skip }
+    let evs : Array[@axiom.RecordMutationEvent] = []
+    let _ = ctx.create_owned_relation("Likes", "r1", e.1, evs, properties=Map([("nth", Int(n))]))
+    done(evs)
+  })
+  out
+}
+
+///|
+priv struct App {
+  rt : @axiom.ManagedRuntime
+  engine : @axiom.AsyncComputationEngine
+  timers : @async_computations.ScheduledTriggerEngine
+}
+
+///|
+fn app(stage : String, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock) -> App raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_keyed_projection("shelf", fn(_, _, r, _) { [@axiom.TransformRowOutput::entity(Map([("row", r.get("row").unwrap()), ("last", r.get("pages").unwrap())]))] })
+  cb.register_transform_event("journal", fn(_, _) { [@axiom.TransformRowOutput::entity(Map([("what", Text("promoted"))]))] })
+  let s = schema(stage)
+  let rt = @axiom.new_managed_controller(s, db, callbacks=Some(cb), clock~)
+  let engine = @axiom.AsyncComputationEngine::new()
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "spot", Properties(record="Reader", properties=["zone", "bay"]), skip_setup_init=Some(true),
+    data_dep_sources=["Reader"], watched_properties=Map([("Reader", ["name"])]),
+    resolve_target_ids=Some(async fn(_ : @axiom.ComputationContext, e : @axiom.RecordMutationEvent) { if e.record_name == "Reader" { [e.record_id] } else { [] } }),
+    compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { put_columns(rc, "Reader", Map([("zone", Text("Z")), ("bay", Text("B" + rc.host_id.unwrap()))])) },
+  ))
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "place", Properties(record="Loan", properties=["lane", "bin"]), skip_setup_init=Some(true), config=@core.AsyncConfig::new(freshness_strategy=ByComputationGlobal),
+    data_dep_sources=["Loan"], watched_properties=Map([("Loan", ["fine"])]),
+    resolve_target_ids=Some(async fn(_ : @axiom.ComputationContext, e : @axiom.RecordMutationEvent) { if e.record_name == "Loan" { [e.record_id] } else { [] } }),
+    compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { put_columns(rc, "Loan", Map([("lane", Text("L")), ("bin", Text("N"))])) },
+  ))
+  engine.attach(rt.controller)
+  let timers = @async_computations.ScheduledTriggerEngine::new(s, clock~)
+  timers.attach(rt.controller)
+  attach_own(rt.controller, s, cb)
+  let c = rt.controller
+  let id = (i : @axiom.InteractionContext) => i.payload.get("id").unwrap()
+  let but = (i : @axiom.InteractionContext, k : String) => { let m = i.payload.copy(); m.remove(k); m }
+  c.register_action("AddReader", async fn(w, i) { let m = i.payload.copy(); m["city"] = Text("c"); let _ = w.create_fact("Reader", m) })
+  c.register_action("Rename", async fn(w, i) { let _ = w.update_fact("Reader", Eq("id", id(i)), but(i, "id")) })
+  c.register_action("AddLoan", async fn(w, i) {
+    let _ = w.create_fact("Loan", but(i, "reader"))
+    let _ = w.create_relation("LoanOf", id(i).as_text().unwrap(), i.payload.get("reader").bind(@axiom.SqlValue::as_text).unwrap())
+  })
+  c.register_action("SetFine", async fn(w, i) { let _ = w.update_fact("Loan", Eq("id", id(i)), but(i, "id")) })
+  for p in [("AddBill", "Bill"), ("AddBook", "Book"), ("AddBox", "Box")] { let (a, r) = p; c.register_action(a, async fn(w, i) { let _ = w.create_fact(r, i.payload) }) }
+  if stage == "full" { c.register_action("AddRoom", async fn(w, i) { let _ = w.create_fact("Room", i.payload) }) }
+  for p in [("DelLoan", "Loan"), ("DelBook", "Book"), ("DelBox", "Box")] { let (a, r) = p; c.register_action(a, async fn(w, i) { let _ = w.delete_fact(r, Eq("id", id(i))) }) }
+  { rt, engine, timers }
+}
+
+///|
+async fn call(rt : @axiom.ManagedRuntime, name : String, p : Array[(String, @axiom.SqlValue)]) -> Unit {
+  let r = try { let _ = rt.dispatch(name, @axiom.InteractionContext::new(payload=Map(p))); "ok" } catch { e => flat(@debug.to_string(e)) }
+  if r != "ok" { println("  !! \{name} " + flat(@debug.to_string(p)) + ": " + r) }
+}
+
+///|
+fn flat(s : String) -> String { s.replace_all(old="\n", new=" ") }
+
+///|
+async fn life(a : App, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock) -> Unit {
+  let { rt, engine, .. } = a
+  let t = (s : String) => @axiom.SqlValue::Text(s)
+  let n = (i : Int64) => @axiom.SqlValue::Int(i)
+  for r in ["r1", "r2"] { call(rt, "AddReader", [("id", t(r)), ("name", t(r))]) }
+  call(rt, "Rename", [("id", t("r1")), ("name", t("anna"))])
+  for l in [("l1", "east", 5L, "r1"), ("l2", "east", 7L, "r1"), ("l3", "west", 2L, "r2")] { call(rt, "AddLoan", [("id", t(l.0)), ("desk", t(l.1)), ("fine", n(l.2)), ("reader", t(l.3))]) }
+  for b in ["b1", "b2"] { call(rt, "AddBill", [("id", t(b)), ("desk", t("east"))]) }
+  for b in [("k1", "A", 100L), ("k2", "B", 200L), ("k3", "B", 300L)] { call(rt, "AddBook", [("id", t(b.0)), ("row", t(b.1)), ("pages", n(b.2))]) }
+  call(rt, "AddBox", [("id", t("x1")), ("row", t("A")), ("pages", n(40L))])
+  for r in ["r1", "r1", "r2"] { call(rt, "Promote", [("id", t(r))]) }
+  // the first task applied, the others left as they are
+  let tasks = engine.list_tasks(db, "spot").filter(t => t.status == Pending)
+  println("  tasks: " + tasks.length().to_string())
+  if tasks.length() > 0 {
+    let _ = engine.complete_task_as_worker(db, "spot", tasks[0].id, Json::null())
+    println("  " + flat(@debug.to_string(engine.handle_async_return(rt.controller, "spot", tasks[0].id))))
+  }
+  clock.set(5200L)
+}
+
+///|
+async fn deliver(a : App, db : &@axiom.DatabaseDriver) -> Unit {
+  for c in ["spot", "place"] {
+    for task in a.engine.list_tasks(db, c) {
+      if task.status == Pending {
+        let _ = a.engine.complete_task_as_worker(db, c, task.id, Json::null())
+        println("  task \{c}: " + flat(@debug.to_string(a.engine.handle_async_return(a.rt.controller, c, task.id))))
+      }
+    }
+  }
+}
+
+///|
+async fn later(a : App, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock, full : Bool) -> Unit {
+  let { rt, timers, .. } = a
+  // what was waiting is delivered first
+  deliver(a, db)
+  let t = (s : String) => @axiom.SqlValue::Text(s)
+  let n = (i : Int64) => @axiom.SqlValue::Int(i)
+  call(rt, "AddReader", [("id", t("r3")), ("name", t("r3"))])
+  call(rt, "Rename", [("id", t("r2")), ("name", t("bob"))])
+  for l in [("l4", "east", 9L, "r2"), ("l5", "west", 1L, "r3")] { call(rt, "AddLoan", [("id", t(l.0)), ("desk", t(l.1)), ("fine", n(l.2)), ("reader", t(l.3))]) }
+  call(rt, "SetFine", [("id", t("l1")), ("fine", n(6L))])
+  call(rt, "DelLoan", [("id", t("l2"))])
+  for b in ["b3", "b4"] { call(rt, "AddBill", [("id", t(b)), ("desk", t("east"))]) }
+  for b in [("k4", "C", 50L), ("k5", "C", 60L)] { call(rt, "AddBook", [("id", t(b.0)), ("row", t(b.1)), ("pages", n(b.2))]) }
+  call(rt, "DelBook", [("id", t("k1"))]) // row A stays: the box x1 is on it
+  call(rt, "DelBook", [("id", t("k3"))])
+  for r in ["r1", "r2", "r3"] { call(rt, "Promote", [("id", t(r))]) }
+  if full { call(rt, "AddRoom", [("id", t("m1")), ("name", t("hall"))]) }
+  for now in [6600L, 8100L] {
+    clock.set(now)
+    let r = timers.drain_due_triggers(rt.controller, now_ms=Some(now)) catch { e => { println("  !! drain " + flat(@debug.to_string(e))); [] } }
+    println("  drained at \{now}: " + r.map(o => match o { Fired(trigger_key~, ..) => "fired " + trigger_key; o => flat(@debug.to_string(o)) }).join(" | "))
+  }
+  deliver(a, db)
+}
+
+///|
+fn show(v : @axiom.SqlValue) -> String { match v { Text(s) => s; Int(n) => n.to_string(); Null => "-"; v => flat(@debug.to_string(v)) } }
+
+///|
+/// Every table, every column, and then what the database is made of.
+async fn dump(db : &@axiom.DatabaseDriver, title : String) -> Unit raise {
+  println("## " + title)
+  for r in db.query("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1", []) {
+    let table = show(r.get("name").unwrap())
+    if table.contains("Migration") { continue }
+    for row in db.query("SELECT * FROM \"" + table + "\"", []) {
+      println("  R " + table + ": " + row.columns.mapi((i, k) => k + "=" + show(row.values[i])).join(" "))
+    }
+  }
+  for l in shape(db) { println("  S " + l) }
+}
+
+///|
+/// Columns, indexes, constraints and sequences.
+async fn shape(db : &@axiom.DatabaseDriver) -> Array[String] raise {
+  let out : Array[String] = []
+  for sql in [
+    "SELECT 'column '||table_name||'.'||column_name||' '||data_type||' null='||is_nullable||' default='||coalesce(column_default,'-') AS s FROM information_schema.columns WHERE table_schema='public' AND table_name NOT LIKE '%Migration%' ORDER BY 1",
+    "SELECT 'index '||indexname||' '||indexdef AS s FROM pg_indexes WHERE schemaname='public' AND tablename NOT LIKE '%Migration%' ORDER BY 1",
+    "SELECT 'constraint '||conrelid::regclass::text||' '||conname||' '||pg_get_constraintdef(oid) AS s FROM pg_constraint WHERE connamespace='public'::regnamespace AND conrelid::regclass::text NOT LIKE '%Migration%' ORDER BY 1",
+    "SELECT 'sequence '||s.sequencename||' last='||coalesce(s.last_value::text,'-')||' owner='||coalesce((SELECT d.refobjid::regclass::text FROM pg_depend d WHERE d.objid=('\"'||s.sequencename||'\"')::regclass AND d.deptype IN ('a','i') LIMIT 1),'-') AS s FROM pg_sequences s WHERE s.schemaname='public' AND s.sequencename NOT LIKE '%Migration%' ORDER BY 1",
+  ] {
+    for r in db.query(sql, []) { out.push(show(r.get("s").unwrap())) }
+  }
+  out
+}
+
+///|
+async fn admin(sql : String) -> Unit raise {
+  let d : &@axiom.DatabaseDriver = @axiom.PostgresDriver::open(server + "axiom_default", max_connections=1)
+  let _ = d.execute(sql, [])
+  d.close()
+}
+
+///|
+async fn db_open(name : String) -> &@axiom.DatabaseDriver raise {
+  guard pre.has_prefix("axiom_test_") else { abort("not a test database") }
+  @axiom.PostgresDriver::open(server + pre + name, max_connections=4)
+}
+
+///|
+async fn db_new(name : String) -> &@axiom.DatabaseDriver raise {
+  admin("CREATE DATABASE \"" + pre + name + "\"")
+  db_open(name)
+}
+
+///|
+async fn open_copy(from : String, to : String) -> &@axiom.DatabaseDriver raise {
+  admin("CREATE DATABASE \"" + pre + to + "\" TEMPLATE \"" + pre + from + "\"")
+  db_open(to)
+}
+
+///|
+let server : String = "postgresql://axiom:axiom@127.0.0.1:55439/"

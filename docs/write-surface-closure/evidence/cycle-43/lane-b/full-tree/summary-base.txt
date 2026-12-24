@@ -1,0 +1,9 @@
+# baseline 6fc6214 full runs (clone of 6fc6214, no instrumentation)
+## native
+Total tests: 849, passed: 849, failed: 0.
+native exit=0
+W43 lines: 0
+## js
+Total tests: 816, passed: 816, failed: 0.
+js exit=0
+W43 lines: 0

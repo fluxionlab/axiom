@@ -1,0 +1,22 @@
+## bash scripts/escape-proof.sh --target native src/runtime 85b5b54 'computation owner pinning*'  (working tree = red-test commit: 85b5b54 + the two new test files)
+escape-proof: package src/runtime, target native, pre-fix ref 85b5b54 (85b5b54), filter 'computation owner pinning*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:157 ("computation owner pinning: a factory-built handle that reports an undeclared target is rejected and writes nothing") failed: src/runtime/computation_owner_pinning_test.mbt:165:3-165:26@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:170 ("computation owner pinning: a handle that reports the declared target first and another target later writes nothing outside the declaration") failed: src/runtime/computation_owner_pinning_test.mbt:178:3-178:26@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:223 ("computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle") failed: src/runtime/computation_owner_pinning_test.mbt:247:3-247:70@fluxionlab/axiom FAILED: `"properties:Acct.[name,note]" != "properties:Acct.[name]"`
+diff:
+-"properties:Acct.[name,note]" +"properties:Acct.[name]"
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:258 ("computation owner pinning: a factory that widens the declared target it receives is rejected") failed: src/runtime/computation_owner_pinning_test.mbt:287:3-287:33@fluxionlab/axiom FAILED: `"accepted with target properties:Acct.[name,note]" != "rejected"`
+diff:
+-"accepted with target properties:Acct.[name,note]" +"rejected"
+[fluxionlab/axiom] test runtime/computation_owner_scope_wbtest.mbt:5 ("computation owner pinning: a context's owner does not grow when the caller's target value grows") failed: src/runtime/computation_owner_scope_wbtest.mbt:38:3-38:44@fluxionlab/axiom FAILED: `"properties:Acct.[name,note]" != "properties:Acct.[name]"`
+diff:
+-"properties:Acct.[name,note]" +"properties:Acct.[name]"
+Total tests: 6, passed: 1, failed: 5.
+ESCAPE-PROOF: red [test-failure]

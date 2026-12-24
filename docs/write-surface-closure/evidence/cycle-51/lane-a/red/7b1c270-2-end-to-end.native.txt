@@ -1,0 +1,86 @@
+escape-proof: package src, target native, pre-fix ref 7b1c270 (7b1c270), filter 'async task table target key:*'
+escape-proof: overlaid 48 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+  (
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+  ),
+) != (
+  ["a,b", "c"],
+  (
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+  ),
+)`
+diff:
+(
+  ["a,b", "c"],
+  (
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+  ),
+)
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:300 ("async task table target key: a definition whose single column joins the declared ones does not get the task table declared for them, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:306:3-314:4@fluxionlab/axiom FAILED: `(
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+) != (
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+)`
+diff:
+(
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+)
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

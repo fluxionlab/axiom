@@ -1,0 +1,57 @@
+///|
+async fn zv_run(host : String, key_owned_on : String) -> String raise Error {
+  let props = fn() {
+    [
+      @core.Property::string("kind", nullable=true),
+      @core.Property::string("k", nullable=true),
+      @core.Property::int("n", nullable=true),
+    ]
+  }
+  let extra = if key_owned_on == "" { [] } else {
+    [
+      @core.ComputationBinding::new(
+        id=Some("kown"),
+        target=@core.BindingTarget::Property(record=key_owned_on, property="k"),
+        spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="kown")),
+      ),
+    ]
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zv",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Base", properties=props(), indexes=[@core.IndexSpec::new("bk", ["k"], unique=true)]),
+        @core.Entity::filtered("V", base_entity="Base", match_exp=@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a"))), properties=props()),
+        @core.Entity::new("A", properties=props(), indexes=[@core.IndexSpec::new("ak", ["k"], unique=true)]),
+        @core.Entity::new("B", properties=props(), indexes=[@core.IndexSpec::new("bbk", ["k"], unique=true)]),
+        @core.Entity::merged("M", input_entities=["A", "B"], common_properties=props()),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("count"),
+          target=@core.BindingTarget::Property(record=host, property="n"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+          join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="code")])),
+          auto_create_host=true,
+        ),
+        ..extra,
+      ]),
+  ]) catch { err => return "REFUSED " + @debug.to_string(err) }
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers("kown", @computations.CustomComputationHandlers::new(compute_full=Some(fn(_ctx, _hid, _deps) { @runtime.ComputationOutput::Skip })))
+  let ctrl = @runtime.Controller::new(schema, db, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  try {
+    ctrl.setup()
+    let tw = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact("Src", Map([("code", @driver.SqlValue::Text("c"))]))
+    "written " + @debug.to_string(ctrl.find_records("Base").length())
+  } catch { err => "failed " + @debug.to_string(err) }
+}
+
+///|
+async test "zv" {
+  for c in [("V",""),("V","Base"),("V","V"),("M",""),("M","A"),("A","M"),("Base","V")] {
+    println("A53V host=" + c.0 + " key owned on=" + c.1 + ": " + zv_run(c.0, c.1).split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+  }
+}

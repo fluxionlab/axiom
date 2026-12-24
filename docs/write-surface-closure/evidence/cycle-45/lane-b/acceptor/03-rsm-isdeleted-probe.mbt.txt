@@ -1,0 +1,66 @@
+///|
+/// Cycle 45 lane B acceptor, one-off compile probe (not committed into src/):
+/// does `Schema::compile` accept a RecordStateMachine whose state_property is the
+/// hard-deletion property `_isDeleted_` while the binding's literal target is
+/// another owned property (`version`)?
+fn c45b_rsm_schema(state_prop : String, is_deleted : @core.Property) -> String {
+  let host = @core.Entity::new("C45Host", properties=[
+    is_deleted,
+    @core.Property::string("status", nullable=true),
+    @core.Property::int("version", nullable=false),
+  ])
+  let evt = @core.Entity::new("C45Evt", properties=[
+    @core.Property::string("host_id"),
+  ])
+  let rsm = @core.RecordStateMachineSpec::new(
+    state_property=state_prop,
+    version_property=Some("version"),
+    states=[@core.StateNodeSpec::new("a"), @core.StateNodeSpec::new("b")],
+    initial_state="a",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="a",
+        next="b",
+        trigger_record="C45Evt",
+        target_id_path="host_id",
+      ),
+    ],
+  )
+  let r : String = try {
+    let s = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "c45_mod",
+      entities=[host, evt],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c45_rsm"),
+          target=@core.BindingTarget::Properties(record="C45Host", properties=[
+            "version",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+    ),
+  ])
+    "ACCEPTED derived(_isDeleted_)=\{s.is_derived_field("C45Host", "_isDeleted_")} derived(status)=\{s.is_derived_field("C45Host", "status")}"
+  } catch {
+    e => "REJECTED " + repr(e)
+  }
+  r
+}
+
+///|
+test "c45b rsm state_property _isDeleted_ compile probe" {
+  println(
+    "C45B probe state_property=_isDeleted_ (declared string): " +
+    c45b_rsm_schema("_isDeleted_", @core.Property::string("_isDeleted_", nullable=true)),
+  )
+  println(
+    "C45B probe state_property=_isDeleted_ (declared boolean): " +
+    c45b_rsm_schema("_isDeleted_", @core.Property::boolean("_isDeleted_")),
+  )
+  println(
+    "C45B control state_property=status: " +
+    c45b_rsm_schema("status", @core.Property::string("_isDeleted_", nullable=true)),
+  )
+}

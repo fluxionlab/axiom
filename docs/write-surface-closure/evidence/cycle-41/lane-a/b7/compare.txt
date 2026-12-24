@@ -1,0 +1,6 @@
+# B (7) trace (evidence/cycle-38/lane-b/b7/trace.sh) on 85b5b54 and 7186421: public functions reached, line numbers dropped
+10a11
+> AsyncComputationEngine::attach	1	-	-
+# mint sites by file and enclosing declaration name (line numbers dropped), counted
+1a2
+>    1 src/async_computations/engine.mbt	AsyncComputationEngine::attach

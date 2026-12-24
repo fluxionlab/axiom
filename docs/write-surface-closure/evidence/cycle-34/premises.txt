@@ -1,0 +1,723 @@
+## commit
+$ git rev-parse --short HEAD; git diff --stat 49bba66 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-49bba66-done
+2997531
+src-diff-vs-49bba66-done
+[exit 0]
+
+## (0) handle base set on 0a81e35 (population.md 1 (x)): are the PostCommitContext field types in it?
+$ cd /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jvTgYwl1tZ && python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | wc -l
+      50
+[exit 0]
+
+$ cd /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jvTgYwl1tZ && python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | grep -nxE 'PostCommitContext|InteractionContext|RecordMutationEvent|Json|String|Map' || echo none-of-these
+45:PostCommitContext
+[exit 0]
+
+## (1) driver group (population.md 1 (viii)-2): what the driver package can see
+$ sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+}
+[exit 0]
+
+$ sed -n '1,7p' src/driver/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+  "fluxionlab/axiom/internal/kernel",
+}
+
+[exit 0]
+
+$ grep -vE '^(//|$)' src/internal/kernel/pkg.generated.mbti
+package "fluxionlab/axiom/internal/kernel"
+type Cap
+pub fn Cap::mint() -> Self
+[exit 0]
+
+$ cat src/internal/kernel/moon.pkg
+supported_targets = "native+js"
+[exit 0]
+
+$ git grep -n -E '@kernel' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/driver/traits.mbt:46:  _cap : @kernel.Cap,
+[exit 0]
+
+## (1b) the eight driver hand-out lines (symbols of HX-042-HX-049) on this tree
+$ grep -nE '^pub async fn\[T\] with_(isolated_pg_db|transaction)\(|^pub (async )?fn (PostgresDriver::open|SqliteDriver::open|SqliteDriver::open_memory)\(|^  async fn (begin_transaction|commit|rollback|execute|query)\(' src/driver/pkg.generated.mbti
+21:pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (PostgresDriver) -> T) -> T
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+94:pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self raise DriverError
+130:pub fn SqliteDriver::open(String) -> Self raise DriverError
+131:pub fn SqliteDriver::open_memory() -> Self raise DriverError
+146:  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+147:  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+148:  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+149:  async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+150:  async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+158:  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+159:  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+[exit 0]
+
+$ grep -nE 'with_isolated_pg_db|with_transaction' src/pkg.generated.mbti
+216:pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (@driver.PostgresDriver) -> T) -> T
+[exit 0]
+
+$ sed -n '461,515p' src/driver/pg_common.mbt | grep -nE 'test_pg_base_url|axiom_test_|CREATE DATABASE|PostgresDriver::open|f\(db\)|drop_isolated_pg_db' 
+6:  let base_url = test_pg_base_url()
+9:  let db_name = "axiom_test_" +
+24:  let admin = PostgresDriver::open(base_url, max_connections=2)
+33:      "CREATE DATABASE " + Dialect::Postgres.quote_identifier(db_name),
+39:    drop_isolated_pg_db(base_url, wt_hash, db_name) catch {
+43:  let db = PostgresDriver::open(db_url, max_connections~)
+49:  let result = f(db)
+53:  drop_isolated_pg_db(base_url, wt_hash, db_name)
+[exit 0]
+
+$ grep -nE '^pub (async )?fn (PostgresDriver::open|SqliteDriver::open|SqliteDriver::open_memory)\(' src/driver/pg_native.mbt src/driver/pg_js.mbt src/driver/sqlite_native.mbt src/driver/sqlite_js.mbt
+src/driver/pg_native.mbt:524:pub async fn PostgresDriver::open(
+src/driver/pg_js.mbt:652:pub async fn PostgresDriver::open(
+src/driver/sqlite_native.mbt:156:pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+src/driver/sqlite_native.mbt:162:pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+src/driver/sqlite_js.mbt:301:pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+src/driver/sqlite_js.mbt:307:pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+[exit 0]
+
+$ grep -nE '^pub\(open\) trait DatabaseDriver|async fn (begin_transaction|commit|rollback)\(' src/driver/traits.mbt
+25:pub(open) trait DatabaseDriver {
+30:  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+31:  async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+32:  async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+[exit 0]
+
+## (2) direct hand-out of storage / transaction / driver handles outside src/driver (population.md 1 (viii)-4), on this tree
+$ grep -nE '(-> |: )(&)?(@storage\.)?ERStorage\b|(-> |: )&(@driver\.)?(TransactionConn|DatabaseDriver)\b|FaultInjectingDriver::(inner|wrap)\(' src/pkg.generated.mbti $(ls src/*/pkg.generated.mbti | grep -v '^src/driver/') | grep -vE '^[^:]+:[0-9]+:  async fn ' 
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
+src/async_computations/pkg.generated.mbti:54:  storage : @storage.ERStorage
+src/async_computations/pkg.generated.mbti:55:  tx : &@driver.TransactionConn
+src/migration/pkg.generated.mbti:359:pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver
+src/migration/pkg.generated.mbti:363:pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32, armed? : Bool, intercept_queries? : Bool, intercept_executes? : Bool, intercept_commits? : Bool, fail_after_execute? : Bool, hard_kill_after_trigger? : Bool) -> Self
+src/runtime/pkg.generated.mbti:236:pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+src/runtime/pkg.generated.mbti:381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
+src/runtime/pkg.generated.mbti:408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+src/runtime/pkg.generated.mbti:439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+[exit 0]
+
+$ awk '/^pub struct Controller \{/,/^}/' src/runtime/pkg.generated.mbti
+pub struct Controller {
+  schema : @core.Schema
+  derived_guard : DerivedFieldGuard
+  config : ControllerConfig
+  // private fields
+}
+[exit 0]
+
+$ sed -n '7,17p' src/storage/er_storage.mbt
+pub struct ERStorage {
+  schema : @core.Schema
+  table_map : EntityToTableMap
+  dialect : @driver.Dialect
+  schema_dialect : SchemaDialect
+  property_types : PropertyTypeRegistry
+  ignore_unsupported_index_methods : Bool
+  priv mut blob_store : &ExternalBlobStore?
+  priv mut next_id : Int64
+  priv mut id_synced : Bool
+}
+[exit 0]
+
+## (3) HX-002: AsyncCleanupHookContext and where its tx comes from
+$ sed -n '53,61p' src/async_computations/pkg.generated.mbti
+pub(all) struct AsyncCleanupHookContext {
+  storage : @storage.ERStorage
+  tx : &@driver.TransactionConn
+  isolation : @driver.IsolationLevel
+  attempt : Int32
+  computation_id : String
+  task_table_name : String
+  deleted_tasks : Array[AsyncTaskRecord]
+}
+[exit 0]
+
+$ sed -n '1120,1132p' src/async_computations/engine.mbt
+    match on_tasks_deleted {
+      Some(cb) => {
+        let hook_ctx : AsyncCleanupHookContext = {
+          storage: controller.storage(@kernel.Cap::mint()),
+          tx,
+          isolation,
+          attempt,
+          computation_id: entry.def.id,
+          task_table_name: entry.task_table_name,
+          deleted_tasks,
+        }
+        cb(hook_ctx) catch {
+          err => raise lift_async_callback_error(entry.def.id, err)
+[exit 0]
+
+$ sed -n '1262,1277p' src/async_computations/engine.mbt
+  for entry in self.entries {
+    let op_name = "cleanup_async_tasks:" + entry.task_table_name
+    try {
+      let ((removed, deleted_events), _attempts, _iso) : (
+        (Int64, Array[@storage.RecordMutationEvent]),
+        Int32,
+        @driver.IsolationLevel,
+      ) = controller.run_in_retryable_framework_transaction(
+        op_name,
+        async fn(tx, isolation, attempt) {
+          cleanup_single_task_table_in_tx(
+            controller, entry, dedup_statuses, use_for_update, on_tasks_deleted,
+            tx, isolation, attempt,
+          )
+        },
+        options~,
+[exit 0]
+
+$ grep -nE 'cleanup_async_tasks' src/async_computations/pkg.generated.mbti
+87:pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_deleted? : (async (AsyncCleanupHookContext) -> Unit)?) -> Array[AsyncCleanupTableReport] raise AsyncError
+[exit 0]
+
+## (4) HX-050, HX-051: FaultInjectingDriver
+$ sed -n '380,383p;394,396p;405p;473,477p' src/migration/fault_injector.mbt
+pub struct FaultInjectingDriver {
+  priv inner : &@driver.DatabaseDriver
+  priv state : DriverFaultState
+}
+pub fn FaultInjectingDriver::wrap(
+  inner : &@driver.DatabaseDriver,
+  fail_on_call~ : Int32 = 0,
+    inner,
+pub fn FaultInjectingDriver::inner(
+  self : FaultInjectingDriver,
+) -> &@driver.DatabaseDriver {
+  self.inner
+}
+[exit 0]
+
+$ git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/migration/fault_injector.mbt:394:pub fn FaultInjectingDriver::wrap(
+[exit 0]
+
+$ grep -nE 'FaultInjectingDriver' src/facade.mbt src/pkg.generated.mbti
+src/facade.mbt:505:  type FaultInjectingDriver,
+src/pkg.generated.mbti:589:pub using @migration {type FaultInjectingDriver}
+[exit 0]
+
+$ grep -nE '^pub impl @driver.DatabaseDriver for FaultInjectingDriver' src/migration/fault_injector.mbt | sed -n '1p;$p'
+538:pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn dialect(self) {
+627:pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {
+[exit 0]
+
+## (5) HX-124: set_read_replica_driver and every use of the field
+$ grep -nE 'Controller::(set_read_replica_driver|read_replica_driver|new)\(' src/runtime/pkg.generated.mbti
+398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
+408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+435:pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
+[exit 0]
+
+$ git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/facade.mbt:651:  read_replica_driver~ : &DatabaseDriver? = None,
+HEAD:src/facade.mbt:662:    read_replica_driver~,
+HEAD:src/runtime/controller.mbt:1064:  priv mut read_replica_driver : &@driver.DatabaseDriver?
+HEAD:src/runtime/controller.mbt:1098:/// with optional `read_replica_driver`, `telemetry_sink`, and `blob_store`.
+HEAD:src/runtime/controller.mbt:1105:  read_replica_driver~ : &@driver.DatabaseDriver? = None,
+HEAD:src/runtime/controller.mbt:1122:    read_replica_driver,
+HEAD:src/runtime/controller.mbt:1146:pub fn Controller::set_read_replica_driver(
+HEAD:src/runtime/controller.mbt:1150:  self.read_replica_driver = driver
+HEAD:src/runtime/controller.mbt:1155:pub fn Controller::read_replica_driver(
+HEAD:src/runtime/controller.mbt:1159:  self.read_replica_driver
+HEAD:src/runtime/controller.mbt:3833:///   executes transaction-free via `ReadExecutor::Driver` (routing to `read_replica_driver`
+HEAD:src/runtime/controller.mbt:3891:          match self.read_replica_driver {
+HEAD:src/runtime/controller.mbt:3895:                  "read_replica_driver dialect does not match primary driver dialect",
+[exit 0]
+
+$ sed -n '1146,1151p' src/runtime/controller.mbt; sed -n '3888,3912p' src/runtime/controller.mbt
+pub fn Controller::set_read_replica_driver(
+  self : Controller,
+  driver : &@driver.DatabaseDriver?,
+) -> Unit {
+  self.read_replica_driver = driver
+}
+    match plan_opt {
+      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+        let target_driver : &@driver.DatabaseDriver = if plan.route_to_read_replica {
+          match self.read_replica_driver {
+            Some(replica) => {
+              if replica.dialect() != self.driver.dialect() {
+                raise RuntimeError::Unsupported(
+                  "read_replica_driver dialect does not match primary driver dialect",
+                )
+              }
+              replica
+            }
+            None => self.driver
+          }
+        } else {
+          self.driver
+        }
+        let ro_res = self.execute_readonly_get_dispatch(
+          ReadExecutor::Driver(target_driver),
+          interaction,
+          ctx,
+          options.query,
+          now_ms,
+          @driver.IsolationLevel::ReadCommitted,
+        )
+[exit 0]
+
+$ sed -n '5,8p' src/runtime/read_query.mbt; grep -oE 'storage\.[a-z_]+\(' src/runtime/read_query.mbt | sort | uniq -c
+priv enum ReadExecutor {
+  Driver(&@driver.DatabaseDriver)
+  Tx(&@driver.TransactionConn)
+}
+   1 storage.aggregate(
+   1 storage.aggregate_in_tx(
+   1 storage.bool_exp_to_match_exp(
+   1 storage.count(
+   1 storage.count_in_tx(
+   1 storage.find(
+   1 storage.find_in_tx(
+   1 storage.find_one(
+   1 storage.find_one_in_tx(
+   1 storage.find_page(
+   1 storage.find_page_in_tx(
+   1 storage.find_relations(
+   1 storage.find_relations_in_tx(
+   1 storage.get_global_value(
+   1 storage.get_global_value_in_tx(
+   1 storage.hydrate_equi_joins(
+   1 storage.hydrate_equi_joins_in_tx(
+[exit 0]
+
+$ grep -nE '\.execute\(|\.query\(|_in_tx\(tx|put\(|delete\(' src/runtime/read_query.mbt || echo no-raw-sql-or-sink-call-in-read_query
+105:      storage.find_relations_in_tx(tx, relation_name, source_id~, target_id~) catch {
+123:      storage.get_global_value_in_tx(tx, key) catch {
+142:      storage.count_in_tx(tx, entity_name, match_exp~) catch {
+161:      storage.aggregate_in_tx(tx, entity_name, request) catch {
+293:      storage.hydrate_equi_joins_in_tx(tx, records, lookups) catch {
+[exit 0]
+
+$ git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/audit.mbt:33:  priv reader : ReadExecutor
+HEAD:src/runtime/controller.mbt:192:  priv reader : ReadExecutor
+HEAD:src/runtime/controller.mbt:3038:  reader : ReadExecutor,
+HEAD:src/runtime/post_commit.mbt:87:  priv reader : ReadExecutor
+HEAD:src/runtime/read_query.mbt:861:  reader : ReadExecutor,
+HEAD:src/runtime/read_query.mbt:997:  reader : ReadExecutor,
+[exit 0]
+
+$ for f in all-edges2 s5-edges storage-edges rebind-edges; do echo "$f $(grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor' docs/write-surface-closure/evidence/cycle-6/derive/$f.tsv)"; done
+all-edges2 0
+s5-edges 0
+storage-edges 0
+rebind-edges 0
+[exit 0]
+
+## (6) SN-007: ERStorage::setup on this tree
+$ grep -nE 'ERStorage::(setup|new|with_blob_store)\(' src/storage/pkg.generated.mbti
+299:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+303:pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
+314:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+[exit 0]
+
+$ awk 'NR>=527 && NR<=618 && /driver\.(execute|query)\(|setup_real_dictionary_table|setup_dispatch_idempotency_table|CREATE SEQUENCE|scan_max_auto_id|sync_next_id_with_query|for .* in |Dialect::/ {print NR": "$0}' src/storage/er_storage.mbt
+534:   for ename in ordered_names {
+542:   for m in entity_mappings {
+545:       let _ = driver.execute(ddl, [])
+551:   for fk in deferred_fks {
+555:       let _ = driver.execute(fk_ddl, [])
+560:   for m in entity_mappings {
+567:         let _ = driver.execute(idx_ddl, [])
+573:   for rname in self.table_map.relation_order {
+582:             let _ = driver.execute(ddl, [])
+590:   setup_real_dictionary_table(driver)
+591:   setup_dispatch_idempotency_table(driver)
+593:     @driver.Dialect::Postgres => {
+594:       let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
+598:         let _ = driver.execute(seq_ddl, [])
+602:       let max_existing = self.scan_max_auto_id(async fn(sql, params) {
+603:         driver.query(sql, params)
+607:           async fn(sql, params) { driver.query(sql, params) },
+613:     @driver.Dialect::Sqlite =>
+614:       self.sync_next_id_with_query(async fn(sql, params) {
+615:         driver.query(sql, params)
+[exit 0]
+
+$ git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*//'
+HEAD:src/storage/sql_compiler.mbt:237:  ") THEN ALTER TABLE " +
+[exit 0]
+
+$ sed -n '46p' src/storage/er_storage.mbt
+    table_map: EntityToTableMap::from_schema(schema),
+[exit 0]
+
+$ grep -nE '@storage\.ERStorage' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -vE ':pub (async )?fn ERStorage::'
+src/async_computations/pkg.generated.mbti:54:  storage : @storage.ERStorage
+src/computations/pkg.generated.mbti:222:pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:236:pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+src/runtime/pkg.generated.mbti:439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+src/runtime/pkg.generated.mbti:705:pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:706:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:711:pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:712:pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:862:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:906:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:917:  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/pkg.generated.mbti:918:  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+[exit 0]
+
+## (7) HX-057 condition (1): every .mbti line naming PostCommitContext outside its own methods, impls and declaration
+$ grep -nE '(^|[^A-Za-z0-9_])PostCommitContext([^A-Za-z0-9_]|$)' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -vE ':(pub (async )?fn PostCommitContext::|pub (\([a-z]+\) )?struct PostCommitContext |pub impl .* for PostCommitContext$)'
+src/pkg.generated.mbti:845:pub using @runtime {type PostCommitContext}
+src/runtime/pkg.generated.mbti:423:pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+[exit 0]
+
+## (8) HX-057 condition (2): public methods and fields of PostCommitContext
+$ awk '/^pub struct PostCommitContext \{/,/^pub impl RecordReader for PostCommitContext/' src/runtime/pkg.generated.mbti
+pub struct PostCommitContext {
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, @json.Json]
+  // private fields
+}
+pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn PostCommitContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+pub async fn PostCommitContext::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
+pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn PostCommitContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
+pub fn PostCommitContext::now_ms(Self) -> Int64
+pub impl RecordReader for PostCommitContext
+[exit 0]
+
+$ grep -hoE '^pub (async )?fn PostCommitContext::[A-Za-z0-9_]+' src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/^pub (async )?fn //' | sort -u | while read m; do r=$(grep -hE "^\| [A-Z]{2}-[0-9]+ \| [^|]+ \| \`$m\` \|" docs/write-surface-closure/population.md docs/write-surface-closure/population-additions.md | awk -F'|' '{print $2}' | tr -d ' ' | paste -sd, -); echo "$m -> ${r:-NO ROW}"; done
+PostCommitContext::aggregate -> NO ROW
+PostCommitContext::count -> NO ROW
+PostCommitContext::dispatch -> TR-142
+PostCommitContext::dispatch_event_source -> TR-143
+PostCommitContext::erase_subject -> TR-144
+PostCommitContext::find_one -> NO ROW
+PostCommitContext::find_page -> NO ROW
+PostCommitContext::find_records -> NO ROW
+PostCommitContext::find_relations -> NO ROW
+PostCommitContext::get_global_value -> NO ROW
+PostCommitContext::hydrate_lookups -> NO ROW
+PostCommitContext::now_ms -> NO ROW
+[exit 0]
+
+$ awk '/^pub\(open\) trait RecordReader \{/,/^}/' src/runtime/pkg.generated.mbti
+pub(open) trait RecordReader {
+  async fn find_one(Self, String, @storage.MatchExp, query~ : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+  async fn find_records(Self, String, match_exp~ : @storage.MatchExp, query~ : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+  async fn find_page(Self, String, match_exp~ : @storage.MatchExp, query~ : @storage.AttributeQuery, order_by~ : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total~ : Bool) -> @storage.PageResult raise RuntimeError
+  async fn find_relations(Self, String, source_id~ : String?, target_id~ : String?) -> Array[@storage.Record] raise RuntimeError
+  async fn count(Self, String, match_exp~ : @storage.MatchExp) -> Int64 raise RuntimeError
+  async fn aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+  async fn get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+  fn now_ms(Self) -> Int64
+}
+[exit 0]
+
+$ for f in all-edges2 s5-edges storage-edges rebind-edges writeset-edges; do echo "$f: $(grep -cE 'PostCommitContext' docs/write-surface-closure/evidence/cycle-6/derive/$f.tsv) lines; callers: $(grep -E 'PostCommitContext' docs/write-surface-closure/evidence/cycle-6/derive/$f.tsv | cut -f4 | sort -u | paste -sd';' -)"; done
+all-edges2: 3 lines; callers: PostCommitContext::dispatch;PostCommitContext::dispatch_event_source;PostCommitContext::erase_subject
+s5-edges: 3 lines; callers: PostCommitContext::dispatch;PostCommitContext::dispatch_event_source;PostCommitContext::erase_subject
+storage-edges: 0 lines; callers: 
+rebind-edges: 0 lines; callers: 
+writeset-edges: 0 lines; callers: 
+[exit 0]
+
+$ grep -nE 'self\.(driver|storage|controller)\b' src/runtime/post_commit.mbt | awk -F: '$1>=233 && $1<=600'
+258:  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+270:  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+282:  self.storage.find_relations(
+283:    self.driver,
+297:  self.storage.get_global_value(self.driver, key) catch {
+308:  self.storage.count(self.driver, entity_name, match_exp~) catch {
+319:  self.storage.aggregate(self.driver, entity_name, request) catch {
+336:  self.storage.find_page(
+337:    self.driver,
+359:  ReadExecutor::Driver(self.driver).hydrate_lookups(
+360:    self.storage,
+388:  self.controller.dispatch_with_post_commit_depth(
+418:  self.controller.dispatch_event_source_with_post_commit_depth(
+446:  self.controller.erase_subject(subject_kind, subject_id, mode, options~)
+470:  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+482:  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+494:  self.storage.find_relations(
+495:    self.driver,
+509:  self.storage.get_global_value(self.driver, key) catch {
+520:  self.storage.count(self.driver, entity_name, match_exp~) catch {
+531:  self.storage.aggregate(self.driver, entity_name, request) catch {
+548:  self.storage.find_page(
+549:    self.driver,
+571:  ReadExecutor::Driver(self.driver).hydrate_lookups(
+572:    self.storage,
+[exit 0]
+
+$ awk 'NR>=233 && NR<=600 && /\.execute\(|\.query\(|_in_tx\(|put\(|\.delete\(/ {print NR": "$0}' src/runtime/post_commit.mbt || true; echo raw-or-write-calls-listed
+raw-or-write-calls-listed
+[exit 0]
+
+## (8b) the data fields: what the kernel does with the same objects after the callbacks
+$ sed -n '683,698p' src/runtime/post_commit.mbt
+  match self.post_commit_handlers.get(interaction_name) {
+    None => ()
+    Some(entries) => {
+      let now_ms = self.clock.now_ms()
+      let pc_ctx : PostCommitContext = {
+        driver: self.driver,
+        storage: self.storage,
+        controller: self,
+        post_commit_depth,
+        current_ms: now_ms,
+        interaction_name,
+        event_id,
+        interaction_ctx: ctx,
+        mutations,
+        after_dispatch_context,
+      }
+[exit 0]
+
+$ sed -n '837,876p' src/runtime/post_commit.mbt
+async fn Controller::run_post_commit_phase(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  event_id : String,
+  mutations : Array[@storage.RecordMutationEvent],
+  after_dispatch_context : Map[String, Json],
+  secret_keys~ : Map[String, Bool] = Map([]),
+  secret_values~ : Array[String] = [],
+  post_commit_depth~ : Int32 = 0,
+) -> (PostCommitPhase, Array[SideEffectResultEntry]) raise RuntimeError {
+  let results : Array[SideEffectResultEntry] = []
+  let failures : Array[PostCommitPhaseFailure] = []
+  self.run_post_commit_handlers(
+    interaction_name,
+    ctx,
+    event_id,
+    mutations,
+    after_dispatch_context,
+    results,
+    failures,
+    secret_keys~,
+    secret_values~,
+    post_commit_depth~,
+  )
+  self.run_record_mutation_side_effects(
+    mutations,
+    results,
+    failures,
+    secret_keys~,
+    secret_values~,
+  )
+  for hook in self.hooks {
+    hook.after_commit(event_id, mutations) catch {
+      err => raise sanitize_runtime_error(err, secret_values)
+    }
+  }
+  let phase : PostCommitPhase = {
+    status: if failures.length() == 0 {
+      PostCommitPhaseStatus::Complete
+[exit 0]
+
+$ git grep -n -E 'with fn after_commit\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'; for f in src/async_computations/external_process.mbt:1550 src/async_computations/outbox.mbt:2359 src/async_computations/scheduled_trigger.mbt:1403; do p=${f%:*}; n=${f#*:}; sed -n "${n},$((n+6))p" $p; done
+HEAD:src/async_computations/external_process.mbt:1550:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+HEAD:src/async_computations/outbox.mbt:2359:pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+HEAD:src/async_computations/scheduled_trigger.mbt:1403:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+  _self,
+  _event_id,
+  _events,
+) {
+  ()
+}
+pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+  _self,
+  _op_id,
+  _events,
+) {
+  ()
+}
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+  _self,
+  _op_id,
+  _events,
+) {
+  ()
+}
+[exit 0]
+
+$ awk 'NR>=4027 && NR<=4112 && /redacted_ctx|redacted_events|redacted_after_ctx|run_post_commit_phase|mutations:|after_dispatch_context:/ {print NR": "$0}' src/runtime/controller.mbt
+4027:     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+4028:     let redacted_after_ctx = redact_json_map_secrets(
+4058:         mutation_count: redacted_events.length(),
+4063:     let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+4065:       redacted_ctx,
+4067:       redacted_events,
+4068:       redacted_after_ctx,
+4099:       mutations: redacted_events,
+4108:       after_dispatch_context: redacted_after_ctx,
+[exit 0]
+
+$ awk 'NR>=4560 && NR<=4640 && /redacted_ctx|redacted_events|redacted_after_ctx|run_post_commit_phase|mutations:|after_dispatch_context:/ {print NR": "$0}' src/runtime/controller.mbt
+4560:     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+4561:     let redacted_after_ctx = redact_json_map_secrets(
+4578:         mutation_count: redacted_events.length(),
+4583:     let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+4585:       redacted_ctx,
+4587:       redacted_events,
+4588:       redacted_after_ctx,
+4619:       mutations: redacted_events,
+4628:       after_dispatch_context: redacted_after_ctx,
+[exit 0]
+
+$ sed -n '1856,1884p' src/runtime/business_transaction.mbt | grep -nE 'run_post_commit_phase|mutations|after_dispatch_context|ctx'
+5:    let (phase, se_results) = self.run_post_commit_phase(
+7:      item.ctx,
+9:      item.mutations,
+10:      item.after_dispatch_context,
+17:      mutations: item.mutations,
+26:      after_dispatch_context: item.after_dispatch_context,
+[exit 0]
+
+$ git grep -n -E '\.mutations([^A-Za-z_]|$)|\.after_dispatch_context([^A-Za-z_]|$)|extract_deferred_trigger_due_at_ms\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*///'
+HEAD:src/async_computations/scheduled_trigger.mbt:3506:        res.mutations,
+HEAD:src/async_computations/scheduled_trigger.mbt:3513:      match @runtime.extract_deferred_trigger_due_at_ms(res) {
+HEAD:src/async_computations/scheduled_trigger.mbt:3562:      total_mutations = total_mutations + res.mutations.length()
+HEAD:src/async_computations/scheduled_trigger.mbt:3588:      total_mutations = total_mutations + res.mutations.length()
+HEAD:src/runtime/business_transaction.mbt:436:        final_after_ctx = attempt_out.after_dispatch_context
+HEAD:src/runtime/business_transaction.mbt:1864:      item.mutations,
+HEAD:src/runtime/business_transaction.mbt:1865:      item.after_dispatch_context,
+HEAD:src/runtime/business_transaction.mbt:1872:      mutations: item.mutations,
+HEAD:src/runtime/business_transaction.mbt:1881:      after_dispatch_context: item.after_dispatch_context,
+HEAD:src/runtime/business_transaction.mbt:1928:          mutations: r.mutations,
+HEAD:src/runtime/business_transaction.mbt:1937:          after_dispatch_context: r.after_dispatch_context,
+HEAD:src/runtime/controller.mbt:96:      for m in self.mutations {
+HEAD:src/runtime/controller.mbt:115:      for m in self.mutations {
+HEAD:src/runtime/controller.mbt:157:  for m in self.mutations {
+HEAD:src/runtime/controller.mbt:440:pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
+HEAD:src/runtime/controller.mbt:441:  match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+HEAD:src/runtime/controller.mbt:3992:    let after_dispatch_context = attempt_out.after_dispatch_context
+[exit 0]
+
+$ sed -n '3502,3520p;3534,3545p' src/async_computations/scheduled_trigger.mbt
+      let res = controller.dispatch(iname, ictx, options=dispatch_opts) catch {
+        err => raise AsyncError::Runtime(err)
+      }
+      let (mutated_due_opt, host_control_rearmed) = inspect_target_interaction_host_reschedule(
+        res.mutations,
+        spec,
+        entry.record_id,
+      )
+      // Path A: explicit deferral signal emitted by `ActionWriteContext::defer_scheduled_trigger`.
+      // Short-circuits immediately before `save_trigger_dispatch_progress`, `target_event_source`,
+      // and `on_due_patches`, resetting `attempts = 0` and returning `Rescheduled`.
+      match @runtime.extract_deferred_trigger_due_at_ms(res) {
+        Some(next_due_ms) => {
+          let rescheduled = reschedule_trigger_via_defer_signal(
+            controller, entry, lease_owner, effective_now, next_due_ms, host_control_rearmed,
+            options,
+          )
+          if !rescheduled {
+            return None
+        None => ()
+      }
+      // Path B: `target_interaction` directly updated host `due_at_property` to future
+      // `new_due > effective_now`, which `before_commit` atomically upserted as `pending`
+      // with `attempts = 0`. Short-circuits remaining stages and returns `Rescheduled`.
+      match mutated_due_opt {
+        Some(new_due) if new_due > effective_now => {
+          let confirmed = confirm_trigger_rescheduled_pending(
+            controller.driver(@kernel.Cap::mint()),
+            entry.id,
+            new_due,
+          )
+[exit 0]
+
+$ awk 'NR>=3300 && NR<=3350 && /SELECT|query\(|execute\(|UPDATE|INSERT|DELETE/ {print NR": "$0}' src/async_computations/scheduled_trigger.mbt
+3307:   let sql = "SELECT " +
+3321:   let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+[exit 0]
+
+$ awk 'NR>=3124 && NR<=3260 && /host_control_rearmed|tx\.execute|tx\.query|run_in_retryable_framework_transaction|UPDATE/ {print NR": "$0}' src/async_computations/scheduled_trigger.mbt
+3130:   host_control_rearmed : Bool,
+3134:   let (ok, _att, _iso) = controller.run_in_retryable_framework_transaction(
+3167:         let sql = "UPDATE " +
+3206:         let res = tx.execute(sql, params) catch {
+3211:       if host_control_rearmed {
+3224:           (if supports_for_update { " FOR UPDATE" } else { "" })
+3225:         let rows = tx.query(qsql, [@driver.SqlValue::Int(entry.id)]) catch {
+3242:             let usql = "UPDATE " +
+[exit 0]
+
+$ git grep -n -E '\.(latest_record|final_records)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || echo no-kernel-caller
+no-kernel-caller
+[exit 0]
+
+$ sed -n '1918,1940p' src/runtime/business_transaction.mbt | grep -nE 'dispatch_results|mutations|after_dispatch_context'
+4:  let dispatch_results : Array[DispatchResult] = match entity_retention {
+11:          mutations: r.mutations,
+20:          after_dispatch_context: r.after_dispatch_context,
+[exit 0]
+
+## (9) HX-057 condition (3): the rows of the write methods, the construction point and the private fields
+$ grep -E '^\| (TR-142|TR-143|TR-144) \|' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4"|"$7}' | sed -E 's/  +/ /g'
+ TR-142 | `PostCommitContext::dispatch` | 交互之内的写（属第 2、3 项） 
+ TR-143 | `PostCommitContext::dispatch_event_source` | 由声明驱动的框架写 
+ TR-144 | `PostCommitContext::erase_subject` | 由声明驱动的框架写 
+[exit 0]
+
+$ grep -oE '^\| (TR-142|TR-143|TR-144) \|.*' docs/write-surface-closure/population.md | grep -oE '^\| TR-14[234] |唯一的构造点[^，；。]*|接收者同 TR-143' | paste - - 
+| TR-142 	唯一的构造点是 `src/runtime/post_commit.mbt:687`
+| TR-143 	唯一的构造点是 `src/runtime/post_commit.mbt:687`
+| TR-144 	接收者同 TR-143
+[exit 0]
+
+$ git grep -nE ': PostCommitContext = \{' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/post_commit.mbt:687:      let pc_ctx : PostCommitContext = {
+[exit 0]
+
+$ sed -n '233,244p' src/runtime/post_commit.mbt
+pub struct PostCommitContext {
+  priv driver : &@driver.DatabaseDriver
+  priv storage : @storage.ERStorage
+  priv controller : Controller
+  priv post_commit_depth : Int32
+  priv current_ms : Int64
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, Json]
+}
+[exit 0]
+
+$ grep -nE 'Controller::register_post_commit' src/runtime/pkg.generated.mbti; awk '/^pub fn Controller::register_post_commit/,/^}/' src/runtime/post_commit.mbt
+423:pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+pub fn Controller::register_post_commit(
+  self : Controller,
+  interaction_name : String,
+  handler : async (PostCommitContext) -> Json?,
+  name~ : String = "__postCommit",
+) -> Unit {
+  let entry : PostCommitHandlerEntry = { name, handler, }
+  match self.post_commit_handlers.get(interaction_name) {
+    Some(list) => list.push(entry)
+    None => self.post_commit_handlers.set(interaction_name, [entry])
+  }
+}
+[exit 0]
+

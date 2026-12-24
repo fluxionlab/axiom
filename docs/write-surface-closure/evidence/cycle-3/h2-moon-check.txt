@@ -1,0 +1,6 @@
+$ moon check --deny-warn --target native
+Finished. moon: ran 1 task, now up to date
+exit code: 0
+$ moon check --deny-warn --target js
+Finished. moon: ran 1 task, now up to date
+exit code: 0

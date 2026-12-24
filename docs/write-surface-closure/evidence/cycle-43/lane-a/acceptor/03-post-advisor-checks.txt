@@ -1,0 +1,56 @@
+# 第 43 圈 A 路验收者：顾问意见之后补做的核对（独立判断 7e4004f 与初稿 ef34355 之后）
+# 01-independent-judgment.md 不改；更正写在这里与 ../acceptance.md、../retro-entry.md。
+
+## 1. 读序的更正（独立判断提交 7e4004f 之前做过、01 未如实写的）
+- 直接运行过三次 `git diff --stat`（派发说明禁止带 --stat 的命令）：
+  (a) 五份治理文件（设计、任务、验收记录、运行记录、评审），输出为空；
+  (b) `git diff --stat ea8c3ce d9d3633 -- src`，看到了 src/ 下改动文件的名字与行数；
+  (c) `git diff --stat e225a67 ea8c3ce -- src/runtime/v2_properties_and_routing_test.mbt`。
+  01 中「除 gates.sh 外没有运行 --stat」一句不成立。
+- 运行过 `git grep … ad3a996 -- docs ':!…/cycle-43'`：检索范围含工作者新写的台账条目与 test-changes.md；显示的 20 行都是更早圈的证据，没有本步的文字。
+- A7 变体重跑时在 /tmp 建过一个 ddl.bak.* 临时副本（暂存子目录之外），用后删除。
+- 本次补做时又误写过一个 /tmp/x_unused（bash -c 内重定向写错位置），发现后删除。
+- 这些是否构成偏离、对独立性有无影响，本角色不自判，交主 agent 与下一次复评。
+
+## 2. 卡片 1 的范围补测（探针 P6、P7；源码 acc43_probes_test.mbt.txt，输出 probes2-<提交>.txt）
+P6：第一个控制器先 setup，第二个控制器 attach 引擎（无定义）→ register(Property Hst.name, 任务表 Tk, DeleteOnHostDelete)
+    → setup_with_mode(Attach)（skip_init，不调 on_setup）→ 删除宿主。
+  40ff5e7  SQLite：[after] Tk rows: 1 ["t2/done"]；PostgreSQL（55439 隔离库）：同。
+  对照（默认任务表名）：删除宿主报 no such table: _AsyncTask_Hst_name，Tk 三行都在。
+  ea8c3ce  结果相同。
+P7：schema 有同步计算 Global Count(Hst)，绑定 id hst_count；attach（无定义）→ setup → 播种 Tk 三行
+    → register(id = hst_count, Global 目标, 任务表 Tk) → 建一行 Hst。
+    调度器对该同步计算的值输出调 on_sync_output_produced(tx, "hst_count", …)，引擎在自己的索引里查到这个 id，
+    以 All 范围对 Tk 执行 invalidate_unapplied_in_tx（只需要 status 列）。
+  40ff5e7  SQLite：[after] Tk rows: 1 ["t2/done"]；PostgreSQL：同。
+  对照（默认任务表名）：建 Hst 报 no such table: _AsyncTask_hst_count，Tk 三行都在。
+  ea8c3ce  结果相同。
+on_async_scheduled：只读码。它按控制器给的计算 id 在引擎索引里查定义并插入任务行；要到达它，控制器里须有一个
+  输出 AsyncScheduled、id 等于某个晚注册定义的 handle。本角色没有构造出这样的运行：未核实。
+
+## 3. 迁移名字测试在 ea8c3ce 上（不改动工作区）
+$ bash scripts/escape-proof.sh src/migration ea8c3ce 'async task table*'
+→ async_task_table_migration_names_wbtest.mbt:14 `migration_shadow_table_prefix` 未绑定，
+  ESCAPE-PROOF: red [compile-failure]（escape-a1mig-unmodified-ea8c3ce-native.txt）。
+  所以 01 中「该测试在 ea8c3ce 上编译不过」现在有运行输出；迁移一侧的 test-failure 红证明仍是去掉该文件后的那次。
+
+## 4. gates.sh「rules 1-3 与 rules 1-5 不同的文件数」106 → 107
+初稿里的复算在 zsh 下打印 0（zsh 不对 $L 分词）。改在 bash -c 下复算：107 个文件（rules13-vs-15-d9d3633.txt）。
+本步改动的测试文件中在此列表里的：src/runtime/record_patch_hard_deletion_declared_test.mbt（本步新建，用 TestWriter，
+规则 4、5 会改写它）与 src/runtime/v2_properties_and_routing_test.mbt（此前各圈已在列表里）。新增的第 107 个是前者。
+
+## 5. 台账字段与词表（docs/escaped-defects/README.md 封闭词表，SKILL 第 116 行）
+- D-13 条目：mechanism admission-policy、module runtime、lanes contract、tier full、status closed，都在词表里；
+  fix-commit 321fac5… 能被 git 解析；正文各节（症状、证据、根因、最近的现有测试与逃逸证明、类别 B1、普查表、red-first）读过全文。
+- A1 条目：mechanism ddl-generation、module「async_computations, migration」（词表允许逗号分隔多值，已有条目同样写法），
+  fix-commit 40ff5e7… 能被 git 解析。
+- 卡片 1 的机制词「手工注册表遗漏」取自任务文件第 266 行的机制表（与第 6 圈卡片 1、第 42 圈 B 路记录同一用法）；
+  逃逸类别 B1 取自 SKILL 第 82 行。
+
+## 6. B6（设计第 7 节第 784 行）
+两路的轮（evidence 下同时有 lane-a、lane-b）：38、40、41、42、43（39 只有 lane-a）。第 38 圈起计满 4 个两路的轮在第 42 圈，
+本圈是之后的第一圈；第 43 圈 B 路的 acceptance.md 没有写 B6 判定。
+各路各步首验（各路 acceptance.md 的结论行；B 路各圈未写 B6 行，按「该步只有这一份验收结论」计为首验）：
+  38a 接受、38b 接受、40a 接受、40b 接受、41a 接受、41b 接受、42a 接受、42b 接受、43b 接受（R-10 判据试跑）、43a 不接受。
+  首验接受 9/10（不计 R-10 试跑为 8/9）；阻塞卡片 1 张 / 10 步 = 0.1（或 1/9 ≈ 0.11）。
+基线（设计第 596–600 行）：首验接受 6/8，每步阻塞卡片 0.375。两项都不比基线差。

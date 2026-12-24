@@ -1,0 +1,315 @@
+{
+ "files": [
+  "src/runtime/business_transaction_known_secrets_test.mbt",
+  "src/runtime/dispatch_event_secrets_test.mbt",
+  "src/runtime/computation_step_secrets_test.mbt",
+  "src/runtime/business_transaction_scope_lifecycle_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "G1 a failed attempt does not register the values of its events",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n",
+     "new": "      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G2 the error of an attempt is not redacted where its events are registered",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n",
+     "new": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise err\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G3 what the phase 1 hooks returned is recorded only when all ends well",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  // Also when a hook or the propagation fails\n  defer events.append(phase1_wave)\n",
+     "new": ""
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n  }\n}\n\n///|\n/// Executes an `ExecutionMode::ReadOnlyQuery`",
+     "new": "      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n  }\n  events.append(phase1_wave)\n}\n\n///|\n/// Executes an `ExecutionMode::ReadOnlyQuery`"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G4 the events of the erasure are recorded only when it ends well",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "        // Also when the erasure fails half way\n        defer events.append(erase_events)\n",
+     "new": ""
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      for desc in erase_blobs {",
+     "new": "      events.append(erase_events)\n      for desc in erase_blobs {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G5 the events of the erasure are not recorded",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "        // Also when the erasure fails half way\n        defer events.append(erase_events)\n",
+     "new": ""
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G6 an event source registers its events only when it ends well",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "        self.with_attempt_events(secret_keys, secret_values, async fn(\n          events,\n        ) raise RuntimeError {\n          match participation {",
+     "new": "        self.with_attempt_events(secret_keys, secret_values, async fn(\n          _given,\n        ) raise RuntimeError {\n          let events : Array[@storage.RecordMutationEvent] = []\n          match participation {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G7 what a computation wrote through its context is lost when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    events.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n",
+     "new": ""
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G8 the hosts created for a group are lost when the step fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    events.append(auto_created_events)\n",
+     "new": ""
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G9 the step that initializes one column of a new row keeps its events when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        ComputationTarget::Property(entity~, property~) => {\n          let existing = if storage.table_map.is_relation_or_relation_view(\n              entity,\n            ) {\n            storage.find_relation_by_id_in_tx(tx, entity, rid) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          } else {\n            storage.find_one_in_tx(\n              tx,\n              entity,\n              @storage.MatchExp::Eq(\"id\", @driver.SqlValue::Text(rid)),\n            ) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          }\n          match existing {\n            Some(rec) => {\n              let needs_init = if is_data_based {\n                true\n              } else {\n                match rec.get(property) {\n                  None | Some(@driver.SqlValue::Null) => true\n                  Some(_) => false\n                }\n              }\n              if needs_init {\n                let out = t_handle.compute_full(t_ctx, Some(rid))\n                let emitted : Array[@storage.RecordMutationEvent] = []\n                errdefer events.append(emitted)\n                apply_computation_output(",
+     "new": "        ComputationTarget::Property(entity~, property~) => {\n          let existing = if storage.table_map.is_relation_or_relation_view(\n              entity,\n            ) {\n            storage.find_relation_by_id_in_tx(tx, entity, rid) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          } else {\n            storage.find_one_in_tx(\n              tx,\n              entity,\n              @storage.MatchExp::Eq(\"id\", @driver.SqlValue::Text(rid)),\n            ) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          }\n          match existing {\n            Some(rec) => {\n              let needs_init = if is_data_based {\n                true\n              } else {\n                match rec.get(property) {\n                  None | Some(@driver.SqlValue::Null) => true\n                  Some(_) => false\n                }\n              }\n              if needs_init {\n                let out = t_handle.compute_full(t_ctx, Some(rid))\n                let emitted : Array[@storage.RecordMutationEvent] = []\n                apply_computation_output("
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G10 the step that initializes several columns of a new row keeps its events when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        ComputationTarget::Properties(record~, properties~) => {\n          let existing = if storage.table_map.is_relation_or_relation_view(\n              record,\n            ) {\n            storage.find_relation_by_id_in_tx(tx, record, rid) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          } else {\n            storage.find_one_in_tx(\n              tx,\n              record,\n              @storage.MatchExp::Eq(\"id\", @driver.SqlValue::Text(rid)),\n            ) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          }\n          match existing {\n            Some(rec) => {\n              let mut needs_init = is_data_based\n              if !needs_init {\n                for p in properties {\n                  match rec.get(p) {\n                    None | Some(@driver.SqlValue::Null) => {\n                      needs_init = true\n                      break\n                    }\n                    Some(_) => ()\n                  }\n                }\n              }\n              if needs_init {\n                let out = t_handle.compute_full(t_ctx, Some(rid))\n                let emitted : Array[@storage.RecordMutationEvent] = []\n                errdefer events.append(emitted)\n                apply_computation_output(",
+     "new": "        ComputationTarget::Properties(record~, properties~) => {\n          let existing = if storage.table_map.is_relation_or_relation_view(\n              record,\n            ) {\n            storage.find_relation_by_id_in_tx(tx, record, rid) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          } else {\n            storage.find_one_in_tx(\n              tx,\n              record,\n              @storage.MatchExp::Eq(\"id\", @driver.SqlValue::Text(rid)),\n            ) catch {\n              err => raise RuntimeError::Storage(err)\n            }\n          }\n          match existing {\n            Some(rec) => {\n              let mut needs_init = is_data_based\n              if !needs_init {\n                for p in properties {\n                  match rec.get(p) {\n                    None | Some(@driver.SqlValue::Null) => {\n                      needs_init = true\n                      break\n                    }\n                    Some(_) => ()\n                  }\n                }\n              }\n              if needs_init {\n                let out = t_handle.compute_full(t_ctx, Some(rid))\n                let emitted : Array[@storage.RecordMutationEvent] = []\n                apply_computation_output("
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G11 the step for one event keeps its events when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        errdefer events.append(emitted)\n        match handle.kind() {",
+     "new": "        match handle.kind() {"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G12 the step for a batch keeps its events when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          errdefer events.append(written)\n",
+     "new": ""
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G13 an attempt that ends well does not register the values of its events",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  collect_secret_values_from_events(\n    self.schema.plan(),\n    self.storage.table_map,\n    events,\n    secret_values,\n  )\n  let clean_after_dispatch_context = redact_json_map_secrets(",
+     "new": "  let clean_after_dispatch_context = redact_json_map_secrets("
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G14 what is kept for a replay is not redacted by values",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, secret_values,\n  )\n\n  if !defer",
+     "new": "  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, [],\n  )\n\n  if !defer"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "G15 the after_dispatch context of a dispatch in a transaction is redacted twice by names only",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      final_after_ctx, secret_keys, secret_values,",
+     "new": "      final_after_ctx, secret_keys, [],"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, secret_values,\n  )\n\n  if !defer",
+     "new": "  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, [],\n  )\n\n  if !defer"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "K1 the values of a dispatch do not reach the transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  let secret_values = self.known_secret_values\n",
+     "new": "  let secret_values = self.known_secret_values.copy()\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "K4 a dispatch redacts by its own values only",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  let secret_values = self.known_secret_values\n",
+     "new": "  let secret_values : Array[String] = []\n  defer self.known_secret_values.append(secret_values)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "K5 the payload of a dispatch in a transaction is not registered",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  secret_values.append(collect_secret_values_from_context(ctx, secret_keys))\n",
+     "new": ""
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "AV2 only a dispatch that ends well reports its values",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  let secret_values = self.known_secret_values\n",
+     "new": "  let secret_values = self.known_secret_values.copy()\n"
+    },
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let redacted_events = self.controller.redact_mutation_events(final_events)\n",
+     "new": "    self.known_secret_values.append(secret_values)\n    let redacted_events = self.controller.redact_mutation_events(final_events)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "H1 the events the phase 1 hooks return are not recorded",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  defer events.append(phase1_wave)\n  for hook in self.hooks {",
+     "new": "  let seeds : Ref[Int] = Ref(0)\n  defer {\n    for i = seeds.val; i < phase1_wave.length(); i = i + 1 {\n      events.push(phase1_wave[i])\n    }\n  }\n  for hook in self.hooks {"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if phase1_wave.length() > 0 {\n    sched",
+     "new": "  seeds.val = phase1_wave.length()\n  if phase1_wave.length() > 0 {\n    sched"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "H2 what the phase 1 wave writes is not recorded",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  defer events.append(phase1_wave)\n",
+     "new": ""
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if phase1_wave.length() > 0 {\n    sched",
+     "new": "  if phase1_wave.length() > 0 {\n    events.append(phase1_wave)\n    sched"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "H3 the phase 1 wave keeps no full old records",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      phase1_wave,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n  }\n}",
+     "new": "      phase1_wave,\n      self.hooks,\n      self.async_hooks,\n    )\n  }\n}"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "AV1 an aborted dispatch hands the body its error unredacted",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          self.aborted = true\n          raise lifted\n",
+     "new": "          self.aborted = true\n          raise lift_runtime_error(interaction_name, err)\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "AV6 a side effect handler's error is not redacted",
+   "edits": [
+    {
+     "file": "src/runtime/post_commit.mbt",
+     "old": "              let msg = @storage.sanitize_secret_text(\n                err.to_string(),\n                secret_values,\n              )\n",
+     "new": "              let msg = err.to_string()\n"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "AV7 what a post_commit handler returns is redacted by names only",
+   "edits": [
+    {
+     "file": "src/runtime/post_commit.mbt",
+     "old": "            Some(j) => Some(redact_json_secrets(j, secret_keys, secret_values))\n",
+     "new": "            Some(j) => Some(redact_json_secrets(j, secret_keys, []))\n"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}

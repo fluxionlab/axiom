@@ -1,0 +1,39 @@
+///|
+async fn again(id : String, decision : @migration.ComputationDecisionKind) -> Unit {
+  println("\n## " + id + " " + decision.as_str())
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "s-" + id + decision.as_str() + ".db")
+  let (r0, _, e0) = runtime([], db)
+  let _ = @migration.MigrationEngine::new().setup(r0.controller, options=@migration.SetupMigrationOptions::install())
+  before(r0, e0, db)
+  if id == "Box.stage" { let _ = db.execute("UPDATE \"Box\" SET \"stage\"='four'", []) }
+  let (rt, clock, engine) = runtime([id], db)
+  let m = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(event_rebuild=Map([("h", async fn(c) raise @migration.MigrationError {
+    println("  handler: " + @debug.to_string(c.record.bind(r => r.get("id"))) + " persisted " + @debug.to_string(c.persisted_state))
+    if c.record.bind(r => r.get("id")) == Some(Text("b1")) { Some(Text("two")) } else { Some(Text("one")) }
+  })]))
+  let diff = m.generate_migration_diff(rt.controller, handlers~)
+  let answers : Array[@migration.MigrationDecision] = []
+  for q in diff.required_decisions {
+    match q {
+      Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision~, reason="r"))
+      EventRebuildHandler(data_context~, ..) => answers.push(EventRebuildHandler(data_context~, handler_ref="h", reason="r"))
+      _ => println("  NOT ANSWERED " + @debug.to_string(q))
+    }
+  }
+  let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)), handlers~)) catch {
+    e => { println("  refused: " + @debug.to_string(e)); return }
+  }
+  println("  setup: " + @debug.to_string(m.setup(rt.controller).mode))
+  let show = () => println("  stage " + lines(db, "SELECT \"id\",\"stage\" FROM \"Box\"").join(" ") + " proj " + lines(db, "SELECT \"grp\",\"v\" FROM \"Proj\" ORDER BY \"grp\"").join(" "))
+  show()
+  after(rt, clock, engine, db)
+  show()
+}
+
+///|
+async test "what is chosen for a computation whose version changed" {
+  again("kp", Unchanged)
+  again("kp", StateOnly)
+  again("Box.stage", Changed)
+}

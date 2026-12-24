@@ -1,0 +1,36 @@
+///|
+/// A conflict PostgreSQL itself reports, and an action that turns any failure into a refusal.
+async test "acc G: a real conflict turned into a refusal" {
+  @driver.with_isolated_pg_db("acc_g", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    for way in ["not caught", "caught, returns", "caught, rejects"] {
+      let app = AcApp::new(db)
+      ignore(app.go(async fn(w) {
+        ignore(w.delete_fact("Item", All))
+        ignore(w.create_fact("Item", ac_item("a", 1L)))
+      }))
+      let runs = Ref(0)
+      app.act.val = async fn(w) {
+        runs.val += 1
+        ignore(w.find_records("Item"))
+        if runs.val == 1 {
+          ignore(db.execute("UPDATE \"Item\" SET \"code\" = 'other' WHERE \"id\" = 'a'", []))
+        }
+        ignore(w.update_fact("Item", Eq("id", ac_t("a")), Map([("stock", ac_i(5L))]))) catch {
+          err =>
+            match way {
+              "not caught" => raise err
+              "caught, rejects" => w.reject(code="NOT_SAVED", message="could not be saved")
+              _ => ()
+            }
+        }
+      }
+      let options = @runtime.DispatchOptions::new(isolation=Serializable, max_retries=2, retry_backoff_ms=[0])
+      let told = Ref("")
+      told.val = "ok, attempts \{app.ctrl.dispatch("Do", @runtime.InteractionContext::new(), options~).attempts}" catch {
+        err => @debug.to_string(err).split("\n").map(v => v.trim().to_owned()).to_array().join("")
+      }
+      println("G PG \{way}: runs \{runs.val}, \{told.val}, stock \{@debug.to_string(app.ctrl.find_records("Item")[0].get("stock"))}")
+    }
+  })
+}

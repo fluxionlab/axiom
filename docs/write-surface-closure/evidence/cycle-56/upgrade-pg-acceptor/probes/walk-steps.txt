@@ -1,0 +1,122 @@
+%% walk-up
+######## up
+  undecided: __axiom_streak:r2 -> 0
+  undecided: __axiom_rank:r2 -> 0
+  undecided: __axiom_streak:r1 -> 0
+  undecided: __axiom_rank:r1 -> 0
+  undecided: __axiom_turns -> 0
+  undecided: __axiom_digest -> 0
+  undecided: __axiom_likes -> 0
+  undecided: nag/r1 -> 0
+  undecided: nag/r2 -> 0
+  second: []
+  left: 0 + 0
+  waiting: 2
+  waiting: 3
+  changed: { rows_affected: 0, last_insert_rowid: None }
+  changed: { rows_affected: 0, last_insert_rowid: None }
+  changed: { rows_affected: 3, last_insert_rowid: None }
+  ids given out: 22, the last 22; sequence 22 true
+  ## what the lines before the baseline add
+  before 254, after 255
+  + index idx__ScheduledTrigger__older_timer_host CREATE INDEX "idx__ScheduledTrigger__older_timer_host" ON public."_ScheduledTrigger_" USING btree (host_entity, record_id) WHERE ((trigger_kind = 'realtime'::text) AND (substr(trigger_key, 1, 18) <> 'computation_timer:'::text))
+  ## the same lines again
+  before 255, after 255
+  sequence 22 true
+  start: Some(Exact)
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  drained at 6600: fired computation_timer:6:streak:1:3:nag:1:r1
+  drained at 8100: fired computation_timer:6:streak:1:3:nag:1:r2 | fired computation_timer:6:streak:1:3:nag:1:r3 | fired computation_timer:6:streak:1:3:nag:1:r1
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  new ids: 21, the first 23; ids given twice: 0; old ids gone: 0; sequence 43 true
+## END upgraded
+  ## the lines once more on the finished database
+  before 293, after 293
+  tasks: 3
+  Skipped(StaleTask)
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  drained at 6600: fired computation_timer:6:streak:1:3:nag:1:r1
+  drained at 8100: fired computation_timer:6:streak:1:3:nag:1:r2 | fired computation_timer:6:streak:1:3:nag:1:r3 | fired computation_timer:6:streak:1:3:nag:1:r1
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+## END new
+%% walk-full
+######## full
+  undecided: __axiom_streak:r2 -> 0
+  undecided: __axiom_rank:r2 -> 0
+  undecided: __axiom_streak:r1 -> 0
+  undecided: __axiom_rank:r1 -> 0
+  undecided: __axiom_turns -> 0
+  undecided: __axiom_digest -> 0
+  undecided: __axiom_likes -> 0
+  undecided: nag/r1 -> 0
+  undecided: nag/r2 -> 0
+  second: []
+  left: 0 + 0
+  waiting: 2
+  waiting: 3
+  changed: { rows_affected: 0, last_insert_rowid: None }
+  changed: { rows_affected: 0, last_insert_rowid: None }
+  changed: { rows_affected: 3, last_insert_rowid: None }
+  ids given out: 22, the last 22; sequence 22 true
+  ## what the lines before the baseline add
+  before 254, after 255
+  + index idx__ScheduledTrigger__older_timer_host CREATE INDEX "idx__ScheduledTrigger__older_timer_host" ON public."_ScheduledTrigger_" USING btree (host_entity, record_id) WHERE ((trigger_kind = 'realtime'::text) AND (substr(trigger_key, 1, 18) <> 'computation_timer:'::text))
+  ## the same lines again
+  before 255, after 255
+  sequence 22 true
+  asks: Computation(   id="global:pages",   data_context="global:pages",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="Reader.dearest",   data_context="Reader.dearest",   recommended_decision=Changed,   reason="new computation requires approved rebuild", )
+  asks: Computation(   id="Reader.loanCount",   data_context="Reader.loanCount",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  start: Some(Exact)
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  drained at 6600: fired computation_timer:6:streak:1:3:nag:1:r1
+  drained at 8100: fired computation_timer:6:streak:1:3:nag:1:r2 | fired computation_timer:6:streak:1:3:nag:1:r3 | fired computation_timer:6:streak:1:3:nag:1:r1
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  new ids: 22, the first 23; ids given twice: 0; old ids gone: 0; sequence 44 true
+## END upgraded
+  ## the lines once more on the finished database
+  before 309, after 309
+  tasks: 3
+  Skipped(StaleTask)
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  drained at 6600: fired computation_timer:6:streak:1:3:nag:1:r1
+  drained at 8100: fired computation_timer:6:streak:1:3:nag:1:r2 | fired computation_timer:6:streak:1:3:nag:1:r3 | fired computation_timer:6:streak:1:3:nag:1:r1
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+## END new

@@ -1,0 +1,62 @@
+## base (native)
+O sqlite Transform data track, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O sqlite Transform event track, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O sqlite KeyedProjection, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O sqlite async, applied at once, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O sqlite async, delivered, entity: Runtime(DerivedFieldWriteForbidden(entity="Out", field="tagged")) | rows 0
+O sqlite Transform data track, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O sqlite Transform event track, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O sqlite KeyedProjection, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O sqlite async, applied at once, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O sqlite async, delivered, relation: Runtime(DerivedFieldWriteForbidden(entity="Lk", field="tagged")) | rows 0
+O postgres Transform data track, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O postgres Transform event track, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O postgres KeyedProjection, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O postgres async, applied at once, entity: DerivedFieldWriteForbidden(entity="Out", field="tagged") | rows 0
+O postgres async, delivered, entity: Runtime(DerivedFieldWriteForbidden(entity="Out", field="tagged")) | rows 0
+O postgres Transform data track, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O postgres Transform event track, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O postgres KeyedProjection, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O postgres async, applied at once, relation: DerivedFieldWriteForbidden(entity="Lk", field="tagged") | rows 0
+O postgres async, delivered, relation: Runtime(DerivedFieldWriteForbidden(entity="Lk", field="tagged")) | rows 0
+Total tests: 1, passed: 1, failed: 0.
+## trial (native)
+O sqlite Transform data track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite Transform event track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite KeyedProjection, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite async, applied at once, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite async, delivered, entity: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Out'",   ), ) | rows 0
+O sqlite Transform data track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite Transform event track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite KeyedProjection, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite async, applied at once, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite async, delivered, relation: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Lk'",   ), ) | rows 0
+O postgres Transform data track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres Transform event track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres KeyedProjection, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres async, applied at once, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres async, delivered, entity: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Out'",   ), ) | rows 0
+O postgres Transform data track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres Transform event track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres KeyedProjection, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres async, applied at once, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres async, delivered, relation: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Lk'",   ), ) | rows 0
+Total tests: 1, passed: 1, failed: 0.
+
+## base (native): a migration rebuilds the computation
+Y sqlite Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime(DerivedFieldWriteForbidden(entity="Out", field="tagged")) | (Some(Text("c1")), Some(Null))
+Y postgres Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime(DerivedFieldWriteForbidden(entity="Out", field="tagged")) | (Some(Text("c1")), Some(Null))
+Y sqlite KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y postgres KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y sqlite RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Y postgres RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Total tests: 1, passed: 1, failed: 0.
+
+## trial (native): a migration rebuilds the computation
+Y sqlite Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime( ComputationFailed( computation="w", message="output attempted to write unowned property 'tagged' on 'Out'", ), ) | (Some(Text("c1")), Some(Null))
+Y postgres Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime( ComputationFailed( computation="w", message="output attempted to write unowned property 'tagged' on 'Out'", ), ) | (Some(Text("c1")), Some(Null))
+Y sqlite KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y postgres KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y sqlite RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Y postgres RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,257 @@
+///|
+/// Never run: that it compiles in a module of its own is the check.
+async fn compiles(
+  schema : @axiom.Schema,
+  db : &@axiom.DatabaseDriver,
+  store : &@storage.ExternalBlobStore,
+  d : @storage.ExternalBlobDescriptor,
+  seq : @core.ScopedSequenceSpec,
+  handle : &@axiom.ComputationHandle,
+) -> Unit raise {
+  let reg = @axiom.builtin_computation_registry(schema)
+  reg.register_declared_handle(handle)
+  let ctrl = @axiom.Controller::new(schema, db, registry=reg, blob_store=Some(store))
+  ctrl.register_declared_computation(handle)
+  ctrl.register_custom_computation_factory("n", fn(_, _, _) { handle })
+  ctrl.register_custom_computation_binding_factory("n", fn(_, _, _) { handle })
+  let _ = ctrl.build_source_map()
+  let _ = ctrl.maintain_entity_retention()
+  let _ : Bytes = ctrl.read_external_blob(d)
+  let st = @storage.ERStorage::with_blob_store(schema, db.dialect(), store)
+  let _ : Bytes = st.read_external_blob(d)
+  let own = @storage.ERStorage::new(schema, db.dialect())
+  let _ = own.find(db, "Item")
+  let _ = @axiom.EntityToTableMap::from_schema(own.schema)
+  let _ = @axiom.reserve_sequence_range(ctrl, seq, "[]", 3)
+  let h = @computations.ScopedSequenceHandle::new("x", Property(entity="Item", property="no"), seq)
+  let _ = h.reserve_sequence_range(own, db, "[]", 3)
+  let _ = ctrl.erase_subject("Item", "1", @runtime.PiiErasureMode::Erase)
+  ctrl.reset_scheduler()
+}
+
+///|
+fn act(name : String, items : Array[(String, @axiom.ScalarType)]) -> @axiom.Interaction {
+  @axiom.Interaction::public(
+    name~,
+    action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+    payload=Some(@axiom.Payload::new(items.map(i => @axiom.PayloadItem::new(i.0, @axiom.PayloadItemType::Scalar(i.1), required=false)))),
+  )
+}
+
+///|
+fn cschema() -> @axiom.Schema raise {
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c",
+      entities=[
+        @axiom.Entity::new(
+          "Item",
+          properties=[
+            @axiom.Property::string("name"),
+            @axiom.Property::int("a", nullable=true),
+            @axiom.Property::int("b", nullable=true),
+            @axiom.Property::int("plain", nullable=true),
+          ],
+          constraints=[@axiom.UniqueConstraint::new("un", ["name"])],
+        ),
+      ],
+      dictionaries=[
+        @axiom.RealDictionary::new("g", @axiom.ScalarType::Int),
+        @axiom.RealDictionary::new("follow", @axiom.ScalarType::Int),
+      ],
+      interactions=[
+        act("Add", [("name", String)]),
+        act("Bad", []),
+        act("Look", []),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("cust"),
+          target=Property(record="Item", property="a"),
+          spec=Custom(@core.CustomComputationSpec::new(name="cust", data_deps=[
+            @core.DataDepSpec::new("i", RecordDep(record_name="Item", attribute_query=["name"], match_exp=None)),
+          ])),
+        ),
+        @axiom.ComputationBinding::new(
+          id=Some("g"),
+          target=Global("g"),
+          spec=Custom(@core.CustomComputationSpec::new(name="gg", data_deps=[
+            @core.DataDepSpec::new("i", RecordDep(record_name="Item", attribute_query=["name"], match_exp=None)),
+          ])),
+        ),
+        @axiom.ComputationBinding::new(
+          id=Some("cnt"),
+          target=Global("follow"),
+          spec=Count(@axiom.CountSpec::new(record_name="Item")),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+let mode : Ref[String] = Ref("value")
+
+///|
+let log : Array[String] = []
+
+///|
+async fn note(what : String, f : async () -> String) -> Unit noraise {
+  let r = f() catch { e => "RAISED " + @debug.to_string(e) }
+  log.push("  " + what + ": " + r.replace_all(old="\n", new=" "))
+}
+
+///|
+fn cruntime(db : &@axiom.DatabaseDriver) -> @axiom.ManagedRuntime raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  let own = async fn(c : @axiom.ComputationContext, host : String?, _ : @computations.ResolvedDataDeps) -> @runtime.ComputationOutput raise @axiom.RuntimeError {
+    match mode.val {
+      "patch_other" => RecordPatch(Map([("a", Int(1L)), ("plain", Int(9L))]))
+      "ctx_other" => {
+        c.update_owned_property("Item", host.unwrap(), "plain", Int(9L), [])
+        Skip
+      }
+      "ctx_then_skip" => {
+        c.update_owned_property("Item", host.unwrap(), "a", Int(77L), [])
+        Skip
+      }
+      "deleted" => RecordPatch(Map([("_isDeleted_", Bool(true))]))
+      "timer" => {
+        c.schedule_timer(host_id=host, due_at_ms=1L)
+        Value(Int(5L))
+      }
+      "timer_nohost" => {
+        c.schedule_timer(host_id=None, due_at_ms=1L)
+        Value(Int(5L))
+      }
+      "state" => {
+        note("get missing", async fn() { @debug.to_string(c.get_internal_state(Application(name="s"))) })
+        note("cas missing, expected Null", async fn() { c.atomic_compare_and_set_internal_state(Application(name="s"), Null, Text("t1")).to_string() })
+        note("cas missing, default given", async fn() { c.atomic_compare_and_set_internal_state(Application(name="s"), Text(""), Text("t1"), default_value=Some(Text(""))).to_string() })
+        note("get", async fn() { @debug.to_string(c.get_internal_state(Application(name="s"))) })
+        note("cas t1 -> t2", async fn() { c.atomic_compare_and_set_internal_state(Application(name="s"), Text("t1"), Text("t2")).to_string() })
+        note("get", async fn() { @debug.to_string(c.get_internal_state(Application(name="s"))) })
+        note("inc", async fn() { @debug.to_string(c.atomic_increment_internal_state(Application(name="n"), Int(1L))) })
+        note("get_global framework key", async fn() { @debug.to_string(c.get_global_value("__axiom_x")) })
+        Value(Int(5L))
+      }
+      _ => Value(Int(5L))
+    }
+  }
+  cb.register_custom_handlers(
+    "cust",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(own),
+      compute_incremental=Some(async fn(c, _, h, _, d) raise @axiom.RuntimeError { own(c, h, d) }),
+      resolve_target_ids=Some(async fn(_, e) raise @axiom.RuntimeError { [e.record_id] }),
+    ),
+  )
+  cb.register_custom_handlers(
+    "gg",
+    @computations.CustomComputationHandlers::new(
+      compute_incremental=Some(async fn(c, _, _, _, _) raise @axiom.RuntimeError { c.set_owned_global_value("g", Int(3L)); Skip }),
+      compute_full=Some(async fn(_, _, _) raise @axiom.RuntimeError { Value(Int(0L)) }),
+    ),
+  )
+  let rt = @axiom.new_managed_controller(cschema(), db, callbacks=Some(cb))
+  rt.controller.register_action("Add", async fn(w, i) {
+    let _ = w.create_fact("Item", i.payload)
+  })
+  rt
+}
+
+///|
+fn p(name : String) -> Map[String, @axiom.SqlValue] {
+  Map([("name", Text(name))])
+}
+
+///|
+async fn rows(db : &@axiom.DatabaseDriver) -> String raise {
+  db.query("SELECT \"name\",\"a\",\"b\",\"plain\" FROM \"Item\" ORDER BY \"name\"", []).map(r => @debug.to_string(r.values).replace_all(old="\n", new=" ")).join(" ; ")
+}
+
+///|
+async fn state(db : &@axiom.DatabaseDriver) -> String raise {
+  db.query("SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\" ORDER BY \"key\"", []).map(r => @debug.to_string(r.values).replace_all(old="\n", new=" ")).join(" ; ")
+}
+
+///|
+async test "cup custom" {
+  let sq = @axiom.SqliteDriver::open_memory()
+  let db : &@axiom.DatabaseDriver = sq
+  let rt = cruntime(db)
+  rt.setup()
+  for m in ["value", "patch_other", "ctx_other", "ctx_then_skip", "deleted", "timer", "timer_nohost", "state"] {
+    mode.val = m
+    log.clear()
+    println("## " + m + ": " + call(rt, "Add", p(m)).replace_all(old="\n", new=" "))
+    for l in log { println(l) }
+  }
+  println(rows(db))
+  println(state(db))
+  println("timers table: " + db.query("SELECT name FROM sqlite_master WHERE name='_ScheduledTrigger_'", []).length().to_string())
+  rt.close()
+}
+
+///|
+async test "cup actions" {
+  mode.val = "value"
+  let sq = @axiom.SqliteDriver::open_memory()
+  let db : &@axiom.DatabaseDriver = sq
+  let rt = cruntime(db)
+  rt.setup()
+  println("add: " + call(rt, "Add", p("one")))
+  let kept : Ref[@runtime.ActionWriteContext?] = Ref(None)
+  rt.controller.register_action("Bad", async fn(w, _) {
+    kept.val = Some(w)
+    let _ = w.create_facts_batch("Item", [p("two"), p("one")]) catch { e => { println("  caught " + @debug.to_string(e).replace_all(old="\n", new=" ")); [] } }
+    let _ = w.create_fact("Item", p("three"))
+  })
+  println("bad: " + call(rt, "Bad", Map([])))
+  println(rows(db))
+  try { let _ = kept.val.unwrap().find_records("Item"); println("kept: ok") } catch { e => println("kept: " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+  rt.controller.register_action("Look", async fn(w, _) {
+    let _ = w.atomic_increment(@storage.AtomicTarget::GlobalKey("follow"), Int(100L))
+    let _ = w.atomic_increment(@storage.AtomicTarget::GlobalKey("free"), Int(1L))
+  })
+  println("look: " + call(rt, "Look", Map([])))
+  println(state(db))
+  rt.close()
+}
+
+///|
+async test "cup business" {
+  mode.val = "value"
+  let sq = @axiom.SqliteDriver::open_memory()
+  let db : &@axiom.DatabaseDriver = sq
+  let rt = cruntime(db)
+  rt.setup()
+  let c = rt.controller
+  let ictx = (n : String) => @axiom.InteractionContext::new(payload=p(n))
+  let bt = async fn(title : String, how : @runtime.BusinessTransactionOnDispatchError, f : async (@runtime.BusinessTransactionScope) -> Unit) {
+    let r = try { let _ = c.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(on_dispatch_error=how), f); "committed" } catch { e => "RAISED " + @debug.to_string(e).replace_all(old="\n", new=" ") }
+    println("## " + title + ": " + r)
+  }
+  let outer : Ref[@runtime.BusinessTransactionScope?] = Ref(None)
+  bt("savepoint, outer used", Continue, async fn(s) {
+    outer.val = Some(s)
+    s.with_savepoint(async fn(inner) {
+      let _ = inner.dispatch("Add", ictx("in"))
+      let _ = s.find_records("Item") catch { e => { println("  outer read: " + @debug.to_string(e).replace_all(old="\n", new=" ")); [] } }
+    })
+  })
+  println("  is_active after: " + outer.val.unwrap().is_active().to_string())
+  bt("abort, refused dispatch caught", Abort, async fn(s) {
+    let _ = s.dispatch("Add", ictx("x1"))
+    let _ = s.dispatch("Nope", ictx("x")) catch { _ => return }
+  })
+  bt("abort, bad option caught", Abort, async fn(s) {
+    let _ = s.dispatch("Add", ictx("x2"), max_retries=Some(-1)) catch { _ => return }
+  })
+  bt("continue, unique failure", Continue, async fn(s) {
+    let _ = s.dispatch("Add", ictx("in"))
+    let _ = s.dispatch("Add", ictx("y"))
+  })
+  println(rows(db))
+  rt.close()
+}

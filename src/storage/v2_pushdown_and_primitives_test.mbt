@@ -337,6 +337,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   // Seed data
   let evs : Array[@storage.RecordMutationEvent] = []
   let l1 = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "LedgerItem",
     Map([
@@ -349,6 +350,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
     evs,
   )
   let l2 = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "LedgerItem",
     Map([
@@ -367,6 +369,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let blind_evs : Array[@storage.RecordMutationEvent] = []
   let blind_updated = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "LedgerItem",
     @storage.MatchExp::Eq("status", @driver.SqlValue::Text("open")),
@@ -393,6 +396,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
 
   // 2. BLIND SET-LEVEL UPDATE enforcing DB CheckConstraint & rolling back with 0 pre-SELECTs
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "PlainChecked",
     Map([
@@ -406,6 +410,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   let mut saw_chk_err = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       drv,
       "PlainChecked",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("pc1")),
@@ -436,6 +441,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let min_evs : Array[@storage.RecordMutationEvent] = []
   let min_updated = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "LedgerItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("l1")),
@@ -471,6 +477,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let compat_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "LedgerItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("l1")),
@@ -489,6 +496,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
 
   // 5. requires_full_old_record_snapshot == true (static SideEffect) -> FullSnapshot fallback
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "AuditedItem",
     Map([
@@ -501,6 +509,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let aud_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "AuditedItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a1")),
@@ -517,6 +526,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   // 6. Entity.identity conservative fallback: non-identity column is blind (0 SELECT),
   //    mutating identity column falls back & rejects different value
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "IdentItem",
     Map([
@@ -529,6 +539,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   )
   log.clear()
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "IdentItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("id1")),
@@ -541,6 +552,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   let mut saw_ident_err = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       drv,
       "IdentItem",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("id1")),
@@ -558,6 +570,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
 
   // 7. Inline FK conservative fallback: non-FK column is blind (0 SELECT), FK column falls back
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "TaskOwner",
     Map([
@@ -567,6 +580,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "TaskOwner",
     Map([
@@ -576,6 +590,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "OwnedTask",
     Map([
@@ -588,6 +603,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   )
   log.clear()
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "OwnedTask",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
@@ -600,6 +616,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let fk_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "OwnedTask",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
@@ -616,6 +633,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   // 8. MergedEntity concrete-input live_old_columns union (e.g. inline FK + Summation on Cat)
   //    AND abstract MergedEntity conservative fallback (enforces per-row __type anti-pollution)
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "CatOwner",
     Map([
@@ -625,6 +643,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "Cat",
     Map([
@@ -639,6 +658,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   log.clear()
   let cat_evs : Array[@storage.RecordMutationEvent] = []
   let cat_upd = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "Cat",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat1")),
@@ -677,6 +697,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
   let mut saw_pollute = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       drv,
       "Animal",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat1")),
@@ -748,9 +769,18 @@ async fn run_c02_06_local_filtered_entity_suite(
   let storage_local = @storage.ERStorage::new(schema_local, dialect)
   storage_local.setup(drv)
 
-  let order_mapping = storage_local.table_map.get_entity("LocalOrder").unwrap()
-  let active_view = storage_local.table_map.get_view("ActiveHighOrder").unwrap()
-  let vip_view = storage_local.table_map.get_view("VipHighOrder").unwrap()
+  let order_mapping = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_entity("LocalOrder")
+    .unwrap()
+  let active_view = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_view("ActiveHighOrder")
+    .unwrap()
+  let vip_view = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_view("VipHighOrder")
+    .unwrap()
   assert_true(
     @storage.is_local_only_match_exp(
       order_mapping,
@@ -765,6 +795,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let c1_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.create(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     Map([
@@ -786,6 +817,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let c2_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.create(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     Map([
@@ -807,6 +839,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let u1_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.update(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o1")),
@@ -826,6 +859,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let u2_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.update(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o1")),
@@ -847,6 +881,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let u3_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.update(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_null")),
@@ -866,6 +901,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   log.clear()
   let d1_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_local.delete(
+    @kernel.Cap::mint(),
     drv,
     "LocalOrder",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_null")),
@@ -908,14 +944,21 @@ async fn run_c02_06_local_filtered_entity_suite(
   ])
   let storage_cross = @storage.ERStorage::new(schema_cross, dialect)
   storage_cross.setup(drv)
-  let xord_mapping = storage_cross.table_map.get_entity("XOrder").unwrap()
-  let gold_view = storage_cross.table_map.get_view("GoldXOrder").unwrap()
+  let xord_mapping = storage_cross
+    .table_map(@kernel.Cap::mint())
+    .get_entity("XOrder")
+    .unwrap()
+  let gold_view = storage_cross
+    .table_map(@kernel.Cap::mint())
+    .get_view("GoldXOrder")
+    .unwrap()
   assert_false(
     @storage.is_local_only_match_exp(xord_mapping, gold_view.resolved_match_exp),
   )
 
   let cevs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_cross.create(
+    @kernel.Cap::mint(),
     drv,
     "XCustomer",
     Map([
@@ -925,6 +968,7 @@ async fn run_c02_06_local_filtered_entity_suite(
     cevs,
   )
   let _ = storage_cross.create(
+    @kernel.Cap::mint(),
     drv,
     "XOrder",
     Map([
@@ -936,6 +980,7 @@ async fn run_c02_06_local_filtered_entity_suite(
   )
   let prom_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_cross.update(
+    @kernel.Cap::mint(),
     drv,
     "XCustomer",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
@@ -959,7 +1004,10 @@ async fn run_c02_06_local_filtered_entity_suite(
   let schema_p = @core.Schema::new(entities=[parity_ent])
   let st_p = @storage.ERStorage::new(schema_p, dialect)
   st_p.setup(drv)
-  let p_mapping = st_p.table_map.get_entity("ParityRec").unwrap()
+  let p_mapping = st_p
+    .table_map(@kernel.Cap::mint())
+    .get_entity("ParityRec")
+    .unwrap()
   let seed_rows : Array[Map[String, @driver.SqlValue]] = [
     Map([
       ("id", @driver.SqlValue::Text("p1")),
@@ -982,7 +1030,9 @@ async fn run_c02_06_local_filtered_entity_suite(
   ]
   let materialized : Array[@storage.Record] = []
   for row_data in seed_rows {
-    materialized.push(st_p.create(drv, "ParityRec", row_data, []))
+    materialized.push(
+      st_p.create(@kernel.Cap::mint(), drv, "ParityRec", row_data, []),
+    )
   }
   let probes : Array[@storage.MatchExp] = [
     @storage.MatchExp::Eq("tag", @driver.SqlValue::Null),
@@ -1073,9 +1123,12 @@ async fn run_batch_hydration_chunking_suite(
   storage.setup(drv)
 
   // Insert 560 nodes (>500 parent IDs) + 2 tags + n:n & self-symmetric links spanning chunk boundary
-  let _ : Unit = @driver.with_transaction(drv, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "HydTag",
       Map([
@@ -1085,6 +1138,7 @@ async fn run_batch_hydration_chunking_suite(
       evs,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "HydTag",
       Map([
@@ -1096,6 +1150,7 @@ async fn run_batch_hydration_chunking_suite(
     for i = 0; i < 560; i = i + 1 {
       let nid = "n_" + i.to_string()
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "HydNode",
         Map([
@@ -1106,22 +1161,52 @@ async fn run_batch_hydration_chunking_suite(
       )
     }
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_tags", "n_0", "tag_a", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_tags",
+      "n_0",
+      "tag_a",
+      evs,
     )
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_tags", "n_399", "tag_a", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_tags",
+      "n_399",
+      "tag_a",
+      evs,
     )
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_tags", "n_400", "tag_b", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_tags",
+      "n_400",
+      "tag_b",
+      evs,
     )
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_tags", "n_559", "tag_b", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_tags",
+      "n_559",
+      "tag_b",
+      evs,
     )
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_peers", "n_0", "n_559", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_peers",
+      "n_0",
+      "n_559",
+      evs,
     )
     let _ = storage.create_relation_in_tx(
-      tx, "HydNode_peers", "n_399", "n_400", evs,
+      @kernel.Cap::mint(),
+      tx,
+      "HydNode_peers",
+      "n_399",
+      "n_400",
+      evs,
     )
   })
 
@@ -1292,6 +1377,7 @@ async fn run_c02_02_to_05_primitives_suite(
 
   let evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     Map([
@@ -1303,6 +1389,7 @@ async fn run_c02_02_to_05_primitives_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "Job",
     Map([
@@ -1315,7 +1402,9 @@ async fn run_c02_02_to_05_primitives_suite(
   )
 
   // --- RowLockMode locking reads ---
-  let _ : Unit = @driver.with_transaction(drv, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(
+    tx,
+  ) {
     log.clear()
     let r_upd = storage.find_in_tx(
       tx,
@@ -1353,6 +1442,7 @@ async fn run_c02_02_to_05_primitives_suite(
   log.clear()
   let cas_evs : Array[@storage.RecordMutationEvent] = []
   let cas_ok = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     "p1",
@@ -1381,6 +1471,7 @@ async fn run_c02_02_to_05_primitives_suite(
   assert_eq(cas_evs[0].changed_keys, ["state", "version", "fence", "output"])
 
   let cas_state_miss = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     "p1",
@@ -1395,6 +1486,7 @@ async fn run_c02_02_to_05_primitives_suite(
     ),
   )
   let cas_ver_miss = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     "p1",
@@ -1408,6 +1500,7 @@ async fn run_c02_02_to_05_primitives_suite(
     @storage.CasUpdateOutcome::VersionMismatch(actual=@driver.SqlValue::Int(2L)),
   )
   let cas_fence_miss = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     "p1",
@@ -1422,6 +1515,7 @@ async fn run_c02_02_to_05_primitives_suite(
     @storage.CasUpdateOutcome::FenceMismatch(actual=@driver.SqlValue::Int(11L)),
   )
   let cas_nf = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "PlainCas",
     "missing_id",
@@ -1434,6 +1528,7 @@ async fn run_c02_02_to_05_primitives_suite(
   // CAS on entity with local-only FilteredEntity (`RunningJob`) emits base Update + view Create
   let job_evs : Array[@storage.RecordMutationEvent] = []
   let job_cas = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     drv,
     "Job",
     "j1",
@@ -1453,6 +1548,7 @@ async fn run_c02_02_to_05_primitives_suite(
   // --- upsert_by_key_in_tx (Inserted / Unchanged / Updated with strictly stable PK id) ---
   let u_evs1 : Array[@storage.RecordMutationEvent] = []
   let up1 = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "ProjItem",
     ["tenant", "code"],
@@ -1473,6 +1569,7 @@ async fn run_c02_02_to_05_primitives_suite(
 
   let u_evs2 : Array[@storage.RecordMutationEvent] = []
   let up2 = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "ProjItem",
     ["tenant", "code"],
@@ -1492,6 +1589,7 @@ async fn run_c02_02_to_05_primitives_suite(
 
   let u_evs3 : Array[@storage.RecordMutationEvent] = []
   let up3 = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "ProjItem",
     ["tenant", "code"],
@@ -1518,6 +1616,7 @@ async fn run_c02_02_to_05_primitives_suite(
 
   // --- atomic_delta_in_tx (Int, Float, Decimal(18, 6), NULL COALESCE, CheckConstraint, overflow) ---
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "Wallet",
     Map([
@@ -1532,6 +1631,7 @@ async fn run_c02_02_to_05_primitives_suite(
   log.clear()
   let d_evs : Array[@storage.RecordMutationEvent] = []
   let d_res = storage.atomic_delta(
+    @kernel.Cap::mint(),
     drv,
     "Wallet",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("w1")),
@@ -1554,6 +1654,7 @@ async fn run_c02_02_to_05_primitives_suite(
   let mut saw_wallet_chk = false
   try {
     let _ = storage.atomic_delta(
+      @kernel.Cap::mint(),
       drv,
       "Wallet",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("w1")),
@@ -1573,6 +1674,7 @@ async fn run_c02_02_to_05_primitives_suite(
   let mut saw_overflow = false
   try {
     let _ = storage.atomic_delta(
+      @kernel.Cap::mint(),
       drv,
       "Wallet",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("w1")),
@@ -1597,6 +1699,7 @@ async fn run_c02_02_to_05_primitives_suite(
 
   // Upsert backed ONLY by KeyedProjectionSpec.key_properties automatic physical unique index (no explicit UniqueConstraint)
   let kp_up1 = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "KpAutoTarget",
     ["tenant", "slug"],
@@ -1612,6 +1715,7 @@ async fn run_c02_02_to_05_primitives_suite(
     _ => fail("expected Inserted on KpAutoTarget")
   }
   let kp_up2 = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "KpAutoTarget",
     ["tenant", "slug"],
@@ -1633,6 +1737,7 @@ async fn run_c02_02_to_05_primitives_suite(
   // atomic_delta on entity with local-only FilteredEntity (`RichWallet`):
   // uses single pre-read SELECT (FOR UPDATE on PG), 0 extra view snapshot SELECTs, emits view enter & leave!
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "ViewedWallet",
     Map([
@@ -1644,6 +1749,7 @@ async fn run_c02_02_to_05_primitives_suite(
   log.clear()
   let vw_evs1 : Array[@storage.RecordMutationEvent] = []
   let _ = storage.atomic_delta(
+    @kernel.Cap::mint(),
     drv,
     "ViewedWallet",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vw1")),
@@ -1666,6 +1772,7 @@ async fn run_c02_02_to_05_primitives_suite(
   log.clear()
   let vw_evs2 : Array[@storage.RecordMutationEvent] = []
   let _ = storage.atomic_delta(
+    @kernel.Cap::mint(),
     drv,
     "ViewedWallet",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vw1")),
@@ -1714,6 +1821,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
     st.setup(pg_drv)
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = st.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "PgRaceCas",
       Map([
@@ -1724,6 +1832,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
       evs,
     )
     let _ = st.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "PgRaceWallet",
       Map([
@@ -1733,6 +1842,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
       evs,
     )
     let _ = st.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "PgLockItem",
       Map([
@@ -1742,6 +1852,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
       evs,
     )
     let _ = st.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "PgLockItem",
       Map([
@@ -1797,6 +1908,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
         tasks.push(
           group.spawn(async fn() {
             st.compare_and_set_record(
+              @kernel.Cap::mint(),
               pg_drv,
               "PgRaceCas",
               "r1",
@@ -1834,6 +1946,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
         tasks.push(
           group.spawn(async fn() {
             st.upsert_by_key(
+              @kernel.Cap::mint(),
               pg_drv,
               "PgRaceUpsert",
               ["k"],
@@ -1873,6 +1986,7 @@ async test "Concurrency-safe ERStorage primitives + PG dual-connection concurren
         tasks.push(
           group.spawn(async fn() {
             let _ = st.atomic_delta(
+              @kernel.Cap::mint(),
               pg_drv,
               "PgRaceWallet",
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text("w1")),
@@ -1939,6 +2053,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
   storage.setup(drv)
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "QualPlain",
     Map([
@@ -1957,6 +2072,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
     _ => @storage.UpdateOldRecordPolicy::PlanDriven
   }
   let _ = storage.update(
+    @kernel.Cap::mint(),
     drv,
     "QualPlain",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
@@ -1974,6 +2090,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
   // Oracle 2: Local-only FilteredEntity create must execute strictly 0 extra view snapshot SELECTs
   log.clear()
   let _ = storage.create(
+    @kernel.Cap::mint(),
     drv,
     "QualItem",
     Map([
@@ -1998,6 +2115,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
 
   // Oracle 3: Upsert must preserve primary key id on update
   let up_res = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     drv,
     "QualItem",
     ["code"],
@@ -2037,6 +2155,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
     }
     _ =>
       storage.atomic_delta(
+        @kernel.Cap::mint(),
         drv,
         "QualPlain",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),

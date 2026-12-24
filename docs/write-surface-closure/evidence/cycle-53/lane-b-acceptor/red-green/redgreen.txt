@@ -1,0 +1,50 @@
+# tests of the working tree on afe1f0c, code of afe1f0c
+native	ESCAPE-PROOF: red [test-failure]	*returns a patch with a column*
+native	ESCAPE-PROOF: red [test-failure]	*writes no column its target*
+native	ESCAPE-PROOF: green	*returns a patch of all or some*
+native	ESCAPE-PROOF: green	*writes the state column its target has*
+native	ESCAPE-PROOF: green	*whose target has their existence*
+native	ESCAPE-PROOF: green	*without a handle writes*
+js	ESCAPE-PROOF: red [test-failure]	*returns a patch with a column*
+js	ESCAPE-PROOF: red [test-failure]	*writes no column its target*
+js	ESCAPE-PROOF: green	*returns a patch of all or some*
+js	ESCAPE-PROOF: green	*writes the state column its target has*
+js	ESCAPE-PROOF: green	*whose target has their existence*
+js	ESCAPE-PROOF: green	*without a handle writes*
+# tests of the working tree on 7c46de1, code of 7c46de1
+native	ESCAPE-PROOF: red [test-failure]	*asks for the rows it deletes*
+native	ESCAPE-PROOF: red [test-failure]	*nobody approved deletes nothing*
+native	ESCAPE-PROOF: red [test-failure]	*deletes the jobs approved*
+js	ESCAPE-PROOF: red [test-failure]	*asks for the rows it deletes*
+js	ESCAPE-PROOF: red [test-failure]	*nobody approved deletes nothing*
+js	ESCAPE-PROOF: red [test-failure]	*deletes the jobs approved*
+# tests of the working tree on 248dadb, code of 248dadb
+native	ESCAPE-PROOF: red [test-failure]	a computation that moves to another target*
+native	ESCAPE-PROOF: red [test-failure]	a state machine that moves*
+native	ESCAPE-PROOF: red [test-failure]	a Transform that moves*
+native	ESCAPE-PROOF: red [test-failure]	two Transforms that trade*
+native	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another makes*
+native	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another deletes*
+native	ESCAPE-PROOF: red [test-failure]	rows of an earlier computation*
+js	ESCAPE-PROOF: red [test-failure]	a computation that moves to another target*
+js	ESCAPE-PROOF: red [test-failure]	a state machine that moves*
+js	ESCAPE-PROOF: red [test-failure]	a Transform that moves*
+js	ESCAPE-PROOF: red [test-failure]	two Transforms that trade*
+js	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another makes*
+js	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another deletes*
+js	ESCAPE-PROOF: red [test-failure]	rows of an earlier computation*
+# tests of the working tree on 926e60e, code of c8616c4
+native	ESCAPE-PROOF: red [test-failure]	*for an operator to decide on*
+native	ESCAPE-PROOF: red [test-failure]	*takes no notice of the account*
+js	ESCAPE-PROOF: red [test-failure]	*for an operator to decide on*
+js	ESCAPE-PROOF: red [test-failure]	*takes no notice of the account*
+# tests of the working tree on 2b96e69, code of 2b96e69
+native	ESCAPE-PROOF: green	*computation output window migration*
+native	ESCAPE-PROOF: green	*cascade-aware destructive deletion scope*
+native	ESCAPE-PROOF: green	*TakeoverWithBackfill (incl. discard-and-rebuild*
+js	ESCAPE-PROOF: green	*computation output window migration*
+js	ESCAPE-PROOF: green	*cascade-aware destructive deletion scope*
+js	ESCAPE-PROOF: green	*TakeoverWithBackfill (incl. discard-and-rebuild*
+# src/ of 78f75ad; src/migration/{recompute_write_authorization_wbtest.mbt,hard_delete_output_wbtest.mbt,computation_replaced_wbtest.mbt,internal_state_key_wbtest.mbt,computation_output_window_migration_wbtest.mbt}
+native	Total tests: 39, passed: 39, failed: 0.
+js	Total tests: 39, passed: 39, failed: 0.

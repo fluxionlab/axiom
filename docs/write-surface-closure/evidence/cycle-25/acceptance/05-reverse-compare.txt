@@ -1,0 +1,48 @@
+# acceptor's own reverse substitution (revcmp.sh): perl removes '@kernel.Cap::mint(),\s*' and '@kernel.Cap::mint()', then moon fmt; 61 files = git diff --name-only e225a67..HEAD on tests and executable docs outside docs/
+files still mentioning kernel after reversal:
+fmt=0
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+@@ -891,186 +890,0 @@
+@@ -1233 +1047 @@
+@@ -1241,8 +1054,0 @@
+@@ -1251 +1057 @@
+@@ -1275,9 +1081 @@
+@@ -1289,8 +1086,0 @@
+@@ -1323,2 +1113,2 @@
+@@ -1386,2 +1176,2 @@
+@@ -1394 +1183,0 @@
+@@ -1402 +1190,0 @@
+  equals a54b1dd version after reversal
+DIFFERS src/pg_retention_and_atomic_test.mbt
+@@ -731 +731,22 @@
+@@ -733,0 +755,24 @@
+@@ -772,8 +817,4 @@
+@@ -780,0 +822,2 @@
+@@ -785,8 +828,4 @@
+@@ -794 +832,0 @@
+@@ -795,0 +834,2 @@
+  equals a54b1dd version after reversal
+identical=58 differ=2 new=1
+
+# non-test source of the step (19 files changed a54b1dd..254b1e4 outside internal/): drop '_cap : @kernel.Cap,' lines and mint args, moon fmt, compare with a54b1dd
+fmt=0
+SAME src/async_computations/external_process.mbt
+SAME src/async_computations/scheduled_trigger.mbt
+SAME src/migration/recompute_executor.mbt
+SAME src/migration/state_machine_migration.mbt
+SAME src/runtime/business_transaction.mbt
+SAME src/runtime/compliance.mbt
+SAME src/runtime/controller.mbt
+SAME src/runtime/idempotency.mbt
+SAME src/runtime/protocol.mbt
+SAME src/runtime/retention.mbt
+SAME src/runtime/row_insert.mbt
+SAME src/runtime/scheduler.mbt
+SAME src/storage/atomic.mbt
+SAME src/storage/concurrency_primitives.mbt
+SAME src/storage/er_storage.mbt
+SAME src/storage/global_state.mbt
+SAME src/storage/idempotency.mbt
+SAME src/storage/relation_writes.mbt
+SAME src/storage/rich_queries.mbt

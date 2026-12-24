@@ -1,0 +1,426 @@
+// Probes of the acceptance of the first part of batch A5 (cycle 55, lane C). Not part of the product; run in a clone only.
+// They print, they do not assert.
+
+///|
+/// `Out(fact, code, size)`; `w` owns `target` and returns `output` for a host. Counts the runs of `w`.
+fn zv_controller(
+  driver : &@driver.DatabaseDriver,
+  version : String,
+  target : @core.BindingTarget,
+  runs : Ref[Int],
+  output : () -> @runtime.ComputationOutput,
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zv",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Out", properties=[
+          @core.Property::string("fact", nullable=true),
+          @core.Property::string("code", nullable=true),
+          @core.Property::string("size", nullable=true),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("total", @core.ScalarType::String)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("w"),
+          version=Some(version),
+          target~,
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="w", data_deps=[
+              @core.DataDepSpec::new(
+                "s",
+                @core.DataDepKind::RecordDep(
+                  record_name="Src",
+                  attribute_query=["code"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "w",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host, _deps) {
+        runs.val += 1
+        output()
+      }),
+    ),
+  )
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn zv_shown(driver : &@driver.DatabaseDriver) -> String {
+  let rows = driver
+    .query("SELECT \"id\", \"code\", \"size\" FROM \"Out\" ORDER BY \"id\"", [])
+    .map(r => {
+      ["id", "code", "size"]
+      .map(c => r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-"))
+      .join("/")
+    })
+  let dict = driver
+    .query("SELECT \"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" = 'total'", [])
+    .map(r => r.get("value_text").bind(@driver.SqlValue::as_text).unwrap_or("-"))
+  "Out [\{rows.join(" ")}] total [\{dict.join(" ")}]"
+}
+
+///|
+async fn zv_try(body : async () -> Unit raise Error) -> String {
+  try {
+    body()
+    "ok"
+  } catch {
+    err => "raised " + @debug.to_string(err)
+  }
+}
+
+///|
+async test "zv1 one output at run time and in a rebuild, by the shape of the target" {
+  let text = fn(s : String) { @driver.SqlValue::Text(s) }
+  let targets : Array[(String, @core.BindingTarget, Array[String])] = [
+    ("Property(code)", Property(record="Out", property="code"), ["code"]),
+    ("Properties(code)", Properties(record="Out", properties=["code"]), ["code"]),
+    ("Properties(code,size)", Properties(record="Out", properties=["code", "size"]), ["code", "size"]),
+    ("Global(total)", Global("total"), []),
+  ]
+  for t in targets {
+    let (name, target, columns) = t
+    let first : @runtime.ComputationOutput = if columns.is_empty() {
+      Value(text("first"))
+    } else {
+      RecordPatch(Map::from_array(columns.map(c => (c, text("first")))))
+    }
+    let outputs : Array[(String, @runtime.ComputationOutput)] = [
+      ("Value", Value(text("second"))),
+      ("FullRecomputeFallback", FullRecomputeFallback("zv")),
+      ("Skip", Skip),
+    ]
+    if !columns.is_empty() {
+      outputs.push(
+        ("RecordPatch", RecordPatch(Map::from_array(columns.map(c => (c, text("second")))))),
+      )
+    }
+    for o in outputs {
+      let (what, output) = o
+      for batch in ([None, Some(1)] : Array[Int32?]) {
+        iskm_on_both("c55v_one", async fn(driver) {
+          let db = @debug.to_string(driver.dialect())
+          let label = "\{db} \{name} \{what} batch \{@debug.to_string(batch)}"
+          let runs = Ref(0)
+          let engine = MigrationEngine::new()
+          let now = Ref(first)
+          let c1 = zv_controller(driver, "1", target, runs, () => now.val)
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          let tw = c1.test_writer(@test_support.TestCap::mint())
+          let _ = tw.create_fact("Out", Map([("id", text("a"))]))
+          let _ = tw.create_fact("Src", Map([("code", text("s"))]))
+          println("\{label}: installed \{zv_shown(driver)}")
+          // The rebuild.
+          runs.val = 0
+          let c2 = zv_controller(driver, "2", target, runs, () => output)
+          let outcome = try {
+            let diff = engine.generate_migration_diff(c2)
+            runs.val = 0
+            hdo_migrate(engine, c2, diff, batch, true)
+          } catch {
+            err => Some(MigrationError::Runtime(ComputationFailed(computation="diff", message=@debug.to_string(err))))
+          }
+          println("\{label}: rebuild \{@debug.to_string(outcome)}, runs \{runs.val}, \{zv_shown(driver)}")
+          // Run time, on a row that is new and, by its dependency, on those there are.
+          runs.val = 0
+          let tw2 = c2.test_writer(@test_support.TestCap::mint())
+          let made = zv_try(() => {
+            let _ = tw2.create_fact("Out", Map([("id", text("z"))]))
+          })
+          println("\{label}: run time, new row \{made}, runs \{runs.val}, \{zv_shown(driver)}")
+          runs.val = 0
+          let touched = zv_try(() => {
+            let _ = tw2.create_fact("Src", Map([("code", text("s2"))]))
+          })
+          println("\{label}: run time, dependency \{touched}, runs \{runs.val}, \{zv_shown(driver)}")
+        })
+      }
+    }
+  }
+}
+
+///|
+fn zv_async_controller(
+  driver : &@driver.DatabaseDriver,
+  version : String,
+  runs : Ref[Int],
+) -> (@runtime.Controller, @async_computations.AsyncComputationEngine) raise Error {
+  let config = @core.AsyncConfig::new(task_record_name="ZvTasks")
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zva",
+      entities=[
+        @core.Entity::new("Out", properties=[
+          @core.Property::string("fact", nullable=true),
+          @core.Property::string("code", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("w"),
+          version=Some(version),
+          target=Property(record="Out", property="code"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="w", async_config=Some(config)),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "w",
+      @runtime.ComputationTarget::Property(entity="Out", property="code"),
+      config~,
+      compute=async fn(_ctx, _host) {
+        runs.val += 1
+        @async_computations.AsyncComputeOutcome::Async(
+          args=Json::null(),
+          freshness_key=None,
+        )
+      },
+      async_return=async fn(_rctx, _result, _args) {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  engine.attach(ctrl)
+  (ctrl, engine)
+}
+
+///|
+async test "zv2 the handle of an asynchronous definition: what running it writes, and whether a rebuild runs it" {
+  for batch in ([None, Some(1)] : Array[Int32?]) {
+    iskm_on_both("c55v_two", async fn(driver) {
+      let label = "\{@debug.to_string(driver.dialect())} batch \{@debug.to_string(batch)}"
+      let runs = Ref(0)
+      let engine = MigrationEngine::new()
+      let (c1, _) = zv_async_controller(driver, "1", runs)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      println("\{label}: tasks before \{between_statuses(driver, "ZvTasks").length()}, runs \{runs.val}")
+      let _ = c1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Out", Map([("id", @driver.SqlValue::Text("a"))]))
+      println("\{label}: after one row is created, tasks [\{between_statuses(driver, "ZvTasks").join(",")}], runs \{runs.val}")
+      runs.val = 0
+      let (c2, _) = zv_async_controller(driver, "2", runs)
+      let asked : Ref[Int] = Ref(0)
+      let handlers = MigrationHandlers::new(
+        async_completion=Map([
+          ("default_async_handler", fn(_h) {
+            asked.val += 1
+            Some(@driver.SqlValue::Text("from the handler"))
+          }),
+        ]),
+      )
+      let outcome = try {
+        let diff = engine.generate_migration_diff(c2, handlers~)
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(
+            approved_diff=Some(
+              approve_migration_diff(diff, exec_test_build_decisions(diff)),
+            ),
+            batch_size=batch,
+            handlers~,
+          ),
+        )
+        "migrated"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      let code = driver
+        .query("SELECT \"code\" FROM \"Out\"", [])
+        .map(r => r.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-"))
+      println("\{label}: \{outcome}, runs of the handle \{runs.val}, calls of the handler \{asked.val}, code [\{code.join(",")}]")
+    })
+  }
+}
+
+///|
+fn zv_rows_schema(
+  relation : Bool,
+  manual : Bool,
+  config : @core.AsyncConfig,
+) -> @core.Schema raise Error {
+  let columns = () => {
+    [
+      @core.Property::string("code", nullable=true),
+      @core.Property::string("tagged", nullable=true),
+      @core.Property::int("serial", nullable=true),
+    ]
+  }
+  let record = if relation { "Lk" } else { "Out" }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zvr",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+        @core.Entity::new("Out", properties=columns()),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Lk"),
+          source="Src",
+          source_property="peers",
+          target="Peer",
+          target_property="sources",
+          cardinality=@core.Cardinality::ManyToMany,
+          properties=columns(),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("w"),
+          target=if relation { Relation("Lk") } else { Entity("Out") },
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="w",
+              data_deps=[
+                @core.DataDepSpec::new(
+                  "s",
+                  @core.DataDepKind::RecordDep(
+                    record_name="Src",
+                    attribute_query=["code"],
+                    match_exp=None,
+                  ),
+                ),
+              ],
+              async_config=Some(config),
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("t"),
+          target=Property(record~, property="tagged"),
+          spec=Custom(@core.CustomComputationSpec::new(name="t")),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("n"),
+          target=Property(record~, property="serial"),
+          spec=ScopedSequence(
+            @core.ScopedSequenceSpec::new(
+              name="n",
+              scope=[
+                @core.ScopedSequenceScopeItem::ScalarScope(
+                  name="code",
+                  scalar_type=@core.ScalarType::String,
+                  path="code",
+                ),
+              ],
+              allow_manual_value=manual,
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "zv3 rows and links given at once with a column of another declaration" {
+  for relation in [false, true] {
+    for manual in [true, false] {
+      for column in ["none", "tagged", "serial"] {
+        iskm_on_both("c55v_three", async fn(driver) {
+          let label = "\{@debug.to_string(driver.dialect())} \{if relation { "SyncRelationLinks" } else { "SyncEntityRecords" }} allow_manual_value \{manual} with \{column}"
+          let outcome = zv_try(() => {
+            let config = @core.AsyncConfig::new()
+            let schema = zv_rows_schema(relation, manual, config)
+            let cbs = @computations.ComputationCallbacks::new()
+            cbs.register_custom_handlers(
+              "t",
+              @computations.CustomComputationHandlers::new(
+                compute_full=Some((_ctx, _h, _d) => Skip),
+              ),
+            )
+            let ctrl = @runtime.Controller::new(
+              schema,
+              driver,
+              registry=@computations.builtin_computation_registry(
+                schema,
+                callbacks=Some(cbs),
+              ),
+            )
+            let given : Map[String, @driver.SqlValue] = Map([("code", Text("c"))])
+            if column == "tagged" {
+              given["tagged"] = Text("given")
+            } else if column == "serial" {
+              given["serial"] = Int(41L)
+            }
+            let engine = @async_computations.AsyncComputationEngine::new()
+            engine.register(
+              @async_computations.AsyncComputationDef::new(
+                "w",
+                if relation {
+                  @runtime.ComputationTarget::Relation("Lk")
+                } else {
+                  @runtime.ComputationTarget::Entity("Out")
+                },
+                data_dep_sources=["Src"],
+                config~,
+                skip_setup_init=Some(true),
+                compute=async fn(ctx, _host) {
+                  if relation {
+                    let s = ctx.find_records("Src")[0].id().unwrap()
+                    let p = ctx.find_records("Peer")[0].id().unwrap()
+                    @async_computations.AsyncComputeOutcome::SyncRelationLinks([
+                      @async_computations.AsyncRelationLink::new(s, p, properties=given),
+                    ])
+                  } else {
+                    @async_computations.AsyncComputeOutcome::SyncEntityRecords([given])
+                  }
+                },
+                async_return=async fn(_r, _v, _a) {
+                  @async_computations.AsyncReturnApplyResult::NoOp
+                },
+              ),
+            )
+            engine.attach(ctrl)
+            ctrl.setup()
+            let tw = ctrl.test_writer(@test_support.TestCap::mint())
+            let _ = tw.create_fact("Peer", Map([("label", Text("p"))]))
+            let _ = tw.create_fact("Src", Map([("code", Text("s"))]))
+            let rows = if relation { ctrl.find_relations("Lk") } else { ctrl.find_records("Out") }
+            println(
+              "\{label}: rows " +
+              rows
+              .map(r => {
+                "tagged \{@debug.to_string(r.get("tagged"))} serial \{@debug.to_string(r.get("serial"))}"
+              })
+              .join("; "),
+            )
+          })
+          println("\{label}: \{outcome}")
+        })
+      }
+    }
+  }
+}

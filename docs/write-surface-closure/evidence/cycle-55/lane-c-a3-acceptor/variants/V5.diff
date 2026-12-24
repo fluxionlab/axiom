@@ -1,0 +1,194 @@
+diff --git a/src/computation_context_kept_test.mbt b/src/computation_context_kept_test.mbt
+index 9d81a3cd..7da6ebe7 100644
+--- a/src/computation_context_kept_test.mbt
++++ b/src/computation_context_kept_test.mbt
+@@ -664,7 +664,7 @@ fn cck_callbacks(notes : CckNotes) -> @computations.ComputationCallbacks {
+     notes.given("record state patch", ctx)
+     Map([("remark", akc_text("done"))])
+   })
+-  cbs.register_state_mutation("whole", (ctx, _from, _to, _event) => {
++  cbs.register_state_mutation("whole", (ctx, _tx, _from, _to, _event) => {
+     notes.given("state mutation", ctx)
+   })
+   cbs.register_transform_data("rows", (ctx, row) => {
+diff --git a/src/computations/pkg.generated.mbti b/src/computations/pkg.generated.mbti
+index 943958c1..9062accf 100644
+--- a/src/computations/pkg.generated.mbti
++++ b/src/computations/pkg.generated.mbti
+@@ -56,7 +56,7 @@ pub fn ComputationCallbacks::register_keyed_projection(Self, String, async (@run
+ pub fn ComputationCallbacks::register_realtime_next(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError) -> Unit
+ pub fn ComputationCallbacks::register_realtime_value(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+ pub fn ComputationCallbacks::register_record_state_patch(Self, String, async (@runtime.ComputationContext, @storage.Record, @storage.RecordMutationEvent) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError) -> Unit
+-pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError) -> Unit
++pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, &@driver.TransactionConn?, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError) -> Unit
+ pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
+ pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+ pub fn ComputationCallbacks::register_summation_callback(Self, String, (@storage.Record) -> Double) -> Unit
+@@ -289,7 +289,7 @@ pub type RealTimeValueFn = async (@runtime.ComputationContext, Int64, ResolvedDa
+ 
+ pub type RecordStatePatchFn = async (@runtime.ComputationContext, @storage.Record, @storage.RecordMutationEvent) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+ 
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, &@driver.TransactionConn?, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
+ 
+ pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
+ 
+diff --git a/src/computations/state_machine.mbt b/src/computations/state_machine.mbt
+index bdfcf3ab..fe89e33c 100644
+--- a/src/computations/state_machine.mbt
++++ b/src/computations/state_machine.mbt
+@@ -521,7 +521,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
+           self.trace.record_full_recompute()
+           match mut_fn_opt {
+             Some(mut_fn) => {
+-              mut_fn(ctx, None, init_state, None)
++              mut_fn(ctx, None, None, init_state, None)
+               @runtime.ComputationOutput::Mutations
+             }
+             None => @runtime.ComputationOutput::Skip
+@@ -676,6 +676,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
+         Some(mut_fn) =>
+           mut_fn(
+             ctx,
++            None,
+             Some(current_state),
+             next_state,
+             Some(event_for_callback(event)),
+diff --git a/src/computations/state_machine_contract_test.mbt b/src/computations/state_machine_contract_test.mbt
+index 99e96977..32b4e748 100644
+--- a/src/computations/state_machine_contract_test.mbt
++++ b/src/computations/state_machine_contract_test.mbt
+@@ -1704,7 +1704,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+ 
+   let callbacks = @computations.ComputationCallbacks::new()
+   callbacks.register_state_mutation("emit_alert_firing", async fn(
+-    ctx,
++    ctx, _tx,
+     prev_state,
+     next_state,
+     _ev,
+@@ -1723,7 +1723,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+     )
+   })
+   callbacks.register_state_mutation("emit_alert_resolved", async fn(
+-    ctx,
++    ctx, _tx,
+     prev_state,
+     next_state,
+     _ev,
+@@ -1738,7 +1738,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+     let _ = ctx.delete_owned_entity("SmAlert", @storage.MatchExp::All, emitted)
+   })
+   callbacks.register_state_mutation("emit_alert_failing", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     _ev,
+@@ -1755,7 +1755,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+     )
+   })
+   callbacks.register_state_mutation("emit_peer_connect", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     ev,
+@@ -1792,7 +1792,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+     }
+   })
+   callbacks.register_state_mutation("emit_peer_teardown", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     ev,
+@@ -1823,7 +1823,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+     }
+   })
+   callbacks.register_state_mutation("emit_pin_create", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     ev,
+@@ -2829,7 +2829,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
+   )
+   let callbacks = @computations.ComputationCallbacks::new()
+   callbacks.register_state_mutation("d14_ent_mut", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     _ev,
+@@ -2842,7 +2842,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
+     )
+   })
+   callbacks.register_state_mutation("d14_rel_mut", async fn(
+-    ctx,
++    ctx, _tx,
+     _prev,
+     _next,
+     _ev,
+diff --git a/src/computations/trace_and_callbacks.mbt b/src/computations/trace_and_callbacks.mbt
+index 4d597271..a75ebd69 100644
+--- a/src/computations/trace_and_callbacks.mbt
++++ b/src/computations/trace_and_callbacks.mbt
+@@ -152,6 +152,7 @@ pub type StateTargetFn = async (
+ /// has nothing to return.
+ pub type StateMutationFn = async (
+   @runtime.ComputationContext,
++  &@driver.TransactionConn?,
+   String?,
+   String,
+   @storage.RecordMutationEvent?,
+@@ -778,8 +779,8 @@ fn ComputationCallbacks::get_state_mutation(
+   self.state_mutations
+   .get(name)
+   .map(f => {
+-    (ctx, from, to, event) => {
+-      lend_to(ctx, name, lent => f(lent, from, to, event))
++    (ctx, tx, from, to, event) => {
++      lend_to(ctx, name, lent => f(lent, tx, from, to, event))
+     }
+   })
+ }
+diff --git a/src/event_folded_erase_test.mbt b/src/event_folded_erase_test.mbt
+index 1fc6ab89..95de2393 100644
+--- a/src/event_folded_erase_test.mbt
++++ b/src/event_folded_erase_test.mbt
+@@ -407,7 +407,7 @@ fn efe_harness(
+       ),
+     )
+     cbs.register_state_mutation("efe_sm_" + target, async fn(
+-      ctx,
++      ctx, _tx,
+       _from,
+       _to,
+       ev,
+diff --git a/src/event_folded_retention_test.mbt b/src/event_folded_retention_test.mbt
+index e8d99205..43654129 100644
+--- a/src/event_folded_retention_test.mbt
++++ b/src/event_folded_retention_test.mbt
+@@ -180,7 +180,7 @@ fn efr_controller(
+     ),
+   )
+   cbs.register_state_mutation("efr_sm_make_doc", async fn(
+-    ctx,
++    ctx, _tx,
+     _from,
+     _to,
+     ev,
+diff --git a/src/pkg.generated.mbti b/src/pkg.generated.mbti
+index c1d36a9b..8016172b 100644
+--- a/src/pkg.generated.mbti
++++ b/src/pkg.generated.mbti
+@@ -1024,7 +1024,7 @@ pub using @computations {type StateMachineHandle}
+ 
+ pub using @core {type StateMachineSpec}
+ 
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, &@driver.TransactionConn?, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
+ 
+ pub using @core {type StateNodeSpec}
+ 

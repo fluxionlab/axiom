@@ -1,7 +1,11 @@
 ///|
-/// Immutable validated container of all declarative domain concepts.
+/// Validated container of all declarative domain concepts.
 /// Replaces legacy global static registries with explicit, isolated schema values.
 /// Holds `plan : CompiledSchemaPlan` unidirectionally (Perceus cycle-free).
+///
+/// The kernel goes by the very value it is given, not a copy, and nothing stops a change to an
+/// array in it. Do not make one, neither here nor in the declarations it was compiled from, whose
+/// arrays it shares: what was validated and compiled would no longer be what the kernel reads.
 #derive(Eq, Debug)
 pub struct Schema {
   entities : Array[Entity]
@@ -21,6 +25,7 @@ pub struct Schema {
   priv relation_index_by_name : Map[String, Int32]
   priv derived_fields_cache : Array[(String, String)]
   priv derived_field_set : Map[String, Bool]
+  priv manual_value_field_set : Map[String, Bool]
   priv data_based_derived_fields_cache : Array[(String, String)]
   priv data_based_derived_field_set : Map[String, Bool]
   priv derived_entities_cache : Array[String]
@@ -33,7 +38,7 @@ pub struct Schema {
 }
 
 ///|
-/// Validates and constructs an immutable `Schema`, failing fast on duplicate names,
+/// Validates and constructs a `Schema`, failing fast on duplicate names,
 /// invalid identifiers, unknown references, invalid cardinalities, or conflicting declarations.
 /// Delegates to `Schema::compile` with `CompileOptions::legacy_compat()` so both entrypoints
 /// execute the single authoritative validation and compilation pipeline.
@@ -64,7 +69,8 @@ pub fn Schema::new(
 }
 
 ///|
-/// Returns the immutable compiled plan owned unidirectionally by this schema.
+/// Returns the compiled plan owned unidirectionally by this schema: the very value the kernel
+/// goes by, not a copy. Do not change the arrays in it.
 pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
   self.plan
 }
@@ -304,38 +310,62 @@ fn derived_field_cache_key(
 }
 
 ///|
+/// The columns the declarations of `schema` own, as pairs, as a set, and the
+/// subset of them that takes a value from the writer of the row: the columns
+/// whose every declaration is a `ScopedSequence` with `allow_manual_value`.
 fn compute_derived_fields_cache(
   schema : Schema,
-) -> (Array[(String, String)], Map[String, Bool]) {
+) -> (Array[(String, String)], Map[String, Bool], Map[String, Bool]) {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
-  let add = fn(rec : String, prop : String) -> Unit {
+  let manual : Map[String, Bool] = Map([])
+  let add_owned = fn(
+    rec : String,
+    prop : String,
+    accepts_manual_value : Bool,
+  ) -> Unit {
     for owner in expand_derived_field_owners(schema, rec) {
       let key = derived_field_cache_key(owner, prop)
       if !seen.contains(key) {
         seen[key] = true
         out.push((owner, prop))
+        if accepts_manual_value {
+          manual[key] = true
+        }
+      } else if !accepts_manual_value {
+        manual.remove(key)
       }
+    }
+  }
+  let add = fn(rec : String, prop : String) -> Unit {
+    add_owned(rec, prop, false)
+  }
+  let accepts_manual_value = fn(spec : ComputationSpec) -> Bool {
+    match spec {
+      ScopedSequence(sequence) => sequence.allow_manual_value
+      _ => false
     }
   }
   for e in schema.entities {
     for p in e.declared_properties() {
-      if p.is_derived() {
-        add(e.name, p.name)
+      match p.computation {
+        Some(spec) => add_owned(e.name, p.name, accepts_manual_value(spec))
+        None => ()
       }
     }
   }
   for r in schema.relations {
     for p in r.declared_properties() {
-      if p.is_derived() {
-        add(r.name, p.name)
+      match p.computation {
+        Some(spec) => add_owned(r.name, p.name, accepts_manual_value(spec))
+        None => ()
       }
     }
   }
   for b in schema.computation_bindings {
     match b.target {
       BindingTarget::Property(record~, property~) => {
-        add(record, property)
+        add_owned(record, property, accepts_manual_value(b.spec))
         match b.spec {
           Lookup(lk) =>
             for p in lk.owned_properties() {
@@ -394,7 +424,7 @@ fn compute_derived_fields_cache(
       add(st.host_entity, pf.property)
     }
   }
-  (out, seen)
+  (out, seen, manual)
 }
 
 ///|
@@ -729,6 +759,22 @@ pub fn Schema::is_derived_field(
   property_name : String,
 ) -> Bool {
   self.derived_field_set.contains(
+    derived_field_cache_key(record_name, property_name),
+  )
+}
+
+///|
+/// Whether the writer who creates a row may give a value for the derived column
+/// `(record_name, property_name)`: true when the declaration that owns the
+/// column (`Schema::is_derived_field`) is a `ScopedSequence` declared with
+/// `allow_manual_value = true`. The value of a row that exists is settled. False
+/// for a column no declaration owns.
+pub fn Schema::accepts_manual_value(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.manual_value_field_set.contains(
     derived_field_cache_key(record_name, property_name),
   )
 }
@@ -4134,6 +4180,15 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
   let dict_map : Map[String, RealDictionary] = Map([])
   for d in schema.dictionaries {
     assert_valid_identifier("RealDictionary", d.name)
+    // The keys with this prefix hold the state of computations: no read or
+    // write of a declared entry would ever be let through to one.
+    if d.name.has_prefix("__axiom_") {
+      raise SchemaError::InvalidIdentifier(
+        kind="RealDictionary",
+        name=d.name,
+        detail="names that begin with '__axiom_' are kept for the state of computations",
+      )
+    }
     if dict_map.contains(d.name) {
       raise SchemaError::DuplicateName(kind="RealDictionary", name=d.name)
     }

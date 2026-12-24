@@ -1,0 +1,36 @@
+///|
+async fn give(rc : @async_computations.AsyncReturnContext, columns : Array[String]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for c in columns { rc.comp_ctx.update_owned_property("Acct", rc.host_id.unwrap(), c, Text("done-" + c), events) }
+  Mutations(events)
+}
+
+///|
+async test "async tasks left by the older version" {
+  for kind in kinds {
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "a-" + kind.0 + ".db")
+    let (rt, e) = aruntime(kind, None, db)
+    let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    println("\n## " + kind.0)
+    // a1 applied, a2 done by the worker and not applied, a3 waiting
+    add(rt, "a1"); work(rt, e, db, 1L, done=false, apply=true)
+    add(rt, "a2"); work(rt, e, db, 2L, done=false, apply=false)
+    add(rt, "a3")
+    adump(db, "left")
+    rt.close()
+  }
+}
+
+///|
+async test "the older version set up again over its own tasks" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "again.db")
+  let (rt, e) = aruntime(kinds[1], None, db)
+  rt.setup()
+  add(rt, "a1"); work(rt, e, db, 1L, done=false, apply=true)
+  add(rt, "a2"); work(rt, e, db, 2L, done=false, apply=false)
+  add(rt, "a3")
+  println("\n## nb-name, rt.setup() once more on the older version")
+  rt.setup()
+  adump(db, "after")
+  rt.close()
+}

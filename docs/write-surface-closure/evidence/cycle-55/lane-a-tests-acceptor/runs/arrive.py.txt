@@ -1,0 +1,31 @@
+"""usage: arrive.py list | files <name> | <name>: every watchdog at 3 s, and one place where the test notes that something has arrived does not note it"""
+import sys,re
+R='src/runtime/business_transaction_'
+K,A,Q='src/computation_context_kept_test.mbt','src/action_context_kept_test.mbt','src/computations/sequence_reserve_transaction_test.mbt'
+SK,CA,RD,RR,SS=[R+x+'_test.mbt' for x in ('scope_kept','cancelled','running_dispatch','running_read','savepoint_scope')]
+W="wait_event_type = 'Lock'"
+V={
+'hold':([(SK,'  self.waiting = true\n  errdefer','  self.waiting = false\n  errdefer',0)],[SK,CA,RD,SS]),
+'gate':([(K,'    self.waiting = true\n','    self.waiting = false\n',0)],[K,A]),
+'gate-cancel':([(K,'      self.cancel = true\n','      self.cancel = false\n',0)],[K,A]),
+'waits-in-the-callback':([(K,'                  waits.val = true\n','',0)],[K]),
+'waits-handed-on':([(K,'          waits.val = true\n          cck_until(() => go.val)','          cck_until(() => go.val)',0)],[K]),
+'waits-in-the-action':([(A,'            waits.val = true\n','',0)],[A]),
+'rolled-back':([(RD,'  self.at = Some(@async.now())\n','  self.at = None\n',0)],[RD]),
+'lock-cancelled':([(CA,W,"wait_event_type = 'No'",0)],[CA]),
+'lock-sequence':([(Q,W,"wait_event_type = 'No'",0)],[Q]),
+'statement-sequence':([(Q,'    self.faults.waiting = true\n','    self.faults.waiting = false\n',0)],[Q]),
+'read':([(RR,'  self.waiting = self.waiting + 1\n','  self.waiting = self.waiting + 0\n',0)],[RR]),
+# the read arrives, only later than the test waits
+'read-late':([(RR,'  while !self.go {\n','  @async.sleep(4000) catch {\n    _ => ()\n  }\n  while !self.go {\n',0),(RR,'  self.waiting = self.waiting + 1\n  defer','  @async.sleep(4000) catch {\n    _ => ()\n  }\n  self.waiting = self.waiting + 1\n  defer',0)],[RR]),
+}
+if __name__=='__main__':
+    v=sys.argv[1]
+    if v=='list': print('\n'.join(V)); sys.exit()
+    if v=='files': print(' '.join(V[sys.argv[2]][1])); sys.exit()
+    for p in (K,SK,CA,Q,RR):
+        t=open(p).read(); t2=re.sub(r'with_timeout\((60000|20000)',r'with_timeout(3000',t); assert t!=t2,p; open(p,'w').write(t2)
+    for f,o,n,_ in V[v][0]:
+        t=open(f).read()
+        if t.count(o)!=1: sys.exit('%s: %d in %s'%(v,t.count(o),f))
+        open(f,'w').write(t.replace(o,n))

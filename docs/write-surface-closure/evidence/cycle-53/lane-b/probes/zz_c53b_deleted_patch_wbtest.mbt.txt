@@ -1,0 +1,45 @@
+// Probe: a rebuilt computation whose target lists `_isDeleted_` returns a
+// patch that sets it.
+
+///|
+async fn zzd_run(db : String, driver : &@driver.DatabaseDriver, props : Array[String], batch_size : Int32?) -> Unit raise Error {
+  let make = fn(version : String) -> @runtime.Controller raise Error {
+    let schema = @core.Schema::compile([@core.SchemaModule::new("zzd",
+      entities=[@core.Entity::new("Src", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Out", properties=[@core.Property::string("code"), @core.Property::string("note", nullable=true), @core.Property::boolean("_isDeleted_", nullable=true)])],
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some("w"), version=Some(version),
+          target=if props.length() == 1 { Property(record="Out", property=props[0]) } else { Properties(record="Out", properties=props) },
+          spec=Custom(@core.CustomComputationSpec::new(name="w", data_deps=[@core.DataDepSpec::new("s", @core.DataDepKind::RecordDep(record_name="Src", attribute_query=["code"], match_exp=None))]))),
+      ])])
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers("w", @computations.CustomComputationHandlers::new(compute_full=Some(fn(_c, h, _d) {
+      if version == "2" && h == Some("o1") { @runtime.ComputationOutput::RecordPatch(Map([("_isDeleted_", @driver.SqlValue::Bool(true))])) } else { @runtime.ComputationOutput::Skip }
+    })))
+    @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  }
+  let engine = MigrationEngine::new()
+  let v1 = make("1")
+  let _ = engine.setup(v1, options=SetupMigrationOptions::install())
+  let w = v1.test_writer(@test_support.TestCap::mint())
+  for id in ["o1", "o2"] { let _ = w.create_fact("Out", Map([("id", Text(id)), ("code", Text("c"))])) }
+  let v2 = make("2")
+  let diff = engine.generate_migration_diff(v2)
+  let asked = diff.required_decisions.map(r => @debug.to_string(r).replace_all(old="\n", new="")).filter(r => r.contains("Destructive"))
+  let r = try {
+    let _ = engine.migrate(v2, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, exec_test_build_decisions(diff))), batch_size~))
+    "accepted"
+  } catch { e => "raised " + @debug.to_string(e).replace_all(old="\n", new="") }
+  let rows = driver.query("SELECT \"id\", \"_isDeleted_\" FROM \"Out\" ORDER BY \"id\"", []).map(r => @debug.to_string(r.values).replace_all(old="\n", new=""))
+  println("ZD \{db} \{props.join(",")} \{@debug.to_string(batch_size)}: asked [\{asked.join(";")}] -> \{r} | \{rows.join(" ")}")
+}
+
+///|
+async test "zzd" {
+  for props in [["_isDeleted_"], ["_isDeleted_", "note"]] {
+    for bs in ([None, Some(1)] : Array[Int32?]) {
+      zzd_run("sqlite", @driver.SqliteDriver::open_memory(), props, bs) catch { e => println("ZD sqlite raised " + @debug.to_string(e)) }
+      let _ : Unit = @driver.with_isolated_pg_db("zzd", async fn(pg) { zzd_run("postgres", pg, props, bs) catch { e => println("ZD pg raised " + @debug.to_string(e)) } })
+    }
+  }
+}

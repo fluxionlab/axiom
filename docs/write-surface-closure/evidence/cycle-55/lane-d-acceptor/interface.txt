@@ -1,0 +1,15 @@
+## moon check --target native --deny-warn
+Finished. moon: ran 40 tasks, now up to date
+moon info --target native: exit 0, changed 0
+## moon check --target js --deny-warn
+Finished. moon: ran 26 tasks, now up to date
+moon info --target js: exit 0, changed 0
+Finished. moon: ran 433 tasks, now up to date
+moon fmt: changed 0
+## git diff 4219524b 2a58aec5 -- '*.mbti'
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -906,6 +906,7 @@ pub(open) trait ComputationHandle {
++  fn on_registered(Self, @core.Schema) -> Unit = _
+@@ -922,6 +923,7 @@ pub(open) trait RecordReader {
++  fn on_registered(Self, @core.Schema) -> Unit = _

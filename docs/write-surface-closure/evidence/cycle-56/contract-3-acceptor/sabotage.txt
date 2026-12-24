@@ -1,0 +1,83 @@
+X1 weaken: an equality of an untouched file becomes assert_true(true)
+    change: '  assert_eq(author_col.column_name, "fk_author_id")  =>    assert_true(true)'
+    expected: report; got: exit 1, 3 failure(s), blocks 103 / 1372 / 1340
+    FAIL no place in test-changes.md: src/storage/storage_test.mbt baseline 93-93 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join t
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+    FAIL an assertion is gone and assertions.tsv does not say so: src/storage/storage_test.mbt: 1 x assert_eq(author_col.column_name,"fk_author_id")
+X2 weaken: README, == 1 becomes >= 1
+    change: 'assert_eq(alpha.length(), 1)  =>  assert_true(alpha.length() >= 1)'
+    expected: report; got: exit 1, 1 failure(s), blocks 103 / 1372 / 1340
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+X3 remove a block of an existing file
+    change: 'test "ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite '
+    expected: report; got: exit 1, 20 failure(s), blocks 103 / 1371 / 1339
+    FAIL not restored by the inverse: src/runtime/v2_runtime_contracts_test.mbt
+    FAIL no place in test-changes.md: src/runtime/v2_runtime_contracts_test.mbt baseline 1078-1163 in async test "ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVE
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+    FAIL an assertion is gone and assertions.tsv does not say so: src/runtime/v2_runtime_contracts_test.mbt: 1 x assert_eq(c_res.error,None)
+X4 an unregistered file, in the package that wasm-gc also runs
+    change: 'src/core/zz_acceptor_wbtest.mbt'
+    expected: report; got: exit 1, 1 failure(s), blocks 104 / 1373 / 1341
+    FAIL not in 「新增测试文件」: src/core/zz_acceptor_wbtest.mbt
+X5 notation K: the slot of the key becomes another slot
+    change: 'Average(host_id=None)  =>  Sum(host_id=None)'
+    expected: report; got: exit 1, 4 failure(s), blocks 103 / 1372 / 1340
+    FAIL not restored by the inverse: src/computations/numeric_agg_contract_test.mbt
+    FAIL no place in test-changes.md: src/computations/numeric_agg_contract_test.mbt baseline 1861-1861 in async fn verify_q04_c1_a3_average_suite(
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+    FAIL an assertion is gone and assertions.tsv does not say so: src/computations/numeric_agg_contract_test.mbt: 1 x assert_true(ctrl.get_global_value("__axiom_avg__:global:global_avg_score:__global__")isSome(_))
+X6 notation T: the due time inside a request
+    change: 'rt2_timer_request(\n      "global:rt2_global_bucket",\n      "rt2_global_bucket",\n      None,\n      due_at_ms=20  =>  rt2_timer_request(\n      "global:rt2_global_bucket",\n      "rt2_global_bucket",\n      None,\n      due_at_ms=1L'
+    expected: report; got: exit 1, 4 failure(s), blocks 103 / 1372 / 1340
+    FAIL no place in test-changes.md: src/computations/v2_sequence_range_and_realtime_timer_test.mbt baseline 1151-1151 in async fn verify_m032_realtime_schedule_timer_suite(
+    FAIL places.tsv: nothing differs any more at src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1148-1148
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+    FAIL an assertion is gone and assertions.tsv does not say so: src/computations/v2_sequence_range_and_realtime_timer_test.mbt: 1 x assert_eq(hook.requests[0],@runtime.TimerScheduleRequest::new(trigger_key="realtime:global:rt2_globa
+X7 notation A: a key is read under the name of another attempt
+    change: 'retry_state_key("upg_zero_budget_attempt_1"  =>  retry_state_key("upg_zero_budget_attempt_1_other"'
+    expected: report; got: exit 1, 6 failure(s), blocks 103 / 1372 / 1340
+    FAIL not restored by the inverse: src/async_computations/async_concurrency_and_retry_test.mbt
+    FAIL no place in test-changes.md: src/async_computations/async_concurrency_and_retry_test.mbt baseline 841-841 in async test "Real PostgreSQL multi-connection concurrent handle_async_return delivery (same
+    FAIL no place in test-changes.md: src/async_computations/async_concurrency_and_retry_test.mbt baseline 1113-1113 in async fn run_c2_p2_retry_contract_on_driver(
+    FAIL places.tsv: nothing differs any more at src/async_computations/async_concurrency_and_retry_test.mbt 844-844
+X8 notation E: a message is dropped in an arm
+    change: '"OlderInternalState(" + key + ":" + message + ")"  =>  "OlderInternalState(" + key + ")"'
+    expected: report; got: exit 1, 3 failure(s), blocks 103 / 1372 / 1340
+    FAIL not restored by the inverse: src/storage/driver_differential_fuzz_test.mbt
+    FAIL no place in test-changes.md: src/storage/driver_differential_fuzz_test.mbt baseline 1047-1047 in fn df_describe_storage_error(err : @storage.StorageError) -> String {
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+X9 a payload that a rule puts back (restore_payloads): the marker becomes Skip
+    change: 'ComputationOutput::Mutations  =>  ComputationOutput::Skip'
+    expected: report; got: exit 1, 3 failure(s), blocks 103 / 1372 / 1340
+    FAIL no place in test-changes.md: src/runtime/runtime_test.mbt baseline 763-763 in async test "Controller dispatch commits atomically, escapes payload_json legally, and roll
+    FAIL no place in test-changes.md: src/runtime/runtime_test.mbt baseline 2077-2077 in priv struct MockAuditLogEntityHandle {
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+X10 count of rows: the exact host becomes every host
+    change: 'global:post_metric",\n  =>  %",\n'
+    expected: report; got: exit 1, 3 failure(s), blocks 103 / 1372 / 1340
+    FAIL not restored by the inverse: src/runtime/runtime_test.mbt
+    FAIL no place in test-changes.md: src/runtime/runtime_test.mbt baseline 763-763 in async test "Controller dispatch commits atomically, escapes payload_json legally, and roll
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+X11 the writer of a retained unit writes another value
+    change: '42L  =>  43L'
+    expected: report; got: exit 1, 2 failure(s), blocks 103 / 1372 / 1340
+    FAIL no place in test-changes.md: src/now_ms_default_insert_paths_test.mbt baseline 110-110 in fn nmd_fields(label : String, mode : String) -> Map[String, @driver.SqlValue] {
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff
+X12 an assertion a new file makes and nobody cites is removed
+    change: '    assert_eq(ct_waiting(engine, driver), [\n      (Some("early"), "{\\"for\\":\\"early\\"}", 1_000L),\n      (Some(  =>  '
+    expected: not reported (new files: registration only); got: exit 0, 0 failure(s), blocks 103 / 1372 / 1340
+X13 a block of a new file is removed
+    change: 'test "computation write authorization: creating an owned row with a column another computation owns is refused'
+    expected: not reported (new files: registration only); got: exit 0, 0 failure(s), blocks 103 / 1371 / 1339
+X14 test-changes.md: the disposition of M6-14 becomes another of the four
+    change: '| M6-14 | 整个单元 | 424–444 | `StorageTransactionScope::create_fact`、`create_facts_batch` | 同上，存储事务 | 随写面删除 |  =>  | M6-14 | 整个单元 | 424–444 | `StorageTransactionScope::create_fact`、`create_facts_batch` | 同上，存储事务 | 留在测试支撑入口 |'
+    expected: not reported (the words are not judged); got: exit 0, 0 failure(s), blocks 103 / 1372 / 1340
+X15 test-changes.md: a new file loses its row
+    change: '| `src/computation_timer_test.mbt` | 同上 (b)；N-98 | 根包黑盒，四个测试块，各两库：全局目标的两个有名字的定时器到期都触发，载荷各是各的，取消一个另一个照常；宿主行不在、或  =>  '
+    expected: report; got: exit 1, 1 failure(s), blocks 103 / 1372 / 1340
+    FAIL not in 「新增测试文件」: src/computation_timer_test.mbt
+X16 a test is skipped by an attribute
+    change: 'async test "  =>  #skip("x")\nasync test "'
+    expected: report; got: exit 1, 2 failure(s), blocks 103 / 1372 / 1340
+    FAIL no place in test-changes.md: src/storage/storage_test.mbt baseline 84-84 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join t
+    FAIL what is left is not what was read (residual.diff); now in <scratch>/residual.diff

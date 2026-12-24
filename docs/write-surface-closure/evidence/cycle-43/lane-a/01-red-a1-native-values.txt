@@ -1,0 +1,24 @@
+$ bash scripts/escape-proof.sh --target native src/async_computations ea8c3ce 'async task table collision: a task table named like a fact entity*'
+# failure blocks (tuple: attach+setup, invalidate_unapplied_tasks, cleanup_async_tasks, handle_async_return, Tk rows after)
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:156 ("async task table collision: a task table named like a fact entity's table is refused on SQLite and the entity's rows stay") failed: src/async_computations/async_task_table_collision_test.mbt:160:3-169:4@fluxionlab/axiom FAILED: `("accepted", "accepted", "accepted", "accepted", [("t2", "done")]) != (
+  "rejected",
+  "rejected",
+  "rejected",
+  "rejected",
+  [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+)`
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:173 ("async task table collision: a task table named like a fact entity's table is refused on PostgreSQL and the entity's rows stay") failed: src/async_computations/async_task_table_collision_test.mbt:180:3-189:4@fluxionlab/axiom FAILED: `(
+  "other error",
+  "accepted",
+  "other error",
+  "other error",
+  [("t2", "done")],
+) != (
+  "rejected",
+  "rejected",
+  "rejected",
+  "rejected",
+  [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+)`
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]

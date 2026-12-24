@@ -138,7 +138,7 @@ async fn fetch_relation_keyset_batch_in_tx(
   } else {
     default_migration_keyset_batch_size
   }
-  let tm = storage.table_map
+  let tm = storage.table_map(@kernel.Cap::mint())
   let merged_input_opt = tm.get_merged_relation_input(relation_name)
   let view_opt = tm.get_view(relation_name)
   let base_rel_name = tm.resolve_base_relation_name(relation_name)
@@ -311,7 +311,9 @@ async fn fetch_record_keyset_batch_in_tx(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   stats~ : ExecutionStatsTracker? = None,
 ) -> Array[@storage.Record] raise MigrationError {
-  let rows = if storage.table_map.is_relation_or_relation_view(record_name) {
+  let rows = if storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     fetch_relation_keyset_batch_in_tx(
       storage, tx, record_name, last_id, batch_size,
     )
@@ -370,8 +372,8 @@ fn check_recompute_batch_fault_opt(
 /// Determines whether a migration plan contains any atomic-rollback-coupled items (atomic rollback coupling rules
 /// (a) & (b)) that MUST execute Phase 2..4 inside a single `SERIALIZABLE` atomic transaction
 /// (with internal Keyset pagination) rather than across committed short transactions:
-/// - (a) Any destructive deletion audit, `DestructiveScope`, `_isDeleted_` hard-deletion
-///   property, `Transform` / `Entity` / `Relation` computed output, or `Entity`/`Relation`
+/// - (a) Any destructive deletion audit, `DestructiveScope`, target with
+///   `_isDeleted_`, `Transform` / `Entity` / `Relation` computed output, or `Entity`/`Relation`
 ///   takeover;
 /// - (b) Any constraint tightening/rebuild (`Unique` / `PartialUnique` / `Check` / `NonNull`)
 ///   on an existing retained table.
@@ -412,7 +414,7 @@ fn has_atomic_rollback_coupling(
         if c.target_kind == "entity" || c.target_kind == "relation" {
           return true
         }
-        if c.target_property == Some(@core.hard_deletion_property_name) {
+        if c.decides_existence() {
           return true
         }
         if c.computation_type == "Transform" {
@@ -469,7 +471,11 @@ async fn[T] with_migration_tx(
   phase_label : String,
   body : async (&@driver.TransactionConn) -> T,
 ) -> T raise MigrationError {
-  @driver.with_transaction(driver, isolation~, async fn(tx) { body(tx) }) catch {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
+    tx,
+  ) {
+    body(tx)
+  }) catch {
     err => raise normalize_migration_error(err, phase_label)
   }
 }
@@ -526,7 +532,8 @@ async fn run_batched_short_tx_phase2(
   )
 
   // Stage 0: Pre-recompute setup (constraint cleanup, takeover live-count check, retired async
-  // task invalidation, entity identity indexes) — runs once before batch 1.
+  // task invalidation, state left under the id of a computation by another target, entity
+  // identity indexes) — runs once before batch 1.
   if cp.stage == "init" {
     heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     let stage0_invalidated = with_migration_tx(
@@ -540,7 +547,7 @@ async fn run_batched_short_tx_phase2(
           dropped_tables~,
         )
         assert_computation_takeover_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           previous_manifest,
           next_manifest,
@@ -551,8 +558,11 @@ async fn run_batched_short_tx_phase2(
         let inv_cnt = invalidate_retired_async_task_tables_in_tx(
           tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
         )
+        clear_leavings_of_earlier_targets_in_tx(
+          controller, tx, previous_manifest, next_manifest, catalog_in_tx,
+        )
         ensure_entity_identity_indexes_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           skip_entities=meta.deferred_identity_entities,
         )
@@ -579,7 +589,9 @@ async fn run_batched_short_tx_phase2(
   // Stage 1: Newly added fact property default backfills (set-based SQL fast path or Keyset batches)
   if cp.stage == "fact-backfill" {
     let backfills = schema_plan.fact_property_backfills
-    let tm = controller.storage.table_map
+    let tm = controller
+      .storage(@kernel.Cap::mint())
+      .table_map(@kernel.Cap::mint())
     let now_ms = controller.now_ms()
     let mut bf_idx = cp.item_index
     while bf_idx < backfills.length() {
@@ -657,7 +669,7 @@ async fn run_batched_short_tx_phase2(
               @storage.MatchExp::IsNull(bf.property_name)
             }
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               bf.record_name,
               cp.last_id,
@@ -781,19 +793,9 @@ async fn run_batched_short_tx_phase2(
         continue
       }
 
-      let handle_opt : &@runtime.ComputationHandle? = match
-        meta.handle_by_ctx.get(item.data_context) {
-        Some(h) => Some(h)
-        None => meta.handle_by_id.get(item.computation_id)
-      }
-      let target = match handle_opt {
-        Some(h) => h.target()
-        None => computation_target_from_manifest(comp_manifest)
-      }
-      let handle_id = match handle_opt {
-        Some(h) => h.id()
-        None => default_handle_id_for_target(target)
-      }
+      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
+      let target = owner.target
+      let handle_opt = meta.handle_by_id.get(owner.id)
       let schema_spec_opt = find_schema_computation_spec(
         controller.schema,
         target,
@@ -825,8 +827,7 @@ async fn run_batched_short_tx_phase2(
               controller,
               tx,
               item,
-              target,
-              handle_id,
+              owner,
               schema_spec_opt,
               batch_size~,
             )
@@ -872,8 +873,7 @@ async fn run_batched_short_tx_phase2(
                           let _ = apply_state_graph_mapping_in_tx(
                             controller,
                             tx,
-                            handle_id,
-                            target,
+                            owner,
                             sm_spec,
                             mapping,
                             handlers,
@@ -888,7 +888,7 @@ async fn run_batched_short_tx_phase2(
                           let _ = apply_rsm_state_graph_mapping_in_tx(
                             controller,
                             tx,
-                            target,
+                            owner,
                             rsm_spec,
                             mapping,
                             handlers,
@@ -908,8 +908,7 @@ async fn run_batched_short_tx_phase2(
                           controller,
                           tx,
                           item.data_context,
-                          handle_id,
-                          target,
+                          owner,
                           sm_spec,
                           batch_size~,
                         )
@@ -1013,9 +1012,10 @@ async fn run_batched_short_tx_phase2(
         }
         match target {
           @runtime.ComputationTarget::Property(entity~, property~) => {
-            let is_rel = controller.storage.table_map.is_relation_or_relation_view(
-              entity,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
               heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
@@ -1037,7 +1037,7 @@ async fn run_batched_short_tx_phase2(
                     )
                   }
                   let rows = fetch_record_keyset_batch_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     entity,
                     cp.last_id,
@@ -1050,7 +1050,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
-                      target,
+                      owner,
                       property,
                       rec,
                       is_prop_takeover,
@@ -1151,8 +1151,9 @@ async fn run_batched_short_tx_phase2(
                     match handler_fn(hctx) {
                       Some(val) =>
                         write_migration_scalar_value_in_tx(
-                          controller.storage,
+                          controller.storage(@kernel.Cap::mint()),
                           tx,
+                          owner,
                           target,
                           None,
                           val,
@@ -1230,9 +1231,10 @@ async fn run_batched_short_tx_phase2(
         }
         match target {
           @runtime.ComputationTarget::Property(entity~, property~) => {
-            let is_rel = controller.storage.table_map.is_relation_or_relation_view(
-              entity,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
               heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
@@ -1242,7 +1244,7 @@ async fn run_batched_short_tx_phase2(
                 "schema-applied",
                 async fn(tx) {
                   let rows = fetch_record_keyset_batch_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     entity,
                     cp.last_id,
@@ -1255,8 +1257,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
-                      handle_id,
-                      target,
+                      owner,
                       property,
                       rec,
                       is_prop_takeover,
@@ -1286,8 +1287,7 @@ async fn run_batched_short_tx_phase2(
                           controller,
                           tx,
                           item.data_context,
-                          handle_id,
-                          target,
+                          owner,
                           sm_spec,
                           batch_size~,
                         )
@@ -1343,11 +1343,15 @@ async fn run_batched_short_tx_phase2(
             }
           }
           @runtime.ComputationTarget::Properties(record~, properties~) => {
-            let is_rel = controller.storage.table_map.is_relation_or_relation_view(
-              record,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(record)
             let col_by_prop : Map[String, @storage.ColumnMapping] = match
-              resolve_host_table_and_columns(controller.storage, record) {
+              resolve_host_table_and_columns(
+                controller.storage(@kernel.Cap::mint()),
+                record,
+              ) {
               Some((_, cmap)) => cmap
               None => Map([])
             }
@@ -1360,7 +1364,7 @@ async fn run_batched_short_tx_phase2(
                 "schema-applied",
                 async fn(tx) {
                   let rows = fetch_record_keyset_batch_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     record,
                     cp.last_id,
@@ -1373,6 +1377,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
+                      owner,
                       record,
                       properties,
                       col_by_prop,
@@ -1457,9 +1462,9 @@ async fn run_batched_short_tx_phase2(
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 let pstate = if is_state_machine {
                   read_persisted_sm_state_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle_id,
+                    owner,
                     None,
                   )
                 } else {
@@ -1474,8 +1479,9 @@ async fn run_batched_short_tx_phase2(
                 match handler_fn(hctx) {
                   Some(val) =>
                     write_migration_scalar_value_in_tx(
-                      controller.storage,
+                      controller.storage(@kernel.Cap::mint()),
                       tx,
+                      owner,
                       target,
                       None,
                       val,
@@ -1509,9 +1515,9 @@ async fn run_batched_short_tx_phase2(
               async fn(tx) -> Unit {
                 let pstate = if is_state_machine {
                   read_persisted_sm_state_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle_id,
+                    owner,
                     None,
                   )
                 } else {
@@ -1575,26 +1581,27 @@ async fn run_batched_short_tx_phase2(
             "schema-applied",
             async fn(tx) -> Unit {
               clear_computation_internal_cache_in_tx(
+                controller.storage(@kernel.Cap::mint()),
                 tx,
-                handle.id(),
+                owner,
                 clear_transform_state=clear_tf,
               )
-              let comp_ctx = @runtime.ComputationContext::new(
-                storage=controller.storage,
+              let comp_ctx = controller.rebuild_context(
+                @kernel.Cap::mint(),
                 tx~,
                 now_ms=controller.now_ms(),
-                active_owner=Some(target),
+                owner=@runtime.ComputationOwner::of_handle(handle),
               )
               let out = handle.compute_full(comp_ctx, None) catch {
                 err => raise MigrationError::Runtime(err)
               }
               let batch_events : Array[@storage.RecordMutationEvent] = []
               apply_migration_computation_output_in_tx(
-                controller.storage,
+                comp_ctx,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 item.data_context,
-                item.computation_id,
-                target,
+                owner,
                 None,
                 out,
                 false,
@@ -1619,9 +1626,10 @@ async fn run_batched_short_tx_phase2(
         }
         @runtime.ComputationTarget::Property(entity~, ..)
         | @runtime.ComputationTarget::Properties(record=entity, ..) => {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
-            entity,
-          )
+          let is_rel = controller
+            .storage(@kernel.Cap::mint())
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity)
           let binding_opt = find_schema_computation_binding(
             controller.schema,
             target,
@@ -1637,15 +1645,15 @@ async fn run_batched_short_tx_phase2(
                 let is_first_batch = cp.last_id is None
                 if is_first_batch {
                   clear_computation_internal_cache_in_tx(
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle.id(),
+                    owner,
                     clear_transform_state=clear_tf,
                   )
                   if try_recompute_computation_set_sql_in_tx(
                       controller,
                       tx,
-                      handle.id(),
-                      target,
+                      owner,
                       binding_opt,
                       schema_spec_opt,
                       Some(stats_tracker),
@@ -1668,18 +1676,18 @@ async fn run_batched_short_tx_phase2(
                   }
                 }
                 let rows = fetch_record_keyset_batch_in_tx(
-                  controller.storage,
+                  controller.storage(@kernel.Cap::mint()),
                   tx,
                   entity,
                   cp.last_id,
                   batch_size,
                   stats=Some(stats_tracker),
                 )
-                let comp_ctx = @runtime.ComputationContext::new(
-                  storage=controller.storage,
+                let comp_ctx = controller.rebuild_context(
+                  @kernel.Cap::mint(),
                   tx~,
                   now_ms=controller.now_ms(),
-                  active_owner=Some(target),
+                  owner=@runtime.ComputationOwner::of_handle(handle),
                 )
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 for rec in rows {
@@ -1691,11 +1699,11 @@ async fn run_batched_short_tx_phase2(
                     err => raise MigrationError::Runtime(err)
                   }
                   apply_migration_computation_output_in_tx(
-                    controller.storage,
+                    comp_ctx,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     item.data_context,
-                    item.computation_id,
-                    target,
+                    owner,
                     Some(rid),
                     out,
                     is_prop_takeover &&

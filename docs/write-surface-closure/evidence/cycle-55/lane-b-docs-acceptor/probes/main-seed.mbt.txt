@@ -1,0 +1,17 @@
+///|
+async test "seed" {
+  for f in ["a.db", "b.db", "c.db", "d.db", "e.db"] {
+    let sq = @axiom.SqliteDriver::open(path + f)
+    let db : &@axiom.DatabaseDriver = sq
+    let rt = runtime(None, db)
+    let engine = @migration.MigrationEngine::new()
+    let _ = engine.setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    for x in [("s1", "g", 3L), ("s2", "g", 5L), ("s3", "h", 4L)] {
+      println(call(rt, "AddSrc", Map([("id", Text(x.0)), ("grp", Text(x.1)), ("v", Int(x.2))])))
+    }
+    if f == "a.db" {
+      show(db, "seeded by e225a675")
+    }
+    rt.close()
+  }
+}

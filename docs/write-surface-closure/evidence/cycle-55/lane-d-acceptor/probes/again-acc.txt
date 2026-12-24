@@ -1,0 +1,193 @@
+# cycle-54 probes/zz_acc_test.mbt.txt on 2a58aec5, native; js: the same lines.
+ZZ 1 attached to B | pg | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Null, Int(0), Int(0)], }, ]
+ZZ 1 attached to B | pg | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 attached to B | pg | drained: []
+ZZ 1 attached to B | pg | nothing changed
+ZZ 1 attached to B | pg | nothing changed
+ZZ 1 attached to B | pg | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contr
+ZZ 1 attached to B | pg | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 1 attached to B | sqlite | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Null, Int(0), Int(0)], }, ]
+ZZ 1 attached to B | sqlite | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 attached to B | sqlite | drained: []
+ZZ 1 attached to B | sqlite | nothing changed
+ZZ 1 attached to B | sqlite | nothing changed
+ZZ 1 attached to B | sqlite | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that c
+ZZ 1 attached to B | sqlite | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contro
+ZZ 1 direct on both | pg | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Null, Int(0), Int(0)], }, ]
+ZZ 1 direct on both | pg | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 direct on both | pg | drained: []
+ZZ 1 direct on both | pg | nothing changed
+ZZ 1 direct on both | pg | nothing changed
+ZZ 1 direct on both | pg | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that cont
+ZZ 1 direct on both | pg | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controlle
+ZZ 1 direct on both | sqlite | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Null, Int(0), Int(0)], }, ]
+ZZ 1 direct on both | sqlite | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 direct on both | sqlite | drained: []
+ZZ 1 direct on both | sqlite | nothing changed
+ZZ 1 direct on both | sqlite | nothing changed
+ZZ 1 direct on both | sqlite | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that 
+ZZ 1 direct on both | sqlite | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contr
+ZZ 1 own | pg | CHANGED -[Job { columns: [ "id", "status", "amount", "due_at", "other_due", "attempt_fence", "other_count", "result", "taken", "owner_id", "code", "olds", "holder", "token", "tick", ], values: [ Text("j1"), Text("idle"), Int
+ZZ 1 own | pg | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Text("idle"), Int(0), Int(0)], }, ]
+ZZ 1 own | pg | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 own | pg | drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Job", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+ZZ 1 own | pg | nothing changed
+ZZ 1 own | pg | retention: went through: { entities: [{ entity_name: "Old", removed: 1 }], removed: 1 }
+ZZ 1 own | pg | tick: went through: 0
+ZZ 1 own | sqlite | CHANGED -[Job { columns: [ "id", "status", "amount", "due_at", "other_due", "attempt_fence", "other_count", "result", "taken", "owner_id", "code", "olds", "holder", "token", "tick", ], values: [ Text("j1"), Text("idle"),
+ZZ 1 own | sqlite | Job: [ { columns: ["id", "taken", "attempt_fence", "other_count"], values: [Text("j1"), Text("idle"), Int(0), Int(0)], }, ]
+ZZ 1 own | sqlite | Job: [{ columns: ["olds"], values: [Int(1)] }]
+ZZ 1 own | sqlite | drained: [ Fired( trigger_id=1, trigger_key="spec:due:j1", trigger_kind=Spec, spec_name="due", host_entity="Job", record_id="j1", generation_fence=0, mutation_count=1, ), ]
+ZZ 1 own | sqlite | nothing changed
+ZZ 1 own | sqlite | retention: went through: { entities: [{ entity_name: "Old", removed: 1 }], removed: 1 }
+ZZ 1 own | sqlite | tick: went through: 0
+ZZ 2 all hooks | pg | changed at all: false
+ZZ 2 all hooks | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller do
+ZZ 2 all hooks | pg | holder in the outbox: true
+ZZ 2 all hooks | sqlite | changed at all: false
+ZZ 2 all hooks | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controlle
+ZZ 2 all hooks | sqlite | holder in the outbox: true
+ZZ 2 all hooks, row gone | pg | changed at all: false
+ZZ 2 all hooks, row gone | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that con
+ZZ 2 all hooks, row gone | pg | holder in the outbox: true
+ZZ 2 all hooks, row gone | sqlite | changed at all: false
+ZZ 2 all hooks, row gone | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that
+ZZ 2 all hooks, row gone | sqlite | holder in the outbox: true
+ZZ 2 attached | pg | changed at all: false
+ZZ 2 attached | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller doe
+ZZ 2 attached | pg | holder in the outbox: true
+ZZ 2 attached | sqlite | changed at all: false
+ZZ 2 attached | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 2 attached | sqlite | holder in the outbox: true
+ZZ 2 erasure hook only | pg | changed at all: false
+ZZ 2 erasure hook only | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contr
+ZZ 2 erasure hook only | pg | holder in the outbox: true
+ZZ 2 erasure hook only | sqlite | changed at all: false
+ZZ 2 erasure hook only | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that c
+ZZ 2 erasure hook only | sqlite | holder in the outbox: true
+ZZ 3 attach A twice | pg | job: went through: 
+ZZ 3 attach A twice | pg | outbox: [ { columns: ["spec_name"], values: [Text("job_out")] }, { columns: ["spec_name"], values: [Text("job_out")] }, ]
+ZZ 3 attach A twice | sqlite | job: went through: 
+ZZ 3 attach A twice | sqlite | outbox: [ { columns: ["spec_name"], values: [Text("job_out")] }, { columns: ["spec_name"], values: [Text("job_out")] }, ]
+ZZ 3 attach A, attach B, attach A | pg | job: went through: 
+ZZ 3 attach A, attach B, attach A | pg | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach A, attach B, attach A | sqlite | job: went through: 
+ZZ 3 attach A, attach B, attach A | sqlite | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach A, direct A | pg | job: went through: 
+ZZ 3 attach A, direct A | pg | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach A, direct A | sqlite | job: went through: 
+ZZ 3 attach A, direct A | sqlite | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach B, attach A | pg | job: went through: 
+ZZ 3 attach B, attach A | pg | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach B, attach A | sqlite | job: went through: 
+ZZ 3 attach B, attach A | sqlite | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach B, direct A, setup | pg | job: went through: 
+ZZ 3 attach B, direct A, setup | pg | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach B, direct A, setup | pg | setup: went through: 
+ZZ 3 attach B, direct A, setup | sqlite | job: went through: 
+ZZ 3 attach B, direct A, setup | sqlite | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 attach B, direct A, setup | sqlite | setup: went through: 
+ZZ 3 direct A, setup, attach B | pg | job: went through: 
+ZZ 3 direct A, setup, attach B | pg | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 3 direct A, setup, attach B | sqlite | job: went through: 
+ZZ 3 direct A, setup, attach B | sqlite | outbox: [{ columns: ["spec_name"], values: [Text("job_out")] }]
+ZZ 4a made the same between attach and setup | pg | job: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by dec
+ZZ 4a made the same between attach and setup | pg | outbox: refused: fluxionlab/axiom/driver.DriverError.QueryFailed QueryFailed( sqlstate=Some("42P01"), message="relation \"_Outbox_\" does not exist", )
+ZZ 4a made the same between attach and setup | pg | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by d
+ZZ 4a made the same between attach and setup | sqlite | job: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by
+ZZ 4a made the same between attach and setup | sqlite | outbox: refused: fluxionlab/axiom/driver.DriverError.QueryFailed QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _Outbox_", )
+ZZ 4a made the same between attach and setup | sqlite | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write 
+ZZ 4a made the same between new and attach | pg | job: went through: 
+ZZ 4a made the same between new and attach | pg | outbox: went through: [ { columns: ["payload_json"], values: [Text("{\"amount\":\"{\\\"k\\\":1}\",\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")], }, ]
+ZZ 4a made the same between new and attach | pg | setup: went through: 
+ZZ 4a made the same between new and attach | sqlite | job: went through: 
+ZZ 4a made the same between new and attach | sqlite | outbox: went through: [ { columns: ["payload_json"], values: [Text("{\"amount\":\"{\\\"k\\\":1}\",\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")], }, ]
+ZZ 4a made the same between new and attach | sqlite | setup: went through: 
+ZZ 4a the same from the start | pg | job: went through: 
+ZZ 4a the same from the start | pg | outbox: went through: [ { columns: ["payload_json"], values: [Text("{\"amount\":{\"k\":1},\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")], }, ]
+ZZ 4a the same from the start | pg | setup: went through: 
+ZZ 4a the same from the start | sqlite | job: went through: 
+ZZ 4a the same from the start | sqlite | outbox: went through: [ { columns: ["payload_json"], values: [Text("{\"amount\":{\"k\":1},\"holder\":\"PLAIN-HOLDER\",\"owner_id\":\"p-1\",\"status\":\"idle\"}")], }, ]
+ZZ 4a the same from the start | sqlite | setup: went through: 
+ZZ 4b changed after setup, one value for both=false | pg | Job: [ { columns: ["attempt_fence", "other_count"], values: [Int(1), Int(0)], }, ]
+ZZ 4b changed after setup, one value for both=false | pg | queued: went through: 
+ZZ 4b changed after setup, one value for both=false | sqlite | Job: [ { columns: ["attempt_fence", "other_count"], values: [Int(1), Int(0)], }, ]
+ZZ 4b changed after setup, one value for both=false | sqlite | queued: went through: 
+ZZ 4b changed after setup, one value for both=true | pg | Job: [ { columns: ["attempt_fence", "other_count"], values: [Int(0), Int(1)], }, ]
+ZZ 4b changed after setup, one value for both=true | pg | queued: went through: 
+ZZ 4b changed after setup, one value for both=true | sqlite | Job: [ { columns: ["attempt_fence", "other_count"], values: [Int(0), Int(1)], }, ]
+ZZ 4b changed after setup, one value for both=true | sqlite | queued: went through: 
+ZZ 5 attached | pg | claimed 2
+ZZ 5 attached | pg | create: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller do
+ZZ 5 attached | pg | delete: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller do
+ZZ 5 attached | pg | drain, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, and wo
+ZZ 5 attached | pg | drain, free: refused: Failure: src/zz_acc_test.mbt:739:13-739:40@fluxionlab/axiom FAILED: returned [ Fired( trigger_id=2, trigger_key="extproc:proc:j1:1", trigger_kind=ExternalProcessTimeout, spec_name="proc", host_enti
+ZZ 5 attached | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller doe
+ZZ 5 attached | pg | fail_outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by
+ZZ 5 attached | pg | own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+ZZ 5 attached | pg | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 5 attached | pg | settle, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ExternalProcessEngine was built from another schema than the one of a controller it was given to, and wo
+ZZ 5 attached | pg | settle, free: refused: fluxionlab/axiom/async_computations.AsyncError.Runtime Runtime(Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations
+ZZ 5 attached | pg | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller doe
+ZZ 5 attached | pg | test writer: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controll
+ZZ 5 attached | pg | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does
+ZZ 5 attached | pg | update: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller do
+ZZ 5 attached | pg | worker outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write 
+ZZ 5 attached | pg | worker tick: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by
+ZZ 5 attached | pg | worker triggers: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would writ
+ZZ 5 attached | sqlite | claimed 2
+ZZ 5 attached | sqlite | create: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controlle
+ZZ 5 attached | sqlite | delete: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controlle
+ZZ 5 attached | sqlite | drain, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, an
+ZZ 5 attached | sqlite | drain, free: refused: Failure: src/zz_acc_test.mbt:739:13-739:40@fluxionlab/axiom FAILED: returned [ Fired( trigger_id=2, trigger_key="extproc:proc:j1:1", trigger_kind=ExternalProcessTimeout, spec_name="proc", host_
+ZZ 5 attached | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 5 attached | sqlite | fail_outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would writ
+ZZ 5 attached | sqlite | own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+ZZ 5 attached | sqlite | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contro
+ZZ 5 attached | sqlite | settle, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ExternalProcessEngine was built from another schema than the one of a controller it was given to, an
+ZZ 5 attached | sqlite | settle, free: refused: fluxionlab/axiom/async_computations.AsyncError.Runtime Runtime(Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarat
+ZZ 5 attached | sqlite | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 5 attached | sqlite | test writer: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that cont
+ZZ 5 attached | sqlite | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller 
+ZZ 5 attached | sqlite | update: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controlle
+ZZ 5 attached | sqlite | worker outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would wr
+ZZ 5 attached | sqlite | worker tick: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would writ
+ZZ 5 attached | sqlite | worker triggers: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would 
+ZZ 5 direct | pg | claimed 2
+ZZ 5 direct | pg | create: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does
+ZZ 5 direct | pg | delete: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does
+ZZ 5 direct | pg | drain, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, and woul
+ZZ 5 direct | pg | drain, free: refused: Failure: src/zz_acc_test.mbt:739:13-739:40@fluxionlab/axiom FAILED: returned [ Fired( trigger_id=2, trigger_key="extproc:proc:j1:1", trigger_kind=ExternalProcessTimeout, spec_name="proc", host_entity
+ZZ 5 direct | pg | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does 
+ZZ 5 direct | pg | fail_outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by d
+ZZ 5 direct | pg | own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+ZZ 5 direct | pg | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller d
+ZZ 5 direct | pg | settle, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ExternalProcessEngine was built from another schema than the one of a controller it was given to, and woul
+ZZ 5 direct | pg | settle, free: refused: fluxionlab/axiom/async_computations.AsyncError.Runtime Runtime(Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations t
+ZZ 5 direct | pg | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does 
+ZZ 5 direct | pg | test writer: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller
+ZZ 5 direct | pg | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does n
+ZZ 5 direct | pg | update: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does
+ZZ 5 direct | pg | worker outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by
+ZZ 5 direct | pg | worker tick: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by d
+ZZ 5 direct | pg | worker triggers: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write 
+ZZ 5 direct | sqlite | claimed 2
+ZZ 5 direct | sqlite | create: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller 
+ZZ 5 direct | sqlite | delete: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller 
+ZZ 5 direct | sqlite | drain, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ScheduledTriggerEngine was built from another schema than the one of a controller it was given to, and 
+ZZ 5 direct | sqlite | drain, free: refused: Failure: src/zz_acc_test.mbt:739:13-739:40@fluxionlab/axiom FAILED: returned [ Fired( trigger_id=2, trigger_key="extproc:proc:j1:1", trigger_kind=ExternalProcessTimeout, spec_name="proc", host_en
+ZZ 5 direct | sqlite | erase: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller d
+ZZ 5 direct | sqlite | fail_outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write 
+ZZ 5 direct | sqlite | own fail_outbox: went through: ScheduledRetry(id=1, attempts=1, available_at_ms=2000)
+ZZ 5 direct | sqlite | retention: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controll
+ZZ 5 direct | sqlite | settle, engine: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("ExternalProcessEngine was built from another schema than the one of a controller it was given to, and 
+ZZ 5 direct | sqlite | settle, free: refused: fluxionlab/axiom/async_computations.AsyncError.Runtime Runtime(Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declaratio
+ZZ 5 direct | sqlite | setup: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller d
+ZZ 5 direct | sqlite | test writer: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that contro
+ZZ 5 direct | sqlite | tick: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller do
+ZZ 5 direct | sqlite | update: refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller 
+ZZ 5 direct | sqlite | worker outbox: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would writ
+ZZ 5 direct | sqlite | worker tick: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would write 
+ZZ 5 direct | sqlite | worker triggers: refused: fluxionlab/axiom/async_computations.AsyncError.InvalidConfiguration InvalidConfiguration("OutboxEngine was built from another schema than the one of a controller it was given to, and would wr
+out.zz_acc_test.js.txt:Total tests: 5, passed: 5, failed: 0.
+out.zz_acc_test.native.txt:Total tests: 5, passed: 5, failed: 0.

@@ -394,30 +394,34 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // 1. Clean Controller (no dynamic hooks/SE/handles):
   //    effective_update_old_record_policy == PlanDriven across update_fact,
-  //    ActionWriteContext::update_fact, and BusinessTransactionScope::update_fact (0 pre-SELECTs!)
+  //    ActionWriteContext::update_fact, on its own and in a business transaction (0 pre-SELECTs!)
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.setup()
   assert_eq(
     ctrl.effective_update_old_record_policy("DocItem"),
     @storage.UpdateOldRecordPolicy::PlanDriven,
   )
-  let _ = ctrl.create_fact(
-    "DocItem",
-    Map([
-      ("id", @driver.SqlValue::Text("d1")),
-      ("note", @driver.SqlValue::Text("n0")),
-      ("views", @driver.SqlValue::Int(1L)),
-      ("huge_body", @driver.SqlValue::Text("HUGE")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocItem",
+      Map([
+        ("id", @driver.SqlValue::Text("d1")),
+        ("note", @driver.SqlValue::Text("n0")),
+        ("views", @driver.SqlValue::Int(1L)),
+        ("huge_body", @driver.SqlValue::Text("HUGE")),
+      ]),
+    )
 
   // 1a. Controller::update_fact -> 0 SELECTs!
   log.clear()
-  let u1 = ctrl.update_fact(
-    "DocItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("n1"))]),
-  )
+  let u1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("n1"))]),
+    )
   assert_eq(log.select_sqls().length(), 0)
   assert_eq(log.update_sqls().length(), 1)
   assert_eq(u1[0].get("note"), Some(@driver.SqlValue::Text("n1")))
@@ -448,15 +452,19 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(log.select_sqls().length(), 0)
   assert_eq(log.update_sqls().length(), 1)
 
-  // 1c. BusinessTransactionScope::update_fact -> 0 SELECTs!
+  // 1c. ActionWriteContext::update_fact in a business transaction -> 0 SELECTs!
   log.clear()
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(),
     async fn(scope) {
-      let _ = scope.update_fact(
-        "DocItem",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-        Map([("note", @driver.SqlValue::Text("n3"))]),
+      let _ = scope.dispatch(
+        "update_doc_note",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("doc_id", @driver.SqlValue::Text("d1")),
+            ("note", @driver.SqlValue::Text("n3")),
+          ]),
+        ),
       )
     },
   )
@@ -471,11 +479,13 @@ async fn run_runtime_update_policy_pushdown_suite(
     @storage.UpdateOldRecordPolicy::PlanDriven,
   )
   log.clear()
-  let _ = ctrl.update_fact(
-    "DocItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("n4"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("n4"))]),
+    )
   assert_eq(log.select_sqls().length(), 0)
   assert_eq(plan_hook.captured_count, [1])
 
@@ -487,11 +497,13 @@ async fn run_runtime_update_policy_pushdown_suite(
     @storage.UpdateOldRecordPolicy::FullSnapshot,
   )
   log.clear()
-  let _ = ctrl.update_fact(
-    "DocItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("n5"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("n5"))]),
+    )
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(default_hook.captured_old_present, [true])
 
@@ -557,17 +569,19 @@ async fn run_runtime_update_policy_pushdown_suite(
   //    Safely falls back to FullSnapshot and delivers exact old_record to handle!
   let ctrl_dyn = @runtime.Controller::new(schema, drv)
   let dyn_handle : DynamicDocWatcherHandle = { saw_old_notes: [], }
-  ctrl_dyn.register_computation(dyn_handle)
+  ctrl_dyn.register_computation(@kernel.Cap::mint(), dyn_handle)
   assert_eq(
     ctrl_dyn.effective_update_old_record_policy("DocItem"),
     @storage.UpdateOldRecordPolicy::FullSnapshot,
   )
   log.clear()
-  let _ = ctrl_dyn.update_fact(
-    "DocItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("n7"))]),
-  )
+  let _ = ctrl_dyn
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("n7"))]),
+    )
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(dyn_handle.saw_old_notes, ["n6"])
 
@@ -610,14 +624,16 @@ async fn run_runtime_update_policy_pushdown_suite(
     ctrl_sched.effective_update_old_record_policy("SchedMetric"),
     @storage.UpdateOldRecordPolicy::PlanDriven,
   )
-  let _ = ctrl_sched.create_fact(
-    "SchedMetric",
-    Map([
-      ("id", @driver.SqlValue::Text("m1")),
-      ("raw_val", @driver.SqlValue::Int(5L)),
-      ("memo", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let _ = ctrl_sched
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SchedMetric",
+      Map([
+        ("id", @driver.SqlValue::Text("m1")),
+        ("raw_val", @driver.SqlValue::Int(5L)),
+        ("memo", @driver.SqlValue::Text("init")),
+      ]),
+    )
   let m1 = ctrl_sched
     .find_one(
       "SchedMetric",
@@ -628,18 +644,22 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // Updating unwatched `memo` on factory-compiled Custom entity must execute 0 pre-SELECT!
   log.clear()
-  let _ = ctrl_sched.update_fact(
-    "SchedMetric",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
-    Map([("memo", @driver.SqlValue::Text("unwatched_change"))]),
-  )
+  let _ = ctrl_sched
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SchedMetric",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
+      Map([("memo", @driver.SqlValue::Text("unwatched_change"))]),
+    )
   assert_eq(log.select_sqls().length(), 0)
 
-  let _ = ctrl_sched.update_fact(
-    "SchedMetric",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
-    Map([("raw_val", @driver.SqlValue::Int(12L))]),
-  )
+  let _ = ctrl_sched
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SchedMetric",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
+      Map([("raw_val", @driver.SqlValue::Int(12L))]),
+    )
   let m1_after = ctrl_sched
     .find_one(
       "SchedMetric",
@@ -677,29 +697,33 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_override.register_computation(override_handle)
+  ctrl_override.register_computation(@kernel.Cap::mint(), override_handle)
   ctrl_override.setup()
   assert_eq(
     ctrl_override.effective_update_old_record_policy("ProdItem"),
     @storage.UpdateOldRecordPolicy::FullSnapshot,
   )
-  let _ = ctrl_override.create_fact(
-    "ProdItem",
-    Map([
-      ("id", @driver.SqlValue::Text("p1")),
-      ("price", @driver.SqlValue::Int(100L)),
-      ("memo", @driver.SqlValue::Text("m_init")),
-    ]),
-  )
+  let _ = ctrl_override
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ProdItem",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("price", @driver.SqlValue::Int(100L)),
+        ("memo", @driver.SqlValue::Text("m_init")),
+      ]),
+    )
   let count_after_create = override_handle.recompute_count
   // Same-value update (100L -> 100L) MUST pre-SELECT, compute changed_keys == [], and NOT trigger recompute!
   log.clear()
   override_handle.saw_changed_keys.clear()
-  let _ = ctrl_override.update_fact(
-    "ProdItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
-    Map([("price", @driver.SqlValue::Int(100L))]),
-  )
+  let _ = ctrl_override
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "ProdItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+      Map([("price", @driver.SqlValue::Int(100L))]),
+    )
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(override_handle.recompute_count, count_after_create)
   // Confirm emitted event carried changed_keys == [] via opt-out hook or dispatch
@@ -707,11 +731,13 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // Real update (100L -> 150L) delivers full old_record (including unwatched `memo`) & triggers recompute!
   log.clear()
-  let _ = ctrl_override.update_fact(
-    "ProdItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
-    Map([("price", @driver.SqlValue::Int(150L))]),
-  )
+  let _ = ctrl_override
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "ProdItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+      Map([("price", @driver.SqlValue::Int(150L))]),
+    )
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(override_handle.saw_changed_keys, [["price"]])
   assert_eq(override_handle.recompute_count, count_after_create + 1)
@@ -748,7 +774,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_host_prop.register_computation(host_prop_handle)
+  ctrl_host_prop.register_computation(@kernel.Cap::mint(), host_prop_handle)
   let host_observer : OptOutMutationObserverHook = {
     observed_changed_keys: [],
     observed_old_present: [],
@@ -764,22 +790,26 @@ async fn run_runtime_update_policy_pushdown_suite(
     ctrl_host_prop.effective_update_old_record_policy("OtherBox"),
     @storage.UpdateOldRecordPolicy::PlanDriven,
   )
-  let _ = ctrl_host_prop.create_fact(
-    "HostBox",
-    Map([
-      ("id", @driver.SqlValue::Text("hb1")),
-      ("raw_num", @driver.SqlValue::Int(7L)),
-      ("note", @driver.SqlValue::Text("h0")),
-    ]),
-  )
+  let _ = ctrl_host_prop
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HostBox",
+      Map([
+        ("id", @driver.SqlValue::Text("hb1")),
+        ("raw_num", @driver.SqlValue::Int(7L)),
+        ("note", @driver.SqlValue::Text("h0")),
+      ]),
+    )
   host_observer.observed_changed_keys.clear()
   host_observer.observed_old_present.clear()
   log.clear()
-  let _ = ctrl_host_prop.update_fact(
-    "HostBox",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("hb1")),
-    Map([("raw_num", @driver.SqlValue::Int(7L))]),
-  )
+  let _ = ctrl_host_prop
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "HostBox",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("hb1")),
+      Map([("raw_num", @driver.SqlValue::Int(7L))]),
+    )
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(host_observer.observed_changed_keys, [[]])
   assert_eq(host_observer.observed_old_present, [true])
@@ -796,7 +826,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_host_props.register_computation(host_props_handle)
+  ctrl_host_props.register_computation(@kernel.Cap::mint(), host_props_handle)
   assert_eq(
     ctrl_host_props.effective_update_old_record_policy("HostBox"),
     @storage.UpdateOldRecordPolicy::FullSnapshot,
@@ -1115,13 +1145,15 @@ async fn run_rt_policy_oracle_with_fault(fault : RtPolicyOracleFault) -> Unit {
   let schema = @core.Schema::new(entities=[ent])
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.setup()
-  let _ = ctrl.create_fact(
-    "RtQualDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("d1")),
-      ("note", @driver.SqlValue::Text("v0")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtQualDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("d1")),
+        ("note", @driver.SqlValue::Text("v0")),
+      ]),
+    )
 
   log.clear()
   match fault {
@@ -1133,11 +1165,13 @@ async fn run_rt_policy_oracle_with_fault(fault : RtPolicyOracleFault) -> Unit {
     }
     _ => ()
   }
-  let _ = ctrl.update_fact(
-    "RtQualDoc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("v1"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RtQualDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("v1"))]),
+    )
   if log.select_sqls().length() != 0 {
     sqlite_drv.close()
     fail("RtPolicy oracle failed: clean controller executed pre-SELECT")
@@ -1148,11 +1182,13 @@ async fn run_rt_policy_oracle_with_fault(fault : RtPolicyOracleFault) -> Unit {
     RtPolicyOracleFault::IgnoreDefaultHookFullOldRecord => ()
     _ => ctrl.register_hook(default_hook)
   }
-  let _ = ctrl.update_fact(
-    "RtQualDoc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
-    Map([("note", @driver.SqlValue::Text("v2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RtQualDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+      Map([("note", @driver.SqlValue::Text("v2"))]),
+    )
   let got_full_old = default_hook.captured_old_present.length() == 1 &&
     default_hook.captured_old_present[0]
   sqlite_drv.close()

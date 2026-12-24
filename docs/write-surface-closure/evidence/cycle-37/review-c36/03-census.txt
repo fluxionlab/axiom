@@ -1,0 +1,132 @@
+# 1. Cap::mint() in non-test, non-internal source on 36c619f (B (7) mint-site list)
+$ git grep -c 'Cap::mint()' 36c619f -- 'src/**/*.mbt' 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/internal/**' | awk -F: '{s+=$3; print} END{print "total", s}'
+36c619f:src/async_computations/engine.mbt:12
+36c619f:src/async_computations/external_process.mbt:10
+36c619f:src/async_computations/managed_worker.mbt:2
+36c619f:src/async_computations/outbox.mbt:2
+36c619f:src/async_computations/scheduled_trigger.mbt:46
+36c619f:src/computations/agg_common.mbt:1
+36c619f:src/computations/scoped_sequence.mbt:4
+36c619f:src/facade.mbt:1
+36c619f:src/migration/column_promotion.mbt:2
+36c619f:src/migration/destructive_audit.mbt:5
+36c619f:src/migration/diff.mbt:3
+36c619f:src/migration/diff_validation.mbt:3
+36c619f:src/migration/keyset_batch.mbt:24
+36c619f:src/migration/migrate.mbt:11
+36c619f:src/migration/recompute_executor.mbt:79
+36c619f:src/migration/run_state.mbt:1
+36c619f:src/migration/set_backfill.mbt:4
+36c619f:src/migration/setup_acceptance.mbt:12
+36c619f:src/migration/state_machine_migration.mbt:7
+36c619f:src/runtime/business_transaction.mbt:5
+36c619f:src/runtime/compliance.mbt:7
+36c619f:src/runtime/controller.mbt:36
+36c619f:src/runtime/idempotency.mbt:2
+36c619f:src/runtime/protocol.mbt:15
+36c619f:src/runtime/retention.mbt:8
+36c619f:src/runtime/row_insert.mbt:5
+36c619f:src/runtime/scheduler.mbt:10
+36c619f:src/runtime/transaction_retry.mbt:1
+36c619f:src/storage/atomic.mbt:8
+36c619f:src/storage/blob_store.mbt:2
+36c619f:src/storage/concurrency_primitives.mbt:8
+36c619f:src/storage/er_storage.mbt:13
+36c619f:src/storage/relation_writes.mbt:8
+36c619f:src/storage/rich_queries.mbt:1
+total 358
+
+# 2. Cap::mint() in tests (all packages) and in root-package tests on 36c619f
+$ git grep -c 'Cap::mint()' 36c619f -- '*_test.mbt' '*_wbtest.mbt' | awk -F: '{s+=$3; n++} END{print "files", n, "sites", s}'
+files 96 sites 1344
+
+$ git grep -c 'Cap::mint()' 36c619f -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt' README.mbt.md | awk -F: '{s+=$3; print} END{print "total", s}'
+36c619f:src/facade_test.mbt:9
+36c619f:src/merged_and_downstream_freeze_test.mbt:16
+36c619f:src/mesh_reference_archetype_test.mbt:5
+36c619f:src/perceus_stress_test.mbt:2
+36c619f:src/pg_retention_and_atomic_test.mbt:4
+36c619f:src/v21_batch_create_and_facade_test.mbt:1
+36c619f:src/v21_erase_subject_rsm_ep_test.mbt:3
+36c619f:src/v21_related_record_lock_test.mbt:4
+36c619f:src/v2_patch_and_rsm_contracts_test.mbt:11
+36c619f:src/v2_routing_realtime_hierarchy_e2e_test.mbt:3
+36c619f:src/vertical_spine_e2e_test.mbt:9
+total 67
+
+# 3. Step (3) symbols called from root-package tests on 36c619f: raw lines (indentation shows the nesting depth), then the enclosing top-level item
+$ git grep -nE 'register_computation\(|register_handle\(' 36c619f -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt'
+36c619f:src/merged_and_downstream_freeze_test.mbt:681:  ctrl.register_computation(rel_score_handle)
+36c619f:src/merged_and_downstream_freeze_test.mbt:682:  ctrl.register_computation(task_expiry_handle)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1023:  ctrl.register_computation(follow_score)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1581:  reg_b.register_handle(active_user_team_count)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1989:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2000:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2011:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2020:  reg.register_handle(
+36c619f:src/vertical_spine_e2e_test.mbt:1742:  controller.register_computation(audit_handle)
+36c619f:src/vertical_spine_e2e_test.mbt:2236:  controller.register_computation(noop_reviewer)
+36c619f:src/vertical_spine_e2e_test.mbt:2237:  controller.register_computation(noop_featured)
+36c619f:src/vertical_spine_smoke_test.mbt:86:  controller.register_computation(sm_handle)
+36c619f:src/vertical_spine_smoke_test.mbt:87:  controller.register_computation(cnt_handle)
+
+src/merged_and_downstream_freeze_test.mbt:681	<- 494: async fn verify_d1_downstream_freeze_suite(
+src/merged_and_downstream_freeze_test.mbt:682	<- 494: async fn verify_d1_downstream_freeze_suite(
+src/merged_and_downstream_freeze_test.mbt:1023	<- 911: async fn verify_m2_merged_relation_and_common_derived_suite(
+src/merged_and_downstream_freeze_test.mbt:1581	<- 1313: async fn verify_c5_runtime_and_count_regressions_suite(
+src/merged_and_downstream_freeze_test.mbt:1989	<- 1853: async fn verify_c6_view_reentry_regressions_suite(
+src/merged_and_downstream_freeze_test.mbt:2000	<- 1853: async fn verify_c6_view_reentry_regressions_suite(
+src/merged_and_downstream_freeze_test.mbt:2011	<- 1853: async fn verify_c6_view_reentry_regressions_suite(
+src/merged_and_downstream_freeze_test.mbt:2020	<- 1853: async fn verify_c6_view_reentry_regressions_suite(
+src/vertical_spine_e2e_test.mbt:1742	<- 1728: async test "e2e vertical spine: three-way single-transaction atomic rollback (condition, action, com
+src/vertical_spine_e2e_test.mbt:2236	<- 2083: async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, act
+src/vertical_spine_e2e_test.mbt:2237	<- 2083: async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, act
+src/vertical_spine_smoke_test.mbt:86	<- 2: async test "vertical spine smoke: core -> driver -> storage -> runtime -> computations commit and at
+src/vertical_spine_smoke_test.mbt:87	<- 2: async test "vertical spine smoke: core -> driver -> storage -> runtime -> computations commit and at
+
+# 4. The R-07 branch-1 unit: set_internal_state inside a test callback in the root package
+$ git grep -n 'set_internal_state' 36c619f -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt'
+36c619f:src/v2_patch_and_rsm_contracts_test.mbt:1448:            ctx.set_internal_state(
+
+# 5. Kernel caller of register_computation that step (3) gates (D-11 (i) premise)
+$ git grep -n 'register_computation(' 36c619f -- 'src/async_computations/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+36c619f:src/async_computations/engine.mbt:81:    controller.register_computation(AsyncComputationHandle::new(entry.def))
+
+# 6. README direct writes through Controller or ManagedRuntime (wctx. lines are interaction-internal)
+$ git grep -nE '\.(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(' 36c619f -- README.mbt.md | grep -v 'wctx\.' | wc -l
+      15
+
+# 7. Baseline test files with .controller.<direct write>( (contract 3 B rule 5 must not touch them)
+$ git grep -lE '\.controller\.(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(' e225a67 -- '*_test.mbt' '*_wbtest.mbt'
+e225a67:src/handler_closure_facade_test.mbt
+e225a67:src/v212_outbox_edge_rsm_e2e_test.mbt
+e225a67:src/v21_batch_create_and_facade_test.mbt
+e225a67:src/v21_mealy_rsm_facade_test.mbt
+
+# 8. N-25: callers of ERStorage::atomic_compare_and_set_in_tx outside tests on 36c619f
+$ git grep -n 'atomic_compare_and_set_in_tx(' 36c619f -- 'src/**/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+36c619f:src/runtime/controller.mbt:960:  let ok = self.storage.atomic_compare_and_set_in_tx(
+36c619f:src/storage/atomic.mbt:443:pub async fn ERStorage::atomic_compare_and_set_in_tx(
+36c619f:src/storage/atomic.mbt:693:    self.atomic_compare_and_set_in_tx(
+36c619f:src/storage/atomic.mbt:753:  self.atomic_compare_and_set_in_tx(
+
+src/runtime/controller.mbt:960	<- 946: pub async fn ActionWriteContext::atomic_compare_and_set(
+src/storage/atomic.mbt:693	<- 682: pub async fn ERStorage::atomic_compare_and_set(
+src/storage/atomic.mbt:753	<- 743: pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
+
+# 9. Design size at each snapshot (lines, bytes)
+design-d1	     147	   39624
+design-d2	     149	   46950
+design-d3	     149	   52631
+review-c2	     154	   63220
+review-c6	     163	   66316
+review-c10	     169	   75260
+review-c14	     267	   92317
+review-c16	     275	   95620
+review-c18	     324	  105654
+review-c20	     331	  110539
+review-c23	     423	  123563
+review-c25	     452	  130666
+review-c30	     570	  152264
+review-c32	     667	  174699
+review-c36	     726	  187157

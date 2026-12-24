@@ -66,9 +66,34 @@ impl @runtime.RuntimeHook for RetryCommitAuditHook with fn on_async_scheduled(
 }
 
 ///|
-fn async_err_to_string(err : @async_computations.AsyncError) -> String {
-  let g : Error = err
-  g.to_string()
+fn async_err_to_string(err : Error) -> String {
+  match err {
+    @runtime.RuntimeError::ComputationFailed(message~, ..)
+    | @async_computations.AsyncError::Runtime(
+      @runtime.RuntimeError::ComputationFailed(message~, ..),
+    ) => err.to_string() + ": " + message
+    _ => err.to_string()
+  }
+}
+
+///|
+/// Waits until the other side of a race has come, however long that takes on a
+/// busy machine. If it does not come at all, that is the failure reported.
+async fn await_other_side(
+  who : String,
+  come : async () -> Bool raise Error,
+) -> Unit raise Error {
+  let mut spins = 0
+  while !come() {
+    if spins >= 15_000 {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="await_other_side",
+        message=who + " did not come, so there is no race to judge",
+      )
+    }
+    @async.sleep(2)
+    spins = spins + 1
+  }
 }
 
 ///|
@@ -161,15 +186,20 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
           if toctou_mode.val {
             if text.has_prefix("toctou_old_") {
               toctou_t1_entered.val = true
-              let mut spins = 0
-              while !toctou_t2_delivery_started.val && spins < 250 {
-                @async.sleep(2)
-                spins = spins + 1
-              }
-              assert_true(toctou_t2_delivery_started.val)
-              // Hold the FOR UPDATE lock on T1 long enough for T2's handle_async_return
-              // to reach Step 2 (and to guarantee T2 would commit first if FOR UPDATE were missing).
-              @async.sleep(60)
+              // Hold the FOR UPDATE lock on T1 until T2's handle_async_return waits for a
+              // lock, or has applied: that it does first if FOR UPDATE is missing.
+              await_other_side("the delivery of T2", async fn() {
+                toctou_t2_delivery_started.val &&
+                (
+                  toctou_apply_order.contains("T2") ||
+                  !driver
+                  .query(
+                    "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                    [],
+                  )
+                  .is_empty()
+                )
+              })
               toctou_apply_order.push("T1")
             } else if text.has_prefix("toctou_new_") {
               toctou_apply_order.push("T2")
@@ -245,13 +275,13 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     )
 
     engine.attach(controller)
-    controller.register_computation(DownstreamGlobalMirrorHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamGlobalMirrorHandle::{
       comp_id: "sync:conc_mirror",
       source_global: "conc_total",
       target_global: "conc_mirror",
       prefix: "mirror:",
     })
-    controller.register_computation(DownstreamPrefixHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
       comp_id: "sync:ConcDoc.badge",
       host_entity: "ConcDoc",
       source_prop: "summary",
@@ -270,13 +300,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     // Scenario 1: Same-task concurrent race on Global scope (4 connections)
     // -------------------------------------------------------------------------
     active_global_fk.val = "same_g"
-    let _ = controller.create_fact(
-      "ConcTrigger",
-      Map([
-        ("seq", @driver.SqlValue::Int(1L)),
-        ("tag", @driver.SqlValue::Text("same_g")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcTrigger",
+        Map([
+          ("seq", @driver.SqlValue::Int(1L)),
+          ("tag", @driver.SqlValue::Text("same_g")),
+        ]),
+      )
     let t_same_g = latest_task_id("global:conc_total")
     assert_eq(
       engine.complete_task_as_worker(
@@ -347,13 +379,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     // -------------------------------------------------------------------------
     // Scenario 2: Same-task concurrent race on Property scope (4 connections)
     // -------------------------------------------------------------------------
-    let d1 = controller.create_fact(
-      "ConcDoc",
-      Map([
-        ("payload", @driver.SqlValue::Text("p1")),
-        ("custom_fk", @driver.SqlValue::Text("")),
-      ]),
-    )
+    let d1 = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcDoc",
+        Map([
+          ("payload", @driver.SqlValue::Text("p1")),
+          ("custom_fk", @driver.SqlValue::Text("")),
+        ]),
+      )
     let d1_id = d1.id().unwrap()
     let t_same_p = latest_task_id("prop:ConcDoc.summary")
     assert_eq(
@@ -429,13 +463,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     for r = 1; r <= 4; r = r + 1 {
       let fk = "dual_global_" + r.to_string()
       active_global_fk.val = fk
-      let _ = controller.create_fact(
-        "ConcTrigger",
-        Map([
-          ("seq", @driver.SqlValue::Int((100 + r * 2).to_int64())),
-          ("tag", @driver.SqlValue::Text("old_" + r.to_string())),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcTrigger",
+          Map([
+            ("seq", @driver.SqlValue::Int((100 + r * 2).to_int64())),
+            ("tag", @driver.SqlValue::Text("old_" + r.to_string())),
+          ]),
+        )
       let t_old = latest_task_id("global:conc_total")
       let _ = engine.complete_task_as_worker(
         driver,
@@ -443,13 +479,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
         t_old,
         Json::string("stale_g_" + r.to_string()),
       )
-      let _ = controller.create_fact(
-        "ConcTrigger",
-        Map([
-          ("seq", @driver.SqlValue::Int((101 + r * 2).to_int64())),
-          ("tag", @driver.SqlValue::Text("new_" + r.to_string())),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcTrigger",
+          Map([
+            ("seq", @driver.SqlValue::Int((101 + r * 2).to_int64())),
+            ("tag", @driver.SqlValue::Text("new_" + r.to_string())),
+          ]),
+        )
       let t_new = latest_task_id("global:conc_total")
       let _ = engine.complete_task_as_worker(
         driver,
@@ -531,13 +569,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     prop_return_delay_ms.val = 25
     for r = 1; r <= 4; r = r + 1 {
       let shared_fk = "dual_prop_shared_" + r.to_string()
-      let host_a = controller.create_fact(
-        "ConcDoc",
-        Map([
-          ("payload", @driver.SqlValue::Text("a_" + r.to_string())),
-          ("custom_fk", @driver.SqlValue::Text(shared_fk)),
-        ]),
-      )
+      let host_a = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcDoc",
+          Map([
+            ("payload", @driver.SqlValue::Text("a_" + r.to_string())),
+            ("custom_fk", @driver.SqlValue::Text(shared_fk)),
+          ]),
+        )
       let host_a_id = host_a.id().unwrap()
       let t_a = latest_task_id("prop:ConcDoc.summary")
       let _ = engine.complete_task_as_worker(
@@ -547,13 +587,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
         Json::string("stale_prop_A_" + r.to_string()),
       )
 
-      let host_b = controller.create_fact(
-        "ConcDoc",
-        Map([
-          ("payload", @driver.SqlValue::Text("b_" + r.to_string())),
-          ("custom_fk", @driver.SqlValue::Text(shared_fk)),
-        ]),
-      )
+      let host_b = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcDoc",
+          Map([
+            ("payload", @driver.SqlValue::Text("b_" + r.to_string())),
+            ("custom_fk", @driver.SqlValue::Text(shared_fk)),
+          ]),
+        )
       let host_b_id = host_b.id().unwrap()
       let t_b = latest_task_id("prop:ConcDoc.summary")
       let _ = engine.complete_task_as_worker(
@@ -654,13 +696,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     for r = 1; r <= 3; r = r + 1 {
       let fk = "toctou_fk_" + r.to_string()
       active_global_fk.val = fk
-      let _ = controller.create_fact(
-        "ConcTrigger",
-        Map([
-          ("seq", @driver.SqlValue::Int((200 + r * 2).to_int64())),
-          ("tag", @driver.SqlValue::Text("toctou_old_" + r.to_string())),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcTrigger",
+          Map([
+            ("seq", @driver.SqlValue::Int((200 + r * 2).to_int64())),
+            ("tag", @driver.SqlValue::Text("toctou_old_" + r.to_string())),
+          ]),
+        )
       let t1 = latest_task_id("global:conc_total")
       let _ = engine.complete_task_as_worker(
         driver,
@@ -683,24 +727,24 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
               engine.handle_async_return(controller, "global:conc_total", t1),
             )
           } catch {
-            err => toctou_err = Some("t1: " + async_err_to_string(err))
+            err =>
+              if toctou_err is None {
+                toctou_err = Some("t1: " + async_err_to_string(err))
+              }
           }
         })
         group.spawn_bg(async fn() {
           try {
-            let mut spins = 0
-            while !toctou_t1_entered.val && spins < 250 {
-              @async.sleep(2)
-              spins = spins + 1
-            }
-            assert_true(toctou_t1_entered.val)
-            let _ = controller.create_fact(
-              "ConcTrigger",
-              Map([
-                ("seq", @driver.SqlValue::Int((201 + r * 2).to_int64())),
-                ("tag", @driver.SqlValue::Text("toctou_new_" + r.to_string())),
-              ]),
-            )
+            await_other_side("the delivery of T1", () => toctou_t1_entered.val)
+            let _ = controller
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(
+                "ConcTrigger",
+                Map([
+                  ("seq", @driver.SqlValue::Int((201 + r * 2).to_int64())),
+                  ("tag", @driver.SqlValue::Text("toctou_new_" + r.to_string())),
+                ]),
+              )
             let t2 = latest_task_id("global:conc_total")
             assert_true(t2 > t1)
             let _ = engine.complete_task_as_worker(
@@ -714,7 +758,10 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
               engine.handle_async_return(controller, "global:conc_total", t2),
             )
           } catch {
-            err => toctou_err = Some("t2: " + err.to_string())
+            err =>
+              if toctou_err is None {
+                toctou_err = Some("t2: " + async_err_to_string(err))
+              }
           }
         })
       })
@@ -747,13 +794,15 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     active_global_fk.val = "fanout_5way"
     let fanout_ids : Array[Int64] = []
     for i = 1; i <= 4; i = i + 1 {
-      let _ = controller.create_fact(
-        "ConcTrigger",
-        Map([
-          ("seq", @driver.SqlValue::Int((300 + i).to_int64())),
-          ("tag", @driver.SqlValue::Text("fan_" + i.to_string())),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcTrigger",
+          Map([
+            ("seq", @driver.SqlValue::Int((300 + i).to_int64())),
+            ("tag", @driver.SqlValue::Text("fan_" + i.to_string())),
+          ]),
+        )
       let tid = latest_task_id("global:conc_total")
       let _ = engine.complete_task_as_worker(
         driver,
@@ -839,6 +888,12 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     assert_eq(pg.active_tx_count(), 0)
     assert_eq(pg.in_flight_count(), 0)
   })
+}
+
+///|
+/// The key of what the computation of `RetryItem.result_val` keeps as `name`.
+fn retry_state_key(name : String) -> String {
+  @storage.internal_state_key("RetryItem.result_val", Application(name~))
 }
 
 ///|
@@ -929,10 +984,8 @@ async fn run_c2_p2_retry_contract_on_driver(
         // Perform a real transactional write into `_RealDictionary_` so rollback of
         // failed attempts is directly observable via the encapsulated context API
         rctx.comp_ctx.set_internal_state(
-          "__axiom_test_retry_audit:" +
-          res_str +
-          "_attempt_" +
-          rctx.attempt.to_string(),
+          @kernel.Cap::mint(),
+          Application(name=res_str + "_attempt_" + rctx.attempt.to_string()),
           @driver.SqlValue::Int(rctx.attempt.to_int64()),
         )
 
@@ -994,7 +1047,7 @@ async fn run_c2_p2_retry_contract_on_driver(
   )
 
   engine.attach(controller)
-  controller.register_computation(DownstreamPrefixHandle::{
+  controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
     comp_id: "sync:RetryItem.badge",
     host_entity: "RetryItem",
     source_prop: "result_val",
@@ -1010,13 +1063,15 @@ async fn run_c2_p2_retry_contract_on_driver(
   }
 
   let spawn_success_item = async fn(label : String) -> (String, Int64) {
-    let rec = controller.create_fact(
-      "RetryItem",
-      Map([
-        ("mode", @driver.SqlValue::Text(label)),
-        ("custom_fk", @driver.SqlValue::Text("")),
-      ]),
-    )
+    let rec = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RetryItem",
+        Map([
+          ("mode", @driver.SqlValue::Text(label)),
+          ("custom_fk", @driver.SqlValue::Text("")),
+        ]),
+      )
     let rid = rec.id().unwrap()
     let tid = latest_task_id()
     assert_eq(
@@ -1052,11 +1107,11 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_eq(hook.after_commit_calls - hooks_before_1, 1)
   // Attempt 1 audit write must be rolled back; only attempt 2 exists
   assert_eq(
-    controller.get_global_value("__axiom_test_retry_audit:upg_case_attempt_1"),
+    controller.get_global_value(retry_state_key("upg_case_attempt_1")),
     None,
   )
   assert_eq(
-    controller.get_global_value("__axiom_test_retry_audit:upg_case_attempt_2"),
+    controller.get_global_value(retry_state_key("upg_case_attempt_2")),
     Some(@driver.SqlValue::Int(2L)),
   )
   let upg_row = controller.find_records(
@@ -1109,9 +1164,7 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_true(got_upg0_exhausted)
   assert_eq(hook.after_commit_calls, hooks_before_2)
   assert_eq(
-    controller.get_global_value(
-      "__axiom_test_retry_audit:upg_zero_budget_attempt_1",
-    ),
+    controller.get_global_value(retry_state_key("upg_zero_budget_attempt_1")),
     None,
   )
   assert_eq(
@@ -1170,20 +1223,14 @@ async fn run_c2_p2_retry_contract_on_driver(
     for failed_a = 1; failed_a < expected_attempts; failed_a = failed_a + 1 {
       assert_eq(
         controller.get_global_value(
-          "__axiom_test_retry_audit:" +
-          mode +
-          "_attempt_" +
-          failed_a.to_string(),
+          retry_state_key(mode + "_attempt_" + failed_a.to_string()),
         ),
         None,
       )
     }
     assert_eq(
       controller.get_global_value(
-        "__axiom_test_retry_audit:" +
-        mode +
-        "_attempt_" +
-        expected_attempts.to_string(),
+        retry_state_key(mode + "_attempt_" + expected_attempts.to_string()),
       ),
       Some(@driver.SqlValue::Int(expected_attempts.to_int64())),
     )
@@ -1223,15 +1270,11 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_eq(observed_attempts.length(), 2)
   assert_eq(hook.after_commit_calls - hooks_before_late, 1)
   assert_eq(
-    controller.get_global_value(
-      "__axiom_test_retry_audit:late_bc_40001_attempt_1",
-    ),
+    controller.get_global_value(retry_state_key("late_bc_40001_attempt_1")),
     None,
   )
   assert_eq(
-    controller.get_global_value(
-      "__axiom_test_retry_audit:late_bc_40001_attempt_2",
-    ),
+    controller.get_global_value(retry_state_key("late_bc_40001_attempt_2")),
     Some(@driver.SqlValue::Int(2L)),
   )
   let late_row = controller.find_records(
@@ -1287,7 +1330,7 @@ async fn run_c2_p2_retry_contract_on_driver(
   for a = 1; a <= 3; a = a + 1 {
     assert_eq(
       controller.get_global_value(
-        "__axiom_test_retry_audit:exhausted_40001_attempt_" + a.to_string(),
+        retry_state_key("exhausted_40001_attempt_" + a.to_string()),
       ),
       None,
     )
@@ -1409,10 +1452,13 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
             Some(j) => json_get_string(j, "slot")
             None => ""
           }
-          let s1_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s1"
-          let s2_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s2"
-          let s1_val = rctx.comp_ctx.get_global_value(s1_key)
-          let s2_val = rctx.comp_ctx.get_global_value(s2_key)
+          let budget = fn(slot : String) {
+            @storage.InternalStateSlot::Application(
+              name=round_no.to_string() + ":" + slot,
+            )
+          }
+          let s1_val = rctx.comp_ctx.get_internal_state(budget("s1"))
+          let s2_val = rctx.comp_ctx.get_internal_state(budget("s2"))
           let mut active_count = 0
           if s1_val == Some(@driver.SqlValue::Text("active")) {
             active_count = active_count + 1
@@ -1426,19 +1472,14 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
             rctx.attempt == 2 &&
             barrier_arrived.val < 2 {
             barrier_arrived.val = barrier_arrived.val + 1
-            let mut spins = 0
-            while barrier_arrived.val < 2 && spins < 250 {
-              @async.sleep(2)
-              spins = spins + 1
-            }
+            await_other_side("the other delivery", () => {
+              barrier_arrived.val >= 2
+            })
           }
           if active_count >= 2 {
-            let own_key = "__axiom_test_ssi_budget:" +
-              round_no.to_string() +
-              ":" +
-              slot
             rctx.comp_ctx.set_internal_state(
-              own_key,
+              @kernel.Cap::mint(),
+              budget(slot),
               @driver.SqlValue::Text("inactive"),
             )
             @async_computations.AsyncReturnApplyResult::Value(
@@ -1454,7 +1495,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     )
 
     engine.attach(controller)
-    controller.register_computation(DownstreamPrefixHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
       comp_id: "sync:RetryItem.badge",
       host_entity: "RetryItem",
       source_prop: "result_val",
@@ -1471,24 +1512,32 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
 
     // 3 rounds of genuine PG SSI 40001 write-skew retry inside handle_async_return
     for r = 1; r <= 3; r = r + 1 {
-      controller.storage.set_global_value(
+      controller
+      .storage(@kernel.Cap::mint())
+      .set_global_value(
+        @kernel.Cap::mint(),
         driver,
-        "__axiom_test_ssi_budget:" + r.to_string() + ":s1",
+        retry_state_key(r.to_string() + ":s1"),
         @driver.SqlValue::Text("active"),
       )
-      controller.storage.set_global_value(
+      controller
+      .storage(@kernel.Cap::mint())
+      .set_global_value(
+        @kernel.Cap::mint(),
         driver,
-        "__axiom_test_ssi_budget:" + r.to_string() + ":s2",
+        retry_state_key(r.to_string() + ":s2"),
         @driver.SqlValue::Text("active"),
       )
 
-      let item1 = controller.create_fact(
-        "RetryItem",
-        Map([
-          ("mode", @driver.SqlValue::Text("ssi_s1_" + r.to_string())),
-          ("custom_fk", @driver.SqlValue::Text("ssi_p1_" + r.to_string())),
-        ]),
-      )
+      let item1 = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "RetryItem",
+          Map([
+            ("mode", @driver.SqlValue::Text("ssi_s1_" + r.to_string())),
+            ("custom_fk", @driver.SqlValue::Text("ssi_p1_" + r.to_string())),
+          ]),
+        )
       let item1_id = item1.id().unwrap()
       let t1 = latest_task_id()
       let _ = engine.complete_task_as_worker(
@@ -1501,13 +1550,15 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
         ]),
       )
 
-      let item2 = controller.create_fact(
-        "RetryItem",
-        Map([
-          ("mode", @driver.SqlValue::Text("ssi_s2_" + r.to_string())),
-          ("custom_fk", @driver.SqlValue::Text("ssi_p2_" + r.to_string())),
-        ]),
-      )
+      let item2 = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "RetryItem",
+          Map([
+            ("mode", @driver.SqlValue::Text("ssi_s2_" + r.to_string())),
+            ("custom_fk", @driver.SqlValue::Text("ssi_p2_" + r.to_string())),
+          ]),
+        )
       let item2_id = item2.id().unwrap()
       let t2 = latest_task_id()
       let _ = engine.complete_task_as_worker(
@@ -1545,7 +1596,10 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
               ),
             )
           } catch {
-            err => ssi_err = Some("s1: " + async_err_to_string(err))
+            err =>
+              if ssi_err is None {
+                ssi_err = Some("s1: " + async_err_to_string(err))
+              }
           }
         })
         group.spawn_bg(async fn() {
@@ -1559,7 +1613,10 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
               ),
             )
           } catch {
-            err => ssi_err = Some("s2: " + async_err_to_string(err))
+            err =>
+              if ssi_err is None {
+                ssi_err = Some("s2: " + async_err_to_string(err))
+              }
           }
         })
       })
@@ -1574,15 +1631,11 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
       assert_true(round_serializable_calls.val >= 3)
       // Exactly 1 SSI budget slot must remain active (zero write-skew!)
       let mut still_active_count = 0
-      if controller.get_global_value(
-          "__axiom_test_ssi_budget:" + r.to_string() + ":s1",
-        ) ==
+      if controller.get_global_value(retry_state_key(r.to_string() + ":s1")) ==
         Some(@driver.SqlValue::Text("active")) {
         still_active_count = still_active_count + 1
       }
-      if controller.get_global_value(
-          "__axiom_test_ssi_budget:" + r.to_string() + ":s2",
-        ) ==
+      if controller.get_global_value(retry_state_key(r.to_string() + ":s2")) ==
         Some(@driver.SqlValue::Text("active")) {
         still_active_count = still_active_count + 1
       }
@@ -1632,13 +1685,15 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     // (verifies FOR UPDATE + SERIALIZABLE 40001 retry converge to 1 Applied + 2 AlreadyHandled)
     same_task_upgrade_mode.val = true
     same_task_upgrade_serializable_calls.val = 0
-    let race_item = controller.create_fact(
-      "RetryItem",
-      Map([
-        ("mode", @driver.SqlValue::Text("same_task_upg")),
-        ("custom_fk", @driver.SqlValue::Text("same_task_upg_fk")),
-      ]),
-    )
+    let race_item = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RetryItem",
+        Map([
+          ("mode", @driver.SqlValue::Text("same_task_upg")),
+          ("custom_fk", @driver.SqlValue::Text("same_task_upg_fk")),
+        ]),
+      )
     let race_item_id = race_item.id().unwrap()
     let t_race = latest_task_id()
     let _ = engine.complete_task_as_worker(

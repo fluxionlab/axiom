@@ -1,0 +1,48 @@
+revision 51aa31e9, baseline e225a67
+
+== class B: files
+test files and executable documents: 213 at the baseline, 322 now; the same text 66, changed 147, new 109
+
+== class B: the replacements added here
+  M: 22 file(s), 59 place(s) of the notation; at the baseline 0
+  K: 11 file(s), 72 place(s) of the notation; at the baseline 0
+  N: 1 file(s), 2 place(s) of the notation; at the baseline 0
+  E: 2 file(s), 6 place(s) of the notation; at the baseline 0
+  T: 2 file(s), 22 place(s) of the notation; at the baseline 0
+  A: 1 file(s), 13 place(s) of the notation; at the baseline 0
+  S: 1 file(s), 6 place(s) of the notation; at the baseline 0
+redo(undo(text)) is the text itself: 147 of 147 files
+  negative control M: src/storage/merged_views_test.mbt: shows
+  negative control K: src/computations/numeric_agg_contract_test.mbt: shows
+  negative control N: src/migration/kill_resume_contract_wbtest.mbt: shows
+  negative control E: src/storage/write_path_structural_fuzz_test.mbt: shows
+  negative control T: src/computations/v2_sequence_range_and_realtime_timer_test.mbt: shows
+  negative control A: src/async_computations/async_concurrency_and_retry_test.mbt: shows
+  negative control S: src/async_computations/scheduled_trigger_test.mbt: shows
+
+== class B: what is left
+the same as the baseline: 104 of 147; left: 43 files, 393 hunks
+  parts listed in places.tsv: 107
+  parts in a unit of the second class that was rewritten, or a declaration listed with one: 293
+what is left is, line for line, what was read: residual.diff, 4194 lines
+
+== class B: the assertions that are gone
+assertions at the baseline 13971; without a word changed 13884; moved 16, removed 31, rewritten 40
+
+== class B: new files
+new files 109, registered with what they serve 109
+changed files outside the four sections of test-changes.md: 0
+
+== class C: every unit has a disposition
+units: 66 (C2), 32 (M6, 20 of them also C2), 3 (W2), 2 fixtures
+groups by disposition: 迁到交互派发 56, 留在测试支撑入口 129, 留在加闸的入口 1, 随写面删除 17, 改名 1
+
+== class C: what a disposition rests on elsewhere
+references 26; the declaration is there and says what it is cited for, except as listed above
+
+== test blocks
+wasm-gc / native / js: 82 / 839 / 806 at the baseline, 103 / 1380 / 1348 now
+existing blocks no longer there under their name: 18; renamed 12, removed 6
+existing files with fewer blocks: src/now_ms_default_insert_paths_test.mbt 6
+
+all as expected

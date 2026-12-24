@@ -1,0 +1,106 @@
+# public function reached	declaration	mint sites	rows (same package and name)	rows (same name, any package)
+AsyncComputationEngine::invalidate_unapplied_tasks	src/async_computations/engine.mbt:573	1	TR-012	TR-012
+AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:637	8	TR-013	TR-013
+AsyncComputationEngine::cleanup_async_tasks	src/async_computations/engine.mbt:1265	3	TR-014	TR-014
+ExternalProcessEngine::settle_external_process	src/async_computations/external_process.mbt:1960	10	TR-018	TR-018
+settle_external_process	src/async_computations/external_process.mbt:1981	10	TR-019	TR-019
+ManagedWorker::poll_outbox_once	src/async_computations/managed_worker.mbt:335	1	TR-022	TR-022
+ManagedWorker::poll_triggers_once	src/async_computations/managed_worker.mbt:520	1	TR-023	TR-023
+OutboxEngine::claim_outbox_batch	src/async_computations/outbox.mbt:3043	1	TR-029	TR-029
+OutboxEngine::fail_outbox	src/async_computations/outbox.mbt:3312	1	TR-031	TR-031
+ScheduledTriggerEngine::drain_due_triggers	src/async_computations/scheduled_trigger.mbt:4623	46	TR-038	TR-038
+impl @runtime.ComputationHandle for AverageHandle :: compute_full	src/computations/average.mbt:300	1	TR-044	TR-044
+impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	src/computations/average.mbt:373	1	TR-045	TR-045
+impl @runtime.ComputationHandle for EveryHandle :: compute_full	src/computations/bool_agg.mbt:436	1	TR-047	TR-047
+impl @runtime.ComputationHandle for EveryHandle :: compute_incremental	src/computations/bool_agg.mbt:471	1	TR-048	TR-048
+impl @runtime.ComputationHandle for AnyHandle :: compute_full	src/computations/bool_agg.mbt:704	1	TR-050	TR-050
+impl @runtime.ComputationHandle for AnyHandle :: compute_incremental	src/computations/bool_agg.mbt:739	1	TR-051	TR-051
+impl @runtime.ComputationHandle for CountHandle :: compute_full	src/computations/count.mbt:208	1	TR-053	TR-053
+impl @runtime.ComputationHandle for CountHandle :: compute_incremental	src/computations/count.mbt:240	1	TR-054	TR-054
+impl @runtime.ComputationHandle for MinHandle :: compute_full	src/computations/extremum.mbt:2381	1	TR-057	TR-057
+impl @runtime.ComputationHandle for MinHandle :: compute_incremental	src/computations/extremum.mbt:2390	1	TR-058	TR-058
+impl @runtime.ComputationHandle for MaxHandle :: compute_full	src/computations/extremum.mbt:2528	1	TR-060	TR-060
+impl @runtime.ComputationHandle for MaxHandle :: compute_incremental	src/computations/extremum.mbt:2537	1	TR-061	TR-061
+impl @runtime.ComputationHandle for LatestByHandle :: compute_full	src/computations/extremum.mbt:2678	1	TR-063	TR-063
+impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental	src/computations/extremum.mbt:2687	1	TR-064	TR-064
+impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full	src/computations/keyed_projection.mbt:3102	1	TR-065	TR-065
+impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental	src/computations/keyed_projection.mbt:3120	1	TR-066	TR-066
+impl @runtime.ComputationHandle for RealTimeHandle :: compute_full	src/computations/real_time.mbt:456	1	TR-067	TR-067
+impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental	src/computations/real_time.mbt:467	1	TR-068	TR-068
+impl @runtime.ComputationHandle for StateMachineHandle :: compute_full	src/computations/state_machine.mbt:506	1	TR-074	TR-074
+impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	src/computations/state_machine.mbt:574	1	TR-075	TR-075
+impl @runtime.ComputationHandle for SummationHandle :: compute_full	src/computations/summation.mbt:905	1	TR-077	TR-077
+impl @runtime.ComputationHandle for SummationHandle :: compute_incremental	src/computations/summation.mbt:931	1	TR-078	TR-078
+impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_full	src/computations/summation.mbt:1321	1	TR-081	TR-081
+impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental	src/computations/summation.mbt:1347	1	TR-082	TR-082
+impl @runtime.ComputationHandle for TransformHandle :: compute_full	src/computations/transform.mbt:988	1	TR-083	TR-083
+impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	src/computations/transform.mbt:1130	1	TR-084	TR-084
+ScopedSequenceHandle::reserve_sequence_range	src/computations/scoped_sequence.mbt:2286	1	TR-071	TR-071
+reserve_sequence_range	src/computations/scoped_sequence.mbt:2381	3	TR-072	TR-072
+ManagedRuntime::close	src/facade.mbt:1061	1	-	-
+MigrationEngine::migrate	src/migration/migrate.mbt:389	127	TR-093	TR-093
+MigrationEngine::generate_migration_diff	src/migration/diff.mbt:3963	91	TR-086	TR-086
+MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:1459	92	TR-087	TR-087
+discard_unfinished_migration_run	src/migration/run_state.mbt:1086	1	TR-094	TR-094
+MigrationEngine::create_migration_baseline	src/migration/setup_acceptance.mbt:1059	3	TR-095	TR-095
+MigrationEngine::setup	src/migration/setup_acceptance.mbt:1153	9	TR-096	TR-096
+BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:821	9	TR-104	TR-104
+BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:909	9	TR-105	TR-105
+BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:1040	9	TR-107	TR-107
+BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:1107	9	TR-108	TR-108
+Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:1649	11	TR-111	TR-111
+Controller::erase_subject	src/runtime/compliance.mbt:2286	16	TR-112	TR-112
+Controller::dispatch	src/runtime/controller.mbt:3880	24	TR-131	TR-131
+PostCommitContext::dispatch	src/runtime/post_commit.mbt:370	24	TR-142	TR-142
+BusinessTransactionScope::dispatch	src/runtime/business_transaction.mbt:285	22	TR-101	TR-101
+ActionWriteContext::update_fact	src/runtime/controller.mbt:565	1	TR-115	TR-115
+ActionWriteContext::delete_fact	src/runtime/controller.mbt:622	1	TR-116	TR-116
+ActionWriteContext::update_relation	src/runtime/controller.mbt:678	1	TR-118	TR-118
+ActionWriteContext::delete_relation	src/runtime/controller.mbt:707	1	TR-119	TR-119
+ActionWriteContext::atomic_increment	src/runtime/controller.mbt:915	1	TR-120	TR-120
+ActionWriteContext::atomic_compare_and_set	src/runtime/controller.mbt:946	1	TR-121	TR-121
+Controller::run_in_storage_transaction	src/runtime/business_transaction.mbt:1608	1	HX-060	HX-060
+Controller::recompute_time_dependent	src/runtime/controller.mbt:1781	3	TR-127	TR-127
+Controller::setup_with_mode	src/runtime/controller.mbt:2109	3	TR-128	TR-128
+Controller::setup	src/runtime/controller.mbt:2164	3	TR-129	TR-129
+TestWriter::create_fact	src/runtime/test_writer.mbt:26	11	HX-133	HX-133
+TestWriter::create_facts_batch	src/runtime/test_writer.mbt:94	11	HX-134	HX-134
+TestWriter::update_fact	src/runtime/test_writer.mbt:192	11	HX-135	HX-135
+TestWriter::delete_fact	src/runtime/test_writer.mbt:264	11	HX-136	HX-136
+TestWriter::create_relation	src/runtime/test_writer.mbt:315	11	HX-137	HX-137
+TestWriter::update_relation	src/runtime/test_writer.mbt:383	11	HX-138	HX-138
+TestWriter::delete_relation	src/runtime/test_writer.mbt:449	11	HX-139	HX-139
+BusinessTransactionScope::create_fact	src/runtime/business_transaction.mbt:681	9	TR-102	TR-102
+BusinessTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:749	9	TR-103	TR-103
+BusinessTransactionScope::create_relation	src/runtime/business_transaction.mbt:972	9	TR-106	TR-106
+StorageTransactionScope::create_fact	src/runtime/business_transaction.mbt:1439	9	TR-109	TR-109
+StorageTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:1470	9	TR-110	TR-110
+Controller::initialize_scheduler_only	src/runtime/controller.mbt:1530	1	HX-117	HX-117
+Controller::build_source_map	src/runtime/controller.mbt:1861	1	-	-
+Controller::dispatch_event_source	src/runtime/controller.mbt:4232	13	TR-132	TR-132
+PostCommitContext::dispatch_event_source	src/runtime/post_commit.mbt:400	13	TR-143	TR-143
+Controller::maintain_entity_retention	src/runtime/retention.mbt:426	9	TR-164	TR-164
+ComputationContext::lock_internal_state	src/runtime/protocol.mbt:543	1	TR-146	TR-146
+ComputationContext::atomic_compare_and_set_internal_state	src/runtime/protocol.mbt:570	1	TR-148	TR-148
+ComputationContext::atomic_increment_internal_state	src/runtime/protocol.mbt:592	1	TR-149	TR-149
+ComputationContext::set_owned_global_value	src/runtime/protocol.mbt:611	1	TR-150	TR-150
+ComputationContext::update_owned_entity	src/runtime/protocol.mbt:645	1	TR-152	TR-152
+ComputationContext::delete_owned_entity	src/runtime/protocol.mbt:692	1	TR-154	TR-154
+ComputationContext::update_owned_relation_by_id	src/runtime/protocol.mbt:737	1	TR-156	TR-156
+ComputationContext::delete_owned_relation	src/runtime/protocol.mbt:760	1	TR-157	TR-157
+ComputationContext::update_owned_property	src/runtime/protocol.mbt:828	2	TR-159	TR-159
+ComputationContext::atomic_delta_owned	src/runtime/protocol.mbt:867	1	TR-160	TR-160
+ComputationContext::compare_and_set_owned	src/runtime/protocol.mbt:892	1	TR-161	TR-161
+ComputationContext::compare_and_set_relation_owned	src/runtime/protocol.mbt:923	1	TR-162	TR-162
+ComputationContext::advance_external_process_fence	src/runtime/protocol.mbt:953	1	TR-163	TR-163
+TransactionalAuditContext::create_fact	src/runtime/audit.mbt:168	1	TR-098	TR-098
+ActionWriteContext::create_fact	src/runtime/controller.mbt:500	1	TR-113	TR-113
+ComputationContext::create_owned_entity	src/runtime/protocol.mbt:625	1	TR-151	TR-151
+TransactionalAuditContext::create_facts_batch	src/runtime/audit.mbt:197	1	TR-099	TR-099
+ActionWriteContext::create_facts_batch	src/runtime/controller.mbt:533	1	TR-114	TR-114
+ActionWriteContext::create_relation	src/runtime/controller.mbt:648	1	TR-117	TR-117
+ComputationContext::create_owned_relation	src/runtime/protocol.mbt:713	1	TR-155	TR-155
+ComputationContext::upsert_owned_entity_by_key	src/runtime/protocol.mbt:670	1	TR-153	TR-153
+ComputationContext::ensure_group_host_by_key	src/runtime/protocol.mbt:786	1	TR-158	TR-158
+ERStorage::find	src/storage/er_storage.mbt:5100	1	SN-001	SN-001
+ERStorage::find_page	src/storage/rich_queries.mbt:1636	1	SN-005	SN-005

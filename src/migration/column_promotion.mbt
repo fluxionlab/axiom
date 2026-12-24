@@ -551,10 +551,13 @@ fn collect_declared_check_constraint_specs_for_table(
   let out : Array[
     (@storage.ManagedConstraintSpec, Map[String, @storage.ColumnMapping]),
   ] = []
-  for spec in storage.table_map.managed_constraints() {
+  for spec in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
     if spec.table_name == table_name &&
       spec.kind == @storage.ManagedConstraintKind::Check {
-      let col_map = resolve_column_map_for_constraint(storage.table_map, spec)
+      let col_map = resolve_column_map_for_constraint(
+        storage.table_map(@kernel.Cap::mint()),
+        spec,
+      )
       out.push((spec, col_map))
     }
   }
@@ -663,7 +666,7 @@ async fn collect_already_promoted_tables(
           }
         }
         let next_chks : Array[String] = []
-        for mc in storage.table_map.managed_constraints() {
+        for mc in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
           if mc.table_name == t.table_name &&
             mc.kind == @storage.ManagedConstraintKind::Check {
             next_chks.push(mc.physical_name)
@@ -880,6 +883,12 @@ fn compile_sqlite_preserved_indexes_for_table(
 }
 
 ///|
+/// Prefix of the transient table a SQLite column rebuild copies a table into
+/// (`DROP TABLE IF EXISTS` first). The asynchronous package refuses task table
+/// names with this prefix and names it by value; a white-box test checks it.
+let migration_shadow_table_prefix : String = "__axiom_shadow_"
+
+///|
 /// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
 /// index DDL statements for an existing retained entity or join table.
 fn compile_sqlite_shadow_rebuild_plan(
@@ -890,7 +899,7 @@ fn compile_sqlite_shadow_rebuild_plan(
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
 ) -> (String, String, String, Array[String]) raise MigrationError {
-  let shadow_name = "__axiom_shadow_" + table_name
+  let shadow_name = migration_shadow_table_prefix + table_name
   let qtable = storage.dialect.quote_identifier(table_name)
   let qshadow = storage.dialect.quote_identifier(shadow_name)
 
@@ -960,7 +969,11 @@ fn compile_sqlite_shadow_rebuild_plan(
     }
   }
 
-  match find_entity_mapping_by_table(storage.table_map, table_name) {
+  match
+    find_entity_mapping_by_table(
+      storage.table_map(@kernel.Cap::mint()),
+      table_name,
+    ) {
     Some(em) => {
       let col_defs : Array[String] = []
       let copy_cols : Array[String] = []
@@ -1065,7 +1078,11 @@ fn compile_sqlite_shadow_rebuild_plan(
     None => ()
   }
 
-  match find_join_relation_mapping_by_table(storage.table_map, table_name) {
+  match
+    find_join_relation_mapping_by_table(
+      storage.table_map(@kernel.Cap::mint()),
+      table_name,
+    ) {
     Some(rm) =>
       match rm.layout {
         @storage.RelationLayout::JoinTable(source_column~, target_column~, ..) => {
@@ -1398,6 +1415,7 @@ async fn execute_sqlite_table_evolution_with_op_log(
 
   // 4. Atomic shadow table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
   let _ : Unit = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {
@@ -1650,6 +1668,7 @@ async fn execute_postgres_table_evolution_with_op_log(
     return
   }
   let _ : Unit = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {

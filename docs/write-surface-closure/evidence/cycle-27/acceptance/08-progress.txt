@@ -1,0 +1,17 @@
+== 808fc15
+SW names:       44
+  UNGATED Controller::driver
+  UNGATED Controller::read_replica_driver
+  UNGATED Controller::blob_store
+  UNGATED ERStorage::blob_store
+  UNGATED ERStorage::ensure_blob_store
+  UNGATED with_transaction
+  (root facade still re-exports with_transaction)
+  PUBLIC FIELD Controller.storage
+  ungated-storage-symbols=7
+== b536eba
+SW names:       44
+  UNGATED Controller::blob_store
+  UNGATED ERStorage::blob_store
+  UNGATED ERStorage::ensure_blob_store
+  ungated-storage-symbols=3

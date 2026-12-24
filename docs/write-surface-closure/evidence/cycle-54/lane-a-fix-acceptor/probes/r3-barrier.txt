@@ -1,0 +1,14 @@
+the first dispatch begins 2.5 s late | Total tests: 1, passed: 1, failed: 0. | 24 s | load { 8.51 6.75 5.96 }
+one of the two writes 1.5 s after the other may | Total tests: 1, passed: 1, failed: 0. | 16 s | load { 8.86 6.91 6.03 }
+one never reads | Total tests: 1, passed: 0, failed: 1. | 41 s | load { 9.63 7.41 6.26 }
+    failed: src/runtime/pg_transaction_protocol_test.mbt:663:11-663:71
+    FAILED: round 1 unexpected error: doc_b: the other dispatch did not come to read, so there is no race to judge
+REPEATABLE READ in place of SERIALIZABLE | Total tests: 1, passed: 0, failed: 1. | 8 s | load { 9.66 7.45 6.28 }
+    failed: src/runtime/pg_transaction_protocol_test.mbt:666:7-666:29
+    FAILED: `2 != 1`
+as it is, 1 | Total tests: 1, passed: 1, failed: 0. | 9 s | load { 10.46 7.70 6.38 }
+as it is, 2 | Total tests: 1, passed: 1, failed: 0. | 0 s | load { 10.46 7.70 6.38 }
+as it is, 3 | Total tests: 1, passed: 1, failed: 0. | 1 s | load { 10.46 7.70 6.38 }
+as it is, 4 | Total tests: 1, passed: 1, failed: 0. | 0 s | load { 10.18 7.69 6.38 }
+as it is, 5 | Total tests: 1, passed: 1, failed: 0. | 1 s | load { 10.18 7.69 6.38 }
+as it is, 6 | Total tests: 1, passed: 1, failed: 0. | 0 s | load { 10.18 7.69 6.38 }

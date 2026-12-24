@@ -1,0 +1,18 @@
+# rev 4f36b1c, target native
+## package x: exit 0
+   setup error: Unsupported(asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Acct rows after setup: 0
+   setup error: Unsupported(asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Acct rows after setup: 0
+   tasks: 1
+   worker completion rows: 1
+   handle_async_return error: InvalidConfiguration(async computation 'shadow_async' targets 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Acct rows: 0, Shadow rows: 0
+   tasks: 1
+   worker completion rows: 1
+   Acct rows: 0, Shadow rows: 1
+   Total tests: 4, passed: 4, failed: 0.
+## package y: exit 0
+   Acct -> rejected: Unsupported(asynchronous computation 'mine' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Shadow -> resolved 1
+   Total tests: 2, passed: 2, failed: 0.

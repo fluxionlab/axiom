@@ -1,0 +1,20 @@
+ZQ sqlite
+ZQ property false rows of In2 whose p.label is L: 1
+ZQ property false rows of Peer whose of_Lk.id is the host: 1
+ZQ property false links by source: 1
+ZQ property false links by target: 1
+ZQ postgres
+ZQ property false rows of In2 whose p.label is L: 1
+ZQ property false rows of Peer whose of_Lk.id is the host: 1
+ZQ property false links by source: 1
+ZQ property false links by target: 1
+ZQ sqlite
+ZQ property true rows of In2 whose p.label is L: ERR Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: t0.fk_p_id",     ),   ), )
+ZQ property true rows of Peer whose of_Lk.id is the host: ERR Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: t1.fk_p_id",     ),   ), )
+ZQ property true links by source: 1
+ZQ property true links by target: 1
+ZQ postgres
+ZQ property true rows of In2 whose p.label is L: ERR Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column t0.fk_p_id does not exist",     ),   ), )
+ZQ property true rows of Peer whose of_Lk.id is the host: ERR Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column t1.fk_p_id does not exist",     ),   ), )
+ZQ property true links by source: 1
+ZQ property true links by target: 1

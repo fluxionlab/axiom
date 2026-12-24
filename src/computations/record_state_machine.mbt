@@ -241,7 +241,7 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
       match self.callbacks {
         Some(cbs) =>
           match cbs.get_state_target(fn_name) {
-            Some(target_fn) => target_fn(ctx, event)
+            Some(target_fn) => target_fn(ctx, event_for_callback(event))
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=self.handle_id,
@@ -276,7 +276,7 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
                 key_kind,
               )
               let matched_opt = if ctx
-                .table_map()
+                .table_map(@kernel.Cap::mint())
                 .is_relation_or_relation_view(self.host_record) {
                 ctx.find_first_relation_by_fields_for_update(
                   self.host_record,
@@ -357,7 +357,7 @@ fn RecordStateMachineHandle::resolve_state_value(
           match self.callbacks {
             Some(cbs) =>
               match cbs.get_state_value(fn_name) {
-                Some(val_fn) => val_fn(prev_val, event)
+                Some(val_fn) => val_fn(prev_val, event.map(event_for_callback))
                 None =>
                   raise @runtime.RuntimeError::ComputationFailed(
                     computation=self.handle_id,
@@ -742,7 +742,9 @@ async fn RecordStateMachineHandle::fetch_host_record(
   rid : String,
   for_update~ : Bool = false,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(self.host_record) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(self.host_record) {
     if for_update && ctx.dialect() == @driver.Dialect::Postgres {
       ctx.find_first_relation_by_fields_for_update(
         self.host_record,
@@ -1213,7 +1215,11 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
               fn_name,
           )
       }
-      let extra_patch = patch_fn(ctx, host_rec, event)
+      let extra_patch = patch_fn(
+        ctx,
+        host_rec.clone(),
+        event_for_callback(event),
+      )
       let extra_keys : Array[String] = []
       extra_patch.each(fn(k, _v) { extra_keys.push(k) })
       for k in extra_keys {
@@ -1255,7 +1261,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
 
   let emitted : Array[@storage.RecordMutationEvent] = []
   let outcome = if ctx
-    .table_map()
+    .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(self.host_record) {
     // Relation host: single SQL conditional UPDATE <rel_table> SET ... WHERE id = $1 AND state = $2 ... RETURNING *
     ctx.compare_and_set_relation_owned(
@@ -1283,7 +1289,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   match outcome {
     @storage.CasUpdateOutcome::Applied(_) => {
       self.trace.record_incremental()
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     @storage.CasUpdateOutcome::NotFound => {
       self.trace.record_skip()

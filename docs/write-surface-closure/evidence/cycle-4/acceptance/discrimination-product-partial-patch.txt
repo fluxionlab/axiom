@@ -1,0 +1,217 @@
+Prediction written before running (acceptor's partial product patch, discrimination-patch.diff):
+- Controller::atomic_increment on GlobalKey: runs in a framework tx and propagates the kernel _RealDictionary_ event.
+- BusinessTransactionScope::atomic_compare_and_set on GlobalKey: propagates the same event inside the business tx.
+- Controller::atomic_compare_and_set, BusinessTransactionScope::atomic_increment, ActionWriteContext: unpatched. RecordField paths unpatched.
+Global-key file: pass = [Controller inc SQLite, Controller inc PG, Scope cas SQLite, Scope cas PG] (4); the other 8 fail at lines 360/368. Total 12, passed 4, failed 8.
+Record-field holder file: unchanged, 8 failed (341/349).
+
+$ git diff -- src/runtime   (temporary, reverted with git checkout; never committed)
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index c32f04d..4762694 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -1423,6 +1423,15 @@ pub async fn BusinessTransactionScope::atomic_compare_and_set(
+       target,
+       pre_read,
+     )
++    match target {
++      @storage.AtomicTarget::GlobalKey(key) =>
++        self.controller.propagate_mutations_in_tx(
++          self.tx,
++          [acc4_global_event(key, Some(expected), next)],
++          run_before_commit=false,
++        )
++      _ => ()
++    }
+   }
+   ok
+ }
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index 6b0ffed..3319b5e 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -5186,11 +5186,61 @@ pub async fn Controller::atomic_increment(
+   target : @storage.AtomicTarget,
+   delta : @driver.SqlValue,
+ ) -> @driver.SqlValue raise RuntimeError {
+-  self.storage.atomic_increment(self.driver, target, delta) catch {
+-    err => raise RuntimeError::Storage(err)
++  match target {
++    @storage.AtomicTarget::GlobalKey(key) =>
++      self.run_in_retryable_framework_transaction("acc4_patch", async fn(
++        tx,
++        _iso,
++        _attempt,
++      ) {
++        let old_val = self.storage.get_global_value_in_tx(tx, key) catch {
++          err => raise RuntimeError::Storage(err)
++        }
++        let nv = self.storage.atomic_increment_in_tx(tx, target, delta) catch {
++          err => raise RuntimeError::Storage(err)
++        }
++        self.propagate_mutations_in_tx(tx, [acc4_global_event(key, old_val, nv)])
++        nv
++      }).0
++    _ =>
++      self.storage.atomic_increment(self.driver, target, delta) catch {
++        err => raise RuntimeError::Storage(err)
++      }
+   }
+ }
+ 
++///|
++fn acc4_global_event(
++  key : String,
++  old_val : @driver.SqlValue?,
++  nv : @driver.SqlValue,
++) -> @storage.RecordMutationEvent {
++  let new_fields : Map[String, @driver.SqlValue] = Map([])
++  new_fields.set("key", @driver.SqlValue::Text(key))
++  new_fields.set("value", nv)
++  let old_rec = match old_val {
++    Some(ov) => {
++      let ofields : Map[String, @driver.SqlValue] = Map([])
++      ofields.set("key", @driver.SqlValue::Text(key))
++      ofields.set("value", ov)
++      Some(@storage.Record::new(fields=ofields))
++    }
++    None => None
++  }
++  let kind = match old_val {
++    None => @core.MutationEventKind::Create
++    Some(_) => @core.MutationEventKind::Update
++  }
++  @storage.RecordMutationEvent::new(
++    kind~,
++    record_name=real_dictionary_table_name,
++    record_id=key,
++    record=Some(@storage.Record::new(fields=new_fields)),
++    old_record=old_rec,
++    changed_keys=["value"],
++  )
++}
++
+ ///|
+ /// Atomically compares and sets a record field or `_RealDictionary_` global key via `ERStorage`.
+ pub async fn Controller::atomic_compare_and_set(
+
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/atomic_write_unowned_global_key_downstream_probe_test.mbt
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(8))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(7))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(7))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(8))
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:383 ("Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:393 ("BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:413 ("ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:423 ("ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:428 ("ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:398 ("BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:388 ("Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:418 ("ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+Total tests: 12, passed: 4, failed: 8.
+
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/atomic_write_unowned_global_key_downstream_probe_test.mbt
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(8))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(7))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned Int(8); dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, SQLite] probe atomic write on gk_base: accepted, returned true; dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[Controller, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(8))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(7))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] control gk_base None -> Some(Int(3)) with the kernel event shape; gk_mirror Some(Int(0)) -> Some(Int(3))
+[BusinessTransactionScope, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); business transaction committed; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[Controller, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_compare_and_set, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned true; dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(7)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[ActionWriteContext, atomic_increment, unowned GlobalKey read by a DictionaryDep, PostgreSQL] probe atomic write on gk_base: accepted, returned Int(8); dispatch error=None, _RealDictionary_ events in DispatchResult.mutations=0; stored gk_base Some(Int(3)) -> Some(Int(8)); after commit gk_mirror Some(Int(3)) -> Some(Int(3))
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:383 ("Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:393 ("BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:413 ("ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:423 ("ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:360:3-360:28@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:418 ("ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:388 ("Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:398 ("BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(8))"]
++[]
+[fluxionlab/axiom] test atomic_write_unowned_global_key_downstream_probe_test.mbt:428 ("ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_unowned_global_key_downstream_probe_test.mbt:368:5-368:30@fluxionlab/axiom FAILED: `["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"] != []`
+diff:
+-["downstream gk_mirror not updated after the committed atomic write: gk_mirror=Some(Int(3)), re-evaluated on stored gk_base=Some(Int(7))"]
++[]
+Total tests: 12, passed: 4, failed: 8.
+
+$ moon test --target native ./src/atomic_write_downstream_holder_probe_test.mbt   (record-field file under the same patch)
+Total tests: 8, passed: 0, failed: 8.

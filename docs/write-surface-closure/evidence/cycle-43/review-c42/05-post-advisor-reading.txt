@@ -1,0 +1,88 @@
+# 05 顾问之后补的读码：载荷的来源、抛错的处理、钩子的上下文（d7035e6，读码与一次性命令，未运行）
+
+## 1. 非测试代码里 30 处 Mutations( 的逐处分类
+(eval):4: no matches found: --include=*.mbt
+
+分类（逐处读过上下文）：
+- 声明与文档 4：protocol.mbt:64、74，types.mbt:102、115。
+- 消费 4：scheduler.mbt:1534（并入传播）；agg_common.mbt:1031（把子调用 apply_sql_atomic_delta_in_tx 的输出并入本地数组，子调用的载荷来自 ctx.atomic_delta_owned）；recompute_executor.mbt:2854（迁移）；handle.mbt:183（apply_return_result_in_tx 把应用交回的载荷并入）。
+- 转交应用给的载荷 4（即要删的通道）：handle.mbt:293–294（SyncMutations）、351–352（AsyncReturnApplyResult::Mutations）；state_machine.mbt:535、695（StateMutationFn 回调交回的数组）。
+- 载荷是本地新建、只由上下文写方法或内核 apply 辅助函数（经同一个 ctx）填写的数组 15：handle.mbt:304、315、338、349；keyed_projection.mbt:2674、2856、3190；record_state_machine.mbt:1286；transform.mbt:1042、1088、1174、1209、1290、1325；agg_common.mbt:819。
+- 空标记 1：handle.mbt:356（只为触发 on_sync_output_produced）。
+没有一处过滤、合并他处事件或改次序。
+
+## 2. 内建计算一侧除上下文写方法之外往事件数组里加事件的位置
+(eval):16: no matches found: --include=*.mbt
+- agg_common.mbt:1034：见上，子调用的事件。
+- handle.mbt:185：应用交回的载荷（要删的通道）。
+- handle.mbt:227：apply_return_result_in_tx 的 Value→Global 分支，经 set_owned_global_value（不在 12 个记账方法里）写后由框架合成一条字典事件。这条只在 engine.mbt 的 handle_async_return 路径上走（handle.mbt:328 起的 Mutations 路径把 Value 交给 ComputationOutput::Value），属框架代写。
+- engine.mbt:1141：删除宿主时框架合成的事件，不在计算调用之内。
+
+## 3. 计算调用处的抛错处理：非测试代码里没有吞掉计算错误再提交的位置
+src/runtime/scheduler.mbt:1747:          let out = handle.compute_full(handle_ctx, None)
+src/runtime/scheduler.mbt:1774:                  let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:1818:                let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:1838:        let out = handle.compute_full(handle_ctx, None)
+src/runtime/scheduler.mbt:2015:                let out = t_handle.compute_full(t_ctx, Some(rid))
+src/runtime/scheduler.mbt:2071:                let out = t_handle.compute_full(t_ctx, Some(rid))
+src/runtime/scheduler.mbt:2206:            handle.compute_batch_incremental(
+src/runtime/scheduler.mbt:2268:                  let out = handle.compute_full(handle_ctx, host_id)
+src/runtime/scheduler.mbt:2289:                      let out = handle.compute_full(handle_ctx, Some(rid))
+src/runtime/scheduler.mbt:2316:                  let mut out = handle.compute_incremental(
+src/runtime/scheduler.mbt:2321:                      out = handle.compute_full(handle_ctx, host_id)
+src/runtime/scheduler.mbt:2344:                  out = handle.compute_full(handle_ctx, host_id)
+src/migration/keyset_batch.mbt:1596:              let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/keyset_batch.mbt:1699:                  let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+src/migration/recompute_executor.mbt:4288:        let out = handle.compute_full(comp_ctx, None) catch {
+src/migration/recompute_executor.mbt:4339:              let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+（scheduler.mbt 的这些调用不带 catch；scheduler.mbt 1740–2360 之间的 catch 全部在存储读取上。）
+              let out = handle.compute_full(comp_ctx, None) catch {
+                err => raise MigrationError::Runtime(err)
+              }
+        let out = handle.compute_full(comp_ctx, None) catch {
+          err => raise MigrationError::Runtime(err)
+        }
+      let applied = (def.async_return)(rctx, Some(result), args) catch {
+        err => raise lift_async_callback_error(def.id, err)
+      }
+  let outcome = (self.def.compute)(ctx, host_id) catch {
+    err => raise lift_async_callback_error(self.def.id, err)
+  }
+      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
+        err => raise lift_async_callback_error(entry.def.id, err)
+      }
+StateMutationFn 的调用（state_machine.mbt:534、691）不带 catch。
+
+## 4. 钩子第一阶段用的是另起的上下文 ComputationContext::for_runtime_hook（controller.mbt）
+    while wave_input.length() > 0 {
+      let phase1_ctx = ComputationContext::for_runtime_hook(
+        storage=self.storage,
+        tx~,
+        now_ms=effective_now,
+        hooks=self.hooks,
+      )
+      let phase1_wave : Array[@storage.RecordMutationEvent] = []
+      for hook in self.hooks {
+        let extra = hook.after_propagation_before_finalize(
+          phase1_ctx, wave_input,
+        )
+        for ev in extra {
+          phase1_wave.push(ev)
+
+## 5. 上下文写方法的事件出参在 src/ 里的调用处
+非测试：33 处，6 个文件；测试与 README：45 处，17 个文件
+内建计算读出参内容的只有 emitted.length() > 0（transform.mbt 4 处、keyed_projection.mbt 3 处），用于选 Mutations 还是 Skip。
+
+## 6. 人口里与五处载荷对应的行
+191:`` for e in ComputationOutput AsyncComputeOutcome AsyncReturnApplyResult; do awk -v e="$e" '$0 ~ ("^pub\\(all\\) enum " e " \\{") {f=1; next} f && /^}/ {f=0} f {print FILENAME":"FNR": "$0}' src/*/
+518:| TR-055 | (i) | `impl @runtime.ComputationHandle for CountHandle :: compute_batch_incremental` | `src/computations/count.mbt:354` | 经调用；ERStorage::atomic_delta_in_tx×1 | 未归类 |  |
+542:| TR-079 | (i) | `impl @runtime.ComputationHandle for SummationHandle :: compute_batch_incremental` | `src/computations/summation.mbt:960` | 经调用；ERStorage::atomic_delta_in_tx×1 | 未归�
+649:| HX-013 | (ii) | `ComputationCallbacks::register_state_mutation` | `src/computations/pkg.generated.mbti:59` | 交出句柄：callback-param | 未归类 |  |
+671:| HX-035 | (ii) | `type StateMutationFn` | `src/computations/pkg.generated.mbti:292` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1025 | 未归类 |  |
+705:| HX-069 | (ii) | `trait ComputationHandle::compute_batch_incremental` | `src/runtime/pkg.generated.mbti:884` | 交出句柄：open-trait-method-param | 未归类 |  |
+824:| OV-010 | (iv) | `AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])` | `src/async_computations/pkg.generated.mbti:110` | 计算交给内核应用的输出变体（D-13、R-1
+828:| OV-014 | (iv) | `AsyncReturnApplyResult::Value(@driver.SqlValue)` | `src/async_computations/pkg.generated.mbti:132` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+829:| OV-015 | (iv) | `AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])` | `src/async_computations/pkg.generated.mbti:133` | 计算交给内核应用的输出变体（D-13�
+830:| OV-016 | (iv) | `AsyncReturnApplyResult::RelationLinks(Array[AsyncRelationLink])` | `src/async_computations/pkg.generated.mbti:134` | 计算交给内核应用的输出变体（D-13、R-10） | �
+831:| OV-017 | (iv) | `AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])` | `src/async_computations/pkg.generated.mbti:135` | 计算交给内核应用的输出变体（D-13、R-10
+832:| OV-018 | (iv) | `AsyncReturnApplyResult::NoOp` | `src/async_computations/pkg.generated.mbti:136` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |

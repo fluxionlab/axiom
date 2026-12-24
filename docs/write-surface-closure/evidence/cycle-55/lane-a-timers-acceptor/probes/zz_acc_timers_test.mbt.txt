@@ -1,0 +1,459 @@
+// Probes of the acceptance: every line is `ZZ| case | mode, database | seen`.
+
+///|
+let zz_batches : Array[Int32?] = [None, Some(1)]
+
+///|
+fn zz_say(name : String, batch : Int32?, driver : &@driver.DatabaseDriver, seen : String) -> Unit {
+  println("ZZ| \{name} | \{if batch is Some(_) { "batches" } else { "one tx" }}, \{if driver.dialect() is Sqlite { "sqlite" } else { "pg" }} | \{seen}")
+}
+
+///|
+fn zz_binding(
+  id : String?,
+  target : @core.BindingTarget,
+  version? : String,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id~,
+    target~,
+    spec=Custom(@core.CustomComputationSpec::new(name="timed")),
+    version~,
+  )
+}
+
+///|
+fn zz_columns() -> Array[@core.Property] {
+  [
+    @core.Property::string("a", nullable=true),
+    @core.Property::string("b", nullable=true),
+    @core.Property::string("c", nullable=true),
+  ]
+}
+
+///|
+fn zz_schema(
+  bindings : Array[@core.ComputationBinding],
+  inline~ : @core.ComputationSpec? = None,
+) -> @core.Schema raise @core.SchemaError {
+  let link = (name : String, from : String, to : String) => {
+    @core.Relation::new(
+      name=Some(name),
+      source="Host",
+      source_property=from,
+      target="End",
+      target_property=to,
+      cardinality=ManyToMany,
+      properties=zz_columns(),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("Host", properties=[
+          ..zz_columns(),
+          @core.Property::int("due", nullable=true),
+          @core.Property::int("m", nullable=true),
+          @core.Property::int("n", nullable=true, computation=inline),
+        ]),
+        @core.Entity::new("End"),
+        @core.Entity::new("Made", properties=zz_columns()),
+        @core.Entity::new("CtCmd", properties=[
+          @core.Property::string("mode"),
+          @core.Property::string("host"),
+        ]),
+      ],
+      relations=[link("Link", "ends", "hosts"), link("Tie", "ties", "tied")],
+      dictionaries=[
+        @core.RealDictionary::new("g", @core.ScalarType::String),
+        @core.RealDictionary::new("k", @core.ScalarType::Int),
+      ],
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+/// As `ctm_controller`, but a computation on whole records sets its timers for
+/// none and for a row.
+fn zz_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+  received : Array[String],
+  engine_schema? : @core.Schema,
+) -> (@runtime.Controller, @axiom.ScheduledTriggerEngine) {
+  let clock = @runtime.ManualClock::new(initial_ms=100L)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_realtime_value("now", fn(_ctx, now, _deps) { css_int(now) })
+  callbacks.register_realtime_next("due", fn(_ctx, now, deps) {
+    match deps.host_record() {
+      Some(host) if host.get("due") is Some(Int(due)) && now < due => Some(due)
+      _ => None
+    }
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  ctrl.register_custom_computation_binding_factory("timed", fn(
+    id,
+    target,
+    _binding,
+  ) {
+    CtHandle::{
+      target,
+      other_ticks: Ref(0),
+      on_command: async fn(
+        ctx,
+        mode,
+        host,
+      ) -> Unit raise @runtime.RuntimeError {
+        if mode == id {
+          css_overwrite(ctx, Application(name="set"), css_text(id))
+          if !(target is (Property(..) | Properties(..))) {
+            ctx.schedule_timer(host_id=None, due_at_ms=1_000L)
+          }
+          if !(target is Global(_)) {
+            ctx.schedule_timer(host_id=Some(host), due_at_ms=2_000L)
+          }
+        }
+      },
+      on_timer: fn(_ctx, timer, _current) {
+        received.push("\{id}@\{target.source_key()}/\{timer.host_id.unwrap_or("-")}")
+        @runtime.ComputationOutput::Skip
+      },
+    }
+  })
+  let engine = @axiom.ScheduledTriggerEngine::new(
+    engine_schema.unwrap_or(schema),
+    clock~,
+  )
+  engine.attach(ctrl)
+  (ctrl, engine)
+}
+
+///|
+async fn zz_install(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+) -> @runtime.Controller raise Error {
+  let (ctrl, _) = zz_controller(driver, schema, [])
+  let _ = @migration.MigrationEngine::new().setup(
+    ctrl,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact(
+    "Host",
+    Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+  )
+  let _ = writer.create_fact("End", Map([("id", css_text("e"))]))
+  let _ = writer.create_relation("Link", "r1", "e")
+  ctrl
+}
+
+///|
+async test "zz timers go by id and target" {
+  let on = ctm_column
+  let props = (columns : Array[String]) => {
+    @core.BindingTarget::Properties(record="Host", properties=columns)
+  }
+  // Name, the computation that sets timers, those after, the decision.
+  let cases : Array[
+    (
+      String,
+      @core.ComputationBinding,
+      Array[@core.ComputationBinding],
+      @migration.ComputationDecisionKind?,
+      Bool,
+    ),
+  ] = [
+    ("T1 default id of a column, taken by another column", zz_binding(None, on("Host", "a")), [zz_binding(Some("Host.a"), on("Host", "b"))], None, false),
+    ("T1 default id of columns, gone", zz_binding(None, props(["a", "b"])), [zz_binding(None, props(["a", "c"]))], None, false),
+    ("T1 default id, renamed", zz_binding(None, on("Host", "a")), [zz_binding(Some("t"), on("Host", "a"))], None, false),
+    ("T2 default id written out", zz_binding(None, on("Host", "a")), [zz_binding(Some("Host.a"), on("Host", "a"), version="2")], None, true),
+    ("T2 default id by the canonical key", zz_binding(None, on("Host", "a")), [zz_binding(Some("property:Host.a"), on("Host", "a"), version="2")], None, true),
+    ("T3 columns in another order", zz_binding(Some("t"), props(["a", "b"])), [zz_binding(Some("t"), props(["b", "a"]), version="2")], None, true),
+    ("T4 column of a relation, to an entity", zz_binding(Some("t"), on("Link", "a")), [zz_binding(Some("t"), on("Host", "a"))], None, false),
+    ("T4 column of a relation, stays", zz_binding(Some("t"), on("Link", "a")), [zz_binding(Some("t"), on("Link", "a"), version="2")], None, true),
+    ("T6 moved, state-only", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "b"))], Some(StateOnly), false),
+    ("T6 moved, unchanged", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "b"))], Some(Unchanged), false),
+    ("T6 moved, changed", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "b"))], Some(Changed), false),
+    ("T6 stays, state-only", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "a"), version="2")], Some(StateOnly), true),
+    ("T6 stays, unchanged", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "a"), version="2")], Some(Unchanged), true),
+    ("T6 stays, changed", zz_binding(Some("t"), on("Host", "a")), [zz_binding(Some("t"), on("Host", "a"), version="2")], Some(Changed), true),
+  ]
+  // An id that a computation has by default, given to another one, on a column.
+  let by_default : Array[@core.BindingTarget] = [
+    Global("g"), Entity("Made"), Relation("Tie"), on("Link", "a"), props(["a", "b"]),
+  ]
+  for target in by_default {
+    let first = zz_binding(None, target)
+    let id = first.computation_id()
+    let next = zz_binding(Some(id), on("Host", "b"))
+    cases.push(("T1 \{id} goes to a column", first, [next], None, false))
+    cases.push(("T4 \{id} is gone", first, [], None, false))
+  }
+  let entity = (version : String?) => zz_binding(Some("t"), Entity("Made"), version?)
+  cases.push(("T4 entity, stays, state-only", entity(None), [entity(Some("2"))], Some(StateOnly), true))
+  cases.push(("T4 entity, stays, unchanged", entity(None), [entity(Some("2"))], Some(Unchanged), true))
+  let wrong : Array[String] = []
+  for case in cases {
+    let (name, first, later, decided, stay) = case
+    for batch in zz_batches {
+      css_on_both("zz_t", async fn(driver) {
+        let still = zz_binding(Some("still"), on("Host", "c"))
+        let v1 = zz_install(driver, zz_schema([first, still]))
+        let id = first.computation_id()
+        ct_command(v1, id, "r1")
+        ct_command(v1, "still", "r1")
+        let before = ctm_waiting(driver)
+        let received = []
+        let later = if name == "T1 default id of columns, gone" { later } else { [..later, still] }
+        let outcome = css_outcome(async fn() raise Error {
+          let (v2, engine) = zz_controller(driver, zz_schema(later), received)
+          ctm_migrate(v2, batch, decided?)
+          let after = ctm_waiting(driver)
+          let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+          received.sort()
+          zz_say(name, batch, driver, "\{before} -> \{after}, received \{received}")
+          let kept = after.filter(t => !t.has_prefix("still"))
+          let was = before.filter(t => !t.has_prefix("still"))
+          if was.is_empty() || (if stay { kept != was } else { !kept.is_empty() }) {
+            wrong.push(name)
+          }
+          if later.length() == 2 && after.filter(t => t.has_prefix("still")) != ["still - r1 2000"] {
+            wrong.push("\{name}: still")
+          }
+        })
+        if outcome != "accepted" {
+          zz_say(name, batch, driver, outcome)
+          wrong.push("\{name}: \{outcome}")
+        }
+      })
+    }
+  }
+  println("ZZ| timers wrong: \{wrong}")
+}
+
+///|
+fn zz_rt(id : String, target : @core.BindingTarget, version? : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(id=Some(id), target~, spec=zz_rt_spec(), version~)
+}
+
+///|
+fn zz_rt_spec() -> @core.ComputationSpec {
+  RealTime(
+    @core.RealTimeSpec::new(
+      callback_name="now",
+      next_recompute_name=Some("due"),
+      attribute_query=["due"],
+    ),
+  )
+}
+
+///|
+async test "zz RealTime that moves, by decision" {
+  let on = ctm_column
+  let decided : Array[(String, @migration.ComputationDecisionKind)] = [
+    ("changed", Changed), ("state-only", StateOnly), ("unchanged", Unchanged),
+  ]
+  for d in decided {
+    for
+      c in [
+        ("another column", zz_rt("rt", on("Host", "m")), "m"),
+        ("another id", zz_rt("rt2", on("Host", "n")), "n"),
+        ("the same, another version", zz_rt("rt", on("Host", "n"), version="2"), "n"),
+      ] {
+      for batch in zz_batches {
+        css_on_both("zz_rt", async fn(driver) {
+          let name = "T7 RealTime, \{c.0}, \{d.0}"
+          let _ = zz_install(driver, zz_schema([zz_rt("rt", on("Host", "n"))]))
+          let before = ctm_waiting(driver)
+          let outcome = css_outcome(async fn() raise Error {
+            let (v2, engine) = zz_controller(driver, zz_schema([c.1]), [])
+            ctm_migrate(v2, batch, decided=d.1)
+            let after = ctm_waiting(driver)
+            let v = v2.find_records("Host")[0].get(c.2)
+            let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+            let w = v2.find_records("Host")[0].get(c.2)
+            // A later write of the row asks again.
+            let _ = v2.test_writer(@test_support.TestCap::mint()).update_fact(
+              "Host", Eq("id", css_text("r1")), Map([("due", css_int(6_000L))]),
+            )
+            zz_say(name, batch, driver, "\{before} -> \{after}, value \{Debug::to_repr(v)} then \{Debug::to_repr(w)}, after a write of the row \{ctm_waiting(driver)}")
+          })
+          if outcome != "accepted" { zz_say(name, batch, driver, outcome) }
+        })
+      }
+    }
+  }
+}
+
+///|
+/// All of the table but the number of the row.
+async fn zz_rows(driver : &@driver.DatabaseDriver) -> String raise Error {
+  let rows = driver.query(
+    "SELECT \"trigger_key\", \"trigger_kind\", \"spec_name\", \"host_entity\", \"record_id\", \"generation_fence\", \"due_at_ms\", \"payload_json\", \"status\", \"attempts\", \"lease_owner\", \"lease_expires_at_ms\", \"last_error\", \"dispatch_progress_json\", \"created_at_ms\", \"updated_at_ms\", \"fired_at_ms\" FROM \"_ScheduledTrigger_\" ORDER BY \"trigger_key\"",
+    [],
+  )
+  rows.map(r => Debug::to_repr(r.values).to_string()).join("\n")
+}
+
+///|
+/// Sets a timer whenever its value is computed.
+priv struct ZzOwn {
+  target : @runtime.ComputationTarget
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn id(_self) { "x" }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn target(self) { self.target }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn kind(_self) { @runtime.ComputationKind::DataBased }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn data_dep_sources(_self) { ["Host"] }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn event_dep_sources(_self) { [] }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn plan_incremental(_self, _event) {
+  @runtime.IncrementalPlan::FullRecompute("always")
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn resolve_target_ids(_self, _ctx, _event) { [] }
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn compute_full(_self, ctx, host_id) {
+  ctx.schedule_timer(host_id~, due_at_ms=4_000L, name=Some("own"), payload_json=Some("{\"k\":1}"))
+  @runtime.ComputationOutput::Value(css_int(1L))
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn compute_incremental(self, ctx, _event, host_id, _last) {
+  @runtime.ComputationHandle::compute_full(self, ctx, host_id)
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn apply_event(_self, _ctx, _event, _host_id, _current) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "zz timers a migration stores" {
+  let count = @core.ComputationBinding::new(
+    id=Some("cnt"),
+    target=Global("k"),
+    spec=Count(@core.CountSpec::new(record_name="Host")),
+  )
+  let own = @core.ComputationBinding::new(
+    id=Some("cst"),
+    target=Global("k"),
+    spec=Custom(@core.CustomComputationSpec::new(name="zz_own")),
+  )
+  let shapes : Array[(String, () -> @core.Schema raise @core.SchemaError)] = [
+    ("RealTime in a binding", () => zz_schema([zz_rt("rt", ctm_column("Host", "n"))])),
+    ("RealTime inline", () => zz_schema([], inline=Some(zz_rt_spec()))),
+    ("an application's Custom", () => zz_schema([own])),
+    ("an application's factory for Count", () => zz_schema([count])),
+  ]
+  let tables = async fn(driver : &@driver.DatabaseDriver) -> Bool {
+    css_outcome(async fn() raise Error {
+      let _ = driver.query("SELECT 1 FROM \"_ScheduledTrigger_\"", [])
+    }) ==
+    "accepted"
+  }
+  for shape in shapes {
+    for batch in zz_batches {
+      css_on_both("zz_s", async fn(driver) {
+        let name = "S \{shape.0}"
+        let with_own = (ctrl : @runtime.Controller) => {
+          ctrl.register_custom_computation_factory("zz_own", (_id, target, _spec) => ZzOwn::{ target, })
+          ctrl.register_computation_factory("Count", (_id, target, _spec) => ZzOwn::{ target, })
+          ctrl.register_computation_binding_factory("Count", (_id, target, _binding) => ZzOwn::{ target, })
+        }
+        // A database that never had an engine.
+        let bare = zz_schema([])
+        let v1 = @runtime.Controller::new(bare, driver, clock=@runtime.ManualClock::new(initial_ms=100L))
+        let _ = @migration.MigrationEngine::new().setup(v1, options=@migration.SetupMigrationOptions::install())
+        let _ = v1.test_writer(@test_support.TestCap::mint()).create_fact(
+          "Host", Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+        )
+        let had = tables(driver)
+        let outcome = css_outcome(async fn() raise Error {
+          let (v2, _) = zz_controller(driver, shape.1(), [])
+          with_own(v2)
+          ctm_migrate(v2, batch)
+        })
+        let migrated = if outcome == "accepted" && tables(driver) { zz_rows(driver) } else { "\{outcome}, a table \{tables(driver)}" }
+        // The same computation, in a dispatch.
+        let sqlite = @driver.SqliteDriver::open_memory()
+        let d2 : &@driver.DatabaseDriver = sqlite
+        let (c2, _) = zz_controller(d2, shape.1(), [])
+        with_own(c2)
+        let _ = @migration.MigrationEngine::new().setup(c2, options=@migration.SetupMigrationOptions::install())
+        let _ = c2.test_writer(@test_support.TestCap::mint()).create_fact(
+          "Host", Map([("id", css_text("r1")), ("due", css_int(3_000L))]),
+        )
+        let dispatched = zz_rows(d2)
+        d2.close()
+        zz_say(name, batch, driver, "a table before \{had}; same as in a dispatch \{migrated == dispatched && dispatched != ""}\{if migrated == dispatched { "" } else { "\nmigrated: " + migrated + "\ndispatched: " + dispatched }}")
+      })
+    }
+  }
+}
+
+///|
+async test "zz an engine of another schema" {
+  for batch in zz_batches {
+    css_on_both("zz_e", async fn(driver) {
+      let v1 = zz_schema([zz_rt("rt", ctm_column("Host", "n"))])
+      let _ = zz_install(driver, v1)
+      let outcome = css_outcome(async fn() raise Error {
+        let v2 = zz_schema([zz_rt("rt", ctm_column("Host", "m"))])
+        let (ctrl, _) = zz_controller(driver, v2, [], engine_schema=v1)
+        ctm_migrate(ctrl, batch)
+      })
+      let cut = if outcome.length() > 260 { outcome[:260].to_owned() } else { outcome }
+      zz_say("S5 engine built from the earlier schema", batch, driver, "\{cut} | \{ctm_waiting(driver)}")
+    })
+  }
+}
+
+///|
+/// The next version no longer names when it is to compute again, so its rebuild
+/// asks for no timer; the one set before is of the same id and target.
+async test "zz a timer that nobody asks for any more" {
+  for batch in zz_batches {
+    css_on_both("zz_n", async fn(driver) {
+      let _ = zz_install(driver, zz_schema([zz_rt("rt", ctm_column("Host", "n"))]))
+      let later = @core.ComputationBinding::new(
+        id=Some("rt"),
+        target=ctm_column("Host", "n"),
+        spec=RealTime(@core.RealTimeSpec::new(callback_name="now", attribute_query=["due"])),
+        version=Some("2"),
+      )
+      let (v2, engine) = zz_controller(driver, zz_schema([later]), [])
+      ctm_migrate(v2, batch, decided=Changed)
+      let after = ctm_waiting(driver)
+      let v = v2.find_records("Host")[0].get("n")
+      let drained = css_outcome(async fn() raise Error {
+        let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+      })
+      let w = v2.find_records("Host")[0].get("n")
+      zz_say("S4 no next time any more", batch, driver, "\{after}, value \{Debug::to_repr(v)} then \{Debug::to_repr(w)}, drain \{drained}, left \{ctm_waiting(driver)}")
+    })
+  }
+}

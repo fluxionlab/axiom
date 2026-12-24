@@ -1,0 +1,452 @@
+```text
+status: 实现中
+design-round: 3/3
+cycle: 25/88
+current-milestone: M-03
+milestones: 2/7
+risks: 4/11
+progress: ungated-storage-symbols(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7
+reentries: 0
+next-step: M-03 第 (2) 步（第 26 圈）：Controller.storage 改为私有并另设带 @kernel.Cap 参数的访问器（HX-053），Controller::driver()（HX-054）、Controller::read_replica_driver（HX-055，D-15）与 @driver.with_transaction（HX-043）加 @kernel.Cap 参数，with_transaction 撤出根门面；内核调用点与测试改写，测试的改写进 test-changes.md 第一类。要成立的条件、预期与预计投入见验收记录「下一步要达成的结果」。Opus 5.5 high。
+```
+
+# 关闭交互之外的不透明写面：设计
+
+任务文件：`docs/write-surface-closure/write-surface-closure-task.md`。本文只陈述当前结论；过程在 `retro.md`，实验输出在 `evidence/`。下文的 P-n 指任务文件「价值判断」一节的条目，含 2026-12-20 的七条立项期补充结论。
+
+## 1. 背景与基线
+
+**基线。** 产品代码的基线是 `main` 的 `e225a67`。任务分支 `claude/charming-noyce-71b73c` 在其上只增加了 `docs/write-surface-closure/` 下的文件，立项时工作树干净。在 `1ad923a`（产品代码与 `e225a67` 相同）上运行 `bash scripts/ci.sh`：退出码 0，wasm-gc 82、native 839、js 806 个测试全部通过，墙钟 158.65 秒（`evidence/d0/baseline/ci-summary.txt`）。
+
+**事实。** 下列每条都有运行输出，位置在括号里。
+
+- **F-1 模块之外可以直接导入任何一个非内部子包。** 草稿模块直接导入库的子包 `rt` 并调用其公开函数，编译通过（`evidence/d0/visibility/toy-run.txt` 的 A7）。因此从根门面撤掉重导出不构成关闭；公开符号的人口是七个子包加根门面，共八份 `pkg.generated.mbti`。
+- **F-2 `internal/` 目录下的包不能被别的模块导入。** 报错为 `Cannot import internal package … due to internal visibility rules`（同上 A1；真实树上见 `evidence/d0/visibility/real-tree-attack/03-gated-attack-imports-internal.txt`）。规则按模块判定，与模块名是否以本模块路径为前缀无关（同上 A8）。本模块的各包及其黑盒测试可以导入，包括只在 `for "test"` 导入块里导入（玩具模块 `lib/src/comp/comp_test.mbt`、`lib/src/root_test.mbt` 通过；真实树上见 F-6）。
+- **F-3 没有导入内部包的代码造不出该包里抽象类型的值。** 结构体字面量、不带包名调用铸造函数、经依赖别名拼包路径三种写法都被拒绝（`toy-run.txt` 的 A4–A6，`real-tree-attack/04-gated-attack-forges-literal.txt`）。
+- **F-4 能力值有四种自造的泄漏会被模块之外利用。** 公开函数返回它、公开字段持有它、公开函数的回调参数收到它、开放 trait 的方法参数收到它，四种情形下模块之外都能把它传给加闸的符号并通过编译；用 `pub using` 再导出类型别名则不能用来铸造（`toy-run.txt` 的 L1–L5，L0 为对照）。
+- **F-5 基线上，模块之外不经 `Controller` 就能写入基础事实。** 一个 workspace 里的外部模块只用公开符号——`@storage.ERStorage::new`、自己打开的 SQLite driver、`@driver.with_transaction`、`ERStorage::create_in_tx`——写入一行并通过测试（`real-tree-attack/01-baseline-attack-succeeds.txt`）。给 `ERStorage::new` 加一个内部包里的能力参数之后，同一段代码编译失败，报错位置在攻击者的调用点（`02-gated-attack-unchanged.txt`）；改为导入内部包或用字面量伪造也失败（`03`、`04`）。
+- **F-6 「给一个公开符号加能力参数」在全树上通过完整门禁，做了两条切片。** 切片一：草稿克隆里新增 `src/internal/kernel`，`ERStorage::new` 增加能力参数，118 处调用点（47 个文件，其中测试文件 43 个）用一次脚本替换加 `moon fmt` 改完；`bash scripts/ci.sh` 退出码 0，测试数 82 / 839 / 806 不变，墙钟 162.93 秒；非内部包的 `.mbti` 只有 `storage` 的一行签名变化（`evidence/d0/slice-gated-constructor/`）。切片二：在切片一之上给 `ERStorage::create` 与 `ERStorage::create_in_tx` 增加能力参数，447 处调用点（50 个文件）由一个「读编译器报错位置、在该处补实参」的脚本三轮改完；`bash scripts/ci.sh` 退出码 0，测试数 82 / 839 / 806 不变，墙钟 153.96 秒；`.mbti` 只有这两个方法的签名变化（`evidence/d0/slice-gated-write-methods/`）。
+- **F-7 模块之外可以从扩展钩子的参数拿到 `ERStorage`，只关句柄的来源关不住写。** `ERStorage` 值的公开来源共八处：两个构造函数、`Controller.storage` 公开字段，以及五处 (c) 类——开放 trait 的方法参数 `AsyncTaskLifecycleHook::on_setup`、`RuntimeHook::on_setup`、`SetupAcceptanceHook::before_setup`、`SetupAcceptanceHook::after_setup` 与钩子上下文的公开字段 `AsyncCleanupHookContext.storage`（`evidence/d0/population/handle-sources.txt`）。在切片一（构造函数已加闸）上，模块之外的代码实现 `SetupAcceptanceHook` 并注册，存下 `before_setup` 收到的句柄，再调 `storage.create` 写入一行，测试通过（`real-tree-attack/05-gated-constructor-hook-parameter-attack.txt`）。在切片二（`create` 已加闸）上同一段代码编译失败，报错位置在攻击者对 `storage.create` 的调用（`06-gated-write-method-hook-parameter-attack.txt`）。`ERStorage` 的 75 个公开方法里写方法约 43 个（名单按方法名初判，见 `handle-sources.txt` 末节；逐个归类属 M-02）。
+- **F-8 driver 层是应用自带的句柄。** `DatabaseDriver` 与 `TransactionConn` 是 `pub(open)` trait，带 `execute`、`query`、`begin_transaction`、`commit`；`SqliteDriver::open*`、`PostgresDriver::open` 由应用调用（`src/driver/pkg.generated.mbti`）。负责人已定：这一层的原始 SQL 归 P-14 第 (ii) 条的残余。
+- **F-9 H-1 的六格已在基线复现。** 最小 schema 一：一个实体，其 `due_hits` 列只由一条定时触发器的补丁写；`Controller::create_fact` 写该列被 `DerivedFieldWriteForbidden` 拒绝（对照），而 `Controller::atomic_increment`、`Controller::atomic_compare_and_set`、`BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set`、`ActionWriteContext::atomic_increment` 五个调用都被接受并改了存储值。最小 schema 二：一个全局值声明为某实体的行数；两行时读到 2（对照），`Controller::atomic_increment` 对该全局键加 5 被接受，此后行数仍是 2 而读到 7（`evidence/d0/probe-h1/`，SQLite）。
+- **F-10 `ComputationContext` 的写方法校验的属主来自 handle 自报，基线上应用可以自选。** `*_owned_*` 与 `set_owned_global_value` 在方法体开头校验所写对象是当前属主的目标，`set_internal_state` 只校验键的前缀（`evidence/d0/population/trial-classification.md` 第 8–13 行）。这里的「所写对象」只指方法直接点名的记录，存储层另外写的对象见 F-17。`ensure_group_host_by_key` 不在此列（复评 c16 按 N-21 更正）：它只要求属主是宿主实体上的某个属性，键列与取值都由调用方给出（`src/runtime/protocol.mbt:767`–`:806`），见 F-17 的 E1、E4。`advance_external_process_fence` 不校验属主：它校验上下文的 `allow_external_process_fence` 标志，再按控制器 schema 查进程名，写该进程声明的宿主实体（`src/runtime/protocol.mbt:929` 起；复评 c6 按 N-10 更正）。属主取自计算 handle 的 `target()`（`src/runtime/scheduler.mbt:1716`、`:1956`、`:2077`）。基线上有两条路让模块之外的 handle 自报任意目标并借此写入一个没有任何声明的事实实体，都已实测成功：经 `Controller::register_computation` 直接注册（`evidence/d0/review-d0/owner-self-selection-outside-module.txt`）；经工厂为一条已声明的自定义计算构造、却自报另一个目标（`evidence/d1/owner-binding/01-before-fix.txt`）。切片三——两个无声明注册入口加能力参数、`build_handle_from_binding` 在 handle 自报目标超出绑定声明时报错——之后，前一条编译失败，后一条 `setup` 报错且该实体 0 行；86 处调用点由脚本改完（`evidence/d1/owner-binding/02-after-fix.txt`）。这条校验同时查出内核自己的测试里有两个夹具在做同一件事：测试自定义的状态机 handle 绑定在单个状态属性上，却自报并写入另外三到四个没有任何声明的列。按「自报目标必须等于绑定目标」校验时 5 个测试失败（`03-exact-equality-gate.txt`）；把校验放宽到「状态机可以自报其 spec 声明的 `owned_properties`」并给其中一个夹具补上一行 `owned_properties` 声明之后，native 的 839 个测试通过 837 个，剩下 2 个都属于另一个夹具（`04-declared-footprint-gate.txt`）。另一个夹具补上声明后被派生字段守卫拒绝（夹具里还有别的写者写同一批列），要改夹具才能通过。只在构造时校验一次还不够：调度器在初始化与增量传播时重新向 handle 询问 `target()` 来定属主（`src/runtime/scheduler.mbt:1716`、`:1956`、`:2077`），一个第一次报声明目标、之后报别的目标的 handle 通过了校验并写入了未声明的实体（`evidence/d1/review-d1/owner-target-shift-outside-module.txt`）；即使把读到的值存下来，`Properties` 目标里的属性数组仍与应用共享，应用在校验之后往数组里加一个列，内核存下的属主就跟着变（`evidence/d2/owner-pinning/02-shared-array-before-copy.txt`）。同一根因还有两处：`build_handle_from_binding` 把用来比对的那份声明目标原样交给应用的工厂，工厂往它的属性数组里加一个列再返回自报同样加宽目标的 handle，校验放行，钉住的就是加宽后的属主（`03-declared-target-widened-by-factory.txt`）；调度器在传播时把交给 `with_owner_scope` 的同一个目标值又传给钩子（`src/runtime/scheduler.mbt` 的 `on_async_scheduled`、`on_sync_output_produced` 调用处），钩子改动它，上下文里的属主跟着变（`04-owner-scope-probe.txt` 的红）。切片四把属主改成内核自己持有的副本：`build_handle_from_binding` 在调用工厂之前先取定声明（目标的副本与状态机的拥有属性表），工厂拿到另一份副本；随后读一次 `target()`、复制、对照声明校验，返回一个模块私有的包装 handle，包装的 `target()` 每次返回这个副本的新拷贝，`with_owner_scope` 对传入的属主再复制一次。之后五条攻击（直接注册、常量自报、自报值随调用变化、校验后改数组、工厂加宽声明）全部失败，目标实体 0 行，内核持有的属主不变（`evidence/d2/owner-pinning/01-five-attacks-after-pinning.txt`），`with_owner_scope` 的探针转绿（`04-owner-scope-probe.txt`）；完整门禁里失败的测试与切片四之前相同：native 838 / 840、单独运行的 js 测试阶段 805 / 807（比基线各多一个探针测试），失败的都是上面那个夹具的 2 个测试；这次的校验不含上一轮草稿里对外部过程共同拥有列的放宽，接口文件的变化只有两个注册入口的签名（`05-gate.txt`）。包装把 `id()` 也在首次读取时钉住（异步引擎的钩子按它选任务表），`kind()` 照常转发，它只决定分派路径。
+- **F-15 异步计算引擎是另一条让模块之外自选目标的路，基线与切片四上都成立。** 第三次立项评审实测：`AsyncComputationDef::new` 的目标由调用方给，`AsyncComputationEngine::register`、`attach` 把它注册进调度器（`attach` 在内核内部调用加闸的注册入口），一个没有任何计算绑定的事实实体被写入，经上下文写方法与经 `SyncEntityRecords` 结果各 1 行（`evidence/d2/review-d2/async-engine-self-chosen-target.txt`）。同一条路的第二个落点：`handle_async_return` 以定义自带的目标作上下文属主，一个从未挂接的引擎拿着同名定义去应用另一个引擎的任务结果，同样写入 1 行（`evidence/d3/05-async-return-before-fix.txt`）。内核门面不挂这个引擎；运行时原先从不把异步定义与 schema 对照；带上这条对照后既有异步测试全部通过，没有测试需要补声明。切片五让引擎把定义交给一个按 schema 对照的注册入口，并在 `handle_async_return` 里再对照一次：两条攻击都失败、目标实体 0 行（`evidence/d3/04-eight-attacks-after-fix.txt`、`06-gate.txt`）。谁能把 handle 放进调度器、内核在哪里代调用方铸造能力、内核在哪里给上下文定属主，三份清单由检索派生（`evidence/d3/01-handle-sources.txt`、`02-mint-sites.txt`、`03-owner-sites.txt`）：调度器的 handle 只有三个来源；铸造点在切片四的树上 8 处、其中 1 处（引擎的 `attach`）把调用方选的对象转交给加闸符号，切片五之后 7 处、0 处；定属主的位置除调度器外有引擎 1 处与迁移 3 处，迁移的 3 处取自已解析的 handle。
+- **F-16 计算的输出通道能越出声明目标。** 调度器应用 `RecordPatch` 时豁免硬删除属性 `_isDeleted_`：一个声明在单个属性上的自定义计算返回只含它的补丁，宿主事实行被硬删除（`evidence/d2/review-d2/hard-deletion-through-record-patch.txt`）。去掉豁免后该攻击被拒，全树只有 1 个测试受影响，它测的正是这项豁免，让它的 handle 把 `_isDeleted_` 列进目标后通过；实体声明了 `_isDeleted_` 属性时，绑定把它列进目标属性能通过 `Schema::compile`，所以「声明了才能硬删除」有合法写法（`evidence/d3/04-eight-attacks-after-fix.txt` 末段、`06-gate.txt`）。事件通道（`ComputationOutput::Mutations` 与异步结果的 `SyncMutations`、`Mutations`）把 handle 给的事件不经核对推入传播；试过「事件的记录必须是目标的记录」这条规则，36 个测试失败，内建计算本来就合法地报告别的记录上的事件，这条规则不对（`evidence/d3/07-mutations-record-rule-rejected.txt`）。异步结果的 `EntityRecords`、`RelationLinks` 经 `create_owned_*`、`delete_owned_*` 写入且只接受实体、关系目标（`src/async_computations/handle.mbt:126–200`），受属主校验约束。
+- **F-17 计算上下文的写方法实际写入的对象，宽于守卫所指的属主目标（复评 c16 实测）。** 运行在 `8406973` 的克隆上，SQLite，原生目标。D-03、D-04、D-11、D-12、D-13 都还没有落地（`evidence/cycle-17/review-c16/verification.md` 第 2–4 节）。
+  - **E1。** 一条 `Custom` 绑定声明在普通事实实体的单个属性上，没有 `auto_create_host`。它的处理函数调用 `ensure_group_host_by_key`，在该实体里新建了一行，非键列也由它任选。同一处理函数调用 `create_owned_entity` 则被拒绝。
+  - **E4。** 声明的绑定同样没有 `auto_create_host`。应用的工厂用公开的 `build_computation_handle_from_binding` 和一条自己编造的绑定（`Count`、`KeyEquiJoin`、`auto_create_host=true`、目标与声明相同）造出内建 handle，宿主实体被建出 1 行。去掉编造绑定里的 `auto_create_host` 是 0 行。
+    - 这一行的建立由 handle 自带的参数授权，不由 schema 授权。D-11 只校验 `target()`，落地之后这条路仍通。只给 `ensure_group_host_by_key` 加闸也不够，因为调用它的是模块内的内建 handle。以上两句是读码推断，未执行。
+  - **E2。** 计算拥有的派生实体可以做 reliance 的源端。`delete_owned_entity` 删掉它的行，同时删掉依赖它的普通事实实体的行与连接，并把引用它的普通事实实体上的内联外键置空。被波及的对象由 schema 的关系声明（reliance、基数与布局）确定。
+  - **E3。** 实体属主经 `create_owned_entity` 的补丁写外键属性，就建出了外键放在该实体上的关系的连接。被写的关系既可以是没有任何绑定的关系，也可以是另一条计算的声明目标。
+    - 让三个实体写方法拒绝内联外键属性之后，原生全量 840 个既有测试全部通过，被拒的只有这两次写（`inline-fk-rejection-full-native.txt`）。
+    - 只执行了 `create_owned_entity`。`update_owned_entity`、`upsert_owned_entity_by_key` 与 `SyncEntityRecords` 同样可写，是读码推断，未执行：三者都把补丁或记录原样交给存储层，存储层按 `fk_property` 识别内联外键（`src/storage/filtered_views.mbt:1962` 起）。
+- **F-18 替计算写入的路径，在现有属主检查处停下之后，还有 9 个写声明不经任何属主检查（复评 c20 实测，`evidence/cycle-21/review-c20/p1-backtest-output.txt`）。**
+  - **做法。** 用 `p1_backtest.py`，在 M-02 已派生的调用边（`evidence/cycle-6/derive/all-edges2.tsv`）上求可达：
+    - 入口 43 个：42 个内建计算 handle 实现，加调度器的 `apply_computation_output`。handle 返回的输出不经调用边，由后者应用。
+    - 沿调用边向下；遇到方法体调用了现有 5 个属主检查之一的声明，就停在那里，记为「停止点」。
+    - 到达而又含写汇点、却不是停止点的声明，逐个报出。
+  - **结果。** 可达 118 个声明；停止点 12 个，是带属主检查的 `ComputationContext` 写方法；报出 9 个：
+    - 4 个内部状态方法；
+    - `ensure_group_host_by_key` 与它调用的助手 `ensure_entity_row_by_key_in_tx`（E1、E4 的位置）；
+    - 调度器的 `apply_computation_output`、`apply_record_patch_in_tx`、`hard_delete_host_in_tx`（F-16 的位置）。
+  - **已知缺陷的落点。** E3 在停止点 `create_owned_entity` 里：检查存在，但不看补丁里的内联外键列。
+  - **入口之外的路径。** 外部过程引擎经 `advance_external_process_fence` 写；异步引擎应用结果、迁移给上下文定属主的位置（3.3 的 SC-006–SC-009）也不在这次的入口里。M-02 第 8 步补进入口后重跑。
+  - **不加停止规则时**，从 handle 实现可达的含写汇点的声明是 21 个：17 个 `ComputationContext` 写方法与 4 个 `row_insert.mbt` 助手（`reach-output.txt`）。各写声明调用了哪些检查，见 `guard-calls.txt`。
+- **F-11 迁移处理器与受管运行时经公开字段拿到的 `Controller`，在仓库内只被用于读与派发。** 处理器（测试中）用到 `get_global_value`、`now_ms`、`driver`；处理器的写入靠返回值，由引擎写进声明的目标。`ManagedRuntime` 自己对 `controller` 的使用除两个直写转发外都是读、派发、setup 与编解码（一次性检索，见 `evidence/d0/population/controller-field-uses.txt`）。
+- **F-12 既有声明不能完整替代审计回调的同事务写。** `Transform` 的事件跟踪能按事件在同一事务派生行（既有测试 `src/insert_time_rsm_initial_state_test.mbt`、`src/computations/transform_contract_test.mbt`，在基线门禁中通过），但其回调签名只收到单个 `RecordMutationEvent`，没有任何声明能收到 `TransactionalAuditContext.deltas` 那份按事务合并的变更。负责人已定：仍关闭，缺口另立任务（P-3 补充结论）。
+- **F-13 一次性原型包不使用任何将被关闭的符号。** `src/write_model_prototype/` 只在白盒测试里导入 `core` 与 `driver`，检索不到 `ERStorage::new`、`with_transaction`、`.storage`、`.driver()`、G1 方法名（见 `evidence/d0/population/prototype-package-uses.txt`）。
+- **F-14 规模（近似，按接收者变量名分类，精确值以删除符号后编译器的报错为准）。** 测试中经 `Controller` 的七个直写方法约 2606 处、349 个测试块、113 个文件；经事务作用域的直写约 86 处、28 个测试块；经受管运行时约 25 处；`run_in_storage_transaction` 6 处；`Controller` 与事务作用域的原子写 8 处、2 个文件。内核非测试代码对 `Controller.storage` 的使用：`async_computations` 40 处、`migration` 106 处、`computations` 1 处；`.driver()` 21 处；跨包管道函数约 30 处。测试中 `.storage` 212 处、`ERStorage::new` 118 处。
+
+## 2. 目标与完成定义
+
+| Task 条目 | 怎样确立 |
+|---|---|
+| 核心目标 1 | 契约 1。G1 的 24 个方法从全部非内部 `.mbti` 中消失；G2 的 (a)(b) 两类符号的签名带内核能力参数；(d) 类按 D-05；人口文档中未归类成员为 0；验收者独立重新派生并逐项裁定；模块之外的对照攻击编译失败 |
+| 核心目标 2 | 契约 2。H-1 至 H-4 共 42 格各有一个可复跑的测试与其在基线上的输出，结论与处置逐格写进台账 |
+| 核心目标 3 | 契约 3。`bash scripts/ci.sh` 退出码 0；被改写的测试文件全部落在允许变更清单内；第二类逐个裁定；PR 指向 `main`、未合入 |
+| REQ-01 | M-02 交付 `docs/write-surface-closure/population.md` 的人口与处置清单；每个尚未锁定、或依据带前提的行，在处置清单写明的裁定步里裁定一次（M-03、M-04、M-06 末，或 M-07 第 (3)–(5) 步），裁定时它的前提已在该提交上成立；M-07 在最后一个提交上重新派生人口并复核（复评 c20，契约 1 C 类「裁定时点」） |
+| REQ-02、REQ-03 | M-01、M-03、M-04、M-05、M-06 的关闭步；每步门禁全绿即内核自身调用方成立 |
+| REQ-04、REQ-05 | M-01 的前三步给出结论；处置在 M-01 第 4 步与 M-06 |
+| REQ-06 | 取决于 H-3 的结论，见 R-03；复现则在 M-06 实现 P-7 的规则 |
+| REQ-07 | 允许变更清单 `docs/write-surface-closure/test-changes.md`，由 M-01、M-03 至 M-06 的各步追加 |
+| REQ-08、REQ-09、REQ-12 | M-07 |
+| REQ-10 | 全程不改 `src/write_model_prototype/`；F-13 表明关闭不波及它 |
+| REQ-11 | 每圈验收对本圈新增文本做一次性检索 |
+
+**完成定义。** 三份契约全部通过，十条风险全部退休，七个里程碑全部 `已完成`。
+
+## 3. 决定登记
+
+- **D-01 可见性机制：内部包里的抽象能力类型。** 新增包 `src/internal/kernel`（包路径 `fluxionlab/axiom/internal/kernel`），内含一个抽象类型 `Cap` 和唯一的铸造函数 `Cap::mint()`。「模块之外不可调用」的含义定为：该符号有一个类型为 `@kernel.Cap` 的必需参数，或者它的接收者类型的值只能经这样的符号取得。理由：F-2、F-3 表明模块之外既不能导入该包也造不出值，F-5、F-6、F-7 表明它在真实树、两个后端和完整门禁上成立。实测的「模块之外」都是同一 workspace 里的另一个模块；经注册表依赖本模块的情形没有测（发布不在本任务范围），依据是该规则由构建系统按模块判定（F-2 的报错来自求解包关系的阶段）。证据：`evidence/d0/visibility/`、`evidence/d0/slice-gated-constructor/`。被否的替代：(i) 只从根门面撤掉重导出——F-1；(ii) 把句柄类型整个搬进内部包、依靠「未导入的包的类型不能调用方法」——这条规则会连带让 (c) 类钩子收到的句柄失效，超出负责人划的范围，而且该规则在模块内的表现立项时观察到不一致，不作为依据；(iii) 把四个包合并成一个包、用包内私有——改变项目画像的分层。若它错了：G2 的全部关闭要重做。此风险已在立项期退休（R-01）。
+- **D-02 能力值不得外泄。** 任何非内部包的 `.mbti` 中不得出现：返回 `@kernel.Cap` 的函数；类型含 `@kernel.Cap` 的公开字段；函数类型的参数（回调）里出现它；`pub(open)` trait 的方法签名里出现它；对它的 `pub using`。理由与证据：F-4。若它错了：某个加闸符号对模块之外重新可调用，补一处即可，不牵连其它里程碑。
+- **D-03 存储一侧（P-4 的 (a)）按「写方法不可调用」关闭。** `ERStorage` 的每个写方法增加一个 `@kernel.Cap` 参数。写方法的名单是 `storage` 包里经调用图到达契约 1 所列写汇点（`.execute(`，或发出 DML 的 `.query(`）的公开方法，由 M-02 第 1 步机械派生并整组登记，不逐个做语义裁定；立项按方法名初判约 43 个。P-4 (a) 点名的另外三个符号按 Task 做到模块之外不可调用：`Controller.storage` 改为私有字段并另设带能力参数的访问器，`Controller::driver()` 与 `@driver.with_transaction` 增加能力参数，`with_transaction` 同时撤出根门面。`ERStorage` 的两个构造函数、读方法与 `setup` 不加闸，根门面对 `ERStorage` 类型的重导出保留。理由：F-7——句柄经 (c) 类钩子本来就交到应用手里，关来源关不住写；写方法加闸之后，句柄只剩读与建表，从哪里拿到都无害，构造函数加闸不再增加保护。依据：P-4 补充结论三。被否的替代：只关构造函数与 `Controller.storage`——被 F-7 的攻击否定。若它错了（某个写方法没被派生出来）：该方法补一个参数；派生的精度是 R-05。`with_transaction` 加闸之后应用仍可在自带 driver 上自行开事务，按 P-4 补充结论一是已确认的残余（OOS-05）。
+- **D-04 内核跨包管道（P-4 的 (b)）一律加能力参数，成员以 M-02 的归类为准。** 立项时已知的成员：`run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx`、`claim_idempotency_in_tx`、`finish_idempotency_in_tx`、`notify_before_commit_in_tx`、`Scheduler` 的 `propagate*` 与 `initialize_all*`、`ComputationContext::new`、`ComputationContext::set_internal_state`。`ComputationContext` 的其余写方法逐个归类：方法体校验了所写对象是当前属主的目标的，归「由声明驱动的框架写」并保持公开，前提是属主只能来自 schema 声明：`population.md` 3.3 所列的每个定属主位置，以及向这些位置提供 handle 或属主的每条公开路径，都已加闸或钉住。本提交上已知的有：`ComputationContext::new(..., active_owner~)`（人口行 SC-010）与自建 `Scheduler` 运行调用方给的 handle（`Scheduler::new*` 与四个运行方法）由本条加闸；工厂一路与按声明注册一路由 D-11、D-12 钉住。完整的路径集合由 M-02 从 3.3 用命令派生、按行号引用，不以本句的列举为准；任何一条不成立，保留不成立。写不出声明绑定的加闸。
+
+  **「所写对象」与写集（复评 c16，F-17）。** 上一句的「所写对象」指方法直接点名的记录。存储层因这次写另外改动的对象，按谁选定分两种：
+  - **生命周期后果。** 对象与变更种类由 schema 声明确定，调用方只选根记录。例子：删除根行时的 reliance 级联、连接删除、引用方内联外键置空（E2）；根行自身外键列上存放的连接随行删除，即外键放在本实体上、被引用一端存活的关系的连接（复评 c18 执行，`evidence/cycle-19/review-c18/probes-output-native.txt`）。这种对象属于该行的写集，依据须写出（可按种类引用写集表），并写明决定它的声明；它不改变归类，按 P-1 口径 (a) 成立。编译器不对它建模，是 OOS-06。
+  - **对象按声明的种类计，不按语句计**（复评 c18）。一个物理行里存放了哪些声明对象，插入、改写或删除这一行就写了这些对象：实体行存放本实体的一条记录与外键放在本实体上的各关系的连接，连接表的行存放一条连接。写集是这些对象，加上内核为这次写另发语句写的对象，加上不发 SQL 的副作用（大对象载荷、id 序列）。数据库自身不另外写：DDL 的外键约束不带 `ON DELETE` / `ON UPDATE` 动作，也没有触发器。
+  - **调用方选定的值落在属主目标之外。** 例子：经实体补丁写别的关系的外键（E3），按调用方给的键列在宿主实体里建行（E1、E4）。这种对象不因 schema 里有相应的列就算声明了。它是缺陷，按 D-11 (iv)、D-13 (iv) 处置；修复落地之前，相关行的保留以修复为前提。
+
+  理由：P-4 补充结论二、五与 F-10。若它错了：个别方法改判，改动限于该方法的签名与调用点。
+- **D-05 经公开字段带出的 `Controller`（P-4 的 (d)）按「带不出不透明写」关闭，字段保持公开。** `ManagedRuntime.controller` 与 `MigrationHandlerContext.controller` 不改可见性。关闭的含义是：G1 删除、D-03 与 D-04 落地之后，`Controller` 的公开方法里没有一个既不带能力参数、又能不经声明写基础事实；由 M-02 确立：`Controller` 的公开方法中到达写汇点的每一个都在人口文档里逐个归类，不到达写汇点的由汇点追踪排除。理由：`Controller::new` 本身公开，应用自己就持有 `Controller`，字段私有化不增加保护；F-11 表明这两个字段的正当用法是读与派发。依据：P-4 补充结论四。被否的替代：字段私有化并补转发方法。若它错了：改为私有化，影响 `src/facade.mbt` 与迁移引擎构造上下文的十余处。
+- **D-06 G1 的删除清单。** `Controller` 的九个方法（`create_fact`、`create_facts_batch`、`update_fact`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation`、`atomic_increment`、`atomic_compare_and_set`）；`BusinessTransactionScope` 的同名九个；`StorageTransactionScope` 的两个，连同该类型、`Controller::run_in_storage_transaction` 与根门面对它的重导出；`TransactionalAuditContext` 的两个；`ManagedRuntime` 的两个转发。`run_in_business_transaction` 与 `BusinessTransactionScope::dispatch` 及其读方法保留。`register_transactional_audit_callback` 保留，回调成为只读观察者。依据：P-2、P-3 及其补充结论。
+- **D-07 测试支撑入口（P-5）。** 新增内部包 `src/internal/test_support`，内含抽象类型 `TestCap` 与 `TestCap::mint()`。`runtime` 包新增类型 `TestWriter`，只能经 `Controller` 上一个以 `@test_support.TestCap` 为参数的方法取得；它带七个方法，名字与参数同被删除的 `Controller` 直写方法，方法体由原方法原样搬入，不改逻辑。除 `runtime` 包为了写出签名而在主导入块导入 `internal/test_support` 之外，其它包只允许在 `for "test"` 或 `for "wbtest"` 导入块里导入它；这一条由对各 `moon.pkg` 的一次性检索核对。原子写两个方法不进入 `TestWriter`：F-9 表明它们在 `Controller` 上绕过守卫，搬进去等于保留一个已复现的缺陷；用到它们的测试按第二类逐个裁定（试裁见 `evidence/d0/c-class-trial/`）。`README.mbt.md` 的示例一律改为经交互派发。被否的替代：把实现搬进内部包——直写的实现依赖 `Controller` 的私有字段与十余个包内私有函数，搬出去就得把它们都变成公开符号。若它错了（搬移后某个测试必须改断言才能通过）：见 R-04。
+- **D-08 模块之外的对照由验收者用一次性草稿模块完成，不入库。** 做法同 F-5：在临时目录建一个 workspace，成员是本分支的干净克隆与一个外部模块，外部模块里写组合攻击并 `moon check`。理由：P-8 把信任基限于 `.mbti`、编译器与已有门禁；一次性草稿模块用的正是编译器。不为此新增门禁脚本或仓库内的第二个模块。
+- **D-09 登记去向与范围外事项（P-13）。** 缺陷与证伪进 `docs/escaped-defects/`；下列范围外事项记入评审账本（`out-of-scope`），M-07 汇总进 PR 描述：OOS-01 `dispatch_event_source` 不经准入；OOS-02 迁移处理器不透明；OOS-03 (c) 类扩展 trait 与回调参数里的事务连接（可执行原始 SQL）与可写上下文；F-7 的五处句柄在 D-03 之后只剩读与建表；OOS-04 「每事务一行汇总」的审计行没有声明式表达；OOS-05 应用自带 driver 上的原始 SQL；OOS-06 Pass 6 对级联删除、内联外键置空与尾部擦除的建模；OOS-07 项目画像写 7 个子包而树上另有原型包；OOS-08 `ActionWriteContext` 的原子写绕过守卫（F-9 已复现一格，按 P-9 台账记 `open`，修复归第 2 项）。
+- **D-10 工作者的模型放置。** 任务文件把 G2 句柄外露的关闭放在 Claude Fable 5.2 high，理由是它依赖尚未验证的可见性机制。该机制已在立项期验证（R-01），F-6 表明改动是在编译与测试道护航下的机械改写（两条切片共 565 处调用点都由脚本完成），因此 M-03 与 M-04 各步改用 Claude Opus 5.5 high；升级规则不变。各步的放置见第 6 节。
+- **D-11 计算的属主只能来自 schema 声明。** (i) 没有声明的注册入口 `Controller::register_computation` 与 `ComputationRegistry::register_handle` 增加能力参数（切片五之后非测试代码里没有调用方，只剩测试使用；`evidence/d3/01-handle-sources.txt` 第 3 节）。(ii) 调度器的 handle 有三个来源（F-15 的清单）：带能力参数的直接注册、工厂构造、按声明注册（D-12）。后两个来源的属主都在解析时确定一次，此后不再向应用询问。工厂一路经 `ComputationRegistry::build_handle_from_binding`：该函数在调用工厂之前取定声明（绑定目标的副本、状态机 spec 的拥有属性表），交给工厂的是另一份副本；然后读一次工厂返回的 handle 的 `target()`，复制成内核自己持有的值，要求这个值落在声明之内——等于绑定的目标，或者（状态机）是同一记录上由绑定目标的属性与其 spec 声明的 `owned_properties`、`version_property` 组成的属性集的子集——否则报错，`Controller::setup` 与 `build_source_map` 因此失败关闭；通过后返回一个模块私有的包装 handle，调度器经它读到的 `target()` 与 `id()` 是那次读到并校验过的值。(iii) 属主值与用来校验它的声明值都不与模块之外共享可变状态：声明在调用工厂前复制，自报值在钉住时复制，包装的 `target()` 每次返回新拷贝，`ComputationContext::with_owner_scope` 对传入的属主复制后再存；因此传给钩子与应用 handle 的目标值被改动时，上下文里的属主不变。同类位置按 F-15 的三份清单逐处处置，清单在 M-02 第 1 步与 M-04 第 3 步各重新派生一次，新出现的行按同一口径处置；模块之外拿着自己的 handle 还能做什么，由两条检索派生（`evidence/d3/01-handle-sources.txt` 第 7、8 节）：`Scheduler` 的公开方法 8 个，其中构造 2 个、读计数 2 个、运行 handle 的 4 个（`initialize_all`、`initialize_all_with_async_hooks`、`propagate`、`propagate_with_async_hooks`），这 4 个都接收存储句柄与事务，是 D-04 的成员；八份非内部 `.mbti` 里签名含 `&ComputationHandle` 的行（立项草稿切片上 29 行，`01-handle-sources.txt` 第 8 节写的 30 有误；本分支 `0a81e35` 的树上 27 行，见 `population.md` (iii)-5），分为接收 handle、接收工厂、把 handle 交还调用方三组，各组的处置写在同一文件里，M-02 逐行登记；`ComputationContext::new(..., active_owner?)` 同样在 D-04 加闸，`with_owner_scope` 是私有的。(ii)(iii) 是既有缺陷的修复，按缺陷协议登记并交 `red [test-failure]` 转 `green` 的证明，红测试至少包含契约 1 A 类第 (5) 段的后四条与 `with_owner_scope` 的探针。这里的「声明」指解析 handle 时内核从已编译的 schema 读到的值；`Schema::compile` 之后应用仍能改动自己传给 schema 的数组（实测见 `03-declared-target-widened-by-factory.txt` 末段），这是 schema 值的不可变性问题，记为范围外事项 OOS-09。内核自己的测试里靠自报更宽目标写未声明列的两个夹具（F-10）改为声明它们所写的列，按第二类逐个裁定。此后应用能装进来的每个 handle 都对应 schema 里一条计算绑定，它经 `*_owned_*` 方法能写的对象就是该绑定声明的目标，符合 P-1 的口径 (a)。
+
+  (iv) **`target()` 之外的自报值不参与写入授权**（复评 c16；R-07 预登记的分支，由 F-17 的 E4 触发）。
+  - **不变量。** 内核替计算写入属主目标之外的对象时，授权它的绑定参数取自内核从已编译 schema 读到、并已钉住的那条绑定，不取自 handle 或工厂自带的参数，也不取自调用方。本提交上的实例是 `ensure_group_host_by_key`（TR-158）：只有属主对应的 schema 绑定声明了 `auto_create_host`，它才在宿主实体里建行，键列与所写的列等于该绑定 `KeyEquiJoin` 的宿主列；否则失败关闭。
+  - **红测试。** 至少含 F-17 的 E1、E4，以及一条按声明建宿主行仍成功的正对照。按缺陷协议先红后绿。
+  - **同类。** 内建 handle 从绑定里取用、并参与决定写入对象的参数，由 M-02 在计算 handle 实现各行与 `build_computation_handle*` 两行逐个列出；每个参数写明内核是否对照 schema 绑定，没有对照的按本款处置。
+  - **TR-158 的处置。** 归「内核跨包管道」，按 D-04 加闸。理由：`auto_create_host` 只能声明在内建的分组聚合上（`src/core/compile.mbt:1436`–`:1500`），模块之外没有任何正当的调用方；它公开只因为 `computations` 包要调用它，这正是 P-4 (b) 的情形。只加闸关不住 E4，所以上面的不变量同样要成立：加闸管模块之外，不变量管内核自己的调用。
+
+  理由与证据：F-10、F-17。依据：P-4 补充结论五。被否的替代：把 `ComputationContext` 的写方法全部加闸——会去掉已声明的自定义计算经上下文写其目标的能力；归 (c) 只登记——负责人已否。若它错了（还有别的途径让属主脱离声明，或还有别的自报值参与写入授权）：M-02 对 `Scheduler`、注册表与 `ComputationHandle` 各方法的返回值在调度器里的用途逐个归类时会列出，补闸该途径或把该值一并钉住。
+- **D-12 异步计算的定义必须对应 schema 里的计算绑定。** 做法：异步引擎不再调用加闸的注册入口，改为把 handle 交给一个公开、不带能力参数的入口 `Controller::register_declared_computation`；这个入口不信任交来的任何东西，解析 handle 时读一次它的目标与 id，要求 schema 里有一条目标的规范键相同、且带 `async_config` 的计算绑定，通过后与工厂一路同样钉住，否则 `setup` 失败关闭。引擎在 `register` 时复制定义里的目标自己持有；`handle_async_return` 在应用结果之前再对照一次 schema，因为引擎可以不经挂接就被要求应用结果。公开入口与补充结论五不冲突的理由：它能装进调度器的只有 schema 已声明目标的计算。「对应」的范围是目标与异步标记；定义自带的任务表名、id 与绑定的对照，以及引擎写任务表的公开函数（`complete_task_as_worker`、`cleanup_async_tasks`、`invalidate_unapplied_tasks`），进 M-02 的人口逐行归类。新增的四行公开符号（`register_declared_computation`、`register_declared_handle`、`schema_declares_async_computation_on`、`ComputationTarget::owned_copy`）各在人口文档里有一行。理由与证据：F-15。依据：P-4 补充结论六。被否的替代：给引擎的 `register`、`attach` 加闸——去掉应用定义异步计算的能力，负责人已否；归 (c) 登记——负责人已否。若它错了（还有内核公开函数替调用方调用加闸符号）：契约 1 的 B (7) 在每个加闸步之后重新派生铸造点清单，会列出它。
+- **D-13 计算的输出只能改动它声明的目标。** (i) 记录补丁里的硬删除属性不再豁免：目标属性里列了 `_isDeleted_` 的计算才能经补丁硬删除宿主行，按缺陷协议先红后绿；替计算硬删除宿主行的函数 `hard_delete_host_in_tx` 只有两个调用点（`evidence/d3/08-cap-positions-and-hard-delete-callers.txt`），一个是记录补丁（即本条），另一个是单属性目标本身就是 `_isDeleted_` 的值输出，目标即声明；受影响的 1 个既有测试改为声明它，按第二类裁定。(ii) 异步结果的 `EntityRecords`、`RelationLinks` 已受属主校验约束，M-02 各记一行并写明依据。(iii) 事件通道（`ComputationOutput::Mutations`、`SyncMutations`、异步回写的 `Mutations`）的处置在立项期没有定出规则，见 R-10。
+
+  (iv) **实体属主不写别的关系的连接**（复评 c16，F-17 的 E3）。
+  - **不变量。** 实体属主写本实体的行时，补丁不得写入属主声明目标之外的关系的连接；外键放在该实体上的关系也一样。被写的关系没有绑定、或是另一条计算的声明目标，都失败关闭。适用于实体属主的创建、更新、按键 upsert，以及把实体记录交给内核写入的输出（如 `SyncEntityRecords`）。
+  - **依据。** 关系是独立的目标种类；连接表布局下实体属主本来就写不了这些连接，写入权限不随布局而变。另据 P-4 补充结论七。这一条不需要新的范围判定。
+  - **全树证据。** 拒绝全部内联外键属性后，原生 840 个既有测试全部通过（F-17）。
+  - **红测试与范围。** 红测试至少含 E3 的两种情形，以及两条正对照：一条只写本实体的列；另一条由以该关系为声明目标的计算写同一条内联外键关系，仍然成功，证明合法的写法还在。按缺陷协议先红后绿。更新、按键 upsert 与 `SyncEntityRecords` 各有一条红测试，因为本次只执行了创建。删除时的级联不属本款，见 D-04「所写对象与写集」。
+
+  理由与证据：F-16、F-17。依据：P-4 补充结论七。若它错了（还有别的输出通道）：M-02 对 `ComputationOutput`、`AsyncComputeOutcome`、`AsyncReturnApplyResult` 的每个变体各记一行，逐个归类时会列出。
+- **D-14 删除写面后失去写者的内部状态，随最后一个读者所在的步一并删除。** M-01 第 4 步删掉业务事务作用域上的两个原子写方法后，作用域的私有字段 `tx_baseline_snapshots` 没有写者了，只剩初始化、`update_fact` 与 `delete_fact` 里的读取、保存点的复制恢复与清空；`with_savepoint` 的文档注释和一个测试块的名字（`src/` 中含 "restores tx_baseline_snapshots" 的那一个）还在描述它（`evidence/cycle-5/04-scope-baseline-state-without-writers.txt`，第 5 圈验收记录的不阻塞记录）。处置：M-06 删除 `BusinessTransactionScope` 的 `update_fact`、`delete_fact` 的那一步，同时删除这个字段及其保存点处理、改正文档注释、把测试块改名为它实际断言的内容；该测试块按第二类裁定。同一口径适用于后续各步：一个内部状态因本任务的删除而没有写者或没有读者时，在使它失去最后一个使用者的那一步删除，不留到文档收尾。理由：没有写者的状态连同描述它的注释与测试名是错误的说明，留在树里会被当成仍然有效的机制。依据：任务文件 P-15（主 agent 代定，架构正确优先）；验收者在第 5 圈提请写入设计。若它错了（某个状态另有测试之外的读者）：编译器会在删除时报出，按报出的位置处理。
+- **D-15 `Controller::read_replica_driver` 与 `Controller::driver()` 同样关闭。** 它交出 Controller 持有的只读副本 driver（`src/runtime/controller.mbt:1145`，`src/runtime/pkg.generated.mbti:407`），经它可以执行原始 SQL，而副本 driver 可以就是主库的 driver。D-03 按任务文件 P-4 (a) 的点名关闭了 `driver()`，没有提到这个同形的访问器。处置：M-03 给它加 `@kernel.Cap` 参数，与 `driver()` 在同一步；人口文档里它归「本项关闭」。理由：D-05 要求经公开字段带出的 Controller 带不出不透明写；拿到一个不是自己构造的 Controller 的代码（迁移处理器、受管运行时的使用者）经这个访问器拿到的 driver 不是 OOS-05 所说「应用自己开的 driver」，留着它等于把 `driver()` 的关闭绕开。依据：任务文件 P-15（主 agent 代定）；M-02 第 3 步工作者的问题。被否的替代：归 OOS-05——那一条登记的是应用自带 driver 的残余，不覆盖经内核对象转手的 driver。若它错了（内核之外的包需要读它）：编译器在加闸时报出调用点，内核内的调用方铸造能力，其余按 M-02 的归类处理。`set_read_replica_driver` 不交出句柄，不在本决定之内。
+- **D-16 大对象载荷是基础事实的值；经内核对象交出的可改动载荷的存储属于本项的写面。** 声明为 `ExternalBlobRef` 的列在行里只存描述符，内容存在 `ExternalBlobStore` 里；内核在创建与更新时 `put`，自己不解引用描述符。复评 c10 实测：`Controller::blob_store()` 交出内核自建的存储，对它 `delete` 删掉了一条基础事实的载荷，行里的描述符不变，没有事件、没有守卫、不在事务里（`evidence/cycle-11/review-c10/verification.txt` 第 6 节）。裁定：(i) 载荷是这一列的值的一部分，改动或删除载荷就是写基础事实，`ExternalBlobStore` 的 `put` 与 `delete` 进入契约 1 的汇点集。(ii) 经内核对象拿到存储的三个访问器 `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store` 是 P-4 (a) 同类的句柄外露，归「本项关闭」，处置为加闸，与存储一侧同在 M-03；这与存储是内核自建的还是应用传入的无关，理由同 D-15——拿到一个不是自己构造的 `Controller` 或 `ERStorage` 的代码不应经它改动载荷，而 D-03「句柄只剩读与建表」的前提也要求 `ERStorage` 不再交出可写的存储。(iii) 模块之外读取载荷的能力保留：加闸的同时提供一个按描述符取载荷的只读入口，不交出存储本身；入口的签名在 M-03 定，按缺陷协议先交红测试（以复评 c10 的探针为准）再修。(iv) 应用自己构造并传入的存储实例，应用手里本来就有引用，属与 OOS-05 同理的残余，登记为 OOS-12。(v) `Controller::set_blob_store`、`ERStorage::set_blob_store` 由契约 1 的「改绑」一条成行，M-02 归类时把「替换存储会使既有描述符经内核解析不到载荷」写进依据（复评 c10 续答实测，`evidence/cycle-12/review-c10-reply/verification.txt` 第 2 节）。`ERStorage::with_blob_store`（HX-081）不在此列：它围绕调用方自己的存储新建一个 `ERStorage`，不改绑内核持有的对象，内核的描述符照旧经内核的存储解析；HX-081 已锁定的依据不加这句（复评 c10 续答修订 (v)，原文见 `481450d`）。依据：任务文件 P-15（主 agent 代定）；账本 N-16（复评 c10 指定由主 agent 在 M-02 第 4 步验收之前定出）。被否的替代：整体登记为范围外——载荷的删除是对基础事实内容的不透明写，登记不关与本项的目标相反；只给访问器加闸而不给只读入口——内核不解引用描述符，应用会失去读取内核自建存储里载荷的唯一途径。若它错了（只读入口不足以覆盖既有用法）：M-03 加闸时编译器报出全部调用点，逐处判断它需要的是读还是写。本决定给 M-03 增加的工作已由复评 c14 计入 M-03（第 (3) 步，4 圈）。复评 c14 核对 (ii) 与 D-17 (i) 的关系：二者都符合契约 1 B 类「取哪一种」一条，`Controller::blob_store` 有测试调用方，加闸不变。
+- **D-17 改绑内核所持句柄的三个公开方法的处置。** (i) `Controller::set_blob_store` 与 `ERStorage::set_blob_store` 删除，大对象存储只在构造时绑定（`Controller::new(blob_store~)`、`new_managed_controller(blob_store~)`、`ERStorage::new(blob_store~)`、`ERStorage::with_blob_store`）。事实：前者没有非测试调用方，测试与 README 里也没有调用；后者的调用方只有前者（`src/runtime/controller.mbt:1166`）。理由：构造之后替换存储会使既有描述符经内核解析不到载荷（复评 c10 续答的探针，`evidence/cycle-12/review-c10-reply/`），按 D-16 (i) 这是不经声明改动基础事实的值；加闸会在内核里留下一个没有任何调用方的改绑能力，改为私有同理。删除与 D-16 的三个访问器同在 M-03。(ii) `Controller::set_read_replica_driver` 不属于本项的写面，登记为 OOS-13，本项不改动它。事实：内核只经副本 driver 读——字段的非测试读取点只有 `src/runtime/controller.mbt:3850`，在计划为只读查询且路由到副本时把它交给只读派发；访问器 `read_replica_driver()` 已按 D-15 加闸。替换它改变的是只读查询读到哪里，不写任何东西；这与 OOS-09、OOS-11 同族（内核对象构造之后仍可变）。依据：任务文件 P-15（主 agent 代定）；M-02 第 5 步工作者的问题；第 12 圈验收记录要求此类判定先由主 agent 登记。被否的替代：(i) 加闸——见上；(ii) 一并删除 `set_read_replica_driver`——它不是写入口，删除它不是任何一条编号要求的验收条件所需，按范围规则登记而不在本项处理。若它错了：(i) 删除时编译器报出遗漏的调用方，按报出的位置判断它需要的是构造时绑定还是别的；(ii) 若归类时发现内核经副本 driver 有写路径，该行改归本项关闭并按 (i) 的口径处置。
+- **D-18 读方法里的事务级会话设置不属于本项的写面。** `ERStorage` 的六个读方法 `find`、`find_in_tx`、`find_one`、`find_one_in_tx`、`find_page`、`find_page_in_tx`（人口 3.7 的 SN-001–SN-006）进入人口，是因为在 PostgreSQL 上、调用方传了 `iterative_scan` 时，它们在查询之前经 `.execute(` 发一条 `SET LOCAL hnsw.iterative_scan`（`src/storage/er_storage.mbt:2531`–`:2538`、`src/storage/rich_queries.mbt:1618`–`:1624`）。裁定：这条语句不写基础事实，也不写宿主状态——它只在当前事务内生效，事务结束即失效，不留下任何持久化的改动；语句文本由类型化的枚举 `HnswIterativeScan` 经 `hnsw_iterative_scan_sql` 生成，调用方给不了 SQL 文本。因此这六个方法不属于本项的写面，登记为 OOS-14，本项不改动它们；这与 D-03「读方法与 setup 不加闸」一致，不改 D-03。本决定只管这六行的范围；`ERStorage::setup`（SN-007）发的是 DDL，不在本决定之内，由 M-02 按既有决定归类。依据：任务文件 P-15（主 agent 代定）；M-02 第 6 步工作者的问题。被否的替代：归「由声明驱动的框架写」并写「写集为空」——它不是写，套进一个写的类别会让该类别的定义失去判别力。若它错了（发现这条语句的文本可由调用方控制，或设置会越出事务）：该路径是一处原始 SQL 写面，六行改归本项关闭，处置另定。本决定与 D-17 由复评 c14 核对事实与程序后认可（账本 N-17，`evidence/cycle-15/review-c14/verification.txt` 第 3 节）。
+- **D-19 替计算写入的授权规则只有一处推导，并由可复跑的检查证明（复评 c20，账本 N-26）。** 本条规定要成立的性质与证明义务，不规定实现；它不改变 D-04、D-11、D-13 要强制的内容，只把它们的证明从逐行读方法体改为一处规则加两项可复跑的检查。
+  - **不变量。**
+    - 内核替计算写入时，写请求里由调用方或 handle 选定的部分须落在允许集之内。这些部分是：写哪个实体或关系、写哪些列（含内联外键列与 `_isDeleted_`）、在宿主实体里按哪些键列建行、写哪个全局键。
+    - 允许集由钉住的、取自已编译 schema 的那条绑定求出（D-11 (iii)、(iv)）。求允许集的逻辑只在一个声明里，即单一权威。
+    - 每个替计算写入的写汇点调用，之前都经过这条规则判定，判不过的失败关闭。
+    - 生命周期后果不在请求里，由 schema 决定，按 D-04「所写对象与写集」引用附录 F，不经这条规则。
+  - **证明义务。**
+    - **P1（结构，命令）。**
+      - 从计算执行的全部入口向下求可达。入口包括：内建 handle 的实现、应用的 handle、调度器应用输出的函数、异步引擎应用结果的函数、迁移给上下文定属主的位置、外部过程引擎推进围栏的路径。
+      - **应用的 handle 怎么入图（续答 c20）。** 应用代码不在 `src` 里，它能到达的，就是 `ComputationHandle` 的方法收到的值上的公开 API。本提交上这就是 `ComputationContext` 的全部公开方法：
+        - 由 `src/runtime/pkg.generated.mbti` 检索给出，本提交 33 行。若 trait 签名以后多了带写方法的参数类型，一并列入。
+        - 它们作为一组入口，结果并入 P1 的输出，不单列为参考。
+        - handle 返回的输出已由调度器应用输出的函数作入口覆盖。
+      - 遇到调用上述规则的声明即停，这些声明即「写声明」。
+      - 到达而又含写汇点、却不是写声明、也不在下面的排除表里的声明为 0。
+      - **排除表（复评 c23）。** 入口取整个函数，所以迁移组会一直报出迁移引擎自己的写：迁移锁的心跳、运行状态表、身份索引与约束的 DDL 等（M-02 第 8 步的输出里，`src/migration` 的 21 个报出都只由迁移组到达，`evidence/cycle-22/p1-output.txt`）。它们不是替计算写入，调不调用规则都不对，不排除就达不到「为 0」。
+        - 一个报出的声明进入排除表，须在 M-04 第 (2a) 步的事实表里写明：它写的对象（表、行、列）；对象由谁选定；它是哪一行人口的写，或者为什么不属于任何一行。验收者对照源码逐行核对，与其余事实同样独立。
+        - 排除表是 P1 命令的一个固定输入，按声明名列出，命令输出被排除的每一行及其理由在事实表中的位置。
+        - 不得按名字或文件排除。例如 `clear_computation_internal_cache_in_tx` 在迁移里，却删的是 `_RealDictionary_` 表里计算的内部状态（`src/migration/recompute_executor.mbt:1743` 起），是不是替计算写入要读了才知道。
+        - **沿用条件。** 排除的理由读的是第 (2a) 步提交上的代码。M-04 第 (7) 步重跑 P1 时，被排除的声明只有声明体自该提交以来逐字未变（删去能力实参与能力参数之后，判据同 M-07 第 (2) 步的沿用判定），才沿用排除；否则在第 (7) 步重读。
+        - 回测不变：按一份只含明显簿记与 DDL 的临时排除表过滤之后，回测的 9 个仍全部报出（`evidence/cycle-24/review-c23/p1-provisional-exclusion.txt`）。
+      - 由一条可复跑的命令给出，在 M-04 末的提交上运行。`evidence/cycle-21/review-c20/p1_backtest.py` 是这条命令在本提交上的写法，入口按上面补全，检查名换成规则名。
+    - **P2（行为，探针）。** 规则的红转绿探针至少包含契约 1 A 类第 (5)–(8) 段，以及上面每一种由调用方选定的部分各一条红测试和一条正对照（按声明写入仍成功）。
+  - **回测（判别力）。** 在本提交上，把「规则」换成现有的 5 个属主检查跑 P1（F-18，`p1-backtest-output.txt`）：
+    - 报出 9 个，含 E1、E4 与 F-16 的位置；
+    - 带属主检查的 12 个是停止点，不报。
+    - P1 报不出的是 E3：它在停止点里，检查存在、只是不看内联外键列。这一类由 P2 的「列」一条覆盖。
+    - 第 16 圈卡片 1 与第 18 圈卡片 2 是生命周期后果，不在请求里，由附录 F 及其穷尽判据覆盖，已锁定。
+    - 六处历史发现都有一项覆盖。
+  - **对归类的作用。** 计算族保留行的依据引用 P1 的输出行、P2 的探针编号与附录 F 的行（契约 1 C 类「计算族保留行的依据」），各行只在命令给出的事实上不同，可按孪生行计。
+  - **理由。** 「实际写入宽于守卫或依据所指」已累计七处，c16 起两次返工都出在这一机制上。逐行读方法体在首验拦不住它；任务文件「复现与结构性修改」要求重复推导改为单一权威、可独立确定的结构性质用判定器机检。
+  - **依据。** P-4 补充结论五、七；任务文件 P-16。
+  - **被否的替代。**
+    - 维持逐方法检查、逐行裁定：不消除这一机制，每个保留行仍要读方法体。
+    - 在存储层统一检查：存储层不知道当前属主，`ERStorage` 的写方法也被交互与框架写调用。
+  - **若它错了。** 某个内建计算有合法的写落在允许集之外、又不是生命周期后果：按 R-11 的分支处理。
+
+## 4. 风险清单
+
+| 编号 | 不确定的量 | 依赖它的决定 | 消除方式与分支 | 状态 |
+|---|---|---|---|---|
+| R-01 | 工具链是否有「对本模块其它包可见、对模块之外不可见」的机制，且在真实树、两个后端和完整门禁上成立 | D-01、D-03、D-04、D-07 | 立项期义务。玩具模块正反对照、真实树上的组合攻击与钩子攻击对照、两条全树切片的完整门禁（F-2 至 F-7） | 已退休 |
+| R-02 | 现有声明能否替代审计回调的同事务写 | D-06 中审计两个方法的处置 | 立项期义务（P-3）。结论为不能完整替代，已交回负责人并得到「仍关闭、缺口另立任务」的决定（F-12） | 已退休 |
+| R-03 | H-1 至 H-4 其余 36 格的结论 | D-07 中原子写不进入 `TestWriter`；REQ-06 是否适用 | M-01 第 1–3 步。分支：H-3 复现→M-06 按 P-7 (a) 实现并交红转绿证明；H-3 证伪→REQ-06 不适用，台账记 `refuted`。H-2、H-4 无论结论如何，所在写面都按 D-06 删除，复现的按 P-13 的形态留证；`ActionWriteContext` 上复现的格子按 P-9 记 `open` | 已退休（第 5 圈，M-01 完成：42 格全部复现；H-3 走 M-06 分支，`evidence/cycle-5/acceptance/03-probes-baseline-and-head.txt`） |
+| R-04 | `TestWriter` 搬移后，既有测试能否只替换调用、不改别处就通过 | D-07 | M-05 第 1 步在 `runtime` 包的测试上先跑通。分支：出现必须改别处的测试→该测试转入第二类逐个裁定；同一原因超过 5 个→提请复评 | 开放 |
+| R-05 | 人口派生的精度：汇点追踪脚本不识别 `impl … with` 的方法边界，`.query(` 里的 DML 只粗查，经闭包传递的调用看不出 | 契约 1 的 B 类覆盖 | M-02 第 1 步。做法：汇点调用点以 `rg` 对汇点名的原始输出逐条归到所在函数并人工核对边界；另从八份 `.mbti` 反向列出签名里出现句柄类型的全部公开符号，两路对照。分支：两路不一致的成员补入人口并重跑 | 已退休（第 25 圈：M-02 已完成，收口提交上派生复跑 162 段与第 23 圈逐段相同） |
+| R-06 | 第二类测试的数量与单个裁定成本。立项按划分规则在基线上估得约 100 个单元（`Controller` 与受管运行时 55，事务作用域 27，审计回调 14，原子写 4），接收者按变量名近似；试裁了 5 组断言（`evidence/d0/c-class-trial/`），一个单元里常有多组需要裁定的断言 | 契约 3 的 C 类；M-05、M-06 的步数 | M-01 第 4 步交原子写两个文件的全部裁定作校准；M-05 与 M-06 的第 1 步由编译器报错取得精确人口并套用划分规则。分支：第二类单元数超过 150→提请复评修正 `C` | 开放 |
+| R-07 | (b) 类加闸的调用点规模；`ComputationContext` 十七个写方法逐个归类的结果；D-11 的目标校验波及的既有夹具能否在不削弱断言的前提下改成如实声明（立项实测：两个夹具，一个补一行声明即通过，另一个还要改夹具，见 F-10；D-12 不波及既有异步测试，D-13 (i) 波及 1 个测试，见 F-15、F-16） | D-04、D-11、D-12、D-13；M-04 的步数 | M-02 归类给出名单；M-04 第 1 步实测调用点。分支：归类为加闸的方法在内核之外的包的测试回调里被用作被测对象→转入第二类裁定；出现状态机之外的自报目标宽于绑定目标的情形→逐种写明它由哪条声明推出，写不出的按缺陷处理；出现 `target()` 之外的自报值参与写入授权→与属主同样钉住并补对照（复评 c16：已触发，`auto_create_host` 与 `KeyEquiJoin`，F-17 的 E4，处置为 D-11 (iv)）；第二个夹具改写后必须改断言才能通过→提请复评；异步定义自带的任务表名或 id 与 schema 记录的表同名，或与对应绑定的 `async_config` 不一致→在 M-04 第 4 步按失败关闭处理并补对照（立项期未做实验，D-12） | 开放 |
+| R-10 | 事件通道的规则：handle 经 `Mutations` 一类输出交给内核的事件，按什么判据才算「只改动声明的目标」。立项试过「事件的记录等于目标的记录」，被 36 个测试证伪（F-16） | D-13 (iii)；M-04 的步数 | M-04 第 (2b) 步（复评 c20 指定在 M-02 第 10 步，复评 c23 移入 M-04）读清三个事件变体：内建计算在哪些情形下报告别的记录的事件，以及每种事件能经哪些钩子（发件箱、定时触发、外部过程）引起框架表的写；M-04 第 5 步提出判据并在全树上运行。分支：存在一条全树通过、且能拒绝伪造事件对照的判据→按它实现并交红转绿证明；判据需要改写内建计算才能通过→提请复评；读下来事件只驱动下游重算、不构成对任何存储对象的写→在 M-04 第 (2b) 步的事实表里写明，归类在 M-04 末的裁定步按契约 1 的 C 类独立裁定（复评 c23 由「在 M-02 归为保留」改） | 开放 |
+| R-11 | D-19 的允许集是否装得下内建计算的全部合法写：有没有内建计算按声明合法地写了绑定目标之外、又不属生命周期后果的对象（复评 c20 登记；F-17 的 E3 全树证据表明内联外键这一类没有，其余类未查） | D-19；M-04 的步数 | M-02 第 8 步给出写声明清单，M-04 第 (2a) 步给出各声明的请求种类（复评 c23 由 M-02 第 9 步移入）；M-04 第 (6) 步实现规则后在全树上运行。分支：全树通过→按 D-19 交 P1、P2；有测试因合法写被拒→逐种写明它由哪条声明推出，能推出的并入允许集的求法，推不出的按缺陷处理；需要改写内建计算才能通过→提请复评 | 开放 |
+| R-08 | 根门面撤掉 `with_transaction`、`StorageTransactionScope` 的重导出、`Controller` 少了直写方法之后，`README.mbt.md` 的可执行示例与文档句子要改多少 | REQ-08；M-07 的步数 | M-07 第 1 步以编译器对 `README.mbt.md` 的报错与对文档的一次性检索取数 | 开放 |
+| R-09 | 存储写方法加闸的调用点规模：立项测了约 43 个方法中的 2 个，共 447 处，几乎全在测试里；其余未测 | D-03；M-03 的步数 | M-03 第 1 步用 F-6 切片二的编译器驱动脚本实测。分支：反向还原后与基线不同的测试文件转入第二类；这类文件超过 10 个→提请复评 | 开放 |
+
+## 5. 验收契约
+
+### 契约 1：交互之外不再有内核提供的不透明基础事实写入口（核心目标 1）
+
+- **人口的权威来源。** `moon info` 生成的八份非内部 `pkg.generated.mbti`（公开符号全集）与 `src/**` 中不以 `_test.mbt`、`_wbtest.mbt` 结尾的源码（调用关系）。写汇点为：`ERStorage` 的写方法（名单从 `src/storage/pkg.generated.mbti` 取并写进人口文档）、`src/runtime/row_insert.mbt` 的五个助手、`driver` 与 `storage` 两个包之外的 `.execute(`、含 DML 的 `.query(`。人口成员有四种行：从汇点调用点追到的公开符号——从每个调用点的所在声明沿引用关系向上求闭包，闭包穿过公开声明继续、跨包继续，闭包里每个公开声明各成一行（REQ-01「全部公开符号」取字面；遇到第一个公开符号即停的读法会删掉 Task 点名的成员，如 `ManagedRuntime::create_fact`、`reserve_sequence_range`，不采用，复评 c6，`evidence/cycle-7/review-c6/verification.txt` 第 1 节）；签名里交出句柄的公开符号、公开字段与开放 trait 方法——句柄类型是 `ERStorage`、事务连接、driver、可写上下文，再对公开包装类型闭合：某个公开类型的公开可读字段或枚举变体的载荷在值的位置（任何函数类型之外，含 `Option`、`Array` 等包装）持有集合内的类型，该类型并入集合，迭代到不动点；`Controller` 按 D-05 不并入，它的公开方法在汇点追踪里逐个成行，`Controller.storage` 单独成行（第 6 圈卡片 1；本树上的不动点是基础类型加 `AsyncReturnContext`、`AsyncCleanupHookContext`，同上第 3 节）；内核代为调用加闸符号、代为决定写入对象的位置——`Cap::mint()` 的每个非测试调用点、调度器 handle 的每个来源、给计算上下文定属主的每个位置，各由一条检索命令派生（F-15）；计算把结果交给内核应用的每个输出变体（`ComputationOutput`、`AsyncComputeOutcome`、`AsyncReturnApplyResult`）。
+- **汇点集与句柄基础集按派生定义（复评 c10）。** 上一条列举的写汇点与基础句柄类型是立项时手列的。第 6 圈卡片 1、第 9 圈卡片 3，以及本次复评查到的大对象存储，都出在这一点上（`evidence/cycle-11/review-c10/verification.txt` 第 3–7 节）。自本次复评起，两者按下列定义取得，人口文档第 0 节写出派生命令与结果：
+  - **汇点集**：内核里改动持久化的基础事实数据的全部调用。
+    - 除 S1–S4 外，九份 `.mbti` 中的每个开放 trait 逐个列出，写明它能否改动持久化数据。能的，其改动方法的非测试调用点进入汇点集。
+    - 本提交上至少有 `ExternalBlobStore` 的 `put`、`delete`。基础事实列在 `ExternalBlobRef` 存储形态下只存描述符，载荷只在大对象存储里，内核不解引用（同上第 6 节）。
+  - **句柄基础集**由两部分组成：
+    - 上一条中能改动持久化数据的 trait 及其公开实现；
+    - 3.1 各行的接收者类型，即有方法到达汇点的类型。
+  - **排除。** `Controller` 按 D-05 排除。其余类型要排除，须写出与 D-05 同形的理由：
+    - 它在九份 `.mbti` 里的每个交出位置都由命令列出，含返回值、公开字段、回调参数；
+    - 经这些位置拿到的对象，其写只能经该类型已成行的方法；
+    - 这些行的依据考虑了经这些位置拿到的内核持有的实例。
+  - **闭合。** 基础集再对公开包装类型闭合，到不动点。
+  - **范围判定。** 大对象存储的载荷算不算本项的基础事实写，是范围判定，由主 agent 依 P-15 在归类这些行之前定出并登记。这一判定不影响这些行进入人口。
+  - **写能力的判定口径（复评 c10 续答）。** 开放 trait 的方法经实现方自身持有的状态，或经参数里句柄基础集的类型，能改动持久化的基础事实数据，即为「能」。理由：
+    - 上面句柄基础集的第二部分取 3.1 的接收者类型，不区分写经 `Self` 还是经参数。42 个内建计算 handle 实现就是只经参数 `ComputationContext` 到达汇点的。
+    - trait 一侧若只认经 `Self` 的写，实现同一 trait 的类型会因闭包看不看得见而一进一出。
+    - 人口宁可多收；持有它是否就能写，由归类判定。
+    - **两种「能」分开处理。**
+      - 只经参数能写的 trait，只进入句柄基础集，不给汇点集增加调用点。它的写落在参数类型自己的汇点上，已由 S1–S5 追踪。内核把句柄交给实现方的位置，是开放 trait 方法参数的交出行。
+      - 经 `Self` 能写的 trait，其改动方法的调用点按上面「汇点集」一条进入汇点集。
+  - **改绑（复评 c10 续答）。** 非测试代码中对字段的赋值，字段的声明类型含句柄基础集的类型，且公开调用方能借它把一个已经绑定的句柄换掉，即为改绑点。
+    - 换上的值是调用方给的还是内核新建的，不影响判定。实测中换上的就是内核新建的空存储（`set_blob_store(None)`）。
+    - 改绑点的所在声明，沿引用闭包到的公开符号各成一行；已在人口里的标在原行。
+    - 理由：替换内核对象持有的可写句柄，会改变内核此后经它写入或解析基础事实值的去处。实测 `Controller::set_blob_store` 使既有描述符经内核解析不到载荷（`evidence/cycle-12/review-c10-reply/verification.txt` 第 1、2 节）。
+    - 不算改绑的赋值，各须写明为什么换掉也不丢基础事实值。本提交上有三处：
+      - `ERStorage::ensure_blob_store` 只在未绑定时赋值，不换掉已绑定的存储（`src/storage/blob_store.mbt:473`–`:483`）；
+      - `ensure_scheduler`、`reset_scheduler` 换掉的调度器由内核按注册表重建，调度器不持有基础事实值；改路由不改写集，见 OOS-11。
+    - 往集合里登记钩子不是改绑：登记的对象收到句柄的位置，已是开放 trait 方法参数的交出行。
+- **信任基。** `.mbti`、MoonBit 编译器、`scripts/ci.sh`。
+- **未知即失败。** 汇点调用点没有落在任何一行的、成员没有归类的、归类理由写不出声明与写集来源的，都使契约失败。
+- **残余容忍。** 0（P-8）。
+- **B 类：覆盖与关闭形态。** (1) 汇点调用点的 `rg` 原始输出条数等于人口文档中登记的调用点条数。
+  - **处置。** 每个「本项关闭」行的归类栏写明处置，取「删除」「改为私有」「加闸」「保留」之一，可由一条命令按处置提取（复评 c10；第 10 圈验收记录「不阻塞的记录」第 2 条）。
+    - **取哪一种（复评 c14，统一 D-03、D-16 (ii)、D-17 (i)）：**
+      - 删除：决定去掉这项能力本身（P-2、D-06），或该符号在全仓没有任何调用方——测试与可执行文档里的调用也算，同样处置为删除的符号对它的调用不算（D-17 (i)：`ERStorage::set_blob_store` 只被 `Controller::set_blob_store` 调用）；
+      - 改为私有：决定点名的（D-03 的 `Controller.storage`）；
+      - 加闸：其余按 P-4 关闭为「模块之外不可调用」的符号；
+      - 保留：见 (3a)。
+    - 理由：P-4 的判据是模块之外能否调用，加闸已经做到。一个有调用方的符号在模块内承担一个角色，它的可见性按角色定，不按当前调用点落在哪个包定：`ERStorage` 的写方法是内核各包组合事务写入所用的存储原语，非事务形式与 `_in_tx` 形式同属一族，其中 25 个 `_in_tx` 形式有 22 个被别的内核包调用。所以只被测试调用、或只被同包调用，都不把加闸改成删除或改为私有；没有任何调用方的符号没有角色，留着它（即使加闸）只是保留一项没有用途的能力。本提交上 79 个「本项关闭」行都符合这一条（`evidence/cycle-15/review-c14/verification.txt` 第 4 节）。
+  - (2) 处置为删除或改为私有的成员（如 G1 的方法、`Controller.storage` 字段）在八份 `.mbti` 中检索不到。
+  - (3) 处置为加闸的成员在 `.mbti` 中的签名含 `@kernel.Cap`；`TestWriter` 的取得方法含 `@test_support.TestCap`。
+  - (3a) 处置为保留的成员，指符号保留、它交出的写由别的行的关闭消除的那些。要求：
+    - 依据列出的每个前提行都是处置为删除、改为私有或加闸的「本项关闭」行，并在同一提交上通过 (2) 或 (3)；
+    - 该成员本身不删除、不加闸，签名与依据所引的决定一致；
+    - 归类结论在处置清单写明的裁定步（前提落地的里程碑末）作为带前提的行重新裁定（复评 c20；原为 M-07 第 (2) 步）。
+  - (2)(3)(3a) 在各里程碑只核对处置或前提在该里程碑落地的行，M-07 终验时对全部「本项关闭」行核对。
+  - (4) D-02 的五种泄漏形态在八份 `.mbti` 中检索为 0，对 `@test_support.TestCap` 与由它换来的 `TestWriter` 同样。(5) `git diff e225a67..HEAD -- 'src/**/pkg.generated.mbti' src/pkg.generated.mbti` 中新增的每一行 `pub` 都在人口文档里有一行说明。(6) 除 `runtime` 外没有包在主导入块导入 `internal/test_support`。(7) 代调用方调用加闸符号的形态。本检查只管条数与机械分流：非测试、非内部包里 `Cap::mint()` 的每个调用点都是人口文档里的一行，条数与检索的原始输出相等；从每个调用点沿调用关系上溯到最近的公开且不带能力参数的函数（所在函数自身带能力参数的到此为止），这些函数各是人口文档里的一行；`@kernel.Cap` 在非测试、非内部包里除调用实参与函数参数声明之外的出现为 0（字段、局部绑定、闭包捕获都会让铸造不出现在调用点清单里；草稿切片上是 5 行参数声明、其余 0，`evidence/d3/08-cap-positions-and-hard-delete-callers.txt`）。上溯到的每个公开函数是否把调用方选定的写入对象转交给了加闸符号，是语义裁定，走 C 类：按 P-1 的口径 (a)，被写的对象必须来自 schema 声明或在调用加闸符号之前对照过声明，判不过的为缺陷。同一检查覆盖 F-15 的另两份清单：调度器 handle 的来源与给上下文定属主的位置，各自的检索命令与条数写在人口文档里，条数与原始输出相等。
+- **A 类：模块之外的对照。** 按 D-08，外部模块中的八段攻击全部失败，前四段是 `moon check` 失败且报错位置在攻击者的代码里：(1) F-5 的组合直写（自造句柄、自开 driver、`with_transaction`、`create_in_tx`）；(2) F-7 的钩子攻击（实现 `SetupAcceptanceHook` 取得句柄后调写方法），对 `ERStorage` 的每个写方法各写一个调用；(3) 经 `Controller` 的公开字段或方法取存储句柄、driver；(4) 调用任一 G1 方法；(5) F-10 的五条自选属主：直接注册的一条编译失败；经工厂、自报常量假目标的一条 `setup` 报错且目标实体 0 行；自报值随调用变化的一条（第一次报声明目标、之后报别的目标）写入被拒且目标实体 0 行；校验之后改动属性数组的一条（应用自己留着的数组，与包装的 `target()` 交出的数组）内核持有的属主不变；工厂加宽收到的声明目标再自报同样目标的一条校验报错。经 `ComputationContext::new` 自带属主的一条、自建 `Scheduler` 运行自带 handle 的一条都随 D-04 加闸，在 `moon check` 失败；(6) F-15 的两条异步路：自选目标的异步定义经引擎挂接后 `setup` 报错、目标实体 0 行（上下文写与 `SyncEntityRecords` 两种写法）；未挂接的引擎以同名定义应用任务结果时报错、目标实体 0 行；(7) F-16 的硬删除：声明在单个属性上的计算返回只含 `_isDeleted_` 的补丁被拒，宿主行还在。(8) F-17 的三条（复评 c16 补入）：E1、E4 在宿主实体里建行被拒，宿主实体行数不变；E3 的两种情形（没有绑定的关系、另一条计算声明的关系）被拒，没有新连接。同一外部模块中保留两个应当通过的对照：只经 `Controller::dispatch` 写入；钩子里用句柄做读取。
+- **C 类：归类。** 固定人口为人口文档的全部行；全查（P-6）。裁定依据是 P-1 的口径 (a) 及 P-3、P-4 的补充结论：写集（哪些实体、哪些列、哪种变更）由 schema 声明静态确定的入口保留并写明声明与写集来源，取值可以来自调用方。
+
+  **裁定时点与处置清单（复评 c20，任务文件 P-16，账本 N-27）。** 每一行只做一次 C 类裁定，放在它的前提已在该提交上成立之后。全查、一行一类、保留行写明声明与写集来源、验收者先独立裁定，这几条都不变。
+  - **处置清单。** M-02 第 8 步给人口的每一行写一条处置：
+    - 已锁定的行照抄其归类与处置。归类不是「本项关闭」、因而没有处置可抄的已锁定行写「不关闭」：它只表示本行不由本项关闭，不陈述该符号在本任务里改不改（第 22 圈卡片 1；复评 c23 补进取值表）。
+    - 其余行写「删除」「改为私有」「加闸」或「暂定」。前三种各引所依的决定；决定点名的名单由命令取得。「暂定」写暂定的类别。
+    - 每一行写裁定步：M-03 末、M-04 末或 M-06 末；已锁定、依据不带前提的写「不再裁定」。依据带前提的已锁定行也写，取前提落地的那一步。
+    - 处置清单是计划，不是归类。暂定的类别不约束任何角色，裁定步上照常独立裁定。它同时是交给下游的决定级处置表（P-16 第 (5) 条，REQ-12 的底稿）。
+  - **关闭类的行。** 决定点名了该符号、处置为删除、改为私有或加闸的行：
+    - 归类栏写「本项关闭（处置：…）」与决定编号，不另写依据；
+    - 验收者在处置落地的里程碑核对两件事：决定点名了它；契约 1 B (2)(3) 成立。这就是这一行的裁定。
+    - 决定没有点名、由工作者按 D-04 的判据提议加闸的行，在裁定步上照常裁定。
+    - **「点名」的读法（续答 c20）。** 决定以符号名、带接收者的通配或人口编号写出某一行，并对它给出删除、改为私有或加闸的处置，这一行才算被点名。
+      - 通配只在同一接收者的人口符号上展开，命令输出每个匹配。
+      - 「钉住」不是这三种处置，钉住的行不算点名。
+      - 「X 内的调用」一类位置行，决定写的是它所在的符号，不是这一行，所以不算点名，写「暂定」。例外是决定直接写出了行号的，例如 D-04 的 SC-010。
+    - 理由：编译器、`.mbti` 与模块之外的对照能发现「标了关闭而没有关上」。反方向的错——应当关闭却标了保留、框架写或范围外——它们看不见，所以非关闭的行仍逐行独立裁定。
+  - **裁定步。** 每行取它的前提全部成立的最早一个裁定步。
+    - **转发行（复评 c23）。** 一行没有自己的写，只把调用转给另一行，它的归类就要引被转发行的归类，取两者中较晚的裁定步。本提交上是 TR-006（转给 TR-038、TR-039）与 TR-127（转给 TR-167），都取 M-04 末。TR-127 在附录 H 里写的是 M-03 末，未锁定，由 M-03 第 (4) 步起的裁定步移到 M-04 末。有自己的写的派发类行（第 22 圈验收记录 6.2 列出的其余 7 行）不按这一条移动，照「M-03 末」一条的例子。
+    - **M-04 末：计算族。** 计算族指落在 M-04 改动位置的行，或处置依赖 D-04、D-11、D-12、D-13、D-19 的行。异步引擎与迁移一侧未读的行（如 TR-015–TR-042、TR-086–TR-097）也在这里。在这里查出的「应当关闭」，修复仍在 M-04 之内，不重开已完成的里程碑。
+    - **M-03 末：其余未锁定的行。** 前提不待 M-04–M-06 落地的，在 M-03 末裁定，例如 `Controller` 的建立与派发、提交后上下文、PII 擦除钩子、`ManagedRuntime` 的字段与构造。依据带前提、前提在 M-03 落地的已锁定行也在这里。
+      - 理由：这些行若在 M-07 才裁定，查出的「应当关闭」会落在 M-03–M-06 完成、M-05 改写完测试之后，正是任务文件概念 3 要避免的返工。
+    - **M-06 末：** 前提在 M-05、M-06 落地的行，含依据带前提的已锁定行。
+    - **M-07 第 (3)–(5) 步：** 只裁定此后新增的行，以及所在声明或被引声明被 M-05、M-06 改动的行（第 (2) 步的比对给出）。现有的行不标 M-07。
+    - 处置清单覆盖 416 行、每行恰有一个裁定步，由一条命令核对。
+  - **计算族保留行的依据（D-19）。** 写本行经哪些写声明写入（P1 的输出行），属主取自哪条绑定（D-11），P2 的哪些探针覆盖它的请求种类，生命周期后果引用附录 F 的哪些行。各行只在命令给出的事实上不同的，按孪生行计。
+  - **不再裁定的行。** M-02 已锁定、依据不带前提的行不重新裁定，按 M-07 第 (2) 步的沿用判定处理。
+  - **N-27 的计数更正。** 「已锁定 117 行里 63 行带前提」是关键词计数，其中 44 行是 3.6 的存储写方法，只在依据里提到别的行的前提。按 M-07 第 (2) 步的定义，依据本身带前提的已锁定行是 19 行：TR-150–TR-157、TR-159–TR-162、HX-001、HX-058、HX-078、HX-080、HX-081、HX-085、HX-086（`evidence/cycle-21/review-c20/locked-rows-premise-in-class.txt` 与 HX-078）。改顺序的理由不靠那个数，靠的是剩余 299 行：其中约 250 行落在计算族，现在裁定都要带 D-04、D-11、D-12、D-13 的前提。
+
+  **独立性的可核对条件（复评 c20）。** 第 18、20 圈验收者都在提交独立裁定之前读到了工作者的材料；只规定读序，两次都没有做到。改为两条：第一条是结构，可由命令核对；第二条是内容，由人读判。
+  - **适用范围。** 需要独立语义裁定的步：M-04 第 (2a)(2b) 步（原 M-02 第 9、10 步，复评 c23 移入），各里程碑的裁定步，M-07 第 (3)–(5) 步。
+  - **结构条件（命令核对）。**
+    - 工作者把提案段与本圈的 `retro.md` 工作者条目放在本步最后一个单独的提交里。这个提交只改这两处：`git diff --name-only <步提交>^ <步提交>` 恰为 `retro.md` 与验收记录两个文件，且验收记录的 hunk 都在提案段之内（按上一条的 hunk 核对）。
+    - 验收者的独立裁定只读 `<步提交>^` 上的文件，即 `git show <步提交>^:<路径>`。在独立裁定的文件里写明所读的提交号。
+    - 这样，需要读的事实（`population.md` 的无归类视图、命令、证据）都在父提交上，工作者的叙述不在。
+  - **内容条件（人读）。** 工作者在本圈的工作者条目与提案段中，含人口编号的行不写归类、处置、依据、写集或对象种类，只写编号、计数、命令与 `population.md` 中的位置。记偏离时写编号、被偏离的条款与位置，内容只写在 `population.md`。向主 agent 的提问与回答不在此限：回答已登记为设计的决定，验收者本来就读。
+    - 由下一个独立角色读判：验收者在提交独立裁定之后读，复评读抽查。不以关键词代替这一判断（任务文件概念 2）。
+    - `evidence/cycle-21/review-c20/independence-check.sh` 只是辅助取数：列出同时含人口编号与归类一类词的行，供读的人先看。它在第 20 圈报出 4 行，含 SW-025 两个附加分支那一句。它漏掉了第 18 圈「前六栏（含「归类」）全部不变」一句，那一行没有人口编号；第 20 圈的 4 行里有 3 行是复评 c18 要求工作者写的范围行。所以它不是门禁，输出为空也不说明条件成立。
+  - **不成立时。** 按偏离记录；本步的一致不计入把判断上限升到 16 的条件。
+  - 验收者仍先在无归类视图上写下裁定并单独提交。
+
+- **资格化方式。** B 类 (2)(3)：在基线上应报告失败（符号在、签名无能力参数），在 F-6 的两条切片上 `ERStorage::new`、`ERStorage::create`、`ERStorage::create_in_tx` 三行转为通过，已运行。B 类 (4)：玩具模块的 L1–L4 命中、L0 与 L5 不被利用，已运行。A 类：F-5 的一正三反、F-7 的一正一反与 F-10 的五条、F-15 的两条、F-16 的一条（每条都有修复前攻击成功、修复后失败的一对输出），已运行；F-17 的三条（E1、E4、E3）在修复前攻击成功，E4、E3 各有一条应当通过的对照（复评 c16，`evidence/cycle-17/review-c16/`），修复后被拒的运行由 M-04 第 (6) 步交出；B 类 (7)：在切片四的树上 8 个铸造点里报出引擎的 `attach` 1 处，切片五之后 7 处、报出 0 处，两个公开的构造函数作为应当通过的对照，已运行（`evidence/d3/02-mint-sites.txt`）；F-7 的那次「正」是在「只关句柄来源」的形态上攻击成功，说明这组对照能发现关闭形态选错。C 类：试归类里同时有应判关闭的（第 1–4、12 行）与应判保留的（第 5–11 行），判据能把两者分开；其中第 8–11 行「保留」的理由在基线上不成立（F-10），要到 D-04 写明的前提成立后才成立——每个定属主位置及向它提供 handle 或属主的每条公开路径都已加闸或钉住（D-04、D-11、D-12）。M-02 归类这些行时，按 3.3 派生出的路径逐条写明这一前提（复评 c6，第 6 圈卡片 2）；独立性由验收者不读工作者理由保证。D-19 的 P1：在本提交上以现有 5 个属主检查代替授权规则，报出 9 个写声明，含 E1、E4、F-16 的位置，调用属主检查的 12 个不报；E3 由 P2 覆盖（复评 c20，`evidence/cycle-21/review-c20/`）。
+- **一次真实切片上的运行。** 汇点追踪：248 个调用点、158 个所在函数，其中公开的 `runtime` 50、`async_computations` 9、`migration` 3、`storage` 12，机器时间不足 1 秒（`evidence/d0/population/sink-trace-output.txt`；精度缺口见 R-05）。试归类：16 个成员，五类都出现，未知 0，1 行标为待复核（`trial-classification.md`）。句柄来源检索：8 处（F-7）。关闭形态：两条切片上 3 个符号通过、其余按预期未通过。模块之外的对照：F-5 与 F-7 的 6 次运行（`real-tree-attack/01`–`06`，攻击成功 2 次、被拒绝 4 次），F-10、F-15、F-16 的八条攻击各有至少一次修复前成功的运行与一次修复后被拒绝的运行（`evidence/d0/review-d0/`、`evidence/d1/`、`evidence/d2/`、`evidence/d3/04-eight-attacks-after-fix.txt`、`05-async-return-before-fix.txt`）；八条在最终草稿切片上一次运行里全部被拒绝。三份派生清单：调度器 handle 的来源 3 个，铸造点 7 处，定属主的位置 9 行（`evidence/d3/01`–`03`）。
+- **单位成本。** 试归类中计时的一批 5 个成员共 26 秒（主 agent，方法的文档注释直接写明了校验，属于容易的一类）。工作者与验收者的成本取上一个任务 `docs/axiom-honoured-declarations/retro.md` 终止总结的实测：工作者每步墙钟中位 29 分钟（18–62），验收每圈中位 13 分钟（6–21）。M-02 的步数与圈数见第 6、7 节（复评 c6 按第 1 步实测的 373 行修正）。模块之外的对照一次约 15 秒（编译外部模块）。
+
+### 契约 2：三处缺陷候选的每一格都有执行层面的结论（核心目标 2）
+
+- **人口。** 42 格，固定如下，维度取自 Task 的候选表（持有者 × 操作 × 目标，另加方言）。H-1（原子写不过派生字段守卫）：持有者 {`Controller`、`BusinessTransactionScope`、`ActionWriteContext`} × 操作 {`atomic_increment`、`atomic_compare_and_set`} × 目标 {`AtomicTarget::RecordField` 指向声明拥有的列、`AtomicTarget::GlobalKey` 指向声明拥有的全局键}，SQLite，12 格；守卫是发 SQL 之前的内存检查，与方言无关，所以只跑 SQLite。H-2（原子写不发变更事件）：同样的持有者与操作 × 目标 {被一个下游计算读取的事实列、被一个下游计算读取且没有声明拥有者的全局键} × {SQLite、PostgreSQL}，24 格；目标取调用方本来可以写的对象，所以与 H-1 的目标不同。可观察量是下游计算在原子写之后是否更新；「应当更新」的依据是 `AGENTS.md` 核心契约第 5 条的单向数据流（基础事实的每次变更经事件驱动依赖它的计算）。H-3（事务内派发不读计划隔离级）：{SQLite、PostgreSQL}，2 格，可观察量是计划隔离级高于事务隔离级的交互在该事务内被派发时，实际所处的隔离级与是否报错。H-4（审计回调的写丢弃变更事件）：{`create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL}，4 格。
+- **信任基、未知、残余。** 同契约 1；没有执行结论的格子使契约失败；残余 0。
+- **A 类命令与预期。** 每格一个不含应用代码的最小 schema 测试，断言写的是「按契约应有的行为」，在基线上运行：失败且失败在目标断言上即复现，通过即证伪；编译错误与夹具错误不算结论。PostgreSQL 的格子经 `@driver.with_isolated_pg_db` 运行。复现且所在写面保留的（预期只有 H-3 可能）：`bash scripts/escape-proof.sh <pkg> <修复前提交> <过滤器>` 给出 `red [test-failure]` 转 `green`。复现且写面被删除的：基线上的测试源码与输出存 `evidence/cycle-<c>/`，加该符号从 `.mbti` 消失的差异（P-13）。证伪的：台账 `refuted`，有长期价值的测试留在 `src/`。`ActionWriteContext` 上复现的：台账 `open`（P-9）。
+- **资格化方式。** 每个探针测试自带对照，证明夹具里的声明确实生效：记录字段的格子在同一 schema 上经已知受守卫的路径（`create_fact` 写该列）得到拒绝；全局键的格子先读到声明算出的值。探针断言失败时打印实际结果。已在 F-9 的六格上运行。H-2 的全局键格子（无主键）另有规定（运行期复评 c2 补入）：
+  - 「应当更新」由声明定义：提交之后，下游的声明值等于按该键的存储值重新求值的结果。依据见 `evidence/cycle-3/review-c2/verification.txt` 第 2 节：
+    - `DictionaryDep` 的触发只按键匹配，不看归属；
+    - `Schema::compile` 接受对无主键的依赖；
+    - `dict:<D>` 被定义为字典值的变更通道。
+  - 内核没有对无主键发事件的非原子写者，这不使预期未定义。
+  - 正对照不要求经内核已有的写者：只要同一个键的变化带着内核自己的 `_RealDictionary_` 事件形态，在被测写入之前、在独立的已提交事务里进入，同一个下游按同一谓词更新即可。
+  - 这一做法在基线上已运行，正反对照都成立：12 格目标谓词违反；探针自己补发同一事件时谓词成立（同一文件第 3 节）。
+  - 被替换的是验收记录中「经会发事件的写路径」「找不到路径时不得记结论」的口径，原文与替换理由见评审账本的复评 c2 结论。
+- **一次真实切片上的运行。** H-1 的 6 格（记录字段目标：`Controller` × 2、`BusinessTransactionScope` × 2、`ActionWriteContext::atomic_increment`；全局键目标：`Controller::atomic_increment`）：6 格全部复现，通过 0，未知 0（`evidence/d0/probe-h1/`）。立项期的这 6 格由主 agent 在草稿克隆上运行，M-01 第 2 步由工作者按台账要求重新交付，不计入进度量。
+- **单位成本。** 6 格首次编译加运行共 9.9 秒，即每格机器时间不到 2 秒。未实测的部分：PostgreSQL 上的格子与需要下游计算的 H-2、H-4 夹具，列入 R-03。
+
+### 契约 3：全部改动通过门禁并以分支与 PR 交付，既有行为的覆盖没有因改写而丢失（核心目标 3）
+
+- **A 类。** `bash scripts/ci.sh` 退出码 0；`moon info && moon fmt` 后工作树无差异；测试总数相对基线（82 / 839 / 806）的每一处减少都对应允许变更清单第二类里一条「随写面删除」的记录；PR 存在、指向 `main`、状态为未合入。
+- **两类的划分。** 单元是测试文件里一个顶层 `test` 块或一个顶层函数；人口是基线上调用了任一被删除符号的全部单元，取自删除符号后编译器的报错位置。一个单元属于第二类，当且仅当下列任一条成立，否则属于第一类：(R1) 它的测试名、函数名或所在文件名含某个被删除方法的名字或下列词之一（不分大小写，空格、下划线、连字符等价）：`direct write`、`direct create`、`direct update`、`direct delete`、`insert path`、`batch create`、`storage transaction`、`audit callback`；(R2) 某个被删除符号的调用位于断言的实参里，或位于 `try`、`try?`、`try!` 表达式里，或后接 `catch` 分支且分支里有断言（测试直接观察它的返回值或错误）；后接 `catch` 而分支只把错误转抛的属于夹具，不因此归入第二类；(R3) 被删除的符号没有同名同参的测试支撑入口可换（`BusinessTransactionScope`、`StorageTransactionScope`、审计回调上下文上的全部写方法，以及四个原子写方法）；(R4) 设计的决定点名要改写的既有单元，无论是否调用被删除符号：D-11 的两个夹具（F-10）、D-13 (i) 的 1 个测试、D-14 改名的测试块，以及此后决定点名的同类单元（复评 c6 按 N-11 补入）。划分结果连同每个单元命中的条目写进 `test-changes.md`。验收者在第一类里发现以被关闭写面为被测对象而未被命中的单元时，按 P-6 处理：退回该单元，把它暴露的特征补进 R1 的词表或 R2 的形态，对全部第一类单元重新套用。
+- **B 类：第一类，只替换数据进入方式的改写。** 人口：`git diff --name-only e225a67..HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` 的全部文件。`docs/` 下的测试文件是本任务与上一个任务的证据和玩具模块，不是产品测试；仓库的两份可执行文档 `README.mbt.md` 与 `src/README.mbt.md` 都在范围内（复评 c6 按 N-14 收窄，`evidence/cycle-7/review-c6/verification.txt` 第 4 节）。判据：对 `HEAD` 上的文件执行反向替换并 `moon fmt` 之后，与基线 `e225a67` 的同名文件逐字节相同；文件里有第二类单元时，剩余的差异必须全部落在 `test-changes.md` 所列第二类单元的行范围内。反向替换是固定的记号改写，只把「取得测试支撑入口并调用同名方法」还原成「在 `Controller` 上调用该方法」、把加闸符号多出的能力实参删掉，由设计 D-03、D-04、D-07、D-11 所列符号机械导出；脚本存 `evidence/cycle-<c>/`，验收者核对其中没有这些记号之外的替换。新增的测试文件单列一节，写明它服务的台账条目或契约；三节之外的文件即失败。残余 0。
+- **C 类：第二类，以被关闭写面为被测对象的改写。** 固定人口为上述划分出的全部第二类单元；全查（P-6）。裁定依据是基线 `e225a67` 上该单元的原文：原断言表达的行为在保留的入口下是否仍被断言，或该行为是否确已随写面删除。处置三选一并写明理由：迁到交互派发（断言保护的是应用仍然可达的行为；须指出迁入的测试，或已有的等价覆盖）；留在测试支撑入口（断言保护的是测试支撑入口必须保持的语义，即 P-5 的「与被删除的入口一致」）；随写面删除（断言保护的只是被删入口自身的接口形态）。工作者逐单元写明其中每一组涉及被删写面的断言、处置与理由；验收者对照基线原文独立裁定。记录在 `test-changes.md` 与验收记录。
+- **资格化方式。** B 类判据的正反对照已运行（`evidence/d0/test-rewrite-rule/controls.txt`）：F-6 两条切片改过的 55 个测试文件，反向还原后与基线不同的 0 个；在其上改一处多行 `assert_eq` 续行里的期望值、改一处 `catch` 分支的匹配模式，各检出 1 个文件。这两种改动不含 `assert`、`inspect`、`fail(` 字样，按行内关键字检索的判据两次都漏检，所以不用。A 类是项目已有门禁。C 类的判据是「原断言表达的行为在保留入口下是否仍被断言」，立项试裁 5 组（见下）；独立性由验收者对照基线原文另行裁定保证。 划分规则的对照：独立评审举出的五处以直写为被测对象的测试全部被 R1 或 R2 命中，同时 339 个 `Controller` 与受管运行时的单元里有 284 个不被命中（`evidence/d1/class2-rule/derive-output.txt`）。
+- **一次真实切片上的运行。** 完整门禁在基线上 158.65 秒、在两条全树切片上 162.93 秒与 153.96 秒，均退出码 0，测试数不变。B 类判据在两条切片的 55 个测试文件上运行：通过 55，失败 0，未知 0。C 类试裁：`Controller` 与 `BusinessTransactionScope` 原子写的 5 组断言，迁到保留入口 5，随写面删除 0，未知 0（`evidence/d0/c-class-trial/trial-adjudication.md`）。 划分规则在基线全树上运行（按接收者名近似）：`Controller` 的 323 个单元命中 52 个，受管运行时的 16 个单元命中 3 个；事务作用域 27 个单元、审计回调 14 个单元按 R3 全部属于第二类；未知 0。
+- **单位成本。** 完整门禁约 160 秒；B 类判据（反向替换加 `moon fmt` 加比对）约 10 秒；加闸的调用点由脚本完成，切片一 118 处一次替换，切片二 447 处经 3 轮 `moon check`。C 类试裁 5 组共 56 秒（主 agent，只裁定、未改写、未运行）；工作者改写并运行、验收者对照基线复裁的成本取上一个任务的每步实测，余下的不确定量列在 R-06。
+
+## 6. 圈计划
+
+每个里程碑的验收命令都包含 `bash scripts/ci.sh` 与对本里程碑涉及的 `.mbti` 行的一次性检索；下表只列额外的。工作者模型一栏的依据是任务文件「模型放置」与 D-10。
+
+| 里程碑 | 可观察的结果 | 覆盖 | 前置 | 额外的验收 | 退休 | 进度量 | 估算圈数 |
+|---|---|---|---|---|---|---|---|
+| M-01 竖切：探针与原子写面 | 42 格探针各有结论与台账条目；`Controller` 与 `BusinessTransactionScope` 上的四个原子写方法删除，用到它们的测试逐个裁定 | REQ-04、REQ-05；REQ-02、REQ-07 各一条竖切 | 无 | 契约 2 全部；契约 1 的 B (2) 对这四个符号；契约 3 的 C 类对这两个测试文件；A 类对照的第 (4) 段 | R-03 | `h-cells-open(down)`，初值 42 | 5 |
+| M-02 人口与处置清单 | `population.md`：人口 416 行固定；已锁定 117 行；其余每行有处置与裁定步（契约 1 C 类「裁定时点与处置清单」），没有处置的行为 0；D-19 的写声明清单与 P1 输出（复评 c20 改写，原为「全部成员有归类」；复评 c23 把第 9、10 步的事实表移入 M-04 第 (2a)(2b) 步，原文的结果一栏见快照 `review-c23`） | REQ-01（人口与处置；归类在各裁定步） | M-01 | 契约 1 的 B (1)；处置清单的覆盖命令；P1 的输出可复跑 | R-05 | `m02-open-steps(down)`：第 8 步起尚未接受的步数，复评 c20 换量，初值 3；复评 c23 移出第 9、10 步后为 0，余下的是第 25 圈的收口核验 | 19（复评 c23 定为实际：第 6–24 圈，含复评 c6、c10、c14、c16、c18、c20、c23；收口与 M-03 第 (1) 步同在第 25 圈，不另计；历次 15、21、29、31、39、41、21） |
+| M-03 存储一侧 | `src/internal/kernel` 落地；M-02 派生出的 `ERStorage` 写方法全部带能力参数；`Controller.storage`、`Controller::driver()`、`with_transaction` 按 D-03 关闭，`Controller::read_replica_driver` 按 D-15 关闭；D-16 的三个访问器加闸并有按描述符取载荷的只读入口（先红后绿），D-17 (i) 的两个 `set_blob_store` 删除；M-02 归为「本项关闭」、处置为加闸的其余存储一侧符号同样关闭；处置清单标「M-03 末」的行在 M-03 最后一个提交上逐行裁定，未知 0 | REQ-01（标「M-03 末」的行）、REQ-02、REQ-03、REQ-07 第一类 | M-02（实际依赖的只是第 1–8 步的产物：3.6 的写方法名单与处置清单，都已在第 23 圈锁定；M-02 的收口核验与本里程碑第 (1) 步同在第 25 圈，复评 c23） | 契约 1 的 B (2)(3)(3a)(4)(5)，(2)(3)(3a) 只对处置或前提在本里程碑落地的行（存储一侧）；契约 1 的 C 类（标「M-03 末」的行）；A 类对照的第 (1)(2)(3) 段；契约 3 的 B 类 | R-09 | `ungated-storage-symbols(down)`，初值为 M-02 派生出的写方法个数，加上 M-02 归为「本项关闭」、处置为加闸或改为私有的其余存储一侧符号个数（本提交上 44 + 4 + 3 = 51：`Controller.storage`、`driver()`、`read_replica_driver`、`with_transaction`，加 D-16 的三个访问器 HX-116、HX-118、HX-119；复评 c10 按 D-15 由 47 改为 48，复评 c14 按 D-16 改为 51；D-17 (i) 删除的两个 `set_blob_store` 按 B (2) 另核，不计入）；第 (4) 步起换为 `unadjudicated-m03-rows(down)`，初值为处置清单标「M-03 末」的行数 | 8（复评 c20 由 4 修正：第 (4) 步起裁定约 40 行，3 步加 1 圈退回；复评 c14 由 3 修正） |
+| M-04 跨包管道、属主绑定、统一授权与计算族裁定 | 第 (2a)(2b) 步的事实表：写声明的请求种类与 P1 的排除表、事件通道与异步引擎的写入对象（复评 c23 由 M-02 移入）；处置清单中处置为加闸的管道符号与 `ComputationContext::new` 全部带能力参数；计算的属主只能来自 schema 声明（D-11、D-12）；计算的输出只能改动声明的目标（D-13）；替计算写入的授权只有一处推导（D-19）；内核各包与测试相应改写；处置清单标「M-04 末」的行在 M-04 最后一个提交上逐行裁定，未知 0 | REQ-01（计算族）、REQ-02、REQ-03、REQ-07 | M-03 | 第 (2a)(2b) 步的事实表由验收者对照源码逐行核对（独立性的可核对条件适用）；契约 1 的 B (3)(4)(5)；A 类对照的第 (5)–(8) 段；契约 1 的 B (7)；D-11 (ii) 的红转绿证明；D-19 的 P1（含排除表）、P2；契约 1 的 C 类（标「M-04 末」的行）；契约 3 的 B 类 | R-07、R-10、R-11 | 第 (1)–(7) 步 `ungated-plumbing(down)`，初值为处置清单中处置为加闸的管道符号个数加 2；第 (2a)(2b) 步不改变它，这两步由第 7 节的核对点跟踪；第 (8) 步起换为 `unadjudicated-m04-rows(down)`，初值为处置清单标「M-04 末」的行数 | 25（复评 c23 由 18 修正：加第 (2a)(2b) 步约 5 步与 1 圈退回；第 (8) 步起的首步按校准计，由 6 步改为 7 步；算式见第 7 节） |
+| M-05 直写入口换成测试支撑入口 | `TestWriter` 落地；`Controller` 的七个直写方法与 `ManagedRuntime` 的两个转发删除；第一类单元改经 `TestWriter`，第二类单元逐个裁定 | REQ-02、REQ-07 | M-03 | 契约 3 的 B 类与 C 类；契约 1 的 B (2)(6) | R-04 | `direct-write-units(down)`，初值为第 1 步删除符号试编译时编译器报出的单元数 | 13 |
+| M-06 作用域与审计回调的写面 | `BusinessTransactionScope` 的七个直写方法、`StorageTransactionScope` 及 `run_in_storage_transaction`、审计回调上下文的两个写方法删除；其单元全部按第二类逐个裁定；H-3 按结论处置 | REQ-02、REQ-05、REQ-06、REQ-07 第二类 | M-01、M-05 | 契约 3 的 C 类；契约 1 的 B (2)；H-3 复现时的红转绿证明 | R-06 | `class2-units-open(down)`，初值为第 1 步由编译器报错取得的单元数 | 8 |
+| M-07 文档、终验与 PR | `README.mbt.md` 与各文档同步；人口在最后一个提交上重新派生并复核，新增的行与声明有变化的行逐行裁定，全体未归类 0；PR 开出并含迁移对照、OOS 汇总与台账索引 | REQ-01（终验）、REQ-08、REQ-09、REQ-11、REQ-12；三份契约的终验 | 全部 | 三份契约全部命令；A 类对照的八段；人口复核（见步划分） | R-08 | `open-reqs(down)`，初值 4 | 5（复评 c20 由 7 修正，见第 7 节；复评 c6 由 3 修正） |
+
+**M-01 为什么是竖切。** 它在一个写面（两个持有者上的原子写）上走完三份契约各自最没把握的一段：探针给出执行结论并入台账（契约 2），生产符号删除并在 `.mbti` 上核对（契约 1），以它为被测对象的测试逐个裁定后通过完整门禁（契约 3 的 C 类）。能力参数机制不在 M-01 里再走一遍，因为它已在立项期的两条全树切片上通过完整门禁（F-6）。
+
+**量反映不了的完成条件。** M-01：四个原子写方法的删除与其测试的裁定（第 4 步不改变进度量）。M-02：句柄类型的闭合定义与其派生命令；不含「归类」「依据」两栏的人口视图可由生成脚本复跑得到（复评 c6）；处置清单与 P1 的输出（复评 c20；第 9、10 步的设计输入由复评 c23 移入 M-04）。M-03：`with_transaction` 撤出根门面；处置清单标「M-03 末」的行在 M-03 最后一个提交上裁定（复评 c20）。M-04：第 (2a)(2b) 步的事实表与 P1 的排除表（复评 c23）；D-11 (ii)、D-11 (iv)、D-13 (iv) 的台账条目；D-19 的 P1 输出与 P2 探针。M-05：`moon.pkg` 导入位置的核对；七个方法与两个转发的删除。M-06：H-3 的处置；D-14 列出的失去写者的状态、注释与测试名已清除；处置清单标「M-06 末」的行在 M-06 最后一个提交上裁定（复评 c20）。M-07：PR 的状态与描述内容；沿用的行都由第 (2) 步的比对命令判为未变，其余行在各自的裁定步裁定过。
+
+**初始的步划分。** 探针步与归类步是逐项裁定步，按「首步 4–6 条校准，之后每步 8–12 条」划分；其余是门禁主导步，按可独立验证的竖切划分。
+
+**步的大小按证明方式分档（复评 c20，账本 N-28）。** 第 20 圈之前的实测表明，每圈的成本近似固定（工作者约 18–25 分钟、验收者约 10–19 分钟），限住批量的是判断数上限。此后按本步结论由什么证明分三档：
+- **派生与确定性核对**：由命令或编译器判定、验收者复跑命令全查的内容，例如处置清单的覆盖与决定点名、写集表、P1 的输出。不设行数上限，不计判断数。
+- **有命令给出共用条件的标签裁定**：判断上限 12，按第 6 节 M-02 的计法与升到 16 的条件；孪生行的逐行事实全由命令给出、验收者对每一行复跑该命令的，整组不受 30 行上限约束。
+- **需要读代码裁定写入对象的行**：判断上限 12、行数上限 30，不变。
+
+每种新的写法在它第一次出现的步只交 4–6 条校准（任务文件「步的大小」）。理由：任务文件限制的是独立判断的条数，不是行数；把命令能判定的部分也计入上限，只会增加圈数而不提高召回。
+
+- M-01：(1) H-3 与 H-4 的 6 格探针与台账，兼作探针写法与台账格式的校准；(2) H-1 的 12 格；(3) H-2 的 12 个探针，各在两个方言上运行，共 24 格；(4) 删除四个原子写方法，受影响的两个测试文件按第二类裁定。全部 Opus 5.5 high。
+- M-02：(1) 派生全部人口行并归类其中 4–6 行校准口径，人口的来源是汇点追踪、F-15 的三份清单（重新派生）、`ComputationOutput`、`AsyncComputeOutcome`、`AsyncReturnApplyResult` 的每个变体，以及 D-12 列出的引擎公开函数与新增公开符号；第 6 圈验收后返工（卡片 1、2）。(2) 起按组推进：G1、句柄外露、`ComputationContext` 的写方法、`Controller` 与 `runtime` 其余到达写汇点的公开符号、`async_computations` 与 `migration`、开放 trait 与回调。每步不超过 12 个独立判断、不超过 30 行（复评 c6 修正，原为每步 8–12 行）。几行算作一个判断，当且仅当它们依据中共用的部分由同一条可复跑命令给出（例如沿 `evidence/cycle-6/derive/all-edges2.tsv` 求出的必经人口行集合，或同一组 `.mbti` 行），各行只在「本符号多做了什么」上不同；各行仍各写归类与依据（契约 1 C 类）。共用部分第一次出现时算一个判断：验收者用该命令复核每一行都满足共用条件，并在人口里找出至少一行不满足它的作为反例，说明这个条件能把不属于该组的行分出去。第一个按组推进的步只含两组，用来校准这一做法。理由：「步的大小」限制的是独立判断的条数，目的是工作者会话可靠、验收者首验召回高；共用部分由命令确定时，同组各行的增量判断很小，每步 12 个判断、30 行仍在这一目的之内；已测得 3.1 中 42 个计算 handle 实现到汇点的路径全部经过 `ComputationContext` 的公开方法，即 TR-145–162 中的 18 个（`evidence/cycle-7/review-c6/verification.txt` 第 2 节），这类共用条件确实存在。
+
+  **判断数的计法（复评 c10 统一）。** 第 2 步按组内归类相同的行合计，第 3 步大多逐行计，两步计法不一（第 10 圈验收记录「不阻塞的记录」第 3 条）。此后一律按下面的计法：
+  - 每组的共用条件计 1 个判断。
+  - 组内每行各计 1 个，「孪生行」合计 1 个。孪生行指归类相同，且依据除符号名、`文件:行` 与共用命令给出的逐行事实外逐字相同。例如同一操作的 `_in_tx` 与非事务两种形态，或只差一个构造参数的两个构造函数。
+  - 工作者在 `population.md` 第 6 节写出每组的孪生行划分；验收者核对每对孪生行确实满足上面的条件。
+
+  **上限。**
+  - 按此计法，每步不超过 12 个判断、不超过 30 行。
+  - 自第 7 步起判断上限为 16，行数上限仍为 30（复评 c14）。16 仍低于「步的大小」禁止的二十条以上。
+    - 复评 c10 预先登记的条件是第 4、5 步首验接受、按提交顺序独立裁定且全部一致。按提交前读到的内容逐圈核对（`evidence/cycle-15/review-c14/verification.txt` 第 1 节）：第 4 步不满足，验收者事先读到了提案里的处置计数与前提文字；第 5、6 步满足其目的，事先读到的提案里没有任何一行的归类、处置或依据，只有设计里本就写明的决定与编号、计数。
+    - 第 5、6 步是连续两步首验接受、独立且全部一致，达到了该条件要的证据。
+  - 此后任一步出现裁定不一致，回到 12。
+  - **第 7 步出现了依据上的不一致（第 16 圈卡片 1），自第 7 步返工起回到 12（复评 c16）。** 复评没有另定的理由：这一次的不一致是系统性的同一误区，第 16 圈双方一致的 TR-151 至 TR-153 也在其中（F-17 的 E3）。再升到 16 的条件与复评 c10 预登记的相同：此后连续两步首验接受、按提交顺序独立裁定且全部一致。复评 c20 加一条：这两步的「独立性的可核对条件」（契约 1 C 类）都成立。
+  - 3.6 的存储写方法按 D-03 整组机械登记，计 1 个判断，不受 30 行上限约束。
+
+  全部 Opus 5.5 high。本里程碑各步不改可执行代码，验收不建干净环境。
+
+  **第 4 步（复评 c10）。** 是派生步，性质同第 1 步，不归类新增的行。内容依次为：
+  - 按契约 1「汇点集与句柄基础集按派生定义」补齐定义并重新派生人口，新行接在各节已有编号之后，HX-084–HX-086 与新行的编号都钉进 `row-ids.tsv`；
+  - 给全部「本项关闭」行写上处置；
+  - 就扩大后的汇点集，对已锁定行中依据枚举了句柄剩余能力的行做定向扫查。
+
+  每步 12 个判断的上限管归类判断。本步的写能力 trait 表与类型排除是契约定义的派生，由验收者全查（P-6），不计入；定向扫查每行计 1 个判断。新增行从第 5 步起按组归类。
+
+  具体要求写在验收记录「下一步要达成的结果」。
+
+  **第 7 步返工（复评 c16）。** 性质同第 4 步：先派生，再按派生结果修正依据。内容依次为：
+  - 按契约 1 C 类「保留行的写集按存储方法实际写入的对象写」，派生写集表。表是派生，由验收者全查，不计入判断上限。
+  - 按写集表与 D-04「所写对象与写集」重写 TR-154、TR-164 的写集一句；按 D-13 (iv) 重写 TR-151、TR-152、TR-153 的写集一句并加前提。五行标签预计不变；依据改动后，验收者独立重新裁定。
+  - 按同一条做已锁定行的定向扫查。扫查本身是确定性核对，不计入上限；重开的行各计 1 个判断。五行改写合计 5 个判断。重开的行使判断数超过 12 时，超出的行移到下一步。
+  - TR-158 与 HX-006 留到下一个按组的步。TR-158 按 D-11 (iv) 归「内核跨包管道」、加闸，并以该款的不变量为前提；HX-006 按「只交出句柄」一条归类。
+
+  **第 7 步第二次返工（复评 c18）。** 第 18 圈卡片 2 的补救，性质仍是派生。内容依次为：
+  - 把契约 1 C 类「对象一栏怎样算穷尽」的 (A)–(D) 与决策表写进 `population.md` 第 1 节 (xiii)，每格带出处；附录 F 已锁定的行按它核对，不改写。
+  - 附录 F：SW-027 补上 (A) 报出的一类对象及决定它的声明，SW-024 经「同」继承；SW-025 的对象一栏改为带条件的形式；SW-021 补「K5」编号。这三行之外的附录 F 行不动。
+  - TR-154、TR-164 的写集一句按契约 1 C 类「引用的写法」改写。标签预计不变；有变的写明理由。
+  - 定向扫查：已锁定的保留类行里，凡到达 SW-024、SW-025、SW-027 的，按改正后的表核对；行集由命令取得。重开的行各计 1 个判断，上限 12。
+
+  **第 8–10 步（复评 c20 改写，取代原「(2) 起按组推进」中尚未做的部分）。** M-02 不再给未锁定的行写归类与依据；归类在契约 1 C 类「裁定时点」规定的裁定步做。M-02 剩下三步，都不改 `src/`：
+  - **第 8 步：处置清单与写声明清单（派生档）。**
+    - 按契约 1 C 类「裁定时点与处置清单」给 416 行各写处置与裁定步，写进 `population.md`，可由一条命令按处置、按裁定步提取。
+    - 关闭类的处置引所依的决定，名单由命令从决定点名的集合取得：D-03 的 (vi)-4、D-04 的两句列举（「立项时已知的成员」与「本提交上已知的有」中由本条加闸的部分；「四个运行方法」即 `Scheduler` 的 `propagate*` 与 `initialize_all*`，本提交上是 TR-165–TR-168）、D-06、D-11 (i)、D-11 (iv) 的 TR-158、D-15、D-16、D-17。
+    - 其余写「暂定」与暂定的类别。依据带前提的 19 行（契约 1 C 类「N-27 的计数更正」）写前提落地的那一步。
+    - D-19 P1 在本提交上的输出，由一条命令给出：
+      - 入口按 D-19 P1 的定义补全，即在 F-18 的 43 个之外补上异步引擎应用结果、迁移给上下文定属主（3.3 的 SC-006–SC-009）与外部过程引擎推进围栏的路径；
+      - 检查名仍取现有 5 个属主检查；
+      - 列出停止点与报出的声明。报出的声明与停止点合起来，就是第 9 步要读的写声明清单。
+    - 顺带把附录 F 表头的「K1–K12」改为「K1–K13」（第 20 圈不阻塞的记录第 1 条）。
+  - **复评 c23：第 9、10 步移入 M-04，在 M-04 第 (1)(2) 步之后、第 (3) 步之前执行，记为 M-04 第 (2a)(2b) 步。** 内容照下面两条，另有三处修改，写在两条之后。M-02 以第 8 步收口。
+    - 理由：这些读的发现只能改 M-04。阅读集各行在附录 H 都标「M-04 末」，D-03、D-15、D-16、D-17 没有一条以它们为前提，M-03 的完成条件不依赖它们（`evidence/cycle-24/review-c23/verification.md` 第 2 节）。
+    - 因此任务文件 P-16 (3)「推迟的是文字，不是发现」的目的，由「先于 M-04 第一个依赖它们的步（第 (3) 步）读完」满足；P-17 (iv) 要求编译器作裁判的 M-03 排在前面。
+    - 原文是复评 c20 写的，见快照 `review-c23`。
+  - **M-04 第 (2a) 步（原第 9 步）：写声明的请求种类（读码档）。**
+    - 对第 8 步清单中的每个写声明，写出它的写请求里由调用方或 handle 选定的部分：实体或关系、列（含内联外键列与 `_isDeleted_`）、宿主建行的键列、全局键。各带 `文件:行`。
+    - 对照钉住的绑定所声明的目标，标出越出的部分。E1、E3、E4 与 F-16 已知，应当被报出，作为回测。
+    - TR-145–TR-149、TR-163 的写入对象与由谁选定，一并写出。
+    - 新的越出各交一条在本提交上执行过的探针，输出放 `evidence/`；不改产品代码，处置在 M-04 第 (3)–(6) 步。
+  - **M-04 第 (2b) 步（原第 10 步）：事件通道与异步引擎（读码档）。**
+    - R-10：OV-003、OV-010、OV-017 三个事件变体，内建计算在哪些情形下报告非目标记录的事件；每种事件能经哪些钩子行（发件箱、定时触发、外部过程，及其 `before_commit`、`after_propagation_before_finalize`）引起框架表的写。
+    - TR-007–TR-014：异步引擎各函数写入的对象与由谁选定。
+    - 新的越出同样各交一条探针。
+  - **复评 c23 的三处修改。**
+    - **非替计算写入的声明。** 第 (2a) 步对每个报出的声明先写明它是不是替计算写入。不是的，写明它写的对象、对象由谁选定、属于哪一行人口的写；这些行就是 D-19 P1 排除表的输入。
+    - **校准与分组。** 第 (2a) 步的首批是第 23 圈验收记录选的 6 个写声明（`ensure_group_host_by_key`、`create_owned_entity`、`apply_record_patch_in_tx`、`hard_delete_host_in_tx`、`set_internal_state`、`apply_migration_computation_output_in_tx`），覆盖已知的越出与两类入口，兼作校准。
+      - 此后按第 6 节的计法，孪生行合计 1 个判断。
+      - 分组可用三个由命令给出的键：P1 输出中停止点的守卫名（12 个停止点对应 5 个守卫）；到达该声明的入口组（`src/migration` 的 21 个只由迁移组到达）；直接调用的汇点种类（44 个声明 28 种，`evidence/cycle-24/review-c23/shape-output.txt`）。
+      - 键相同只是分组的线索。汇点种类不是请求种类：最大的一组是迁移的 13 个 `S3:execute`，里面有锁心跳、运行状态、DDL 与集合回填，并不同质。孪生行仍按第 6 节的条件由验收者逐对核对。
+    - **事实表的用途。** 这两步的表是 M-04 第 (3)–(6) 步的设计输入。M-04 末的裁定在改动之后的代码上重读，不把这两张表当作已锁定的依据引用。原文的「在裁定步，这些表由依据引用」作废：M-04 会改写这批声明，引用改动之前的表，等于把 c20 为计算族消掉的二次裁定请回来。
+  - **步长。** 第 (2a)(2b) 步各不超过 12 个判断、30 行；超出的移到下一步。
+  - **产物的性质。** 这两步的产物是写入对象的事实表，不是归类。验收者对照源码逐行核对，并先于读工作者的材料在单独的提交里写下自己的表（契约 1 C 类「独立性的可核对条件」适用）。
+  - 全部 Opus 5.5 high。
+- M-03：(1) `src/internal/kernel` 与 `ERStorage` 写方法加闸，调用点用编译器驱动的脚本改写；(2) `Controller.storage`、`Controller::driver()`、`Controller::read_replica_driver`（D-15）、`with_transaction` 与根门面，以及 M-02 归为加闸的其余存储一侧符号；(3) D-16 的三个访问器与只读取载荷入口（先交红测试），D-17 (i) 的两个 `set_blob_store` 删除（复评 c14 按 N-20 补出）；(4) 起：处置清单标「M-03 末」的行逐行裁定，在 M-03 实现完成后的提交上进行，按第 6 节「步的大小按证明方式分档」，估 3 步（复评 c20）。Opus 5.5 high。
+- M-04：(1) 六个管道函数与 `Scheduler` 的方法；(2) `ComputationContext::new` 与决定点名加闸的写方法，即 SC-010 与 TR-147（TR-158 在第 (6) 步）；暂定为内核跨包管道、没有决定点名的 `ComputationContext` 方法（TR-145、TR-146、TR-148、TR-149、TR-163）要等第 (2a) 步读清写入对象，若判为加闸，在第 (6) 步与 D-19 一并处置（复评 c23）；(2a)(2b) 写声明的请求种类、事件通道与异步引擎的事实表（复评 c23 由 M-02 第 9、10 步移入，内容与步长见上文 M-02 一段；估 (2a) 4 步、(2b) 1 步）；(3) D-11：两个无声明注册入口加闸，属主的校验与钉住先交红测试（契约 1 A 类第 (5) 段的后四条，加 `with_owner_scope` 的探针）再修，两个受波及的夹具按第二类裁定；(4) D-12：异步定义对照 schema，先交红测试（契约 1 A 类第 (6) 段的两条）再修，重新派生 F-15 的三份清单；(5) D-13：硬删除先红后绿，受影响的 1 个测试按第二类裁定，事件通道按 R-10 处置；(6) D-11 (iv)、D-13 (iv) 与 D-19：先交红测试（契约 1 A 类第 (8) 段，加各自的正对照，加 D-19 P2 按请求种类各一条），再把授权规则收为一处推导并修；重新派生内建 handle 从绑定取用的授权参数清单（复评 c16 补出）；在全树上运行规则，按 R-11 处置；交 P1 在本步提交上的输出（复评 c20 并入 D-19）。(7) 处置清单中本里程碑新落地的关闭类行按契约 1 B (2)(3) 核对；重新派生 F-15 的三份清单与 D-19 的写声明清单。(8) 起：处置清单标「M-04 末」的行逐行裁定，在 M-04 实现完成后的提交上进行；第一步按组校准 4–6 行，之后按第 6 节「步的大小按证明方式分档」，估 6 步。裁定出的缺陷是本里程碑的完成条件。Opus 5.5 high。
+- M-05：(1) `src/internal/test_support` 与 `TestWriter`，旧方法暂留；由编译器报错取得全部单元并套用划分规则，把划分结果写进 `test-changes.md`；改写 `src/runtime` 的第一类单元，Opus 5.5 high；(2) `src/computations` 的第一类单元；(3) `src/async_computations` 与 `src/migration` 的第一类单元；(4) 根包的第一类单元与 `README.mbt.md`；(2)–(4) Opus 5.5 medium；(5) 第二类单元的首批 4–6 个，校准裁定口径；(6)–(10) 其余第二类单元，每步 8–12 个；(5)–(10) Opus 5.5 high；(11) 删除七个方法与两个转发，由编译器确认无剩余调用，Opus 5.5 high。
+- M-06：(1) `StorageTransactionScope` 与 `run_in_storage_transaction` 的单元（估 6 个），兼作校准；(2)–(3) 审计回调上下文的两个写方法及其单元（估 14 个，每步一个方法、约 7 个单元）；(4)–(6) `BusinessTransactionScope` 的七个直写方法，每步 8–12 个单元；(7) H-3 的处置。全部 Opus 5.5 high。
+- M-07：(1) 文档同步与 `README.mbt.md`。(2) 人口重新派生与沿用判定：在最后一个提交上重跑 `population.md` 的全部派生命令，与已锁定的人口逐行比对。一行可以沿用它最后一次的裁定，当且仅当同时满足两条：它的所在声明，以及依据引用的每个声明（守卫、被调用的人口行、定属主位置、授权规则），在删去能力实参与能力参数之后，与该行最后一次裁定所在提交上的文本逐字相同，位置可以变（M-02 锁定的行即 `0a81e35`，M-03、M-04、M-06 末裁定的行即该里程碑的裁定提交）；它的依据没有在该提交上未核对成立的前提。这一比对由一条可复跑命令给出，依据里的 `文件:行` 按新位置更新。已删除符号的行由契约 1 B (2) 核对；处置为关闭、由决定点名的行由 B (2)(3) 核对（复评 c20 改写）。(3)–(5) 逐行裁定：新增的行、所在声明或被引声明有变化的行。约 20 行、1–2 步是估算（复评 c20 由约 60 行改：原来约 40 行改到 M-03 末裁定，剩 M-05、M-06 改动波及的行）。(6) 终验、迁移对照与 PR。(1)(6) Opus 5.5 medium，(2)–(5) Opus 5.5 high（复评 c6 补出第 (2)–(5) 步）。
+
+## 7. 估算与硬预算
+
+- **`C` = 88 圈**（复评 c23 修正；历次：立项 38，d1 46，d3 53，c2 维持 53，c6 63，c10 71，c14 74，c16 84，c18 86，c20 83）。
+  - 各里程碑合计 83：5 + 19 + 8 + 25 + 13 + 8 + 5。另留 5 圈给运行期复评，按此后每个未完成里程碑（M-03–M-07）约 1 次计；此前 24 圈里有 7 圈是复评。
+  - **区间 82–123。**
+    - 下限：M-03、M-04 都不退回（M-03 少 2 圈，M-04 少 3 圈），复评 4 次。
+    - 上限按任务文件 P-17 (ii)：估算已从 53 上调到 86（约 1.6 倍）。尚未实测的 M-03–M-07 共 59 圈按同一幅度上调为约 94，加已用 24 圈与复评 5 圈。
+- **计划与实际**（复评 c20 起，每次复评与里程碑完成时更新本表；进度监督的口径与触发线按任务文件 P-17，不在此重复）。
+  - 速度的单位是被接受的步，对照第 6 节「步划分」与本表的估算圈数，而不是锁定的行数：在 M-03 末之前，被锁定的行数按构造是 0。
+
+  | 里程碑 | 立项计划 | 当前估算 | 已用（圈号） | 状态 |
+  |---|---|---|---|---|
+  | M-01 | 5 | 5 | 5（1–5） | 已完成 |
+  | M-02 | 15 | 19 | 19（6–24，含复评 c6、c10、c14、c16、c18、c20、c23） | 已完成（第 25 圈验收者在收口提交 `14e37d2` 的干净克隆上复核，`evidence/cycle-25/acceptance/`） |
+  | M-03 | 3 | 8 | 1（25） | 开放（第 (1) 步已接受） |
+  | M-04 | 6 | 25 | 0 | 开放 |
+  | M-05 | 13 | 13 | 0 | 开放 |
+  | M-06 | 8 | 8 | 0 | 开放 |
+  | M-07 | 3 | 5 | 0 | 开放 |
+
+- **复评 c20 的里程碑预期为什么未命中。** 它预期 M-02 在第 26 圈末完成，给第 9、10 步各估 1 圈。
+  - 这个估法没有套用同一次复评写下的步长规则：新写法的首批只交 4–6 条校准，此后每步至多 12 个判断、30 行。
+  - 按这两条，第 9 步 45 行至少 4–5 步，第 10 步 11 行 1–2 步（第 22 圈验收记录 6.4、第 23 圈验收记录 `02` 第 6 节）。第 8 步又退回 1 圈。
+  - 这次的估算逐步按下面的算式数出，每一项写明它所用的规则。
+- **本次修正的依据与算式**（复评 c23）：
+  - **M-02 定为 19。** 实际用了第 6–24 圈。收口核验与 M-03 第 (1) 步同在第 25 圈，不另计。
+  - **M-03 维持 8** = 第 (1)–(3) 步 3 + 第 (4) 步起裁定 3 + 两种步各 1 圈退回 2。
+    - 裁定：标「M-03 末」36 行，TR-127 移到 M-04 末后 35 行。第 (4) 步的裁定口径与 M-02 第 2–7 步的归类相同，不是新写法，不另设校准批。
+    - 计数：按 12 个判断一步，⌈35 / 12⌉ = 3。孪生行可能更少，不计入。
+  - **M-04 由 18 改为 25** = 第 (1)–(7) 步 10（复评 c20 的 8 + 1 + 1，不变）+ 第 (2a) 步 4 + 第 (2b) 步 1 + 读码步退回 1 + 第 (8) 步起 7 + 其退回 2（不变）。
+    - 第 (2a) 步：45 行，首批 6 行校准；其余 39 行按孪生行估约 28 个判断，⌈28 / 12⌉ = 3，共 4 步。
+    - 第 (2b) 步：11 行，口径已在第 (2a) 步校准，1 步。
+    - 第 (8) 步起：复评 c20 估约 70 个判断、6 步，没有计首步校准；改为 1 + ⌈64 / 12⌉ = 7。
+  - **M-05、M-06、M-07 不变。** 没有新的实测。
+- **已测的单位成本**（执行环境报告）：
+  - 工作者每步 5–46 分钟（第 4–8 步 46、18、25、21、22 分钟；第 7 步两次返工约 28 分钟；第 8 步返工约 5 分钟）。
+  - 验收每圈 6–25 分钟（第 16、18、20、22、23 圈约 19、16、20、18、11 分钟）；复评约 20–26 分钟。
+  - 实现阶段第 1–23 圈约 12.9 小时，每圈约 34 分钟（主 agent 的派发记录）。按此，88 − 24 = 64 圈约 36 小时，区间上限 123 − 24 = 99 圈约 56 小时。
+  - `C` 计圈数，这些数不改变 `C`。
+- 复评 c6 至 c20 时 M-02 的估算（21、29、31、39、41、21 圈）及其依据，见快照 `evidence/snapshots/review-c10/`、`review-c14/`、`review-c16/`、`review-c18/`、`review-c20/`、`review-c23/` 中 `write-surface-closure.md` 第 7 节。
+- **下一次核对点**（取代复评 c20 的「M-02 在第 26 圈结束时完成」一条）：
+  - 第 26 圈结束时，M-02 为 `已完成`，且 M-03 第 (1) 步已接受。即第 25 圈的收口与第 (1) 步，加至多 1 圈退回。
+  - M-03 在第 32 圈结束时完成。
+  - M-04 第 (2a) 步首批（校准）验收时，按该步实测的判断数推算第 (2a)(2b) 步的剩余步数；超过 5 步即提请复评。
+  - 未达成任一条，都说明本次的划分估算失真，由当圈验收者提请复评。
+  - M-04 第 (8) 步的首步验收时，按该步实测的判断数与行数推算第 (8) 步起的剩余步数；超过 8 步即提请复评（复评 c20，不变）。
+  - M-05 第 1 步核对单元数与第二类单元数（不变）。
+- **硬预算。** 外部付费 USD 0（P-11），已用 0。不设验收圈数硬上限（P-6）。

@@ -1,0 +1,52 @@
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ positions.py (last line)
+rows 65 errors 0
+$ changed_rows.py 1a72a1b9 WORKTREE TR-111,HX-086
+HX-086	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+TR-111	交互之内的写（属第 2、3 项）	交互之内的写（属第 2、3 项）	BASIS REPLACED	
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+$ positions.py, the two rows
+## TR-111 on b7c9f6c
+src/runtime/pkg.generated.mbti:191	pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:210	pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:195	pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, query? : GetQueryOptions?, internal
+src/runtime/pkg.generated.mbti:196	pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, max_ret
+src/runtime/business_transaction.mbt:140	priv controller : Controller
+src/runtime/business_transaction.mbt:141	priv tx : &@driver.TransactionConn
+src/runtime/business_transaction.mbt:1139	let bt : BusinessTransactionScope = {
+src/runtime/business_transaction.mbt:848	let inner : BusinessTransactionScope = {
+src/runtime/pkg.generated.mbti:461	pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> Business
+src/runtime/pkg.generated.mbti:209	pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionR
+src/runtime/pkg.generated.mbti:210	pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/business_transaction.mbt:1168	bt.state.active = false
+src/runtime/business_transaction.mbt:484	self.occupy(Dispatch)
+src/runtime/business_transaction.mbt:828	self.occupy(Savepoint)
+src/runtime/business_transaction.mbt:210	if !self.state.active || self.state.aborted {
+src/runtime/business_transaction.mbt:1172	if bt.is_running() {
+src/runtime/business_transaction.mbt:230	Some(Dispatch) =>
+src/runtime/business_transaction.mbt:238	Some(Savepoint) =>
+src/runtime/business_transaction.mbt:258	if self.state.reading > 0 {
+src/runtime/business_transaction.mbt:1105	pub async fn[T] Controller::run_in_business_transaction(
+src/runtime/business_transaction.mbt:1136	let value : T = self.with_hooked_transaction(isolation=options.isolation, async fn(
+src/runtime/business_transaction.mbt:1170	f(bt)
+src/runtime/business_transaction.mbt:1181	if bt.state.aborted {
+src/runtime/business_transaction.mbt:1214	self.run_transactional_audit_callbacks_in_tx(
+src/runtime/business_transaction.mbt:1283	self.reclaim_committed_external_blobs(pending_blobs)
+src/runtime/compliance.mbt:1297	let _ = store.delete(desc.uri) catch {
+src/runtime/business_transaction.mbt:1291	let (phase, se_results) = self.run_post_commit_phase(
+src/runtime/business_transaction.mbt:1321	let report = self.maintain_entity_retention()
+## HX-086 on b7c9f6c
+src/runtime/business_transaction.mbt:824	pub async fn[T] BusinessTransactionScope::with_savepoint(
+src/runtime/business_transaction.mbt:885	}
+src/runtime/business_transaction.mbt:828	self.occupy(Savepoint)
+src/runtime/business_transaction.mbt:257	self.assert_usable()
+src/runtime/business_transaction.mbt:258	if self.state.reading > 0 {
+src/runtime/business_transaction.mbt:836	self.tx.savepoint(sp_name) catch {
+src/runtime/business_transaction.mbt:848	let inner : BusinessTransactionScope = {
+src/runtime/business_transaction.mbt:862	f(inner)
+src/runtime/business_transaction.mbt:841	let _ = self.undo_savepoint(sp_name)
+src/runtime/business_transaction.mbt:857	inner.closed = true
+$ public symbols: git diff --stat 1a72a1b9 b7c9f6ca -- "*.mbti"
+(nothing)

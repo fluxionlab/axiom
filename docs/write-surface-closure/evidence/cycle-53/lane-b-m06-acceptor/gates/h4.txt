@@ -1,0 +1,22 @@
+# the probe of H-4 (evidence/cycle-1) on e225a67: moon test --target native, then js
+## native
+   8   "DispatchResult.mutations omits the committed audit rows",
+   8   "declared count does not match stored rows after commit",
+   1 Total tests: 4, passed: 0, failed: 4.
+## js
+   8   "DispatchResult.mutations omits the committed audit rows",
+   8   "declared count does not match stored rows after commit",
+   1 Total tests: 4, passed: 0, failed: 4.
+# the same probe on af29440: moon check
+## native
+Error: [4015]
+     │                             ╰─────── Type @fluxionlab/axiom/runtime.TransactionalAuditContext has no method create_fact.
+Error: [4015]
+     │                                 ╰────────── Type @fluxionlab/axiom/runtime.TransactionalAuditContext has no method create_facts_batch.
+Error: failed when checking project
+## js
+Error: [4015]
+     │                             ╰─────── Type @fluxionlab/axiom/runtime.TransactionalAuditContext has no method create_fact.
+Error: [4015]
+     │                                 ╰────────── Type @fluxionlab/axiom/runtime.TransactionalAuditContext has no method create_facts_batch.
+Error: failed when checking project

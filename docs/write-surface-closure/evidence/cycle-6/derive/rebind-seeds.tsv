@@ -1,0 +1,4 @@
+src/async_computations/external_process.mbt	1019	impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup
+src/async_computations/scheduled_trigger.mbt	964	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup
+src/runtime/controller.mbt	1136	Controller::set_read_replica_driver
+src/storage/er_storage.mbt	77	ERStorage::set_blob_store

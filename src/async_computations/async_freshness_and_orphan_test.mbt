@@ -395,7 +395,9 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   let h1_init : Map[String, @driver.SqlValue] = Map([])
   h1_init.set("input", @driver.SqlValue::Int(10L))
   h1_init.set("mode", @driver.SqlValue::Text("sync"))
-  let h1 = controller.create_fact("Doc", h1_init)
+  let h1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", h1_init)
   let h1_id = h1.id().unwrap()
   assert_eq(
     controller
@@ -410,18 +412,22 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_async.set("input", @driver.SqlValue::Int(20L))
   h1_async.set("mode", @driver.SqlValue::Text("async"))
   h1_async.set("fk", @driver.SqlValue::Text("shared-X"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_async,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_async,
+    )
 
   // Create h2 sharing the EXACT SAME custom freshnessKey "shared-X"
   let h2_init : Map[String, @driver.SqlValue] = Map([])
   h2_init.set("input", @driver.SqlValue::Int(30L))
   h2_init.set("mode", @driver.SqlValue::Text("async"))
   h2_init.set("fk", @driver.SqlValue::Text("shared-X"))
-  let h2 = controller.create_fact("Doc", h2_init)
+  let h2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", h2_init)
   let h2_id = h2.id().unwrap()
 
   let tasks_ab = engine.list_tasks(driver, "prop:Doc.output")
@@ -439,11 +445,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   let h1_eq_sync : Map[String, @driver.SqlValue] = Map([])
   h1_eq_sync.set("input", @driver.SqlValue::Int(10L))
   h1_eq_sync.set("mode", @driver.SqlValue::Text("sync"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_eq_sync,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_eq_sync,
+    )
   assert_eq(engine.find_task(driver, "prop:Doc.output", t1_id), None)
   let t2_after_h1_sync = engine
     .find_task(driver, "prop:Doc.output", t2_id)
@@ -510,11 +518,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_async2.set("input", @driver.SqlValue::Int(40L))
   h1_async2.set("mode", @driver.SqlValue::Text("async"))
   h1_async2.set("fk", @driver.SqlValue::Text("custom-res-fk"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_async2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_async2,
+    )
   let tasks_after_t3 = engine.list_tasks(driver, "prop:Doc.output")
   let t3_id = tasks_after_t3[tasks_after_t3.length() - 1].id
   assert_eq(
@@ -534,11 +544,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   let h1_eq_res : Map[String, @driver.SqlValue] = Map([])
   h1_eq_res.set("input", @driver.SqlValue::Int(10L))
   h1_eq_res.set("mode", @driver.SqlValue::Text("resolved_eq_sync"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_eq_res,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_eq_res,
+    )
   assert_eq(engine.find_task(driver, "prop:Doc.output", t3_id), None)
   assert_eq(
     engine.complete_task_as_worker(
@@ -560,11 +572,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   let h2_sync : Map[String, @driver.SqlValue] = Map([])
   h2_sync.set("input", @driver.SqlValue::Int(99L))
   h2_sync.set("mode", @driver.SqlValue::Text("sync"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
-    h2_sync,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
+      h2_sync,
+    )
   assert_eq(
     engine.find_task(driver, "prop:Doc.output", t2_id).unwrap().status,
     @async_computations.AsyncTaskStatus::Applied,
@@ -585,11 +599,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_p1.set("input", @driver.SqlValue::Int(101L))
   h1_p1.set("mode", @driver.SqlValue::Text("async"))
   h1_p1.set("fk", @driver.SqlValue::Text("pool-1"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_p1,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_p1,
+    )
   let t4_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -608,11 +624,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h2_p1.set("input", @driver.SqlValue::Int(102L))
   h2_p1.set("mode", @driver.SqlValue::Text("async"))
   h2_p1.set("fk", @driver.SqlValue::Text("pool-1"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
-    h2_p1,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
+      h2_p1,
+    )
   let t5_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -694,11 +712,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_p2.set("input", @driver.SqlValue::Int(201L))
   h1_p2.set("mode", @driver.SqlValue::Text("async"))
   h1_p2.set("fk", @driver.SqlValue::Text("pool-2"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_p2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_p2,
+    )
   let t6_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -708,11 +728,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h2_p2.set("input", @driver.SqlValue::Int(202L))
   h2_p2.set("mode", @driver.SqlValue::Text("async"))
   h2_p2.set("fk", @driver.SqlValue::Text("pool-2"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
-    h2_p2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
+      h2_p2,
+    )
   let t7_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -744,11 +766,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_p3.set("input", @driver.SqlValue::Int(301L))
   h1_p3.set("mode", @driver.SqlValue::Text("async"))
   h1_p3.set("fk", @driver.SqlValue::Text("pool-3"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_p3,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_p3,
+    )
   let t8_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -764,7 +788,9 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h3_init.set("input", @driver.SqlValue::Int(302L))
   h3_init.set("mode", @driver.SqlValue::Text("async"))
   h3_init.set("fk", @driver.SqlValue::Text("pool-3"))
-  let h3 = controller.create_fact("Doc", h3_init)
+  let h3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", h3_init)
   let h3_id = h3.id().unwrap()
   let t9_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
@@ -773,10 +799,12 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   assert_true(t9_id > t8_id)
 
   // Delete h3 -> T9 becomes detached orphan; deliver T9 -> OrphanedRecord (status=Skipped)
-  let _ = controller.delete_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h3_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h3_id)),
+    )
   assert_eq(
     engine.handle_async_return(controller, "prop:Doc.output", t9_id),
     @async_computations.AsyncReturnOutcome::Skipped(
@@ -838,10 +866,12 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   }
 
   // Global: seed terminal applied row GT0, then steady sync value, then 2 custom-key unapplied rows
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-init", Some("gk-0")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-init", Some("gk-0")),
+    )
   let gt0_id = engine.list_tasks(driver, "global:g_summary")[0].id
   let _ = engine.complete_task_as_worker(
     driver,
@@ -858,14 +888,18 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     Some(@driver.SqlValue::Text("g-steady")),
   )
 
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-a", Some("gk-alpha")),
-  )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-b", Some("gk-beta")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-a", Some("gk-alpha")),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-b", Some("gk-beta")),
+    )
   let g_tasks = engine.list_tasks(driver, "global:g_summary")
   assert_eq(g_tasks.length(), 3)
   let gt1_id = g_tasks[1].id
@@ -879,10 +913,9 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
 
   // Equal-value Sync ("g-steady") must physically delete BOTH gt1 (pending, gk-alpha)
   // AND gt2 (success, gk-beta), while preserving terminal gt0 (applied)
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "sync", "g-steady", None),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BatchTrigger", mk_trigger("global", "sync", "g-steady", None))
   assert_eq(engine.find_task(driver, "global:g_summary", gt1_id), None)
   assert_eq(engine.find_task(driver, "global:g_summary", gt2_id), None)
   assert_eq(
@@ -906,15 +939,19 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
 
   // Equal-value Resolved ("g-steady") also deletes custom-key unapplied global task
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-c", Some("gk-gamma")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-c", Some("gk-gamma")),
+    )
   let gt3_id = engine.list_tasks(driver, "global:g_summary")[1].id
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "resolved", "g-steady", None),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "resolved", "g-steady", None),
+    )
   assert_eq(engine.find_task(driver, "global:g_summary", gt3_id), None)
   assert_eq(
     engine.complete_task_as_worker(
@@ -927,14 +964,18 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
 
   // Entity: 2 unapplied tasks under custom keys invalidated by Resolved(NoOp)
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("entity", "async", "e-1", Some("ek-1")),
-  )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("entity", "async", "e-2", Some("ek-2")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("entity", "async", "e-1", Some("ek-1")),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("entity", "async", "e-2", Some("ek-2")),
+    )
   let e_tasks = engine.list_tasks(driver, "entity:DerivedSnap")
   assert_eq(e_tasks.length(), 2)
   let et1_id = e_tasks[0].id
@@ -945,10 +986,12 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     et2_id,
     Json::string("e-done"),
   )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("entity", "resolved_noop", "", None),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("entity", "resolved_noop", "", None),
+    )
   assert_eq(engine.list_tasks(driver, "entity:DerivedSnap").length(), 0)
   assert_eq(
     engine.complete_task_as_worker(
@@ -967,14 +1010,18 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
 
   // Relation: 2 unapplied tasks under custom keys invalidated by empty SyncRelationLinks([])
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("relation", "async", "r-1", Some("rk-1")),
-  )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("relation", "async", "r-2", Some("rk-2")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("relation", "async", "r-1", Some("rk-1")),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("relation", "async", "r-2", Some("rk-2")),
+    )
   let r_tasks = engine.list_tasks(driver, "relation:DerivedEdge")
   assert_eq(r_tasks.length(), 2)
   let rt1_id = r_tasks[0].id
@@ -985,10 +1032,9 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     rt2_id,
     Json::string("r-done"),
   )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("relation", "sync_empty", "", None),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BatchTrigger", mk_trigger("relation", "sync_empty", "", None))
   assert_eq(engine.list_tasks(driver, "relation:DerivedEdge").length(), 0)
   assert_eq(
     engine.complete_task_as_worker(
@@ -1007,10 +1053,12 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
 
   // Global StaleTask & TaskNotSuccess verification
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-s1", Some("gk-stale-pool")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-s1", Some("gk-stale-pool")),
+    )
   let gs1_id = engine.list_tasks(driver, "global:g_summary")[engine
     .list_tasks(driver, "global:g_summary")
     .length() -
@@ -1021,10 +1069,12 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     gs1_id,
     Json::string("old-global"),
   )
-  let _ = controller.create_fact(
-    "BatchTrigger",
-    mk_trigger("global", "async", "g-s2", Some("gk-stale-pool")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BatchTrigger",
+      mk_trigger("global", "async", "g-s2", Some("gk-stale-pool")),
+    )
   let gs2_id = engine.list_tasks(driver, "global:g_summary")[engine
     .list_tasks(driver, "global:g_summary")
     .length() -
@@ -1049,11 +1099,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_d1.set("input", @driver.SqlValue::Int(501L))
   h1_d1.set("mode", @driver.SqlValue::Text("async"))
   h1_d1.set("fk", @driver.SqlValue::Text("fk-disp-1"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_d1,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_d1,
+    )
   let t_disp1_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -1062,11 +1114,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_d2.set("input", @driver.SqlValue::Int(502L))
   h1_d2.set("mode", @driver.SqlValue::Text("async"))
   h1_d2.set("fk", @driver.SqlValue::Text("fk-disp-2"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_d2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_d2,
+    )
   let t_disp2_id = engine.list_tasks(driver, "prop:Doc.output")[engine
     .list_tasks(driver, "prop:Doc.output")
     .length() -
@@ -1074,11 +1128,13 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   let h1_sync_win : Map[String, @driver.SqlValue] = Map([])
   h1_sync_win.set("input", @driver.SqlValue::Int(503L))
   h1_sync_win.set("mode", @driver.SqlValue::Text("sync"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_sync_win,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_sync_win,
+    )
   // T_disp2 (linked) physically deleted; T_disp1 (displaced) stays detached & neutralized by orphan guard
   assert_eq(engine.find_task(driver, "prop:Doc.output", t_disp2_id), None)
   assert_eq(
@@ -1118,20 +1174,24 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   h1_exp.set("input", @driver.SqlValue::Int(401L))
   h1_exp.set("mode", @driver.SqlValue::Text("async"))
   h1_exp.set("fk", @driver.SqlValue::Text("exp-shared"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
-    h1_exp,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h1_id)),
+      h1_exp,
+    )
   let h2_exp : Map[String, @driver.SqlValue] = Map([])
   h2_exp.set("input", @driver.SqlValue::Int(402L))
   h2_exp.set("mode", @driver.SqlValue::Text("async"))
   h2_exp.set("fk", @driver.SqlValue::Text("exp-shared"))
-  let _ = controller.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
-    h2_exp,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h2_id)),
+      h2_exp,
+    )
   let removed_h1 = engine.invalidate_unapplied_tasks(
     controller,
     "prop:Doc.output",
@@ -1483,7 +1543,9 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // =========================================================================
   // Part A: 1:1 Host link displacement (Entity property) & orphan priority
   // =========================================================================
-  let j1 = controller.create_fact("Job", mk_job(1L, 1000L, Some("fk-k1")))
+  let j1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(1L, 1000L, Some("fk-k1")))
   let j1_id = j1.id().unwrap()
   let t1_id = latest_task_id("prop:Job.output")
   assert_eq(
@@ -1495,11 +1557,13 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   let j1_upd : Map[String, @driver.SqlValue] = Map([])
   j1_upd.set("seq", @driver.SqlValue::Int(2L))
   j1_upd.set("fk", @driver.SqlValue::Text("fk-k2"))
-  let _ = controller.update_fact(
-    "Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
-    j1_upd,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+      j1_upd,
+    )
   let t2_id = latest_task_id("prop:Job.output")
   assert_true(t2_id > t1_id)
   assert_eq(
@@ -1576,11 +1640,13 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // Orphan guard priority over StaleTask: T2 displaced by T3 in SAME partition "fk-k2"
   let j1_upd2 : Map[String, @driver.SqlValue] = Map([])
   j1_upd2.set("seq", @driver.SqlValue::Int(3L))
-  let _ = controller.update_fact(
-    "Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
-    j1_upd2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+      j1_upd2,
+    )
   let t3_id = latest_task_id("prop:Job.output")
   assert_eq(
     engine.find_task(driver, "prop:Job.output", t2_id).unwrap().host_record_id,
@@ -1615,28 +1681,27 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // =========================================================================
   // Part B: Relation property 1:1 displacement + delete_relation + cascade delete
   // =========================================================================
-  let u1 = controller.create_fact(
-    "MemberUser",
-    Map([("name", @driver.SqlValue::Text("alice"))]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MemberUser", Map([("name", @driver.SqlValue::Text("alice"))]))
   let u1_id = u1.id().unwrap()
-  let u2 = controller.create_fact(
-    "MemberUser",
-    Map([("name", @driver.SqlValue::Text("bob"))]),
-  )
+  let u2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MemberUser", Map([("name", @driver.SqlValue::Text("bob"))]))
   let u2_id = u2.id().unwrap()
-  let tm1 = controller.create_fact(
-    "Team",
-    Map([("title", @driver.SqlValue::Text("core"))]),
-  )
+  let tm1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("title", @driver.SqlValue::Text("core"))]))
   let tm1_id = tm1.id().unwrap()
 
-  let link1 = controller.create_relation(
-    "Membership",
-    u1_id,
-    tm1_id,
-    properties=Map([("role", @driver.SqlValue::Text("dev"))]),
-  )
+  let link1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      u1_id,
+      tm1_id,
+      properties=Map([("role", @driver.SqlValue::Text("dev"))]),
+    )
   let link1_id = link1.id().unwrap()
   let mt1_id = latest_task_id("prop:Membership.badge")
   assert_eq(
@@ -1645,11 +1710,13 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
 
   // Update relation property -> schedules MT2 and displaces MT1
-  let _ = controller.update_relation(
-    "Membership",
-    link1_id,
-    Map([("role", @driver.SqlValue::Text("lead"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "Membership",
+      link1_id,
+      Map([("role", @driver.SqlValue::Text("lead"))]),
+    )
   let mt2_id = latest_task_id("prop:Membership.badge")
   assert_eq(
     engine.find_task(driver, "prop:Membership.badge", mt1_id).unwrap().host_record_id,
@@ -1681,7 +1748,9 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
 
   // Delete relation via controller.delete_relation -> detaches MT2
-  let _ = controller.delete_relation("Membership", u1_id, tm1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("Membership", u1_id, tm1_id)
   assert_eq(
     engine.find_task(driver, "prop:Membership.badge", mt2_id).unwrap().host_record_id,
     None,
@@ -1715,17 +1784,21 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   assert_eq(rel_return_calls.val, rel_calls_before)
 
   // Endpoint entity delete cascades Membership link deletion -> detaches MT3
-  let _ = controller.create_relation(
-    "Membership",
-    u2_id,
-    tm1_id,
-    properties=Map([("role", @driver.SqlValue::Text("ops"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      u2_id,
+      tm1_id,
+      properties=Map([("role", @driver.SqlValue::Text("ops"))]),
+    )
   let mt3_id = latest_task_id("prop:Membership.badge")
-  let _ = controller.delete_fact(
-    "MemberUser",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u2_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "MemberUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u2_id)),
+    )
   assert_eq(
     engine.find_task(driver, "prop:Membership.badge", mt3_id).unwrap().host_record_id,
     None,
@@ -1747,7 +1820,9 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // Part C: All host deletion write paths
   // =========================================================================
   // Path 1: controller.dispatch (Interaction action -> delete_fact)
-  let j_disp = controller.create_fact("Job", mk_job(10L, 1900L, None))
+  let j_disp = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(10L, 1900L, None))
   let j_disp_id = j_disp.id().unwrap()
   let td_id = latest_task_id("prop:Job.output")
   let _ = controller.dispatch(
@@ -1780,13 +1855,17 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
 
   // Path 2: controller.delete_fact
-  let j_fact = controller.create_fact("Job", mk_job(11L, 1900L, None))
+  let j_fact = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(11L, 1900L, None))
   let j_fact_id = j_fact.id().unwrap()
   let tf_id = latest_task_id("prop:Job.output")
-  let _ = controller.delete_fact(
-    "Job",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_fact_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_fact_id)),
+    )
   assert_eq(
     engine.find_task(driver, "prop:Job.output", tf_id).unwrap().host_record_id,
     None,
@@ -1805,11 +1884,15 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
 
   // Path 3: controller.maintain_entity_retention (TTL expiry detaches expired, keeps fresh)
-  let j_ret_old = controller.create_fact("Job", mk_job(12L, 1000L, None))
+  let j_ret_old = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(12L, 1000L, None))
   let j_ret_old_id = j_ret_old.id().unwrap()
   let tr_old_id = latest_task_id("prop:Job.output")
 
-  let j_ret_fresh = controller.create_fact("Job", mk_job(13L, 1800L, None))
+  let j_ret_fresh = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(13L, 1800L, None))
   let j_ret_fresh_id = j_ret_fresh.id().unwrap()
   let tr_fresh_id = latest_task_id("prop:Job.output")
 
@@ -1866,11 +1949,15 @@ async fn run_c1_s5_orphan_parking_and_displacement(
 
   // Path 4: run_in_business_transaction — inner SAVEPOINT rollback restores host link,
   // while committed outer BT delete detaches host link
-  let j_sp_keep = controller.create_fact("Job", mk_job(14L, 1950L, None))
+  let j_sp_keep = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(14L, 1950L, None))
   let j_sp_keep_id = j_sp_keep.id().unwrap()
   let tsp_keep_id = latest_task_id("prop:Job.output")
 
-  let j_sp_del = controller.create_fact("Job", mk_job(15L, 1950L, None))
+  let j_sp_del = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(15L, 1950L, None))
   let j_sp_del_id = j_sp_del.id().unwrap()
   let tsp_del_id = latest_task_id("prop:Job.output")
 
@@ -1969,21 +2056,31 @@ async fn run_c1_s5_orphan_parking_and_displacement(
     ),
   )
 
-  // Outer BT abort rolls back bt.delete_fact AND task detachment
-  let j_bt_abort = controller.create_fact("Job", mk_job(16L, 1950L, None))
+  // Outer BT abort rolls back the delete of a dispatch that ended well AND task detachment
+  let j_bt_abort = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(16L, 1950L, None))
   let j_bt_abort_id = j_bt_abort.id().unwrap()
   let tbt_abort_id = latest_task_id("prop:Job.output")
+  let mut bt_deleted = false
   let mut bt_aborted = false
   let _ = controller.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_outer_abort_test"),
     async fn(bt) {
-      let _ = bt.delete_fact(
-        "Job",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
+      let _ = bt.dispatch(
+        "delete_job",
+        @runtime.InteractionContext::new(
+          payload=Map([("job_id", @driver.SqlValue::Text(j_bt_abort_id))]),
+        ),
       )
+      bt_deleted = bt.find_one(
+          "Job",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
+        )
+        is None
       raise @runtime.RuntimeError::ActionFailed(
         interaction="bt_outer_abort_test",
-        message="abort outer BT after delete_fact",
+        message="abort outer BT after the delete",
       )
     },
   ) catch {
@@ -1992,6 +2089,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
       { value: (), dispatch_results: [], entity_retention: None, }
     }
   }
+  assert_true(bt_deleted)
   assert_true(bt_aborted)
   assert_eq(
     engine.find_task(driver, "prop:Job.output", tbt_abort_id).unwrap().host_record_id,
@@ -2002,7 +2100,9 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // Part D: OrphanTaskPolicy::DeleteOnHostDelete boundary
   // =========================================================================
   // j_del_app: ephemeral_out task is Applied (terminal) -> preserved & detached on delete
-  let j_del_app = controller.create_fact("Job", mk_job(20L, 1950L, None))
+  let j_del_app = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(20L, 1950L, None))
   let j_del_app_id = j_del_app.id().unwrap()
   let e_app_id = latest_task_id("prop:Job.ephemeral_out")
   let _ = engine.complete_task_as_worker(
@@ -2017,12 +2117,16 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
 
   // j_del_pend: ephemeral_out task is Pending -> physically deleted on host delete
-  let j_del_pend = controller.create_fact("Job", mk_job(21L, 1950L, None))
+  let j_del_pend = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(21L, 1950L, None))
   let j_del_pend_id = j_del_pend.id().unwrap()
   let e_pend_id = latest_task_id("prop:Job.ephemeral_out")
 
   // j_del_succ: ephemeral_out task is Success (unapplied) -> physically deleted on host delete
-  let j_del_succ = controller.create_fact("Job", mk_job(22L, 1950L, None))
+  let j_del_succ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(22L, 1950L, None))
   let j_del_succ_id = j_del_succ.id().unwrap()
   let e_succ_id = latest_task_id("prop:Job.ephemeral_out")
   let _ = engine.complete_task_as_worker(
@@ -2032,14 +2136,16 @@ async fn run_c1_s5_orphan_parking_and_displacement(
     Json::string("unapplied-succ"),
   )
 
-  let _ = controller.delete_fact(
-    "Job",
-    @storage.MatchExp::In("id", [
-      @driver.SqlValue::Text(j_del_app_id),
-      @driver.SqlValue::Text(j_del_pend_id),
-      @driver.SqlValue::Text(j_del_succ_id),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Job",
+      @storage.MatchExp::In("id", [
+        @driver.SqlValue::Text(j_del_app_id),
+        @driver.SqlValue::Text(j_del_pend_id),
+        @driver.SqlValue::Text(j_del_succ_id),
+      ]),
+    )
 
   // Applied row preserved with host_record_id = None
   let e_app_row = engine
@@ -2070,7 +2176,9 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   // Defensive Step 4 check: even if host_record_id is still set on a task whose host row was
   // deleted directly at SQL level bypassing hooks, handle_async_return still catches it as
   // OrphanedRecord without calling async_return.
-  let j_oob = controller.create_fact("Job", mk_job(30L, 1950L, None))
+  let j_oob = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Job", mk_job(30L, 1950L, None))
   let j_oob_id = j_oob.id().unwrap()
   let t_oob_id = latest_task_id("prop:Job.output")
   let _ = engine.complete_task_as_worker(

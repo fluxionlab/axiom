@@ -1,0 +1,24 @@
+### M1-check-always-passes
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:157 ("computation owner pinning: a factory-built handle that reports an undeclared target is rejected and writes nothing") failed: src/runtime/computation_owner_pinning_test.mbt:165:3-165:26 FA
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:258 ("computation owner pinning: a factory that widens the declared target it receives is rejected") failed: src/runtime/computation_owner_pinning_test.mbt:287:3-287:33 FAILED: `"accepted with 
+Total tests: 6, passed: 4, failed: 2.
+### M2-target-asks-factory-handle-again
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:170 ("computation owner pinning: a handle that reports the declared target first and another target later writes nothing outside the declaration") failed: src/runtime/computation_owner_pinning_
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:223 ("computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle") failed: src/runtime/computation_owner_pinning_test.mb
+Total tests: 6, passed: 4, failed: 2.
+### M3-target-returns-pinned-without-copy
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:223 ("computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle") failed: src/runtime/computation_owner_pinning_test.mb
+Total tests: 6, passed: 5, failed: 1.
+### M4a-factory-gets-callers-value
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:258 ("computation owner pinning: a factory that widens the declared target it receives is rejected") failed: src/runtime/computation_owner_pinning_test.mbt:289:3-289:61 FAILED: `"properties:Acc
+Total tests: 6, passed: 5, failed: 1.
+### M5-reported-not-copied
+[fluxionlab/axiom] test runtime/computation_owner_pinning_test.mbt:223 ("computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle") failed: src/runtime/computation_owner_pinning_test.mb
+Total tests: 6, passed: 5, failed: 1.
+### M6-with_owner_scope-no-copy
+[fluxionlab/axiom] test runtime/computation_owner_scope_wbtest.mbt:5 ("computation owner pinning: a context's owner does not grow when the caller's target value grows") failed: src/runtime/computation_owner_scope_wbtest.mbt:38:3-38:44 FAILED: `"properties:Acct
+Total tests: 6, passed: 5, failed: 1.
+### M7-id-forwarded
+Total tests: 6, passed: 6, failed: 0.
+### M8-ctx-new-no-copy
+Total tests: 6, passed: 6, failed: 0.

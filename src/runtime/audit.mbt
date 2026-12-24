@@ -24,25 +24,18 @@ priv struct TransactionalAuditHandlerEntry {
 
 ///|
 /// Context passed once before SQL `COMMIT` to each registered `TransactionalAudit`
-/// callback. Implements `RecordReader` against the live transaction connection,
-/// allows same-transaction `create_fact` / `create_facts_batch` into independent
-/// audit tables without recursive audit re-entry, and strictly forbids `NestedDispatch`.
+/// callback, which observes the transaction and writes nothing: it reads the
+/// deltas and, as a `RecordReader`, the live transaction connection, and an error
+/// it raises rolls the transaction back. `dispatch` raises `NestedDispatch`.
 /// Strictly Perceus cycle-free (holds no reference to `Controller`).
 pub struct TransactionalAuditContext {
-  priv tx : &@driver.TransactionConn
   priv reader : ReadExecutor
   priv storage : @storage.ERStorage
-  priv derived_guard : DerivedFieldGuard
-  priv touched_secret_values : Array[String]
   interaction_name : String
   event_id : String
   user_id : String?
   interaction_ctx : InteractionContext
   occurred_at_ms : Int64
-  /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
-  /// inserts: `occurred_at_ms` for a dispatch, the reading taken when the
-  /// transaction started for a business transaction.
-  priv insert_clock_ms : Int64
   isolation : @driver.IsolationLevel
   deltas : Array[AuditRecordDelta]
   interaction_names : Array[String]
@@ -160,69 +153,6 @@ pub async fn TransactionalAuditContext::get_global_value(
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
   self.reader.get_global_value(self.storage, key)
-}
-
-///|
-/// Inserts a fact row (such as an audit log record) atomically inside the active
-/// transaction without recursively re-triggering transactional audit callbacks.
-pub async fn TransactionalAuditContext::create_fact(
-  self : TransactionalAuditContext,
-  entity_name : String,
-  data : Map[String, @driver.SqlValue],
-) -> @storage.Record raise RuntimeError {
-  for
-    sv in collect_secret_values_from_fields(
-      self.storage.schema.plan(),
-      self.storage.table_map,
-      entity_name,
-      data,
-    ) {
-    self.touched_secret_values.push(sv)
-  }
-  self.derived_guard.check_write(entity_name, data)
-  let local_events : Array[@storage.RecordMutationEvent] = []
-  insert_entity_row_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    data,
-    local_events,
-    self.insert_clock_ms,
-  )
-}
-
-///|
-/// Batch-inserts fact rows (such as audit log entries) atomically inside the active
-/// transaction without recursively re-triggering transactional audit callbacks.
-pub async fn TransactionalAuditContext::create_facts_batch(
-  self : TransactionalAuditContext,
-  entity_name : String,
-  rows : Array[Map[String, @driver.SqlValue]],
-) -> Array[@storage.Record] raise RuntimeError {
-  for row in rows {
-    for
-      sv in collect_secret_values_from_fields(
-        self.storage.schema.plan(),
-        self.storage.table_map,
-        entity_name,
-        row,
-      ) {
-      self.touched_secret_values.push(sv)
-    }
-    self.derived_guard.check_write(entity_name, row)
-  }
-  if rows.is_empty() {
-    return []
-  }
-  let local_events : Array[@storage.RecordMutationEvent] = []
-  insert_entity_rows_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    rows,
-    local_events,
-    self.insert_clock_ms,
-  )
 }
 
 ///|
@@ -376,10 +306,10 @@ fn is_relation_audit_record(
   storage : @storage.ERStorage,
   record_name : String,
 ) -> Bool {
-  if storage.table_map.relations.contains(record_name) {
+  if storage.table_map(@kernel.Cap::mint()).relations.contains(record_name) {
     return true
   }
-  match storage.table_map.views.get(record_name) {
+  match storage.table_map(@kernel.Cap::mint()).views.get(record_name) {
     Some(v) =>
       v.kind
       is (@storage.ViewKind::FilteredRelation
@@ -608,7 +538,6 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
   interaction_names~ : Array[String] = [],
   event_ids~ : Array[String] = [],
   business_transaction_name~ : String? = None,
-  insert_clock_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   if self.transactional_audit_callbacks.is_empty() {
     return
@@ -635,17 +564,13 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
     event_ids.copy()
   }
   let audit_ctx : TransactionalAuditContext = {
-    tx,
     reader: ReadExecutor::Tx(tx),
     storage: self.storage,
-    derived_guard: self.derived_guard,
-    touched_secret_values: secret_values,
     interaction_name,
     event_id,
     user_id,
     interaction_ctx: clean_ctx,
     occurred_at_ms,
-    insert_clock_ms: insert_clock_ms.unwrap_or(occurred_at_ms),
     isolation,
     deltas,
     interaction_names: eff_names,
@@ -658,7 +583,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
       err => {
         collect_secret_values_from_events(
           self.schema.plan(),
-          self.storage.table_map,
+          self.storage.table_map(@kernel.Cap::mint()),
           raw_events,
           secret_values,
         )

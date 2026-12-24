@@ -1,0 +1,14 @@
+# stale_check.py on the two P1 input tables derived by evidence/cycle-40/lane-b/chain/chain.sh dc19472 <out> 5031a92 (plain clone; chain wall 2:51, chain exit 0)
+## stale_check.py --at 0 sink-encl.tsv HEAD
+HEAD	rows=140	resolve=140	stale=0
+exit=0
+## stale_check.py --at 0 all-edges2.tsv HEAD
+HEAD	rows=203	resolve=203	stale=0
+exit=0
+## stale_check.py --at 2 all-edges2.tsv HEAD
+HEAD	rows=230	resolve=230	stale=0
+exit=0
+
+# P1 union (all groups) vs cycle-40 acceptor's 03-p1-output-full.txt, with mbt line numbers stripped:
+identical byte for byte, line numbers included (diff exit 0); the strip was not needed
+# union: GUARDED 12, REPORT 32

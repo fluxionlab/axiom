@@ -1,0 +1,112 @@
+== native before a42cb0d7
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 20, least 20
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 50, least 50
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 0 | us per dispatch, median of 5: 45, least 40
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 0 | us per dispatch, median of 5: 560, least 560
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 0 | us per dispatch, median of 5: 5400, least 5300
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 0 | us per dispatch, median of 5: 49800, least 49600
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 520, least 505
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 0 | us per dispatch, median of 5: 1165, least 1135
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 1025, least 1005
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 0 | us per dispatch, median of 5: 13040, least 12740
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 0 | us per dispatch, median of 5: 124300, least 123900
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 0 | us per dispatch, median of 5: 1156700, least 1155600
+Total tests: 1, passed: 1, failed: 0.
+== native after dbed6b68
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 20, least 20
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 2 | us per dispatch, median of 5: 55, least 50
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 4 | us per dispatch, median of 5: 45, least 45
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 40 | us per dispatch, median of 5: 600, least 600
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 400 | us per dispatch, median of 5: 5800, least 5700
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 2 | us per dispatch, median of 5: 49900, least 49600
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 530, least 525
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 2 | us per dispatch, median of 5: 1365, least 1345
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 4 | us per dispatch, median of 5: 1385, least 1375
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 40 | us per dispatch, median of 5: 16600, least 16400
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 400 | us per dispatch, median of 5: 161200, least 160100
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 2 | us per dispatch, median of 5: 1226100, least 1213700
+Total tests: 1, passed: 1, failed: 0.
+== native before a42cb0d7
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 20, least 20
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 50, least 50
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 0 | us per dispatch, median of 5: 45, least 40
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 0 | us per dispatch, median of 5: 580, least 560
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 0 | us per dispatch, median of 5: 5400, least 5400
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 0 | us per dispatch, median of 5: 50400, least 50100
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 535, least 525
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 0 | us per dispatch, median of 5: 1185, least 1175
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 1080, least 1060
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 0 | us per dispatch, median of 5: 13480, least 13420
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 0 | us per dispatch, median of 5: 131800, least 128600
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 0 | us per dispatch, median of 5: 1219300, least 1216900
+Total tests: 1, passed: 1, failed: 0.
+== native after dbed6b68
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 20, least 20
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 2 | us per dispatch, median of 5: 55, least 50
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 4 | us per dispatch, median of 5: 45, least 45
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 40 | us per dispatch, median of 5: 620, least 600
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 400 | us per dispatch, median of 5: 5900, least 5800
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 2 | us per dispatch, median of 5: 50400, least 49900
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 530, least 520
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 2 | us per dispatch, median of 5: 1355, least 1335
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 4 | us per dispatch, median of 5: 1405, least 1365
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 40 | us per dispatch, median of 5: 16520, least 16420
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 400 | us per dispatch, median of 5: 160400, least 159300
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 2 | us per dispatch, median of 5: 1225300, least 1215000
+Total tests: 1, passed: 1, failed: 0.
+== js before a42cb0d7
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 40, least 35
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 95, least 90
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 0 | us per dispatch, median of 5: 75, least 70
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 0 | us per dispatch, median of 5: 960, least 940
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 0 | us per dispatch, median of 5: 9000, least 8900
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 0 | us per dispatch, median of 5: 85800, least 84600
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 710, least 705
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 0 | us per dispatch, median of 5: 1570, least 1540
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 1190, least 1145
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 0 | us per dispatch, median of 5: 14380, least 14280
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 0 | us per dispatch, median of 5: 137700, least 137600
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 0 | us per dispatch, median of 5: 1285300, least 1281400
+Total tests: 1, passed: 1, failed: 0.
+== js after dbed6b68
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 40, least 40
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 2 | us per dispatch, median of 5: 100, least 100
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 4 | us per dispatch, median of 5: 80, least 75
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 40 | us per dispatch, median of 5: 1020, least 1000
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 400 | us per dispatch, median of 5: 9600, least 9400
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 2 | us per dispatch, median of 5: 84600, least 84500
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 590, least 580
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 2 | us per dispatch, median of 5: 1455, least 1440
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 4 | us per dispatch, median of 5: 1475, least 1460
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 40 | us per dispatch, median of 5: 17580, least 17540
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 400 | us per dispatch, median of 5: 168300, least 167200
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 2 | us per dispatch, median of 5: 1294600, least 1280200
+Total tests: 1, passed: 1, failed: 0.
+== js before a42cb0d7
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 35, least 35
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 95, least 90
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 0 | us per dispatch, median of 5: 80, least 70
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 0 | us per dispatch, median of 5: 960, least 940
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 0 | us per dispatch, median of 5: 9000, least 8900
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 0 | us per dispatch, median of 5: 84500, least 84300
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 710, least 695
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 0 | us per dispatch, median of 5: 1570, least 1550
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 0 | us per dispatch, median of 5: 1175, least 1170
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 0 | us per dispatch, median of 5: 14420, least 14320
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 0 | us per dispatch, median of 5: 138500, least 137300
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 0 | us per dispatch, median of 5: 1283900, least 1282200
+Total tests: 1, passed: 1, failed: 0.
+== js after dbed6b68
+OVERHEAD SQLite | nothing written | statements 3 | savepoint statements 0 | us per dispatch, median of 5: 40, least 35
+OVERHEAD SQLite | 1 create_fact, 2 aggregates | statements 10 | savepoint statements 2 | us per dispatch, median of 5: 100, least 95
+OVERHEAD SQLite | 1 create_fact, 1 custom computation, 1 aggregate | statements 8 | savepoint statements 4 | us per dispatch, median of 5: 80, least 75
+OVERHEAD SQLite | 20 create_fact, 2 aggregates | statements 143 | savepoint statements 40 | us per dispatch, median of 5: 1020, least 1020
+OVERHEAD SQLite | 200 create_fact, 2 aggregates | statements 1403 | savepoint statements 400 | us per dispatch, median of 5: 9700, least 9500
+OVERHEAD SQLite | create_facts_batch of 2000, 2 aggregates | statements 12015 | savepoint statements 2 | us per dispatch, median of 5: 86200, least 86000
+OVERHEAD PostgreSQL | nothing written | statements 4 | savepoint statements 0 | us per dispatch, median of 5: 585, least 580
+OVERHEAD PostgreSQL | 1 create_fact, 2 aggregates | statements 11 | savepoint statements 2 | us per dispatch, median of 5: 1460, least 1445
+OVERHEAD PostgreSQL | 1 create_fact, 1 custom computation, 1 aggregate | statements 10 | savepoint statements 4 | us per dispatch, median of 5: 1475, least 1450
+OVERHEAD PostgreSQL | 20 create_fact, 2 aggregates | statements 144 | savepoint statements 40 | us per dispatch, median of 5: 17600, least 17320
+OVERHEAD PostgreSQL | 200 create_fact, 2 aggregates | statements 1404 | savepoint statements 400 | us per dispatch, median of 5: 168000, least 166700
+OVERHEAD PostgreSQL | create_facts_batch of 2000, 2 aggregates | statements 12007 | savepoint statements 2 | us per dispatch, median of 5: 1291300, least 1280800
+Total tests: 1, passed: 1, failed: 0.

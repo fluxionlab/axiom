@@ -1,0 +1,9 @@
+Sqlite batch None turns=false: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Postgres batch None turns=false: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Sqlite batch None turns=true: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Postgres batch None turns=true: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Sqlite batch Some(1) turns=false: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Postgres batch Some(1) turns=false: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Sqlite batch Some(1) turns=true: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Postgres batch Some(1) turns=true: returned; tag/told/answer/phase by id: approved/rebuilt/rebuilt/approved approved/rebuilt/rebuilt/approved; given event a, event b, async a, async b, event a, event b, async a, async b
+Total tests: 1, passed: 1, failed: 0.

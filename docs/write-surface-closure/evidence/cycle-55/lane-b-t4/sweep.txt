@@ -1,0 +1,116 @@
+## kind 1: 165 sentences, 76 different
+1.1 [1] (text) :: - 四个作用域与上下文类型是 `pub struct`（不是 `pub(all) struct`）且含私有字段（`src/runtime/pkg.generated.mbti:71`、`:174`、`:757`、`:826`），包之外不能构造，只能经这 9 行取得。
+1.2 [1] (text) :: ' '$7 !~ /未归类/ && $8 ~ /只剩
+1.3 [1] 连接操作（`create_relation_in_tx`、`delete_relation_in_tx`、`update_relation_in_tx`、`compare_and_set_relation_in_tx`） :: 无：连接操作不调用 `delete_in_tx`（第 2 条的可达集）
+1.4 [1] (text) :: 关系的外键属性名不能与标量属性同名（`src/core/schema.mbt:3826`–`:3842`），所以碰不到 K4；
+1.5 [1] (text) :: 边表里没有从 trait 方法的调用点到各实现的边（实现只作为种子），所以入口只沿静态调用向下：例如 `ComputationContext::schedule_timer` 是节点，但它经 `RuntimeHook::on_schedule_timer` 的派发到达定时触发引擎的写，这一段不在 P1 的边上，属第 10 步 R-10 的读清（续答 c20 Q3「两点边界」）。
+1.6 [1] (text) :: `fb0990e` 的这两个文件里没有写汇点的调用（`premises.txt` 第 (5) 节）；
+1.7 [1] TR-001 :: 文中的 premises.txt 是 `evidence/cycle-30/premises.txt`，取自 7a7b9b8，其中数全的几条查询在 3292a25a 上的输出见 `evidence/cycle-55/lane-b-t1/premises.txt`）`src/facade.mbt:700`–`:710` 的方法体只有一个分支：`mode` 为 `Default` 且不忽略不支持的索引方法时调 `self.controller.setup()`（`:706`，TR-129），否则调 `self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)`（`:708`，TR-128），自身没有别的写，调用方给的只有 `mode` 与是否忽略不支持的索引方法。
+1.8 [5] TR-017 TR-026 TR-027 TR-031 TR-037 :: 引擎所持的 schema 只能经带核对的方法取得，绕开的写法在全包非测试代码里 0 处（`checks.txt` 列出每一处读）。
+1.9 [1] TR-017 :: 触发键在表上唯一，`src/async_computations/managed_effects_ddl.mbt:190`–`:191`）：过程名在一份 schema 之内不重复（`src/core/compile.mbt:1813`–`:1814`），又是标识符（`:1812`），不含冒号，围栏是末段的整数，所以两个不同的三元组得不出同一个键；
+1.10 [2] TR-018 TR-019 :: 应用声明的全局值也得不出这个键，编译拒绝以 `__axiom_` 开头的字典名（`src/core/schema.mbt:4180`）。
+1.11 [2] TR-018 TR-019 :: SW-013 的 K4 在一般的调用方是由补丁选定的，在本行补丁的列全部出自声明，没有调用方选定的列。
+1.12 [19] TR-020@c TR-021@c TR-065@c TR-066@c TR-067@c TR-068@c TR-069@c TR-074@c TR-075@c TR-083@c TR-084@c TR-085@c HX-093@c HX-102@c HX-106@c HX-107@c HX-108@c HX-110@c HX-112@c :: 带能力的方法回调不能直接调；
+1.13 [1] TR-037 :: 触发键在表上唯一，`src/async_computations/managed_effects_ddl.mbt:190`–`:191`）：声明名在一份 schema 之内不重复（`src/core/compile.mbt:1677`–`:1678`），又是标识符（`:1676`），不含冒号，所以两个不同的二元组得不出同一个键；
+1.14 [1] TR-038 :: SW-013 的 K4 在一般的调用方是由补丁选定的，在本行补丁的列全部出自声明，没有调用方选定的列，编译也不让它们落到关系的外键上（`src/core/compile.mbt:1770`、`:1974`；
+1.15 [1] TR-054 :: 到 SW-006，附录 F 该行没有调用方选定的其它对象。
+1.16 [4] TR-088 TR-089 TR-090 TR-091 :: 包装由 `FaultInjectingDriver::wrap`（HX-051）用调用方给的 driver 造（`src/migration/fault_injector.mbt:394`、`:405`），内核的非测试代码不调用它（facts.txt 第 2 节），所以被包的 driver 由应用给：它自己打开的，其上的 SQL 归 OOS-05；
+1.17 [1] TR-093 :: SW-036 的 K4 在一般的调用方是由补丁选定的，在本行补丁的列全部出自声明，没有调用方选定的列。
+1.18 [1] TR-111 :: 作用域的私有字段是 `controller` 与 `tx`（`src/runtime/business_transaction.mbt:140`、`:141`），模块之外造不出，也取不出事务；
+1.19 [1] TR-113 :: `ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:82`–`:83`，`src/runtime/controller.mbt:473`–`:490`），模块之外造不出；
+1.20 [1] TR-123 :: 去掉的是这项能力本身（设计契约 1 B 类「取哪一种」的删除）：产品代码里原来就没有调用方，两个测试已改为经 `Controller::erase_subject` 触发（`test-changes.md`，账本 N-180 一节），现在全仓没有调用。
+1.21 [1] TR-127 :: 它现在是包内私有的（`src/runtime/scheduler.mbt:1856`，HX-211），模块之外调不到。
+1.22 [1] TR-127 :: 契约 1 B (7) 要问的是调用方选定的写入对象有没有转交给加闸符号，本行的调用方没有东西可选。
+1.23 [2] TR-146 TR-149 :: 所以列清单无论怎样，都得不出别的绑定的序列。
+1.24 [3] TR-154@d TR-156@d TR-157@d :: 没有调用方选定而落在目标之外的对象。
+1.25 [1] TR-163 :: 补丁由本行自己造（`:1388`），没有调用方选定的列，所以附录 F SW-036 行的 K4、K5 都不出现。
+1.26 [1] TR-163 :: 处置：依 D-19 该条加能力参数，已在 M-04 第 (6a) 步落地（`src/runtime/pkg.generated.mbti:216`），模块之外造不出 `@kernel.Cap`，不能调用。
+1.27 [1] TR-164 :: 没有调用方选定、落在声明之外的对象。
+1.28 [1] TR-165 :: 它现在是包内私有的（`src/runtime/scheduler.mbt:1687`，HX-210），模块之外调不到，由契约 1 B (2) 判定：各份 `.mbti` 里没有它（`evidence/cycle-55/lane-d-r5/facts.txt` 第 1 节）。
+1.29 [1] TR-167@d :: 它现在是包内私有的（`src/runtime/scheduler.mbt:1856`，HX-211），模块之外调不到，由契约 1 B (2) 判定：各份 `.mbti` 里没有它（facts.txt 第 1 节）。
+1.30 [39] HX-003@c HX-004@c HX-006@c HX-007@c HX-008@c HX-009@c HX-010@c HX-011@c HX-012@c HX-013@c HX-014@c HX-015@c HX-016@c HX-017@c HX-018@c HX-019@c HX-020@c HX-021@c HX-022@c HX-023@c HX-024@c HX-025@c HX-026@c HX-027@c HX-028@c HX-029@c HX-030@c HX-031@c HX-032@c HX-033@c HX-034@c HX-035@c HX-036@c HX-037@c HX-038@c HX-039@c HX-040@c HX-041@c HX-150@c :: 带能力的方法这段代码不能直接调；
+1.31 [5] HX-005@d HX-077@d HX-084@d HX-121@d HX-123@d :: 带 `@kernel.Cap` 的写方法 TR-147、TR-158，应用的代码不能直接调；
+1.32 [1] HX-043 :: P-4 补充结论一定为撤出根门面（`src/pkg.generated.mbti:218` 的重导出）并做到模块之外不可调用。
+1.33 [1] HX-050 :: 内核的非测试代码不调用 `wrap`。
+1.34 [1] HX-051 :: 内核的非测试代码不调用本函数；
+1.35 [1] HX-056 :: 方法体不写库，也不调用处理器。
+1.36 [1] HX-057 :: 读派发结果这两个字段的内核代码只有调度器的到期排空（`DispatchResult` 的读方法 `src/runtime/controller.mbt:88`、`:150` 没有内核调用方）：`src/async_computations/scheduled_trigger.mbt:3593`–`:3594` 从 `res.mutations` 取宿主的新到期时间与是否改动了控制列。
+1.37 [1] HX-058 :: 回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`:595`）在 `TransactionalAudit` 交互的派发事务与业务事务提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义），收到 `TransactionalAuditContext`（含私有字段的 `pub struct`，`src/runtime/pkg.generated.mbti:826`，模块之外造不出）。
+1.38 [1] HX-058 :: `reader` 与 `storage` 是私有字段（`:32`、`:33`），事务连接在 `reader` 里，回调取不到。
+1.39 [1] HX-058 :: `src/runtime/audit.mbt` 全文没有写汇点的调用（第 (5) 节 none）。
+1.40 [1] HX-060 :: 作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1414`），`run_in_business_transaction` 从不调用回调（HX-061）。
+1.41 [1] HX-061 :: 本行：`src/runtime/business_transaction.mbt:1419`–`:1432` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`NestedStorageTransaction`）；
+1.42 [6] HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 :: 最后一种要经 `ensure_group_host_by_key`（`src/runtime/pkg.generated.mbti:229`），写内部状态另有 `set_internal_state`（`:245`），两个都带 `@kernel.Cap`，应用不能直接调；
+1.43 [1] HX-069 :: 它原来还返回事件，那一半已随 M-04 第 (5b) 步删去，只剩交出上下文。
+1.44 [1] HX-074@d :: 推进围栏的方法 TR-163 带 `@kernel.Cap`，应用不能直接调；
+1.45 [2] HX-080@d HX-081@d :: 句柄里没有 driver，用时由调用方给。
+1.46 [2] HX-082@d HX-083@d :: (1) 带 `@kernel.Cap` 或 `@test_support.TestCap` 的 15 个，模块之外不能调用。
+1.47 [1] HX-085@d :: 命令输出 `evidence/cycle-55/lane-d-u2/facts.txt`）本行（`src/runtime/business_transaction.mbt:349`–`:361`）只抛 `BusinessTransactionBoundary` 的 `Reentrant`（`:355`），从不调用回调 `_f`（`:352`），运行时什么也不交出；
+1.48 [1] HX-085@d :: 它的控制器与事务是私有字段（`:140`、`:141`），模块之外造不出作用域，也取不出事务。
+1.49 [1] HX-086@d :: 方法体没有写汇点的调用。
+1.50 [1] HX-087@d :: 它是 `pub struct`，模块之外造不出；
+1.51 [1] HX-126 :: 不改为私有、不加闸：内核里除 HX-125 外没有调用方，留下它只会在内核里保留一个改绑能力（D-17 (i)）。
+1.52 [1] SC-002 :: (2) `register_handle`（`:1796`），带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:302`），模块之外的代码调不到。
+1.53 [1] SC-005 :: 这个类型在模块的 `internal/` 包里，别的模块导入不了，也造不出它的值（`src/internal/kernel/kernel.mbt:6`、`:13`）。
+1.54 [1] SC-006 :: 绑定声明了 `auto_create_host` 时规则还许可建宿主实体的行，问它的 `ComputationContext::ensure_group_host_by_key` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:229`），这条路上没有调用。
+1.55 [1] SC-010 :: 字段私有，包外不可写，包内写它的位置是本节各行；
+1.56 [1] SC-011 :: 构造是包内私有的，模块之外到不了。
+1.57 [1] SC-012 :: 发这个请求的是 `advance_external_process_fence`（`src/runtime/protocol.mbt:1504`），它带 `@kernel.Cap`，应用的钩子调不到，非测试的调用方是外部过程引擎（`src/async_computations/external_process.mbt:1274`）。
+1.58 [1] SC-012 :: P2 有「钩子不为任何计算运行，取不到任何状态」一条，与 `ProcessFence` 的拒绝与接受。
+1.59 [2] SC-013 SC-014 :: 方法私有，应用拿到上下文也不能给它换属主。
+1.60 [1] SC-020 :: 内核的非测试源码里没有对它的调用（facts.txt 第 2 节），所以它交回的 handle 在应用手里。
+1.61 [1] AD-003 :: TR-007 至 TR-012 写任务表之前对所用的条目准入，用的是条目里的表名，不经过本行：非测试源码里没有对它的调用。
+1.62 [1] AD-004 :: 非测试源码里没有对它的调用。
+1.63 [3] SW-011 SW-026 SW-031 :: 归类不靠 P-1 的不透明论断，而靠设计 D-03 与任务文件 P-4 的立项期补充结论三（`docs/write-surface-closure/write-surface-closure-task.md` 第 499 行）：`ERStorage` 的写方法逐个做到模块之外不可调用，名单按 (vi)-4 机械派生、整组加闸，不逐个做语义裁定。
+1.64 [1] (text) :: 组内没有孪生行（同组各行的方法体、调用方与所引决定的款项各不相同，依据不止在符号名与 `文件:行` 上不同），两组合 8 个。
+1.65 [1] HX-132 :: 边界由命令核对，见 `evidence/cycle-38/lane-a/gates.txt` 的「test-support boundary」一节：能力类型 `TestCap` 所在的包 `src/internal/test_support` 在 `internal/` 下，模块之外不可导入（R-01），它的 `.mbti` 只有抽象类型 `TestCap` 与 `TestCap::mint`（第 (i) 小节）；
+1.66 [1] HX-133 :: 只能经 HX-132 取得，边界与 HX-132 相同（同一证据节）。
+1.67 [2] HX-144 HX-147 :: 放置（账本 N-71 (3)）：维持公开，经它得不到写或句柄。
+1.68 [1] HX-148 :: 放置（账本 N-74）：维持公开，经它得不到写或句柄。
+1.69 [4] HX-157 HX-158 HX-159 HX-160 :: 它不是 `async` 函数，调用不到同文件里的 `ERStorage::clear_internal_state_in_tx` 等 `async` 函数（第 10 节）。
+1.70 [1] HX-172@d :: 契约 1 B (7) 要问的是调用方选定的写入对象有没有转交给加闸符号：调用方只给一个槽，它只用来读。
+1.71 [1] HX-191 :: (2) 不交出句柄：接收者之外的参数是一个 `ComputationTarget`，不在句柄基础集里（第 7 节），应用的实现从这个方法得不到存储、事务或上下文。
+1.72 [1] HX-197@d :: 本行没有写：不发语句，调用方只给一个 `strict`，没有选定写入对象的参数。
+1.73 [1] HX-204 :: 从汇点调用点沿引用关系向上到不了本符号，「不到达」照这个闭包读（账本 N-233 (2)）。
+1.74 [2] HX-198@d HX-199 :: (2) 不交出句柄：接收者之外的参数是一份 `@core.Schema`，不在句柄基础集里（第 7 节），应用的实现从这个方法得不到存储、事务或上下文。
+1.75 [2] HX-230 HX-231 :: 没有交给应用的函数，造的时候也没有给钩子（`src/runtime/protocol.mbt:197`，缺省为空）。
+1.76 [2] HX-210@d HX-211@d :: 模块之外不能调用
+## kind 2: 44 sentences, 38 different
+2.1 [1] TR-008 :: 删的是状态为 `pending` 或 `success` 的行：目标是一列或几列时另限宿主 id 等于所给的（`:511`–`:519`），没有给宿主 id 或它为空时不发语句（`:812`、`:508`）；
+2.2 [1] TR-008 :: 宿主 id 由调度器交来，用来选行。
+2.3 [1] TR-009 :: 目标是一列或几列且宿主 id 不为空时，插入之前把同一宿主的旧行的 `host_record_id` 置空（`:562`）。
+2.4 [1] TR-009 :: `args` 与新鲜度键取自计算交回的载荷，载荷没有给新鲜度键时按 `args`、定义的 `async_config`、目标与宿主 id 得出（`src/async_computations/ddl.mbt:523`、`:463`），宿主 id 由调度器交来，都是值。
+2.5 [1] TR-010 :: 变更按 `async_config` 的 `orphan_policy` 二选一（`:686`）：`DeleteOnHostDelete` 删这个宿主状态为 `pending` 或 `success` 的行（`:688`），再把余下的行的 `host_record_id` 置空（`:700`）；
+2.6 [1] TR-010 :: 宿主 id 取自事件，用来选行。
+2.7 [1] TR-012 :: 后一种在目标不是一列或几列时报错（`:525`），宿主 id 为空时不发语句（`:508`）。
+2.8 [1] TR-012 :: 范围与宿主 id 用来选行。
+2.9 [1] TR-017 :: 超时行选不到别的过程或别的触发器的行，靠的是键 `extproc:<过程名>:<宿主 id>:<围栏>`（`src/async_computations/external_process.mbt:526`；
+2.10 [1] TR-017 :: 取消按类别、过程名、宿主实体与宿主 id 选行（`src/async_computations/external_process.mbt:978`–`:997`）。
+2.11 [2] TR-018 TR-019 :: 键是固定前缀加声明的名字与宿主 id（`src/async_computations/scheduled_trigger.mbt:4292`；
+2.12 [2] TR-018 TR-019 :: `cancel_pending_external_process_timeouts_in_tx`，`:951`，P1 排除表所列）：条件是类别为外部过程超时，名字、宿主实体与宿主 id 都等于本次的，状态为 `pending`（`:976`–`:995`）。
+2.13 [2] TR-018 TR-019 :: 本行选不到别的过程的对象，靠的是过程的名字：一份 schema 之内它不重复，由编译保证（`src/core/compile.mbt:1813`–`:1814`），它又是标识符（`:1812`），不含冒号，所以「名字、冒号、宿主 id」这样拼出的标记键，两个过程、两个宿主行不会得出同一个；
+2.14 [2] TR-018 TR-019 :: 调用方给的是过程的名字、宿主 id、围栏、结果的种类与内容、时刻、重试选项与链深：名字与种类在声明之内选，id 与围栏选行，内容是补丁表达式的输入。
+2.15 [1] TR-036 :: 计时器的名字、宿主 id、到期时间、围栏与载荷由计算给。
+2.16 [1] TR-037 :: 本行选不到别的触发器的行，靠的是键 `spec:<声明名>:<宿主 id>`（`src/async_computations/scheduled_trigger.mbt:235`；
+2.17 [1] TR-038 :: 列是声明的 `on_due_patches` 或 `on_expired` 所列的属性，由 `eval_field_patches` 求值，结果的键取自清单（`src/async_computations/field_patch_eval.mbt:1236`），编译时已核对每个属性都声明在宿主实体上（`validate_scheduled_triggers`，`src/core/compile.mbt:1770`；
+2.18 [1] TR-038 :: 行是触发器行记的宿主 id；
+2.19 [1] TR-038 :: (3) 外部过程超时的结算标记，经 `ERStorage::set_global_value_in_tx`（`src/async_computations/scheduled_trigger.mbt:4626`，SW-034）：`_RealDictionary_` 的一行，键是固定前缀加声明的名字与宿主 id（`external_process_settled_dict_key`，`:4292`）。
+2.20 [1] TR-145 :: 调用方给的是名字、宿主 id、到期时刻、代次、载荷与是否取消，选的是自己的哪一个计时器、写什么值，选不到别的计算的计时器，也选不到声明的触发器。
+2.21 [1] TR-163 :: 写集：声明的宿主实体中 id 为调用方所给的一行，只有声明的围栏列这一列；
+2.22 [1] HX-066 :: 它交回一批宿主 id，内核去掉空串与重复的，再逐个处理这些宿主：id 选定行，不选定表与列；
+2.23 [1] HX-066 :: 它们也作宿主 id 交给钩子：计划交回 `IncrementalPlan::Async` 时（`src/runtime/scheduler.mbt:2223`、`:2230`），与应用输出时；
+2.24 [1] HX-067 :: 宿主 id 由内核给。
+2.25 [2] HX-068 HX-070 :: 宿主 id 取自 HX-066 交回的，目标不是列时没有。
+2.26 [1] HX-076 :: 计算的 id、目标、宿主 id 与载荷是给钩子看的值，目标与载荷各是一份副本；
+2.27 [1] OV-003 :: 交给钩子的目标与宿主 id 是内核运行这个计算时用的（`src/runtime/scheduler.mbt:1531`、`:1562`），不取自输出。
+2.28 [1] OV-005 :: 交给钩子的 id 与目标取自 handle，宿主 id 由调度器给，载荷由计算给。
+2.29 [1] AD-005 :: 目标是一列或几列时作用域一列是 `host_record_id`（`:580`），目标是字典项、实体或关系时按种类是 `global_key`、`entity_name` 或 `relation_name`，值是目标的名字（`:628`、`:629`；
+2.30 [1] AD-005 :: 目标是一列或几列且宿主 id 不为空时，插入之前把同一宿主的旧行的 `host_record_id` 置空（`src/async_computations/engine.mbt:562`）。
+2.31 [1] AD-005 :: `args`、新鲜度键与宿主 id 由 TR-009 交来，都作参数绑定。
+2.32 [1] AD-011 :: 命令输出 `evidence/cycle-55/lane-d-a2b/facts.txt`，探针 `evidence/cycle-55/lane-d-a2b/probe.txt`）本行（`src/async_computations/handle.mbt:491`–`:530`）交回一个事件要重算的宿主行的 id。
+2.33 [1] HX-174 :: 哪一行由触发键定：键里的计算 id 须是上下文属主的 id（`ComputationContext::own_timer`，`src/runtime/protocol.mbt:661`、`:689`），请求的计算 id、记录名与宿主 id 须与属主和触发键推出的相同（`:667`–`:669`），规则另看属主的目标许不许带宿主（`src/runtime/write_authorization.mbt:302`–`:306`），没有属主即拒绝（`:323`）；
+2.34 [1] HX-174 :: 计时器的名字、宿主 id 与到期时间等取值由计算给。
+2.35 [1] HX-179 :: 字段是计算 id、可选的名字、可选的宿主 id
+2.36 [2] HX-232@c HX-233@c :: 能力另交给 `ComputationContext::table_map`（HX-208），取内核的映射（`table_map`）的地方：`find_all_host_ids`（`src/computations/agg_common.mbt:2067`）、`resolve_property_data_dep_target_ids`（`src/computations/deps_common.mbt:1257`）、`resolve_event_property_default_target_ids`（`src/computations/deps_common.mbt:1285`）。
+2.37 [1] HX-248@c :: 能力交给 `ComputationContext::table_map`（HX-208），取内核的映射（`table_map`）的地方：`find_all_host_ids`（`src/computations/agg_common.mbt:2067`）、`LookupHandle::resolve_target_ids`（`src/computations/lookup.mbt:1106`）。
+2.38 [1] HX-249@c :: 能力交给 `ComputationContext::table_map`（HX-208），取内核的映射（`table_map`）的地方：`find_all_host_ids`（`src/computations/agg_common.mbt:2067`）、`resolve_property_data_dep_target_ids`（`src/computations/deps_common.mbt:1257`）。

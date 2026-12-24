@@ -1,0 +1,120 @@
+# constructor gated: the unchanged attack
+## scratch-clone diff against 1ad923a
+diff --git a/src/storage/er_storage.mbt b/src/storage/er_storage.mbt
+index 86e2bac..d4c49ad 100644
+--- a/src/storage/er_storage.mbt
++++ b/src/storage/er_storage.mbt
+@@ -22,6 +22,7 @@ pub struct ERStorage {
+ /// When `blob_store` is omitted and `schema` declares `@storageMode(ExternalBlobRef)`,
+ /// automatically binds the built-in content-addressed `InMemoryBlobStore`.
+ pub fn ERStorage::new(
++  _cap : @kernel.Cap,
+   schema : @core.Schema,
+   dialect : @driver.Dialect,
+   property_types~ : PropertyTypeRegistry? = None,
+@@ -64,6 +65,7 @@ pub fn ERStorage::with_blob_store(
+   ignore_unsupported_index_methods~ : Bool = false,
+ ) -> ERStorage {
+   ERStorage::new(
++    @kernel.Cap::mint(),
+     schema,
+     dialect,
+     property_types~,
+diff --git a/src/storage/moon.pkg b/src/storage/moon.pkg
+index ede809c..8d50bc1 100644
+--- a/src/storage/moon.pkg
++++ b/src/storage/moon.pkg
+@@ -1,6 +1,7 @@
+ import {
+   "fluxionlab/axiom/core",
+   "fluxionlab/axiom/driver",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/bigint",
+   "moonbitlang/core/json",
+ }
+?? src/internal/
+///|
+/// Capability held only by packages of this module: the package is not
+/// importable from another module, and the type cannot be constructed outside
+/// this package.
+pub struct Cap {
+  priv unit : Unit
+}
+
+///|
+pub fn Cap::mint() -> Cap {
+  { unit: () }
+}
+## outsider/src/attack/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
+## outsider/src/attack/attack_test.mbt
+///|
+/// A module outside the kernel composes a direct base-fact write from public
+/// symbols only, without a `Controller`: a storage handle it constructs itself,
+/// a driver it opens itself, and the storage handle's write method.
+async test "outside module writes a base fact through public symbols only" {
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::string("code"),
+    @core.Property::int("balance", nullable=true),
+  ])
+  let schema = @core.Schema::new(entities=[item])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  storage.setup(driver)
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = @driver.with_transaction(driver, async fn(tx) {
+    storage.create_in_tx(
+      tx,
+      "Item",
+      Map([("code", @driver.SqlValue::Text("x"))]),
+      events,
+    )
+  })
+  assert_true(rec.id() is Some(_))
+  assert_eq(events.length(), 1)
+}
+## moon -C outsider check --target native ./src/attack
+Warning: [0007]
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/axiom/src/internal/kernel/kernel.mbt:6:8 ]
+   │
+ 6 │   priv unit : Unit
+   │        ──┬─  
+   │          ╰─── Warning (unused_field): Field 'unit' is never read
+───╯
+Error: [4080]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:13:17 ]
+    │
+ 13 │   let storage = @storage.ERStorage::new(schema, driver.dialect())
+    │                 ────────────────────────┬────────────────────────  
+    │                                         ╰────────────────────────── This function has type: 
+	(@fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/core.Schema, @fluxionlab/axiom/driver.Dialect, property_types? : @fluxionlab/axiom/storage.PropertyTypeRegistry?, blob_store? : &@fluxionlab/axiom/storage.ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> @fluxionlab/axiom/storage.ERStorage
+which requires 3 positional arguments, but is given 2 positional arguments.
+────╯
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:13:41 ]
+    │
+ 13 │   let storage = @storage.ERStorage::new(schema, driver.dialect())
+    │                                         ───┬──  
+    │                                            ╰──── Expr Type Mismatch
+        has type : @fluxionlab/axiom/core.Schema
+        wanted   : @fluxionlab/axiom/internal/kernel.Cap
+────╯
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:13:49 ]
+    │
+ 13 │   let storage = @storage.ERStorage::new(schema, driver.dialect())
+    │                                                 ────────┬───────  
+    │                                                         ╰───────── Expr Type Mismatch
+        has type : @fluxionlab/axiom/driver.Dialect
+        wanted   : @fluxionlab/axiom/core.Schema
+────╯
+Failed with 1 warnings, 3 errors.
+Error: failed when checking project

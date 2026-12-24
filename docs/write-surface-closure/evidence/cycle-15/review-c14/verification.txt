@@ -1,0 +1,129 @@
+Run-time review c14 (after cycle 14 acceptance), 2026-12-21. Independent reviewer, Claude Opus 5.5 high.
+Tree: branch HEAD 9a28750; `git diff --stat 4bdf13c 9a28750 -- src` is empty (src unchanged since cycle 5).
+Variables: A=docs/write-surface-closure/write-surface-closure-acceptance.md, P=docs/write-surface-closure/population.md.
+
+## 1. N-19: what the acceptors could read before committing their verdicts, per cycle
+
+Each acceptor cloned the dispatch commit; the proposal section at that commit is what was read.
+cmd: L=$(git show <c>:$A | grep -n '^## 工作者提案' | tail -1 | cut -d: -f1); git show <c>:$A | tail -n +$L | grep -nE '加闸|改为私有|删除|保留|范围外|由声明驱动|本项关闭|框架写|内核跨包|交互之内'
+
+- cycle 12 (clone 513c19f, step 4): hits. Proposal line 49 "处置 30 行 ... 删除 22、改为私有 1、加闸 3、保留 4";
+  lines 73-79 the label form and the new premises of HX-001/HX-078/HX-080/HX-081 (HX-118, HX-119 加闸; HX-126 归本项关闭).
+  Step 4 assigned the dispositions, so the acceptor saw the worker's disposition counts and premise text before judging.
+  Purpose of the commit-order rule NOT met in substance for step 4 (in addition to the three tables with judgement columns
+  that the cycle 12 acceptor recorded).
+- cycle 13 (clone 4bdf13c, step 5): one hit, proposal line 27, the question text "HX-124 归哪一类 ... HX-125、HX-126 若归本项关闭，处置取什么".
+  The answer cited is design D-17, which the acceptor must read anyway (design is required input) and which itself states
+  HX-124 -> OOS-13 and HX-125/126 -> 删除. No row label or basis text beyond what the design states. Purpose met in substance.
+- cycle 14 (clone 9f41e66, step 6): the heading line had been merged into body text by 7b60578, so the anchored grep finds no heading;
+  reading the section by eye (git show 9f41e66:$A | sed -n 97,140p): no row label or basis text; the label vocabulary appears only
+  inside a quoted grep command (item 3); item 2 names "SW-011、SW-026、SW-031 三行的共用尾句" (hints a sub-partition, no label);
+  item 4 points to D-18 (design, required reading) and says "SN-007 不需要新的范围判定". Purpose met in substance.
+
+Conclusion: steps 5 and 6 are two consecutive steps accepted on first pass, verdicts committed before reading the
+population columns, and fully consistent, with no row label/basis read beforehand. Step 4 is not.
+
+Consequence for step 4 (what was exposed, and whether it is covered independently of the cycle 12 acceptor):
+- the 30 disposition labels: each is named by a decision (22 删除 by D-06, 1 改为私有 by D-03, 3 加闸 by D-03/D-15,
+  4 保留 by B (3a)); this review re-derived all 79 dispositions against the rule in §4 without using the cycle 12 verdict. Covered.
+- the premise text on HX-001/HX-078/HX-080/HX-081: re-judged in cycle 13 (conditional locks lifted after HX-116/118/119/126
+  were classified), whose proposal carried no label for these rows (§1). Covered.
+- the hand-out derivation the cycle 12 acceptor completed after comparison (81 -> 153 positions): its script
+  (evidence/cycle-12/acceptance/scripts/independent_handout.py) implements the two forms the contract text requires
+  (Self resolution, lines 101-105; callback type aliases, lines 92-94); the result is a deterministic count, both sides'
+  position sets match exactly. The comparison exposed a gap in the acceptor's script against the contract text, not a label.
+  Covered.
+No targeted re-check is needed.
+
+## 2. N-19: a fix that keeps the proposal where the task file puts it
+
+The task file (交接与账目; worker step 9; acceptor step 8) fixes the proposal at the end of the acceptance record; a reviewer
+cannot move it. The fix is a reading procedure plus a command-checkable condition:
+- D = the main agent's last dispatch commit for step n (only the main agent writes that heading):
+  `git log -1 --format=%h -G'^## 派发 · 主 agent · .* · M-02 第 <n> 步' -- docs/write-surface-closure/retro.md`
+- B_acc = `git log -1 --format=%h D -- $A` (the last acceptor/reviewer write before the worker starts; its proposal section
+  is the placeholder by construction). Not defined from the diff-set base: the accepted commit of the previous cycle is
+  after the previous worker's commits, e.g. base 4bdf13c gives a5eb5e8, a worker commit.
+- The acceptor reads the record before committing its verdict as `git show B_acc:$A`, not the working copy.
+- Worker-side invariant, binary: every hunk of `git diff -U0 B_acc <step commit> -- $A` starts at or after the line of
+  `^## 工作者提案$` in B_acc, and that anchored heading occurs exactly once.
+cmd: chk(){ B=$1; S=$2; L=$(git show $B:$A | grep -n '^## 工作者提案$' | cut -d: -f1); n=$(echo "$L" | grep -c .);
+       bad=$(git diff -U0 $B $S -- $A | grep '^@@' | sed -E 's/^@@ -([0-9]+).*/\1/' | awk -v L="${L:-0}" '$1<L' | wc -l | xargs);
+       echo "B=$B S=$S heading_lines=$n heading_at=$L hunks_before_heading=$bad"; }
+Controls through the formula (S = the commit each acceptor cloned):
+  step 4: D=6990fc2 B_acc=0a9cdbd S=513c19f heading_at=202 hunks_before_heading=0   (clean; the c10 follow-ups before D are excluded)
+  step 5: D=6151702 B_acc=e3183d9 S=4bdf13c heading_at=167 hunks_before_heading=0   (clean)
+  step 6: D=51d7ecb B_acc=dde6f47 S=9f41e66 heading_at=139 hunks_before_heading=1   (the 7b60578 truncation, detected)
+  step 6: same B_acc, S=7b60578                              hunks_before_heading=1
+  (with the earlier definition by the first matching dispatch only, step 4 gave B_acc=eda1bbe and 3 hunks, all from the
+  reviewer's mid-step follow-ups; taking the last dispatch, including a 续做 dispatch, removes that false positive)
+
+## 3. N-17: D-17 and D-18, facts re-checked
+
+- D-17 (i): `git grep -n 'set_blob_store(' -- 'src/*.mbt' '*.mbt.md'` -> 3 lines: the two declarations
+  (src/runtime/controller.mbt:1162, src/storage/er_storage.mbt:77) and the forward at controller.mbt:1166. No test, no README caller.
+- D-17 (ii): field `read_replica_driver` is `priv mut` (controller.mbt:1054); non-test reads: only :3850, inside the
+  ReadOnlyQuery branch, wrapped as `ReadExecutor::Driver` (priv enum, read_query.mbt:5) and handed to
+  `execute_readonly_get_dispatch` (:2998). That function gives the reader to `ConditionCheckContext` and `AfterDispatchContext`;
+  their public methods are reads (pkg.generated.mbti:110-124, :336-354), and their `dispatch` raise `NestedDispatch`
+  (controller.mbt:392-406, post_commit.mbt:208-223). Reader fields are private. No write through the replica driver.
+- D-18: `hnsw_iterative_scan_sql` returns three literals `SET LOCAL hnsw.iterative_scan = 'off'|'relaxed_order'|'strict_order'`
+  (sql_compiler.mbt:3076-3084); `HnswIterativeScan` has exactly these variants; executed via `tx.execute` before the query
+  (er_storage.mbt:2531-2538). Transaction-scoped, caller cannot supply text.
+- Procedure: D-17 and D-18 add decisions where D-16 (v)/D-03 left the disposition or class open; they change no existing
+  decision and no contract criterion, so they are within P-15 and did not require review first. Endorsed.
+
+## 4. N-18 and the 3.6 tension: one disposition rule over all 79 closed rows
+
+Dispositions on the current population (`grep` of the 归类 column): 保留 4, 删除 24, 加闸 50, 改为私有 1.
+- 删除 24 = G1 per P-2/D-06 (22, incl. run_in_storage_transaction and StorageTransactionScope::run_in_business_transaction)
+  + HX-125, HX-126 (no caller anywhere, §3).
+- 改为私有 1 = HX-053 Controller.storage (D-03 names it).
+Caller profile of the 50 加闸 rows (method-name grep, approximate: same-name methods of other types inflate counts;
+output in gate-callers.txt next to this file):
+  out = non-test callers outside the owning package, in = non-test same package, test = *_test/_wbtest/*.mbt.md outside docs/
+    17 rows  out=0 in=0 test>0   (HX-055 and 16 non-transactional ERStorage forms)
+     3 rows  out=0 in>0 test=0   (SW-023, SW-040, SW-042)
+     3 rows  out=0 in>0 test>0   (SW-001, SW-007 via the two _global forms; HX-116 by name collision with ERStorage::blob_store)
+    (SW-024 `delete` lands in out>0 only by name collision; with it, the 19 test-only non-transactional forms of the cycle 14 acceptance)
+    27 rows  out>0
+  HX-116 Controller::blob_store: precise callers = 1 test assertion (src/runtime/v2_replica_telemetry_blob_test.mbt:852,
+  `default_ctrl.blob_store() is Some(_)`); HX-055 read_replica_driver: test only.
+  No gated row has zero callers anywhere. Recount by receiver for the rows the name grep could inflate:
+  in src/storage tests (layering excludes Controller receivers) every non-transactional form except SW-014 has callers on an
+  `ERStorage` receiver (storage, st, storage_a/b/c, _storage; e.g. create 277, update 68, delete 28 incl. 24 on storage*/st);
+  SW-014 compare_and_set_relation has 4 callers on `ctrl.storage` (src/v2_patch_and_rsm_contracts_test.mbt:1070-1103);
+  HX-055 read_replica_driver 1 (src/runtime/v2_replica_telemetry_blob_test.mbt:508); HX-116 1 (same file :852);
+  SW-023/SW-040/SW-042 0 in tests, 1 same-package non-test caller each (the non-transactional form).
+Rule (stated once in contract 1 B, 处置): 删除 when a decision removes the capability (P-2/D-06) or the symbol has no caller
+anywhere in the repository, tests and executable docs included, not counting calls from symbols themselves disposed 删除
+(D-17 (i); ERStorage::set_blob_store's only caller is Controller::set_blob_store); 改为私有 where a decision names it;
+otherwise a symbol closed under P-4 as "not callable from outside the module" is 加闸; 保留 per B (3a).
+Reason: P-4's criterion is callability from outside the module, which 加闸 achieves. A symbol with callers has a role in the
+module, and its visibility follows the role, not which package its current callers sit in: the ERStorage write methods are
+the storage primitives the kernel packages compose into transactional writes; the non-transactional and _in_tx forms are one
+family, and 22 of the 25 _in_tx forms are called from other kernel packages. A symbol with no caller has no role; keeping it,
+even gated, keeps a capability with no use. Under this rule every one of the 79 rows is consistent; no locked row changes;
+D-03, D-16 (ii), D-17 (i) stand as written.
+
+## 5. Population definition: side-effecting statements outside the sink patterns
+
+cmd: git grep -n -E 'setval|nextval|pg_(try_)?advisory|pg_notify|NOTIFY|TRUNCATE|VACUUM|set_config|SET LOCAL|SET SESSION|PRAGMA|REINDEX' \
+       -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/write_model_prototype/*' | grep -v '///'
+-> migration PRAGMA lines are `.execute(` calls (sink S3) or a read `PRAGMA foreign_key_check`/`table_info` via query;
+   storage setval/nextval at er_storage.mbt:251, :268, :317 sit in SN-007 and the private id allocators behind 3.6 rows
+   (cycle 14 acceptance 01 §1); SET LOCAL is D-18. Nothing outside existing rows. No masked member.
+
+## 6. Estimate
+
+Remaining 311 unclassified rows (cmd: grep -E '^\| (TR|HX|SC|OV|AD)-[0-9]+ ' $P | awk -F'|' '$7 ~ /未归类/' ... grouped by
+receiver/type, see review ledger c14 item 5): TR 145 (computation handle impls ~52, ComputationContext 18, Controller 15,
+ActionWriteContext 8, engines/worker/migration ~40, other ~12), HX 95 (ComputationCallbacks 13, function type aliases ~20,
+open-trait method parameters ~16, derived hand-out positions and others ~46), SC 42, OV 18, AD 11.
+By group at 16 judgements / 30 rows: handle impls 2, ComputationContext + owner/handle sources 4, Controller/scopes/contexts 2-3,
+engines 3-4, HX 5, OV 2, AD 1 => 19-21 steps, plus 1-2 returned cycles => 21 (range 20-23).
+M-02 cycles used: 6..15 (this review counts as 15) = 10 => M-02 = 31 (30-33).
+Cycles remaining over time: c6 19, c10 24, now 21 after 4 more cycles; c10 predicted 20 at this point. The gap is the cap
+staying at 12 (steps 5-6) and M-03's +1; the population did not grow after step 4 (steps 5, 6 added no rows).
+M-03: +1 (three accessors gated, two set_blob_store deleted, read-only payload entry with red->green) => 4; initial value 51.
+C = 5 + 31 + 4 + 6 + 13 + 8 + 7 = 74.

@@ -1,0 +1,6 @@
+# Positive control of P-22 supplementary conclusion 5: TR-145 schedule_timer and the implementation it dispatches to,
+# TR-036 on_schedule_timer, with the two write declarations that implementation calls.
+ComputationContext::schedule_timer
+impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer
+upsert_scheduled_trigger_in_tx
+cancel_scheduled_trigger_by_key_in_tx

@@ -143,6 +143,7 @@ fn validate_mutable_record_atomic_column(
 /// inside an active transaction, returning the new persisted value.
 pub async fn ERStorage::atomic_increment_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   delta : @driver.SqlValue,
@@ -247,6 +248,17 @@ pub async fn ERStorage::atomic_increment_in_tx(
           "atomic_increment global key must not be empty",
         )
       }
+      let older = self.admit_key(
+        async fn(sql, params) raise @driver.DriverError {
+          tx.query(sql, params)
+        },
+        d,
+        key,
+      )
+      let key_params = [@driver.SqlValue::Text(key)]
+      if older is Some(older_key) {
+        key_params.push(@driver.SqlValue::Text(older_key))
+      }
       let qdict = d.quote_identifier(real_dictionary_table_name)
       let qk = d.quote_identifier("key")
       let qvt = d.quote_identifier("value_type")
@@ -264,12 +276,18 @@ pub async fn ERStorage::atomic_increment_in_tx(
             qvt +
             ", " +
             qvi +
-            ") VALUES (" +
+            ") SELECT " +
             d.placeholder(1) +
-            ", 'int', 0) ON CONFLICT (" +
+            ", 'int', 0 WHERE " +
+            (if older is Some(_) {
+              no_older_row_sql(d, d.placeholder(2))
+            } else {
+              "1 = 1"
+            }) +
+            " ON CONFLICT (" +
             qk +
             ") DO NOTHING"
-          let _ = tx.execute(seed_sql, [@driver.SqlValue::Text(key)]) catch {
+          let _ = tx.execute(seed_sql, key_params) catch {
             err => raise StorageError::Driver(err)
           }
           let delta_expr = match d {
@@ -296,17 +314,21 @@ pub async fn ERStorage::atomic_increment_in_tx(
             qk +
             " = " +
             d.placeholder(2) +
+            (if older is Some(_) {
+              " AND " + no_older_row_sql(d, d.placeholder(3))
+            } else {
+              ""
+            }) +
             " RETURNING " +
             qvi +
             " AS " +
             d.quote_identifier("value")
-          let rows = tx.query(upd_sql, [
-            @driver.SqlValue::Int(n),
-            @driver.SqlValue::Text(key),
-          ]) catch {
+          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {
             err => raise StorageError::Driver(err)
           }
           if rows.length() == 0 {
+            // Refuses when it was the older format that kept the row out.
+            let _ = self.get_global_value_in_tx(tx, key)
             raise StorageError::InvalidRecord(
               "atomic_increment failed to update global key '" + key + "'",
             )
@@ -335,12 +357,18 @@ pub async fn ERStorage::atomic_increment_in_tx(
             qvt +
             ", " +
             qvf +
-            ") VALUES (" +
+            ") SELECT " +
             d.placeholder(1) +
-            ", 'float', 0.0) ON CONFLICT (" +
+            ", 'float', 0.0 WHERE " +
+            (if older is Some(_) {
+              no_older_row_sql(d, d.placeholder(2))
+            } else {
+              "1 = 1"
+            }) +
+            " ON CONFLICT (" +
             qk +
             ") DO NOTHING"
-          let _ = tx.execute(seed_sql, [@driver.SqlValue::Text(key)]) catch {
+          let _ = tx.execute(seed_sql, key_params) catch {
             err => raise StorageError::Driver(err)
           }
           let (coalesce_expr, delta_expr) = match d {
@@ -376,17 +404,24 @@ pub async fn ERStorage::atomic_increment_in_tx(
             qk +
             " = " +
             d.placeholder(2) +
+            (if older is Some(_) {
+              " AND " + no_older_row_sql(d, d.placeholder(3))
+            } else {
+              ""
+            }) +
             " RETURNING " +
             qvf +
             " AS " +
             d.quote_identifier("value")
-          let rows = tx.query(upd_sql, [
-            @driver.SqlValue::Float(f),
-            @driver.SqlValue::Text(key),
-          ]) catch {
+          let rows = tx.query(
+            upd_sql,
+            [@driver.SqlValue::Float(f), ..key_params],
+          ) catch {
             err => raise StorageError::Driver(err)
           }
           if rows.length() == 0 {
+            // Refuses when it was the older format that kept the row out.
+            let _ = self.get_global_value_in_tx(tx, key)
             raise StorageError::InvalidRecord(
               "atomic_increment failed to update global key '" + key + "'",
             )
@@ -419,12 +454,13 @@ pub async fn ERStorage::atomic_increment_in_tx(
 /// in its own standalone transaction on `driver`, returning the new persisted value.
 pub async fn ERStorage::atomic_increment(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   target : AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  @driver.with_transaction(driver, async fn(tx) {
-    self.atomic_increment_in_tx(tx, target, delta)
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+    self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
   }
@@ -440,6 +476,7 @@ pub async fn ERStorage::atomic_increment(
 ///   atomic first-write `INSERT ... ON CONFLICT ("key") DO NOTHING RETURNING`.
 pub async fn ERStorage::atomic_compare_and_set_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   expected : @driver.SqlValue,
@@ -572,10 +609,14 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         )
       }
       let eff_default = default_value.unwrap_or(@driver.SqlValue::Null)
-      let sel_sql = build_select_global_sql(d, for_update=use_for_update)
-      let rows = tx.query(sel_sql, [@driver.SqlValue::Text(key)]) catch {
-        err => raise StorageError::Driver(err)
-      }
+      let row = self.select_global_row(
+        async fn(sql, params) raise @driver.DriverError {
+          tx.query(sql, params)
+        },
+        d,
+        key,
+        for_update=use_for_update,
+      )
       let qdict = d.quote_identifier(real_dictionary_table_name)
       let qk = d.quote_identifier("key")
       let qvt = d.quote_identifier("value_type")
@@ -583,7 +624,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
       let qvf = d.quote_identifier("value_float")
       let qvs = d.quote_identifier("value_text")
       let qvb = d.quote_identifier("value_bytes")
-      if rows.length() == 0 {
+      guard row is Some(row) else {
         if !values_equal_for_cas(eff_default, expected) {
           return false
         }
@@ -620,55 +661,54 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         let inserted = tx.query(ins_sql, encode_global_params(key, next)) catch {
           err => raise StorageError::Driver(err)
         }
-        inserted.length() > 0
-      } else {
-        let cur = decode_global_row(rows[0])
-        let eff_cur = if cur.is_null() { eff_default } else { cur }
-        if !values_equal_for_cas(eff_cur, expected) {
-          return false
-        }
-        let encoded = encode_global_params(key, next)
-        let upd_params : Array[@driver.SqlValue] = [
-          encoded[1],
-          encoded[2],
-          encoded[3],
-          encoded[4],
-          encoded[5],
-          encoded[0],
-        ]
-        let upd_sql = "UPDATE " +
-          qdict +
-          " SET " +
-          qvt +
-          " = " +
-          d.placeholder(1) +
-          ", " +
-          qvi +
-          " = " +
-          d.placeholder(2) +
-          ", " +
-          qvf +
-          " = " +
-          d.placeholder(3) +
-          ", " +
-          qvs +
-          " = " +
-          d.placeholder(4) +
-          ", " +
-          qvb +
-          " = " +
-          d.placeholder(5) +
-          " WHERE " +
-          qk +
-          " = " +
-          d.placeholder(6) +
-          " RETURNING " +
-          qk
-        let updated = tx.query(upd_sql, upd_params) catch {
-          err => raise StorageError::Driver(err)
-        }
-        updated.length() > 0
+        return inserted.length() > 0
       }
+      let cur = decode_global_row(row)
+      let eff_cur = if cur.is_null() { eff_default } else { cur }
+      if !values_equal_for_cas(eff_cur, expected) {
+        return false
+      }
+      let encoded = encode_global_params(key, next)
+      let upd_params : Array[@driver.SqlValue] = [
+        encoded[1],
+        encoded[2],
+        encoded[3],
+        encoded[4],
+        encoded[5],
+        encoded[0],
+      ]
+      let upd_sql = "UPDATE " +
+        qdict +
+        " SET " +
+        qvt +
+        " = " +
+        d.placeholder(1) +
+        ", " +
+        qvi +
+        " = " +
+        d.placeholder(2) +
+        ", " +
+        qvf +
+        " = " +
+        d.placeholder(3) +
+        ", " +
+        qvs +
+        " = " +
+        d.placeholder(4) +
+        ", " +
+        qvb +
+        " = " +
+        d.placeholder(5) +
+        " WHERE " +
+        qk +
+        " = " +
+        d.placeholder(6) +
+        " RETURNING " +
+        qk
+      let updated = tx.query(upd_sql, upd_params) catch {
+        err => raise StorageError::Driver(err)
+      }
+      updated.length() > 0
     }
   }
 }
@@ -678,6 +718,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
 /// in its own standalone transaction on `driver`, honoring `DriverCapability::supports_for_update`.
 pub async fn ERStorage::atomic_compare_and_set(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   target : AtomicTarget,
   expected : @driver.SqlValue,
@@ -685,8 +726,9 @@ pub async fn ERStorage::atomic_compare_and_set(
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise StorageError {
   let supports_for_update = Some(driver.capabilities().supports_for_update)
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     self.atomic_compare_and_set_in_tx(
+      @kernel.Cap::mint(),
       tx,
       target,
       expected,
@@ -703,28 +745,41 @@ pub async fn ERStorage::atomic_compare_and_set(
 /// Convenience wrapper for `atomic_increment_in_tx` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_increment_global_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  self.atomic_increment_in_tx(tx, AtomicTarget::GlobalKey(key), delta)
+  self.atomic_increment_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    AtomicTarget::GlobalKey(key),
+    delta,
+  )
 }
 
 ///|
 /// Convenience wrapper for `atomic_increment` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_increment_global(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   key : String,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  self.atomic_increment(driver, AtomicTarget::GlobalKey(key), delta)
+  self.atomic_increment(
+    @kernel.Cap::mint(),
+    driver,
+    AtomicTarget::GlobalKey(key),
+    delta,
+  )
 }
 
 ///|
 /// Convenience wrapper for `atomic_compare_and_set_in_tx` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
   expected : @driver.SqlValue,
@@ -733,6 +788,7 @@ pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   supports_for_update~ : Bool? = None,
 ) -> Bool raise StorageError {
   self.atomic_compare_and_set_in_tx(
+    @kernel.Cap::mint(),
     tx,
     AtomicTarget::GlobalKey(key),
     expected,
@@ -746,6 +802,7 @@ pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
 /// Convenience wrapper for `atomic_compare_and_set` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_compare_and_set_global(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   key : String,
   expected : @driver.SqlValue,
@@ -753,6 +810,7 @@ pub async fn ERStorage::atomic_compare_and_set_global(
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise StorageError {
   self.atomic_compare_and_set(
+    @kernel.Cap::mint(),
     driver,
     AtomicTarget::GlobalKey(key),
     expected,

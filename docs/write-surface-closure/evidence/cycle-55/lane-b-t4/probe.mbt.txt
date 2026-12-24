@@ -1,0 +1,99 @@
+// Probes tx1 and tx2 of lane B, step 4 (cycle 55). Not part of the product; run in a clone only.
+// They use the helpers of ../lane-b-t3/probe.mbt.txt (`TvHandle`, `TvHook`, `tv_*`).
+
+///|
+/// The handle of an application answers `resolve_target_ids` with `absent`, which no row has, and every
+/// computation with `AsyncScheduled`; the hook prints the host id it is given.
+async test "tx1 the host id on_async_scheduled is given" {
+  for given in [("a column", tv_mark), ("a dictionary entry", @core.BindingTarget::Global("free")), ("an entity", @core.BindingTarget::Entity("Made"))] {
+    let (tag, target) = given
+    let schema = tv_schema(target, None)
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+    let quiet = async fn(_m : String, _c : @runtime.ComputationContext) -> Unit { () }
+    ctrl.register_custom_computation_factory("c", (id, t, _spec) => tv_handle(id, t, quiet, host="absent", output=AsyncScheduled({})))
+    let log : Array[String] = []
+    ctrl.register_hook(TvHook::{ act: async fn(m, _c) { log.push(m) } })
+    ctrl.setup()
+    println("tx1 \{tag}, setup: \{log.join(", ")}"); log.clear()
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = w.create_fact("Host", { "id": tv_text("h"), "name": tv_text("h") })
+    println("tx1 \{tag}, the row Host h is made: \{log.join(", ")}"); log.clear()
+    let _ = w.create_fact("Src", { "id": tv_text("s"), "name": tv_text("g") })
+    println("tx1 \{tag}, the row Src s is made: \{log.join(", ")}")
+    driver.close()
+  }
+}
+
+///|
+/// The schema declares `Host.total` as asynchronous (`async_binding`), or a count that asks for missing hosts next to it: what
+/// the compiler says of each, and what `async_return`, called by `handle_async_return`, gets from the built-in count of a
+/// binding with `auto_create_host` it makes itself, on the context lent to it.
+async test "tx2 handle_async_return: async_return hands its context to a built-in handle that asks for a host row" {
+  let count = @core.ComputationBinding::new(
+    id=Some("n"),
+    target=Property(record="Host", property="total"),
+    spec=Count(@core.CountSpec::new(record_name="Src")),
+    join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+    auto_create_host=true,
+  )
+  let custom = fn(auto_create_host : Bool) {
+    @core.ComputationBinding::new(
+      id=Some("c"),
+      target=Property(record="Host", property="total"),
+      spec=Custom(@core.CustomComputationSpec::new(name="c", async_config=Some(@core.AsyncConfig::new()))),
+      auto_create_host~,
+    )
+  }
+  let schema = fn(bindings : Array[@core.ComputationBinding]) -> @core.Schema raise {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "tx2",
+        entities=[
+          @core.Entity::new("Host", properties=[@core.Property::string("k", nullable=true), @core.Property::int("total", nullable=true)], constraints=[@core.UniqueConstraint::new("host_k", ["k"])]),
+          @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+        ],
+        computation_bindings=bindings,
+      ),
+    ])
+  }
+  for given in [("the asynchronous binding with auto_create_host", [custom(true)]), ("both bindings on Host.total", [custom(false), count])] {
+    println("tx2 compile, \{given.0}: \{try { ignore(schema(given.1)); "accepted" } catch { err => tv_line(@debug.to_string(err)) }}")
+  }
+  let compiled = schema([custom(false)])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(compiled, driver, registry=@computations.builtin_computation_registry(compiled))
+  let target = @runtime.ComputationTarget::Property(entity="Host", property="total")
+  let inner = @computations.build_computation_handle_from_binding("c", target, count, schema=Some(compiled))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "c",
+      target,
+      data_dep_sources=["Host"],
+      skip_setup_init=Some(true),
+      compute=(_c, _h) => Async(args=Json::null(), freshness_key=None),
+      async_return=async fn(rc, _r, _a) {
+        let made_up = @storage.RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name="Src",
+          record_id="s",
+          record=Some(@storage.Record::new(fields={ "id": tv_text("s"), "hk": tv_text("h1") })),
+          old_record=None,
+          changed_keys=["hk"],
+        )
+        let r = try { "\{inner.resolve_target_ids(rc.comp_ctx, made_up)}" } catch { err => tv_line(@debug.to_string(err)) }
+        println("tx2 async_return, the built-in count asks for the host h1: \{r}")
+        NoOp
+      },
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.setup()
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Host", { "id": tv_text("h"), "k": tv_text("h0") })
+  let task = engine.list_tasks(driver, "c")[0].id
+  let _ = engine.complete_task_as_worker(driver, "c", task, Json::null())
+  println("tx2 handle_async_return: \{@debug.to_string(engine.handle_async_return(ctrl, "c", task))}")
+  println("tx2 rows of Host: \{driver.query("SELECT id, k FROM \"Host\"", []).map(r => r.values.map(v => @debug.to_string(v)).join(",")).join(" | ")}")
+  driver.close()
+}

@@ -1,0 +1,43 @@
+///|
+fn zm(driver : &@driver.DatabaseDriver, shape : String, computed : Bool) -> @runtime.Controller raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let int = fn(n : String) { @core.Property::int(n, nullable=true) }
+  let rel = fn(name : String, on : String) {
+    @core.Relation::new(name=Some(name), source=on, source_property="p", target="Peer", target_property="of_" + name, cardinality=ManyToOne)
+  }
+  let relations = [rel("Lk", "In2")]
+  if shape == "relation" { relations.push(rel("Rk", "In1")) }
+  let count = fn(r : String, p : String?) { @core.ComputationSpec::Count(@core.CountSpec::new(record_name=r, property_name=p)) }
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zr", entities=[
+    @core.Entity::new("Peer", properties=[text("label"), int("n")]),
+    @core.Entity::new("In1", properties=if shape == "property" { [text("name"), text("p")] } else { [text("name")] }),
+    @core.Entity::new("In2", properties=[text("name")]),
+    @core.Entity::new("Made", properties=[text("link")]),
+    @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[text("name")]),
+  ], relations~, dictionaries=[@core.RealDictionary::new("links", @core.ScalarType::Int)], computation_bindings=if !computed { [] } else { [
+    @core.ComputationBinding::new(id=Some("n"), target=Property(record="Peer", property="n"), spec=count("In2", Some("of_Lk"))),
+    @core.ComputationBinding::new(id=Some("links"), target=Global("links"), spec=count("Lk", None)),
+    @core.ComputationBinding::new(id=Some("made"), target=Entity("Made"), spec=Transform(@core.TransformSpec::new(track=DataTrack(record_name="Lk", attribute_query=["id"]), callback_name="made"))),
+  ] })])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("made", fn(_ctx, rec) { [@computations.TransformRowOutput::entity(Map([("link", @driver.SqlValue::Text(rec.id().unwrap_or("")))]))] })
+  @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+}
+async test "zz" {
+  for shape in ["property", "relation"] {
+    iskm_on_both("zm", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let c1 = zm(driver, shape, false)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let tw = c1.test_writer(@test_support.TestCap::mint())
+      let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+      let a = tw.create_fact("In1", if shape == "property" { Map([("p", @driver.SqlValue::Text(peer))]) } else { Map([]) }).id().unwrap()
+      if shape == "relation" { let _ = tw.create_relation("Rk", a, peer) }
+      let b = tw.create_fact("In2", Map([])).id().unwrap()
+      let _ = tw.create_relation("Lk", b, peer)
+      let c2 = zm(driver, shape, true)
+      let out = crp_migrate(engine, c2).replace_all(old="\n", new=" ")
+      println("ZM \{shape} \{out}: Peer.n " + c2.find_records("Peer").map(r => @debug.to_string(r.get("n"))).join(",") + " global " + @debug.to_string(c2.get_global_value("links")) + " made " + c2.find_records("Made").length().to_string())
+    })
+  }
+}

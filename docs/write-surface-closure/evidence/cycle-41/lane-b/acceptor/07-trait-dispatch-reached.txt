@@ -1,0 +1,80 @@
+# Trait-dispatch sites reached by the D-19 P1 entries, derived from the chain's trait-seeds tables (derived by the acceptor on dc19472).
+# 1. P1 (p1x.py, union of the five groups) with the 28 trait-seed declarations of trait-seeds.tsv as focus:
+$ python3 -I evidence/cycle-40/lane-b/p1/p1x.py --focus <cut -f3 trait-seeds.tsv> <tables> all <five checks> | grep ^FOCUS
+run_batched_short_tx_phase2	union=reached-not-a-sink@src/migration/keyset_batch.mbt:495
+run_migration_recomputations_in_tx	union=REPORT@src/migration/recompute_executor.mbt:3595
+Controller::erase_subject_in_tx	union=not-reached
+Controller::notify_pii_erasure_hooks_with_context_in_tx	union=not-reached
+Controller::propagate_mutations_in_tx	union=reached-not-a-sink@src/runtime/controller.mbt:1585
+Controller::propagate_mutations_with_phase1_in_tx	union=not-reached
+Controller::notify_before_commit_in_tx	union=reached-not-a-sink@src/runtime/controller.mbt:1730
+Controller::recompute_time_dependent	union=not-reached
+Controller::setup_with_mode	union=not-reached
+Controller::setup	union=not-reached
+Controller::run_phase1_hooks_and_propagate_once	union=not-reached
+Controller::execute_dispatch_attempt_in_tx_inner	union=not-reached
+Controller::dispatch_event_source_with_post_commit_depth	union=not-reached
+ComputationContext::schedule_timer	union=reached-not-a-sink@src/runtime/protocol.mbt:306
+Controller::delete_expired_by_ttl	union=not-reached
+Controller::delete_beyond_cap	union=not-reached
+Controller::delete_expired_audit_for_interaction	union=not-reached
+resolve_target_hosts	union=reached-not-a-sink@src/runtime/scheduler.mbt:1304
+apply_computation_output	union=REPORT@src/runtime/scheduler.mbt:1513
+Scheduler::initialize_all_with_async_hooks	union=not-reached
+Scheduler::propagate_with_insert_clock	union=reached-not-a-sink@src/runtime/scheduler.mbt:1909
+TestWriter::create_fact	union=not-reached
+TestWriter::create_facts_batch	union=not-reached
+TestWriter::update_fact	union=not-reached
+TestWriter::delete_fact	union=not-reached
+TestWriter::create_relation	union=not-reached
+TestWriter::update_relation	union=not-reached
+TestWriter::delete_relation	union=not-reached
+
+# 2. The trait-dispatch call sites (trait-seeds-raw.tsv) of the 8 reached seeds, with the source line:
+run_batched_short_tx_phase2	src/migration/keyset_batch.mbt:1596	let out = handle.compute_full(comp_ctx, None) catch {
+run_batched_short_tx_phase2	src/migration/keyset_batch.mbt:1699	let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+run_migration_recomputations_in_tx	src/migration/recompute_executor.mbt:4288	let out = handle.compute_full(comp_ctx, None) catch {
+run_migration_recomputations_in_tx	src/migration/recompute_executor.mbt:4339	let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+Controller::propagate_mutations_in_tx	src/runtime/controller.mbt:1616	hook.before_commit(tx, events)
+Controller::notify_before_commit_in_tx	src/runtime/controller.mbt:1737	hook.before_commit(tx, events)
+ComputationContext::schedule_timer	src/runtime/protocol.mbt:311	hook.on_schedule_timer(self.tx, self, request)
+resolve_target_hosts	src/runtime/scheduler.mbt:1311	let ids = handle.resolve_target_ids(ctx, event)
+apply_computation_output	src/runtime/scheduler.mbt:1528	hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+apply_computation_output	src/runtime/scheduler.mbt:1531	ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
+apply_computation_output	src/runtime/scheduler.mbt:1536	ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+apply_computation_output	src/runtime/scheduler.mbt:1544	ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+apply_computation_output	src/runtime/scheduler.mbt:1573	ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2015	let out = t_handle.compute_full(t_ctx, Some(rid))
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2071	let out = t_handle.compute_full(t_ctx, Some(rid))
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2206	handle.compute_batch_incremental(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2212	ahook.on_sync_output_produced(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2242	hook.on_async_scheduled(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2251	ahook.on_async_scheduled(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2268	let out = handle.compute_full(handle_ctx, host_id)
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2289	let out = handle.compute_full(handle_ctx, Some(rid))
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2316	let mut out = handle.compute_incremental(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2321	out = handle.compute_full(handle_ctx, host_id)
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2339	let mut out = handle.apply_event(
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2344	out = handle.compute_full(handle_ctx, host_id)
+Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:2373	ahook.on_mutations_propagated(tx, events)
+
+# 3. Kernel implementers of the dispatched hook methods (non-test src):
+src/async_computations/outbox.mbt:1983:pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit
+src/async_computations/outbox.mbt:2368:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled
+src/async_computations/engine.mbt:371:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced
+src/async_computations/engine.mbt:399:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled
+src/async_computations/engine.mbt:423:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated
+src/async_computations/external_process.mbt:1278:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit
+src/async_computations/external_process.mbt:1559:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled
+src/async_computations/scheduled_trigger.mbt:1006:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer
+src/async_computations/scheduled_trigger.mbt:1042:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit
+src/async_computations/scheduled_trigger.mbt:1412:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled
+
+# 4. Their population rows (population.md at dc19472):
+ TR-008 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_sync_output_produced` | `src/async_computations/engine.mbt:371` 
+ TR-009 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_async_scheduled` | `src/async_computations/engine.mbt:399` 
+ TR-010 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_mutations_propagated` | `src/async_computations/engine.mbt:423` 
+ TR-017 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: before_commit` | `src/async_computations/external_process.mbt:1278` 
+ TR-026 | (i) | `impl @runtime.RuntimeHook for OutboxEngine :: before_commit` | `src/async_computations/outbox.mbt:1983` 
+ TR-036 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer` | `src/async_computations/scheduled_trigger.mbt:1006` 
+ TR-037 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit` | `src/async_computations/scheduled_trigger.mbt:1042` 

@@ -1,0 +1,58 @@
+// Probe wz1 of the continued acceptance of lane C (cycle 55). Not part of the product; run in a clone only.
+
+///|
+/// Where the host in a state key comes from: (1) the kernel starts the computation `avg` for a new row, whose handle is asked for no target;
+/// (2) the callback of `top` hands its context to an `AverageHandle` it made, with a host id of its own.
+/// And which targets the constructors take: a sequence only a column, an aggregate also a dictionary entry.
+async test "wz1 the host of a state key, and the targets of a sequence" {
+  let on_k = Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")]))
+  let avg = @core.AverageSpec::new(record_name="Src", value_field="v")
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "wz1",
+      entities=[
+        @core.Entity::new("Host", properties=[
+          @core.Property::string("k", nullable=true),
+          @core.Property::int("top", nullable=true),
+          @core.Property::float("avg", nullable=true),
+        ]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk"), @core.Property::int("v")]),
+      ],
+      interactions=[@core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some("avg"), target=Property(record="Host", property="avg"), spec=Average(avg), join_key=on_k),
+        @core.ComputationBinding::new(
+          id=Some("top"),
+          target=Property(record="Host", property="top"),
+          spec=Custom(@core.CustomComputationSpec::new(name="mine", data_deps=[@core.DataDepSpec::new("host", RecordDep(record_name="Host", attribute_query=[], match_exp=None))])),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let callbacks = @computations.ComputationCallbacks::new()
+  let own = @computations.AverageHandle::new("anything", Property(entity="Host", property="top"), avg, schema=Some(schema))
+  callbacks.register_custom_handlers(
+    "mine",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_c, _h, _d) => @runtime.ComputationOutput::Skip),
+      compute_incremental=Some((_c, _e, _h, _l, _d) => @runtime.ComputationOutput::Skip),
+      resolve_target_ids=Some(async fn(c, _e) raise @runtime.RuntimeError {
+        ignore(@runtime.ComputationHandle::compute_full(own, c, Some("given")))
+        []
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(callbacks)))
+  ctrl.register_action("make", async fn(a, _ic) { ignore(a.create_fact("Host", { "id": Text("h"), "k": Text("x") })) })
+  ctrl.setup()
+  ignore(ctrl.dispatch("make", @runtime.InteractionContext::new()))
+  println("wz1 state: \{driver.query("SELECT * FROM \"_RealDictionary_\"", []).map(r => r.values.map(v => @debug.to_string(v)).join(",")).join(" | ")}")
+  let seq = @core.ScopedSequenceSpec::new(name="s", scope=[ScalarScope(name="k", scalar_type=String, path="k")])
+  for t in ([Property(entity="Host", property="top"), Properties(record="Host", properties=["top"]), Global("d"), Entity("Host"), Relation("R")] : Array[@runtime.ComputationTarget]) {
+    let r = try { ignore(@computations.ScopedSequenceHandle::new("s", t, seq)); "taken" } catch { _ => "refused" }
+    ignore(@computations.AverageHandle::new("a", t, avg))
+    println("wz1 target \{t.source_key()}: a sequence \{r}, an average taken")
+  }
+  driver.close()
+}

@@ -1,0 +1,141 @@
+# zz_r3_test.mbt.txt in src/ of 8d38540 (src/ as 978c3e8), native; js prints the same lines.
+# 'the same': the stored rows, outbox entries, triggers and idempotency record, the returned mutations (action only) and what after_commit and post_commit were given are as in the run in which the hook changes nothing; that run ('nothing') shows how many plaintexts of the secret each part holds.
+Z3 events | action | hook after the engines | after_commit: at once | DIFFERENT in result
+Z3 events | action | hook after the engines | before_commit: after commit | the same
+Z3 events | action | hook after the engines | before_commit: at once | the same
+Z3 events | action | hook after the engines | before_commit: at once, cleared | the same
+Z3 events | action | hook after the engines | before_commit: before the next statement | the same
+Z3 events | action | hook after the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 4, after_commit and post_commit 8
+Z3 events | action | hook after the engines | propagated: after commit | the same
+Z3 events | action | hook after the engines | propagated: at once | the same
+Z3 events | action | hook after the engines | propagated: at once, cleared | the same
+Z3 events | action | hook after the engines | propagated: before the next statement | the same
+Z3 events | action | hook after the engines | propagated: in before_commit | the same
+Z3 events | action | hook before the engines | after_commit: at once | DIFFERENT in result
+Z3 events | action | hook before the engines | before_commit: after commit | the same
+Z3 events | action | hook before the engines | before_commit: at once | the same
+Z3 events | action | hook before the engines | before_commit: at once, cleared | the same
+Z3 events | action | hook before the engines | before_commit: before the next statement | the same
+Z3 events | action | hook before the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 4, after_commit and post_commit 8
+Z3 events | action | hook before the engines | propagated: after commit | the same
+Z3 events | action | hook before the engines | propagated: at once | the same
+Z3 events | action | hook before the engines | propagated: at once, cleared | the same
+Z3 events | action | hook before the engines | propagated: before the next statement | the same
+Z3 events | action | hook before the engines | propagated: in before_commit | the same
+Z3 events | business transaction | hook after the engines | after_commit: at once | the same
+Z3 events | business transaction | hook after the engines | before_commit: after commit | the same
+Z3 events | business transaction | hook after the engines | before_commit: at once | the same
+Z3 events | business transaction | hook after the engines | before_commit: at once, cleared | the same
+Z3 events | business transaction | hook after the engines | before_commit: before the next statement | the same
+Z3 events | business transaction | hook after the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 0, after_commit and post_commit 8
+Z3 events | business transaction | hook after the engines | propagated: after commit | the same
+Z3 events | business transaction | hook after the engines | propagated: at once | the same
+Z3 events | business transaction | hook after the engines | propagated: at once, cleared | the same
+Z3 events | business transaction | hook after the engines | propagated: before the next statement | the same
+Z3 events | business transaction | hook after the engines | propagated: in before_commit | the same
+Z3 events | business transaction | hook before the engines | after_commit: at once | the same
+Z3 events | business transaction | hook before the engines | before_commit: after commit | the same
+Z3 events | business transaction | hook before the engines | before_commit: at once | the same
+Z3 events | business transaction | hook before the engines | before_commit: at once, cleared | the same
+Z3 events | business transaction | hook before the engines | before_commit: before the next statement | the same
+Z3 events | business transaction | hook before the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 0, after_commit and post_commit 8
+Z3 events | business transaction | hook before the engines | propagated: after commit | the same
+Z3 events | business transaction | hook before the engines | propagated: at once | the same
+Z3 events | business transaction | hook before the engines | propagated: at once, cleared | the same
+Z3 events | business transaction | hook before the engines | propagated: before the next statement | the same
+Z3 events | business transaction | hook before the engines | propagated: in before_commit | the same
+Z3 payload | compute | async scheduled | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | compute | nothing | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | compute | runtime scheduled | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | plan | async scheduled | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | plan | nothing | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | plan | runtime scheduled | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2]},"c":"given"}
+Z3 target | async scheduled | cleared | one: , two: "for two"
+Z3 target | async scheduled | the columns of another | one: , two: "for one" "for two"
+Z3 target | keeps | cleared | one: , two: "for two"
+Z3 target | keeps | the columns of another | one: , two: "for one" "for two"
+Z3 target | nothing | cleared | one: "for one", two: "for two"
+Z3 target | nothing | the columns of another | one: "for one", two: "for two"
+Z3 target | runtime scheduled | cleared | one: , two: "for two"
+Z3 target | runtime scheduled | the columns of another | one: , two: "for one" "for two"
+Z3 target | skip setup | cleared | one: "for one", two: "for two"
+Z3 target | skip setup | the columns of another | one: "for one", two: "for two"
+Z3 target | sync output | cleared | one: "for one", two: "for two"
+Z3 target | sync output | the columns of another | one: "for one", two: "for two"
+Z3 value | nothing | written Row[fact=Some(Text("f")),mine=Some(Text("computed")),others=Some(Null)]
+Z3 value | a fact column | ComputationFailed(
+  message="output attempted to write unowned property 'fact' on 'Row'",
+) Row[]
+Z3 value | a column of another computation | ComputationFailed(
+  message="output attempted to write unowned property 'others' on 'Row'",
+) Row[]
+Z3 value | cleared | ComputationFailed(
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+) Row[]
+Z3 value | one more | ComputationFailed(
+  message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+) Row[]
+
+# the same probe with src/ of 2b6bf46 (before the fix), native
+Z3 events | action | hook after the engines | after_commit: at once | DIFFERENT in result
+Z3 events | action | hook after the engines | before_commit: after commit | the same
+Z3 events | action | hook after the engines | before_commit: at once | DIFFERENT in result, after_commit and post_commit
+Z3 events | action | hook after the engines | before_commit: at once, cleared | DIFFERENT in result, after_commit and post_commit
+Z3 events | action | hook after the engines | before_commit: before the next statement | the same
+Z3 events | action | hook after the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 4, after_commit and post_commit 8
+Z3 events | action | hook after the engines | propagated: after commit | the same
+Z3 events | action | hook after the engines | propagated: at once | DIFFERENT in outbox, triggers, idempotency, result, after_commit and post_commit
+Z3 events | action | hook after the engines | propagated: at once, cleared | DIFFERENT in outbox, triggers, idempotency, result, after_commit and post_commit
+Z3 events | action | hook after the engines | propagated: before the next statement | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | action | hook after the engines | propagated: in before_commit | DIFFERENT in result, after_commit and post_commit
+Z3 events | action | hook before the engines | after_commit: at once | DIFFERENT in result
+Z3 events | action | hook before the engines | before_commit: after commit | the same
+Z3 events | action | hook before the engines | before_commit: at once | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | action | hook before the engines | before_commit: at once, cleared | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | action | hook before the engines | before_commit: before the next statement | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | action | hook before the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 4, after_commit and post_commit 8
+Z3 events | action | hook before the engines | propagated: after commit | the same
+Z3 events | action | hook before the engines | propagated: at once | DIFFERENT in outbox, triggers, idempotency, result, after_commit and post_commit
+Z3 events | action | hook before the engines | propagated: at once, cleared | DIFFERENT in outbox, triggers, idempotency, result, after_commit and post_commit
+Z3 events | action | hook before the engines | propagated: before the next statement | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | action | hook before the engines | propagated: in before_commit | DIFFERENT in outbox, triggers, result, after_commit and post_commit
+Z3 events | business transaction | hook after the engines | after_commit: at once | the same
+Z3 events | business transaction | hook after the engines | before_commit: after commit | the same
+Z3 events | business transaction | hook after the engines | before_commit: at once | DIFFERENT in after_commit and post_commit
+Z3 events | business transaction | hook after the engines | before_commit: at once, cleared | DIFFERENT in after_commit and post_commit
+Z3 events | business transaction | hook after the engines | before_commit: before the next statement | the same
+Z3 events | business transaction | hook after the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 0, after_commit and post_commit 8
+Z3 events | business transaction | hook after the engines | propagated: after commit | the same
+Z3 events | business transaction | hook after the engines | propagated: at once | DIFFERENT in outbox, triggers, idempotency, after_commit and post_commit
+Z3 events | business transaction | hook after the engines | propagated: at once, cleared | DIFFERENT in outbox, triggers, idempotency, after_commit and post_commit
+Z3 events | business transaction | hook after the engines | propagated: before the next statement | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 events | business transaction | hook after the engines | propagated: in before_commit | DIFFERENT in after_commit and post_commit
+Z3 events | business transaction | hook before the engines | after_commit: at once | the same
+Z3 events | business transaction | hook before the engines | before_commit: after commit | the same
+Z3 events | business transaction | hook before the engines | before_commit: at once | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | before_commit: at once, cleared | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | before_commit: before the next statement | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | nothing | plaintexts per part: rows 4, outbox 0, triggers 0, idempotency 0, result 0, after_commit and post_commit 8
+Z3 events | business transaction | hook before the engines | propagated: after commit | the same
+Z3 events | business transaction | hook before the engines | propagated: at once | DIFFERENT in outbox, triggers, idempotency, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | propagated: at once, cleared | DIFFERENT in outbox, triggers, idempotency, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | propagated: before the next statement | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 events | business transaction | hook before the engines | propagated: in before_commit | DIFFERENT in outbox, triggers, after_commit and post_commit
+Z3 payload | compute | async scheduled | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1","c":"spoiled"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | compute | nothing | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | compute | runtime scheduled | second hook: runtime scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}; async scheduled {"args":{"a":{"b":[1,2]},"c":"given"},"freshnessKey":"h1"}, stored: {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | plan | async scheduled | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2,"spoiled"],"b2":"spoiled"},"c":"spoiled"}
+Z3 payload | plan | nothing | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2]},"c":"given"}
+Z3 payload | plan | runtime scheduled | second hook: runtime scheduled {"a":{"b":[1,2]},"c":"given"}; async scheduled {"a":{"b":[1,2]},"c":"given"}
+Z3 target | async scheduled | cleared | one: , two: "for two"
+Z3 target | async scheduled | the columns of another | one: , two: "for one" "for two"
+Z3 target | keeps | cleared | one: , two: "for two"
+Z3 target | keeps | the columns of another | one: , two: "for one" "for two"
+Z3 target | nothing | cleared | one: "for one", two: "for two"
+Z3 target | nothing | the columns of another | one: "for one", two: "for two"
+Z3 target | runtime scheduled | cleared | one: , two: "for two"
+Z3 target | runtime scheduled | the columns of another | one: , two: "for one" "for two"
+Z3 target | skip setup | cleared | one: "for one", two: "for two"
+Z3 target | skip setup | the columns of another | one: "for one", two: "for two"
+Z3 target | sync output | cleared | one: "for one", two: "for two"
+Z3 target | sync output | the columns of another | one: "for one", two: "for two"

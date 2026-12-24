@@ -59,6 +59,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   let events : Array[@storage.RecordMutationEvent] = []
   let w = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Wallet",
     Map([
@@ -76,15 +77,30 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
     property="balance",
   )
   assert_eq(
-    storage.atomic_increment(driver, bal_target, @driver.SqlValue::Int(5L)),
+    storage.atomic_increment(
+      @kernel.Cap::mint(),
+      driver,
+      bal_target,
+      @driver.SqlValue::Int(5L),
+    ),
     @driver.SqlValue::Int(5L),
   )
   assert_eq(
-    storage.atomic_increment(driver, bal_target, @driver.SqlValue::Int(7L)),
+    storage.atomic_increment(
+      @kernel.Cap::mint(),
+      driver,
+      bal_target,
+      @driver.SqlValue::Int(7L),
+    ),
     @driver.SqlValue::Int(12L),
   )
   assert_eq(
-    storage.atomic_increment(driver, bal_target, @driver.SqlValue::Int(-2L)),
+    storage.atomic_increment(
+      @kernel.Cap::mint(),
+      driver,
+      bal_target,
+      @driver.SqlValue::Int(-2L),
+    ),
     @driver.SqlValue::Int(10L),
   )
 
@@ -95,11 +111,17 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
     property="score",
   )
   assert_eq(
-    storage.atomic_increment(driver, score_target, @driver.SqlValue::Float(1.5)),
+    storage.atomic_increment(
+      @kernel.Cap::mint(),
+      driver,
+      score_target,
+      @driver.SqlValue::Float(1.5),
+    ),
     @driver.SqlValue::Float(1.5),
   )
   assert_eq(
     storage.atomic_increment(
+      @kernel.Cap::mint(),
       driver,
       score_target,
       @driver.SqlValue::Float(2.25),
@@ -111,6 +133,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_not_found = false
   try {
     let _ = storage.atomic_increment(
+      @kernel.Cap::mint(),
       driver,
       @storage.AtomicTarget::RecordField(
         entity="Wallet",
@@ -130,6 +153,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_ident_err = false
   try {
     let _ = storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       @storage.AtomicTarget::RecordField(
         entity="Wallet",
@@ -148,6 +172,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 2. RecordField scalar atomic_compare_and_set (existing, mismatch, NULL + default_value, Bool)
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       bal_target,
       @driver.SqlValue::Int(99L),
@@ -157,6 +182,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       bal_target,
       @driver.SqlValue::Int(10L),
@@ -181,6 +207,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       owner_target,
       @driver.SqlValue::Text("wrong"),
@@ -191,6 +218,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       owner_target,
       @driver.SqlValue::Text("unassigned"),
@@ -208,6 +236,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       locked_target,
       @driver.SqlValue::Null,
@@ -217,6 +246,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       locked_target,
       @driver.SqlValue::Bool(false),
@@ -226,6 +256,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       locked_target,
       @driver.SqlValue::Bool(true),
@@ -242,6 +273,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       meta_target,
       @driver.SqlValue::Text("{\"a\":1,\"b\":999}"),
@@ -251,6 +283,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       meta_target,
       @driver.SqlValue::Text("{\"a\":1,\"b\":2}"),
@@ -262,6 +295,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 4. GlobalKey (_RealDictionary_) atomic_increment (Int & Float) & get_global_value
   assert_eq(
     storage.atomic_increment_global(
+      @kernel.Cap::mint(),
       driver,
       "seq_orders",
       @driver.SqlValue::Int(1L),
@@ -270,6 +304,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_increment_global(
+      @kernel.Cap::mint(),
       driver,
       "seq_orders",
       @driver.SqlValue::Int(5L),
@@ -282,6 +317,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_increment_global(
+      @kernel.Cap::mint(),
       driver,
       "rate_acc",
       @driver.SqlValue::Float(0.5),
@@ -290,6 +326,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_increment_global(
+      @kernel.Cap::mint(),
       driver,
       "rate_acc",
       @driver.SqlValue::Float(1.25),
@@ -300,6 +337,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 5. GlobalKey atomic_compare_and_set: absent key first-write, existing key CAS, JSON key CAS
   assert_eq(
     storage.atomic_compare_and_set_global(
+      @kernel.Cap::mint(),
       driver,
       "lease_owner",
       @driver.SqlValue::Text("wrong_default"),
@@ -311,6 +349,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(storage.get_global_value(driver, "lease_owner"), None)
   assert_eq(
     storage.atomic_compare_and_set_global(
+      @kernel.Cap::mint(),
       driver,
       "lease_owner",
       @driver.SqlValue::Text("none"),
@@ -325,6 +364,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     storage.atomic_compare_and_set_global(
+      @kernel.Cap::mint(),
       driver,
       "lease_owner",
       @driver.SqlValue::Text("worker_1"),
@@ -339,12 +379,14 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Global JSON canonical CAS
   storage.set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "cfg_json",
     @driver.SqlValue::Text("{\"z\": 9, \"a\": 1}"),
   )
   assert_eq(
     storage.atomic_compare_and_set_global(
+      @kernel.Cap::mint(),
       driver,
       "cfg_json",
       @driver.SqlValue::Text("{\"a\":1,\"z\":9}"),
@@ -356,8 +398,11 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 6. Transaction reuse: *_in_tx rolls back cleanly when enclosing transaction fails
   let mut rolled_back = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let _ = storage.atomic_increment_global_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "seq_orders",
         @driver.SqlValue::Int(100L),
@@ -397,6 +442,7 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
     let storage = @storage.ERStorage::new(schema, @driver.Dialect::Postgres)
     let events : Array[@storage.RecordMutationEvent] = []
     let hot = storage.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "Wallet",
       Map([
@@ -436,12 +482,14 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
             group.spawn(async fn() {
               let v = if idx % 2 == 0 {
                 storage.atomic_increment(
+                  @kernel.Cap::mint(),
                   pg_drv,
                   rec_target,
                   @driver.SqlValue::Int(1L),
                 )
               } else {
                 storage2.atomic_increment(
+                  @kernel.Cap::mint(),
                   pg2_drv,
                   rec_target,
                   @driver.SqlValue::Int(1L),
@@ -484,12 +532,14 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
             group.spawn(async fn() {
               let v = if idx % 2 == 0 {
                 storage.atomic_increment_global(
+                  @kernel.Cap::mint(),
                   pg_drv,
                   "hot_global_counter",
                   @driver.SqlValue::Int(1L),
                 )
               } else {
                 storage2.atomic_increment_global(
+                  @kernel.Cap::mint(),
                   pg2_drv,
                   "hot_global_counter",
                   @driver.SqlValue::Int(1L),
@@ -516,6 +566,7 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
 
     // Race C: Concurrent RecordField scalar CAS (6 rounds x 6 contenders -> strictly 1 winner per round)
     let cas_rec = storage.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "Wallet",
       Map([
@@ -548,11 +599,19 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
             group.spawn(async fn() {
               if idx % 2 == 0 {
                 storage.atomic_compare_and_set(
-                  pg_drv, cas_bal_target, expected_v, next_v,
+                  @kernel.Cap::mint(),
+                  pg_drv,
+                  cas_bal_target,
+                  expected_v,
+                  next_v,
                 )
               } else {
                 storage2.atomic_compare_and_set(
-                  pg2_drv, cas_bal_target, expected_v, next_v,
+                  @kernel.Cap::mint(),
+                  pg2_drv,
+                  cas_bal_target,
+                  expected_v,
+                  next_v,
                 )
               }
             }),
@@ -581,8 +640,11 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
         for w = 0; w < 4; w = w + 1 {
           tasks.push(
             group.spawn(async fn() {
-              @driver.with_transaction(pg_drv, async fn(tx) {
+              @driver.with_transaction(@kernel.Cap::mint(), pg_drv, async fn(
+                tx,
+              ) {
                 let ok = storage.atomic_compare_and_set_in_tx(
+                  @kernel.Cap::mint(),
                   tx,
                   cas_meta_target,
                   expected_json,
@@ -622,6 +684,7 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
             group.spawn(async fn() {
               let ok = if idx % 2 == 0 {
                 storage.atomic_compare_and_set_global(
+                  @kernel.Cap::mint(),
                   pg_drv,
                   key,
                   @driver.SqlValue::Text("init"),
@@ -630,6 +693,7 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
                 )
               } else {
                 storage2.atomic_compare_and_set_global(
+                  @kernel.Cap::mint(),
                   pg2_drv,
                   key,
                   @driver.SqlValue::Text("init"),
@@ -657,7 +721,12 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
     }
 
     // Race F: Concurrent GlobalKey existing-row FOR UPDATE CAS with explicit tx overlap (6 rounds x 4 contenders -> strictly 1 winner)
-    storage.set_global_value(pg_drv, "race_existing", @driver.SqlValue::Int(0L))
+    storage.set_global_value(
+      @kernel.Cap::mint(),
+      pg_drv,
+      "race_existing",
+      @driver.SqlValue::Int(0L),
+    )
     for round = 0; round < rounds; round = round + 1 {
       let expected_v = @driver.SqlValue::Int(round.to_int64())
       let next_v = @driver.SqlValue::Int((round + 1).to_int64())
@@ -667,8 +736,11 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
         for w = 0; w < 4; w = w + 1 {
           tasks.push(
             group.spawn(async fn() {
-              @driver.with_transaction(pg_drv, async fn(tx) {
+              @driver.with_transaction(@kernel.Cap::mint(), pg_drv, async fn(
+                tx,
+              ) {
                 let ok = storage.atomic_compare_and_set_global_in_tx(
+                  @kernel.Cap::mint(),
                   tx,
                   "race_existing",
                   expected_v,

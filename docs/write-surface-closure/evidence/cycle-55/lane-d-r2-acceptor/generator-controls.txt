@@ -1,0 +1,22 @@
+new classified.py, inputs as they are: population.md as committed
+former classified.py, inputs as they are: the same
+== A1 three later files in a row, the class of the last
+  row SC-007 | class x3 | marks in order ['#1#', '#2#', '#3#']
+== A2 a row locked in calibration.py: a text, then a function that sees it
+  row TR-115 | class 由声明驱动的框架写 | marks in order ['#2#']
+== A3 a later file whose function expects what c55-r2 left of AD-003
+  row AD-003 | class 由声明驱动的框架写 | marks in order ['#3#']
+== A4 the same function in c55-r10, which sorts before c55-r2
+  refused: AssertionError: not after c55-r2
+== A5 twice in one file, with equal values
+  refused: AssertionError: ('named twice in AGAIN of one file', 'AD-003')
+== A6 twice in one file, in two AGAIN displays joined by **
+  refused: AssertionError: ('named twice in AGAIN of one file', 'AD-003')
+== A7 not covered, as its comment says: |=
+  row AD-003 | class 由声明驱动的框架写 | marks in order ['#2#']
+== A8 an annotated assignment
+  row AD-003 | class 由声明驱动的框架写 | marks in order ['#2#']
+== A9 a row nobody has adjudicated
+  refused: AssertionError: TR-072
+== A10 a row defined by a file after the one that adjudicates it again
+  refused: AssertionError: ('named in AGAIN of a file that sorts before the one that defines the row; name that file later', 'classified.d/c55-z2.py', ['TR-072'])

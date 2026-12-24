@@ -1,0 +1,48 @@
+# rev f1e0dd4, target native, mode attack
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+    codes ['4080'] lines [7]
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+    codes ['4080'] lines [7]
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [6]
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [6]
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 5/5 as expected; compiled 1/5
+# rev f1e0dd4, target native, mode control
+=== ctx-new-self-chosen-owner [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-new-no-owner [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-set_internal_state-held [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-set_internal_state-qualified [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 4/4 as expected; compiled 4/4
+# rev 902f660, target native, mode attack
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-new-no-owner (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 1/5 as expected; compiled 5/5
+# rev f1e0dd4, target js, mode attack
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+    codes ['4080'] lines [7]
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+    codes ['4080'] lines [7]
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [6]
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [6]
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 5/5 as expected; compiled 1/5
+# rev f1e0dd4, target js, mode control
+=== ctx-new-self-chosen-owner [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-new-no-owner [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-set_internal_state-held [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctx-set_internal_state-qualified [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 4/4 as expected; compiled 4/4
+# rev 902f660, target js, mode attack
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-new-no-owner (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 1/5 as expected; compiled 5/5

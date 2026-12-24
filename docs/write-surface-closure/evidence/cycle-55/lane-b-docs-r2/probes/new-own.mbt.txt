@@ -1,0 +1,31 @@
+///|
+async fn own_apply(
+  ctx : @runtime.ComputationContext,
+  ev : @axiom.RecordMutationEvent,
+  host : String?,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  let host = host.unwrap()
+  let step = if ev.record_name == "_ClockTick_" {
+    guard ev.record.unwrap().get("trigger_key") is Some(Text(key)) &&
+      ctx.own_timer(key) is Some({ name: Some("own-timer"), .. }) else {
+      return Skip
+    }
+    10L
+  } else {
+    ctx.schedule_timer(host_id=Some(host), due_at_ms=6200L, name=Some("own-timer"))
+    1L
+  }
+  Value(ctx.atomic_increment_internal_state(Application(name="own_" + host), Int(step)))
+}
+
+///|
+fn own_registration(_rt : @axiom.ManagedRuntime) -> Unit raise {
+  ()
+}
+
+///|
+async fn note(rc : @async_computations.AsyncReturnContext) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for c in ["zz", "note"] { rc.comp_ctx.update_owned_property("Box", rc.host_id.unwrap(), c, Text("done"), events) }
+  Mutations
+}

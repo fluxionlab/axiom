@@ -139,6 +139,7 @@ async fn run_delete_and_recheck_safety_suite(
 
   // 1. Delete with relation predicate (non-local) + self-reliance + child entity cascade
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     Map([
@@ -148,6 +149,7 @@ async fn run_delete_and_recheck_safety_suite(
     seed_evs,
   )
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     Map([
@@ -158,6 +160,7 @@ async fn run_delete_and_recheck_safety_suite(
     seed_evs,
   )
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcChildItem",
     Map([
@@ -169,6 +172,7 @@ async fn run_delete_and_recheck_safety_suite(
   )
   let rel_del_evs : Array[@storage.RecordMutationEvent] = []
   let del_folders = st.delete(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     @storage.MatchExp::And(
@@ -186,6 +190,7 @@ async fn run_delete_and_recheck_safety_suite(
 
   // 2. Local match_exp on self-reliance tree: child has kind="sub", must still cascade-delete!
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     Map([
@@ -195,6 +200,7 @@ async fn run_delete_and_recheck_safety_suite(
     seed_evs,
   )
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     Map([
@@ -206,6 +212,7 @@ async fn run_delete_and_recheck_safety_suite(
   )
   let local_tree_evs : Array[@storage.RecordMutationEvent] = []
   let del_folders2 = st.delete(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     @storage.MatchExp::Eq("kind", @driver.SqlValue::Text("root")),
@@ -217,6 +224,7 @@ async fn run_delete_and_recheck_safety_suite(
   // 3. 1:1 reliance where root holds inline FK `profile`, match_exp checks `IsNotNull("profile")`.
   //    Phase 2c nulls `profile` on root before Phase 3 DELETE -> must NOT reject delete!
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcProfile",
     Map([
@@ -226,6 +234,7 @@ async fn run_delete_and_recheck_safety_suite(
     seed_evs,
   )
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcAccount",
     Map([
@@ -237,6 +246,7 @@ async fn run_delete_and_recheck_safety_suite(
   )
   let fk_del_evs : Array[@storage.RecordMutationEvent] = []
   let del_accs = st.delete(
+    @kernel.Cap::mint(),
     drv,
     "ConcAccount",
     @storage.MatchExp::IsNotNull("profile"),
@@ -249,6 +259,7 @@ async fn run_delete_and_recheck_safety_suite(
   // 4. Partial-delete rollback guard: if prior cascade side effects occurred and root DELETE
   //    returns fewer rows than expected, delete_in_tx MUST raise RetryableConflict (40001).
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcFolder",
     Map([
@@ -258,6 +269,7 @@ async fn run_delete_and_recheck_safety_suite(
     seed_evs,
   )
   let _ = st.create(
+    @kernel.Cap::mint(),
     drv,
     "ConcChildItem",
     Map([
@@ -278,6 +290,7 @@ async fn run_delete_and_recheck_safety_suite(
   let guard_evs : Array[@storage.RecordMutationEvent] = []
   try {
     let _ = st.delete_in_tx(
+      @kernel.Cap::mint(),
       spy_tx,
       "ConcFolder",
       @storage.MatchExp::Eq("kind", @driver.SqlValue::Text("root")),
@@ -298,6 +311,7 @@ async fn run_delete_and_recheck_safety_suite(
   // 5. SQL spy check on PG: pre-query carries FOR UPDATE and UPDATE/local DELETE re-verify predicate
   if dialect == @driver.Dialect::Postgres {
     let _ = st.create(
+      @kernel.Cap::mint(),
       drv,
       "ConcJob",
       Map([
@@ -317,6 +331,7 @@ async fn run_delete_and_recheck_safety_suite(
     }
     let spy_evs : Array[@storage.RecordMutationEvent] = []
     let _ = st.update_in_tx(
+      @kernel.Cap::mint(),
       spy_u,
       "ConcJob",
       @storage.MatchExp::And(
@@ -351,6 +366,7 @@ async fn run_delete_and_recheck_safety_suite(
       drop_root_delete_returning: false,
     }
     let _ = st.delete_in_tx(
+      @kernel.Cap::mint(),
       spy_d,
       "ConcJob",
       @storage.MatchExp::And(
@@ -389,6 +405,7 @@ async fn run_pg_concurrency_lost_update_suite(
 
   // 1. Concurrent PG READ COMMITTED non-blind update_in_tx Lost Update check (FullSnapshot)
   let _ = st.create(
+    @kernel.Cap::mint(),
     pg_drv,
     "ConcJob",
     Map([
@@ -402,6 +419,7 @@ async fn run_pg_concurrency_lost_update_suite(
   let tx1 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   let ev1 : Array[@storage.RecordMutationEvent] = []
   let u1 = st.update_in_tx(
+    @kernel.Cap::mint(),
     tx1,
     "ConcJob",
     @storage.MatchExp::And(
@@ -423,6 +441,7 @@ async fn run_pg_concurrency_lost_update_suite(
       let tx2 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
       let ev2 : Array[@storage.RecordMutationEvent] = []
       let u2 = st.update_in_tx(
+        @kernel.Cap::mint(),
         tx2,
         "ConcJob",
         @storage.MatchExp::And(
@@ -459,6 +478,7 @@ async fn run_pg_concurrency_lost_update_suite(
 
   // 2. Concurrent PG READ COMMITTED non-blind update via FilteredEntity view (also exercises PlanDriven MinimalColumnProjection)
   let _ = st.create(
+    @kernel.Cap::mint(),
     pg_drv,
     "ConcJob",
     Map([
@@ -472,6 +492,7 @@ async fn run_pg_concurrency_lost_update_suite(
   let vtx1 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   let vev1 : Array[@storage.RecordMutationEvent] = []
   let vu1 = st.update_in_tx(
+    @kernel.Cap::mint(),
     vtx1,
     "PendingConcJob",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_v")),
@@ -490,6 +511,7 @@ async fn run_pg_concurrency_lost_update_suite(
       let vtx2 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
       let vev2 : Array[@storage.RecordMutationEvent] = []
       let vu2 = st.update_in_tx(
+        @kernel.Cap::mint(),
         vtx2,
         "PendingConcJob",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_v")),
@@ -523,6 +545,7 @@ async fn run_pg_concurrency_lost_update_suite(
 
   // 3. Concurrent PG READ COMMITTED delete_in_tx Lost Update check (must not delete newly published doc)
   let _ = st.create(
+    @kernel.Cap::mint(),
     pg_drv,
     "ConcDoc",
     Map([
@@ -535,6 +558,7 @@ async fn run_pg_concurrency_lost_update_suite(
   let dtx1 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   let dev1 : Array[@storage.RecordMutationEvent] = []
   let du1 = st.update_in_tx(
+    @kernel.Cap::mint(),
     dtx1,
     "ConcDoc",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
@@ -549,6 +573,7 @@ async fn run_pg_concurrency_lost_update_suite(
       let dtx2 = pg_drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
       let dev2 : Array[@storage.RecordMutationEvent] = []
       let d2 = st.delete_in_tx(
+        @kernel.Cap::mint(),
         dtx2,
         "ConcDoc",
         @storage.MatchExp::And(

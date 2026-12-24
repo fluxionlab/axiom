@@ -5,15 +5,58 @@ priv struct AsyncComputationEntry {
 }
 
 ///|
+/// What a controller's schema declares about the database the engine's
+/// statements land in, as `admission_refusal` needs it:
+/// - `others`: the tables that are not asynchronous task tables
+///   (`other_table_names`);
+/// - `event_names`: what else events tell of, by its name in them
+///   (`other_event_names`);
+/// - `computation_ids`: for each target (canonical key) with an asynchronous
+///   computation binding, the id the schema declares there;
+/// - `async_configs`: for each such target, the `async_config` declared there;
+/// - `task_tables`: for each `table_name_key` of a task table an asynchronous
+///   computation binding declares, the targets (canonical keys) declaring it.
+priv struct DeclaredTables {
+  others : Map[String, String]
+  event_names : Map[String, String]
+  computation_ids : Map[String, String]
+  async_configs : Map[String, Array[@core.AsyncConfig]]
+  task_tables : Map[String, Array[String]]
+}
+
+///|
+/// What `attach` registers with a controller as its
+/// `@runtime.AsyncTaskLifecycleHook`: the engine together with what that
+/// controller's schema declares. The hooks get only a transaction, so the
+/// declarations of the database a hook's statements land in are the ones fixed
+/// here, when the controller and the engine are bound. Not visible outside the
+/// package: the engine itself is no lifecycle hook, so it cannot be registered
+/// with a controller except through `attach`.
+priv struct ControllerBoundHook {
+  engine : AsyncComputationEngine
+  declared : DeclaredTables
+}
+
+///|
 /// Cross-transaction asynchronous computation task queue engine.
+/// The id of a definition names it to the engine's callers only; what the
+/// scheduler and the engine say to each other about a computation goes by its
+/// target, and the computation runs, keeps state and fails under the id the
+/// schema declares.
 /// Owns task table DDL, transactional task scheduling/invalidation/detachment via
-/// `@runtime.AsyncTaskLifecycleHook`, and transactional `handle_async_return` delivery.
+/// the `@runtime.AsyncTaskLifecycleHook` that `attach` registers for each
+/// controller, and transactional `handle_async_return` delivery.
 /// Holds zero back-references to `@runtime.Controller` (strictly acyclic for Perceus RC).
 pub struct AsyncComputationEngine {
   priv entries : Array[AsyncComputationEntry]
   priv index_by_id : Map[String, Int32]
+  priv indices_by_target : Map[String, Array[Int32]]
   priv table_owners : Map[String, String]
   priv property_entries_by_host : Map[String, Array[Int32]]
+  // What the schema of every controller the engine was attached to declares
+  // (`attach` appends, nothing removes). The driver-only methods, which get no
+  // schema, check against each of these.
+  priv bound : Array[DeclaredTables]
 }
 
 ///|
@@ -22,8 +65,10 @@ pub fn AsyncComputationEngine::new() -> AsyncComputationEngine {
   {
     entries: [],
     index_by_id: Map([]),
+    indices_by_target: Map([]),
     table_owners: Map([]),
     property_entries_by_host: Map([]),
+    bound: [],
   }
 }
 
@@ -34,6 +79,10 @@ pub fn AsyncComputationEngine::register(
   self : AsyncComputationEngine,
   def : AsyncComputationDef,
 ) -> Unit raise AsyncError {
+  // The engine keeps its own copy of the target: the definition's value stays
+  // with the application and must not change what the engine later scopes
+  // writes to.
+  let def = { ..def, target: def.target.owned_copy(), }
   if def.id.length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "async computation id must not be empty",
@@ -43,7 +92,10 @@ pub fn AsyncComputationEngine::register(
     raise AsyncError::DuplicateComputation(def.id)
   }
   let task_table_name = resolve_task_table_name(def.target, def.config)
-  match self.table_owners.get(task_table_name) {
+  // Claimed under `table_name_key`: two definitions whose task table names may
+  // be one table in a database never share an engine.
+  let task_table_key = table_name_key(task_table_name)
+  match self.table_owners.get(task_table_key) {
     Some(existing_id) =>
       raise AsyncError::InvalidConfiguration(
         "async task table '" +
@@ -57,7 +109,12 @@ pub fn AsyncComputationEngine::register(
   let idx = self.entries.length()
   self.entries.push({ def, task_table_name, })
   self.index_by_id.set(def.id, idx)
-  self.table_owners.set(task_table_name, def.id)
+  let target_key = def.target.source_key()
+  match self.indices_by_target.get(target_key) {
+    Some(indices) => indices.push(idx)
+    None => self.indices_by_target.set(target_key, [idx])
+  }
+  self.table_owners.set(task_table_key, def.id)
   match def.target {
     @runtime.ComputationTarget::Property(entity~, ..) =>
       match self.property_entries_by_host.get(entity) {
@@ -69,17 +126,309 @@ pub fn AsyncComputationEngine::register(
 }
 
 ///|
-/// Attaches this engine to `controller`: registers the engine as an
-/// `@runtime.AsyncTaskLifecycleHook` and registers immutable `AsyncComputationHandle`
-/// adapters for every registered async computation definition.
+/// Attaches this engine to `controller`: registers, as the controller's
+/// `@runtime.AsyncTaskLifecycleHook`, the engine bound to what `controller`'s
+/// schema declares (the only way the engine's lifecycle hooks reach a
+/// controller) and offers an immutable `AsyncComputationHandle`
+/// adapter for every registered async computation definition through
+/// `@runtime.Controller::register_declared_computation`, so `setup` fails unless
+/// the schema declares an asynchronous computation binding on each definition's
+/// target.
+///
+/// Before registering anything it raises `AsyncError::InvalidConfiguration` when
+/// a definition's task table name is also the physical name of an entity's
+/// table, a relation's join table or a framework table of `controller`'s schema,
+/// or the task table the schema declares for an asynchronous computation on
+/// another target (`collision_refusal`): the engine's statements on its task
+/// table would otherwise act on that table. So it does when the name is that of
+/// something else in events, a view or a relation for example: the events of a
+/// cleanup would otherwise be taken for changes of that. Nothing is registered and no DDL has
+/// run when it raises. `attach` itself executes no statement on a task table.
+/// Every statement the engine later executes on a definition's task table,
+/// whichever path reaches it and whenever the definition was registered, is
+/// first admitted against the declarations of the database the statement lands
+/// in (`admission_refusal`): the lifecycle hooks registered here check against
+/// `controller`'s.
 pub fn AsyncComputationEngine::attach(
   self : AsyncComputationEngine,
   controller : @runtime.Controller,
-) -> Unit {
-  controller.register_async_hook(self)
+) -> Unit raise AsyncError {
+  let declared = controller_tables(controller)
   for entry in self.entries {
-    controller.register_computation(AsyncComputationHandle::new(entry.def))
+    match collision_refusal(entry, declared) {
+      Some(message) => raise AsyncError::InvalidConfiguration(message)
+      None => ()
+    }
   }
+  controller.register_async_hook(ControllerBoundHook::{
+    engine: self,
+    declared,
+  })
+  self.bound.push(declared)
+  for entry in self.entries {
+    let id = declared.computation_id(entry)
+    controller.register_declared_computation(
+      AsyncComputationHandle::new({ ..entry.def, id, }),
+    )
+  }
+}
+
+///|
+/// What `controller`'s schema declares about its database (`DeclaredTables`):
+/// the tables other than task tables (`other_table_names` of the schema's table
+/// map) and, from the schema's asynchronous computation bindings, the declared
+/// `async_config` of each target and the task table it names.
+fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
+  let schema = controller.schema
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let computation_ids : Map[String, String] = Map([])
+  let async_configs : Map[String, Array[@core.AsyncConfig]] = Map([])
+  let task_tables : Map[String, Array[String]] = Map([])
+  for binding in schema.resolved_bindings() {
+    match binding.spec.async_config() {
+      Some(config) => {
+        let target_key = binding.target.canonical_key()
+        computation_ids.set(target_key, binding.computation_id())
+        match async_configs.get(target_key) {
+          Some(configs) => configs.push(config)
+          None => async_configs.set(target_key, [config])
+        }
+        let table_key = table_name_key(
+          resolve_task_table_name(
+            @runtime.ComputationTarget::of_binding_target(binding.target),
+            config,
+          ),
+        )
+        match task_tables.get(table_key) {
+          Some(targets) =>
+            if !targets.contains(target_key) {
+              targets.push(target_key)
+            }
+          None => task_tables.set(table_key, [target_key])
+        }
+      }
+      None => ()
+    }
+  }
+  {
+    others: other_table_names(table_map),
+    event_names: other_event_names(schema, table_map),
+    computation_ids,
+    async_configs,
+    task_tables,
+  }
+}
+
+///|
+/// The id the schema declares for the computation `entry` defines; the
+/// definition's own while the schema declares none on its target, which every
+/// use of the definition is then refused for (`pin_refusal`).
+fn DeclaredTables::computation_id(
+  self : DeclaredTables,
+  entry : AsyncComputationEntry,
+) -> String {
+  self.computation_ids
+  .get(entry.def.target.source_key())
+  .unwrap_or(entry.def.id)
+}
+
+///|
+/// Why `entry`'s task table must not be used in the database `declared`
+/// describes because it may be another declared table there
+/// (`table_name_key`): the table of an entity, a relation's join table, a
+/// framework table or a migration's transient table (`collision_with_tables`),
+/// or the task table the schema declares for an asynchronous computation on a
+/// target other than `entry`'s; or because its name is that of something else
+/// in events (`other_event_names`). `None` when it is none of them.
+fn collision_refusal(
+  entry : AsyncComputationEntry,
+  declared : DeclaredTables,
+) -> String? {
+  let subject = "async task table '" +
+    entry.task_table_name +
+    "' of computation '" +
+    entry.def.id +
+    "'"
+  match collision_with_tables(declared.others, entry.task_table_name) {
+    Some(other) =>
+      return Some(subject + " is also the physical name of " + other)
+    None => ()
+  }
+  match declared.event_names.get(entry.task_table_name) {
+    Some(other) =>
+      return Some(subject + " is also the name events have for " + other)
+    None => ()
+  }
+  let target_key = entry.def.target.source_key()
+  match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+    Some(targets) =>
+      for other_target in targets {
+        if other_target != target_key {
+          return Some(
+            subject +
+            " is also the task table of the asynchronous computation the schema declares on '" +
+            other_target +
+            "'",
+          )
+        }
+      }
+    None => ()
+  }
+  None
+}
+
+///|
+/// Why `entry` is not the asynchronous computation `declared`'s schema
+/// declares on its target: the schema has no asynchronous computation binding
+/// there, or the binding's `async_config` is not equal to the definition's
+/// `config`. The task table and what the engine does with its rows come from
+/// that configuration, so a definition that differs from the declaration would
+/// have the engine act where, or as, the schema does not say. `None` when a
+/// binding on the target declares exactly the definition's configuration.
+fn pin_refusal(
+  entry : AsyncComputationEntry,
+  declared : DeclaredTables,
+) -> String? {
+  let target_key = entry.def.target.source_key()
+  let subject = "asynchronous computation '" + entry.def.id + "' is not used: "
+  match declared.async_configs.get(target_key) {
+    None =>
+      Some(
+        subject +
+        "the schema declares no asynchronous computation binding on its target '" +
+        target_key +
+        "'",
+      )
+    Some(configs) => {
+      if configs.contains(entry.def.config) {
+        return None
+      }
+      let differing : Array[String] = []
+      for declared_config in configs {
+        let config = entry.def.config
+        if declared_config.task_record_name != config.task_record_name {
+          differing.push("task_record_name")
+        }
+        if declared_config.freshness_strategy != config.freshness_strategy {
+          differing.push("freshness_strategy")
+        }
+        if declared_config.max_retries != config.max_retries {
+          differing.push("max_retries")
+        }
+        if declared_config.timeout_ms != config.timeout_ms {
+          differing.push("timeout_ms")
+        }
+        if declared_config.orphan_policy != config.orphan_policy {
+          differing.push("orphan_policy")
+        }
+        if declared_config.retention_ms != config.retention_ms {
+          differing.push("retention_ms")
+        }
+      }
+      Some(
+        subject +
+        "its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target '" +
+        target_key +
+        "' (" +
+        differing.join(", ") +
+        ")",
+      )
+    }
+  }
+}
+
+///|
+/// The one rule every statement of the engine on a task table goes through.
+/// Before `entry`'s task table is touched in the database `declared`
+/// describes:
+/// 1. the table must not be another declared table of that database, nor have
+///    the name of something else in events (`collision_refusal`);
+/// 2. the definition must be the asynchronous computation the schema declares
+///    on its target, with an equal configuration (`pin_refusal`).
+/// The collision is reported first when both fail. Each path that executes such
+/// a statement obtains its entry through `admit`, `admitted_entry`,
+/// `admit_all`, `admit_for_hook` or `bound_entry`, which call this with the
+/// declarations of the database the statement lands in: the controller's for
+/// the methods that take one, the bound controller's for the lifecycle hooks
+/// (`ControllerBoundHook`), and those of every controller the engine was
+/// attached to for the driver-only methods (`bound_refusal`). Returns why the
+/// task table must not be used; `None` admits it.
+fn admission_refusal(
+  entry : AsyncComputationEntry,
+  declared : DeclaredTables,
+) -> String? {
+  match collision_refusal(entry, declared) {
+    Some(message) => Some(message)
+    None => pin_refusal(entry, declared)
+  }
+}
+
+///|
+/// `admission_refusal` as `AsyncError::InvalidConfiguration`.
+fn admit(
+  entry : AsyncComputationEntry,
+  declared : DeclaredTables,
+) -> Unit raise AsyncError {
+  match admission_refusal(entry, declared) {
+    Some(message) => raise AsyncError::InvalidConfiguration(message)
+    None => ()
+  }
+}
+
+///|
+/// `admit` for every registered definition, before any statement. Gives those it
+/// has admitted, in an array of its own: a definition can be registered while
+/// the caller waits, and that one has not been admitted.
+fn AsyncComputationEngine::admit_all(
+  self : AsyncComputationEngine,
+  declared : DeclaredTables,
+) -> Array[AsyncComputationEntry] raise AsyncError {
+  let entries = self.entries.copy()
+  for entry in entries {
+    admit(entry, declared)
+  }
+  entries
+}
+
+///|
+/// `admission_refusal` inside a controller lifecycle hook, as
+/// `@runtime.RuntimeError::Unsupported`.
+fn admit_for_hook(
+  entry : AsyncComputationEntry,
+  declared : DeclaredTables,
+) -> Unit raise @runtime.RuntimeError {
+  match admission_refusal(entry, declared) {
+    Some(message) => raise @runtime.RuntimeError::Unsupported(message)
+    None => ()
+  }
+}
+
+///|
+/// `admission_refusal` for the driver-only methods, which get no schema: the
+/// statement may land in the database of any controller the engine was attached
+/// to, so `entry` must be admitted against the declarations of every one of
+/// them. An engine never attached knows no declaration of the driver's
+/// database, and the task table is then refused.
+fn AsyncComputationEngine::bound_refusal(
+  self : AsyncComputationEngine,
+  entry : AsyncComputationEntry,
+) -> String? {
+  if self.bound.length() == 0 {
+    return Some(
+      "async task table '" +
+      entry.task_table_name +
+      "' of computation '" +
+      entry.def.id +
+      "' is not used: the engine has not been attached to a controller, so it does not know the database's other tables",
+    )
+  }
+  for declared in self.bound {
+    match admission_refusal(entry, declared) {
+      Some(message) => return Some(message)
+      None => ()
+    }
+  }
+  None
 }
 
 ///|
@@ -91,6 +440,34 @@ fn AsyncComputationEngine::require_entry(
     Some(idx) => self.entries[idx]
     None => raise AsyncError::UnknownComputation(computation_id)
   }
+}
+
+///|
+/// The entry of `computation_id`, admitted (`admit`) against `declared` for a
+/// statement on its task table.
+fn AsyncComputationEngine::admitted_entry(
+  self : AsyncComputationEngine,
+  computation_id : String,
+  declared : DeclaredTables,
+) -> AsyncComputationEntry raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  admit(entry, declared)
+  entry
+}
+
+///|
+/// The entry of `computation_id`, admitted for a statement of a driver-only
+/// method on its task table (`bound_refusal`).
+fn AsyncComputationEngine::bound_entry(
+  self : AsyncComputationEngine,
+  computation_id : String,
+) -> AsyncComputationEntry raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  match self.bound_refusal(entry) {
+    Some(message) => raise AsyncError::InvalidConfiguration(message)
+    None => ()
+  }
+  entry
 }
 
 ///|
@@ -111,6 +488,9 @@ pub fn AsyncComputationEngine::registered_computation_ids(
 }
 
 ///|
+/// Deletes the tasks of `entry` in `scope` whose result has not been applied, and
+/// no other. The table is the one the computation's pinned declaration names;
+/// a scope of one row is refused where the tasks belong to no row.
 async fn invalidate_unapplied_in_tx(
   tx : &@driver.TransactionConn,
   entry : AsyncComputationEntry,
@@ -122,7 +502,8 @@ async fn invalidate_unapplied_in_tx(
   match (scope, entry.def.target) {
     (
       AsyncInvalidationScope::PropertyHost(host_id),
-      @runtime.ComputationTarget::Property(..),
+      @runtime.ComputationTarget::Property(..)
+      | @runtime.ComputationTarget::Properties(..),
     ) => {
       if host_id.length() == 0 {
         return 0L
@@ -141,7 +522,11 @@ async fn invalidate_unapplied_in_tx(
       }
       res.rows_affected
     }
-    _ => {
+    (AsyncInvalidationScope::PropertyHost(_), _) =>
+      raise @runtime.RuntimeError::Unsupported(
+        "AsyncInvalidationScope::PropertyHost is only valid for Property and Properties targets",
+      )
+    (AsyncInvalidationScope::All, _) => {
       let sql = "DELETE FROM " +
         qtable +
         " WHERE " +
@@ -159,6 +544,7 @@ async fn invalidate_unapplied_in_tx(
 async fn insert_pending_task_in_tx(
   tx : &@driver.TransactionConn,
   entry : AsyncComputationEntry,
+  computation : String,
   host_id : String?,
   args : Json,
   freshness_key : String,
@@ -223,7 +609,7 @@ async fn insert_pending_task_in_tx(
       }
       if rows.length() == 0 {
         raise @runtime.RuntimeError::ComputationFailed(
-          computation=entry.def.id,
+          computation~,
           message="INSERT async task returned no id row",
         )
       }
@@ -231,7 +617,7 @@ async fn insert_pending_task_in_tx(
         Some(@driver.SqlValue::Int(id)) => id
         _ =>
           raise @runtime.RuntimeError::ComputationFailed(
-            computation=entry.def.id,
+            computation~,
             message="INSERT async task returned non-integer id",
           )
       }
@@ -272,7 +658,7 @@ async fn insert_pending_task_in_tx(
       }
       if rows.length() == 0 {
         raise @runtime.RuntimeError::ComputationFailed(
-          computation=entry.def.id,
+          computation~,
           message="INSERT async task returned no id row",
         )
       }
@@ -280,7 +666,7 @@ async fn insert_pending_task_in_tx(
         Some(@driver.SqlValue::Int(id)) => id
         _ =>
           raise @runtime.RuntimeError::ComputationFailed(
-            computation=entry.def.id,
+            computation~,
             message="INSERT async task returned non-integer id",
           )
       }
@@ -340,11 +726,15 @@ async fn detach_host_tasks_on_delete_in_tx(
 }
 
 ///|
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
-  self,
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
+  hook,
   storage,
   driver,
 ) {
+  let self = hook.engine
+  for entry in self.entries {
+    admit_for_hook(entry, hook.declared)
+  }
   for entry in self.entries {
     setup_async_task_table(
       storage.schema_dialect,
@@ -356,29 +746,64 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_s
 }
 
 ///|
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(
-  self,
-  computation_id,
-  _target,
+/// This engine's definition of the computation the scheduler runs on `target`;
+/// `None` when it has none there. Of several definitions on one target at most
+/// one is what the schema declares; when none is, the one given is refused by
+/// `admit_for_hook`.
+fn ControllerBoundHook::entry_on(
+  self : ControllerBoundHook,
+  target : @runtime.ComputationTarget,
+) -> AsyncComputationEntry? {
+  guard self.engine.indices_by_target.get(target.source_key()) is Some(indices) else {
+    return None
+  }
+  let entries = indices.map(idx => self.engine.entries[idx])
+  for entry in entries {
+    if admission_refusal(entry, self.declared) is None {
+      return Some(entry)
+    }
+  }
+  entries.get(0)
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn keeps_tasks_of(
+  hook,
+  target,
 ) {
-  match self.index_by_id.get(computation_id) {
-    Some(idx) => self.entries[idx].def.skip_setup_init
+  match hook.entry_on(target) {
+    Some(entry) => {
+      admit_for_hook(entry, hook.declared)
+      true
+    }
     None => false
   }
 }
 
 ///|
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
-  self,
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn should_skip_setup_init(
+  hook,
+  _computation_id,
+  target,
+) {
+  match hook.entry_on(target) {
+    Some(entry) => entry.def.skip_setup_init
+    None => false
+  }
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_sync_output_produced(
+  hook,
   tx,
-  computation_id,
-  _target,
+  _computation_id,
+  target,
   host_id,
 ) {
-  match self.index_by_id.get(computation_id) {
+  match hook.entry_on(target) {
     None => ()
-    Some(idx) => {
-      let entry = self.entries[idx]
+    Some(entry) => {
+      admit_for_hook(entry, hook.declared)
       let scope = match entry.def.target {
         @runtime.ComputationTarget::Property(..)
         | @runtime.ComputationTarget::Properties(..) =>
@@ -396,35 +821,38 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_s
 }
 
 ///|
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
-  self,
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_async_scheduled(
+  hook,
   tx,
   computation_id,
-  _target,
+  target,
   host_id,
   payload,
 ) {
-  match self.index_by_id.get(computation_id) {
+  match hook.entry_on(target) {
     None => ()
-    Some(idx) => {
-      let entry = self.entries[idx]
+    Some(entry) => {
+      admit_for_hook(entry, hook.declared)
       let (args, freshness_key) = decode_async_schedule_envelope(
         payload,
         entry.def.target,
         entry.def.config,
         host_id,
       )
-      let _ = insert_pending_task_in_tx(tx, entry, host_id, args, freshness_key)
+      let _ = insert_pending_task_in_tx(
+        tx, entry, computation_id, host_id, args, freshness_key,
+      )
     }
   }
 }
 
 ///|
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
-  self,
+impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_mutations_propagated(
+  hook,
   tx,
   events,
 ) {
+  let self = hook.engine
   let seen : Map[String, Bool] = Map([])
   for ev in events {
     if ev.kind != @core.MutationEventKind::Delete || ev.record_id.length() == 0 {
@@ -436,10 +864,14 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_m
     }
     seen.set(pair_key, true)
     match self.property_entries_by_host.get(ev.record_name) {
-      Some(entry_indices) =>
+      Some(entry_indices) => {
+        for idx in entry_indices {
+          admit_for_hook(self.entries[idx], hook.declared)
+        }
         for idx in entry_indices {
           detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)
         }
+      }
       None => ()
     }
   }
@@ -470,7 +902,7 @@ pub async fn AsyncComputationEngine::list_tasks(
   driver : &@driver.DatabaseDriver,
   computation_id : String,
 ) -> Array[AsyncTaskRecord] raise AsyncError {
-  let entry = self.require_entry(computation_id)
+  let entry = self.bound_entry(computation_id)
   let d = driver.dialect()
   let sql = "SELECT " +
     build_select_task_columns(d, entry.def.target) +
@@ -500,7 +932,7 @@ pub async fn AsyncComputationEngine::find_task(
   computation_id : String,
   task_id : Int64,
 ) -> AsyncTaskRecord? raise AsyncError {
-  let entry = self.require_entry(computation_id)
+  let entry = self.bound_entry(computation_id)
   let d = driver.dialect()
   let sql = "SELECT " +
     build_select_task_columns(d, entry.def.target) +
@@ -532,7 +964,7 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
   task_id : Int64,
   result : Json,
 ) -> Int64 raise AsyncError {
-  let entry = self.require_entry(computation_id)
+  let entry = self.bound_entry(computation_id)
   let d = driver.dialect()
   let sql = "UPDATE " +
     d.quote_identifier(entry.task_table_name) +
@@ -568,8 +1000,9 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   scope : AsyncInvalidationScope,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> Int64 raise AsyncError {
-  let entry = self.require_entry(computation_id)
+  let entry = self.admitted_entry(computation_id, controller_tables(controller))
   let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "invalidateAsyncTasks:" + entry.task_table_name,
     async fn(tx, _iso, _attempt) {
       invalidate_unapplied_in_tx(tx, entry, scope)
@@ -621,6 +1054,14 @@ async fn mark_task_status_in_tx(
 /// 6. If status != `Success` (still `Pending`) -> no-op, return `Skipped(TaskNotSuccess)`.
 /// 7. Invoke `async_return`, write result to target scope, propagate downstream via `Scheduler`,
 ///    mark task `applied` prior to `before_commit`, invoke `before_commit`, commit, and notify `after_commit`.
+///
+/// Before any of this, the definition is admitted against `controller`'s
+/// schema (`admission_refusal`), whether or not the engine was ever attached:
+/// `AsyncError::InvalidConfiguration` when its task table is another declared
+/// table, or when the schema declares no asynchronous computation binding on
+/// the definition's target with the definition's configuration. The result is
+/// applied under that target, so this is also what keeps a result from being
+/// applied under a target the schema does not declare.
 pub async fn AsyncComputationEngine::handle_async_return(
   self : AsyncComputationEngine,
   controller : @runtime.Controller,
@@ -628,7 +1069,12 @@ pub async fn AsyncComputationEngine::handle_async_return(
   task_id : Int64,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> AsyncReturnOutcome raise AsyncError {
-  let entry = self.require_entry(computation_id)
+  let declared = controller_tables(controller)
+  let entry = self.admitted_entry(computation_id, declared)
+  let owner = @runtime.ComputationOwner::{
+    id: declared.computation_id(entry),
+    target: entry.def.target,
+  }
   let use_for_update = controller.capabilities().supports_for_update
   let op_name = "asyncReturn:" + entry.task_table_name
   let ((outcome, emitted), _attempts, _iso) : (
@@ -636,6 +1082,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
     Int32,
     @driver.IsolationLevel,
   ) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     op_name,
     async fn(tx, isolation, attempt) {
       let d = tx.dialect()
@@ -736,14 +1183,19 @@ pub async fn AsyncComputationEngine::handle_async_return(
               )
             }
             Some(rid) => {
-              let host_row = if controller.storage.table_map.is_relation_or_relation_view(
-                  entity,
-                ) {
-                controller.storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+              let host_row = if controller
+                .storage(@kernel.Cap::mint())
+                .table_map(@kernel.Cap::mint())
+                .is_relation_or_relation_view(entity) {
+                controller
+                .storage(@kernel.Cap::mint())
+                .find_relation_by_id_in_tx(tx, entity, rid) catch {
                   err => raise @runtime.RuntimeError::Storage(err)
                 }
               } else {
-                controller.storage.find_one_in_tx(
+                controller
+                .storage(@kernel.Cap::mint())
+                .find_one_in_tx(
                   tx,
                   entity,
                   @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -817,33 +1269,36 @@ pub async fn AsyncComputationEngine::handle_async_return(
       }
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
-      let comp_ctx = @runtime.ComputationContext::new(
-        storage=controller.storage,
+      let comp_ctx = controller.rebuild_context(
+        @kernel.Cap::mint(),
         tx~,
         now_ms=controller.now_ms(),
-        active_owner=Some(entry.def.target),
+        owner~,
       )
-      let rctx : AsyncReturnContext = {
-        comp_ctx,
-        isolation,
-        attempt,
-        host_id: task.host_record_id,
-      }
-      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
-        err => raise lift_async_callback_error(entry.def.id, err)
-      }
-      let emitted : Array[@storage.RecordMutationEvent] = []
+      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+        let rctx : AsyncReturnContext = {
+          comp_ctx: lent,
+          isolation,
+          attempt,
+          host_id: task.host_record_id,
+        }
+        (entry.def.async_return)(rctx, task.result, task.args)
+      })
       apply_return_result_in_tx(
+        owner.id,
         comp_ctx,
         entry.def.target,
         task.host_record_id,
         apply_res,
-        emitted,
       )
+      // Both the writes `async_return` made through its context and those of
+      // the result applied above, in write order.
+      let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
       controller.propagate_mutations_in_tx(
+        @kernel.Cap::mint(),
         tx,
         emitted,
-        from_computation_id=Some(entry.def.id),
+        from_computation_id=Some(owner.id),
         run_before_commit=false,
         now_ms=Some(comp_ctx.now_ms),
       )
@@ -853,7 +1308,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         task_id,
         AsyncTaskStatus::Applied,
       )
-      controller.notify_before_commit_in_tx(tx, emitted)
+      controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
       (AsyncReturnOutcome::Applied, emitted)
     },
     options~,
@@ -925,6 +1380,7 @@ fn task_record_to_storage_record(
 async fn cleanup_single_task_table_in_tx(
   controller : @runtime.Controller,
   entry : AsyncComputationEntry,
+  computation : String,
   statuses : Array[AsyncTaskStatus],
   use_for_update : Bool,
   on_tasks_deleted : (async (AsyncCleanupHookContext) -> Unit)?,
@@ -1116,7 +1572,7 @@ async fn cleanup_single_task_table_in_tx(
     match on_tasks_deleted {
       Some(cb) => {
         let hook_ctx : AsyncCleanupHookContext = {
-          storage: controller.storage,
+          storage: controller.storage(@kernel.Cap::mint()),
           tx,
           isolation,
           attempt,
@@ -1125,12 +1581,13 @@ async fn cleanup_single_task_table_in_tx(
           deleted_tasks,
         }
         cb(hook_ctx) catch {
-          err => raise lift_async_callback_error(entry.def.id, err)
+          err => raise lift_async_callback_error(computation, err)
         }
       }
       None => ()
     }
     controller.propagate_mutations_in_tx(
+      @kernel.Cap::mint(),
       tx,
       deleted_events,
       run_before_commit=true,
@@ -1220,6 +1677,8 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
 ///   immediately with `AsyncError::InvalidCleanupStatus` before starting any transaction.
 /// - Skips all terminal rows in any `freshness_key` partition that still contains at
 ///   least one undelivered (`Pending` / `Success`) row (anti-stale-resurrection protection).
+/// - Works on the definitions registered when it is called. One that is registered while it
+///   runs is left for the next call.
 /// - Executes each task table inside its own independent retryable framework transaction
 ///   (supporting `RequireSerializableRetry` automatic upgrade to `SERIALIZABLE`).
 /// - Isolates per-table failures: a failing table rolls back only its own transaction
@@ -1251,11 +1710,13 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
     raise AsyncError::InvalidCleanupStatus(illegal)
   }
 
+  let declared = controller_tables(controller)
+  let entries = self.admit_all(declared)
   let use_for_update = controller.capabilities().supports_for_update
   let reports : Array[AsyncCleanupTableReport] = []
   let failures : Array[AsyncCleanupFailure] = []
 
-  for entry in self.entries {
+  for entry in entries {
     let op_name = "cleanup_async_tasks:" + entry.task_table_name
     try {
       let ((removed, deleted_events), _attempts, _iso) : (
@@ -1263,11 +1724,19 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
         Int32,
         @driver.IsolationLevel,
       ) = controller.run_in_retryable_framework_transaction(
+        @kernel.Cap::mint(),
         op_name,
         async fn(tx, isolation, attempt) {
           cleanup_single_task_table_in_tx(
-            controller, entry, dedup_statuses, use_for_update, on_tasks_deleted,
-            tx, isolation, attempt,
+            controller,
+            entry,
+            declared.computation_id(entry),
+            dedup_statuses,
+            use_for_update,
+            on_tasks_deleted,
+            tx,
+            isolation,
+            attempt,
           )
         },
         options~,

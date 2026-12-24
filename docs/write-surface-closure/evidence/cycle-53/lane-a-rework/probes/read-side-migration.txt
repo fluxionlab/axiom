@@ -1,0 +1,4 @@
+ZM property ok: Peer.n Some(Int(1)) global Some(Int(1)) made 2
+ZM property ok: Peer.n Some(Int(1)) global Some(Int(1)) made 2
+ZM relation ok: Peer.n Some(Int(1)) global Some(Int(1)) made 2
+ZM relation ok: Peer.n Some(Int(1)) global Some(Int(1)) made 2

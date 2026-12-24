@@ -1,0 +1,11 @@
+# git diff --stat b9a6591 HEAD (slices 1+2 -> slice 3c)
+ 25 files changed, 206 insertions(+), 68 deletions(-)
+## interface changes
+-pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
++pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding, co_owned? : Array[String]) -> &ComputationHandle raise RuntimeError
+-pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
++pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+-pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
++pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+## call sites patched by gatefix.py register_computation,register_handle: 86 (iteration 1: 50, iteration 2: 36)
+## note: the optional co_owned parameter in the scratch diff is a leftover of an intermediate attempt (co-owned properties of an external process); the two fixtures did not need it and it is not part of the design (D-11)

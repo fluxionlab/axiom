@@ -1,0 +1,31 @@
+# Rerun with the commands in the ledger entries: copy from evidence/, run native, remove.
+$ cp docs/write-surface-closure/evidence/cycle-3/atomic_write_downstream_holder_probe_test.mbt.txt src/atomic_write_downstream_holder_probe_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/atomic_write_downstream_holder_probe_test.mbt
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:354 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:364 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:374 ("BusinessTransactionScope atomic_increment on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:384 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:379 ("BusinessTransactionScope atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:359 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:369 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:389 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom
+Total tests: 8, passed: 0, failed: 8.
+exit code: 2
+$ rm src/atomic_write_downstream_holder_probe_test.mbt
+
+$ cp docs/write-surface-closure/evidence/cycle-3/action_context_atomic_write_downstream_probe_test.mbt.txt src/action_context_atomic_write_downstream_probe_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/action_context_atomic_write_downstream_probe_test.mbt
+[fluxionlab/axiom] test action_context_atomic_write_downstream_probe_test.mbt:332 ("ActionWriteContext atomic_increment on a fact column read downstream updates the downstream computation (SQLite)") failed: src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+[fluxionlab/axiom] test action_context_atomic_write_downstream_probe_test.mbt:342 ("ActionWriteContext atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+[fluxionlab/axiom] test action_context_atomic_write_downstream_probe_test.mbt:337 ("ActionWriteContext atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+[fluxionlab/axiom] test action_context_atomic_write_downstream_probe_test.mbt:347 ("ActionWriteContext atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+Total tests: 4, passed: 0, failed: 4.
+exit code: 2
+$ rm src/action_context_atomic_write_downstream_probe_test.mbt
+
+$ cp docs/write-surface-closure/evidence/cycle-3/global_key_downstream_observation_test.mbt.txt src/global_key_downstream_observation_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/global_key_downstream_observation_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+exit code: 0
+$ rm src/global_key_downstream_observation_test.mbt
+

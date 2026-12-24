@@ -409,26 +409,30 @@ async fn run_e1_suite_on_driver(
   assert_true(install_out.installed)
   let v1_hash = install_out.model_hash
 
-  let a1 = ctrl_v1.create_fact(
-    "Account",
-    Map([
-      ("handle", @driver.SqlValue::Text("alice")),
-      ("email", @driver.SqlValue::Text("alice@ex.com")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("code", @driver.SqlValue::Text("C1")),
-      ("region", @driver.SqlValue::Text("us")),
-    ]),
-  )
-  let a2 = ctrl_v1.create_fact(
-    "Account",
-    Map([
-      ("handle", @driver.SqlValue::Text("bob")),
-      ("email", @driver.SqlValue::Text("bob@ex.com")),
-      ("status", @driver.SqlValue::Text("archived")),
-      ("code", @driver.SqlValue::Text("C1")),
-      ("region", @driver.SqlValue::Text("eu")),
-    ]),
-  )
+  let a1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("handle", @driver.SqlValue::Text("alice")),
+        ("email", @driver.SqlValue::Text("alice@ex.com")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("code", @driver.SqlValue::Text("C1")),
+        ("region", @driver.SqlValue::Text("us")),
+      ]),
+    )
+  let a2 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("handle", @driver.SqlValue::Text("bob")),
+        ("email", @driver.SqlValue::Text("bob@ex.com")),
+        ("status", @driver.SqlValue::Text("archived")),
+        ("code", @driver.SqlValue::Text("C1")),
+        ("region", @driver.SqlValue::Text("eu")),
+      ]),
+    )
   let a1_id = a1.id().unwrap()
   let a2_id = a2.id().unwrap()
 
@@ -466,7 +470,11 @@ async fn run_e1_suite_on_driver(
   // Verify new entity tables (Project before Task), join table, new column, and inline NonNull CHECK
   let cat_1b = introspect_database_catalog(driver)
   let join_table_name = match
-    ctrl_v1b.storage.table_map.get_relation("AccountProject").unwrap().layout {
+    ctrl_v1b
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_relation("AccountProject")
+    .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
     _ => fail("expected JoinTable for AccountProject")
   }
@@ -477,7 +485,10 @@ async fn run_e1_suite_on_driver(
     cat_1b.tables.get("Account").unwrap().columns.contains("nickname"),
   )
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl_v1b.storage, cat_1b).length(),
+    find_constraint_reconciliation_violations(
+      ctrl_v1b.storage(@kernel.Cap::mint()),
+      cat_1b,
+    ).length(),
     0,
   )
 
@@ -493,14 +504,16 @@ async fn run_e1_suite_on_driver(
   // Verify new table inline NonNullConstraint CHECK is actually enforced by SQLite & PG!
   let mut proj_nn_rejected = false
   try {
-    let _ = ctrl_v1b.create_fact(
-      "Project",
-      Map([
-        ("slug", @driver.SqlValue::Text("no_summary")),
-        ("title", @driver.SqlValue::Text("No Summary")),
-        ("summary", @driver.SqlValue::Null),
-      ]),
-    )
+    let _ = ctrl_v1b
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Project",
+        Map([
+          ("slug", @driver.SqlValue::Text("no_summary")),
+          ("title", @driver.SqlValue::Text("No Summary")),
+          ("summary", @driver.SqlValue::Null),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::Storage(
       @storage.StorageError::NonNullConstraintViolation(
@@ -517,37 +530,45 @@ async fn run_e1_suite_on_driver(
   assert_true(proj_nn_rejected)
 
   // Verify new tables & join table accept writes (including Entity.identity ON CONFLICT on Project!)
-  let proj1 = ctrl_v1b.create_fact(
-    "Project",
-    Map([
-      ("slug", @driver.SqlValue::Text("core")),
-      ("title", @driver.SqlValue::Text("Core Engine")),
-      ("summary", @driver.SqlValue::Text("Core summary")),
-    ]),
-  )
-  let proj1_dup = ctrl_v1b.create_fact(
-    "Project",
-    Map([
-      ("slug", @driver.SqlValue::Text("core")),
-      ("title", @driver.SqlValue::Text("Ignored Dup")),
-      ("summary", @driver.SqlValue::Text("Ignored summary")),
-    ]),
-  )
+  let proj1 = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("slug", @driver.SqlValue::Text("core")),
+        ("title", @driver.SqlValue::Text("Core Engine")),
+        ("summary", @driver.SqlValue::Text("Core summary")),
+      ]),
+    )
+  let proj1_dup = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("slug", @driver.SqlValue::Text("core")),
+        ("title", @driver.SqlValue::Text("Ignored Dup")),
+        ("summary", @driver.SqlValue::Text("Ignored summary")),
+      ]),
+    )
   assert_eq(proj1.id(), proj1_dup.id())
-  let _ = ctrl_v1b.create_fact(
-    "Task",
-    Map([
-      ("title", @driver.SqlValue::Text("Ship DDL")),
-      ("project", @driver.SqlValue::Text(proj1.id().unwrap())),
-      ("assignee", @driver.SqlValue::Text(a1_id)),
-    ]),
-  )
-  let _ = ctrl_v1b.create_relation(
-    "AccountProject",
-    a1_id,
-    proj1.id().unwrap(),
-    properties=Map([("role", @driver.SqlValue::Text("owner"))]),
-  )
+  let _ = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("title", @driver.SqlValue::Text("Ship DDL")),
+        ("project", @driver.SqlValue::Text(proj1.id().unwrap())),
+        ("assignee", @driver.SqlValue::Text(a1_id)),
+      ]),
+    )
+  let _ = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "AccountProject",
+      a1_id,
+      proj1.id().unwrap(),
+      properties=Map([("role", @driver.SqlValue::Text("owner"))]),
+    )
 
   // Verify setup(Attach): Exact for v1b AND DeclaredCompatible read-only for v1!
   let ctrl_v1b_attach = @runtime.Controller::new(s_v1b, driver, clock~)
@@ -640,10 +661,12 @@ async fn run_e1_suite_on_driver(
     exec_test_build_decisions(diff_v2),
   )
 
-  let stale_row = ctrl_v1b.create_fact(
-    "UnusedLegacy",
-    Map([("note", @driver.SqlValue::Text("appeared"))]),
-  )
+  let stale_row = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "UnusedLegacy",
+      Map([("note", @driver.SqlValue::Text("appeared"))]),
+    )
   let mut stale_empty_rejected = false
   try {
     let _ = engine.migrate(
@@ -659,10 +682,15 @@ async fn run_e1_suite_on_driver(
       )
   }
   assert_true(stale_empty_rejected)
-  let _ = ctrl_v1b.delete_fact(
-    "UnusedLegacy",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(stale_row.id().unwrap())),
-  )
+  let _ = ctrl_v1b
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "UnusedLegacy",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(stale_row.id().unwrap()),
+      ),
+    )
 
   // 5. Real v1b -> v2 migration with:
   //    - drop empty UnusedLegacy table
@@ -687,29 +715,36 @@ async fn run_e1_suite_on_driver(
   let cat_v2 = introspect_database_catalog(driver)
   assert_false(cat_v2.tables.contains("UnusedLegacy"))
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl_v2.storage, cat_v2).length(),
+    find_constraint_reconciliation_violations(
+      ctrl_v2.storage(@kernel.Cap::mint()),
+      cat_v2,
+    ).length(),
     0,
   )
 
   // Verify relaxed partial email_uq now allows duplicate email for archived accounts!
-  let _ = ctrl_v2.update_fact(
-    "Account",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
-    Map([("email", @driver.SqlValue::Text("alice@ex.com"))]),
-  )
+  let _ = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Account",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
+      Map([("email", @driver.SqlValue::Text("alice@ex.com"))]),
+    )
   // Verify active duplicate email is STILL rejected by redefined email_uq!
   let mut active_dup_rejected = false
   try {
-    let _ = ctrl_v2.create_fact(
-      "Account",
-      Map([
-        ("handle", @driver.SqlValue::Text("charlie")),
-        ("email", @driver.SqlValue::Text("alice@ex.com")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("region", @driver.SqlValue::Text("us")),
-        ("tag", @driver.SqlValue::Text("t_charlie")),
-      ]),
-    )
+    let _ = ctrl_v2
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Account",
+        Map([
+          ("handle", @driver.SqlValue::Text("charlie")),
+          ("email", @driver.SqlValue::Text("alice@ex.com")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("region", @driver.SqlValue::Text("us")),
+          ("tag", @driver.SqlValue::Text("t_charlie")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::Storage(
       @storage.StorageError::UniqueConstraintViolation(
@@ -726,31 +761,35 @@ async fn run_e1_suite_on_driver(
   assert_true(active_dup_rejected)
 
   // Verify removed active_code_uq no longer blocks duplicate active code!
-  let _ = ctrl_v2.create_fact(
-    "Account",
-    Map([
-      ("handle", @driver.SqlValue::Text("dave")),
-      ("email", @driver.SqlValue::Text("dave@ex.com")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("code", @driver.SqlValue::Text("C1")),
-      ("region", @driver.SqlValue::Text("us")),
-      ("tag", @driver.SqlValue::Text("t_dave")),
-    ]),
-  )
-
-  // Verify new tag_uq enforces uniqueness!
-  let mut tag_dup_rejected = false
-  try {
-    let _ = ctrl_v2.create_fact(
+  let _ = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
       "Account",
       Map([
-        ("handle", @driver.SqlValue::Text("eve")),
-        ("email", @driver.SqlValue::Text("eve@ex.com")),
-        ("status", @driver.SqlValue::Text("archived")),
+        ("handle", @driver.SqlValue::Text("dave")),
+        ("email", @driver.SqlValue::Text("dave@ex.com")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("code", @driver.SqlValue::Text("C1")),
         ("region", @driver.SqlValue::Text("us")),
         ("tag", @driver.SqlValue::Text("t_dave")),
       ]),
     )
+
+  // Verify new tag_uq enforces uniqueness!
+  let mut tag_dup_rejected = false
+  try {
+    let _ = ctrl_v2
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Account",
+        Map([
+          ("handle", @driver.SqlValue::Text("eve")),
+          ("email", @driver.SqlValue::Text("eve@ex.com")),
+          ("status", @driver.SqlValue::Text("archived")),
+          ("region", @driver.SqlValue::Text("us")),
+          ("tag", @driver.SqlValue::Text("t_dave")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::Storage(
       @storage.StorageError::UniqueConstraintViolation(constraint="tag_uq", ..),
@@ -764,31 +803,35 @@ async fn run_e1_suite_on_driver(
   assert_true(tag_dup_rejected)
 
   // Verify new composite Entity.identity (handle, region) converges duplicates cleanly
-  let a1_same_ident = ctrl_v2.create_fact(
-    "Account",
-    Map([
-      ("handle", @driver.SqlValue::Text("alice")),
-      ("email", @driver.SqlValue::Text("ignored@ex.com")),
-      ("status", @driver.SqlValue::Text("archived")),
-      ("region", @driver.SqlValue::Text("us")),
-    ]),
-  )
+  let a1_same_ident = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("handle", @driver.SqlValue::Text("alice")),
+        ("email", @driver.SqlValue::Text("ignored@ex.com")),
+        ("status", @driver.SqlValue::Text("archived")),
+        ("region", @driver.SqlValue::Text("us")),
+      ]),
+    )
   assert_eq(a1_same_ident.id(), Some(a1_id))
 
   // On PG, also test removing plan_nn NonNullConstraint in v2 -> v3
   if is_pg {
     let mut pg_nn_rejected = false
     try {
-      let _ = ctrl_v2.create_fact(
-        "Account",
-        Map([
-          ("handle", @driver.SqlValue::Text("null_plan_blocked")),
-          ("email", @driver.SqlValue::Text("npb@ex.com")),
-          ("status", @driver.SqlValue::Text("archived")),
-          ("region", @driver.SqlValue::Text("ap")),
-          ("plan", @driver.SqlValue::Null),
-        ]),
-      )
+      let _ = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Account",
+          Map([
+            ("handle", @driver.SqlValue::Text("null_plan_blocked")),
+            ("email", @driver.SqlValue::Text("npb@ex.com")),
+            ("status", @driver.SqlValue::Text("archived")),
+            ("region", @driver.SqlValue::Text("ap")),
+            ("plan", @driver.SqlValue::Null),
+          ]),
+        )
     } catch {
       @runtime.RuntimeError::Storage(
         @storage.StorageError::NonNullConstraintViolation(
@@ -817,20 +860,25 @@ async fn run_e1_suite_on_driver(
     )
     let cat_v3 = introspect_database_catalog(driver)
     assert_eq(
-      find_constraint_reconciliation_violations(ctrl_v3.storage, cat_v3).length(),
+      find_constraint_reconciliation_violations(
+        ctrl_v3.storage(@kernel.Cap::mint()),
+        cat_v3,
+      ).length(),
       0,
     )
     // Now plan = NULL succeeds!
-    let _ = ctrl_v3.create_fact(
-      "Account",
-      Map([
-        ("handle", @driver.SqlValue::Text("null_plan_ok")),
-        ("email", @driver.SqlValue::Text("npo@ex.com")),
-        ("status", @driver.SqlValue::Text("archived")),
-        ("region", @driver.SqlValue::Text("ap")),
-        ("plan", @driver.SqlValue::Null),
-      ]),
-    )
+    let _ = ctrl_v3
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Account",
+        Map([
+          ("handle", @driver.SqlValue::Text("null_plan_ok")),
+          ("email", @driver.SqlValue::Text("npo@ex.com")),
+          ("status", @driver.SqlValue::Text("archived")),
+          ("region", @driver.SqlValue::Text("ap")),
+          ("plan", @driver.SqlValue::Null),
+        ]),
+      )
   }
 
   // 6. Same-migration pre-recompute constraint relaxation + recompute write violating OLD constraint
@@ -904,27 +952,33 @@ async fn run_e1_suite_on_driver(
     let rdrv = @driver.SqliteDriver::open_memory()
     let rctrl1 = @runtime.Controller::new(relax_v1_schema, rdrv, clock~)
     let _ = engine.setup(rctrl1, options=SetupMigrationOptions::install())
-    let _ = rctrl1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("active")),
-        ("dup_key", @driver.SqlValue::Text("k1")),
-      ]),
-    )
-    let _ = rctrl1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("archived")),
-        ("dup_key", @driver.SqlValue::Text("k2")),
-      ]),
-    )
-    let _ = rctrl1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("archived")),
-        ("dup_key", @driver.SqlValue::Text("k3")),
-      ]),
-    )
+    let _ = rctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("active")),
+          ("dup_key", @driver.SqlValue::Text("k1")),
+        ]),
+      )
+    let _ = rctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("archived")),
+          ("dup_key", @driver.SqlValue::Text("k2")),
+        ]),
+      )
+    let _ = rctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("archived")),
+          ("dup_key", @driver.SqlValue::Text("k3")),
+        ]),
+      )
     let rctrl2 = @runtime.Controller::new(relax_v2_schema, rdrv, clock~)
     @computations.register_builtin_computations_on_controller(
       rctrl2,
@@ -1003,7 +1057,10 @@ async fn run_e1_suite_on_driver(
     )
     let cat_after_rb = introspect_database_catalog(rdrv)
     assert_eq(
-      find_constraint_reconciliation_violations(rctrl2.storage, cat_after_rb).length(),
+      find_constraint_reconciliation_violations(
+        rctrl2.storage(@kernel.Cap::mint()),
+        cat_after_rb,
+      ).length(),
       0,
     )
     @driver.DatabaseDriver::close(rdrv)
@@ -1060,10 +1117,9 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
   ])
   let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
-  let _ = ctrl1.create_fact(
-    "ActiveItem",
-    Map([("code", @driver.SqlValue::Text("A1"))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ActiveItem", Map([("code", @driver.SqlValue::Text("A1"))]))
 
   // v2 removes empty LegacyCode (which has NonNullConstraint + UniqueConstraint) and retains ActiveItem
   let v2 = @core.Schema::new(entities=[
@@ -1087,7 +1143,10 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
   assert_false(cat.tables.contains("LegacyCode"))
   assert_true(cat.tables.contains("ActiveItem"))
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl2.storage, cat).length(),
+    find_constraint_reconciliation_violations(
+      ctrl2.storage(@kernel.Cap::mint()),
+      cat,
+    ).length(),
     0,
   )
 }
@@ -1146,23 +1205,25 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
     callbacks=Some(cbs_v1),
   )
   let _ = engine_v1.setup(ctrl1, options=SetupMigrationOptions::install())
-  let _ = ctrl1.create_fact(
-    "Source",
-    Map([("tag_code", @driver.SqlValue::Text("alpha"))]),
-  )
-  let _ = ctrl1.create_fact(
-    "Source",
-    Map([("tag_code", @driver.SqlValue::Text("beta"))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Source", Map([("tag_code", @driver.SqlValue::Text("alpha"))]))
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Source", Map([("tag_code", @driver.SqlValue::Text("beta"))]))
   // Seed duplicate manual rows into TakeoverTag (Entity takeover must discard them BEFORE creating new identity index!)
-  let _ = ctrl1.create_fact(
-    "TakeoverTag",
-    Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
-  )
-  let _ = ctrl1.create_fact(
-    "TakeoverTag",
-    Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TakeoverTag",
+      Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
+    )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TakeoverTag",
+      Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
+    )
 
   // v2: add Entity.identity on DerivedTag (["code", "scope"]) AND emit new rows via Transform,
   // PLUS Entity takeover + new Entity.identity(["code"]) on TakeoverTag!
@@ -1338,7 +1399,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
   assert_eq(ctrl3.find_records("TakeoverTag").length(), 2)
   let cat3 = introspect_database_catalog(driver)
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl3.storage, cat3).length(),
+    find_constraint_reconciliation_violations(
+      ctrl3.storage(@kernel.Cap::mint()),
+      cat3,
+    ).length(),
     0,
   )
 }
@@ -1433,27 +1497,33 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
     })
     let c1 = @runtime.Controller::new(relax_v1, pg_drv, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
-    let _ = c1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("active")),
-        ("dup_key", @driver.SqlValue::Text("k1")),
-      ]),
-    )
-    let _ = c1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("archived")),
-        ("dup_key", @driver.SqlValue::Text("k2")),
-      ]),
-    )
-    let _ = c1.create_fact(
-      "Entry",
-      Map([
-        ("status", @driver.SqlValue::Text("archived")),
-        ("dup_key", @driver.SqlValue::Text("k3")),
-      ]),
-    )
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("active")),
+          ("dup_key", @driver.SqlValue::Text("k1")),
+        ]),
+      )
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("archived")),
+          ("dup_key", @driver.SqlValue::Text("k2")),
+        ]),
+      )
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Entry",
+        Map([
+          ("status", @driver.SqlValue::Text("archived")),
+          ("dup_key", @driver.SqlValue::Text("k3")),
+        ]),
+      )
     let c2 = @runtime.Controller::new(relax_v2, pg_drv, clock~)
     @computations.register_builtin_computations_on_controller(
       c2,
@@ -1526,7 +1596,10 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
     )
     let cat_rb = introspect_database_catalog(pg_drv)
     assert_eq(
-      find_constraint_reconciliation_violations(c2.storage, cat_rb).length(),
+      find_constraint_reconciliation_violations(
+        c2.storage(@kernel.Cap::mint()),
+        cat_rb,
+      ).length(),
       0,
     )
   })
@@ -2317,68 +2390,75 @@ async fn run_e2_backfill_and_filtered_on_driver(
   )
   let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
-  let c1 = ctrl_v1.create_fact(
-    "Customer",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let c2 = ctrl_v1.create_fact(
-    "Customer",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let g1 = ctrl_v1.create_fact(
-    "Group",
-    Map([("title", @driver.SqlValue::Text("Founders"))]),
-  )
+  let c1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Customer", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let c2 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Customer", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let g1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Group", Map([("title", @driver.SqlValue::Text("Founders"))]))
   let c1_id = c1.id().unwrap()
   let c2_id = c2.id().unwrap()
   let g1_id = g1.id().unwrap()
-  let _ = ctrl_v1.create_relation(
-    "Membership",
-    c1_id,
-    g1_id,
-    properties=Map([("tag", @driver.SqlValue::Text("alpha"))]),
-  )
-  let _ = ctrl_v1.create_relation(
-    "Membership",
-    c2_id,
-    g1_id,
-    properties=Map([("tag", @driver.SqlValue::Text("beta"))]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      c1_id,
+      g1_id,
+      properties=Map([("tag", @driver.SqlValue::Text("alpha"))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      c2_id,
+      g1_id,
+      properties=Map([("tag", @driver.SqlValue::Text("beta"))]),
+    )
 
   // Orders:
   // o1: amount=80,  weight=1, active=false, passed=true  (in PaidLink v1; NOT in HighOrder)
   // o2: amount=150, weight=2, active=true,  passed=false (in HighOrder v1, LEAVES HighOrder v2; stays in PaidLink v2)
   // o3: amount=300, weight=3, active=true,  passed=true  (stays in HighOrder v2, enters VipOrder v2, stays in PaidLink v2)
-  let _ = ctrl_v1.create_fact(
-    "Order",
-    Map([
-      ("amount", @driver.SqlValue::Float(80.0)),
-      ("weight", @driver.SqlValue::Float(1.0)),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("passed", @driver.SqlValue::Bool(true)),
-      ("customer", @driver.SqlValue::Text(c1_id)),
-    ]),
-  )
-  let _ = ctrl_v1.create_fact(
-    "Order",
-    Map([
-      ("amount", @driver.SqlValue::Float(150.0)),
-      ("weight", @driver.SqlValue::Float(2.0)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("passed", @driver.SqlValue::Bool(false)),
-      ("customer", @driver.SqlValue::Text(c1_id)),
-    ]),
-  )
-  let _ = ctrl_v1.create_fact(
-    "Order",
-    Map([
-      ("amount", @driver.SqlValue::Float(300.0)),
-      ("weight", @driver.SqlValue::Float(3.0)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("passed", @driver.SqlValue::Bool(true)),
-      ("customer", @driver.SqlValue::Text(c2_id)),
-    ]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(80.0)),
+        ("weight", @driver.SqlValue::Float(1.0)),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("passed", @driver.SqlValue::Bool(true)),
+        ("customer", @driver.SqlValue::Text(c1_id)),
+      ]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(150.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("passed", @driver.SqlValue::Bool(false)),
+        ("customer", @driver.SqlValue::Text(c1_id)),
+      ]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(300.0)),
+        ("weight", @driver.SqlValue::Float(3.0)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("passed", @driver.SqlValue::Bool(true)),
+        ("customer", @driver.SqlValue::Text(c2_id)),
+      ]),
+    )
 
   // Verify v1 computed baselines
   assert_eq(
@@ -2400,12 +2480,18 @@ async fn run_e2_backfill_and_filtered_on_driver(
 
   // Write sentinel values to metric_unchanged & metric_state_only so we can prove
   // neither Unchanged nor StateOnly overwrites persisted outputs during migration!
-  ctrl_v1.storage.set_global_value(
+  ctrl_v1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "metric_unchanged",
     @driver.SqlValue::Int(777L),
   )
-  ctrl_v1.storage.set_global_value(
+  ctrl_v1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "metric_state_only",
     @driver.SqlValue::Int(888L),
@@ -2532,16 +2618,18 @@ async fn run_e2_backfill_and_filtered_on_driver(
   )
 
   // 5. Post-migration incremental write smoke
-  let o4 = ctrl_v2.create_fact(
-    "Order",
-    Map([
-      ("amount", @driver.SqlValue::Float(260.0)),
-      ("weight", @driver.SqlValue::Float(2.0)),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("passed", @driver.SqlValue::Bool(false)),
-      ("customer", @driver.SqlValue::Text(c2_id)),
-    ]),
-  )
+  let o4 = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(260.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("passed", @driver.SqlValue::Bool(false)),
+        ("customer", @driver.SqlValue::Text(c2_id)),
+      ]),
+    )
   assert_eq(
     ctrl_v2.get_global_value("high_order_count"),
     Some(@driver.SqlValue::Int(2L)),
@@ -2570,10 +2658,12 @@ async fn run_e2_backfill_and_filtered_on_driver(
     ctrl_v2.get_global_value("metric_replaced"),
     Some(@driver.SqlValue::Float(790.0)),
   )
-  let _ = ctrl_v2.delete_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o4.id().unwrap())),
-  )
+  let _ = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o4.id().unwrap())),
+    )
   assert_eq(
     ctrl_v2.get_global_value("high_order_count"),
     Some(@driver.SqlValue::Int(1L)),
@@ -2633,41 +2723,52 @@ async fn run_e2_transform_and_takeover_on_driver(
   )
   let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
-  let tag1 = ctrl_v1.create_fact(
-    "Tag",
-    Map([("name", @driver.SqlValue::Text("vip"))]),
-  )
+  let tag1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("name", @driver.SqlValue::Text("vip"))]))
   let tag1_id = tag1.id().unwrap()
-  let s1 = ctrl_v1.create_fact(
-    "SourceOrder",
-    Map([
-      ("label", @driver.SqlValue::Text("s1")),
-      ("score", @driver.SqlValue::Int(120L)),
-      ("badge", @driver.SqlValue::Text("old_manual_s1")),
-    ]),
-  )
-  let s2 = ctrl_v1.create_fact(
-    "SourceOrder",
-    Map([
-      ("label", @driver.SqlValue::Text("s2")),
-      ("score", @driver.SqlValue::Int(150L)),
-      ("badge", @driver.SqlValue::Text("old_manual_s2")),
-    ]),
-  )
+  let s1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SourceOrder",
+      Map([
+        ("label", @driver.SqlValue::Text("s1")),
+        ("score", @driver.SqlValue::Int(120L)),
+        ("badge", @driver.SqlValue::Text("old_manual_s1")),
+      ]),
+    )
+  let s2 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SourceOrder",
+      Map([
+        ("label", @driver.SqlValue::Text("s2")),
+        ("score", @driver.SqlValue::Int(150L)),
+        ("badge", @driver.SqlValue::Text("old_manual_s2")),
+      ]),
+    )
   let s1_id = s1.id().unwrap()
   let s2_id = s2.id().unwrap()
 
   // Seed manual fact entity rows & manual fact relation links to be taken over in v2
-  let _ = ctrl_v1.create_fact(
-    "FactBadge",
-    Map([("title", @driver.SqlValue::Text("manual_badge_1"))]),
-  )
-  let _ = ctrl_v1.create_fact(
-    "FactBadge",
-    Map([("title", @driver.SqlValue::Text("manual_badge_2"))]),
-  )
-  let _ = ctrl_v1.create_relation("FactTagLink", s1_id, tag1_id)
-  let _ = ctrl_v1.create_relation("FactTagLink", s2_id, tag1_id)
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FactBadge",
+      Map([("title", @driver.SqlValue::Text("manual_badge_1"))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FactBadge",
+      Map([("title", @driver.SqlValue::Text("manual_badge_2"))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("FactTagLink", s1_id, tag1_id)
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("FactTagLink", s2_id, tag1_id)
 
   // Verify v1 DerivedCard / HotCard state: 3 cards (120, 140, 150) all >= 100
   assert_eq(ctrl_v1.find_records("DerivedCard").length(), 3)
@@ -2827,13 +2928,15 @@ async fn run_e2_transform_and_takeover_on_driver(
   )
 
   // Post-migration incremental write smoke
-  let _ = ctrl_v2.create_fact(
-    "SourceOrder",
-    Map([
-      ("label", @driver.SqlValue::Text("s3")),
-      ("score", @driver.SqlValue::Int(200L)),
-    ]),
-  )
+  let _ = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SourceOrder",
+      Map([
+        ("label", @driver.SqlValue::Text("s3")),
+        ("score", @driver.SqlValue::Int(200L)),
+      ]),
+    )
   assert_eq(ctrl_v2.find_records("DerivedCard").length(), 3)
   assert_eq(
     ctrl_v2.get_global_value("hot_card_count"),
@@ -2856,43 +2959,47 @@ async fn run_e2_scoped_sequence_on_driver(
   let s_v1 = make_e2_seq_v1_schema()
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
   let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
-  let org_a = ctrl_v1.create_fact(
-    "Org",
-    Map([("name", @driver.SqlValue::Text("OrgA"))]),
-  )
-  let org_b = ctrl_v1.create_fact(
-    "Org",
-    Map([("name", @driver.SqlValue::Text("OrgB"))]),
-  )
+  let org_a = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Org", Map([("name", @driver.SqlValue::Text("OrgA"))]))
+  let org_b = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Org", Map([("name", @driver.SqlValue::Text("OrgB"))]))
   let org_a_id = org_a.id().unwrap()
   let org_b_id = org_b.id().unwrap()
-  let _ = ctrl_v1.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("A")),
-      ("seq_no", @driver.SqlValue::Int(10L)),
-      ("ref_seq_no", @driver.SqlValue::Int(100L)),
-      ("org_ref", @driver.SqlValue::Text(org_a_id)),
-    ]),
-  )
-  let _ = ctrl_v1.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("A")),
-      ("seq_no", @driver.SqlValue::Int(25L)),
-      ("ref_seq_no", @driver.SqlValue::Int(105L)),
-      ("org_ref", @driver.SqlValue::Text(org_a_id)),
-    ]),
-  )
-  let _ = ctrl_v1.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("B")),
-      ("seq_no", @driver.SqlValue::Int(5L)),
-      ("ref_seq_no", @driver.SqlValue::Int(7L)),
-      ("org_ref", @driver.SqlValue::Text(org_b_id)),
-    ]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("A")),
+        ("seq_no", @driver.SqlValue::Int(10L)),
+        ("ref_seq_no", @driver.SqlValue::Int(100L)),
+        ("org_ref", @driver.SqlValue::Text(org_a_id)),
+      ]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("A")),
+        ("seq_no", @driver.SqlValue::Int(25L)),
+        ("ref_seq_no", @driver.SqlValue::Int(105L)),
+        ("org_ref", @driver.SqlValue::Text(org_a_id)),
+      ]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("B")),
+        ("seq_no", @driver.SqlValue::Int(5L)),
+        ("ref_seq_no", @driver.SqlValue::Int(7L)),
+        ("org_ref", @driver.SqlValue::Text(org_b_id)),
+      ]),
+    )
 
   // 2. Migrate v1 -> v2 with ScopedSequenceSeed(Max) on Ticket and ScopedSequenceNoSeed on Invoice
   let s_v2 = make_e2_seq_v2_schema(step=1L, include_invoice_seq=true)
@@ -2908,13 +3015,15 @@ async fn run_e2_scoped_sequence_on_driver(
   )
 
   // Test stale ScopedSequenceNoSeed refusal when Invoice becomes non-empty after diff
-  let stray_inv = ctrl_v1.create_fact(
-    "Invoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("T1")),
-      ("inv_no", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let stray_inv = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Invoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("T1")),
+        ("inv_no", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let mut noseed_rejected = false
   try {
     let _ = engine.migrate(
@@ -2930,10 +3039,15 @@ async fn run_e2_scoped_sequence_on_driver(
       )
   }
   assert_true(noseed_rejected)
-  let _ = ctrl_v1.delete_fact(
-    "Invoice",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(stray_inv.id().unwrap())),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Invoice",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(stray_inv.id().unwrap()),
+      ),
+    )
 
   // Real v1 -> v2 migration (2 scalar scopes + 2 ref scopes = 4 seeded scopes!)
   let plan_v2 = engine.migrate(
@@ -2943,13 +3057,15 @@ async fn run_e2_scoped_sequence_on_driver(
   assert_eq(plan_v2.seeded_sequence_scopes, 4)
 
   // Verify post-migration allocations continue monotonically from seeded max (25->26 & 105->106 for A; 5->6 & 7->8 for B) and Invoice starts at 100
-  let ta_next_raw = ctrl_v2.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("A")),
-      ("org_ref", @driver.SqlValue::Text(org_a_id)),
-    ]),
-  )
+  let ta_next_raw = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("A")),
+        ("org_ref", @driver.SqlValue::Text(org_a_id)),
+      ]),
+    )
   let ta_next = ctrl_v2
     .find_one(
       "Ticket",
@@ -2961,13 +3077,15 @@ async fn run_e2_scoped_sequence_on_driver(
     .unwrap()
   assert_eq(ta_next.get("seq_no"), Some(@driver.SqlValue::Int(26L)))
   assert_eq(ta_next.get("ref_seq_no"), Some(@driver.SqlValue::Int(106L)))
-  let tb_next_raw = ctrl_v2.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("B")),
-      ("org_ref", @driver.SqlValue::Text(org_b_id)),
-    ]),
-  )
+  let tb_next_raw = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("B")),
+        ("org_ref", @driver.SqlValue::Text(org_b_id)),
+      ]),
+    )
   let tb_next = ctrl_v2
     .find_one(
       "Ticket",
@@ -2979,10 +3097,9 @@ async fn run_e2_scoped_sequence_on_driver(
     .unwrap()
   assert_eq(tb_next.get("seq_no"), Some(@driver.SqlValue::Int(6L)))
   assert_eq(tb_next.get("ref_seq_no"), Some(@driver.SqlValue::Int(8L)))
-  let inv1_raw = ctrl_v2.create_fact(
-    "Invoice",
-    Map([("tenant", @driver.SqlValue::Text("T1"))]),
-  )
+  let inv1_raw = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Invoice", Map([("tenant", @driver.SqlValue::Text("T1"))]))
   let inv1 = ctrl_v2
     .find_one(
       "Invoice",
@@ -2995,8 +3112,14 @@ async fn run_e2_scoped_sequence_on_driver(
   assert_eq(inv1.get("inv_no"), Some(@driver.SqlValue::Int(100L)))
 
   // 3. Test Max mode preserves already-higher counter vs Replace mode lowers counter back to max row
-  let org_a_key = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]"
-  ctrl_v2.storage.set_global_value(
+  let org_a_key = @storage.internal_state_key(
+    "ticket_seq",
+    SequenceCounter(scope_json="[[\"org\",\"string\",\"A\"]]"),
+  )
+  ctrl_v2
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     driver,
     org_a_key,
     @driver.SqlValue::Int(50L),
@@ -3022,13 +3145,15 @@ async fn run_e2_scoped_sequence_on_driver(
     ctrl_v3.get_global_value(org_a_key),
     Some(@driver.SqlValue::Int(50L)),
   )
-  let ta_after_max_raw = ctrl_v3.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("A")),
-      ("org_ref", @driver.SqlValue::Text(org_a_id)),
-    ]),
-  )
+  let ta_after_max_raw = ctrl_v3
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("A")),
+        ("org_ref", @driver.SqlValue::Text(org_a_id)),
+      ]),
+    )
   let ta_after_max = ctrl_v3
     .find_one(
       "Ticket",
@@ -3042,13 +3167,15 @@ async fn run_e2_scoped_sequence_on_driver(
 
   // Delete the 52 row and run v3 -> v4 (step=1) with Replace mode:
   // max row in org A is 26, counter is 52 -> Replace resets counter to 26 -> next alloc = 27!
-  let _ = ctrl_v3.delete_fact(
-    "Ticket",
-    @storage.MatchExp::Eq(
-      "id",
-      @driver.SqlValue::Text(ta_after_max.id().unwrap()),
-    ),
-  )
+  let _ = ctrl_v3
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Ticket",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(ta_after_max.id().unwrap()),
+      ),
+    )
   let s_v4 = make_e2_seq_v2_schema(step=1L, include_invoice_seq=true)
   let ctrl_v4 = @runtime.Controller::new(s_v4, driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl_v4)
@@ -3073,13 +3200,15 @@ async fn run_e2_scoped_sequence_on_driver(
     ctrl_v4.get_global_value(org_a_key),
     Some(@driver.SqlValue::Int(26L)),
   )
-  let ta_after_replace_raw = ctrl_v4.create_fact(
-    "Ticket",
-    Map([
-      ("org", @driver.SqlValue::Text("A")),
-      ("org_ref", @driver.SqlValue::Text(org_a_id)),
-    ]),
-  )
+  let ta_after_replace_raw = ctrl_v4
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("org", @driver.SqlValue::Text("A")),
+        ("org_ref", @driver.SqlValue::Text(org_a_id)),
+      ]),
+    )
   let ta_after_replace = ctrl_v4
     .find_one(
       "Ticket",
@@ -3144,14 +3273,12 @@ async fn run_e2_async_invalidation_on_driver(
   ae_v1.attach(ctrl_v1)
   let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
-  let doc1 = ctrl_v1.create_fact(
-    "Doc",
-    Map([("body", @driver.SqlValue::Text("hello"))]),
-  )
-  let doc2 = ctrl_v1.create_fact(
-    "Doc",
-    Map([("body", @driver.SqlValue::Text("world"))]),
-  )
+  let doc1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", Map([("body", @driver.SqlValue::Text("hello"))]))
+  let doc2 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Doc", Map([("body", @driver.SqlValue::Text("world"))]))
   let doc1_id = doc1.id().unwrap()
   let doc2_id = doc2.id().unwrap()
 
@@ -3347,27 +3474,33 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   @computations.register_builtin_computations_on_controller(ctrl1)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
 
-  let b = ctrl1.create_fact(
-    "Bucket",
-    Map([("name", @driver.SqlValue::Text("b1"))]),
-  )
+  let b = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bucket", Map([("name", @driver.SqlValue::Text("b1"))]))
   let bid = b.id().unwrap()
-  let _ = ctrl1.create_fact(
-    "Sample",
-    Map([
-      ("val", @driver.SqlValue::Float(10.0)),
-      ("bucket", @driver.SqlValue::Text(bid)),
-    ]),
-  )
-  let _ = ctrl1.create_fact(
-    "Sample",
-    Map([
-      ("val", @driver.SqlValue::Float(30.0)),
-      ("bucket", @driver.SqlValue::Text(bid)),
-    ]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("val", @driver.SqlValue::Float(10.0)),
+        ("bucket", @driver.SqlValue::Text(bid)),
+      ]),
+    )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("val", @driver.SqlValue::Float(30.0)),
+        ("bucket", @driver.SqlValue::Text(bid)),
+      ]),
+    )
 
-  let unrelated_cache_key = "__axiom_avg__:Bucket.avgX1:" + bid
+  let unrelated_cache_key = @storage.internal_state_key(
+    "Bucket.avgX1",
+    Average(host_id=Some(bid)),
+  )
   assert_true(ctrl1.get_global_value(unrelated_cache_key) is Some(_))
 
   // Migrate: change ONLY Bucket.avg_1's filter threshold (0.0 -> 20.0); Bucket.avgX1 is UNCHANGED!
@@ -3392,13 +3525,15 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   assert_eq(b_after.get("avgX1"), Some(@driver.SqlValue::Float(20.0)))
 
   // Post-migration incremental write must update Bucket.avgX1 accurately via its preserved cache
-  let _ = ctrl2.create_fact(
-    "Sample",
-    Map([
-      ("val", @driver.SqlValue::Float(50.0)),
-      ("bucket", @driver.SqlValue::Text(bid)),
-    ]),
-  )
+  let _ = ctrl2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sample",
+      Map([
+        ("val", @driver.SqlValue::Float(50.0)),
+        ("bucket", @driver.SqlValue::Text(bid)),
+      ]),
+    )
   let b_inc = ctrl2
     .find_one(
       "Bucket",
@@ -3471,10 +3606,9 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   ])
   let ctrl1 = @runtime.Controller::new(s_v1, driver, clock~)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
-  let n1 = ctrl1.create_fact(
-    "Note",
-    Map([("body", @driver.SqlValue::Text("first"))]),
-  )
+  let n1 = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Note", Map([("body", @driver.SqlValue::Text("first"))]))
   let n1_id = n1.id().unwrap()
 
   // Step B (add async property): v1 -> v2 ADDS brand-new async property Note.ai_tag (_AsyncTask_Note_ai_tag_v2)
@@ -3552,10 +3686,9 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
     Some(@driver.SqlValue::Text("mig_first")),
   )
   // Post-migration write MUST succeed immediately against the newly created _AsyncTask_Note_ai_tag_v2 table!
-  let n2 = ctrl2.create_fact(
-    "Note",
-    Map([("body", @driver.SqlValue::Text("second"))]),
-  )
+  let n2 = ctrl2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Note", Map([("body", @driver.SqlValue::Text("second"))]))
   let n2_id = n2.id().unwrap()
   let tasks_v2 = ae2.list_tasks(driver, "Note.ai_tag")
   assert_eq(tasks_v2.length(), 1)
@@ -3620,10 +3753,9 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   assert_eq(plan3.invalidated_async_task_count, 1L)
   assert_eq(ae2.list_tasks(driver, "Note.ai_tag").length(), 0)
   // New v3 task table MUST be usable immediately!
-  let n3 = ctrl3.create_fact(
-    "Note",
-    Map([("body", @driver.SqlValue::Text("third"))]),
-  )
+  let n3 = ctrl3
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Note", Map([("body", @driver.SqlValue::Text("third"))]))
   let n3_id = n3.id().unwrap()
   let tasks_v3 = ae3.list_tasks(driver, "Note.ai_tag")
   assert_eq(tasks_v3.length(), 1)
@@ -3717,10 +3849,9 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       handlers=MigrationHandlers::new(async_completion=ah2),
     ),
   )
-  let _ = ctrl5.create_fact(
-    "Note",
-    Map([("body", @driver.SqlValue::Text("fourth"))]),
-  )
+  let _ = ctrl5
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Note", Map([("body", @driver.SqlValue::Text("fourth"))]))
   assert_eq(ae5.list_tasks(driver, "Note.ai_tag").length(), 1)
 
   let s_v6 = @core.Schema::new(entities=[

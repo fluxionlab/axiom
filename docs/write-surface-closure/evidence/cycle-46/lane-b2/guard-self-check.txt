@@ -1,0 +1,43 @@
+# tree: f8e47e5
+## variant control / C2-15 (src/computations/scoped_sequence_host_boundary_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-27 (src/merged_and_downstream_freeze_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-29 (src/merged_and_downstream_freeze_test.mbt, block 4)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-30 (src/merged_and_downstream_freeze_test.mbt, block 6)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-31 (src/mesh_reference_archetype_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant control / C2-66 (src/vertical_spine_e2e_test.mbt, block 2)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant tw-no-guard / C2-15 (src/computations/scoped_sequence_host_boundary_test.mbt, block 0)
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3381 ("allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:1244:7-1244:73@fluxionlab/axiom FAILED: DerivedFieldGuard failed to block manual write on R1MixConA.mid_seq (from nested R1PureMid)
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-no-guard / C2-27 (src/merged_and_downstream_freeze_test.mbt, block 0)
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:485 ("Controller DerivedFieldGuard and Count convergence over MergedEntity on SQLite") failed: src/merged_and_downstream_freeze_test.mbt:407:3-407:32@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-no-guard / C2-29 (src/merged_and_downstream_freeze_test.mbt, block 4)
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1199 ("Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on SQLite") failed: src/merged_and_downstream_freeze_test.mbt:1075:3-1075:38@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-no-guard / C2-30 (src/merged_and_downstream_freeze_test.mbt, block 6)
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1877 ("regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite") failed: src/merged_and_downstream_freeze_test.mbt:1439:3-1439:38@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-no-guard / C2-31 (src/mesh_reference_archetype_test.mbt, block 0)
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2961 ("Mesh 6-module archetype Loops 1-2 on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+
+## variant tw-no-guard / C2-66 (src/vertical_spine_e2e_test.mbt, block 2)
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2090 ("e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs") failed: src/vertical_spine_e2e_test.mbt:2315:3-2315:20@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+

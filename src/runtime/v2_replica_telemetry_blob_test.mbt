@@ -301,9 +301,12 @@ async fn verify_controller_long_idempotency(
 
   // Pre-claimed InFlight 9KB key -> raises typed Idempotency(InFlight)
   let inflight_9kb = make_rt_random_key(0xC302U, 9100)
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     ctrl.claim_idempotency_in_tx(
-      tx, "interaction:create_long_idem_item", inflight_9kb,
+      @kernel.Cap::mint(),
+      tx,
+      "interaction:create_long_idem_item",
+      inflight_9kb,
     )
   })
   let mut got_inflight = false
@@ -505,7 +508,7 @@ async fn verify_read_replica_routing(
 
   // 4. Clearing read_replica_driver safely falls back to primary
   ctrl.set_read_replica_driver(None)
-  assert_true(ctrl.read_replica_driver() is None)
+  assert_true(ctrl.read_replica_driver(@kernel.Cap::mint()) is None)
   primary_proxy.reset()
   replica_proxy.reset()
   let res_fallback = ctrl.dispatch(
@@ -849,7 +852,7 @@ async fn verify_controller_blob_offloading(
 
   // 1. Default auto-provisioned InMemoryBlobStore when blob_store is omitted
   let default_ctrl = @runtime.Controller::new(schema, driver)
-  assert_true(default_ctrl.blob_store() is Some(_))
+  assert_true(default_ctrl.blob_store(@kernel.Cap::mint()) is Some(_))
 
   // 2. Explicit InMemoryBlobStore wired through Controller::new
   let store = @storage.InMemoryBlobStore::new()

@@ -1,0 +1,28 @@
+# mut51.py on d60b266: 75 variants
+caught K1 a part is not escaped at all: 2 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K2 the escape character is not escaped: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K3 the dot is not escaped: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K4 the comma is not escaped: 2 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K5 the empty name has no mark: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K6 the record of Property is not escaped: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K7 the record of Properties is not escaped: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+PASSES K8 the property of Property is not escaped: 0 failing of 2 (new tests)
+caught K9 columns not made canonical in the key: 2 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K10 source_key joins the columns itself: 2 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+          async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+caught K11 task table name from the columns as written: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+caught K12 freshness key from the columns as written: 1 failing of 2 (new tests)
+          async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 

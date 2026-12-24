@@ -1,0 +1,21 @@
+$ moon test --target native|js <package>     at e0e917a9, each whole package
+== src/runtime native
+Total tests: 158, passed: 158, failed: 0.
+== src/computations native
+Total tests: 184, passed: 184, failed: 0.
+== src/async_computations native
+Total tests: 94, passed: 94, failed: 0.
+== src/migration native
+Total tests: 144, passed: 144, failed: 0.
+== src/runtime js
+Total tests: 158, passed: 158, failed: 0.
+== src/computations js
+Total tests: 184, passed: 184, failed: 0.
+== src/async_computations js
+Total tests: 94, passed: 94, failed: 0.
+== src/migration js
+Total tests: 144, passed: 144, failed: 0.
+== src native
+Total tests: 479, passed: 479, failed: 0.
+== src js
+Total tests: 479, passed: 479, failed: 0.

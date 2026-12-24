@@ -1,0 +1,25 @@
+   16.7  unchanged source: PASSES, 0 failing of 57 in the 3 selected files
+   18.9  2 trees ready, 8 variants
+   32.8  caught c10 a key column of another declaration compiles: 2 failing of 7 (killers, 14s)
+            declared_column_owner_test.mbt:1149 ("declared column owner: a key column written in the specification is held to the same rule")
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   32.9  caught c09 key columns are not looked at: 2 failing of 7 (killers, 14s)
+            declared_column_owner_test.mbt:1149 ("declared column owner: a key column written in the specification is held to the same rule")
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   46.4  caught c12 a host key may be the end of a computed relation: 1 failing of 7 (killers, 14s)
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   46.5  caught c11 a key column need not be writable: 2 failing of 7 (killers, 14s)
+            declared_column_owner_test.mbt:1149 ("declared column owner: a key column written in the specification is held to the same rule")
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   59.6  caught c13 a host key may be any end of a relation: 1 failing of 7 (killers, 13s)
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   59.9  caught c14 a relation of a merged one keeps its foreign key: 1 failing of 7 (killers, 13s)
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   73.5  caught c15 the id of a link may be a key: 1 failing of 7 (killers, 14s)
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+   73.9  caught c16 no foreign key may be a host key: 3 failing of 57 (killers, 14s)
+            declared_column_owner_test.mbt:1149 ("declared column owner: a key column written in the specification is held to the same rule")
+            declared_column_owner_test.mbt:847 ("declared column owner: a key column the declaration could never write is refused")
+            computation_write_authorization_test.mbt:1694 ("computation write authorization: a grouped aggregate creates the host row its declaration keys by the foreign key of a relation no computation
+   73.9  done: 8 caught
+exit 0

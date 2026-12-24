@@ -1,0 +1,23 @@
+# rev 04e0447
+unmutated fluxionlab/axiom -f 'async task table late registration*': total=8 passed=8 failed=0
+unmutated fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=5 failed=0
+unmutated fluxionlab/axiom/migration -f 'async task table*': total=7 passed=7 failed=0
+B-a admission ignores collisions: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=3 failed=5 -> caught
+B-a admission ignores collisions: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=1 failed=4 -> caught
+B-b an engine never attached admits the driver-only methods: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+B-c hooks check against every attached controller's tables: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+B-d on_mutations_propagated does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=5 failed=3 -> caught
+B-e on_sync_output_produced does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+B-f on_async_scheduled does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+B-g list_tasks does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+B-h find_task does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+B-i complete_task_as_worker does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+B-j attach does not record the controller's tables for the driver-only methods: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+B-k attach does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=2 failed=3 -> caught
+B-l on_setup does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+B-m invalidate_unapplied_tasks checks against the attached controllers' tables: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+B-n handle_async_return checks against the attached controllers' tables: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+B-o cleanup_async_tasks checks against the attached controllers' tables: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+M-a the previous manifest's task tables are not checked: fluxionlab/axiom/migration -f 'async task table*': total=7 passed=5 failed=2 -> caught
+M-b plan_migration_schema does not check: fluxionlab/axiom/migration -f 'async task table*': total=7 passed=5 failed=2 -> caught
+all variants caught

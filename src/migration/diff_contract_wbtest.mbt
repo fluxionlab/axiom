@@ -858,12 +858,16 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let _ = driver.execute(
     "DROP INDEX " +
-    c2_rich.storage.schema_dialect.quote_identifier(active_uq_name),
+    c2_rich.storage(@kernel.Cap::mint()).schema_dialect.quote_identifier(
+      active_uq_name,
+    ),
     [],
   )
   let _ = driver.execute(
     "CREATE UNIQUE INDEX " +
-    c2_rich.storage.schema_dialect.quote_identifier(active_uq_name) +
+    c2_rich.storage(@kernel.Cap::mint()).schema_dialect.quote_identifier(
+      active_uq_name,
+    ) +
     " ON \"User\" (\"email\") WHERE \"status\" = 'pending'",
     [],
   )
@@ -925,14 +929,12 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let block_v1 = @core.Schema::new(entities=[a_v1, b_v1], relations=[rel_v1])
   let c_blk_v1 = make_controller_with_builtins(driver, block_v1)
   let _ = engine.setup(c_blk_v1, options=SetupMigrationOptions::install())
-  let _ = c_blk_v1.create_fact(
-    "Parent",
-    Map([("code", @driver.SqlValue::Text("P1"))]),
-  )
-  let _ = c_blk_v1.create_fact(
-    "Child",
-    Map([("label", @driver.SqlValue::Text("C1"))]),
-  )
+  let _ = c_blk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Parent", Map([("code", @driver.SqlValue::Text("P1"))]))
+  let _ = c_blk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Child", Map([("label", @driver.SqlValue::Text("C1"))]))
 
   // 3a. Fact column type change -> PhysicalLayoutChange
   let a_bad_type = @core.Entity::new("Parent", properties=[
@@ -1662,27 +1664,30 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ])
   let c_p_v1 = make_controller_with_builtins(driver, p_schema_v1)
   let _ = engine.setup(c_p_v1, options=SetupMigrationOptions::install())
-  let pu1 = c_p_v1.create_fact(
-    "PUser",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("score", @driver.SqlValue::Int(10L)),
-    ]),
-  )
+  let pu1 = c_p_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "PUser",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("score", @driver.SqlValue::Int(10L)),
+      ]),
+    )
   let pu1_id = pu1.id().unwrap_or("")
-  let pt1 = c_p_v1.create_fact(
-    "PTeam",
-    Map([("title", @driver.SqlValue::Text("Core"))]),
-  )
+  let pt1 = c_p_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("PTeam", Map([("title", @driver.SqlValue::Text("Core"))]))
   let pt1_id = pt1.id().unwrap_or("")
   // In v1 (`role == "admin"`), this `owner` link does not match `PAdminTeam` so `pu1` survives;
   // in v2 (`role == "owner"`), `pu1` enters `adminTeams`, so `PUser._isDeleted_` actually deletes `pu1`!
-  let _ = c_p_v1.create_relation(
-    "PUserTeam",
-    pu1_id,
-    pt1_id,
-    properties=Map([("role", @driver.SqlValue::Text("owner"))]),
-  )
+  let _ = c_p_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "PUserTeam",
+      pu1_id,
+      pt1_id,
+      properties=Map([("role", @driver.SqlValue::Text("owner"))]),
+    )
 
   // Change FilteredRelation PAdminTeam predicate: role == "admin" -> role == "owner"
   let p_admin_v2 = @core.Relation::filtered(
@@ -1958,23 +1963,22 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     callbacks=Some(d3_cbs_v1),
   )
   let _ = engine.setup(c_d3_v1, options=SetupMigrationOptions::install())
-  let own1 = c_d3_v1.create_fact(
-    "D3Owner",
-    Map([("label", @driver.SqlValue::Text("O1"))]),
-  )
-  let it1 = c_d3_v1.create_fact(
-    "D3Item",
-    Map([("name", @driver.SqlValue::Text("keep1"))]),
-  )
-  let it2 = c_d3_v1.create_fact(
-    "D3Item",
-    Map([("name", @driver.SqlValue::Text("keep2"))]),
-  )
+  let own1 = c_d3_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D3Owner", Map([("label", @driver.SqlValue::Text("O1"))]))
+  let it1 = c_d3_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D3Item", Map([("name", @driver.SqlValue::Text("keep1"))]))
+  let it2 = c_d3_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D3Item", Map([("name", @driver.SqlValue::Text("keep2"))]))
   let it1_id = it1.id().unwrap_or("")
   let it2_id = it2.id().unwrap_or("")
   let own1_id = own1.id().unwrap_or("")
   // Link ONLY it1 -> own1 (so InlineForeignKey relation D3ItemOwner has 1 linked row, NOT 2!)
-  let _ = c_d3_v1.create_relation("D3ItemOwner", it1_id, own1_id)
+  let _ = c_d3_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D3ItemOwner", it1_id, own1_id)
   let live_item_ids = [it1_id, it2_id]
   live_item_ids.sort()
 
@@ -2240,42 +2244,50 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ])
   let c_tk_v1 = make_controller_with_builtins(driver, takeover_v1)
   let _ = engine.setup(c_tk_v1, options=SetupMigrationOptions::install())
-  let o1 = c_tk_v1.create_fact(
-    "Order",
-    Map([
-      ("name", @driver.SqlValue::Text("O1")),
-      ("amount", @driver.SqlValue::Int(10L)),
-      ("total", @driver.SqlValue::Int(100L)),
-    ]),
-  )
-  let o2 = c_tk_v1.create_fact(
-    "Order",
-    Map([
-      ("name", @driver.SqlValue::Text("O2")),
-      ("amount", @driver.SqlValue::Int(20L)),
-      ("total", @driver.SqlValue::Int(200L)),
-    ]),
-  )
-  let _ = c_tk_v1.create_fact(
-    "Order",
-    Map([
-      ("name", @driver.SqlValue::Text("O3")),
-      ("amount", @driver.SqlValue::Int(30L)),
-      // total is NULL -> existing non-null count = 2, host count = 3
-    ]),
-  )
-  let _ = c_tk_v1.create_fact(
-    "Summary",
-    Map([("label", @driver.SqlValue::Text("S1"))]),
-  )
-  let _ = c_tk_v1.create_fact(
-    "Summary",
-    Map([("label", @driver.SqlValue::Text("S2"))]),
-  )
+  let o1 = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("name", @driver.SqlValue::Text("O1")),
+        ("amount", @driver.SqlValue::Int(10L)),
+        ("total", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+  let o2 = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("name", @driver.SqlValue::Text("O2")),
+        ("amount", @driver.SqlValue::Int(20L)),
+        ("total", @driver.SqlValue::Int(200L)),
+      ]),
+    )
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("name", @driver.SqlValue::Text("O3")),
+        ("amount", @driver.SqlValue::Int(30L)),
+        // total is NULL -> existing non-null count = 2, host count = 3
+      ]),
+    )
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Summary", Map([("label", @driver.SqlValue::Text("S1"))]))
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Summary", Map([("label", @driver.SqlValue::Text("S2"))]))
   let o1_id = o1.id().unwrap_or("")
   let o2_id = o2.id().unwrap_or("")
-  let _ = c_tk_v1.create_relation("OrderLink", o1_id, o2_id)
-  let _ = c_tk_v1.create_relation("OrderLink", o2_id, o1_id)
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("OrderLink", o1_id, o2_id)
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("OrderLink", o2_id, o1_id)
 
   let order_v2 = @core.Entity::new("Order", properties=[
     @core.Property::string("name"),
@@ -2420,14 +2432,16 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(c_tk_v2, Some(approved_tk))
 
   // Live count drift after diff generation -> old takeover approval MUST be rejected!
-  let _ = c_tk_v1.create_fact(
-    "Order",
-    Map([
-      ("name", @driver.SqlValue::Text("O4")),
-      ("amount", @driver.SqlValue::Int(40L)),
-      ("total", @driver.SqlValue::Int(400L)),
-    ]),
-  )
+  let _ = c_tk_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("name", @driver.SqlValue::Text("O4")),
+        ("amount", @driver.SqlValue::Int(40L)),
+        ("total", @driver.SqlValue::Int(400L)),
+      ]),
+    )
   let mut rejected_tk_drift = false
   try {
     let _ = engine.validate_approved_diff(c_tk_v2, Some(approved_tk))
@@ -2500,10 +2514,12 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(c_ef_v2, Some(approved_ef))
 
   // Now insert 1 row into ObsoleteEntity -> old approval MUST be rejected with PhysicalLayoutChange!
-  let _ = c_ef_v1.create_fact(
-    "ObsoleteEntity",
-    Map([("oldCol", @driver.SqlValue::Text("alive"))]),
-  )
+  let _ = c_ef_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ObsoleteEntity",
+      Map([("oldCol", @driver.SqlValue::Text("alive"))]),
+    )
   let mut rejected_ef_now_nonempty = false
   try {
     let _ = engine.validate_approved_diff(c_ef_v2, Some(approved_ef))
@@ -2537,13 +2553,15 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     @core.Schema::new(entities=[inv_v1, tkt_v1]),
   )
   let _ = engine.setup(c_seq_v1, options=SetupMigrationOptions::install())
-  let _ = c_seq_v1.create_fact(
-    "Invoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("T1")),
-      ("legacyNum", @driver.SqlValue::Int(5L)),
-    ]),
-  )
+  let _ = c_seq_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Invoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("T1")),
+        ("legacyNum", @driver.SqlValue::Int(5L)),
+      ]),
+    )
 
   // 3a. Seeded ScopedSequence on non-empty Invoice + No-seed ScopedSequence on empty EmptyTicket
   let inv_v2 = @core.Entity::new("Invoice", properties=[
@@ -2680,10 +2698,12 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected_missing_seed)
 
   // Now insert a row into EmptyTicket -> old no-seed approval MUST be rejected!
-  let _ = c_seq_v1.create_fact(
-    "EmptyTicket",
-    Map([("title", @driver.SqlValue::Text("not-empty"))]),
-  )
+  let _ = c_seq_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "EmptyTicket",
+      Map([("title", @driver.SqlValue::Text("not-empty"))]),
+    )
   let mut rejected_no_seed_drift = false
   try {
     let _ = engine.validate_approved_diff(c_seq_v2, Some(approved_seq_max))

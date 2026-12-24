@@ -1,0 +1,25 @@
+M-03 step 2 (cycle 27, worker). Step commit: 7b20b6c (parent 808fc15). All commands run from the repository root, bash.
+
+Forward rewrite (scripts copied unchanged from evidence/cycle-26/review-c25/, where review c25 ran them on a scratch tree):
+  accform.py      Controller.storage -> priv field + Controller::storage(self, _cap : @kernel.Cap); compiler-driven call-site rewrite
+  gate_wtx.py     @driver.with_transaction gains a leading @kernel.Cap; root facade re-export removed; 3 root tests @axiom. -> @driver.
+  gate_driver.py  Controller::driver, Controller::read_replica_driver gain @kernel.Cap
+  01-forward-log.txt  their output on the worktree: 449 + 123 + 27 sites (the trial had 451 storage sites: the two README
+                      reads were rewritten by hand to ctrl.find_records(...) before accform ran)
+  After the scripts: moon fmt, moon info, moon check --deny-warn native/js = 0; a doc comment was added to the new accessor.
+
+02-mbti-leak-checks.txt          evidence/cycle-25/gate/02-mbti-leak-checks.sh on 7b20b6c (D-02 five forms; Cap positions)
+03-new-pub-lines.sh / .txt       contract 1 B (5): added pub lines vs e225a67 -> rows of population.md + population-additions.md
+04-cap-positions-and-mint-sites.txt  evidence/cycle-25/gate/04-cap-positions-and-mint-sites.sh on 7b20b6c (B (7) third clause; mint-site list)
+05-reverse.py                    contract 3 class B rules 1-3 in order; ACCESSOR = 'storage'
+05-reverse-compare.sh / .txt     reverse + moon fmt + byte compare with e225a67 for the 96 changed/added tests and README;
+                                 injectivity count; README remaining diff; M-01 class-2 files vs step-1 reverse of 254b1e4
+06-source-normalise.sh / .txt    self-check: non-test non-internal sources 808fc15 -> 7b20b6c after rules 1-2 and dropping
+                                 `_cap : @kernel.Cap,` lines; only the private field + accessor and the facade line remain
+07-ungated-storage-symbols*.txt  evidence/cycle-25/gate/07-ungated-storage-symbols.sh on 808fc15 (7) and 7b20b6c (3)
+08-negative-controls.sh / .txt   self-check of 05-reverse.py: an extra literal edit is detected (differ 3 -> 4); rules in the
+                                 wrong order give 58 differing files
+09-gate-checks.txt               ci.sh summary on 7b20b6c (exit 0, 82/840/807), git status after ci.sh and after
+                                 moon info && moon fmt, atomic_* grep, field / facade absence, json files, prototype, core import
+10-probes.sh / .txt              contract-2 probes copied one at a time into an export of 7b20b6c, moon check --target native
+                                 ("exit=" is the exit of the pipe; the error counts are the result)

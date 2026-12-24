@@ -1,0 +1,14 @@
+## base (native)
+I sqlite Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I Global target, scope of one row: tasks 1, result 1, left 0
+I postgres Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I sqlite Properties target: tasks a:pending,b:pending ; after a is computed synchronously:  ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I postgres Properties target: tasks a:pending,b:pending ; after a is computed synchronously:  ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+Total tests: 2, passed: 2, failed: 0.
+## trial (native)
+I sqlite Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I Global target, scope of one row: tasks 1, result Runtime(   ComputationFailed(     computation="up",     message="its tasks do not belong to rows; only AsyncInvalidationScope::All applies",   ), ), left 1
+I postgres Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I sqlite Properties target: tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I postgres Properties target: tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+Total tests: 2, passed: 2, failed: 0.

@@ -1,0 +1,4 @@
+ZC other=false -> ok In1.a= In2.a=Some(Null)
+ZC other=false -> ok In1.a= In2.a=Some(Null)
+ZC other=true -> InvalidApprovedDiff(message="Computation takeover live non-null count drifted for In2.a (expected 2, live 1)") In1.a=Some(Float(1)) In2.a=Some(Float(2))
+ZC other=true -> InvalidApprovedDiff(message="Computation takeover live non-null count drifted for In2.a (expected 2, live 1)") In1.a=Some(Float(1)) In2.a=Some(Float(2))

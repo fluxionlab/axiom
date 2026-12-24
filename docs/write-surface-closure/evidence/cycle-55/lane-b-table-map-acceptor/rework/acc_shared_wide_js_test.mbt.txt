@@ -1,0 +1,30 @@
+///|
+/// What the first example and that of the worker do not have: a value of `In` that is an object, an array in an array,
+/// `Coalesce` in `Coalesce` and under arithmetic, a join under a constraint's own negation, a view of a view of a relation.
+#cfg(target="js")
+async test "acc: conditions inside of conditions" {
+  let deep = () => Json::array([Json::object(Map([("a", Json::array([Json::array([Json::number(1)])]))])), Json::array([Json::string("b")])])
+  let where_ = (c : String) => Some(@core.BoolExp::Or(Not(Atom({ key: c, op: In([deep(), Json::string("x")]) })), And(Atom({ key: c, op: Gte(deep()) }), Not(Atom({ key: c, op: NotIn([deep()]) })))))
+  let check = (c : String) => @core.ScalarExpr::Compare(op=Gte, lhs=Coalesce([Coalesce([Column(c), Neg(Coalesce([IntLit(1L), IntLit(2L)]))]), Abs(Binary(op=Add, lhs=Coalesce([Column(c), IntLit(0L)]), rhs=IntLit(1L)))]), rhs=Coalesce([IntLit(0L), IntLit(0L)]))
+  let pair = @core.KeyEquiJoinPair::new(host_property="name", source_property="who")
+  let schema = @core.Schema::compile([@core.SchemaModule::new("acc_wide",
+    entities=[
+      @core.Entity::new("User", properties=[@core.Property::string("name"), @core.Property::int("n", nullable=true)],
+        constraints=[@core.UniqueConstraint::new("u", ["name"], where_clause=where_("name"))],
+        check_constraints=[@core.CheckConstraint::new("c", check("n"))],
+        indexes=[@core.IndexSpec::new("i", ["n"], where_clause=where_("name")), @core.IndexSpec::new("j", ["name"], where_clause=where_("name"))]),
+      @core.Entity::new("Grant", properties=[@core.Property::string("who")]),
+      @core.Entity::filtered("V1", base_entity="User", match_exp=And(Not(Exists(target_entity="Grant", join_pairs=[pair, pair], filter=Not(@core.BoolExp::atom("who", NotIn([Json::string("s")]))))), NotExists(target_entity="Grant", join_pairs=[pair], filter=True))),
+      @core.Entity::filtered("V2", base_entity="V1", match_exp=Or(@core.BoolExp::atom("name", In([Json::string("q")])), Exists(target_entity="Grant", join_pairs=[pair], filter=True))),
+    ],
+    relations=[
+      @core.Relation::new(name=Some("R"), source="User", source_property="gs", target="Grant", target_property="us", cardinality=ManyToMany, properties=[@core.Property::int("n", nullable=true), @core.Property::string("name", nullable=true)],
+        constraints=[@core.UniqueConstraint::new("ru", ["name"], where_clause=where_("name"))], check_constraints=[@core.CheckConstraint::new("rc", check("n"))], indexes=[@core.IndexSpec::new("ri", ["n"], where_clause=where_("name"))]),
+      @core.Relation::filtered(name="RF", base_relation="R", source="User", source_property="fs", target="Grant", target_property="fu", cardinality=ManyToMany, match_exp=@core.BoolExp::atom("name", In([Json::string("q")]))),
+    ],
+    interactions=[@core.Interaction::public(name="go", action=@core.Action::new("go", kind=@core.ActionKind::Create))])])
+  let kernel = @storage.ERStorage::new(schema, Sqlite).table_map(@kernel.Cap::mint())
+  println("wide x itself: " + acc_shared(kernel, "", kernel, "").split("\n").to_array()[0].to_owned())
+  println("wide x schema: " + acc_shared(kernel, "", schema, ""))
+  println("wide x from_schema: " + acc_shared(kernel, "", @storage.EntityToTableMap::from_schema(schema), ""))
+}

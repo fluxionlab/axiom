@@ -1,0 +1,20 @@
+# bash scripts/ci.sh on the scratch clone at scratch commit 8c5edb1 (d0 slices 1+2, slices 3 and 4; one more test than the baseline: the owner-scope probe)
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+11:Total tests: 82, passed: 82, failed: 0.
+12:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+266371:Total tests: 840, passed: 838, failed: 2.
+266372:real 89.99
+266375:exit=2
+## failing tests (native) — the same two as before slice 4 (evidence/d1/owner-binding/04-declared-footprint-gate.txt): the fixture whose state machine handle writes four undeclared columns
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalPr
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and s
+## the gate stops at the first failing stage, so its js stage did not run; the js stage command of scripts/ci.sh run separately:
+## NODE_PATH=$PWD/node_modules moon test --target js
+Total tests: 807, passed: 805, failed: 2.
+exit=2
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalPr
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and s

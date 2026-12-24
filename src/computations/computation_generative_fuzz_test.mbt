@@ -2141,13 +2141,17 @@ async fn assert_data_fresh_db_oracle(
           callbacks=Some(callbacks),
         )
         let handles = ora_reg.resolve_schema_handles(schema, strict=true)
-        @runtime.Scheduler::new_with_schema(handles, schema)
+        @runtime.Scheduler::new_with_schema(
+          @kernel.Cap::mint(),
+          handles,
+          schema,
+        )
       }
     }
     let ora_dicts : Map[String, @driver.SqlValue] = Map([])
     let ora_entity_rows : Map[String, Array[@storage.Record]] = Map([])
     let ora_led : Array[@storage.Record] = []
-    @driver.with_transaction(ora_drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), ora_drv, async fn(tx) {
       if wipe_pg_tables {
         let _ = tx.execute("SET LOCAL synchronous_commit = off", [])
         let _ = tx.execute(
@@ -2170,7 +2174,13 @@ async fn assert_data_fresh_db_oracle(
               None => ()
             }
           }
-          let _ = ora_storage.create_in_tx(tx, ename, fields, evs)
+          let _ = ora_storage.create_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            ename,
+            fields,
+            evs,
+          )
         }
       }
       for rgroup in base_rels {
@@ -2186,6 +2196,7 @@ async fn assert_data_fresh_db_oracle(
             }
           }
           let _ = ora_storage.create_relation_in_tx(
+            @kernel.Cap::mint(),
             tx,
             rname,
             sid,
@@ -2196,7 +2207,7 @@ async fn assert_data_fresh_db_oracle(
         }
       }
       if !run_ctrl_setup {
-        ora_sched.initialize_all(ora_storage, tx, 0L, [])
+        ora_sched.initialize_all(@kernel.Cap::mint(), ora_storage, tx, 0L, [])
         let drows = tx.query(
           "SELECT \"key\", \"value_type\", \"value_int\", \"value_float\", \"value_text\", \"value_bytes\" FROM \"_RealDictionary_\"",
           [],
@@ -2534,7 +2545,11 @@ async fn run_data_fuzz_seed(
         callbacks=Some(callbacks),
       )
       let ora_handles = ora_reg.resolve_schema_handles(schema, strict=true)
-      let ora_sched = @runtime.Scheduler::new_with_schema(ora_handles, schema)
+      let ora_sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
+        ora_handles,
+        schema,
+      )
       DataOracleBackend::PgOracle(
         drv=ora_pg,
         storage=ora_storage,
@@ -2601,18 +2616,20 @@ async fn run_data_fuzz_seed(
 
     let mut op_desc = "noop"
     if (action_code == 0 && org_ids.length() < 3) || org_ids.length() == 0 {
-      let rec = ctrl.create_fact(
-        "CfOrg",
-        Map([
-          ("name", @driver.SqlValue::Text("org_" + step.to_string())),
-          (
-            "tier",
-            @driver.SqlValue::Text(rng.pick(["gold", "silver", "bronze"])),
-          ),
-          ("active", @driver.SqlValue::Bool(rng.chance(3, 4))),
-          ("meta", random_meta_zone_json(rng)),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "CfOrg",
+          Map([
+            ("name", @driver.SqlValue::Text("org_" + step.to_string())),
+            (
+              "tier",
+              @driver.SqlValue::Text(rng.pick(["gold", "silver", "bronze"])),
+            ),
+            ("active", @driver.SqlValue::Bool(rng.chance(3, 4))),
+            ("meta", random_meta_zone_json(rng)),
+          ]),
+        )
       let id = rec.id().unwrap()
       org_ids.push(id)
       op_desc = "create_org(" + id + ")"
@@ -2627,50 +2644,58 @@ async fn run_data_fuzz_seed(
       if org_ids.length() > 0 && rng.chance(3, 4) {
         fields.set("org", @driver.SqlValue::Text(rng.pick(org_ids)))
       }
-      let rec = ctrl.create_fact("CfStore", fields)
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("CfStore", fields)
       let id = rec.id().unwrap()
       store_ids.push(id)
       op_desc = "create_store(" + id + ")"
       executed = executed + 1
     } else if (action_code == 2 && tag_ids.length() < 3) ||
       tag_ids.length() == 0 {
-      let rec = ctrl.create_fact(
-        "CfTag",
-        Map([
-          ("code", @driver.SqlValue::Text("tag_" + step.to_string())),
-          ("priority", random_nullable_score(rng)),
-          ("tag_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("meta", random_tag_meta_json(rng)),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "CfTag",
+          Map([
+            ("code", @driver.SqlValue::Text("tag_" + step.to_string())),
+            ("priority", random_nullable_score(rng)),
+            ("tag_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("meta", random_tag_meta_json(rng)),
+          ]),
+        )
       let id = rec.id().unwrap()
       tag_ids.push(id)
       op_desc = "create_tag(" + id + ")"
       executed = executed + 1
     } else if (action_code == 15 && vendor_ids.length() < 2) ||
       vendor_ids.length() == 0 {
-      let rec = ctrl.create_fact(
-        "CfVendor",
-        Map([
-          ("name", @driver.SqlValue::Text("vendor_" + step.to_string())),
-          ("v_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("meta", random_meta_zone_json(rng)),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "CfVendor",
+          Map([
+            ("name", @driver.SqlValue::Text("vendor_" + step.to_string())),
+            ("v_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("meta", random_meta_zone_json(rng)),
+          ]),
+        )
       let id = rec.id().unwrap()
       vendor_ids.push(id)
       op_desc = "create_vendor(" + id + ")"
       executed = executed + 1
     } else if action_code == 16 && vendor_ids.length() > 0 {
       let vid = rng.pick(vendor_ids)
-      let _ = ctrl.update_fact(
-        "CfVendor",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(vid)),
-        Map([
-          ("v_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
-          ("meta", random_meta_zone_json(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "CfVendor",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(vid)),
+          Map([
+            ("v_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
+            ("meta", random_meta_zone_json(rng)),
+          ]),
+        )
       op_desc = "update_vendor(" + vid + ")"
       executed = executed + 1
     } else if ((action_code == 3 || action_code == 4) && item_ids.length() < 5) ||
@@ -2689,7 +2714,9 @@ async fn run_data_fuzz_seed(
       if vendor_ids.length() > 0 && rng.chance(3, 4) {
         fields.set("vendor", @driver.SqlValue::Text(rng.pick(vendor_ids)))
       }
-      let rec = ctrl.create_fact("CfItem", fields)
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("CfItem", fields)
       let id = rec.id().unwrap()
       item_ids.push(id)
       op_desc = "create_item(" + id + ")"
@@ -2729,11 +2756,13 @@ async fn run_data_fuzz_seed(
       if patch.length() == 0 {
         patch.set("score", random_nullable_score(rng))
       }
-      let _ = ctrl.update_fact(
-        "CfItem",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(iid)),
-        patch,
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "CfItem",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(iid)),
+          patch,
+        )
       op_desc = "update_item(" + iid + ")"
       executed = executed + 1
     } else if action_code == 7 && store_ids.length() > 0 {
@@ -2749,36 +2778,42 @@ async fn run_data_fuzz_seed(
           patch.set("org", @driver.SqlValue::Null)
         }
       }
-      let _ = ctrl.update_fact(
-        "CfStore",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
-        patch,
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "CfStore",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
+          patch,
+        )
       op_desc = "update_store(" + sid + ")"
       executed = executed + 1
     } else if action_code == 8 && org_ids.length() > 0 {
       let oid = rng.pick(org_ids)
-      let _ = ctrl.update_fact(
-        "CfOrg",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-        Map([
-          ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("meta", random_meta_zone_json(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "CfOrg",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+          Map([
+            ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("meta", random_meta_zone_json(rng)),
+          ]),
+        )
       op_desc = "update_org(" + oid + ")"
       executed = executed + 1
     } else if action_code == 9 && tag_ids.length() > 0 {
       let tid = rng.pick(tag_ids)
-      let _ = ctrl.update_fact(
-        "CfTag",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-        Map([
-          ("priority", random_nullable_score(rng)),
-          ("tag_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
-          ("meta", random_tag_meta_json(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "CfTag",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+          Map([
+            ("priority", random_nullable_score(rng)),
+            ("tag_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
+            ("meta", random_tag_meta_json(rng)),
+          ]),
+        )
       op_desc = "update_tag(" + tid + ")"
       executed = executed + 1
     } else if action_code == 10 && item_ids.length() > 0 && tag_ids.length() > 0 {
@@ -2792,15 +2827,17 @@ async fn run_data_fuzz_seed(
         }
       }
       if !exists {
-        let lrec = ctrl.create_relation(
-          "CfItemTag",
-          iid,
-          tid,
-          properties=Map([
-            ("link_weight", random_nullable_weight(rng)),
-            ("link_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ]),
-        )
+        let lrec = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation(
+            "CfItemTag",
+            iid,
+            tid,
+            properties=Map([
+              ("link_weight", random_nullable_weight(rng)),
+              ("link_active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ]),
+          )
         let lid = lrec.id().unwrap()
         item_tag_edges.push((lid, iid, tid))
         op_desc = "link_item_tag(" + iid + "->" + tid + ")"
@@ -2813,14 +2850,16 @@ async fn run_data_fuzz_seed(
             break
           }
         }
-        let _ = ctrl.update_relation(
-          "CfItemTag",
-          target_lid,
-          Map([
-            ("link_weight", random_nullable_weight(rng)),
-            ("link_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_relation(
+            "CfItemTag",
+            target_lid,
+            Map([
+              ("link_weight", random_nullable_weight(rng)),
+              ("link_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
+            ]),
+          )
         op_desc = "update_item_tag(" + target_lid + ")"
         executed = executed + 1
       }
@@ -2828,17 +2867,21 @@ async fn run_data_fuzz_seed(
       let idx = rng.next_int(item_tag_edges.length())
       let (lid, iid, tid) = item_tag_edges[idx]
       if rng.chance(1, 2) {
-        let _ = ctrl.update_relation(
-          "CfItemTag",
-          lid,
-          Map([
-            ("link_weight", random_nullable_weight(rng)),
-            ("link_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_relation(
+            "CfItemTag",
+            lid,
+            Map([
+              ("link_weight", random_nullable_weight(rng)),
+              ("link_active", @driver.SqlValue::Bool(rng.chance(1, 2))),
+            ]),
+          )
         op_desc = "update_item_tag(" + lid + ")"
       } else {
-        let _ = ctrl.delete_relation("CfItemTag", iid, tid)
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_relation("CfItemTag", iid, tid)
         let _ = item_tag_edges.remove(idx)
         op_desc = "unlink_item_tag(" + iid + "->" + tid + ")"
       }
@@ -2847,7 +2890,9 @@ async fn run_data_fuzz_seed(
       if item_peer_edges.length() > 0 && rng.chance(2, 5) {
         let idx = rng.next_int(item_peer_edges.length())
         let (a, b) = item_peer_edges[idx]
-        let _ = ctrl.delete_relation("CfItemPeer", a, b)
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_relation("CfItemPeer", a, b)
         let _ = item_peer_edges.remove(idx)
         op_desc = "unlink_peer(" + a + "<->" + b + ")"
         executed = executed + 1
@@ -2863,12 +2908,14 @@ async fn run_data_fuzz_seed(
             }
           }
           if !exists {
-            let _ = ctrl.create_relation(
-              "CfItemPeer",
-              a,
-              b,
-              properties=Map([("strength", random_nullable_weight(rng))]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .create_relation(
+                "CfItemPeer",
+                a,
+                b,
+                properties=Map([("strength", random_nullable_weight(rng))]),
+              )
             item_peer_edges.push((a, b))
             op_desc = "link_peer(" + a + "<->" + b + ")"
             executed = executed + 1
@@ -2878,10 +2925,12 @@ async fn run_data_fuzz_seed(
     } else if action_code == 13 && item_ids.length() > 0 {
       let idx = rng.next_int(item_ids.length())
       let iid = item_ids[idx]
-      let _ = ctrl.delete_fact(
-        "CfItem",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(iid)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "CfItem",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(iid)),
+        )
       remove_str(item_ids, iid)
       let mut j = 0
       while j < item_tag_edges.length() {
@@ -2904,10 +2953,12 @@ async fn run_data_fuzz_seed(
     } else if action_code == 14 && store_ids.length() > 1 {
       let idx = rng.next_int(store_ids.length())
       let sid = store_ids[idx]
-      let _ = ctrl.delete_fact(
-        "CfStore",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "CfStore",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
+        )
       remove_str(store_ids, sid)
       op_desc = "delete_store(" + sid + ")"
       executed = executed + 1

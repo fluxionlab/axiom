@@ -1,0 +1,5 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/runtime/runtime.blackbox_test.js 'computation_target_key_test.mbt:2-3,0-2'
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:155 ("computation target key: a directly registered handle does not displace the declared computation on other columns") ok
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:99 ("computation target key: a factory's handle that reports the declared columns joined into one is refused at setup") ok
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:127 ("computation target key: a handle offered as declared that reports the declared columns joined into one is refused at setup") ok
+Total tests: 3, passed: 3, failed: 0.

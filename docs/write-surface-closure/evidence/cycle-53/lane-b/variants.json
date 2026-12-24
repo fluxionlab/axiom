@@ -1,0 +1,536 @@
+{
+ "files": [
+  "src/migration/recompute_write_authorization_wbtest.mbt",
+  "src/migration/hard_delete_output_wbtest.mbt",
+  "src/migration/computation_replaced_wbtest.mbt",
+  "src/migration/internal_state_key_wbtest.mbt",
+  "src/migration/computation_output_window_migration_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "W01 columns are written without asking the rule",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "  authorize_rebuild_write(\n    storage,\n    owner,\n    RecordColumns(record~, columns=patch.keys().collect()),\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W02 only the first column of a patch is asked for",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "columns=patch.keys().collect()",
+     "new": "columns=patch.keys().take(1).collect()"
+    }
+   ]
+  },
+  {
+   "name": "W03 the rows of an entity are deleted without asking",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "      authorize_rebuild_write(storage, owner, EntityRows(entity~, columns=[]))\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W04 the links of a relation are deleted without asking",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "      authorize_rebuild_write(\n        storage,\n        owner,\n        RelationLinks(relation~, columns=[]),\n      )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W05 an entry is written without asking",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "      authorize_rebuild_write(storage, owner, GlobalValue(key~))\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W06 a counter is seeded without asking",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "        authorize_rebuild_write(\n          storage,\n          owner,\n          InternalState(family=SequenceCounter),\n        )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W07 a projection in one statement is written without asking",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "  authorize_rebuild_write(\n    controller.storage(@kernel.Cap::mint()),\n    owner,\n    RecordColumns(\n      record=host_record,\n      columns=spec.projections.map(fn(proj) { proj.host_property }),\n    ),\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W08 an aggregate in one statement is written without asking",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "  authorize_rebuild_write(\n    storage,\n    owner,\n    RecordColumns(record=host_record, columns=[host_property]),\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W09 another aggregate in one statement is written without asking",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "  authorize_rebuild_write(\n    controller.storage(@kernel.Cap::mint()),\n    owner,\n    RecordColumns(record=host_record, columns=[host_property]),\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "W10 a refusal is not that of the computation",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "raise MigrationError::Runtime(@runtime.output_write_error(owner.id, err))",
+     "new": "raise MigrationError::Runtime(err)"
+    }
+   ]
+  },
+  {
+   "name": "W11 the owner has the target the handle reports",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    let owner = rebuilt_computation_owner(controller.schema, comp_manifest)\n    let target = owner.target\n    let handle_opt = handle_by_id.get(owner.id)\n",
+     "new": "    let declared = rebuilt_computation_owner(controller.schema, comp_manifest)\n    let handle_opt = handle_by_id.get(declared.id)\n    let owner = match handle_opt {\n      Some(h) => @runtime.ComputationOwner::of_handle(h)\n      None => declared\n    }\n    let target = owner.target\n"
+    }
+   ]
+  },
+  {
+   "name": "W12 the owner has the target the handle reports, in short transactions",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)\n      let target = owner.target\n      let handle_opt = meta.handle_by_id.get(owner.id)\n",
+     "new": "      let declared = rebuilt_computation_owner(controller.schema, comp_manifest)\n      let handle_opt = meta.handle_by_id.get(declared.id)\n      let owner = match handle_opt {\n        Some(h) => @runtime.ComputationOwner::of_handle(h)\n        None => declared\n      }\n      let target = owner.target\n"
+    }
+   ]
+  },
+  {
+   "name": "H01 a patch with _isDeleted_ sets the column",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    is_hard_deletion_truthy(value) {",
+     "new": "    is_hard_deletion_truthy(value) && false {"
+    }
+   ]
+  },
+  {
+   "name": "H02 only a target of _isDeleted_ alone decides existence",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "  self.target_property == Some(@core.hard_deletion_property_name) ||\n  self.target_properties.contains(@core.hard_deletion_property_name)",
+     "new": "  self.target_property == Some(@core.hard_deletion_property_name)"
+    }
+   ]
+  },
+  {
+   "name": "H03 the deletions of a target of columns are not audited",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "    comp.decides_existence() {\n    Some(comp.target_record)",
+     "new": "    comp.target_property == Some(@core.hard_deletion_property_name) {\n    Some(comp.target_record)"
+    }
+   ]
+  },
+  {
+   "name": "H04 what was deleted is not compared with what was approved",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "    let (unexpected, missing) = diff_id_sets(exec_ids, app_ids)\n    if unexpected.length() > 0 || missing.length() > 0 {",
+     "new": "    let (unexpected, missing) = diff_id_sets(exec_ids, app_ids)\n    if (unexpected.length() > 0 || missing.length() > 0) && false {"
+    }
+   ]
+  },
+  {
+   "name": "H05 a target of columns goes in short transactions",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "        if c.decides_existence() {\n          return true\n        }\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "H06 equal values are written",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    if row.get(column) != Some(value) {\n      changed[column] = value\n    }",
+     "new": "    changed[column] = value"
+    }
+   ]
+  },
+  {
+   "name": "H07 a link is not deleted",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "      let _ = storage.delete_relation_in_tx(\n        cap, tx, record, source_id, target_id, emitted_out,\n      ) catch {\n        err => raise MigrationError::Storage(err)\n      }\n    }\n    return",
+     "new": "      ignore((source_id, target_id))\n    }\n    return"
+    }
+   ]
+  },
+  {
+   "name": "S01 a computation is its own successor by id alone",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "earlier.id != c.id || earlier.data_context != c.data_context",
+     "new": "earlier.id != c.id"
+    }
+   ]
+  },
+  {
+   "name": "S02 a computation is its own successor by target alone",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "earlier.id != c.id || earlier.data_context != c.data_context",
+     "new": "earlier.data_context != c.data_context"
+    }
+   ]
+  },
+  {
+   "name": "S03 every computation starts without state",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "  self.computations\n  .iter()\n  .all(earlier => earlier.id != c.id || earlier.data_context != c.data_context)",
+     "new": "  self.model_hash.length() >= 0 ||\n  self.computations\n  .iter()\n  .all(earlier => earlier.id != c.id || earlier.data_context != c.data_context)"
+    }
+   ]
+  },
+  {
+   "name": "S04 JoinItem of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  JoinItem,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 Sum of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  Sum,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 Average of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  Average,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 BooleanCounters of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  BooleanCounters,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 RealTime of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  RealTime,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 StateMachine of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  StateMachine,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 Extremum of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  Extremum,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 ProjectionKey of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  ProjectionKey,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 ProjectionSource of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  ProjectionSource,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 TransformSource of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  TransformSource,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 TransformIndex of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  TransformIndex,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S04 Application of an earlier target is kept",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  Application,\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "S05 the counters of a sequence are cleared",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "\n  Application,\n]",
+     "new": "\n  Application,\n  SequenceCounter,\n]"
+    }
+   ]
+  },
+  {
+   "name": "S06 short transactions keep the state",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "        clear_state_of_earlier_targets_in_tx(\n          controller, tx, previous_manifest, next_manifest,\n        )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "S07 one transaction keeps the state",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "S08 the state is cleared before the account is read",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "  let rows_of_replaced = rows_of_replaced_computations_in_tx(\n    controller.storage(@kernel.Cap::mint()),\n    tx,\n    replaced_computations(\n      controller.storage(@kernel.Cap::mint()).table_map,\n      previous_manifest,\n      next_manifest,\n      rebuild_plan,\n    ),\n  )\n  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n",
+     "new": "  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n  let rows_of_replaced = rows_of_replaced_computations_in_tx(\n    controller.storage(@kernel.Cap::mint()),\n    tx,\n    replaced_computations(\n      controller.storage(@kernel.Cap::mint()).table_map,\n      previous_manifest,\n      next_manifest,\n      rebuild_plan,\n    ),\n  )\n"
+    }
+   ]
+  },
+  {
+   "name": "S09 the rows of the replaced computation stay",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "} else if rows_of_replaced.get(item.data_context) is Some(earlier) {",
+     "new": "} else if rows_of_replaced.get(item.data_context) is Some(earlier) && false {"
+    }
+   ]
+  },
+  {
+   "name": "S10 all rows of the record go",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "let by_id = @storage.MatchExp::Eq(\"id\", Text(id))",
+     "new": "let by_id = if id == \"\" { @storage.MatchExp::Eq(\"id\", Text(id)) } else { All }"
+    }
+   ]
+  },
+  {
+   "name": "S11 rows without an account do not stop the rebuild",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    if has_rows {",
+     "new": "    if has_rows && false {"
+    }
+   ]
+  },
+  {
+   "name": "S12 rows without an account are refused only in the run",
+   "edits": [
+    {
+     "file": "src/migration/diff_validation.mbt",
+     "old": "  require_account_of_replaced_rows(\n    controller, previous_manifest, next_manifest, rebuild_plan,\n  )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "S13 no row and no account is refused too",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    if has_rows {",
+     "new": "    if has_rows || true {"
+    }
+   ]
+  },
+  {
+   "name": "S14 a Transform of events is taken to keep an account",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "  c.computation_type == \"Transform\" &&\n  !c.is_event_based &&",
+     "new": "  c.computation_type == \"Transform\" &&"
+    }
+   ]
+  },
+  {
+   "name": "S16 an account kept under another id is taken for its own",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "!(earlier.id == c.id && keeps_account_of_rows(earlier))",
+     "new": "!keeps_account_of_rows(earlier)"
+    }
+   ]
+  },
+  {
+   "name": "S17 whatever was there under the same id has an account",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "!(earlier.id == c.id && keeps_account_of_rows(earlier))",
+     "new": "earlier.id != c.id"
+    }
+   ]
+  },
+  {
+   "name": "S18 the account is asked for when all rows go",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      !(c.target_kind == \"entity\" &&\n      new_identity.contains(table_map.resolve_base_entity_name(c.target_record))) &&\n",
+     "new": ""
+    },
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "  let new_identity = entities_of_new_identity(table_map, previous, next)\n",
+     "new": "  let _ = entities_of_new_identity(table_map, previous, next)\n"
+    }
+   ]
+  },
+  {
+   "name": "S19 a Transform a worker makes the rows of is taken to keep an account",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "  !c.is_async &&\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "S20 the account is asked for when nothing is made anew",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": ".any(item => item.computation_id == c.id && item.rebuild_output)",
+     "new": ".all(_item => true)"
+    }
+   ]
+  },
+  {
+   "name": "S21 a computation with an account whose rows are not made anew",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "  if keeps_account_of_rows(c) &&",
+     "new": "  if c.target_kind is (\"entity\" | \"relation\") &&"
+    }
+   ]
+  },
+  {
+   "name": "S22 no identity is ever new",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "earlier.get(e.name).unwrap_or(None) != e.identity_json",
+     "new": "false"
+    }
+   ]
+  },
+  {
+   "name": "S15 the columns of a target are compared in the order listed",
+   "edits": [
+    {
+     "file": "src/migration/manifest.mbt",
+     "old": "let dc = \"properties:\" + record + \":\" + sorted_props.join(\",\")",
+     "new": "let dc = \"properties:\" + record + \":\" + properties.join(\",\")"
+    }
+   ]
+  }
+ ]
+}

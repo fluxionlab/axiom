@@ -1,0 +1,5 @@
+# bash scripts/ci.sh on e86b4ba (working tree = e86b4ba src), summary lines
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 875, passed: 875, failed: 0.
+Total tests: 842, passed: 842, failed: 0.
+exit=0

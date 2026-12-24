@@ -1,0 +1,46 @@
+# Checks of the acceptance of the first part of batch A6, in a clean clone checked out at 168c6b7a. E is docs/write-surface-closure/evidence.
+$ git rev-parse 8efac751:src 168c6b7a:src
+07f98677871212c955a055e988a5ec92d8baa227
+07f98677871212c955a055e988a5ec92d8baa227
+$ bash E/cycle-30/regen.sh 168c6b7a <dir>
+population.md identical to the committed file; violations 0
+$ python3 -B E/cycle-54/lane-a/population/positions.py
+rows 73 errors 0
+$ python3 -B E/cycle-55/lane-a-acceptor/scripts/changed_rows.py 1b0c51a4 168c6b7a <the 16 rows>
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0
+15 rows from unclassified; HX-078 keeps its class and its earlier text ("basis kept")
+  the same without HX-122: not dispatched 1
+  the same with TR-093 added: dispatched but not changed 1: TR-093
+$ git diff 1b0c51a4 168c6b7a -- population.md
+the 16 rows, the new group of section 6, the counts, the rows of appendix H; unclassified 222 -> 207
+$ reached.py 8efac751; facts.sh 8efac751; consumers.py 8efac751 without the lines that write the .tsv
+each byte-identical to the committed output
+$ every file:line of the 16 grounds printed from 8efac751
+each is the line the ground says it is
+$ twins: the 16 new grounds with every file:line replaced by one mark, runs of marks joined, compared as text
+12 different texts: TR-088 = TR-089; TR-090 = TR-091; HX-062 = HX-073 = HX-079; the other 9 rows each alone
+$ unadjudicated.py, a copy whose mark takes 9b829e7 and 8efac75
+at 1b0c51a4: 315; at 168c6b7a: 299 (it counts HX-078 as done)
+$ storage-consumers.tsv written anew from 8efac751, then regen.sh WORKTREE (in the clone, put back)
+the five lines HX-052, TR-165 to TR-168 go; appendix H: HX-062, HX-073, HX-078, HX-079 to 不再裁定 (L1), HX-001 and HX-081 to M-03 末 (L2); violations 0
+$ grep of DatabaseDriver in every pkg.generated.mbti
+handed out without @kernel.Cap: the four set-up methods (runtime :884, :931, :942, :943); FaultInjectingDriver::inner gives back what was wrapped.
+Controller::driver and Controller::read_replica_driver take @kernel.Cap
+$ grep of EntityToTableMap in every pkg.generated.mbti
+handed out: the public field ERStorage.table_map (storage :255) and ComputationContext::table_map (runtime :250), which returns the same object
+(src/runtime/protocol.mbt:601-:605); neither takes @kernel.Cap
+$ grep of ComputationHandle in every pkg.generated.mbti
+ways to give the kernel a handle: the factories; register_declared_computation, and register_declared_handle of a ComputationRegistry given to
+Controller::new, which is the same way; register_computation, register_handle, Scheduler::new and new_with_schema take @kernel.Cap
+$ grep of notify_ and propagate_mutations in src/migration/*.mbt outside the tests
+0 lines: the simulation calls no RuntimeHook; its context is made without hooks (src/migration/recompute_executor.mbt:4067-:4075)
+$ reached.txt, the ten 'read' roots
+no statement; the text hits are catalog.mbt:634, :743, comparisons of index definitions; one transaction, of require_account_of_replaced_rows
+$ TR-128 in population.md at 168c6b7a
+由声明驱动的框架写, 不带前提, 不再裁定
+$ probes: probes/out-native.txt, probes/out-js.txt, lines as printed (SQLite and the isolated PostgreSQL on 127.0.0.1:55439)
+lockf -k <variants.lock> moon test --target native src/zz_c55s_test.mbt ; NODE_PATH=<worktree>/node_modules ... --target js ..., root package of the clone
+both: Total tests: 7, passed: 7, failed: 0 (they print, they do not assert); the lines of the two outputs are the same when sorted
+$ databases left behind: select count(*) from pg_database where datname like 'axiom_test_%c55s%'
+0
+Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.

@@ -588,6 +588,25 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn resolve_target_ids(
 }
 
 ///|
+/// Copies the SLA columns an interaction payload carries into `patch`: the fence
+/// when present, and the due time (null when absent).
+fn mf_patch_sla_from_payload(
+  patch : Map[String, @driver.SqlValue],
+  payload_obj : Map[String, Json],
+) -> Unit {
+  match payload_obj.get("sla_fence") {
+    Some(Json::Number(n, ..)) =>
+      patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
+    _ => ()
+  }
+  match payload_obj.get("sla_due_at") {
+    Some(Json::Number(n, ..)) =>
+      patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
+    _ => patch.set("sla_due_at", @driver.SqlValue::Null)
+  }
+}
+
+///|
 impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn compute_full(
   _self,
   _ctx,
@@ -655,6 +674,28 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
     Some(@driver.SqlValue::Text(s)) => s
     _ => self.spec.initial_state
   }
+  // The SLA columns are owned by this state machine (its spec declares them in
+  // `owned_properties`), so the SLA update is applied here, in the state the job
+  // is in, without a transition.
+  if iname == "UpdateFuzzJobSla" {
+    let sla_patch : Map[String, @driver.SqlValue] = Map([])
+    mf_patch_sla_from_payload(sla_patch, payload_obj)
+    let sla_events : Array[@storage.RecordMutationEvent] = []
+    return match
+      ctx.compare_and_set_owned(
+        "FuzzJob",
+        rid,
+        sla_patch,
+        sla_events,
+        expected_state=Some(
+          (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
+        ),
+      ) {
+      @storage.CasUpdateOutcome::Applied(_) =>
+        @runtime.ComputationOutput::Mutations
+      _ => @runtime.ComputationOutput::Skip
+    }
+  }
   let mut matched_tr : @core.RecordStateTransferSpec? = None
   for tr in self.spec.transfers {
     if tr.current != cur_state {
@@ -684,24 +725,30 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
         patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec(hs)))
       _ => ()
     }
+    // The interaction event stores its payload with `@secret` columns removed, so the
+    // secret travels as a tag, as for `RetryFuzzJob` below.
+    match payload_obj.get("secret_tag") {
+      Some(Json::String(tag)) =>
+        patch.set("secret_token", @driver.SqlValue::Text("tok-sec-" + tag))
+      _ => patch.set("secret_token", @driver.SqlValue::Text(""))
+    }
+    mf_patch_sla_from_payload(patch, payload_obj)
   } else if iname == "CreateFuzzJobRollback" {
     patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec("99.99")))
+    patch.set("secret_token", @driver.SqlValue::Text("rollback-secret-" + rid))
+    patch.set("sla_fence", @driver.SqlValue::Int(1L))
+    match payload_obj.get("sla_due_at") {
+      Some(Json::Number(n, ..)) =>
+        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
+      _ => patch.set("sla_due_at", @driver.SqlValue::Int(200_000L))
+    }
   } else if iname == "RetryFuzzJob" {
     match payload_obj.get("held_credits") {
       Some(Json::String(hs)) =>
         patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec(hs)))
       _ => ()
     }
-    match payload_obj.get("sla_fence") {
-      Some(Json::Number(n, ..)) =>
-        patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
-      _ => ()
-    }
-    match payload_obj.get("sla_due_at") {
-      Some(Json::Number(n, ..)) =>
-        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
-      _ => patch.set("sla_due_at", @driver.SqlValue::Null)
-    }
+    mf_patch_sla_from_payload(patch, payload_obj)
     match payload_obj.get("secret_tag") {
       Some(Json::String(tag)) =>
         patch.set("secret_token", @driver.SqlValue::Text("tok-retry-" + tag))
@@ -722,7 +769,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
   )
   match cas_res {
     @storage.CasUpdateOutcome::Applied(_) =>
-      @runtime.ComputationOutput::Mutations(out_events)
+      @runtime.ComputationOutput::Mutations
     _ => @runtime.ComputationOutput::Skip
   }
 }
@@ -955,6 +1002,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
   }
   let rsm_spec = @core.RecordStateMachineSpec::new(
     state_property="status",
+    owned_properties=["held_credits", "sla_fence", "sla_due_at", "secret_token"],
     states=all_job_states.map(fn(s) { @core.StateNodeSpec::new(s) }),
     initial_state="draft",
     transfers=rsm_transfers,
@@ -2409,27 +2457,12 @@ async fn run_managed_effects_fuzz_seed(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let secret_token = match ictx.payload.get("secret_token") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => ""
-    }
-    let sla_due_val = match ictx.payload.get("sla_due_at") {
-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
-      _ => @driver.SqlValue::Null
-    }
-    let sla_fence = match ictx.payload.get("sla_fence") {
-      Some(@driver.SqlValue::Int(n)) => n
-      _ => 0L
-    }
     let _ = actx.create_fact(
       "FuzzJob",
       Map([
         ("id", @driver.SqlValue::Text(id)),
         ("account_id", @driver.SqlValue::Text(account_id)),
         ("owner_note", @driver.SqlValue::Text(owner_note)),
-        ("secret_token", @driver.SqlValue::Text(secret_token)),
-        ("sla_due_at", sla_due_val),
-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
       ]),
     )
   }
@@ -2445,19 +2478,12 @@ async fn run_managed_effects_fuzz_seed(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let due_ms = match ictx.payload.get("sla_due_at") {
-      Some(@driver.SqlValue::Int(n)) => n
-      _ => 200_000L
-    }
     let _ = actx.create_fact(
       "FuzzJob",
       Map([
         ("id", @driver.SqlValue::Text(id)),
         ("account_id", @driver.SqlValue::Text(account_id)),
         ("owner_note", @driver.SqlValue::Text("rollback-note-" + id)),
-        ("secret_token", @driver.SqlValue::Text("rollback-secret-" + id)),
-        ("sla_due_at", @driver.SqlValue::Int(due_ms)),
-        ("sla_fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   })
@@ -2476,28 +2502,8 @@ async fn run_managed_effects_fuzz_seed(
   controller.register_action("RetryFuzzJob", fn(_actx, _ictx) { () })
   controller.register_action("CancelFuzzJobDirect", fn(_actx, _ictx) { () })
 
-  controller.register_action("UpdateFuzzJobSla", async fn(actx, ictx) {
-    let id = match ictx.payload.get("id") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => ""
-    }
-    let sla_due_val = match ictx.payload.get("sla_due_at") {
-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
-      _ => @driver.SqlValue::Null
-    }
-    let sla_fence = match ictx.payload.get("sla_fence") {
-      Some(@driver.SqlValue::Int(n)) => n
-      _ => 0L
-    }
-    let _ = actx.update_fact(
-      "FuzzJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-      Map([
-        ("sla_due_at", sla_due_val),
-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
-      ]),
-    )
-  })
+  // The SLA columns are owned by `FuzzJobRsmHandle`, which applies the update.
+  controller.register_action("UpdateFuzzJobSla", fn(_actx, _ictx) { () })
 
   controller.register_action("DeleteFuzzJob", async fn(actx, ictx) {
     let id = match ictx.payload.get("id") {
@@ -2552,7 +2558,9 @@ async fn run_managed_effects_fuzz_seed(
     sync_new_ids(step, op_label)
 
     // 1. Reconcile FuzzAccount rows (including downstream Summation `total_held`)
-    let db_accounts = controller.storage.find(driver, "FuzzAccount")
+    let db_accounts = controller
+      .storage(@kernel.Cap::mint())
+      .find(driver, "FuzzAccount")
     if db_accounts.length() != oracle.accounts.length() {
       mf_fail(
         db_label,
@@ -2620,7 +2628,9 @@ async fn run_managed_effects_fuzz_seed(
     }
 
     // 2. Reconcile FuzzJob rows field-by-field
-    let db_jobs = controller.storage.find(driver, "FuzzJob")
+    let db_jobs = controller
+      .storage(@kernel.Cap::mint())
+      .find(driver, "FuzzJob")
     if db_jobs.length() != oracle.jobs.length() {
       mf_fail(
         db_label,
@@ -2972,12 +2982,8 @@ async fn run_managed_effects_fuzz_seed(
       let jid = "j" + next_job_seq.to_string()
       let aid = if rng.chance(1, 2) { "acc-1" } else { "acc-10" }
       let note = "note-" + aid + "-" + jid
-      let sec = "tok-sec-" +
-        seed.to_string() +
-        "-" +
-        jid +
-        "-s" +
-        step.to_string()
+      let sec_tag = seed.to_string() + "-" + jid + "-s" + step.to_string()
+      let sec = "tok-sec-" + sec_tag
       let is_queued = !has_jobs || rng.chance(3, 4)
       let status = if is_queued { "queued" } else { "draft" }
       let held_str = rng.pick(credit_choices)
@@ -2991,7 +2997,7 @@ async fn run_managed_effects_fuzz_seed(
         ("id", @driver.SqlValue::Text(jid)),
         ("account_id", @driver.SqlValue::Text(aid)),
         ("owner_note", @driver.SqlValue::Text(note)),
-        ("secret_token", @driver.SqlValue::Text(sec)),
+        ("secret_tag", @driver.SqlValue::Text(sec_tag)),
         ("held_credits", @driver.SqlValue::Text(held_str)),
         ("sla_fence", @driver.SqlValue::Int(sla_fence)),
       ])
@@ -4002,11 +4008,13 @@ async fn run_managed_effects_fuzz_seed(
   }
 
   // Verify `acc-10` account & `total_held` remained 100% intact after `acc-1` erasure/pseudonymization
-  let acc10_opt = controller.storage.find_one(
-    driver,
-    "FuzzAccount",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc-10")),
-  )
+  let acc10_opt = controller
+    .storage(@kernel.Cap::mint())
+    .find_one(
+      driver,
+      "FuzzAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc-10")),
+    )
   match acc10_opt {
     Some(rec) =>
       if mf_field_str(rec, "email") != "acc-10@fuzz.test" ||

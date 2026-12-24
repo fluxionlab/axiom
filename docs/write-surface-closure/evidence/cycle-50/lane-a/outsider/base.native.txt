@@ -1,0 +1,16 @@
+# rev b3fda4d (before the step), target native
+=== E1 handle returns Mutations with an event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E2 async compute returns SyncMutations with an event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E3 async_return returns Mutations with an event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E4 batch method returns an array of events (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E5 state callback returns an array of events (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1 write only through dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2 read through the handle in a hook (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== R rows written by an outside handle, run; exit 0
+    R mutations: Log rows 1, counted downstream Some(Int(1))
+    R skip: Log rows 2, counted downstream Some(Int(1))
+    R fallback: Log rows 3, counted downstream Some(Int(1))
+    R async: Log rows 4, counted downstream Some(Int(1))
+    R changed-then-skip: Log rows 5, counted downstream Some(Int(1))
+    Total tests: 1, passed: 1, failed: 0.
+compile cases 7 failures 0

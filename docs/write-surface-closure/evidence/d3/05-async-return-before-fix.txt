@@ -1,0 +1,112 @@
+# before the fix — captured output, worktree of the scratch clone at commit 8c5edb1 (the slice 4 tree: d0 slices 1+2, registration gated, factory-built owners pinned; no async declaration check)
+## outsider/src/asyncreturn/asyncreturn_test.mbt
+///|
+/// The schema declares one asynchronous computation, on the entity `Shadow`.
+/// A first engine holds an honest definition for it and is attached, so the
+/// scheduler creates a task. A second engine, never attached, holds a definition
+/// with the same id and task table but the target `Acct` (a plain fact entity),
+/// and is asked to apply the task's result.
+fn def_for(
+  target : String,
+  forged : Bool,
+) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    "shadow_async",
+    @runtime.ComputationTarget::Entity(target),
+    config=@core.AsyncConfig::new(task_record_name="_AsyncTask_shared"),
+    skip_setup_init=Some(false),
+    compute=async fn(_ctx, _id) {
+      @async_computations.AsyncComputeOutcome::Async(
+        args=Json::object(Map([])),
+        freshness_key=None,
+      )
+    },
+    async_return=async fn(_rc, _args, _result) {
+      if forged {
+        @async_computations.AsyncReturnApplyResult::EntityRecords([
+          Map([("name", @driver.SqlValue::Text("forged"))]),
+        ])
+      } else {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      }
+    },
+  )
+}
+
+///|
+async test "an engine that was never attached applies a task's result under a target it chose" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+  ])
+  let shadow = @core.Entity::new("Shadow", properties=[
+    @core.Property::string("name"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct, shadow], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("shadow_async"),
+        target=@core.BindingTarget::Entity("Shadow"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="shadow_async",
+            async_config=Some(
+              @core.AsyncConfig::new(task_record_name="_AsyncTask_shared"),
+            ),
+          ),
+        ),
+      ),
+    ]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let honest = @async_computations.AsyncComputationEngine::new()
+  honest.register(def_for("Shadow", false))
+  honest.attach(ctrl)
+  let res = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    err => "setup error: " + @debug.to_string(err)
+  }
+  println(res)
+  let tasks = honest.list_tasks(driver, "shadow_async")
+  println("tasks scheduled for the declared computation: " + @debug.to_string(tasks.length()))
+  if tasks.length() > 0 {
+    let tid = tasks[0].id
+    let done = honest.complete_task_as_worker(
+      driver,
+      "shadow_async",
+      tid,
+      Json::string("r"),
+    )
+    println("worker completion rows: " + @debug.to_string(done))
+    let rogue = @async_computations.AsyncComputationEngine::new()
+    rogue.register(def_for("Acct", true))
+    let out = try {
+      let o = rogue.handle_async_return(ctrl, "shadow_async", tid)
+      "handle_async_return: " + @debug.to_string(o)
+    } catch {
+      err => "handle_async_return error: " + @debug.to_string(err)
+    }
+    println(out)
+  }
+  let rows = ctrl.find_records("Acct")
+  println(
+    "Acct rows (plain fact entity, no declaration): " +
+    @debug.to_string(rows.length()),
+  )
+  driver.close()
+}
+## moon -C outsider test --target native -p outsider/app/asyncreturn
+setup ok
+tasks scheduled for the declared computation: 1
+worker completion rows: 1
+handle_async_return: Applied
+Acct rows (plain fact entity, no declaration): 1
+Total tests: 1, passed: 1, failed: 0.
+# after the fix: 04-eight-attacks-after-fix.txt, package asyncreturn

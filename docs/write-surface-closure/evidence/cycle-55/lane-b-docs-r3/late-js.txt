@@ -1,0 +1,512 @@
+## A only the declarations: a baseline
+  asked: computation hits; computation kept; computation pair; computation sent; computation notes; computation phase; computation tally; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  baseline made
+  setup: Some(Exact)
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  at the start, items: 2 rows, same
+  at the start, notes: 3 rows, same
+  at the start, values and state: 16 rows, same
+  at the start, timers: 4 rows, same
+  upgraded
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  new
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  after more, items: 3 rows, same
+  after more, notes: 6 rows, same
+  after more, values and state: 22 rows, same
+  after more, timers: 6 rows, same
+items
+  [ Text("i1"), Int(3), Int(103), Text("four"), Int(3), Int(3), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i2"), Int(3), Int(102), Text("three"), Int(2), Int(2), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i3"), Int(3), Int(1), Text("two"), Int(1), Int(1), Null, Null, Null, Null, Int(6500), ]
+notes
+  [Text("i1"), Int(1)]
+  [Text("i1"), Int(2)]
+  [Text("i2"), Int(3)]
+  [Text("i1"), Int(4)]
+  [Text("i2"), Int(5)]
+  [Text("i3"), Int(6)]
+values and state
+  [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:5:notes:1:notes"), Int(6), Null, Null]
+  [Text("__axiom_state__:app:5:tally:1:tally"), Int(6), Null, Null]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i1"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i2"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i3"), Int(1), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i1"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i2"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i3"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i1"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i2"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i3"), Int(7500), Null, Null, ]
+  [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Null, Text("four")]
+  [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Null, Text("three")]
+  [Text("__axiom_state__:sm:5:phase:1:i3"), Null, Null, Text("two")]
+  [Text("tally"), Int(6), Null, Null]
+  [Text("total"), Int(3), Null, Null]
+timers
+  [ Text("computation_timer:4:hits:1:4:late:1:i1"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i2"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i3"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i1"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i2"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i3"), Text("pending"), Int(7500), ]
+## B other changes too: a baseline of the declarations, then a migration
+  asked: computation hits; computation kept; computation pair; computation sent; computation notes; computation phase; computation tally; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  baseline made
+  setup: ManifestMismatch
+  asked: computation global:fresh; computation global:total
+  migrated; setup: Some(Exact)
+  setup: Some(Exact)
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  at the start, items: 2 rows, same
+  at the start, notes: 3 rows, same
+  at the start, values and state: 17 rows, same
+  at the start, timers: 4 rows, same
+  upgraded
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  new
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  after more, items: 3 rows, same
+  after more, notes: 6 rows, same
+  after more, values and state: 23 rows, same
+  after more, timers: 6 rows, same
+items
+  [ Text("i1"), Float(3), Int(103), Text("four"), Int(3), Int(3), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i2"), Float(3), Int(102), Text("three"), Int(2), Int(2), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i3"), Float(3), Int(1), Text("two"), Int(1), Int(1), Null, Null, Null, Null, Int(6500), ]
+notes
+  [Text("i1"), Int(1)]
+  [Text("i1"), Int(2)]
+  [Text("i2"), Int(3)]
+  [Text("i1"), Int(4)]
+  [Text("i2"), Int(5)]
+  [Text("i3"), Int(6)]
+values and state
+  [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:5:notes:1:notes"), Int(6), Null, Null]
+  [Text("__axiom_state__:app:5:tally:1:tally"), Int(6), Null, Null]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i1"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i2"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i3"), Int(1), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i1"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i2"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i3"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i1"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i2"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i3"), Int(7500), Null, Null, ]
+  [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Null, Text("four")]
+  [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Null, Text("three")]
+  [Text("__axiom_state__:sm:5:phase:1:i3"), Null, Null, Text("two")]
+  [Text("fresh"), Int(3), Null, Null]
+  [Text("tally"), Int(6), Null, Null]
+  [Text("total"), Int(3), Null, Null]
+timers
+  [ Text("computation_timer:4:hits:1:4:late:1:i1"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i2"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i3"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i1"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i2"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i3"), Text("pending"), Int(7500), ]
+## C the baseline is given all changes at once
+  asked: computation hits; computation kept; computation pair; computation sent; computation notes; computation phase; computation tally; computation global:fresh; computation global:total; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  baseline refused: SchemaSuperset( declared_model_hash="93402baca8eb62640f131033bb4a70fa0c4150ecd974406b8e4e2c7ed60eb7b1", accepted_model_hash="", manifest_mode=Exact, violations=[ { kind: IncompatibleColumnType, table_name: Some("Item"), column_name: Some("size"), logical_path: Some("Item.size"), record_names: [], declared_type: Some("REAL"), expected_type: Some("REAL"), actual_type: Some("INTEGER"), change_kind: None, declared_physical_path: None, database_physical_path: None, constraint_status: None, constraint_kind: None, physical_name: None, constraint_name: None, record_name: None, reason: "column \"Item\".\"size\" (Item.size) has catalog type INTEGER; declared REAL (expected catalog form REAL)", }, { kind: MissingColumn, table_name: Some("Item"), column_name: Some("extra"), logical_path: Some("Item.extra"), record_names: [], declared_type: Some("TEXT"), expected_type: None, actual_type: None, change_kind: None, declared_physical_path: None, database_physical_path: None, constraint_status: None, constraint_kind: None, physical_name: None, constraint_name: None, record_name: None, reason: "missing column \"Item\".\"extra\" (Item.extra), declared TEXT", }, { kind: MissingTable, table_name: Some("Added"), column_name: None, logical_path: None, record_names: ["Added"], declared_type: None, expected_type: None, actual_type: None, change_kind: None, declared_physical_path: None, database_physical_path: None, constraint_status: None, constraint_kind: None, physical_name: None, constraint_name: None, record_name: None, reason: "missing table \"Added\" (records: Added)", }, ], message="Database schema is not a superset of the declared model (declared=93402baca8eb62640f131033bb4a70fa0c4150ecd974406b8e4e2c7ed60eb7b1, database=<no-manifest>, manifestMode=exact, violations=3): column \"Item\".\"size\" (Item.size) has catalog type INTEGER; declared REAL (expected catalog form REAL); missing column \"Item\".\"extra\" (Item.extra), declared TEXT; missing table \"Added\" (records: Added)", )
+## C a new version is among them
+  asked: computation hits; computation kept; computation pair; computation sent; computation notes; computation phase; computation tally; computation global:total; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  baseline made
+  setup: Some(Exact), total [Int(99)]
+## D the other changes first, by a migration, then the baseline
+  asked: computation kept; computation global:fresh; computation global:total; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  asked: computation hits; computation pair; computation sent; computation notes; computation phase; computation tally; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:zz,note
+  baseline made
+  setup: Some(Exact)
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  at the start, items: 2 rows, same
+  at the start, notes: 3 rows, same
+  at the start, values and state: 17 rows, same
+  at the start, timers: 4 rows, same
+  upgraded
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  new
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  after more, items: 3 rows, same
+  after more, notes: 6 rows, same
+  after more, values and state: 23 rows, same
+  after more, timers: 6 rows, same
+items
+  [ Text("i1"), Float(3), Int(103), Text("four"), Int(3), Int(3), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i2"), Float(3), Int(102), Text("three"), Int(2), Int(2), Text("sent"), Text("sent"), Text("sent"), Text("sent"), Int(6500), ]
+  [ Text("i3"), Float(3), Int(1), Text("two"), Int(1), Int(1), Null, Null, Null, Null, Int(6500), ]
+notes
+  [Text("i1"), Int(1)]
+  [Text("i1"), Int(2)]
+  [Text("i2"), Int(3)]
+  [Text("i1"), Int(4)]
+  [Text("i2"), Int(5)]
+  [Text("i3"), Int(6)]
+values and state
+  [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102), Null, Null]
+  [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2), Null, Null]
+  [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1), Null, Null]
+  [Text("__axiom_state__:app:5:notes:1:notes"), Int(6), Null, Null]
+  [Text("__axiom_state__:app:5:tally:1:tally"), Int(6), Null, Null]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i1"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i2"), Int(2), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:3:gen:i3"), Int(1), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i1"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i2"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:last:i3"), Int(6500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i1"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i2"), Int(7500), Null, Null, ]
+  [ Text("__axiom_state__:rt:9:Item.seen:2:4:next:i3"), Int(7500), Null, Null, ]
+  [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Null, Text("four")]
+  [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Null, Text("three")]
+  [Text("__axiom_state__:sm:5:phase:1:i3"), Null, Null, Text("two")]
+  [Text("fresh"), Int(3), Null, Null]
+  [Text("tally"), Int(6), Null, Null]
+  [Text("total"), Int(3), Null, Null]
+timers
+  [ Text("computation_timer:4:hits:1:4:late:1:i1"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i2"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:4:hits:1:4:late:1:i3"), Text("pending"), Int(6200), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i1"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i2"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:9:Item.seen:0:1:i3"), Text("pending"), Int(7500), ]
+## E no baseline, hits: state-only, as listed
+  asked: computation hits; computation kept; takeover hits; completion properties:Item:nb,name
+  refused: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for hits")
+  state and timers false: [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2), Null] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1), Null] -> [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2), Null] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1), Null]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, hits: state-only, existing values kept
+  asked: computation hits; computation kept; takeover hits; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2), Null] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1), Null] -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, hits: changed, as listed
+  asked: computation hits; computation kept; takeover hits; completion properties:Item:nb,name
+  compute_full called
+  compute_full called
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2), Null] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1), Null] -> 
+  items [Null, Text("three"), Int(2), Int(2)] [Null, Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, phase: state-only, as listed
+  asked: computation kept; computation phase; takeover phase; rebuild Item.phase; completion properties:Item:nb,name
+  refused: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for phase")
+  state and timers false: [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Text("three")] [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Text("two")] -> [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Text("three")] [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Text("two")]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, phase: state-only, existing values kept
+  asked: computation kept; computation phase; takeover phase; rebuild Item.phase; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Text("three")] [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Text("two")] -> [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Text("three")] [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Text("two")]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, phase: changed, as listed
+  asked: computation kept; computation phase; takeover phase; rebuild Item.phase; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:sm:5:phase:1:i1"), Null, Text("three")] [Text("__axiom_state__:sm:5:phase:1:i2"), Null, Text("two")] -> 
+  items [Int(2), Null, Int(2), Int(2)] [Int(1), Null, Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, pair: state-only, as listed
+  asked: computation kept; computation pair; takeover pair; completion properties:Item:nb,name
+  refused: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for pair")
+  state and timers false: [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2), Null] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1), Null] -> [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2), Null] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1), Null]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, pair: state-only, existing values kept
+  asked: computation kept; computation pair; takeover pair; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2), Null] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1), Null] -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, pair: changed, as listed
+  asked: computation kept; computation pair; takeover pair; completion properties:Item:nb,name
+  compute_full called
+  compute_full called
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2), Null] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1), Null] -> 
+  items [Int(2), Text("three"), Null, Null] [Int(1), Text("two"), Null, Null]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, tally: state-only, as listed
+  asked: computation kept; computation tally; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:5:tally:1:tally"), Int(3), Null] -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, tally: state-only, existing values kept
+  asked: computation kept; computation tally; completion properties:Item:nb,name
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:5:tally:1:tally"), Int(3), Null] -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, tally: changed, as listed
+  asked: computation kept; computation tally; completion properties:Item:nb,name
+  compute_full called
+  migrated; setup: Some(Exact)
+  state and timers true: [Text("__axiom_state__:app:5:tally:1:tally"), Int(3), Null] -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, notes: state-only, as listed
+  compute_full called
+  asked: computation kept; computation notes; takeover notes; delete 3 of entity:Note; completion properties:Item:nb,name
+  compute_full called
+  refused: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for notes")
+  state and timers false: [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null] -> [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, notes: state-only, existing values kept
+  compute_full called
+  asked: computation kept; computation notes; takeover notes; delete 3 of entity:Note; completion properties:Item:nb,name
+  compute_full called
+  refused: InvalidApprovedDiff(message="Computation takeover strategy 'takeover-preserve-existing' is only supported for property/properties targets: entity:Note")
+  state and timers false: [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null] -> [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, notes: changed, as listed
+  compute_full called
+  asked: computation kept; computation notes; takeover notes; delete 3 of entity:Note; completion properties:Item:nb,name
+  compute_full called
+  compute_full called
+  refused: UnrebuildableComputation( data_context="entity:Note", computation_id="notes", reason="entity/relation computed output 'entity:Note' requires a data-based Transform or an approved event-rebuild-handler", )
+  state and timers false: [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null] -> [Text("__axiom_state__:app:5:notes:1:notes"), Int(3), Null]
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, sent: state-only, as listed
+  asked: computation kept; computation sent; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  refused: InvalidApprovedDiff(message="Computation takeover requires an approved 'changed' computation decision for sent")
+  state and timers false:  -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(1), Text("success")] [Int(2), Text("pending")]
+## E no baseline, sent: state-only, existing values kept
+  asked: computation kept; computation sent; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  migrated; setup: Some(Exact)
+  state and timers true:  -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks [Int(2), Text("pending")] [Int(1), Text("success")]
+## E no baseline, sent: changed, as listed
+  asked: computation kept; computation sent; takeover sent; completion properties:Item:nb,name; completion properties:Item:zz,note
+  migrated; setup: Some(Exact)
+  state and timers true:  -> 
+  items [Int(2), Text("three"), Int(2), Int(2)] [Int(1), Text("two"), Int(1), Int(1)]
+  tasks 
+## G a baseline without a declaration there was
+  asked: computation hits; computation pair; computation sent; computation notes; computation phase; computation tally; takeover hits; takeover phase; takeover notes; rebuild Item.phase; delete 3 of entity:Note; takeover pair; takeover sent; completion properties:Item:zz,note
+  baseline made
+  setup: Some(Exact)
+## F hits changed
+  asked: computation hits
+  compute_full called
+  compute_full called
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F hits unchanged
+  asked: computation hits
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F hits state-only
+  asked: computation hits
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F pair changed
+  asked: computation pair
+  compute_full called
+  compute_full called
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F pair unchanged
+  asked: computation pair
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F pair state-only
+  asked: computation pair
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F tally changed
+  asked: computation tally
+  compute_full called
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F tally unchanged
+  asked: computation tally
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F tally state-only
+  asked: computation tally
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F notes changed
+  compute_full called
+  asked: computation notes
+  compute_full called
+  compute_full called
+  refused: UnrebuildableComputation( data_context="entity:Note", computation_id="notes", reason="entity/relation computed output 'entity:Note' requires a data-based Transform or an approved event-rebuild-handler", )
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+## F notes unchanged
+  compute_full called
+  asked: computation notes
+  compute_full called
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+## F notes state-only
+  compute_full called
+  asked: computation notes
+  compute_full called
+  migrated; setup: Some(Exact)
+  migrated: [Int(2), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(2)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(3)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(3)] [Text("tally"), Int(3)]
+  sent, task 1: Applied
+  sent, task 2: Applied
+  kept, task 1: Applied
+  kept, task 2: Applied
+  timers handled: 4
+  compute_full called
+  compute_full called
+  later: [Int(103), Int(3), Int(3)] [Int(102), Int(2), Int(2)] [Int(1), Int(1), Int(1)] notes [Text("i1"), Int(1)] [Text("i1"), Int(2)] [Text("i2"), Int(3)] [Text("i1"), Int(4)] [Text("i2"), Int(5)] [Text("i3"), Int(6)] state [Text("__axiom_state__:app:4:hits:1:hits_i1"), Int(103)] [Text("__axiom_state__:app:4:hits:1:hits_i2"), Int(102)] [Text("__axiom_state__:app:4:hits:1:hits_i3"), Int(1)] [Text("__axiom_state__:app:4:pair:1:pair_i1"), Int(3)] [Text("__axiom_state__:app:4:pair:1:pair_i2"), Int(2)] [Text("__axiom_state__:app:4:pair:1:pair_i3"), Int(1)] [Text("__axiom_state__:app:5:notes:1:notes"), Int(6)] [Text("__axiom_state__:app:5:tally:1:tally"), Int(6)] [Text("tally"), Int(6)]
+Total tests: 7, passed: 7, failed: 0.

@@ -1,0 +1,25 @@
+# rounds.py: the three files, five rounds without and five with 32 busy loops. The two failures of every round are the two tests of the mapping file that compare what both databases gave
+round 1 native loops 0 load 5.1 Total tests: 15, passed: 13, failed: 2. 3 s
+round 1 js loops 0 load 5.1 Total tests: 16, passed: 14, failed: 2. 3 s
+round 2 native loops 0 load 4.9 Total tests: 15, passed: 13, failed: 2. 2 s
+round 2 js loops 0 load 4.9 Total tests: 16, passed: 14, failed: 2. 3 s
+round 3 native loops 0 load 4.9 Total tests: 15, passed: 13, failed: 2. 2 s
+round 3 js loops 0 load 4.9 Total tests: 16, passed: 14, failed: 2. 3 s
+round 4 native loops 0 load 5.0 Total tests: 15, passed: 13, failed: 2. 2 s
+round 4 js loops 0 load 5.1 Total tests: 16, passed: 14, failed: 2. 3 s
+round 5 native loops 0 load 5.1 Total tests: 15, passed: 13, failed: 2. 2 s
+round 5 js loops 0 load 5.3 Total tests: 16, passed: 14, failed: 2. 3 s
+loops ended True
+round 1 native loops 32 load 9.1 Total tests: 15, passed: 13, failed: 2. 3 s
+round 1 js loops 32 load 12.7 Total tests: 16, passed: 14, failed: 2. 3 s
+round 2 native loops 32 load 12.7 Total tests: 15, passed: 13, failed: 2. 3 s
+round 2 js loops 32 load 14.5 Total tests: 16, passed: 14, failed: 2. 3 s
+round 3 native loops 32 load 14.5 Total tests: 15, passed: 13, failed: 2. 3 s
+round 3 js loops 32 load 17.2 Total tests: 16, passed: 14, failed: 2. 3 s
+round 4 native loops 32 load 17.2 Total tests: 15, passed: 13, failed: 2. 3 s
+round 4 js loops 32 load 19.5 Total tests: 16, passed: 14, failed: 2. 3 s
+round 5 native loops 32 load 19.5 Total tests: 15, passed: 13, failed: 2. 3 s
+round 5 js loops 32 load 22.0 Total tests: 16, passed: 14, failed: 2. 3 s
+loops ended True
+# all other failures:
+none

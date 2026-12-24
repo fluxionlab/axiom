@@ -1,0 +1,43 @@
+# tree: src/ of 0a81e35, docs/ of cf20b1c; run: bash conditions.sh PostCommitContext ManagedRuntime
+## PostCommitContext
+### (1) .mbti lines naming PostCommitContext, other than its own methods, impls and declaration
+src/pkg.generated.mbti:845:pub using @runtime {type PostCommitContext}
+src/runtime/pkg.generated.mbti:422:pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+### (2) public methods of PostCommitContext and their population rows
+PostCommitContext::aggregate -> NO ROW
+PostCommitContext::count -> NO ROW
+PostCommitContext::dispatch ->  TR-142 | 交互之内的写（属第 2、3 项） 
+PostCommitContext::dispatch_event_source ->  TR-143 | 由声明驱动的框架写 
+PostCommitContext::erase_subject ->  TR-144 | 由声明驱动的框架写 
+PostCommitContext::find_one -> NO ROW
+PostCommitContext::find_page -> NO ROW
+PostCommitContext::find_records -> NO ROW
+PostCommitContext::find_relations -> NO ROW
+PostCommitContext::get_global_value -> NO ROW
+PostCommitContext::hydrate_lookups -> NO ROW
+PostCommitContext::now_ms -> NO ROW
+## ManagedRuntime
+### (1) .mbti lines naming ManagedRuntime, other than its own methods, impls and declaration
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
+### (2) public methods of ManagedRuntime and their population rows
+ManagedRuntime::aggregate -> NO ROW
+ManagedRuntime::close -> NO ROW
+ManagedRuntime::count -> NO ROW
+ManagedRuntime::create_fact ->  TR-002 | 本项关闭（处置：删除） 
+ManagedRuntime::create_facts_batch ->  TR-003 | 本项关闭（处置：删除） 
+ManagedRuntime::decode_entity_patch_json -> NO ROW
+ManagedRuntime::decode_interaction_payload_json -> NO ROW
+ManagedRuntime::dispatch ->  TR-004 | 交互之内的写（属第 2、3 项） 
+ManagedRuntime::dispatch_internal ->  TR-005 | 交互之内的写（属第 2、3 项） 
+ManagedRuntime::drain_due_triggers ->  TR-006 | 未归类 
+ManagedRuntime::encode_record_json -> NO ROW
+ManagedRuntime::find_one -> NO ROW
+ManagedRuntime::find_page -> NO ROW
+ManagedRuntime::find_records -> NO ROW
+ManagedRuntime::find_relations -> NO ROW
+ManagedRuntime::get_global_value -> NO ROW
+ManagedRuntime::hydrate_lookups -> NO ROW
+ManagedRuntime::new_worker ->  HX-091 | 未归类 
+ManagedRuntime::now_ms -> NO ROW
+ManagedRuntime::settle_external_process -> NO ROW
+ManagedRuntime::setup ->  TR-001 | 由声明驱动的框架写 

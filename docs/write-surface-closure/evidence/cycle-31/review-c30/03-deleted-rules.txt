@@ -1,0 +1,13 @@
+$ git log --oneline -S"只交出句柄、自身不到达写汇点的行" -- docs/write-surface-closure/write-surface-closure.md
+b4ded18 docs(write-surface-closure): run-time review c20, second commit — P1 defined by 
+bb4deb1 docs(write-surface-closure): run-time review c10 — continue; derive sink and han
+$ git log --oneline -S"对象一栏怎样算穷尽" -- (same file)
+b4ded18 docs(write-surface-closure): run-time review c20, second commit — P1 defined by 
+92d91e3 docs(write-surface-closure): cycle 20 acceptance — step 7 second rework accepted
+a961aba docs(write-surface-closure): run-time review c18 — continue with a second step 7
+$ git show b4ded18 -- design | grep "^-" (first chars of deleted lines of the block)
+-  **保留行的写集按存储方法实际写入的对象�
+-    - **引用的写法（复评 c18）。** 生命周期�
+-  **只交出句柄、自身不到达写汇点的行**，�
+$ cmp <restored block in this revision> <review-c20 snapshot lines 180-202>
+VERBATIM

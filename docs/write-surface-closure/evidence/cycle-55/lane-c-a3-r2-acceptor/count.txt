@@ -1,0 +1,5 @@
+00293eaf: not counted: done 394, carried 8, closing 104, rule 3, later 0 unadjudicated-m04-rows: 48 
+HX-254 without class and basis: not counted: done 393, carried 8, closing 104, rule 3, later 0 unadjudicated-m04-rows: 49 
+the row of HX-270 taken out (only the climb can see this): not counted: done 393, carried 8, closing 104, rule 3, later 0 unadjudicated-m04-rows: 48 
+of them a row of neither population.md nor population-additions.md (same package and name): 1
+without the change: of them a row of neither population.md nor population-additions.md (same package and name): 0

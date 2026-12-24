@@ -1,0 +1,212 @@
+## n1-cited-declaration-body
+edit: one statement added to the body of Controller::execute_dispatch_attempt_in_tx_inner (cited, not a row of its own)
+沿用 16 (main run: 36)
+沿用 -> 重裁: 20: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 20: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-056	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-002	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-003	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-098	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-099	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-102	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-103	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-104	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-105	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-106	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-107	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-108	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-109	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-110	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-133	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-134	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-136	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-137	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-138	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-139	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+
+## n2-cited-declaration-body
+edit: one statement added to the body of Controller::new
+沿用 13 (main run: 36)
+沿用 -> 重裁: 23: HX-056 HX-116 HX-119 HX-125 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 23: HX-056 HX-116 HX-119 HX-125 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-056	differs:src/runtime{fn Controller::new}
+  HX-116	differs:src/runtime{fn Controller::new}
+  HX-119	differs:src/runtime{fn Controller::new}
+  HX-125	differs:src/runtime{fn Controller::new}
+  TR-002	differs:src/runtime{fn Controller::new}
+  TR-003	differs:src/runtime{fn Controller::new}
+  TR-098	differs:src/runtime{fn Controller::new}
+  TR-099	differs:src/runtime{fn Controller::new}
+  TR-102	differs:src/runtime{fn Controller::new}
+  TR-103	differs:src/runtime{fn Controller::new}
+  TR-104	differs:src/runtime{fn Controller::new}
+  TR-105	differs:src/runtime{fn Controller::new}
+  TR-106	differs:src/runtime{fn Controller::new}
+  TR-107	differs:src/runtime{fn Controller::new}
+  TR-108	differs:src/runtime{fn Controller::new}
+  TR-109	differs:src/runtime{fn Controller::new}
+  TR-110	differs:src/runtime{fn Controller::new}
+  TR-133	differs:src/runtime{fn Controller::new}
+  TR-134	differs:src/runtime{fn Controller::new}
+  TR-136	differs:src/runtime{fn Controller::new}
+  TR-137	differs:src/runtime{fn Controller::new}
+  TR-138	differs:src/runtime{fn Controller::new}
+  TR-139	differs:src/runtime{fn Controller::new}
+
+## n3-own-declaration-body
+edit: one statement added to the body of Controller::create_fact (TR-133)
+沿用 34 (main run: 36)
+沿用 -> 重裁: 2: TR-002 TR-133
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 2: TR-002 TR-133
+RESULT: as expected
+  TR-002	differs:src/runtime{fn Controller::create_fact}
+  TR-133	differs:src/runtime{fn Controller::create_fact}
+
+## n4-row-cited-by-id
+edit: one statement added to the body of StorageTransactionScope::create_fact (TR-109)
+沿用 34 (main run: 36)
+沿用 -> 重裁: 2: HX-060 TR-109
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 2: HX-060 TR-109
+RESULT: as expected
+  HX-060	differs:src/runtime{fn StorageTransactionScope::create_fact}
+  TR-109	differs:src/runtime{fn StorageTransactionScope::create_fact}
+
+## n5-cited-interface-item
+edit: one parameter added to the interface line of Controller::new
+沿用 15 (main run: 36)
+沿用 -> 重裁: 21: HX-056 HX-125 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 21: HX-056 HX-125 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-056	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  HX-125	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-002	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-003	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-098	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-099	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-102	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-103	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-104	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-105	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-106	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-107	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-108	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-109	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-110	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-133	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-134	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-136	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-137	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-138	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-139	premise-differs:C04[(viii)-1] ; differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+
+## n8-guard-cited-by-section
+edit: one statement added to the body of DerivedFieldGuard::check_write, which no row cell cites; it is cited by (viii)-1 (c)
+沿用 16 (main run: 36)
+沿用 -> 重裁: 20: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 20: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-056	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-002	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-003	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-098	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-099	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-102	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-103	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-104	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-105	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-106	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-107	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-108	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-109	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-110	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-133	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-134	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-136	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-137	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-138	differs:src/runtime{fn DerivedFieldGuard::check_write}
+  TR-139	differs:src/runtime{fn DerivedFieldGuard::check_write}
+
+## n9-helper-cited-by-section-and-cells
+edit: one statement added to the body of hnsw_iterative_scan_sql (private), cited by (viii)-8 (b) and by 依据 cells
+沿用 30 (main run: 36)
+沿用 -> 重裁: 6: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 6: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+RESULT: as expected
+  SN-001	differs:src/storage{fn hnsw_iterative_scan_sql}
+  SN-002	differs:src/storage{fn hnsw_iterative_scan_sql}
+  SN-003	differs:src/storage{fn hnsw_iterative_scan_sql}
+  SN-004	differs:src/storage{fn hnsw_iterative_scan_sql}
+  SN-005	differs:src/storage{fn hnsw_iterative_scan_sql}
+  SN-006	differs:src/storage{fn hnsw_iterative_scan_sql}
+
+## p1-positions-moved
+edit: a new declaration inserted before the first declaration of five source files and two items at the top of the runtime interface; every later line moves
+沿用 36 (main run: 36)
+沿用 -> 重裁: 0: -
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 0: -
+RESULT: as expected
+
+## p2-uncompared-declaration
+edit: one statement added to the body of Controller::set_telemetry_sink, which no row compares
+沿用 36 (main run: 36)
+沿用 -> 重裁: 0: -
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 0: -
+RESULT: as expected
+
+## n6-no-normalisation
+no normalisation: the rows whose declarations changed only by the capability notation of M-03 steps (1)(2) must turn 重裁
+沿用 6 (main run: 36)
+沿用 -> 重裁: 30: HX-052 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 30: HX-052 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164
+RESULT: as expected
+  HX-052	premise-differs:F01[(viii)-9] ; differs:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs:src/computations{fn reserve_sequence_range} ; differs:src/migration{fn validate_and_sync_takeover_preserve_existing_in_tx} ; differs:src/migration{fn run_batched_short_tx_phase2} ; differs:src/runtime{fn apply_computation_output} ; differs:src/migration{fn run_migration_recomputations_in_tx}
+  HX-056	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn ActionWriteContext::update_fact} ; differs:src/runtime{fn ActionWriteContext::delete_fact} ; differs:src/runtime{fn ActionWriteContext::update_relation} ; differs:src/runtime{fn ActionWriteContext::delete_relation} ; differs:src/runtime{fn ActionWriteContext::atomic_increment} ; differs:src/runtime{fn ActionWriteContext::atomic_compare_and_set}
+  SN-001	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-002	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-003	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-004	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-005	differs:src/storage{fn ERStorage::find_page} ; differs:src/storage{fn ERStorage::find}
+  SN-006	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  TR-002	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-003	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-098	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property}
+  TR-099	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner} ; differs:src/runtime{fn ComputationContext::compare_and_set_owned} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property}
+  TR-102	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-103	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-104	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn BusinessTransactionScope::update_fact} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-105	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn BusinessTransactionScope::delete_fact} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-106	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-107	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn BusinessTransactionScope::update_relation} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-108	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn BusinessTransactionScope::delete_relation} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-109	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-110	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-115	differs:src/runtime{fn ActionWriteContext::update_fact}
+  TR-133	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-134	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-135	differs:src/runtime{fn Controller::update_fact}
+  TR-136	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::delete_fact} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-137	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-138	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::update_relation} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-139	premise-differs:C05[(viii)-1] ; differs:src/runtime{fn Controller::delete_relation} ; differs:src/runtime{fn ComputationContext::delete_owned_relation} ; differs:src/runtime{fn ComputationContext::update_owned_property} ; differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-164	differs:src/runtime{fn Controller::delete_expired_by_ttl} ; differs:src/runtime{fn Controller::delete_beyond_cap} ; differs:src/runtime{fn Controller::delete_expired_audit_for_interaction}
+
+## n7-wrong-order
+rule 2 before rule 1: accessor calls are left as `.storage()` and differ from the base field read
+沿用 35 (main run: 36)
+沿用 -> 重裁: 1: HX-052
+重裁 -> 沿用: 0: -
+RESULT: no independent expectation (see note)
+  HX-052	differs:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs:src/computations{fn reserve_sequence_range} ; differs:src/migration{fn validate_and_sync_takeover_preserve_existing_in_tx} ; differs:src/migration{fn run_batched_short_tx_phase2} ; differs:src/migration{fn run_migration_recomputations_in_tx}
+

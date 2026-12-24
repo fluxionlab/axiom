@@ -1,0 +1,2 @@
+# control for the --exclude option only (not the exclusion table): a declaration the union reports once
+ComputationContext::set_internal_state	control row, not a real exclusion

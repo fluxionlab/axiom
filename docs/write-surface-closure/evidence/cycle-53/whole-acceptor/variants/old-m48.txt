@@ -1,0 +1,119 @@
+   19.2  unchanged source: PASSES, 0 failing of 69 in the 14 selected files
+   21.7  2 trees ready, 31 variants
+   42.3  caught m48 K2 key = truncation only (no case fold): 5 failing of 69 (killers, 21s)
+            async_computations/async_task_table_collision_test.mbt:232 ("async task table collision: names of a relation's join table, of framework tables, of the id sequence, of a migration's transient
+            async_task_table_name_key_test.mbt:363 ("async task table name key: one engine refuses a second definition whose task table may be the first one's table, and accepts 63-byte names that diffe
+            async_task_table_name_key_test.mbt:564 ("async task table name key: two asynchronous computations whose task table names may be one table are refused before any statement, on SQLite and Post
+   42.3  caught m48 K1 key = ASCII lower case only (no truncation): 6 failing of 69 (killers, 21s)
+            async_task_table_name_key_test.mbt:363 ("async task table name key: one engine refuses a second definition whose task table may be the first one's table, and accepts 63-byte names that diffe
+            async_task_table_name_key_test.mbt:564 ("async task table name key: two asynchronous computations whose task table names may be one table are refused before any statement, on SQLite and Post
+            async_task_table_name_key_test.mbt:290 ("async task table name key: a task table name longer than 63 bytes whose first 63 bytes are an entity's table is refused on every path, on SQLite and 
+   61.5  caught m48 K4 key counts UTF-16 units, not UTF-8 bytes: 1 failing of 69 (killers, 19s)
+            async_task_table_name_key_test.mbt:309 ("async task table name key: a task table name truncated at a character boundary to an entity's table is refused on every path, on SQLite and PostgreSQ
+   61.5  caught m48 K3 key truncates at 64 bytes: 3 failing of 69 (killers, 19s)
+            async_task_table_name_key_test.mbt:309 ("async task table name key: a task table name truncated at a character boundary to an entity's table is refused on every path, on SQLite and PostgreSQ
+            async_task_table_name_key_test.mbt:290 ("async task table name key: a task table name longer than 63 bytes whose first 63 bytes are an entity's table is refused on every path, on SQLite and 
+            migration/async_task_table_between_migration_wbtest.mbt:234 ("async task table between: migrating to a task table name longer than 63 bytes whose first 63 bytes are an entity's table is refu
+   83.7  caught m48 T1 engine: no check against other targets' declared task tables: 5 failing of 69 (killers, 22s)
+            async_task_table_name_key_test.mbt:553 ("async task table name key: two asynchronous computations declared with one task table are refused before any statement, on SQLite and PostgreSQL, and
+            async_task_table_name_key_test.mbt:564 ("async task table name key: two asynchronous computations whose task table names may be one table are refused before any statement, on SQLite and Post
+            async_task_table_target_identity_test.mbt:475 ("async task table target identity: two declarations whose default task tables are one table are refused, on SQLite and PostgreSQL")
+   83.7  caught m48 K5 engine occupancy by raw name: 1 failing of 69 (killers, 22s)
+            async_task_table_name_key_test.mbt:363 ("async task table name key: one engine refuses a second definition whose task table may be the first one's table, and accepts 63-byte names that diffe
+  104.6  caught m48 T2 migration: no between check (both places): 5 failing of 69 (killers, 21s)
+            migration/async_task_table_between_migration_wbtest.mbt:194 ("async task table between: installing or baselining two asynchronous computations with one task table is refused before any table
+            migration/async_task_table_between_migration_wbtest.mbt:345 ("async task table between: migrating to a schema that gives the previous manifest's task table to the computation on another targ
+            migration/async_task_table_between_migration_wbtest.mbt:168 ("async task table between: migrating to two asynchronous computations with one task table is refused on SQLite and PostgreSQL")
+  104.7  caught m48 T3 migration: no between check for previous-manifest names: 6 failing of 69 (killers, 21s)
+            migration/async_task_table_between_migration_wbtest.mbt:373 ("async task table between control: a previous manifest's task table the new schema keeps for the same computation, or gives to no
+            migration/async_task_table_target_identity_migration_wbtest.mbt:330 ("async task table target identity: a binding whose properties differ in length has one task table in the engine, the migr
+            migration/async_task_table_target_identity_migration_wbtest.mbt:302 ("async task table target identity: a binding whose properties are not in lexical order has one task table in the engine, 
+  124.2  caught m48 P0 pin removed everywhere: 11 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:645 ("async task table pin: of two definitions on one target only those equal to the schema's declaration are used")
+  124.7  caught m48 T4 migration: collect dedups by task table name again: 4 failing of 69 (killers, 20s)
+            migration/async_task_table_between_migration_wbtest.mbt:194 ("async task table between: installing or baselining two asynchronous computations with one task table is refused before any table
+            migration/async_task_table_between_migration_wbtest.mbt:168 ("async task table between: migrating to two asynchronous computations with one task table is refused on SQLite and PostgreSQL")
+            migration/async_task_table_target_identity_migration_wbtest.mbt:411 ("async task table target identity: migrating to a declaration whose default task table is a Properties declaration's is r
+  146.4  caught m48 P1 pin compares task_record_name only: 2 failing of 69 (killers, 22s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+  146.6  caught m48 P2 pin compares target only: 6 failing of 69 (killers, 22s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:645 ("async task table pin: of two definitions on one target only those equal to the schema's declaration are used")
+            async_task_table_pin_test.mbt:777 ("async task table pin: the driver-only methods require the definition to be declared by every controller the engine was attached to")
+  166.9  caught m48 P4 pin removed on on_sync_output_produced: 4 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+            async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays")
+  166.9  caught m48 P3 pin removed on on_setup: 7 failing of 69 (killers, 21s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:645 ("async task table pin: of two definitions on one target only those equal to the schema's declaration are used")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+  186.8  caught m48 P6 pin removed on on_mutations_propagated: 6 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+  186.8  caught m48 P5 pin removed on on_async_scheduled: 3 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+            async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays")
+  206.8  caught m48 P7 pin removed on the driver-only methods: 5 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:777 ("async task table pin: the driver-only methods require the definition to be declared by every controller the engine was attached to")
+            async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL
+  206.8  caught m48 P8 pin removed on invalidate_unapplied_tasks: 4 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays")
+            async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL
+  226.8  caught m48 P9 pin removed on handle_async_return: 4 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:454 ("async task table pin: a definition whose binding differs only in orphan_policy is refused on every path, on SQLite and PostgreSQL, and its task table stay
+            async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL
+  227.0  caught m48 C1 pin checked before the collision: 6 failing of 69 (killers, 20s)
+            async_computations/async_task_table_collision_test.mbt:303 ("async task table collision: a definition registered after attach is refused by setup before any task table is created")
+            async_task_table_name_key_test.mbt:309 ("async task table name key: a task table name truncated at a character boundary to an entity's table is refused on every path, on SQLite and PostgreSQ
+            async_task_table_late_registration_test.mbt:465 ("async task table late registration: a definition reaching its task table without on_setup is refused on SQLite when the table is an entity's
+  246.6  caught m48 C2 collision check removed from admission (pin only): 14 failing of 69 (killers, 20s)
+            async_computations/async_task_table_collision_test.mbt:156 ("async task table collision: a task table named like a fact entity's table is refused on SQLite and the entity's rows stay")
+            async_computations/async_task_table_collision_test.mbt:303 ("async task table collision: a definition registered after attach is refused by setup before any task table is created")
+            async_computations/async_task_table_collision_test.mbt:173 ("async task table collision: a task table named like a fact entity's table is refused on PostgreSQL and the entity's rows stay")
+  246.6  caught m48 P10 pin removed on cleanup_async_tasks: 4 failing of 69 (killers, 20s)
+            async_task_table_pin_test.mbt:465 ("async task table pin: a difference in any one field of the binding's async_config refuses the definition on every path")
+            async_task_table_pin_test.mbt:443 ("async task table pin: a definition whose binding names another task table is refused on every path, on SQLite and PostgreSQL, and its task table stays")
+            async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL
+  265.6  caught m48 R1 name and freshness key from the columns as written: 14 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_task_table_target_identity_test.mbt:309 ("async task table target identity: a definition listing the declared properties in another order uses the declared task table, on SQLite and Po
+            async_task_table_target_identity_test.mbt:324 ("async task table target identity: a definition listing a declared property twice uses the declared task table, on SQLite and PostgreSQL")
+  265.6  caught m48 R2 only the task table name from the columns as written: 13 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_task_table_target_identity_test.mbt:309 ("async task table target identity: a definition listing the declared properties in another order uses the declared task table, on SQLite and Po
+            async_task_table_target_identity_test.mbt:324 ("async task table target identity: a definition listing a declared property twice uses the declared task table, on SQLite and PostgreSQL")
+  285.0  caught m48 R3 only the freshness key from the columns as written: 3 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_task_table_target_identity_test.mbt:389 ("async task table target identity: the ByComputationGlobal freshness key does not depend on the order of the properties, on SQLite and PostgreS
+            async_task_table_target_identity_test.mbt:426 ("async task table target identity: with an explicit task table name the ByComputationGlobal freshness key still does not depend on the order of
+  285.1  caught m48 R4 canonical list keeps duplicates: 4 failing of 69 (killers, 20s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+            async_task_table_target_identity_test.mbt:324 ("async task table target identity: a definition listing a declared property twice uses the declared task table, on SQLite and PostgreSQL")
+  303.8  caught m48 R6 engine: definition's name from the columns as written (second derivation): 10 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_task_table_target_identity_test.mbt:309 ("async task table target identity: a definition listing the declared properties in another order uses the declared task table, on SQLite and Po
+            async_task_table_target_identity_test.mbt:324 ("async task table target identity: a definition listing a declared property twice uses the declared task table, on SQLite and PostgreSQL")
+  303.8  caught m48 R5 canonical list not sorted: 15 failing of 69 (killers, 19s)
+            async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness 
+            async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target")
+            async_task_table_target_identity_test.mbt:309 ("async task table target identity: a definition listing the declared properties in another order uses the declared task table, on SQLite and Po
+  321.5  caught m48 R7 engine: binding's name from the columns as written (DeclaredTables): 1 failing of 69 (killers, 18s)
+            async_task_table_target_key_test.mbt:346 ("async task table target key control: a definition is refused the default task table of a Properties declaration not in lexical order, on SQLite and
+  321.9  caught m48 R8 migration: tables built from the binding's columns as written: 3 failing of 69 (killers, 18s)
+            migration/async_task_table_target_identity_migration_wbtest.mbt:302 ("async task table target identity: a binding whose properties are not in lexical order has one task table in the engine, 
+            migration/async_task_table_target_identity_migration_wbtest.mbt:411 ("async task table target identity: migrating to a declaration whose default task table is a Properties declaration's is r
+            migration/async_task_table_target_identity_migration_wbtest.mbt:359 ("async task table target identity: installing, baselining or migrating to a Properties declaration whose default task tab
+  335.9  caught m48 R9 manifest records the name from its (shortlex) column list as written: 1 failing of 69 (killers, 14s)
+            migration/async_task_table_target_identity_migration_wbtest.mbt:330 ("async task table target identity: a binding whose properties differ in length has one task table in the engine, the migr
+  335.9  done: 31 caught
+exit 0

@@ -1,0 +1,77 @@
+# run_methods.py . ce96a67 <scratch> methods.json
+files with a call:
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  src/v21_batch_create_and_facade_test.mbt
+unchanged source: PASSES
+   29.5  PASSES DC1 create_fact asks no guard
+   29.5  PASSES DC0 create_fact is accepted by a transaction that is aborted or closed
+   42.6  PASSES DC2 create_fact is not propagated
+   42.6  caught DC3 create_fact is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1221 ("BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+   55.4  PASSES DC6 create_fact raises with its secrets
+   55.7  PASSES DC4 create_fact is not told to the audit
+   68.5  PASSES DC7 create_fact keeps no whole old record for the audit
+   68.8  PASSES DC5 create_fact forgets its secrets
+   81.6  PASSES DB0 create_facts_batch is accepted by a transaction that is aborted or closed
+   81.9  PASSES DB1 create_facts_batch asks no guard
+   94.4  caught DB2 create_facts_batch is not propagated
+            v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)")
+   95.0  caught DB3 create_facts_batch is not told to the phase 1 hooks nor after the commit
+            v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)")
+  107.3  PASSES DB4 create_facts_batch is not told to the audit
+  108.0  PASSES DB6 create_facts_batch raises with its secrets
+  120.2  PASSES DB7 create_facts_batch keeps no whole old record for the audit
+  121.0  PASSES DB5 create_facts_batch forgets its secrets
+  133.2  PASSES DU0 update_fact is accepted by a transaction that is aborted or closed
+  133.9  PASSES DU1 update_fact asks no guard
+  146.1  PASSES DU2 update_fact is not propagated
+  147.0  caught DU3 update_fact is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1221 ("BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+  159.7  PASSES DU4 update_fact is not told to the audit
+  160.5  PASSES DU6 update_fact raises with its secrets
+  173.2  PASSES DU7 update_fact keeps no whole old record for the audit
+  174.0  PASSES DU5 update_fact forgets its secrets
+  186.5  PASSES DD0 delete_fact is accepted by a transaction that is aborted or closed
+  187.7  PASSES DD1 delete_fact asks no guard
+  200.2  PASSES DD2 delete_fact is not propagated
+  201.3  caught DD3 delete_fact is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+  213.3  PASSES DD4 delete_fact is not told to the audit
+  214.4  PASSES DD6 delete_fact raises with its secrets
+  226.3  PASSES DD7 delete_fact keeps no whole old record for the audit
+  227.4  PASSES DK0 create_relation is accepted by a transaction that is aborted or closed
+  239.2  PASSES DK1 create_relation asks no guard
+  240.3  PASSES DK2 create_relation is not propagated
+  252.1  caught DK3 create_relation is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+  253.2  PASSES DK4 create_relation is not told to the audit
+  265.0  PASSES DK6 create_relation raises with its secrets
+  266.1  PASSES DK7 create_relation keeps no whole old record for the audit
+  277.9  PASSES DK5 create_relation forgets its secrets
+  279.1  PASSES DR0 update_relation is accepted by a transaction that is aborted or closed
+  291.0  PASSES DR1 update_relation asks no guard
+  292.4  PASSES DR2 update_relation is not propagated
+  304.6  caught DR3 update_relation is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+  306.1  PASSES DR4 update_relation is not told to the audit
+  317.7  PASSES DR6 update_relation raises with its secrets
+  319.1  PASSES DR7 update_relation keeps no whole old record for the audit
+  330.8  PASSES DR5 update_relation forgets its secrets
+  332.4  PASSES DX0 delete_relation is accepted by a transaction that is aborted or closed
+  344.4  PASSES DX1 delete_relation asks no guard
+  345.9  PASSES DX2 delete_relation is not propagated
+  357.5  caught DX3 delete_relation is not told to the phase 1 hooks nor after the commit
+            async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1234 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT 
+  358.9  PASSES DX4 delete_relation is not told to the audit
+  370.5  PASSES DX6 delete_relation raises with its secrets
+  371.9  PASSES DX7 delete_relation keeps no whole old record for the audit
+  383.4  PASSES DU8 update_fact always reads the whole old record
+  384.8  PASSES DU9 update_fact does not take the old values of an atomic write before it
+  396.8  PASSES DD9 delete_fact does not drop the old values of an atomic write before it
+  398.4  PASSES DC8 a row create_fact makes gets neither its initial state nor its defaults of the runtime
+  410.4  PASSES DB8 rows create_facts_batch makes get neither their initial state nor their defaults of the runtime
+  411.8  PASSES DK8 a link create_relation makes gets neither its initial state nor its defaults of the runtime
+survive: DB0,DB1,DB4,DB5,DB6,DB7,DB8,DC0,DC1,DC2,DC4,DC5,DC6,DC7,DC8,DD0,DD1,DD2,DD4,DD6,DD7,DD9,DK0,DK1,DK2,DK4,DK5,DK6,DK7,DK8,DR0,DR1,DR2,DR4,DR5,DR6,DR7,DU0,DU1,DU2,DU4,DU5,DU6,DU7,DU8,DU9,DX0,DX1,DX2,DX4,DX6,DX7
+not caught nor surviving: []

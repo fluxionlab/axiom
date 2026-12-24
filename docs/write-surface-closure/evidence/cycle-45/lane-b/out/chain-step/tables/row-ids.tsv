@@ -1,0 +1,416 @@
+TR-001	ManagedRuntime::setup	src/facade.mbt:699
+TR-002	ManagedRuntime::create_fact	src/facade.mbt:714
+TR-003	ManagedRuntime::create_facts_batch	src/facade.mbt:726
+TR-004	ManagedRuntime::dispatch	src/facade.mbt:976
+TR-005	ManagedRuntime::dispatch_internal	src/facade.mbt:988
+TR-006	ManagedRuntime::drain_due_triggers	src/facade.mbt:1032
+TR-007	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_setup	src/async_computations/engine.mbt:343
+TR-008	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_sync_output_produced	src/async_computations/engine.mbt:371
+TR-009	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_async_scheduled	src/async_computations/engine.mbt:399
+TR-010	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_mutations_propagated	src/async_computations/engine.mbt:423
+TR-011	AsyncComputationEngine::complete_task_as_worker	src/async_computations/engine.mbt:528
+TR-012	AsyncComputationEngine::invalidate_unapplied_tasks	src/async_computations/engine.mbt:564
+TR-013	AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:624
+TR-014	AsyncComputationEngine::cleanup_async_tasks	src/async_computations/engine.mbt:1228
+TR-015	impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup	src/async_computations/external_process.mbt:1019
+TR-016	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	src/async_computations/external_process.mbt:1057
+TR-017	impl @runtime.RuntimeHook for ExternalProcessEngine :: before_commit	src/async_computations/external_process.mbt:1278
+TR-018	ExternalProcessEngine::settle_external_process	src/async_computations/external_process.mbt:1945
+TR-019	settle_external_process	src/async_computations/external_process.mbt:1966
+TR-020	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full	src/async_computations/handle.mbt:521
+TR-021	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental	src/async_computations/handle.mbt:533
+TR-022	ManagedWorker::poll_outbox_once	src/async_computations/managed_worker.mbt:335
+TR-023	ManagedWorker::poll_triggers_once	src/async_computations/managed_worker.mbt:520
+TR-024	ManagedWorker::tick_once	src/async_computations/managed_worker.mbt:636
+TR-025	impl @runtime.RuntimeHook for OutboxEngine :: on_setup	src/async_computations/outbox.mbt:1951
+TR-026	impl @runtime.RuntimeHook for OutboxEngine :: before_commit	src/async_computations/outbox.mbt:1983
+TR-027	impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject	src/async_computations/outbox.mbt:2387
+TR-028	OutboxEngine::claim_outbox_batch_in_tx	src/async_computations/outbox.mbt:2678
+TR-029	OutboxEngine::claim_outbox_batch	src/async_computations/outbox.mbt:3043
+TR-030	OutboxEngine::ack_outbox	src/async_computations/outbox.mbt:3099
+TR-031	OutboxEngine::fail_outbox	src/async_computations/outbox.mbt:3311
+TR-032	OutboxEngine::reclaim_expired_leases	src/async_computations/outbox.mbt:3560
+TR-033	OutboxEngine::replay_dead_letter	src/async_computations/outbox.mbt:3621
+TR-034	OutboxEngine::cleanup_terminal_entries	src/async_computations/outbox.mbt:3708
+TR-035	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup	src/async_computations/scheduled_trigger.mbt:964
+TR-036	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer	src/async_computations/scheduled_trigger.mbt:1006
+TR-037	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit	src/async_computations/scheduled_trigger.mbt:1042
+TR-038	ScheduledTriggerEngine::drain_due_triggers	src/async_computations/scheduled_trigger.mbt:4570
+TR-039	drain_due_triggers	src/async_computations/scheduled_trigger.mbt:4703
+TR-040	ScheduledTriggerEngine::reclaim_expired_leases	src/async_computations/scheduled_trigger.mbt:4861
+TR-041	ScheduledTriggerEngine::cancel_trigger	src/async_computations/scheduled_trigger.mbt:4906
+TR-042	ScheduledTriggerEngine::cleanup_terminal_triggers	src/async_computations/scheduled_trigger.mbt:4957
+TR-043	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids	src/computations/average.mbt:285
+TR-044	impl @runtime.ComputationHandle for AverageHandle :: compute_full	src/computations/average.mbt:300
+TR-045	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	src/computations/average.mbt:373
+TR-046	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids	src/computations/bool_agg.mbt:421
+TR-047	impl @runtime.ComputationHandle for EveryHandle :: compute_full	src/computations/bool_agg.mbt:436
+TR-048	impl @runtime.ComputationHandle for EveryHandle :: compute_incremental	src/computations/bool_agg.mbt:471
+TR-049	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids	src/computations/bool_agg.mbt:689
+TR-050	impl @runtime.ComputationHandle for AnyHandle :: compute_full	src/computations/bool_agg.mbt:704
+TR-051	impl @runtime.ComputationHandle for AnyHandle :: compute_incremental	src/computations/bool_agg.mbt:739
+TR-052	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids	src/computations/count.mbt:193
+TR-053	impl @runtime.ComputationHandle for CountHandle :: compute_full	src/computations/count.mbt:208
+TR-054	impl @runtime.ComputationHandle for CountHandle :: compute_incremental	src/computations/count.mbt:240
+TR-055	impl @runtime.ComputationHandle for CountHandle :: compute_batch_incremental	src/computations/count.mbt:354
+TR-056	impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids	src/computations/extremum.mbt:2372
+TR-057	impl @runtime.ComputationHandle for MinHandle :: compute_full	src/computations/extremum.mbt:2381
+TR-058	impl @runtime.ComputationHandle for MinHandle :: compute_incremental	src/computations/extremum.mbt:2390
+TR-059	impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids	src/computations/extremum.mbt:2519
+TR-060	impl @runtime.ComputationHandle for MaxHandle :: compute_full	src/computations/extremum.mbt:2528
+TR-061	impl @runtime.ComputationHandle for MaxHandle :: compute_incremental	src/computations/extremum.mbt:2537
+TR-062	impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids	src/computations/extremum.mbt:2669
+TR-063	impl @runtime.ComputationHandle for LatestByHandle :: compute_full	src/computations/extremum.mbt:2678
+TR-064	impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental	src/computations/extremum.mbt:2687
+TR-065	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full	src/computations/keyed_projection.mbt:3102
+TR-066	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental	src/computations/keyed_projection.mbt:3120
+TR-067	impl @runtime.ComputationHandle for RealTimeHandle :: compute_full	src/computations/real_time.mbt:456
+TR-068	impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental	src/computations/real_time.mbt:467
+TR-069	impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event	src/computations/record_state_machine.mbt:944
+TR-070	ScopedSequenceHandle::reserve_sequence_range_in_tx	src/computations/scoped_sequence.mbt:2256
+TR-071	ScopedSequenceHandle::reserve_sequence_range	src/computations/scoped_sequence.mbt:2286
+TR-072	reserve_sequence_range	src/computations/scoped_sequence.mbt:2380
+TR-073	impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full	src/computations/scoped_sequence.mbt:2493
+TR-074	impl @runtime.ComputationHandle for StateMachineHandle :: compute_full	src/computations/state_machine.mbt:506
+TR-075	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	src/computations/state_machine.mbt:574
+TR-076	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids	src/computations/summation.mbt:890
+TR-077	impl @runtime.ComputationHandle for SummationHandle :: compute_full	src/computations/summation.mbt:905
+TR-078	impl @runtime.ComputationHandle for SummationHandle :: compute_incremental	src/computations/summation.mbt:931
+TR-079	impl @runtime.ComputationHandle for SummationHandle :: compute_batch_incremental	src/computations/summation.mbt:960
+TR-080	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids	src/computations/summation.mbt:1306
+TR-081	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_full	src/computations/summation.mbt:1321
+TR-082	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental	src/computations/summation.mbt:1347
+TR-083	impl @runtime.ComputationHandle for TransformHandle :: compute_full	src/computations/transform.mbt:988
+TR-084	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	src/computations/transform.mbt:1130
+TR-085	impl @runtime.ComputationHandle for TransformHandle :: apply_event	src/computations/transform.mbt:1247
+TR-086	MigrationEngine::generate_migration_diff	src/migration/diff.mbt:3963
+TR-087	MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:1459
+TR-088	impl @driver.TransactionConn for FaultInjectingTxConn :: query（非 pub 的 impl，经 trait 可达）	src/migration/fault_injector.mbt:490
+TR-089	impl @driver.TransactionConn for FaultInjectingTxConn :: execute（非 pub 的 impl，经 trait 可达）	src/migration/fault_injector.mbt:502
+TR-090	impl @driver.DatabaseDriver for FaultInjectingDriver :: query	src/migration/fault_injector.mbt:550
+TR-091	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	src/migration/fault_injector.mbt:565
+TR-092	save_migration_manifest	src/migration/manifest.mbt:4516
+TR-093	MigrationEngine::migrate	src/migration/migrate.mbt:389
+TR-094	discard_unfinished_migration_run	src/migration/run_state.mbt:1086
+TR-095	MigrationEngine::create_migration_baseline	src/migration/setup_acceptance.mbt:1059
+TR-096	MigrationEngine::setup	src/migration/setup_acceptance.mbt:1145
+TR-097	impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: after_setup	src/migration/setup_acceptance.mbt:1464
+TR-098	TransactionalAuditContext::create_fact	src/runtime/audit.mbt:168
+TR-099	TransactionalAuditContext::create_facts_batch	src/runtime/audit.mbt:197
+TR-100	BusinessTransactionScope::dispatch_internal	src/runtime/business_transaction.mbt:260
+TR-101	BusinessTransactionScope::dispatch	src/runtime/business_transaction.mbt:285
+TR-102	BusinessTransactionScope::create_fact	src/runtime/business_transaction.mbt:681
+TR-103	BusinessTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:749
+TR-104	BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:821
+TR-105	BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:908
+TR-106	BusinessTransactionScope::create_relation	src/runtime/business_transaction.mbt:970
+TR-107	BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:1038
+TR-108	BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:1104
+TR-109	StorageTransactionScope::create_fact	src/runtime/business_transaction.mbt:1435
+TR-110	StorageTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:1466
+TR-111	Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:1645
+TR-112	Controller::erase_subject	src/runtime/compliance.mbt:2279
+TR-113	ActionWriteContext::create_fact	src/runtime/controller.mbt:500
+TR-114	ActionWriteContext::create_facts_batch	src/runtime/controller.mbt:533
+TR-115	ActionWriteContext::update_fact	src/runtime/controller.mbt:565
+TR-116	ActionWriteContext::delete_fact	src/runtime/controller.mbt:621
+TR-117	ActionWriteContext::create_relation	src/runtime/controller.mbt:646
+TR-118	ActionWriteContext::update_relation	src/runtime/controller.mbt:676
+TR-119	ActionWriteContext::delete_relation	src/runtime/controller.mbt:704
+TR-120	ActionWriteContext::atomic_increment	src/runtime/controller.mbt:911
+TR-121	ActionWriteContext::atomic_compare_and_set	src/runtime/controller.mbt:937
+TR-122	Controller::notify_pii_erasure_hooks_with_context_in_tx	src/runtime/controller.mbt:1427
+TR-123	Controller::notify_pii_erasure_hooks_in_tx	src/runtime/controller.mbt:1442
+TR-124	Controller::propagate_mutations_in_tx	src/runtime/controller.mbt:1548
+TR-125	Controller::propagate_mutations_with_phase1_in_tx	src/runtime/controller.mbt:1590
+TR-126	Controller::notify_before_commit_in_tx	src/runtime/controller.mbt:1688
+TR-127	Controller::recompute_time_dependent	src/runtime/controller.mbt:1720
+TR-128	Controller::setup_with_mode	src/runtime/controller.mbt:2043
+TR-129	Controller::setup	src/runtime/controller.mbt:2097
+TR-130	Controller::dispatch_internal	src/runtime/controller.mbt:3773
+TR-131	Controller::dispatch	src/runtime/controller.mbt:3806
+TR-132	Controller::dispatch_event_source	src/runtime/controller.mbt:4158
+TR-133	Controller::create_fact	src/runtime/controller.mbt:4597
+TR-134	Controller::create_facts_batch	src/runtime/controller.mbt:4663
+TR-135	Controller::update_fact	src/runtime/controller.mbt:4759
+TR-136	Controller::delete_fact	src/runtime/controller.mbt:4828
+TR-137	Controller::create_relation	src/runtime/controller.mbt:4871
+TR-138	Controller::update_relation	src/runtime/controller.mbt:4937
+TR-139	Controller::delete_relation	src/runtime/controller.mbt:4996
+TR-140	Controller::claim_idempotency_in_tx	src/runtime/idempotency.mbt:983
+TR-141	Controller::finish_idempotency_in_tx	src/runtime/idempotency.mbt:1037
+TR-142	PostCommitContext::dispatch	src/runtime/post_commit.mbt:370
+TR-143	PostCommitContext::dispatch_event_source	src/runtime/post_commit.mbt:400
+TR-144	PostCommitContext::erase_subject	src/runtime/post_commit.mbt:429
+TR-145	ComputationContext::schedule_timer	src/runtime/protocol.mbt:305
+TR-146	ComputationContext::lock_internal_state	src/runtime/protocol.mbt:540
+TR-147	ComputationContext::set_internal_state	src/runtime/protocol.mbt:553
+TR-148	ComputationContext::atomic_compare_and_set_internal_state	src/runtime/protocol.mbt:566
+TR-149	ComputationContext::atomic_increment_internal_state	src/runtime/protocol.mbt:587
+TR-150	ComputationContext::set_owned_global_value	src/runtime/protocol.mbt:601
+TR-151	ComputationContext::create_owned_entity	src/runtime/protocol.mbt:615
+TR-152	ComputationContext::update_owned_entity	src/runtime/protocol.mbt:635
+TR-153	ComputationContext::upsert_owned_entity_by_key	src/runtime/protocol.mbt:659
+TR-154	ComputationContext::delete_owned_entity	src/runtime/protocol.mbt:681
+TR-155	ComputationContext::create_owned_relation	src/runtime/protocol.mbt:696
+TR-156	ComputationContext::update_owned_relation_by_id	src/runtime/protocol.mbt:720
+TR-157	ComputationContext::delete_owned_relation	src/runtime/protocol.mbt:742
+TR-158	ComputationContext::ensure_group_host_by_key	src/runtime/protocol.mbt:767
+TR-159	ComputationContext::update_owned_property	src/runtime/protocol.mbt:809
+TR-160	ComputationContext::atomic_delta_owned	src/runtime/protocol.mbt:846
+TR-161	ComputationContext::compare_and_set_owned	src/runtime/protocol.mbt:870
+TR-162	ComputationContext::compare_and_set_relation_owned	src/runtime/protocol.mbt:900
+TR-163	ComputationContext::advance_external_process_fence	src/runtime/protocol.mbt:929
+TR-164	Controller::maintain_entity_retention	src/runtime/retention.mbt:415
+TR-165	Scheduler::initialize_all_with_async_hooks	src/runtime/scheduler.mbt:1704
+TR-166	Scheduler::initialize_all	src/runtime/scheduler.mbt:1836
+TR-167	Scheduler::propagate_with_async_hooks	src/runtime/scheduler.mbt:1851
+TR-168	Scheduler::propagate	src/runtime/scheduler.mbt:2351
+HX-001	AsyncCleanupHookContext.storage	src/async_computations/pkg.generated.mbti:54
+HX-002	AsyncCleanupHookContext.tx	src/async_computations/pkg.generated.mbti:55
+HX-003	AsyncComputationDef.resolve_target_ids	src/async_computations/pkg.generated.mbti:77
+HX-004	AsyncComputationDef.compute	src/async_computations/pkg.generated.mbti:78
+HX-005	AsyncComputationDef::new	src/async_computations/pkg.generated.mbti:81
+HX-006	AsyncReturnContext.comp_ctx	src/async_computations/pkg.generated.mbti:140
+HX-007	ComputationCallbacks::register_dictionary_compute	src/computations/pkg.generated.mbti:52
+HX-008	ComputationCallbacks::register_dictionary_incremental	src/computations/pkg.generated.mbti:53
+HX-009	ComputationCallbacks::register_keyed_projection	src/computations/pkg.generated.mbti:55
+HX-010	ComputationCallbacks::register_realtime_next	src/computations/pkg.generated.mbti:56
+HX-011	ComputationCallbacks::register_realtime_value	src/computations/pkg.generated.mbti:57
+HX-012	ComputationCallbacks::register_record_state_patch	src/computations/pkg.generated.mbti:58
+HX-013	ComputationCallbacks::register_state_mutation	src/computations/pkg.generated.mbti:59
+HX-014	ComputationCallbacks::register_state_target	src/computations/pkg.generated.mbti:60
+HX-015	ComputationCallbacks::register_transform_data	src/computations/pkg.generated.mbti:63
+HX-016	ComputationCallbacks::register_transform_event	src/computations/pkg.generated.mbti:64
+HX-017	ComputationCallbacks::register_transform_event_property	src/computations/pkg.generated.mbti:65
+HX-018	ComputationCallbacks::register_transform_event_target	src/computations/pkg.generated.mbti:66
+HX-019	ComputationCallbacks::register_transform_property	src/computations/pkg.generated.mbti:67
+HX-020	CustomComputationHandlers.compute_full	src/computations/pkg.generated.mbti:79
+HX-021	CustomComputationHandlers.compute_incremental	src/computations/pkg.generated.mbti:80
+HX-022	CustomComputationHandlers.apply_event	src/computations/pkg.generated.mbti:81
+HX-023	CustomComputationHandlers.resolve_target_ids	src/computations/pkg.generated.mbti:82
+HX-024	CustomComputationHandlers::new	src/computations/pkg.generated.mbti:84
+HX-025	type CustomEventFn	src/computations/pkg.generated.mbti:268
+HX-026	type CustomFullFn	src/computations/pkg.generated.mbti:270
+HX-027	type CustomIncrementalFn	src/computations/pkg.generated.mbti:272
+HX-028	type CustomTargetFn	src/computations/pkg.generated.mbti:276
+HX-029	type DictionaryComputeFn	src/computations/pkg.generated.mbti:278
+HX-030	type DictionaryIncrementalFn	src/computations/pkg.generated.mbti:280
+HX-031	type KeyedProjectionFn	src/computations/pkg.generated.mbti:284
+HX-032	type RealTimeNextFn	src/computations/pkg.generated.mbti:286
+HX-033	type RealTimeValueFn	src/computations/pkg.generated.mbti:288
+HX-034	type RecordStatePatchFn	src/computations/pkg.generated.mbti:290
+HX-035	type StateMutationFn	src/computations/pkg.generated.mbti:292
+HX-036	type StateTargetFn	src/computations/pkg.generated.mbti:294
+HX-037	type TransformDataFn	src/computations/pkg.generated.mbti:298
+HX-038	type TransformEventFn	src/computations/pkg.generated.mbti:300
+HX-039	type TransformEventPropertyFn	src/computations/pkg.generated.mbti:302
+HX-040	type TransformEventTargetFn	src/computations/pkg.generated.mbti:304
+HX-041	type TransformPropertyFn	src/computations/pkg.generated.mbti:306
+HX-042	with_isolated_pg_db	src/driver/pkg.generated.mbti:20
+HX-043	with_transaction	src/driver/pkg.generated.mbti:22
+HX-044	PostgresDriver::open	src/driver/pkg.generated.mbti:93
+HX-045	SqliteDriver::open	src/driver/pkg.generated.mbti:129
+HX-046	SqliteDriver::open_memory	src/driver/pkg.generated.mbti:130
+HX-047	trait DatabaseDriver::begin_transaction	src/driver/pkg.generated.mbti:147
+HX-048	trait DatabaseDriver::commit	src/driver/pkg.generated.mbti:148
+HX-049	trait DatabaseDriver::rollback	src/driver/pkg.generated.mbti:149
+HX-050	FaultInjectingDriver::inner	src/migration/pkg.generated.mbti:359
+HX-051	FaultInjectingDriver::wrap	src/migration/pkg.generated.mbti:363
+HX-052	ComputationContext::new	src/runtime/pkg.generated.mbti:235
+HX-053	Controller.storage	src/runtime/pkg.generated.mbti:358
+HX-054	Controller::driver	src/runtime/pkg.generated.mbti:381
+HX-055	Controller::read_replica_driver	src/runtime/pkg.generated.mbti:407
+HX-056	Controller::register_action	src/runtime/pkg.generated.mbti:410
+HX-057	Controller::register_post_commit	src/runtime/pkg.generated.mbti:422
+HX-058	Controller::register_transactional_audit_callback	src/runtime/pkg.generated.mbti:426
+HX-059	Controller::run_in_retryable_framework_transaction	src/runtime/pkg.generated.mbti:432
+HX-060	Controller::run_in_storage_transaction	src/runtime/pkg.generated.mbti:433
+HX-061	StorageTransactionScope::run_in_business_transaction	src/runtime/pkg.generated.mbti:771
+HX-062	trait AsyncTaskLifecycleHook::on_setup	src/runtime/pkg.generated.mbti:861
+HX-063	trait AsyncTaskLifecycleHook::on_sync_output_produced	src/runtime/pkg.generated.mbti:863
+HX-064	trait AsyncTaskLifecycleHook::on_async_scheduled	src/runtime/pkg.generated.mbti:864
+HX-065	trait AsyncTaskLifecycleHook::on_mutations_propagated	src/runtime/pkg.generated.mbti:865
+HX-066	trait ComputationHandle::resolve_target_ids	src/runtime/pkg.generated.mbti:881
+HX-067	trait ComputationHandle::compute_full	src/runtime/pkg.generated.mbti:882
+HX-068	trait ComputationHandle::compute_incremental	src/runtime/pkg.generated.mbti:883
+HX-069	trait ComputationHandle::compute_batch_incremental	src/runtime/pkg.generated.mbti:884
+HX-070	trait ComputationHandle::apply_event	src/runtime/pkg.generated.mbti:885
+HX-071	trait PiiErasureHook::on_erase_subject	src/runtime/pkg.generated.mbti:889
+HX-072	trait PiiErasureHook::on_erase_subject_with_context	src/runtime/pkg.generated.mbti:890
+HX-073	trait RuntimeHook::on_setup	src/runtime/pkg.generated.mbti:905
+HX-074	trait RuntimeHook::after_propagation_before_finalize	src/runtime/pkg.generated.mbti:906
+HX-075	trait RuntimeHook::before_commit	src/runtime/pkg.generated.mbti:907
+HX-076	trait RuntimeHook::on_async_scheduled	src/runtime/pkg.generated.mbti:909
+HX-077	trait RuntimeHook::on_schedule_timer	src/runtime/pkg.generated.mbti:910
+HX-078	trait SetupAcceptanceHook::before_setup	src/runtime/pkg.generated.mbti:916
+HX-079	trait SetupAcceptanceHook::after_setup	src/runtime/pkg.generated.mbti:917
+HX-080	ERStorage::new	src/storage/pkg.generated.mbti:292
+HX-081	ERStorage::with_blob_store	src/storage/pkg.generated.mbti:307
+HX-082	ManagedRuntime.controller	src/pkg.generated.mbti:224
+HX-083	MigrationHandlerContext.controller	src/migration/pkg.generated.mbti:590
+SC-001	调度器构造点（Controller::ensure_scheduler 内）	src/runtime/controller.mbt:1784
+SC-002	resolve_schema_handles 第 1 个来源（self.handles）	src/runtime/protocol.mbt:1337
+SC-003	resolve_schema_handles 第 2 个来源（build_handle_from_binding）	src/runtime/protocol.mbt:1352
+SC-004	AsyncComputationEngine::attach 内的注册调用	src/async_computations/engine.mbt:81
+SC-005	Controller::register_computation 内的注册调用	src/runtime/controller.mbt:1226
+SC-006	定属主位置（AsyncComputationEngine::handle_async_return）	src/async_computations/engine.mbt:824
+SC-007	定属主位置（run_batched_short_tx_phase2）	src/migration/keyset_batch.mbt:1586
+SC-008	定属主位置（run_batched_short_tx_phase2）	src/migration/keyset_batch.mbt:1682
+SC-009	定属主位置（run_migration_recomputations_in_tx）	src/migration/recompute_executor.mbt:4211
+SC-010	定属主位置（ComputationContext::new）	src/runtime/protocol.mbt:143
+SC-011	定属主位置（ComputationContext::with_full_old_record_entities）	src/runtime/protocol.mbt:175
+SC-012	定属主位置（ComputationContext::for_runtime_hook）	src/runtime/protocol.mbt:197
+SC-013	定属主位置（ComputationContext::with_owner_scope）	src/runtime/protocol.mbt:204
+SC-014	定属主位置（ComputationContext::with_owner_scope）	src/runtime/protocol.mbt:215
+SC-015	定属主位置（Scheduler::initialize_all_with_async_hooks）	src/runtime/scheduler.mbt:1716
+SC-016	定属主位置（Scheduler::propagate_with_insert_clock）	src/runtime/scheduler.mbt:1956
+SC-017	定属主位置（Scheduler::propagate_with_insert_clock）	src/runtime/scheduler.mbt:2077
+SC-018	build_computation_handle	src/computations/pkg.generated.mbti:13
+SC-019	build_computation_handle_from_binding	src/computations/pkg.generated.mbti:15
+SC-020	ComputationRegistry::build_handle	src/runtime/pkg.generated.mbti:276
+SC-021	ComputationRegistry::build_handle_from_binding	src/runtime/pkg.generated.mbti:277
+SC-022	ComputationRegistry::register_binding_factory	src/runtime/pkg.generated.mbti:280
+SC-023	ComputationRegistry::register_custom_binding_factory	src/runtime/pkg.generated.mbti:281
+SC-024	ComputationRegistry::register_custom_factory	src/runtime/pkg.generated.mbti:282
+SC-025	ComputationRegistry::register_factory	src/runtime/pkg.generated.mbti:283
+SC-026	ComputationRegistry::register_handle	src/runtime/pkg.generated.mbti:284
+SC-027	ComputationRegistry::registered_handles	src/runtime/pkg.generated.mbti:285
+SC-028	ComputationRegistry::resolve_schema_handles	src/runtime/pkg.generated.mbti:286
+SC-029	ComputationSourceMap::build	src/runtime/pkg.generated.mbti:309
+SC-030	ComputationSourceMap::build_with_schema	src/runtime/pkg.generated.mbti:310
+SC-031	Controller::register_computation	src/runtime/pkg.generated.mbti:413
+SC-032	Controller::register_computation_binding_factory	src/runtime/pkg.generated.mbti:414
+SC-033	Controller::register_computation_factory	src/runtime/pkg.generated.mbti:415
+SC-034	Controller::register_custom_computation_binding_factory	src/runtime/pkg.generated.mbti:417
+SC-035	Controller::register_custom_computation_factory	src/runtime/pkg.generated.mbti:418
+SC-036	Controller::resolved_handles	src/runtime/pkg.generated.mbti:430
+SC-037	Scheduler::new	src/runtime/pkg.generated.mbti:708
+SC-038	Scheduler::new_with_schema	src/runtime/pkg.generated.mbti:709
+SC-039	type ComputationBindingBuilder	src/runtime/pkg.generated.mbti:855
+SC-040	type ComputationBuilder	src/runtime/pkg.generated.mbti:857
+SC-041	Scheduler::last_routed_candidate_count	src/runtime/pkg.generated.mbti:706
+SC-042	Scheduler::last_routed_computation_ids	src/runtime/pkg.generated.mbti:707
+OV-001	ComputationOutput::Value(@driver.SqlValue)	src/runtime/pkg.generated.mbti:265
+OV-002	ComputationOutput::RecordPatch(Map[String, @driver.SqlValue])	src/runtime/pkg.generated.mbti:266
+OV-003	ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])	src/runtime/pkg.generated.mbti:267
+OV-004	ComputationOutput::Skip	src/runtime/pkg.generated.mbti:268
+OV-005	ComputationOutput::AsyncScheduled(@json.Json)	src/runtime/pkg.generated.mbti:269
+OV-006	ComputationOutput::FullRecomputeFallback(String)	src/runtime/pkg.generated.mbti:270
+OV-007	AsyncComputeOutcome::SyncValue(@driver.SqlValue)	src/async_computations/pkg.generated.mbti:107
+OV-008	AsyncComputeOutcome::SyncEntityRecords(Array[Map[String, @driver.SqlValue]])	src/async_computations/pkg.generated.mbti:108
+OV-009	AsyncComputeOutcome::SyncRelationLinks(Array[AsyncRelationLink])	src/async_computations/pkg.generated.mbti:109
+OV-010	AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])	src/async_computations/pkg.generated.mbti:110
+OV-011	AsyncComputeOutcome::Resolved(result~ : @json.Json, args~ : @json.Json)	src/async_computations/pkg.generated.mbti:111
+OV-012	AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)	src/async_computations/pkg.generated.mbti:112
+OV-013	AsyncComputeOutcome::Skip	src/async_computations/pkg.generated.mbti:113
+OV-014	AsyncReturnApplyResult::Value(@driver.SqlValue)	src/async_computations/pkg.generated.mbti:132
+OV-015	AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])	src/async_computations/pkg.generated.mbti:133
+OV-016	AsyncReturnApplyResult::RelationLinks(Array[AsyncRelationLink])	src/async_computations/pkg.generated.mbti:134
+OV-017	AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])	src/async_computations/pkg.generated.mbti:135
+OV-018	AsyncReturnApplyResult::NoOp	src/async_computations/pkg.generated.mbti:136
+AD-001	resolve_task_table_name	src/async_computations/ddl.mbt:5
+AD-002	AsyncComputationEngine::register	src/async_computations/engine.mbt:33
+AD-003	AsyncComputationEngine::task_table_name	src/async_computations/engine.mbt:98
+AD-004	AsyncComputationEngine::registered_computation_ids	src/async_computations/engine.mbt:107
+AD-005	insert_pending_task_in_tx（非 pub）	src/async_computations/engine.mbt:159
+AD-006	AsyncComputationEngine::list_tasks	src/async_computations/engine.mbt:468
+AD-007	AsyncComputationEngine::find_task	src/async_computations/engine.mbt:497
+AD-008	cleanup_single_task_table_in_tx（非 pub）	src/async_computations/engine.mbt:925
+AD-009	execute_compute_outcome_in_tx（非 pub）	src/async_computations/handle.mbt:284
+AD-010	impl @runtime.ComputationHandle for AsyncComputationHandle :: id	src/async_computations/handle.mbt:389
+AD-011	impl @runtime.ComputationHandle for AsyncComputationHandle :: resolve_target_ids	src/async_computations/handle.mbt:481
+SW-001	ERStorage::atomic_compare_and_set	src/storage/atomic.mbt:679
+SW-002	ERStorage::atomic_compare_and_set_global	src/storage/atomic.mbt:747
+SW-003	ERStorage::atomic_compare_and_set_global_in_tx	src/storage/atomic.mbt:726
+SW-004	ERStorage::atomic_compare_and_set_in_tx	src/storage/atomic.mbt:441
+SW-005	ERStorage::atomic_delta	src/storage/concurrency_primitives.mbt:1921
+SW-006	ERStorage::atomic_delta_in_tx	src/storage/concurrency_primitives.mbt:1619
+SW-007	ERStorage::atomic_increment	src/storage/atomic.mbt:420
+SW-008	ERStorage::atomic_increment_global	src/storage/atomic.mbt:715
+SW-009	ERStorage::atomic_increment_global_in_tx	src/storage/atomic.mbt:704
+SW-010	ERStorage::atomic_increment_in_tx	src/storage/atomic.mbt:144
+SW-011	ERStorage::claim_dispatch_idempotency_in_tx	src/storage/idempotency.mbt:221
+SW-012	ERStorage::compare_and_set_record	src/storage/concurrency_primitives.mbt:458
+SW-013	ERStorage::compare_and_set_record_in_tx	src/storage/concurrency_primitives.mbt:85
+SW-014	ERStorage::compare_and_set_relation	src/storage/concurrency_primitives.mbt:752
+SW-015	ERStorage::compare_and_set_relation_in_tx	src/storage/concurrency_primitives.mbt:497
+SW-016	ERStorage::create	src/storage/er_storage.mbt:5180
+SW-017	ERStorage::create_batch	src/storage/er_storage.mbt:5203
+SW-018	ERStorage::create_batch_in_tx	src/storage/er_storage.mbt:978
+SW-019	ERStorage::create_in_tx	src/storage/er_storage.mbt:642
+SW-020	ERStorage::create_relation	src/storage/er_storage.mbt:5280
+SW-021	ERStorage::create_relation_in_tx	src/storage/er_storage.mbt:4149
+SW-022	ERStorage::create_with_relations	src/storage/relation_writes.mbt:1561
+SW-023	ERStorage::create_with_relations_in_tx	src/storage/relation_writes.mbt:1527
+SW-024	ERStorage::delete	src/storage/er_storage.mbt:5258
+SW-025	ERStorage::delete_beyond_cap_window_in_tx	src/storage/rich_queries.mbt:1760
+SW-026	ERStorage::delete_dispatch_idempotency_entries_in_tx	src/storage/idempotency.mbt:494
+SW-027	ERStorage::delete_in_tx	src/storage/er_storage.mbt:3214
+SW-028	ERStorage::delete_relation	src/storage/er_storage.mbt:5311
+SW-029	ERStorage::delete_relation_in_tx	src/storage/er_storage.mbt:4497
+SW-030	ERStorage::ensure_record_by_key_in_tx	src/storage/concurrency_primitives.mbt:1177
+SW-031	ERStorage::finish_dispatch_idempotency_in_tx	src/storage/idempotency.mbt:335
+SW-032	ERStorage::lock_global_key_in_tx	src/storage/global_state.mbt:277
+SW-033	ERStorage::set_global_value	src/storage/global_state.mbt:358
+SW-034	ERStorage::set_global_value_in_tx	src/storage/global_state.mbt:343
+SW-035	ERStorage::update	src/storage/er_storage.mbt:5226
+SW-036	ERStorage::update_in_tx	src/storage/er_storage.mbt:2765
+SW-037	ERStorage::update_relation	src/storage/relation_writes.mbt:692
+SW-038	ERStorage::update_relation_by_id	src/storage/relation_writes.mbt:783
+SW-039	ERStorage::update_relation_by_id_in_tx	src/storage/relation_writes.mbt:718
+SW-040	ERStorage::update_relation_in_tx	src/storage/relation_writes.mbt:407
+SW-041	ERStorage::update_with_relations	src/storage/relation_writes.mbt:1848
+SW-042	ERStorage::update_with_relations_in_tx	src/storage/relation_writes.mbt:1587
+SW-043	ERStorage::upsert_by_key	src/storage/concurrency_primitives.mbt:1470
+SW-044	ERStorage::upsert_by_key_in_tx	src/storage/concurrency_primitives.mbt:797
+SN-001	ERStorage::find	src/storage/er_storage.mbt:5108
+SN-002	ERStorage::find_in_tx	src/storage/er_storage.mbt:2508
+SN-003	ERStorage::find_one	src/storage/er_storage.mbt:5150
+SN-004	ERStorage::find_one_in_tx	src/storage/er_storage.mbt:2547
+SN-005	ERStorage::find_page	src/storage/rich_queries.mbt:1636
+SN-006	ERStorage::find_page_in_tx	src/storage/rich_queries.mbt:1597
+SN-007	ERStorage::setup	src/storage/er_storage.mbt:541
+HX-084	AsyncComputationDef.async_return	src/async_computations/pkg.generated.mbti:79
+HX-085	BusinessTransactionScope::run_in_business_transaction	src/runtime/pkg.generated.mbti:203
+HX-086	BusinessTransactionScope::with_savepoint	src/runtime/pkg.generated.mbti:206
+HX-087	new_managed_controller	src/pkg.generated.mbti:148
+HX-088	ManagedRuntime.outbox	src/pkg.generated.mbti:225
+HX-089	ManagedRuntime.triggers	src/pkg.generated.mbti:226
+HX-090	ManagedRuntime.external_processes	src/pkg.generated.mbti:227
+HX-091	ManagedRuntime::new_worker	src/pkg.generated.mbti:246
+HX-092	AsyncComputationEngine::new	src/async_computations/pkg.generated.mbti:93
+HX-093	AsyncComputationHandle::new	src/async_computations/pkg.generated.mbti:102
+HX-094	ExternalProcessEngine::new	src/async_computations/pkg.generated.mbti:212
+HX-095	ManagedWorker::new	src/async_computations/pkg.generated.mbti:232
+HX-096	OutboxEngine::new	src/async_computations/pkg.generated.mbti:282
+HX-097	ScheduledTriggerEngine::new	src/async_computations/pkg.generated.mbti:349
+HX-098	AnyHandle::new	src/computations/pkg.generated.mbti:34
+HX-099	AverageHandle::new	src/computations/pkg.generated.mbti:41
+HX-100	CountHandle::new	src/computations/pkg.generated.mbti:74
+HX-101	EveryHandle::new	src/computations/pkg.generated.mbti:97
+HX-102	KeyedProjectionHandle::new	src/computations/pkg.generated.mbti:125
+HX-103	LatestByHandle::new	src/computations/pkg.generated.mbti:132
+HX-104	MaxHandle::new	src/computations/pkg.generated.mbti:151
+HX-105	MinHandle::new	src/computations/pkg.generated.mbti:158
+HX-106	RealTimeHandle::new	src/computations/pkg.generated.mbti:172
+HX-107	RecordStateMachineHandle::from_table_map	src/computations/pkg.generated.mbti:180
+HX-108	RecordStateMachineHandle::new	src/computations/pkg.generated.mbti:182
+HX-109	ScopedSequenceHandle::new	src/computations/pkg.generated.mbti:221
+HX-110	StateMachineHandle::new	src/computations/pkg.generated.mbti:231
+HX-111	SummationHandle::new	src/computations/pkg.generated.mbti:238
+HX-112	TransformHandle::new	src/computations/pkg.generated.mbti:245
+HX-113	WeightedSummationHandle::new	src/computations/pkg.generated.mbti:260
+HX-114	MigrationEngine::as_setup_hook	src/migration/pkg.generated.mbti:539
+HX-115	MigrationEngine::new	src/migration/pkg.generated.mbti:544
+HX-116	Controller::blob_store	src/runtime/pkg.generated.mbti:364
+HX-117	Controller::initialize_scheduler_only	src/runtime/pkg.generated.mbti:393
+HX-118	ERStorage::blob_store	src/storage/pkg.generated.mbti:245
+HX-119	ERStorage::ensure_blob_store	src/storage/pkg.generated.mbti:268
+HX-120	InMemoryBlobStore::new	src/storage/pkg.generated.mbti:455
+HX-121	CustomHandle::new	src/computations/pkg.generated.mbti:90
+HX-122	LookupHandle::new	src/computations/pkg.generated.mbti:144
+HX-123	RealDictionaryHandle::new	src/computations/pkg.generated.mbti:165
+HX-124	Controller::set_read_replica_driver	src/runtime/controller.mbt:1136
+HX-125	Controller::set_blob_store	src/runtime/controller.mbt:1162
+HX-126	ERStorage::set_blob_store	src/storage/er_storage.mbt:77

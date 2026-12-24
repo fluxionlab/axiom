@@ -1,0 +1,30 @@
+# b1ed87fe; the deadlines of 'an operation is running when the callback ends' (:1221, :1227, :1237) and of async_return (:1274) made shorter, one at a time
+== in a business transaction: 2 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== in a business transaction: 10 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== alone: 2 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== alone: 10 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== async_return: 2 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== async_return: 10 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== the whole of it, 400: 2 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== the whole of it, 400: 2 ms, js
+Total tests: 7, passed: 7, failed: 0.
+== the whole of it, 400: 10 ms, native
+Total tests: 7, passed: 7, failed: 0.
+== the whole of it, 400: 10 ms, js
+Total tests: 7, passed: 7, failed: 0.
+
+# js again, with node_modules, which the clone had not had
+== in a business transaction: 2 ms, js
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: src/computation_context_kept_test.mbt:1248:11-1251:12@fluxionlab/axiom FAILED: `"PostgreSQL, PutTrig, custom incremental returns, in a business transaction true: committed; without: custom app applied folded later remark event_column; trigs 0, derived Int(0)" != "PostgreSQL, PutTrig, custom incremental returns, in a business transaction true: failed; without: custom app
+Total tests: 7, passed: 6, failed: 1.
+== alone: 2 ms, js
+Total tests: 7, passed: 7, failed: 0.
+== async_return: 2 ms, js
+Total tests: 7, passed: 7, failed: 0.

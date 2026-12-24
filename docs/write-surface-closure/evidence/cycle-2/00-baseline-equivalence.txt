@@ -1,0 +1,8 @@
+# product code of this branch vs baseline main e225a67
+$ git diff --stat e225a67 HEAD -- src scripts moon.mod
+(empty = identical)
+HEAD=cb5137e
+$ git status --short (probe files are untracked additions in src/ during the runs)
+?? docs/write-surface-closure/evidence/cycle-2/
+?? src/action_context_atomic_write_owned_target_probe_test.mbt
+?? src/atomic_write_owned_target_holder_probe_test.mbt

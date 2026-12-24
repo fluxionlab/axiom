@@ -1,0 +1,478 @@
+{
+ "files": [
+  "src/core/scoped_sequence_name_owner_test.mbt",
+  "src/storage/internal_state_key_test.mbt",
+  "src/internal_state_key_test.mbt",
+  "src/internal_state_key_joined_test.mbt",
+  "src/migration/internal_state_key_wbtest.mbt",
+  "src/computation_state_scope_test.mbt",
+  "src/runtime/state_authorization_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "m52a E1  the owner has no length",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  owner.length().to_string() +\n  \":\" +\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E2  a part has no length",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "      out.write_string(part.length().to_string())\n      out.write_string(\":\")\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E3  the sub-key has no number of parts",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  out.write_string(parts.length().to_string())\n  out.write_string(\":\")\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E4  the owner is not escaped",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  let owner = escape_key_part(owner)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E5  a part is not escaped",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    let part = escape_key_part(part)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E6  a backslash is not escaped",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    } else if unit == '\\\\' {\n      \"\\\\\\\\\"\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E7  a NUL is not escaped",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    let escaped = if unit == 0 {\n      \"\\\\0\"\n    } else if unit",
+     "new": "    let escaped = if unit"
+    }
+   ]
+  },
+  {
+   "name": "m52a E8  half a surrogate pair is not escaped",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    } else if is_unpaired_surrogate(raw, i) {\n      \"\\\\u\" + unit.to_string(radix=16)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "m52a E9  two kinds share a name",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    ProjectionSource => \"kp_src\"\n",
+     "new": "    ProjectionSource => \"kp_key\"\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a E10 no host is the host __global__",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "      match host_id {\n        Some(id) => [id]\n        None => []\n",
+     "new": "      match host_id {\n        Some(id) => [id]\n        None => [\"__global__\"]\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a E11 two parts of real-time state share a name",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    Generation => \"gen\"\n",
+     "new": "    Generation => \"next\"\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a E12 the SQL of a key does not escape the host id",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": " + \" || REPLACE(\" + last_part_sql + \", '\\\\', '\\\\\\\\')\"",
+     "new": " + \" || \" + last_part_sql"
+    }
+   ]
+  },
+  {
+   "name": "m52a D1  other spellings of a key are read",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  if internal_state_key(owner, slot) == key {\n    Some",
+     "new": "  if key != \"\" {\n    Some"
+    }
+   ]
+  },
+  {
+   "name": "m52a G1  a read ignores the older row",
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "    for row in rows {\n      if row.get(\"key\") != Some(@driver.SqlValue::Text(key)) {\n        raise older_format_error(older_key)\n      }\n    }\n",
+     "new": "    ignore(older_key)\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a G2  a read does not ask for the older row",
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "build_select_global_sql(d, for_update~, or_older=older is Some(_)),\n    params,",
+     "new": "build_select_global_sql(d, for_update~),\n    [params[0]],"
+    }
+   ]
+  },
+  {
+   "name": "m52a G3  a write goes through beside an older row",
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "build_upsert_global_sql(d, unless_older=older is Some(_)),\n    params,",
+     "new": "build_upsert_global_sql(d),\n    params[:6].to_owned(),"
+    }
+   ]
+  },
+  {
+   "name": "m52a G4  a write kept out is not reported",
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "older is Some(older_key) && result.rows_affected == 0L",
+     "new": "older is Some(older_key) && result.rows_affected < 0L"
+    }
+   ]
+  },
+  {
+   "name": "m52a G5  a lock leaves a row beside an older one",
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),\n      params,",
+     "new": "build_ensure_global_placeholder_sql(d, unless_older=false),\n      [params[0]],"
+    }
+   ]
+  },
+  {
+   "name": "m52a G7  keys of the older format are used as they are",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    !framework_key_prefixes.iter().any(prefix => key.has_prefix(prefix)) {\n    raise older_format_error(key)",
+     "new": "    !framework_key_prefixes.iter().any(prefix => key.has_prefix(prefix)) &&\n    key == \"\" {\n    raise older_format_error(key)"
+    }
+   ]
+  },
+  {
+   "name": "m52a G8  a malformed key is used as it is",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "    guard decode_internal_state_key(key) is Some((owner, slot)) else {\n      raise StorageError::InvalidRecord(\n        \"malformed internal state key '\" + key + \"'\",\n      )\n    }",
+     "new": "    guard decode_internal_state_key(key) is Some((owner, slot)) else {\n      return None\n    }"
+    }
+   ]
+  },
+  {
+   "name": "m52a G9  a sub-key the database alters is used",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "!slot.parts().iter().all(part => stored_unchanged(d, part)) {",
+     "new": "!slot.parts().iter().all(part => stored_unchanged(d, part) || part != \"\") {"
+    }
+   ]
+  },
+  {
+   "name": "m52a G10 PostgreSQL is given a NUL",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "      (d is Postgres && text.unsafe_get(i).to_int() == 0) {",
+     "new": "      (d is Postgres && text.unsafe_get(i).to_int() < 0) {"
+    }
+   ]
+  },
+  {
+   "name": "m52a C1  clearing ignores older rows",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  if !older.is_empty() {\n    let rows = tx.query(",
+     "new": "  if older.length() < 0 {\n    let rows = tx.query("
+    },
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  self.refuse_older_state(\n    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },\n    d,\n  )\n  let table",
+     "new": "  let table"
+    }
+   ]
+  },
+  {
+   "name": "m52a C2  clearing matches by LIKE",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "\"instr(\" + key + \", \" + d.placeholder(n) + \") = 1\"",
+     "new": "key + \" LIKE \" + d.placeholder(n) + \" || '%'\""
+    }
+   ]
+  },
+  {
+   "name": "m52a C3  clearing takes an older owner for the start of another",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "older_params.push(@driver.SqlValue::Text(prefix + owner + \":\"))",
+     "new": "older_params.push(@driver.SqlValue::Text(prefix + owner))"
+    }
+   ]
+  },
+  {
+   "name": "m52a C4  clearing takes the older index of another owner for its own",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "older.push(key + \" = \" + d.placeholder(n))",
+     "new": "older.push(starts_with(n))"
+    }
+   ]
+  },
+  {
+   "name": "m52a C5  clearing deletes nothing",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "\"DELETE FROM \" + table + \" WHERE \" + own.join(\" OR \")",
+     "new": "\"DELETE FROM \" + table + \" WHERE (\" + own.join(\" OR \") + \") AND 1 = 0\""
+    }
+   ]
+  },
+  {
+   "name": "m52a C6  clearing deletes every kind of the owner",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "internal_state_namespace(family, owner)),\n    )\n  }\n",
+     "new": "internal_state_marker),\n    )\n  }\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a M1  the statement for boolean counters runs with a NUL in a host id",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "        if not_keys.length() > 0 {",
+     "new": "        if not_keys.length() < 0 {"
+    }
+   ]
+  },
+  {
+   "name": "m52a M2  the counters of boolean aggregates are not cleared",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "      clear_counters()\n      let _ = tx.execute(dict_sql",
+     "new": "      let _ = tx.execute(dict_sql"
+    }
+   ]
+  },
+  {
+   "name": "m52a M4  a key with a NUL is left behind",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "        if not_keys.length() > 0 {\n          clear_counters()\n",
+     "new": "        if not_keys.length() > 0 {\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a M3  a rebuild clears no average",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    Sum,\n    Average,\n    BooleanCounters,\n    RealTime,",
+     "new": "    Sum,\n    BooleanCounters,\n    RealTime,"
+    }
+   ]
+  },
+  {
+   "name": "m52a S1  a sequence name declared twice compiles",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      if seen_sequence_names.contains(seq.name) {",
+     "new": "      if seen_sequence_names.contains(seq.name) && seq.name == \"\" {"
+    }
+   ]
+  },
+  {
+   "name": "m52a S2  the same name with another step compiles",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "seen_sequence_names.contains(seq.name)",
+     "new": "seen_sequence_names.contains(seq.name + seq.step.to_string())"
+    },
+    {
+     "file": "src/core/compile.mbt",
+     "old": "seen_sequence_names[seq.name] = true",
+     "new": "seen_sequence_names[seq.name + seq.step.to_string()] = true"
+    }
+   ]
+  },
+  {
+   "name": "m52a G11.1 an increment leaves a row beside an older one",
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "  @driver.SqlValue::Int(n) => {\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvi +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'int', 0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2))\n",
+     "new": "  @driver.SqlValue::Int(n) => {\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvi +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'int', 0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2)) + \" OR 1 = 1\"\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a G11.2 an increment leaves a row beside an older one",
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": ",\n            )\n          }\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvf +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'float', 0.0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2))\n",
+     "new": ",\n            )\n          }\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvf +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'float', 0.0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2)) + \" OR 1 = 1\"\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a G6  an increment kept out is reported as another failure",
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n            let _ = self.get_global_value_in_tx(tx, key)\n",
+     "new": "          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n"
+    },
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "          let rows = tx.query(\n            upd_sql,\n            [@driver.SqlValue::Float(f), ..key_params],\n          ) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n            let _ = self.get_global_value_in_tx(tx, key)\n",
+     "new": "          let rows = tx.query(\n            upd_sql,\n            [@driver.SqlValue::Float(f), ..key_params],\n          ) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of JoinItem is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(\"?\" + start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of ProjectionKey is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(\"?\" + start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of ProjectionSource is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(\"?\" + start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of TransformSource is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(\"?\" + start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of TransformIndex is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(\"?\" + start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of SequenceCounter is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(\"?\" + start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of RealTime is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(\"?\" + start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "m52a O  the older key of Sum is not known",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(\"?\" + start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  }
+ ]
+}

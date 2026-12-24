@@ -1,0 +1,73 @@
+('audit callback', 'candidates') 3
+('audit callback', 'units') 14
+('controller', 'candidates') 52
+('controller', 'units') 323
+('managed runtime', 'candidates') 3
+('managed runtime', 'units') 16
+('transaction scope', 'candidates') 16
+('transaction scope', 'units') 27
+files with units, controller : 99
+files with units, transaction scope : 20
+files with units, audit callback : 10
+files with units, managed runtime : 10
+candidate units: 60 in 31 files
+  src/async_computations/external_process_test.mbt:1084 | run_c03_full_lifecycle_suite |  R2 | controller
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:195 | run_bt_direct_hooks_suite |  R2 | controller,transaction scope
+  src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1080 | run_bt_with_savepoint_suite |  R2 | controller,transaction scope
+  src/computations/scoped_sequence_contract_test.mbt:7 | verify_q04_c2_q1_scoped_sequence_suite |  R2 | controller
+  src/computations/scoped_sequence_contract_test.mbt:1260 | verify_q04_c2_q2_custom_event_and_registry_suite |  R2 | controller
+  src/computations/scoped_sequence_host_boundary_test.mbt:258 | verify_r1_allowed_host_topologies |  R2 | controller
+  src/computations/transform_contract_test.mbt:69 | verify_q04_c1_t1_data_track_suite |  R2 | controller
+  src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:356 | run_v21_auto_create_host_matrix |  R2 | controller,transaction scope
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:20 | run_mealy_rsm_case |  R2 | controller
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:660 | run_atomic_init_rules_case |  R2 | audit callback,controller
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:1327 | run_shared_event_host_match_truth_table_case |  R2 | controller
+  src/computations/v2_bool_agg_dual_counter_test.mbt:733 | bool_agg persisted dual counters survive concurrent PostgreS |  R2 | controller
+  src/computations/v2_keyed_projection_contract_test.mbt:328 | v2 KeyedProjection: factory registration, error guards & rea |  R2 | controller
+  src/computations/v2_pg_concurrency_stress_test.mbt:2080 | v2 PG READ COMMITTED dual-connection concurrency [7/7]: Glob |  R2 | controller
+  src/declaration_taboo_fuzz_test.mbt:492 | registered_taboo_cells |  R2 | controller
+  src/declaration_taboo_fuzz_test.mbt:3960 | registered_legal_twin_cells |  R2 | controller
+  src/facade_test.mbt:1699 | facade covers v2.1 public APIs across locking, batch writes, |  R2 | controller,managed runtime,transaction scope
+  src/filtered_views_cascade_test.mbt:421 | verify_f3_filtered_views_reactive_cascade |  R2 | controller,transaction scope
+  src/insert_time_rsm_initial_state_write_api_test.mbt:87 | itrsw_run |  R2 | audit callback,controller,transaction scope
+  src/merged_and_downstream_freeze_test.mbt:317 | verify_m1_controller_and_counts_suite |  R2 | controller
+  src/merged_and_downstream_freeze_test.mbt:494 | verify_d1_downstream_freeze_suite |  R2 | controller,transaction scope
+  src/merged_and_downstream_freeze_test.mbt:902 | verify_m2_merged_relation_and_common_derived_suite |  R2 | controller
+  src/merged_and_downstream_freeze_test.mbt:1297 | verify_c5_runtime_and_count_regressions_suite |  R2 | controller
+  src/mesh_reference_archetype_test.mbt:1748 | run_mesh_loops_1_and_2 |  R2 | controller
+  src/migration/execution_contract_wbtest.mbt:395 | run_e1_suite_on_driver |  R2 | controller
+  src/migration/migration_destructive_fuzz_wbtest.mbt:581 | run_destructive_fuzz_seed |  R2 | controller
+  src/migration/migration_generative_fuzz_wbtest.mbt:531 | run_generative_fuzz_seed |  R2 | controller
+  src/migration/v2_column_promotion_and_takeover_wbtest.mbt:848 | run_c02_02_sqlite_promotion_suite |  R2 | controller
+  src/migration/v2_column_promotion_and_takeover_wbtest.mbt:1762 | SQLite Phase 1/Phase 2 unique constraint & managed index lif |  R2 | controller
+  src/now_ms_default_insert_paths_test.mbt:229 | nmd_write_api_controller | R1  | audit callback
+  src/now_ms_default_insert_paths_test.mbt:319 | nmd_controller_run | R1  | controller
+  src/now_ms_default_insert_paths_test.mbt:368 | nmd_business_tx_run | R1  | transaction scope
+  src/now_ms_default_insert_paths_test.mbt:425 | nmd_storage_tx_run | R1  | transaction scope
+  src/now_ms_default_insert_paths_test.mbt:708 | nmd_keyed_run | R1  | controller
+  src/now_ms_default_insert_paths_test.mbt:759 | nmd_tx_computation_run | R1 R2 | transaction scope
+  src/now_ms_default_insert_paths_test.mbt:946 | nmd_phase1_run | R1  | transaction scope
+  src/now_ms_default_insert_paths_test.mbt:1183 | nmd_host_run | R1  | controller
+  src/now_ms_default_insert_paths_test.mbt:1251 | nmd_relation_transform_run | R1  | controller
+  src/now_ms_default_insert_paths_test.mbt:1523 | nmd_ordering_run | R1 R2 | controller
+  src/now_ms_default_insert_paths_test.mbt:1617 | nmd_merged_run | R1  | controller
+  src/now_ms_default_insert_paths_test.mbt:1654 | nmd_merged_relation_run | R1  | controller
+  src/runtime/external_process_coownership_guard_test.mbt:28 | run_ep_coownership_guard_matrix |  R2 | controller,transaction scope
+  src/runtime/external_process_coownership_guard_test.mbt:807 | run_merged_ep_member_rsm_version_guard_case |  R2 | controller
+  src/runtime/runtime_test.mbt:934 | DerivedFieldGuard blocks all external entity/property/relati |  R2 | controller
+  src/runtime/runtime_test.mbt:1772 | DerivedFieldGuard blocks inline foreign-key writes for OneTo |  R2 | controller
+  src/runtime/v2_hierarchy_retention_audit_test.mbt:657 | Controller::maintain_entity_retention SQL ROW_NUMBER() windo | R1  | controller
+  src/runtime/v2_properties_and_routing_test.mbt:247 | Properties + RecordPatch full pipeline, DerivedFieldGuard pr |  R2 | controller
+  src/runtime/v2_properties_and_routing_test.mbt:866 | RecordPatch unowned-column rejection, _isDeleted_ hard delet |  R2 | controller
+  src/runtime/v2_properties_and_routing_test.mbt:1471 | Properties + Get inside BusinessTransactionScope with SAVEPO |  R2 | transaction scope
+  src/runtime/v2_properties_and_routing_test.mbt:1613 | External ComputationBinding Invariant A: external Computatio |  R2 | controller
+  src/runtime/v2_properties_and_routing_test.mbt:1918 | run_d_c7_01_invariant_c_on_driver |  R2 | controller
+  src/runtime/v2_update_policy_pushdown_test.mbt:365 | run_runtime_update_policy_pushdown_suite |  R2 | controller,transaction scope
+  src/storage/merged_views_test.mbt:1334 | verify_c5_storage_regressions_suite |  R2 | controller
+  src/v21_batch_create_and_facade_test.mbt:9 | run_batch_create_full_stack | R1 R2 | controller,transaction scope
+  src/v21_batch_create_and_facade_test.mbt:328 | run_batch_260_benchmark | R1  | controller
+  src/v21_batch_create_and_facade_test.mbt:474 | top-level @axiom facade re-exports unsupported index method  | R1  | managed runtime
+  src/v21_record_reader_and_policy_test.mbt:567 | run_policy_decision_and_action_rejected_suite |  R2 | managed runtime,transaction scope
+  src/v2_patch_and_rsm_contracts_test.mbt:20 | run_patch_eval_div_mod_zero_parity_suite |  R2 | controller
+  src/v2_patch_and_rsm_contracts_test.mbt:1247 | run_computation_context_encapsulation_negative_suite |  R2 | controller
+  src/vertical_spine_e2e_test.mbt:2080 | e2e vertical spine: unidirectional data flow DerivedFieldGua | R1 R2 | controller

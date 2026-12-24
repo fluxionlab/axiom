@@ -1,0 +1,10 @@
+# rev bc2eda5, target js
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+    codes ['4014', '4080']; lines [38]
+    | This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 a
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+    codes ['4014', '4080']; lines [38]
+    | This function has type (@fluxionlab/axiom/runtime.ComputationRegistry, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is 
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 4/4 as expected

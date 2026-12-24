@@ -1,0 +1,142 @@
+{
+ "files": [
+  "src/hook_target_changed_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "T1 keeps_tasks_of",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "ahook.keeps_tasks_of(target.owned_copy())",
+     "new": "ahook.keeps_tasks_of(target)"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "T2 AsyncTaskLifecycleHook.on_async_scheduled",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      target.owned_copy(),\n      host_id,\n      detached_json",
+     "new": "      target,\n      host_id,\n      detached_json"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "T3 on_sync_output_produced",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      target.owned_copy(),\n      host_id,\n    )",
+     "new": "      target,\n      host_id,\n    )"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "T4 RuntimeHook.on_async_scheduled, after computing",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          handle.id(),\n          target.owned_copy(),",
+     "new": "          handle.id(),\n          target,"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "T5 RuntimeHook.on_async_scheduled, on the plan",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                      handle.id(),\n                      target.owned_copy(),",
+     "new": "                      handle.id(),\n                      target,"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S1 keeps_tasks_of, one copy for all",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  for ahook in async_hooks {\n    if ahook.keeps",
+     "new": "  let shared = target.owned_copy()\n  for ahook in async_hooks {\n    if ahook.keeps"
+    },
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "ahook.keeps_tasks_of(target.owned_copy())",
+     "new": "ahook.keeps_tasks_of(shared)"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S2 AsyncTaskLifecycleHook.on_async_scheduled, one copy for all",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_async_scheduled(",
+     "new": "  let shared = target.owned_copy()\n  for ahook in async_hooks {\n    ahook.on_async_scheduled("
+    },
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      target.owned_copy(),\n      host_id,\n      detached_json",
+     "new": "      shared,\n      host_id,\n      detached_json"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S3 on_sync_output_produced, one copy for all",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_sync_output_produced(",
+     "new": "  let shared = target.owned_copy()\n  for ahook in async_hooks {\n    ahook.on_sync_output_produced("
+    },
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "      target.owned_copy(),\n      host_id,\n    )",
+     "new": "      shared,\n      host_id,\n    )"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S4 RuntimeHook.on_async_scheduled after computing, one copy for all",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      for hook in hooks {\n        hook.on_async_scheduled(",
+     "new": "      let shared = target.owned_copy()\n      for hook in hooks {\n        hook.on_async_scheduled("
+    },
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          handle.id(),\n          target.owned_copy(),",
+     "new": "          handle.id(),\n          shared,"
+    }
+   ],
+   "killers": []
+  },
+  {
+   "name": "S5 RuntimeHook.on_async_scheduled on the plan, one copy for all",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                  for hook in hooks {\n                    hook.on_async_scheduled(",
+     "new": "                  let shared = target.owned_copy()\n                  for hook in hooks {\n                    hook.on_async_scheduled("
+    },
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                      handle.id(),\n                      target.owned_copy(),",
+     "new": "                      handle.id(),\n                      shared,"
+    }
+   ],
+   "killers": []
+  }
+ ]
+}

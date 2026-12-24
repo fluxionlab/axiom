@@ -1,0 +1,104 @@
+diff --git a/src/driver/sqlite_native.mbt b/src/driver/sqlite_native.mbt
+index 83b14d9f..92ad8d65 100644
+--- a/src/driver/sqlite_native.mbt
++++ b/src/driver/sqlite_native.mbt
+@@ -134,6 +134,7 @@ pub struct SqliteDriver {
+   priv mut in_tx : Bool
+   priv mut tx_seq : Int64
+   priv advisory_scope : String
++  priv mut ax_dirty : String
+   priv active_advisory_locks : Map[Int64, Int64]
+ }
+
+@@ -169,6 +170,7 @@ pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+     handle: h,
+     closed: false,
+     in_tx: false,
++    ax_dirty: "",
+     tx_seq: 0L,
+     advisory_scope: sqlite_advisory_scope_for_path(path),
+     active_advisory_locks: Map([]),
+@@ -325,13 +327,13 @@ impl TransactionConn for SqliteTxConn with fn dialect(_self) {
+ ///|
+ impl TransactionConn for SqliteTxConn with fn query(self, sql, params) {
+   self.ensure_active()
+-  self.driver.run_query(sql, params)
++  ax_run(self.driver, sql, () => self.driver.run_query(sql, params))
+ }
+
+ ///|
+ impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {
+   self.ensure_active()
+-  self.driver.run_execute(sql, params)
++  ax_run(self.driver, sql, () => self.driver.run_execute(sql, params))
+ }
+
+ ///|
+@@ -377,6 +379,7 @@ impl TransactionConn for SqliteTxConn with fn rollback_to_savepoint(self, name)
+     "ROLLBACK TO SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
+     [],
+   )
++  self.driver.ax_dirty = ""
+ }
+
+ ///|
+@@ -426,6 +429,10 @@ pub impl DatabaseDriver for SqliteDriver with fn commit(self, tx) {
+       "transaction does not belong to this SQLite driver or is no longer active",
+     )
+   }
++  if self.ax_dirty != "" {
++    println("AXCOMMIT " + self.ax_dirty)
++  }
++  self.ax_dirty = ""
+   let _ = self.run_execute("COMMIT", [])
+   self.in_tx = false
+ }
+@@ -441,6 +448,7 @@ pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
+   errdefer {
+     self.in_tx = false
+   }
++  self.ax_dirty = ""
+   let _ = self.run_execute("ROLLBACK", [])
+   self.in_tx = false
+ }
+@@ -503,3 +511,40 @@ extern "C" fn c_current_time_ms() -> Int64 = "axiom_current_time_ms"
+ pub fn current_time_ms() -> Int64 {
+   c_current_time_ms()
+ }
++
++///|
++let ax_n : Ref[Int] = Ref(0)
++
++///|
++let ax_every : Ref[Int] = Ref(-1)
++
++///|
++fn[T] ax_run(
++  db : SqliteDriver,
++  sql : String, f : () -> T raise DriverError) -> T raise DriverError {
++  if ax_every.val < 0 {
++    ax_every.val = 0
++    for c in pg_getenv("AX_EVERY") {
++      ax_every.val = ax_every.val * 10 + (c.to_int() - 48)
++    }
++  }
++  if db.ax_dirty != "" && db.ax_dirty.length() < 700 {
++    db.ax_dirty += " || THEN " + sql[:sql.length().min(110)].to_owned()
++  }
++  let r = f() catch {
++    err => {
++      db.ax_dirty = "REAL " + sql[:sql.length().min(160)].to_owned()
++      raise err
++    }
++  }
++  let t = sql.trim()
++  if ax_every.val > 0 && (t.has_prefix("INSERT") || t.has_prefix("UPDATE") || t.has_prefix("DELETE")) {
++    ax_n.val += 1
++    if ax_n.val % ax_every.val == 0 {
++      db.ax_dirty = "FAULT " + sql[:sql.length().min(160)].to_owned()
++      println("AXFAULT")
++      raise DriverError::QueryFailed(sqlstate=None, message="ax fault")
++    }
++  }
++  r
++}

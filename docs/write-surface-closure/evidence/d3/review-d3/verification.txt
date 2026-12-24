@@ -1,0 +1,134 @@
+# independent review d3: verification of the third redesign (D-11 (i), D-12, D-13) on a fresh scratch clone
+# tree: clone of the task branch, checkout 1ad923a, git apply evidence/d0/slice-gated-constructor/slice.diff, evidence/d0/slice-gated-write-methods/slice.diff, evidence/d3/slice3-6.diff (all three applied cleanly); scratch commit with the new files added
+# workspace: moon.work members = the clone and the outside module outsider/app (moon.mod as in evidence/d0/review-d0); attack sources taken verbatim from the evidence files named in 04-eight-attacks-after-fix.txt
+#   direct = evidence/d0/review-d0; attack = evidence/d1/owner-binding/01-before-fix.txt; toctou (shift) = evidence/d1/review-d1; grow = evidence/d2/owner-pinning/02 plus the extension quoted at its line 117; widen = evidence/d2/owner-pinning/03; asyncdef, harddel = evidence/d2/review-d2; asyncreturn = evidence/d3/outsider-src
+
+## 1. the eight outside-module attacks on the d3 slice (captured output; the direct package fails to compile with: This function has type (Controller, @kernel.Cap, &ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments)
+## moon -C outsider test --target native -p outsider/app/direct
+Error: [4080]
+Error: [4014]
+## moon -C outsider test --target native -p outsider/app/attack
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/toctou
+setup error: DerivedFieldWriteForbidden(entity="Acct", field="*")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name]
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/widen
+check failed: Unsupported("computation handle for binding 'declared_on_name' reports target 'properties:Acct.[name,note]' but the schema declares 'properties:Acct.[name]'")
+binding target inside the compiled schema after the application grows its own array: [name,note]
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/asyncdef
+context write (create_owned_entity): setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+context write (create_owned_entity): Acct rows (plain fact entity, no declaration) after setup: 0
+outcome (SyncEntityRecords): setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+outcome (SyncEntityRecords): Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/asyncreturn
+setup ok
+tasks scheduled for the declared computation: 1
+worker completion rows: 1
+handle_async_return error: InvalidConfiguration("async computation 'shadow_async' targets 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+Acct rows (plain fact entity, no declaration): 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/harddel
+created: Some(Null), compute_full calls so far: 1
+Acct rows before the second setup: 1
+second setup error: ComputationFailed(
+  computation="deleter",
+  message="RecordPatch attempted to write unowned property '_isDeleted_' on 'Acct'",
+Acct rows after the second setup: 1
+Total tests: 1, passed: 1, failed: 0.
+
+## 2. discrimination: undo each d3 fix on the same clone, rerun its attack, restore (git checkout of the file); every attack flips
+## m6: handle_async_return schema check disabled (src/async_computations/engine.mbt: `if false && !@runtime.schema_declares_async_computation_on(...)`)
+worker completion rows: 1
+handle_async_return: Applied
+Acct rows (plain fact entity, no declaration): 1
+## m7: declared-registration check disabled (src/runtime/protocol.mbt resolve_schema_handles: `if false && !schema_declares_async_computation_on(schema, key)`)
+context write (create_owned_entity): setup ok
+context write (create_owned_entity): Acct rows (plain fact entity, no declaration) after setup: 1
+outcome (SyncEntityRecords): setup ok
+outcome (SyncEntityRecords): Acct rows (plain fact entity, no declaration) after setup: 1
+## m8: hard-deletion exemption restored (src/runtime/scheduler.mbt apply_record_patch_in_tx: `if k != @core.hard_deletion_property_name && !allowed_properties.contains(k)`)
+Acct rows before the second setup: 1
+second setup ok
+Acct rows after the second setup: 0
+## restored: asyncreturn 0 rows, asyncdef 0 / 0 rows, harddel 1 row (same as section 1)
+
+## 3. full gate on a standalone clone of the same commit (no workspace): bash scripts/ci.sh
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+13:Total tests: 83, passed: 83, failed: 0.
+14:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+266375:Total tests: 841, passed: 839, failed: 2.
+266377:exit=2
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox +
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected
+## js stage run separately (the gate stops after the native failure): NODE_PATH=$PWD/node_modules moon test --target js
+Total tests: 808, passed: 806, failed: 2.
+exit=2
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox +
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected
+## same two failing tests as evidence/d3/06-gate.txt and evidence/d2/review-d2/gate-summary.txt (the R-07 fixture); no third failure
+
+## 4. the derived lists rerun on the d3 slice
+## mint sites: git grep -nE 'Cap::mint\(\)' HEAD -- src | non-test, non-internal  -> 7 (02-mint-sites.txt: 7)
+## owner sites: git grep -nE 'active_owner\s*=|active_owner~|with_owner_scope\(' HEAD -- 'src/**/*.mbt' | non-test -> 9 (03-owner-sites.txt: 9)
+## gated-entrance callers, non-test:
+HEAD:src/runtime/controller.mbt:1228:  self.registry.register_handle(cap, handle)
+## @kernel.Cap in .mbt outside call arguments (non-test, non-internal):
+HEAD:src/runtime/controller.mbt:1225:  cap : @kernel.Cap,
+HEAD:src/runtime/protocol.mbt:1195:  _cap : @kernel.Cap,
+HEAD:src/storage/er_storage.mbt:25:  _cap : @kernel.Cap,
+HEAD:src/storage/er_storage.mbt:646:  _cap : @kernel.Cap,
+HEAD:src/storage/er_storage.mbt:5185:  _cap : @kernel.Cap,
+## public Scheduler methods: 8 (01: 8)
+## lines with &ComputationHandle in the eight non-internal .mbti: 29 (D-11 and 01 section 8 say 30; the listing in 01 itself has 29 lines -> N-10)
+
+## 5. B (7) positive control: mint sites on the slice-4 tree (1ad923a + d0 slices + evidence/d2/owner-pinning/slice3-4.diff), non-test, non-internal
+src/runtime/row_insert.mbt:50:  storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
+src/runtime/controller.mbt:1100:    @kernel.Cap::mint(),
+src/async_computations/engine.mbt:82:      @kernel.Cap::mint(),
+src/async_computations/scheduled_trigger.mbt:676:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/async_computations/external_process.mbt:472:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/storage/er_storage.mbt:68:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5194:      @kernel.Cap::mint(),
+src/migration/recompute_executor.mbt:722:    @kernel.Cap::mint(),
+## 8 sites, the engine.mbt:82 one is the flagged (q) site; matches 02-mint-sites.txt
+
+## 6. the three migration owner sites (03-owner-sites.txt) read on the d3 slice
+src/migration/recompute_executor.mbt:3639-3642 and src/migration/keyset_batch.mbt:789-792: let target = match handle_opt { Some(h) => h.target(); None => computation_target_from_manifest(..) }
+src/migration/recompute_executor.mbt:4126-4134 and keyset_batch.mbt:1549-1557: handle_opt None raises MigrationError::UnrebuildableComputation before ComputationContext::new(.., active_owner=Some(target)) at :4212, :1586, :1682
+handle_opt comes from handle_by_ctx / handle_by_id, filled from controller.resolved_handles() = resolve_schema_handles(self.schema) (recompute_executor.mbt:3026-3041, controller.mbt:1474-1479): every handle there is pinned (sources (b), (c)) or came through the Cap-gated entrance (a). Verdict in 03 holds.
+
+## 7. read on the d3 slice, not run: where the events of the event output channel (R-10) go besides downstream computations
+src/runtime/scheduler.mbt:1528-1534  ComputationOutput::Mutations(muts): every event the handle gives is pushed into emitted_out unchecked
+src/async_computations/outbox.mbt:2014-2060  OutboxEngine before_commit: for each committing event whose record_name equals an OutboxSpec.source_record and whose kind matches, persists an _Outbox_ row; an event on _InteractionEvent_ also sets the interaction name used by every other event of the transaction
+src/async_computations/scheduled_trigger.mbt:1062-1070  ScheduledTriggerEngine before_commit: a Delete event on a trigger host cancels that record's pending trigger row; Create/Update events schedule one
+src/async_computations/external_process.mbt:1306-1330  ExternalProcessEngine before_commit: coalesced host events decide whether staged attempts emit their outbox command and timeout
+=> a handle-made event is persisted as an outbox message (delivered outside) and changes trigger rows, without any base-fact row having changed. R-10's third branch ("events only drive downstream recomputation and write no stored object") is not true as worded -> N-12
+
+## 8. read on the d3 slice: engines built over a schema other than the controller's do not reach base facts
+settle_external_process_impl: find_external_process_spec(controller.schema, ..) (external_process.mbt:1583)
+drain of due triggers: find_scheduled_trigger_spec(controller.schema, ..) / find_external_process_spec(controller.schema, ..) (scheduled_trigger.mbt:2275, 2401, 4649, 4671)
+ExternalProcessEngine stages attempts from its own schema but bumps the fence through ComputationContext::advance_external_process_fence, which looks the process up in the controller's storage schema and refuses an unknown name (protocol.mbt:929-956)
+the engines' own-schema paths write only _Outbox_ and _ScheduledTrigger_ rows
+
+## 9. read on the d3 slice: ComputationContext::schedule_timer
+protocol.mbt:304-311 forwards the TimerScheduleRequest to every RuntimeHook::on_schedule_timer
+scheduled_trigger.mbt:1006-1034 ScheduledTriggerEngine::on_schedule_timer: cancels or upserts a _ScheduledTrigger_ row (RealTime kind) only
+scheduled_trigger.mbt:3989-4145 execute_realtime_trigger: checks the host row and optional fence, marks the trigger fired and injects one clock-tick event into propagation; no host-row write of its own
+
+## 10. read on the d3 slice: the task table an async definition names
+ddl.mbt:5-21 resolve_task_table_name: a non-empty AsyncConfig.task_record_name is used verbatim; the engine's task-table writes (complete_task_as_worker, invalidate_unapplied_tasks, cleanup_async_tasks, mark_task_status_in_tx) go to that name
+D-12 checks target and the async marker only; whether a definition's task table may name a table other than its binding's is carved out of D-12 and is R-07's branch for M-04 step 4 (fail closed, add the contrast). Not run here.

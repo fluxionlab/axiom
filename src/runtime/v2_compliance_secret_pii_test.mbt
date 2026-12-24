@@ -664,7 +664,7 @@ async fn verify_secret_full_channel_redaction(
     blob_store=Some(blob_store),
   )
   let secret_handle : SecretPresenceComputation = { id_: "vault_has_secret", }
-  ctrl.register_computation(secret_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), secret_handle)
   ctrl.register_hook(audit_hook)
 
   let post_commit_mutations : Array[@storage.RecordMutationEvent] = []
@@ -790,13 +790,15 @@ async fn verify_secret_full_channel_redaction(
     org_secret, pw_v1, tok_v1, pw_v2, tok_v2, pw_deny, pw_boom, tok_forbidden,
   ]
 
-  let org_rec = ctrl.create_fact(
-    "VaultOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("AcmeVault")),
-      ("org_api_secret", @driver.SqlValue::Text(org_secret)),
-    ]),
-  )
+  let org_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "VaultOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("AcmeVault")),
+        ("org_api_secret", @driver.SqlValue::Text(org_secret)),
+      ]),
+    )
   let org_id = org_rec.id().unwrap()
 
   // 1. Create account via dispatch (including SqlValue::Null for max_inline_bytes=0 opt_blob)
@@ -942,16 +944,19 @@ async fn verify_secret_full_channel_redaction(
   let mut direct_storage_err = false
   try {
     let evs : Array[@storage.RecordMutationEvent] = []
-    let _ = ctrl.storage.create(
-      driver,
-      "VaultAccount",
-      Map([
-        ("username", @driver.SqlValue::Text("charlie")),
-        ("password_hash", @driver.SqlValue::Text(pw_v2)),
-        ("api_token", @driver.SqlValue::Text(tok_v2)),
-      ]),
-      evs,
-    )
+    let _ = ctrl
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        driver,
+        "VaultAccount",
+        Map([
+          ("username", @driver.SqlValue::Text("charlie")),
+          ("password_hash", @driver.SqlValue::Text(pw_v2)),
+          ("api_token", @driver.SqlValue::Text(tok_v2)),
+        ]),
+        evs,
+      )
   } catch {
     err => {
       direct_storage_err = true
@@ -1840,9 +1845,9 @@ async fn verify_erase_subject_end_to_end(
   let count_handle : PiiUserCountHandle = { id_: "count_pii_users", }
   let sum_handle : PiiNoteScoreSumHandle = { id_: "sum_note_scores", }
   let mirror_handle : PiiEmailMirrorHandle = { id_: "mirror_pii_email", }
-  ctrl.register_computation(count_handle)
-  ctrl.register_computation(sum_handle)
-  ctrl.register_computation(mirror_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), count_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), sum_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), mirror_handle)
 
   ctrl.register_action("onboard_pii_user", async fn(wctx, ctx) {
     let uid = match ctx.payload.get("uid") {
@@ -1913,10 +1918,9 @@ async fn verify_erase_subject_end_to_end(
     [],
   )
 
-  let tag_rec = ctrl.create_fact(
-    "PiiTag",
-    Map([("label", @driver.SqlValue::Text("vip"))]),
-  )
+  let tag_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("PiiTag", Map([("label", @driver.SqlValue::Text("vip"))]))
   let tag_id = tag_rec.id().unwrap()
 
   let seed_subject = async fn(

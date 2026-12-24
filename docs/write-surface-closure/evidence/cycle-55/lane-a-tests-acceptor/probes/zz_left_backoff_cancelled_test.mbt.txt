@@ -1,0 +1,64 @@
+///|
+/// Probe: the callback of a savepoint is cancelled while a dispatch it left behind waits for its
+/// next attempt. As "left behind by a savepoint while it waits for the next attempt", for a
+/// cancellation.
+async test "probe: left in the backoff by a savepoint that is cancelled" {
+  let cells = []
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    for on_pg in [false, true] {
+      in_the_backoff(async fn(backoff) {
+        let in_time = Ref(false)
+        on_one_db("probe_left_cancel", on_pg, async fn(db) {
+          let clock : RollbackClock = { at: None, }
+          let ctrl = running_controller(db, Ref(0))
+          ctrl.register_hook(clock)
+          let savepoint = Ref("kept")
+          let waits = Ref(false)
+          let ended = kept_said(async fn() {
+            let _ = ctrl.run_in_business_transaction(
+              @runtime.BusinessTransactionOptions::new(
+                name="running",
+                on_dispatch_error=mode,
+                retry_backoff_ms=[backoff],
+              ),
+              async fn(bt) {
+                @async.with_task_group(async fn(group) {
+                  let done = cancelled_after(() => kept_until(() => waits.val), async fn() {
+                    bt.with_savepoint(async fn(sp) {
+                      group.spawn_bg(allow_failure=true, async fn() {
+                        let _ = sp.dispatch(
+                          "Conflicts",
+                          @runtime.InteractionContext::new(),
+                        )
+                      })
+                      kept_until(() => clock.at is Some(_))
+                      in_time.val = clock.still_waits(backoff)
+                      waits.val = true
+                      kept_until(() => false)
+                    })
+                  })
+                  if done is None {
+                    savepoint.val = "cancelled"
+                  }
+                })
+              },
+            )
+            "committed"
+          })
+          if in_time.val {
+            cells.push(
+              (on_pg, savepoint.val, ended, ctrl.find_records("RunBox").length()),
+            )
+          }
+        })
+        in_time.val
+      })
+    }
+  }
+  assert_eq(cells, [
+    (false, "cancelled", "closed", 0),
+    (true, "cancelled", "closed", 0),
+    (false, "cancelled", "closed", 0),
+    (true, "cancelled", "closed", 0),
+  ])
+}

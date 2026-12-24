@@ -1,0 +1,5 @@
+///|
+test "older keys" {
+  println("KEY " + sm_migration_state_key("c:1", None))
+  println("KEY " + sm_migration_state_key("c:1", Some("h")))
+}

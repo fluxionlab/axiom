@@ -1,0 +1,145 @@
+# probe.mbt.txt copied to src/zz_u2_acc_test.mbt in a clone at 3292a25a; moon test src/zz_u2_acc_test.mbt --target native (and js: the same output); compiler warnings left out; SQLite only
+zc1 before, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc1 OutboxEngine on_setup, called by the application: done
+zc1 after the engine, row: Text("_Outbox_")
+zc1 after the engine, row: Text("sqlite_sequence")
+zc1 after the engine, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc1 MigrationSetupHook after_setup: done
+zc1 after the migration hook, row: Text("_MigrationManifest_")
+zc1 after the migration hook, row: Text("_Outbox_")
+zc1 after the migration hook, row: Text("sqlite_sequence")
+zc1 after the migration hook, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc1 row: Int(1)
+zc1 SELECT count(*) FROM "_MigrationManifest_": done
+zc2 callback setup: done
+zc2 context of a computation, external process engine: DerivedFieldWriteForbidden(entity="p", field="attempt_fence")
+zc2 context of a computation, events: 0
+zc2 context of a computation, timer engine, first-phase method: done
+zc2 context of a computation, on_async_scheduled of the engine: done
+zc2 context of a computation, built-in handle, resolve_target_ids: DerivedFieldWriteForbidden(entity="Host", field="*")
+zc2 context of a computation, built-in handle, compute_full: done
+zc2 callback make: done
+zc2 callback row: Text("h"),Text("k0"),Null,Null
+zc2 callback SELECT id, k, total, mark FROM "Host": done
+zc2 callback row: Text("j"),Null,Text("k0"),Null
+zc2 callback SELECT id, status, hk, fence FROM "Job": done
+zc2 callback row: Text("__axiom_state__:ext:6:c_mark:1:h"),Text("text"),Null,Null,Text("{\"s\":\"empty\"}"),Null
+zc2 callback row: Text("__axiom_state__:ext:5:total:1:h"),Text("text"),Null,Null,Text("{\"s\":\"empty\"}"),Null
+zc2 callback SELECT * FROM "_RealDictionary_": done
+zc2 callback row: Int(0)
+zc2 callback SELECT count(*) FROM "_Outbox_": done
+zc2 phase1 setup: done
+zc2 first-phase context, events: 1
+zc2 first-phase context, external process engine: done
+zc2 first-phase context, events: 0
+zc2 first-phase context, timer engine, first-phase method: done
+zc2 first-phase context, on_async_scheduled of the engine: done
+zc2 first-phase context, built-in handle, resolve_target_ids: DerivedFieldWriteForbidden(entity="Host", field="*")
+zc2 first-phase context, built-in handle, compute_full: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:ext:0::", )
+zc2 phase1 make: done
+zc2 phase1 row: Text("h"),Text("k0"),Null,Null
+zc2 phase1 SELECT id, k, total, mark FROM "Host": done
+zc2 phase1 row: Text("j"),Null,Text("k0"),Int(41)
+zc2 phase1 SELECT id, status, hk, fence FROM "Job": done
+zc2 phase1 row: Text("__axiom_state__:ext:5:total:1:h"),Text("text"),Null,Null,Text("{\"s\":\"empty\"}"),Null
+zc2 phase1 SELECT * FROM "_RealDictionary_": done
+zc2 phase1 row: Int(0)
+zc2 phase1 SELECT count(*) FROM "_Outbox_": done
+zc2 timer setup: done
+zc2 timer context, external process engine: DerivedFieldWriteForbidden(entity="p", field="attempt_fence")
+zc2 timer context, events: 0
+zc2 timer context, timer engine, first-phase method: done
+zc2 timer context, on_async_scheduled of the engine: done
+zc2 timer context, built-in handle, resolve_target_ids: DerivedFieldWriteForbidden(entity="Host", field="*")
+zc2 timer context, built-in handle, compute_full: done
+zc2 timer engine, the request of another computation: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="Host")
+zc2 timer make: done
+zc2 timer row: Text("h"),Text("k0"),Null,Null
+zc2 timer SELECT id, k, total, mark FROM "Host": done
+zc2 timer row: Text("j"),Null,Text("k0"),Null
+zc2 timer SELECT id, status, hk, fence FROM "Job": done
+zc2 timer row: Text("__axiom_state__:ext:6:c_mark:1:h"),Text("text"),Null,Null,Text("{\"s\":\"empty\"}"),Null
+zc2 timer row: Text("__axiom_state__:ext:5:total:1:h"),Text("text"),Null,Null,Text("{\"s\":\"empty\"}"),Null
+zc2 timer SELECT * FROM "_RealDictionary_": done
+zc2 timer row: Int(0)
+zc2 timer SELECT count(*) FROM "_Outbox_": done
+zc3 setup: done
+zc3 one column, declared: done
+zc3 one column, added to the array kept: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zc3 delta, declared: done
+zc3 delta, nothing given: DerivedFieldWriteForbidden(entity="Src", field="*")
+zc3 one column owner: DerivedFieldWriteForbidden(entity="Src", field="owner")
+zc3 one column owner_id: DerivedFieldWriteForbidden(entity="Src", field="owner_id")
+zc3 one column SrcOwner: DerivedFieldWriteForbidden(entity="Src", field="SrcOwner")
+zc3 one column id: DerivedFieldWriteForbidden(entity="Src", field="id")
+zc3 cas: StateMismatch(actual=Text("n"))
+zc3 cas, declared, compares a column that is not: done
+zc3 cas, one column declared and one not: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zc3 _isDeleted_: done
+zc3 make: done
+zc3 row: Text("s"),Text("n"),Text("m"),Int(2),Null,Int(1),Null
+zc3 SELECT * FROM "Src": done
+zc4 setup: done
+zc4 one column: done
+zc4 delta on the relation: Storage(UnknownEntity("AB"))
+zc4 cas of an entity on the relation: Storage(UnknownEntity("AB"))
+zc4 cas: Applied(
+  {
+    fields: {
+      "id": Text("rec_2"),
+      "source_id": Text("a"),
+      "target_id": Text("b"),
+      "n": Int(7),
+      "note": Null,
+    },
+    relations: {},
+  },
+)
+zc4 cas of a relation: done
+zc4 the link: Some(Int(7))
+zc4 cas of a relation, other column: DerivedFieldWriteForbidden(entity="AB", field="note")
+zc4 cas of a relation, an end: DerivedFieldWriteForbidden(entity="AB", field="source_id")
+zc4 make: done
+zc5a owned column, attach: done
+zc5a owned column, setup: done
+zc5a owned column, async_return writes state: DerivedFieldWriteForbidden(entity="Machine", field="state")
+zc5a owned column, async_return writes extra: done
+zc5a owned column, async_return writes free: DerivedFieldWriteForbidden(entity="Machine", field="free")
+zc5a owned column, make: done
+zc5a owned column, row: Text("m"),Text("n"),Text("open"),Text("w"),Null
+zc5a owned column, SELECT * FROM "Machine": done
+zc5a owned column, row: Text("Machine")
+zc5a owned column, row: Text("_DispatchIdempotency_")
+zc5a owned column, row: Text("_InteractionEvent_")
+zc5a owned column, row: Text("_RealDictionary_")
+zc5a owned column, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc5b column not owned, attach: done
+zc5b column not owned, setup: Unsupported("computation handle for binding 'm_state' reports target 'properties:Machine.[free]' but the schema declares 'property:Machine.state'")
+zc5b column not owned, make: Unsupported("computation handle for binding 'm_state' reports target 'properties:Machine.[free]' but the schema declares 'property:Machine.state'")
+zc5b column not owned, SELECT * FROM "Machine": done
+zc5b column not owned, row: Text("Machine")
+zc5b column not owned, row: Text("_DispatchIdempotency_")
+zc5b column not owned, row: Text("_InteractionEvent_")
+zc5b column not owned, row: Text("_RealDictionary_")
+zc5b column not owned, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc5c task, engine without definition, attach: done
+zc5c task, engine without definition, setup: done
+zc5c task, engine without definition, make: done
+zc5c task, engine without definition, row: Text("m"),Text("n"),Text("open"),Null,Null
+zc5c task, engine without definition, SELECT * FROM "Machine": done
+zc5c task, engine without definition, row: Text("Machine")
+zc5c task, engine without definition, row: Text("_DispatchIdempotency_")
+zc5c task, engine without definition, row: Text("_InteractionEvent_")
+zc5c task, engine without definition, row: Text("_RealDictionary_")
+zc5c task, engine without definition, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+zc5d task, engine with the definition, attach: done
+zc5d task, engine with the definition, register: done
+zc5d task, engine with the definition, setup: Unsupported("asynchronous computation 'mine' is not used: the schema declares no asynchronous computation binding on its target 'properties:Machine.[extra]'")
+zc5d task, engine with the definition, make: Unsupported("asynchronous computation 'mine' is not used: the schema declares no asynchronous computation binding on its target 'properties:Machine.[extra]'")
+zc5d task, engine with the definition, SELECT * FROM "Machine": done
+zc5d task, engine with the definition, row: Text("Machine")
+zc5d task, engine with the definition, row: Text("_DispatchIdempotency_")
+zc5d task, engine with the definition, row: Text("_InteractionEvent_")
+zc5d task, engine with the definition, row: Text("_RealDictionary_")
+zc5d task, engine with the definition, SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name: done
+Total tests: 5, passed: 5, failed: 0.

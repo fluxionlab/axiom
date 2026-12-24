@@ -1,0 +1,23 @@
+# variants.py on 0e555f9 with variants.json; killers first, the whole native suite where they pass
+   15.6  unchanged source: PASSES, 0 failing of 4 in the 3 selected files
+   18.1  2 trees ready, 10 variants
+   30.9  caught the order of a Get query is not copied: 1 failing of 2 (killers, 13s)
+            secret_rule_changed_later_test.mbt:268 ("an order a Get query changes after handing it over does not return the distance to a secret vector")
+   30.9  caught hydrate_lookups reads the array of the application: 1 failing of 2 (killers, 13s)
+            secret_rule_changed_later_test.mbt:59 ("lookups an action changes after handing them over do not bring a secret out")
+   43.2  caught the order is copied only where the policy has none: 1 failing of 2 (killers, 12s)
+            secret_rule_changed_later_test.mbt:268 ("an order a Get query changes after handing it over does not return the distance to a secret vector")
+   43.2  caught the order is copied only where the policy has a modifier: 1 failing of 2 (killers, 12s)
+            secret_rule_changed_later_test.mbt:268 ("an order a Get query changes after handing it over does not return the distance to a secret vector")
+   53.8  caught setup reads the hashes of the application: 1 failing of 1 (killers, 11s)
+            migration/setup_acceptance_given_wbtest.mbt:8 ("hashes changed after setup was given them do not change what it accepts")
+   55.5  caught no guard in create_facts_batch: 1 failing of 1 (killers, 12s)
+            action_derived_guard_test.mbt:105 ("an action that writes to what belongs to a computation is refused")
+   65.9  caught no guard in delete_fact: 1 failing of 1 (killers, 12s)
+            action_derived_guard_test.mbt:105 ("an action that writes to what belongs to a computation is refused")
+   67.7  caught no guard in create_relation: 1 failing of 1 (killers, 12s)
+            action_derived_guard_test.mbt:105 ("an action that writes to what belongs to a computation is refused")
+   78.1  caught no guard in update_relation: 1 failing of 1 (killers, 12s)
+            action_derived_guard_test.mbt:105 ("an action that writes to what belongs to a computation is refused")
+  179.4  PASSES no guard in delete_relation: 0 failing of 1205 (whole native suite, 100s)
+  179.4  done: 1 PASSES, 9 caught

@@ -1,0 +1,85 @@
+escape-proof: package src, target native, pre-fix ref da4a842 (da4a842), filter 'async task table target identity: a definition listing the declared properties in another order*'
+escape-proof: overlaid 47 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

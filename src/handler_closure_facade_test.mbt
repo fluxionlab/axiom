@@ -75,13 +75,15 @@ async fn run_handler_closure_facade_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
   ])
   rt.controller.verify_handler_closure(ignore=["HcfForgotten"])
 
-  let _ = rt.controller.create_fact(
-    "HcfTicket",
-    Map([
-      ("id", @axiom.SqlValue::Text("t1")),
-      ("title", @axiom.SqlValue::Text("ticket")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "HcfTicket",
+      Map([
+        ("id", @axiom.SqlValue::Text("t1")),
+        ("title", @axiom.SqlValue::Text("ticket")),
+      ]),
+    )
   let _ = rt.controller.dispatch(
     "HcfCloseTicket",
     @axiom.InteractionContext::new(

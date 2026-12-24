@@ -1,0 +1,14 @@
+29a30,35
+> src/async_computations/moon.pkg block: test
+> src/async_computations/moon.pkg block: wbtest
+> src/computations/moon.pkg block: test
+> src/migration/moon.pkg block: test
+> src/migration/moon.pkg block: wbtest
+> src/moon.pkg block: test
+diff exit=1
+## removed lines in test-changes.md since the dispatch commit d2fef42 (0 expected)
+0
+## table rows of test-changes.md that start with '| C1-' / '| C2-' at d2fef42 and at HEAD
+d2fef42 C1 273 C2 66
+HEAD C1 273 C2 66
+working tree C1 273 C2 66 screening rows 60

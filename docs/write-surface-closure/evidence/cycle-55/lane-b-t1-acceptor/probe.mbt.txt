@@ -1,0 +1,184 @@
+///|
+/// What setup writes for a declared computation whose first value keeps state and sets a timer.
+async test "bk setup writes internal state and a timer" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bk",
+      entities=[@core.Entity::new("Box", properties=[@core.Property::string("label")])],
+      dictionaries=[@core.RealDictionary::new("tick", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rt"),
+          target=Global("tick"),
+          spec=RealTime(
+            @core.RealTimeSpec::new(
+              callback_name="now",
+              next_recompute_name=Some("due"),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=100L)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_realtime_value("now", fn(_ctx, now, _deps) {
+    @driver.SqlValue::Int(now)
+  })
+  callbacks.register_realtime_next("due", fn(_ctx, now, _deps) { Some(now + 50L) })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+  engine.attach(ctrl)
+  ctrl.setup()
+  let rows = @driver.DatabaseDriver::query(
+    driver,
+    "SELECT \"key\" FROM \"_RealDictionary_\" ORDER BY 1",
+    [],
+  )
+  for r in rows {
+    println("setup: _RealDictionary_ " + Debug::to_repr(r.get_at(0)).to_string())
+  }
+  let timers = @driver.DatabaseDriver::query(
+    driver,
+    "SELECT * FROM \"_ScheduledTrigger_\"",
+    [],
+  )
+  println("setup: _ScheduledTrigger_ rows \{timers.length()}")
+}
+
+///|
+/// Which visibility lets a handler write a co-owned property, and whether the guard column itself passes.
+async test "bk co-owned property by visibility" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let job = @core.Entity::new("Job", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status", nullable=true),
+    @core.Property::string("note", nullable=true),
+    @core.Property::int(
+      "fence",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let ep = @core.ExternalProcessSpec::new(
+    name="ep",
+    host_entity="Job",
+    attempt_fence_property="fence",
+    outbox_topic="t",
+    state_property=Some("status"),
+    trigger_state=Some("running"),
+    on_completed=[
+      @core.FieldPatchSpec::new(
+        property="note",
+        expr=@core.FieldPatchExpr::OutcomePath("note"),
+      ),
+    ],
+    co_owned_properties=["note"],
+  )
+  let open = @core.Interaction::public(
+    name="Open",
+    action=@core.Action::new("Open", kind=@core.ActionKind::Create),
+  )
+  let inner = @core.Interaction::internal(
+    name="Inner",
+    action=@core.Action::new("Inner", kind=@core.ActionKind::Create),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bk2",
+      entities=[job],
+      interactions=[open, inner],
+      external_processes=[ep],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  for name in ["Open", "Inner"] {
+    ctrl.register_action(name, async fn(w, _) {
+      for column in ["note", "fence"] {
+        let value : @driver.SqlValue = if column == "note" {
+          Text("x")
+        } else {
+          Int(7L)
+        }
+        let _ = w.create_fact("Job", Map([("title", Text("a")), (column, value)])) catch {
+          @runtime.RuntimeError::DerivedFieldWriteForbidden(field~, ..) => {
+            println("\{name}: create with \{column} refused at \{field}")
+            continue
+          }
+          e => raise e
+        }
+        println("\{name}: create with \{column} written")
+      }
+    })
+  }
+  let _ = ctrl.dispatch("Open", @runtime.InteractionContext::new())
+  let _ = ctrl.dispatch_internal(
+    "Inner",
+    @runtime.InteractionContext::new(),
+    credential=@runtime.InternalDispatchCredential::system("probe"),
+  )
+}
+
+///|
+/// A payload stored for telemetry only, after its subject is erased.
+async test "bk telemetry blob after erasure" {
+  let driver = @driver.SqliteDriver::open_memory()
+  let person = @core.Entity::new("Person", properties=[
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="Person",
+        subject_key_path="id",
+      ),
+    ),
+  ])
+  let raw = @core.Payload::new([
+    @core.PayloadItem::new(
+      "raw",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=64),
+    ),
+  ])
+  let make = (name, persistence) => @core.Interaction::public(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Create),
+    payload=Some(raw),
+    persistence~,
+  )
+  let schema = @core.Schema::new(entities=[person], interactions=[
+    make("Streamed", @core.EventPersistence::TelemetryStream),
+    make("Kept", @core.EventPersistence::Auto),
+  ])
+  for name in ["Streamed", "Kept"] {
+    let store = @storage.InMemoryBlobStore::new()
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      blob_store=Some(store),
+      telemetry_sink=Some(@runtime.InMemoryTelemetrySink::new()),
+    )
+    ctrl.setup()
+    let _ = ctrl.dispatch(
+      name,
+      @runtime.InteractionContext::new(
+        user_id=Some("p1"),
+        payload=Map([("raw", Text("a".repeat(200)))]),
+      ),
+    )
+    let events = async fn() { ctrl.count(@core.interaction_event_entity_name) }
+    let (rows, before) = (events(), store.len())
+    let _ = ctrl.erase_subject("Person", "p1", @runtime.PiiErasureMode::Erase)
+    println(
+      "\{name}: before erasure event rows \{rows} blobs \{before}, after event rows \{events()} blobs \{store.len()}",
+    )
+  }
+}

@@ -1,0 +1,25 @@
+# clone of e64905f (src identical to 0a81e35), probe placed at src/zz_review_c18_probe_test.mbt, moon test --target native -p fluxionlab/axiom -F 'review c18*'
+C2 layout HostTgt: InlineForeignKey(
+  host_entity="HostE",
+  fk_property="tgt",
+  fk_column="fk_tgt_id",
+  target_entity="TgtE",
+)
+C2 layout HostTag: JoinTable(
+  table_name="rel_HostTag",
+  source_column="source_id",
+  target_column="target_id",
+)
+C2 layout RefHost: InlineForeignKey(
+  host_entity="RefE",
+  fk_property="host",
+  fk_column="fk_host_id",
+  target_entity="HostE",
+)
+C2 before: HostE=1 TgtE=1 TagE=1 RefE=1 HostTgt=1 HostTag=1 RefHost=1
+C2 deleted rows: 1
+C2 after: HostE=0 TgtE=1 TagE=1 RefE=1 HostTgt=0 HostTag=0 RefHost=0
+C2 event Delete HostTag changed=[]
+C2 event Update RefE changed=["host"]
+C2 event Delete HostE changed=[]
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,59 @@
+no assertion README.mbt.md 1-39 hunks 2 | <img src="https://raw.githubusercontent.com/fluxionlab/axiom/refs/heads/main/docs/brand/axiom.png" alt="axiom 
+no assertion README.mbt.md 873-1214 hunks 1 | async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration" {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 68-73 hunks 1 | fn async_err_to_string(err : @async_computations.AsyncError) -> String {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 74-82 hunks 1 | fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 844-869 hunks 1 | fn build_c2_p2_retry_schema() -> @core.Schema raise @core.SchemaError {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 870-1322 hunks 1 | async fn run_c2_p2_retry_contract_on_driver(
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 1323-1721 hunks 6 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+ASSERTION    src/async_computations/async_hygiene_compat_test.mbt 588-813 hunks 3 | async fn run_c3_z3_coexistence_contract(
+                  rewritten assert_true(hook.async_scheduled_comp_ids.contains("async:CompatItem.async_enriched"))
+                  rewritten assert_true(hook.async_scheduled_comp_ids.contains("async:global.digest"))
+no assertion src/async_computations/async_lifecycle_test.mbt 81-112 hunks 1 | async fn compute_prefix_full(
+no assertion src/async_computations/scheduled_trigger_test.mbt 154-158 hunks 1 | fn sub_rt_next_key(rid : String) -> String {
+no assertion src/async_computations/scheduled_trigger_test.mbt 159-163 hunks 1 | fn sub_rt_trigger_key(rid : String) -> String {
+ASSERTION    src/async_computations/scheduled_trigger_test.mbt 3341-3631 hunks 3 | async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+                  rewritten assert_true(prog_aisNone||prog_a==Some(@driver.SqlValue::Null))
+                  rewritten assert_true(prog_cisNone||prog_c==Some(@driver.SqlValue::Null))
+ASSERTION    src/async_computations/scheduled_trigger_test.mbt 3704-3981 hunks 1 | async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
+                  rewritten assert_true(prog0isNone||prog0==Some(@driver.SqlValue::Null))
+no assertion src/computations/scoped_sequence_host_boundary_test.mbt 152-181 hunks 7 | async fn r1_assert_clean_seq_dict_keys(
+no assertion src/computations/state_machine_contract_test.mbt 6-1372 hunks 1 | async fn verify_q04_c2_s1_state_machine_suite(
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 85-111 hunks 2 | impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+ASSERTION    src/computations/v2_sequence_range_and_realtime_timer_test.mbt 291-1030 hunks 13 | async fn verify_m032_scoped_sequence_range_suite(
+                  removed assert_eq(e_r1.count,3)
+                  removed assert_eq(e_r1.end,3L)
+                  removed assert_eq(e_r1.scope_key,"[]")
+                  removed assert_eq(e_r1.sequence_name,"sr_global_empty_scope")
+                  removed assert_eq(e_r1.start,1L)
+                  removed assert_eq(e_r1.step,1L)
+                  removed assert_eq(e_r1.values(),[1L,2L,3L])
+                  removed assert_eq(e_r2.scope_key,"[]")
+                  removed assert_eq(e_r2.values(),[4L,5L])
+                  removed assert_seq_computation_failed_async("emptyscopereject"+bad_empty,asyncfn(){let_=@computations.reserve_sequence_range(ctrl,empty_sp
+                  rewritten assert_seq_computation_failed_async("rejectcounter+deltaoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,add_ove
+                  rewritten assert_seq_computation_failed_async("rejectoverflowpastInt64::max_value",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,
+                  rewritten assert_seq_computation_failed_async("rejectstep*countoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,mul_overfl
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1044-1150 hunks 1 | async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap" {
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1151-1666 hunks 2 | async fn verify_m032_realtime_schedule_timer_suite(
+no assertion src/core/external_process_coownership_and_settle_match_test.mbt 506-965 hunks 1 | test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership" {
+ASSERTION    src/facade_test.mbt 926-1185 hunks 3 | async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+                  rewritten assert_eq(erased,1)
+no assertion src/migration/v2_bool_agg_backfill_wbtest.mbt 21-335 hunks 1 | async fn run_bool_agg_migration_takeover_and_incremental(
+no assertion src/migration/v2_modular_migration_contract_wbtest.mbt 1928-2006 hunks 1 | async fn run_c01_09_cache_cleanup_suite(
+no assertion src/runtime/pg_transaction_protocol_test.mbt 519-680 hunks 3 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
+no assertion src/runtime/runtime_test.mbt 745-762 hunks 3 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+ASSERTION    src/runtime/runtime_test.mbt 1169-1479 hunks 2 | async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+                  rewritten assert_eq(source_map.topo_order_ids(),["post_stage","post_badge","published_total","published_score"])
+ASSERTION    src/runtime/runtime_test.mbt 1480-1770 hunks 4 | async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook li
+                  rewritten assert_eq(controller.get_global_value("__axiom_mock_async:1:global:post_metric"),Some(@driver.SqlValue::Int(5250L)))
+                  rewritten assert_eq(driver.query("SELECT\"key\"FROM\"_RealDictionary_\"WHERE\"key\"LIKE'__axiom_mock_async:%'",[]).length(),2)
+ASSERTION    src/runtime/setup_hook_and_hard_delete_test.mbt 250-335 hunks 1 | async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly" {
+                  rewritten assert_eq(sched.source_map.node_count(),1)
+ASSERTION    src/runtime/v2_properties_and_routing_test.mbt 1127-1361 hunks 1 | async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplica
+                  rewritten assert_eq(handles[0].id(),"direct_lookup_override")
+no assertion src/runtime/v2_runtime_contracts_test.mbt 461-497 hunks 1 | impl @runtime.ComputationHandle for V2JobFenceTrackerHandle with fn compute_incremental(
+ASSERTION    src/runtime/v2_runtime_contracts_test.mbt 1628-1883 hunks 3 | async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, l
+                  rewritten assert_eq(erased_total,5)
+                  rewritten assert_eq(pseudo_total,5)
+                  rewritten assert_eq(two_phase_hook.scheduled_timers[0],@runtime.TimerScheduleRequest::new(trigger_key="job_timeout:"+job_id_box.val,record_n
+31 units, with an assertion gone 10

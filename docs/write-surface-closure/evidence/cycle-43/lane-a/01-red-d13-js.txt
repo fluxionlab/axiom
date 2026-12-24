@@ -1,0 +1,10 @@
+$ bash scripts/escape-proof.sh --target js src/runtime ea8c3ce record patch hard deletion*
+# working tree: 321fac5 (red test files identical to 043a734)
+[fluxionlab/axiom] test runtime/record_patch_hard_deletion_declared_test.mbt:163 ("record patch hard deletion: a computation declared on another property cannot hard-delete its host entity row") failed: src/runtime/record_patch_hard_deletion_declared_test.mbt:184:3-184:32@fluxionlab/axiom FAILED: `(false, 0) != (true, 1)`
+diff:
+-(false, 0) +(true, 1)
+[fluxionlab/axiom] test runtime/record_patch_hard_deletion_declared_test.mbt:188 ("record patch hard deletion: a computation declared on another relation property cannot hard-delete its host link") failed: src/runtime/record_patch_hard_deletion_declared_test.mbt:231:3-231:32@fluxionlab/axiom FAILED: `(false, 0) != (true, 1)`
+diff:
+-(false, 0) +(true, 1)
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]

@@ -1,0 +1,14 @@
+# acc_shared_js_test.mbt.txt of the acceptor, on fc38b513
+map x itself: objects 417, containers 149, shared objects 417, shared containers 149
+map x schema: objects 417, containers 149, shared objects 11, shared containers 0
+map x from_schema: objects 417, containers 149, shared objects 15, shared containers 0
+map x property_types: objects 417, containers 149, shared objects 0, shared containers 0
+map x creation order: objects 417, containers 149, shared objects 0, shared containers 0
+map x graph: objects 417, containers 149, shared objects 0, shared containers 0
+map x handles: objects 417, containers 149, shared objects 15, shared containers 0
+graph x kernel's: objects 75, containers 42, shared objects 1, shared containers 0
+graph x handles: objects 75, containers 42, shared objects 1, shared containers 0
+graph x another: objects 75, containers 42, shared objects 1, shared containers 0
+graph x schema: objects 75, containers 42, shared objects 0, shared containers 0
+routed x kernel: objects 2, containers 1, shared objects 0, shared containers 0
+Total tests: 1, passed: 1, failed: 0.

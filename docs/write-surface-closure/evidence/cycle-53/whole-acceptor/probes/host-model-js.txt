@@ -1,0 +1,25 @@
+A53 sqlite {
+  "refused": 4548,
+  "unlinked nothing": 3035,
+  "linked": 2204,
+  "host deleted": 1590,
+  "peer deleted": 1593,
+  "set": 766,
+  "unlinked": 401,
+  "peer deleted with hosts": 47,
+  "link of its own row refused": 33,
+  "host deleted with peers": 42,
+}
+A53 postgres {
+  "host deleted": 158,
+  "unlinked nothing": 300,
+  "linked": 233,
+  "refused": 449,
+  "unlinked": 41,
+  "peer deleted": 144,
+  "set": 109,
+  "host deleted with peers": 8,
+  "link of its own row refused": 5,
+}
+Total tests: 2, passed: 2, failed: 0.
+moon test --target js src/acc53c_host_model_test.mbt  6.67s user 0.44s system 72% cpu 9.781 total

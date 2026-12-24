@@ -1,0 +1,214 @@
+// Cycle 46 lane A acceptor probes (root package). Prints what happened; asserts nothing.
+// A: a definition whose target is the declared Properties target with the properties in another order
+//    (same canonical key, so the pin and register_declared_computation see one target) and the default
+//    task table name, which resolve_task_table_name builds from the properties in the given order.
+// B: the error text with which each of the three D-12 counter-examples (async_declared_target_test.mbt)
+//    is refused now.
+
+///|
+fn acc46_pp_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc46_pp",
+      entities=[
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("note"),
+          @core.Property::string("other"),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("pp_async"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "name", "note",
+          ]),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="pp_async",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn acc46_pp_def(id : String, props : Array[String]) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    @runtime.ComputationTarget::Properties(record="Acct", properties=props),
+    skip_setup_init=Some(true),
+    compute=fn(_ctx, _id) {
+      @async_computations.AsyncComputeOutcome::Async(
+        args=Json::object(Map([])),
+        freshness_key=None,
+      )
+    },
+    async_return=fn(_rc, _args, _result) {
+      @async_computations.AsyncReturnApplyResult::NoOp
+    },
+  )
+}
+
+///|
+async fn acc46_tables(driver : &@driver.DatabaseDriver) -> Array[String] {
+  driver
+  .query(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%Async%' ORDER BY name",
+    [],
+  )
+  .map(fn(r) { r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("?") }) catch {
+    e => ["query failed " + @debug.to_string(e)]
+  }
+}
+
+///|
+async fn acc46_pp_run(label : String, defs : Array[@async_computations.AsyncComputationDef]) -> Unit raise Error {
+  let schema = acc46_pp_schema()
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  let reg = try {
+    for d in defs {
+      engine.register(d)
+    }
+    "registered"
+  } catch {
+    e => "register raised " + @debug.to_string(e)
+  }
+  let setup = try {
+    engine.attach(ctrl)
+    ctrl.setup()
+    "attach+setup accepted"
+  } catch {
+    e => "attach+setup raised " + @debug.to_string(e)
+  }
+  println("A " + label + ": " + reg + "; " + setup + "; task tables now: " + @debug.to_string(acc46_tables(driver)))
+  for d in defs {
+    let listed = try {
+      let ts = engine.list_tasks(driver, d.id)
+      "list_tasks(" + d.id + ") accepted, " + ts.length().to_string() + " tasks"
+    } catch {
+      e => "list_tasks(" + d.id + ") raised " + @debug.to_string(e)
+    }
+    println("A " + label + ": " + listed)
+  }
+  let declared = @async_computations.resolve_task_table_name(
+    @runtime.ComputationTarget::Properties(record="Acct", properties=["name", "note"]),
+    @core.AsyncConfig::new(),
+  )
+  println("A " + label + ": the task table the schema's binding names: " + declared)
+  driver.close()
+}
+
+///|
+async test "acc46 probe A: Properties target with the properties in another order" {
+  acc46_pp_run("declared order", [acc46_pp_def("pp_async", ["name", "note"])])
+  acc46_pp_run("reversed order", [acc46_pp_def("pp_async", ["note", "name"])])
+  acc46_pp_run("a property listed twice", [acc46_pp_def("pp_async", ["name", "note", "name"])])
+  acc46_pp_run("both orders", [
+    acc46_pp_def("pp_async", ["name", "note"]),
+    acc46_pp_def("pp_async_2", ["note", "name"]),
+  ])
+}
+
+///|
+fn acc46_d12_schema(declare_shadow : Bool) -> @core.Schema raise @core.SchemaError {
+  let bindings = if declare_shadow {
+    [
+      @core.ComputationBinding::new(
+        id=Some("shadow_async"),
+        target=@core.BindingTarget::Entity("Shadow"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="shadow_async",
+            async_config=Some(
+              @core.AsyncConfig::new(task_record_name="_AsyncTask_shared"),
+            ),
+          ),
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc46_d12",
+      entities=[
+        @core.Entity::new("Acct", properties=[@core.Property::string("name")]),
+        @core.Entity::new("Shadow", properties=[@core.Property::string("name")]),
+      ],
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+fn acc46_d12_def(id : String, target : String, task_table : String) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    @runtime.ComputationTarget::Entity(target),
+    config=@core.AsyncConfig::new(task_record_name=task_table),
+    skip_setup_init=Some(false),
+    compute=fn(_ctx, _id) {
+      @async_computations.AsyncComputeOutcome::Async(
+        args=Json::object(Map([])),
+        freshness_key=None,
+      )
+    },
+    async_return=fn(_rc, _args, _result) {
+      @async_computations.AsyncReturnApplyResult::EntityRecords([
+        Map([("name", @driver.SqlValue::Text("written by the result"))]),
+      ])
+    },
+  )
+}
+
+///|
+async test "acc46 probe B: the D-12 counter-examples, error text" {
+  // B1/B2: self_chosen_async on Acct, schema declares nothing; attach then setup.
+  let schema = acc46_d12_schema(false)
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(acc46_d12_def("self_chosen_async", "Acct", ""))
+  let a = try {
+    engine.attach(ctrl)
+    "attach accepted"
+  } catch {
+    e => "attach raised " + @debug.to_string(e)
+  }
+  let s = try {
+    ctrl.setup()
+    "setup accepted"
+  } catch {
+    e => "setup raised " + @debug.to_string(e)
+  }
+  println("B self_chosen: " + a + "; " + s + "; Acct rows " + ctrl.find_records("Acct").length().to_string())
+  driver.close()
+  // B3: never-attached engine applies a result under Acct, task table shared with the declared Shadow computation.
+  let schema3 = acc46_d12_schema(true)
+  let d3 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl3 = @runtime.Controller::new(schema3, d3)
+  let attached = @async_computations.AsyncComputationEngine::new()
+  attached.register(acc46_d12_def("shadow_async", "Shadow", "_AsyncTask_shared"))
+  attached.attach(ctrl3)
+  ctrl3.setup()
+  let tasks = attached.list_tasks(d3, "shadow_async")
+  let tid = tasks[0].id
+  let _ = attached.complete_task_as_worker(d3, "shadow_async", tid, Json::string("result"))
+  let never = @async_computations.AsyncComputationEngine::new()
+  never.register(acc46_d12_def("shadow_async", "Acct", "_AsyncTask_shared"))
+  let r = try {
+    let _ = never.handle_async_return(ctrl3, "shadow_async", tid)
+    "handle_async_return accepted"
+  } catch {
+    e => "handle_async_return raised " + @debug.to_string(e)
+  }
+  println("B never attached: " + r + "; Acct rows " + ctrl3.find_records("Acct").length().to_string())
+  d3.close()
+}

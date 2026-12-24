@@ -1,0 +1,65 @@
+# verdicts that differ between --bare-reading all (01-carry) and --bare-reading preceding
+< TR-002	沿用
+< TR-003	沿用
+> TR-002	重裁
+> TR-003	重裁
+< TR-098	沿用
+< TR-099	沿用
+> TR-098	重裁
+> TR-099	重裁
+< TR-102	沿用
+< TR-103	沿用
+< TR-104	沿用
+< TR-105	沿用
+< TR-106	沿用
+< TR-107	沿用
+< TR-108	沿用
+< TR-109	沿用
+< TR-110	沿用
+> TR-102	重裁
+> TR-103	重裁
+> TR-104	重裁
+> TR-105	重裁
+> TR-106	重裁
+> TR-107	重裁
+> TR-108	重裁
+> TR-109	重裁
+> TR-110	重裁
+< TR-133	沿用
+< TR-134	沿用
+> TR-133	重裁
+> TR-134	重裁
+< TR-136	沿用
+< TR-137	沿用
+< TR-138	沿用
+< TR-139	沿用
+> TR-136	重裁
+> TR-137	重裁
+> TR-138	重裁
+> TR-139	重裁
+< HX-056	沿用
+> HX-056	重裁
+# reasons under --bare-reading preceding for the rows that differ
+HX-056	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-002	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-003	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-098	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-099	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-102	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-103	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-104	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-105	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-106	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-107	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-108	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-109	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-110	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-133	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-134	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-136	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-137	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-138	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-139	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+  of which more than one names a declaration: 670
+bare `:line` in a section paragraph that names no file (not compared): 42
+bare `:line` with more than one candidate file: 799

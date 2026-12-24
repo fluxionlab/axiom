@@ -1,0 +1,135 @@
+## sequence renamed; MigrationEngine true; counter copied true
+  asked Computation( id="B.no", data_context="B.no", recommended_decision=Unrebuildable, reason="scoped sequence allocation specification changed", )
+  asked Computation( id="slow", data_context="properties:Src:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked AsyncCompletionHandler( data_context="properties:Src:nb,name", reason="async computation needs an external migration completion handler", )
+  refused UnrebuildableComputation( data_context="B.no", computation_id="B.no", reason="ScopedSequence 'noB' is an allocation computation and cannot be rebuilt without an approved scoped-sequence-seed or scoped-sequence-no-seed decision", )
+  a baseline instead; setup: Some(Exact)
+  [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)] [Text("A"), Text("a3"), Int(5)] [Text("B"), Text("b1"), Int(2)] [Text("B"), Text("b3"), Int(5)] [Text("B"), Text("b4"), Int(6)]
+  [ Text("__axiom_state__:seq:2:no:1:[[\"site\",\"string\",\"s\"]]"), Int(5), ] [ Text("__axiom_state__:seq:3:noB:1:[[\"site\",\"string\",\"s\"]]"), Int(6), ]
+## sequence renamed; MigrationEngine true; counter copied false
+  asked Computation( id="B.no", data_context="B.no", recommended_decision=Unrebuildable, reason="scoped sequence allocation specification changed", )
+  asked Computation( id="slow", data_context="properties:Src:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked AsyncCompletionHandler( data_context="properties:Src:nb,name", reason="async computation needs an external migration completion handler", )
+  refused UnrebuildableComputation( data_context="B.no", computation_id="B.no", reason="ScopedSequence 'noB' is an allocation computation and cannot be rebuilt without an approved scoped-sequence-seed or scoped-sequence-no-seed decision", )
+  a baseline instead; setup: Some(Exact)
+  [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)] [Text("A"), Text("a3"), Int(5)] [Text("B"), Text("b1"), Int(2)] [Text("B"), Text("b3"), Int(1)] [Text("B"), Text("b4"), Int(2)]
+  [ Text("__axiom_state__:seq:2:no:1:[[\"site\",\"string\",\"s\"]]"), Int(5), ] [ Text("__axiom_state__:seq:3:noB:1:[[\"site\",\"string\",\"s\"]]"), Int(2), ]
+## sequence renamed; MigrationEngine false; counter copied true
+  [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)] [Text("A"), Text("a3"), Int(5)] [Text("B"), Text("b1"), Int(2)] [Text("B"), Text("b3"), Int(5)] [Text("B"), Text("b4"), Int(6)]
+  [ Text("__axiom_state__:seq:2:no:1:[[\"site\",\"string\",\"s\"]]"), Int(5), ] [ Text("__axiom_state__:seq:3:noB:1:[[\"site\",\"string\",\"s\"]]"), Int(6), ]
+## sequence renamed; MigrationEngine false; counter copied false
+  [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)] [Text("A"), Text("a3"), Int(5)] [Text("B"), Text("b1"), Int(2)] [Text("B"), Text("b3"), Int(1)] [Text("B"), Text("b4"), Int(2)]
+  [ Text("__axiom_state__:seq:2:no:1:[[\"site\",\"string\",\"s\"]]"), Int(5), ] [ Text("__axiom_state__:seq:3:noB:1:[[\"site\",\"string\",\"s\"]]"), Int(2), ]
+## async unchanged, handler given true
+  asked for a handler
+  refused InvalidApprovedDiff(message="Async completion handler decision does not match a required review item: properties:Src:nb,name")
+## async unchanged, handler given false
+  asked for a handler
+  migrated
+## async state-only, handler given true
+  asked for a handler
+  refused InvalidApprovedDiff(message="Async completion handler decision does not match a required review item: properties:Src:nb,name")
+## async state-only, handler given false
+  asked for a handler
+  migrated
+## rows computed again, all stay; approved: nothing
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)] [Text("rec_8"), Int(300)]
+## rows computed again, all stay; approved: as listed
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)] [Text("rec_8"), Int(300)]
+## rows computed again, all stay; approved: the rows that go
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)] [Text("rec_8"), Int(300)]
+## rows computed again, one goes; approved: nothing
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  asked DestructiveScope( data_context="entity:Out", record_name=Some("Out"), ids=["rec_8"], reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  refused DestructiveComputedOutput( data_context="entity:Out", record_name=Some("Out"), unexpected_ids=[], missing_ids=["rec_8"], reason="Missing required destructive-scope decision for entity:Out", )
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)] [Text("rec_8"), Int(300)]
+## rows computed again, one goes; approved: as listed
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  asked DestructiveScope( data_context="entity:Out", record_name=Some("Out"), ids=["rec_8"], reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)]
+## rows computed again, one goes; approved: the rows that go
+  asked Computation( id="entity:Out", data_context="entity:Out", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  asked DestructiveScope( data_context="entity:Out", record_name=Some("Out"), ids=["rec_8"], reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated
+  rows [Text("rec_2"), Int(1)] [Text("rec_5"), Int(2)]
+## rows listed beside stage, all stay; handler: not registered
+  asked for the handler of Src.stage
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  approved as listed: refused UnrebuildableComputation( data_context="Src.stage", computation_id="stage", reason="Missing registered event_rebuild handler 'h' for Src.stage", )
+## rows listed beside stage, all stay; handler: another name
+  asked for the handler of Src.stage
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  approved as listed: refused DestructiveComputedOutput( data_context="entity:Out", record_name=Some("Out"), unexpected_ids=["rec_2", "rec_5", "rec_8"], missing_ids=[], reason="Destructive-scope decision approves deletions that will not execute for entity:Out", )
+## rows listed beside stage, all stay; handler: the data_context
+  asked for the handler of Src.stage
+  approved as listed: migrated
+## rows listed beside stage, one goes; handler: not registered
+  asked for the handler of Src.stage
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  approved as listed: refused UnrebuildableComputation( data_context="Src.stage", computation_id="stage", reason="Missing registered event_rebuild handler 'h' for Src.stage", )
+## rows listed beside stage, one goes; handler: another name
+  asked for the handler of Src.stage
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  approved as listed: refused DestructiveComputedOutput( data_context="entity:Out", record_name=Some("Out"), unexpected_ids=["rec_2", "rec_5"], missing_ids=[], reason="Destructive-scope decision IDs do not match expected deletion scope for entity:Out", )
+## rows listed beside stage, one goes; handler: the data_context
+  asked for the handler of Src.stage
+  asked to delete ["rec_8"]: cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)
+  approved as listed: migrated
+## rows listed beside slow, all stay; handler: not registered
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  asked for the handler of properties:Src:nb,name
+  approved as listed: refused AsyncMigrationComputation( data_context="properties:Src:nb,name", computation_id="slow", reason="Missing registered async_completion handler 'h' for properties:Src:nb,name", )
+## rows listed beside slow, all stay; handler: another name
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  asked for the handler of properties:Src:nb,name
+  approved as listed: refused DestructiveComputedOutput( data_context="entity:Out", record_name=Some("Out"), unexpected_ids=["rec_2", "rec_5", "rec_8"], missing_ids=[], reason="Destructive-scope decision approves deletions that will not execute for entity:Out", )
+## rows listed beside slow, all stay; handler: the data_context
+  asked for the handler of properties:Src:nb,name
+  approved as listed: migrated
+## rows listed beside slow, one goes; handler: not registered
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  asked for the handler of properties:Src:nb,name
+  approved as listed: refused AsyncMigrationComputation( data_context="properties:Src:nb,name", computation_id="slow", reason="Missing registered async_completion handler 'h' for properties:Src:nb,name", )
+## rows listed beside slow, one goes; handler: another name
+  asked to delete ["rec_2", "rec_5", "rec_8"]: computed record output 'entity:Out' may delete existing records in 'Out' (analytic fallback)
+  asked for the handler of properties:Src:nb,name
+  approved as listed: refused DestructiveComputedOutput( data_context="entity:Out", record_name=Some("Out"), unexpected_ids=["rec_2", "rec_5"], missing_ids=[], reason="Destructive-scope decision IDs do not match expected deletion scope for entity:Out", )
+## rows listed beside slow, one goes; handler: the data_context
+  asked to delete ["rec_8"]: cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)
+  asked for the handler of properties:Src:nb,name
+  approved as listed: migrated
+## a source row written again
+  spoilt: 3 tasks; projection [Text("s1"), Int(999)] [Text("s2"), Int(999)] [Text("s3"), Int(999)]
+  the same value: 3 tasks; projection [Text("s1"), Int(999)] [Text("s2"), Int(999)] [Text("s3"), Int(999)]
+  another value: 4 tasks; projection [Text("s1"), Int(5)] [Text("s2"), Int(999)] [Text("s3"), Int(999)]
+## a baseline where the older version made no table of timers; then nothing
+  baseline made; setup: Some(Exact)
+  tables and indexes: 
+  a row made and a row deleted: [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)]
+## a baseline where the older version made no table of timers; then MigrationEngine::setup
+  baseline made; setup: Some(Exact)
+  tables and indexes: 
+  a row made and a row deleted: [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)]
+## a baseline where the older version made no table of timers; then ManagedRuntime::setup
+  baseline made; setup: Some(Exact)
+  tables and indexes: 
+  a row made and a row deleted: [Text("A"), Text("a1"), Int(1)] [Text("A"), Text("a2"), Int(3)]
+## a baseline where the older version made no table of timers; then the table of tasks not renamed
+  baseline made; setup: Some(Exact)
+  tables and indexes: 
+  !! Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _AsyncTask_Src_name_nb", ), )
+## candidates read
+  __axiom_rt__:H.x:b:c:last
+    __axiom_state__:rt:3:H.x:2:4:last:b:c = Some(("H.x", RealTime(part=LastTime, host_id=Some("b:c")))) / None
+    __axiom_state__:rt:5:H.x:b:2:4:last:c = Some(("H.x:b", RealTime(part=LastTime, host_id=Some("c")))) / None
+  realtime:H.x:b:c
+    computation_timer:3:H.x:0:1:b:c = None / Some({ computation_id: "H.x", name: None, host_id: Some("b:c") })
+    computation_timer:5:H.x:b:0:1:c = None / Some({ computation_id: "H.x:b", name: None, host_id: Some("c") })
+Total tests: 7, passed: 7, failed: 0.

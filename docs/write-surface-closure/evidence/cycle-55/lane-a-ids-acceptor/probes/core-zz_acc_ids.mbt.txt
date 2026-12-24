@@ -1,0 +1,187 @@
+// Acceptor's probe, cycle 55. Copy to src/core/ and run it alone.
+
+///|
+let zz_targets : Array[@core.BindingTarget] = [
+  Global("g"),
+  Entity("Made"),
+  Relation("Rel"),
+  Property(record="Acct", property="name"),
+  Property(record="Acct", property="note"),
+  Property(record="Tie", property="note"),
+  Properties(record="Pair", properties=["p", "q"]),
+]
+
+///|
+fn zz_spec(target : @core.BindingTarget) -> @core.ComputationSpec {
+  match target {
+    Global(_) =>
+      Average(@core.AverageSpec::new(record_name="Item", value_field="v"))
+    _ => Custom(@core.CustomComputationSpec::new(name="c"))
+  }
+}
+
+///|
+/// What the target is called, written by hand and not taken from the product:
+/// the key, and the default id.
+fn zz_names(target : @core.BindingTarget) -> (String, String) {
+  match target {
+    Global(_) => ("global:g", "global:g")
+    Entity(_) => ("entity:Made", "entity:Made")
+    Relation(_) => ("relation:Rel", "relation:Rel")
+    Property(record="Acct", property="name") =>
+      ("property:Acct.name", "Acct.name")
+    Property(record="Acct", ..) => ("property:Acct.note", "Acct.note")
+    Property(..) => ("property:Tie.note", "Tie.note")
+    Properties(..) => ("properties:Pair.[p,q]", "properties:Pair.[p,q]")
+  }
+}
+
+///|
+fn zz_id_schema(
+  modules : Array[Array[@core.ComputationBinding]],
+  inline~ : (String) -> @core.ComputationSpec? = _ => None,
+) -> Bool raise @core.SchemaError {
+  let column = (record : String, name : String) => {
+    @core.Property::string(name, nullable=true, computation=inline(record + "." + name))
+  }
+  let relation = (name : String, columns : Array[@core.Property]) => {
+    @core.Relation::new(
+      name=Some(name),
+      source="Item",
+      source_property="s" + name,
+      target="Acct",
+      target_property="t" + name,
+      cardinality=ManyToMany,
+      properties=columns,
+    )
+  }
+  let out = [
+    @core.SchemaModule::new(
+      "m",
+      entities=[
+        @core.Entity::new("Item", properties=[@core.Property::float("v")]),
+        @core.Entity::new("Acct", properties=[column("Acct", "name"), column("Acct", "note")]),
+        @core.Entity::new("Made", properties=[@core.Property::string("p", nullable=true)]),
+        @core.Entity::new("Pair", properties=[
+          @core.Property::string("p", nullable=true),
+          @core.Property::string("q", nullable=true),
+        ]),
+      ],
+      relations=[relation("Rel", []), relation("Tie", [column("Tie", "note")])],
+      dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::Float)],
+    ),
+  ]
+  for i, bindings in modules {
+    out.push(@core.SchemaModule::new("m\{i}", computation_bindings=bindings))
+  }
+  try {
+    let _ = @core.Schema::compile(out)
+    true
+  } catch {
+    DuplicateName(kind="ComputationBinding", ..) => false
+    e => raise e
+  }
+}
+
+///|
+test "zz ids: a pair of bindings compiles exactly when both kinds of id differ" {
+  let ids : Array[String?] = [None, Some("other"), Some("")]
+  for t in zz_targets {
+    let (key, default) = zz_names(t)
+    ids.push(Some(key))
+    if default != key {
+      ids.push(Some(default))
+    }
+  }
+  let mut accepted = 0
+  let mut refused = 0
+  let mut only_new = 0
+  let wrong = []
+  for a in zz_targets {
+    for b in zz_targets {
+      if a == b {
+        continue
+      }
+      for ia in ids {
+        for ib in ids {
+          let named = (t : @core.BindingTarget, id : String?) => {
+            let (key, default) = zz_names(t)
+            let written = id.unwrap_or(key)
+            (written, if written == key { default } else { written })
+          }
+          let (wa, ca) = named(a, ia)
+          let (wb, cb) = named(b, ib)
+          let expected = wa != wb && ca != cb
+          let ba = @core.ComputationBinding::new(id=ia, target=a, spec=zz_spec(a))
+          let bb = @core.ComputationBinding::new(id=ib, target=b, spec=zz_spec(b))
+          if ba.computation_id() != ca || bb.computation_id() != cb {
+            wrong.push("id of " + zz_text((a, ia, b, ib)))
+          }
+          let got = zz_id_schema([[ba, bb]])
+          if got != expected {
+            wrong.push(zz_text((a, ia, b, ib, got)))
+          }
+          if got {
+            accepted = accepted + 1
+          } else {
+            refused = refused + 1
+            if wa != wb {
+              only_new = only_new + 1
+            }
+          }
+        }
+      }
+    }
+  }
+  println("pairs: accepted \{accepted}, refused \{refused}, of them only for the computation id \{only_new}; wrong \{wrong.length()}")
+  for w in wrong[0:if wrong.length() < 5 { wrong.length() } else { 5 }] {
+    println(w)
+  }
+  assert_eq(wrong.length(), 0)
+}
+
+///|
+test "zz ids: inline declarations, three bindings, several modules" {
+  let c = @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="c"))
+  let on = (t : @core.BindingTarget, id : String?) => {
+    @core.ComputationBinding::new(id~, target=t, spec=zz_spec(t))
+  }
+  for column in ["Acct.name", "Acct.note", "Tie.note"] {
+    let inline = (name : String) => if name == column { Some(c) } else { None }
+    for t in zz_targets {
+      if zz_names(t).1 == column {
+        continue
+      }
+      for id in [column, "property:" + column] {
+        assert_eq((column, id, zz_id_schema([[on(t, Some(id))]], inline~)), (column, id, false))
+      }
+      assert_true(zz_id_schema([[on(t, None)]], inline~))
+      assert_true(zz_id_schema([[on(t, Some(column + "x"))]], inline~))
+    }
+  }
+  // Every column computed inline, nothing written.
+  assert_true(zz_id_schema([], inline=_ => Some(c)))
+  // The two that meet are not next to each other, and in two modules.
+  let x = on(Entity("Made"), Some("Acct.name"))
+  let y = on(Property(record="Acct", property="name"), None)
+  let z = on(Global("g"), None)
+  let w = on(Relation("Rel"), Some("r"))
+  for ways in [[[x, z, y]], [[y, z, w, x]], [[x], [z, w], [y]], [[y, z], [x]]] {
+    assert_false(zz_id_schema(ways))
+  }
+  // Free once the column has an id of its own; three in a ring.
+  assert_true(
+    zz_id_schema([
+      [
+        on(Property(record="Acct", property="name"), Some("Acct.note")),
+        on(Property(record="Acct", property="note"), Some("Tie.note")),
+        on(Property(record="Tie", property="note"), Some("Acct.name")),
+      ],
+    ]),
+  )
+}
+
+///|
+fn[T : Debug] zz_text(value : T) -> String {
+  Debug::to_repr(value).to_string()
+}

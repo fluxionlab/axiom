@@ -1,0 +1,19 @@
+# --premises off against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry/rows.tsv, columns 1-11 (the cycle 28 columns), byte for byte
+identical
+# verdicts of 01-carry against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry (rows whose verdict differs, with this run's reasons)
+HX-002	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-042	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-044	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-045	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-046	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-047	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-048	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-049	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-050	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-051	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-054	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-055	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+# count of rows whose verdict differs
+12
+# columns 1-11 other than verdict and reasons (declarations compared, sections not expanded) against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry
+identical

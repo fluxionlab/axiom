@@ -1,0 +1,8 @@
+# post-advisor probe on e86b4ba: git archive e86b4ba into a scratch tree, add 09-probe-cross-schema_test.mbt.txt as src/zz_probe_cross_schema_test.mbt (it reuses helpers of src/async_task_table_late_registration_test.mbt), moon test --target native src/zz_probe_cross_schema_test.mbt
+PROBE delete ("accepted", [("t2", "done")])
+PROBE sync ("accepted", [("t2", "done")])
+PROBE list (
+  "other error",
+  [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+)
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,465 @@
+///|
+/// Acceptance probe, cycle 55 lane B, group 1. Prints, asserts nothing about leaks: what every
+/// observer of a dispatch is told when a computation step fails, alone, in a business
+/// transaction that goes on, and in a savepoint that is caught; and what the next good dispatch
+/// then does. Run with the scheduler of this commit and with the one before it, the output may
+/// differ in the redaction of messages only.
+priv enum AccWay {
+  Good
+  NextRow
+  AfterOwnWrite
+  OutputHook
+  BatchHook
+  AsyncHook
+  AsyncAfterWrite
+  EventStep
+} derive(Eq, Debug)
+
+///|
+priv struct AccState {
+  mut way : AccWay
+  mut wrote : String
+  log : Array[String]
+}
+
+///|
+fn acc_shape(events : Array[@storage.RecordMutationEvent]) -> String {
+  let parts = events.map(ev => {
+    let keys = ev.changed_keys.copy()
+    keys.sort()
+    let id = if ev.record_name == "_InteractionEvent_" { "*" } else { ev.record_id }
+    let has = fn(r : @storage.Record?) {
+      match r {
+        None => "-"
+        Some(r) =>
+          if r.get("token") is Some(@driver.SqlValue::Text(_)) { "T" } else { "." }
+      }
+    }
+    "\{@debug.to_string(ev.kind)} \{ev.record_name}/\{id}[\{keys.join(",")}]\{has(ev.old_record)}\{has(ev.record)}"
+  })
+  "\{parts.length()}: " + parts.join("; ")
+}
+
+///|
+priv struct AccHandle {
+  st : AccState
+  events_kind : Bool
+}
+
+///|
+fn AccHandle::fail(self : AccHandle) -> @runtime.RuntimeError {
+  @runtime.RuntimeError::Unsupported("leaked " + self.st.wrote)
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn id(self) {
+  if self.events_kind { "acc_ev" } else { "acc" }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn target(self) {
+  if self.events_kind {
+    @runtime.ComputationTarget::Property(entity="AccBox", property="etoken")
+  } else {
+    @runtime.ComputationTarget::Property(entity="AccBox", property="token")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn kind(self) {
+  if self.events_kind {
+    @runtime.ComputationKind::EventBased
+  } else {
+    @runtime.ComputationKind::DataBased
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn data_dep_sources(self) {
+  if self.events_kind { [] } else { ["AccPing"] }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn event_dep_sources(self) {
+  if self.events_kind { ["AccPing"] } else { [] }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn plan_incremental(self, _ev) {
+  if self.st.way is (AsyncHook | AsyncAfterWrite) {
+    @runtime.IncrementalPlan::Async(Json::string("job"))
+  } else {
+    @runtime.IncrementalPlan::FullRecompute("acc")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  _ev,
+) {
+  if self.st.way == AsyncAfterWrite && !self.events_kind {
+    ctx.update_owned_property(
+      "AccBox",
+      "b1",
+      "token",
+      @driver.SqlValue::Text("sealed-7001"),
+      [],
+    )
+    self.st.wrote = "sealed-7001"
+    raise self.fail()
+  }
+  ["b1", "b2"]
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  let id = host_id.unwrap()
+  match self.st.way {
+    Good => @runtime.ComputationOutput::Value(@driver.SqlValue::Text("good-" + id))
+    AfterOwnWrite => {
+      ctx.update_owned_property(
+        "AccBox",
+        id,
+        "token",
+        @driver.SqlValue::Text("sealed-7001"),
+        [],
+      )
+      self.st.wrote = "sealed-7001"
+      raise self.fail()
+    }
+    NextRow if id == "b2" => raise self.fail()
+    _ => {
+      self.st.wrote = "sealed-7001"
+      @runtime.ComputationOutput::Value(@driver.SqlValue::Text("sealed-7001"))
+    }
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn compute_incremental(
+  self,
+  ctx,
+  _ev,
+  host_id,
+  _last,
+) {
+  @runtime.ComputationHandle::compute_full(self, ctx, host_id)
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  _events,
+  _skip,
+) {
+  if self.st.way != BatchHook {
+    return false
+  }
+  ctx.update_owned_property(
+    "AccBox",
+    "b1",
+    "token",
+    @driver.SqlValue::Text("sealed-7001"),
+    [],
+  )
+  self.st.wrote = "sealed-7001"
+  true
+}
+
+///|
+impl @runtime.ComputationHandle for AccHandle with fn apply_event(
+  self,
+  _ctx,
+  _ev,
+  host_id,
+  _last,
+) {
+  if self.st.way == EventStep {
+    if host_id == Some("b2") {
+      raise self.fail()
+    }
+    self.st.wrote = "sealed-8002"
+    return @runtime.ComputationOutput::Value(@driver.SqlValue::Text("sealed-8002"))
+  }
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+priv struct AccWatch {
+  st : AccState
+}
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  events,
+) {
+  self.st.log.push("  phase1 " + acc_shape(events))
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn before_commit(self, _tx, events) {
+  self.st.log.push("  before_commit " + acc_shape(events))
+}
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn after_commit(self, _op, events) {
+  self.st.log.push("  after_commit " + acc_shape(events))
+}
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn on_rollback(self, _tx) {
+  self.st.log.push("  on_rollback")
+}
+
+///|
+impl @runtime.RuntimeHook for AccWatch with fn on_async_scheduled(
+  self,
+  _ctx,
+  id,
+  _t,
+  host,
+  _p,
+) {
+  self.st.log.push("  hook.on_async_scheduled \{id} \{@debug.to_string(host)}")
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for AccWatch with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for AccWatch with fn should_skip_setup_init(
+  _self,
+  _c,
+  _t,
+) {
+  true
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for AccWatch with fn on_sync_output_produced(
+  self,
+  _tx,
+  id,
+  _t,
+  host,
+) {
+  self.st.log.push("  async.sync_output \{id} \{@debug.to_string(host)}")
+  if self.st.way is (OutputHook | BatchHook) && self.st.wrote != "" {
+    raise @runtime.RuntimeError::Unsupported("leaked " + self.st.wrote)
+  }
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for AccWatch with fn on_async_scheduled(
+  self,
+  _tx,
+  id,
+  _t,
+  host,
+  _p,
+) {
+  self.st.log.push("  async.scheduled \{id} \{@debug.to_string(host)}")
+  if host == Some("b2") {
+    raise @runtime.RuntimeError::Unsupported("async refuses")
+  }
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for AccWatch with fn on_mutations_propagated(
+  self,
+  _tx,
+  events,
+) {
+  self.st.log.push("  async.propagated " + acc_shape(events))
+}
+
+///|
+impl @runtime.TelemetrySink for AccWatch with fn emit(self, ev) {
+  self.st.log.push(
+    "  telemetry \{ev.interaction_name} mutations=\{ev.mutation_count}",
+  )
+}
+
+///|
+fn acc_schema() -> @core.Schema raise @core.SchemaError {
+  let secret = fn(n : String) {
+    @core.Property::string(
+      n,
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Secret,
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc_mod",
+      entities=[
+        @core.Entity::new("AccBox", properties=[secret("token"), secret("etoken")]),
+        @core.Entity::new("AccPing", properties=[
+          @core.Property::string("note", nullable=true),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::new(
+          name="Ping",
+          action=@core.Action::new("Ping", kind=@core.ActionKind::Create),
+          visibility=@core.InteractionVisibility::Public,
+          persistence=@core.EventPersistence::TelemetryStream,
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="acc_box",
+          topic="boxes",
+          source_record="AccBox",
+          mutation_types=[@core.MutationEventKind::Any],
+        ),
+        @core.OutboxSpec::new(
+          name="acc_ping",
+          topic="pings",
+          source_record="AccPing",
+          mutation_types=[@core.MutationEventKind::Any],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn acc_run(driver : &@driver.DatabaseDriver, label : String) -> Unit {
+  let schema = acc_schema()
+  let st : AccState = { way: Good, wrote: "", log: [] }
+  let watch = AccWatch::{ st, }
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    telemetry_sink=Some(watch as &@runtime.TelemetrySink),
+  )
+  let outbox = @async_computations.OutboxEngine::new(schema, clock~)
+  outbox.attach(ctrl)
+  ctrl.register_hook(watch)
+  let n : Ref[Int] = Ref(0)
+  ctrl.register_action("Ping", async fn(w, _i) {
+    for _k in [1, 2] {
+      n.val = n.val + 1
+      let _ = w.create_fact(
+        "AccPing",
+        Map([("id", @driver.SqlValue::Text("p\{n.val}"))]),
+      )
+    }
+  })
+  ctrl.setup()
+  let seed = ctrl.test_writer(@test_support.TestCap::mint())
+  for id in ["b1", "b2"] {
+    let _ = seed.create_fact("AccBox", Map([("id", @driver.SqlValue::Text(id))]))
+  }
+  ctrl.register_computation(@kernel.Cap::mint(), AccHandle::{ st, events_kind: false })
+  ctrl.register_computation(@kernel.Cap::mint(), AccHandle::{ st, events_kind: true })
+  ctrl.register_async_hook(watch)
+  st.log.clear()
+  let say = fn(s : String) { st.log.push("  = " + s) }
+  let outcome = fn(r : @runtime.DispatchResult) -> String {
+    let err = match r.error {
+      Some(e) => @debug.to_string(e).escape()
+      None => "none"
+    }
+    "attempts=\{r.attempts} mutations=\{acc_shape(r.mutations)} side_effects=\{r.side_effect_results.length()} phase=\{r.post_commit_phase.failures.length()} error=\{err}"
+  }
+  let settle = async fn() {
+    say("outbox rows \{outbox.list_entries(driver).map(e => e.topic).join(",")}")
+    say("pings \{ctrl.find_records("AccPing").length()}")
+    let boxes = ctrl.find_records("AccBox")
+    boxes.sort_by((a, b) => a.id().unwrap().compare(b.id().unwrap()))
+    say("boxes \{boxes.map(r => @debug.to_string((r.get("token"), r.get("etoken")))).join(" ")}")
+    println(label + "\n" + st.log.join("\n"))
+    st.log.clear()
+  }
+  let start = fn(way : AccWay, place : String) {
+    st.way = way
+    st.wrote = ""
+    st.log.push("## \{@debug.to_string(way)} \{place}")
+  }
+  let ictx = @runtime.InteractionContext::new()
+  let opts = @runtime.BusinessTransactionOptions::new(
+    name="acc",
+    isolation=Serializable,
+    on_dispatch_error=Continue,
+    retry_backoff_ms=[0],
+    max_retries=1,
+  )
+  for
+    way in [
+      Good, NextRow, AfterOwnWrite, OutputHook, BatchHook, AsyncHook, AsyncAfterWrite,
+      EventStep,
+    ] {
+    start(way, "alone")
+    try say(outcome(ctrl.dispatch("Ping", ictx))) catch {
+      e => say("raised " + @debug.to_string(e).escape())
+    }
+    settle()
+    start(way, "in a transaction that goes on, then a good one")
+    try {
+      let res = ctrl.run_in_business_transaction(opts, async fn(bt) {
+        say(outcome(bt.dispatch("Ping", ictx)))
+        say("deferred \{bt.deferred_count()} aborted \{bt.is_aborted()}")
+        let held = st.wrote
+        st.way = Good
+        st.wrote = ""
+        say(outcome(bt.dispatch("Ping", ictx)))
+        held
+      })
+      for r in res.dispatch_results {
+        say("committed " + outcome(r))
+      }
+    } catch {
+      e => say("raised " + @debug.to_string(e).escape())
+    }
+    settle()
+    start(way, "in a savepoint that is caught")
+    try {
+      let _ = ctrl.run_in_business_transaction(opts, async fn(bt) {
+        bt.with_savepoint(async fn(sp) {
+          let r = sp.dispatch("Ping", ictx)
+          say(outcome(r))
+          if r.error is Some(e) {
+            raise e
+          }
+        }) catch {
+          e => say("savepoint raised " + @debug.to_string(e).escape())
+        }
+        if way != Good {
+          raise @runtime.RuntimeError::Unsupported("body leaked " + st.wrote)
+        }
+      })
+    } catch {
+      e => say("raised " + @debug.to_string(e).escape())
+    }
+    settle()
+  }
+}
+
+///|
+async test "acc55 scheduler sqlite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc_run(db, "sqlite")
+  db.close()
+}
+
+///|
+async test "acc55 scheduler pg" {
+  @driver.with_isolated_pg_db("acc55_sched", async fn(pg) { acc_run(pg, "pg") })
+}

@@ -1,0 +1,194 @@
+## commit
+$ git rev-parse --short HEAD; git rev-parse --short 9043118; git diff --stat 49bba66 9043118 -- src README.mbt.md; echo src-and-readme-diff-vs-49bba66-done
+9043118
+9043118
+src-and-readme-diff-vs-49bba66-done
+[exit 0]
+
+## interface hygiene: moon info && moon fmt leave the tree unchanged
+$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+moon-exit=0
+status-done
+[exit 0]
+
+## .mbti: Controller::atomic_*, BusinessTransactionScope::atomic_*, set_blob_store (0 expected)
+$ grep -nE 'Controller::atomic_|BusinessTransactionScope::atomic_|set_blob_store' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+       0
+[exit 0]
+
+## src/internal/kernel public face (only Cap and Cap::mint) and its package file
+$ cat src/internal/kernel/pkg.generated.mbti; cat src/internal/kernel/moon.pkg
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cap
+pub fn Cap::mint() -> Self
+
+// Type aliases
+
+// Traits
+supported_targets = "native+js"
+[exit 0]
+
+## D-02 leak forms and Cap shapes (contract 1 B (4)); gating lines of D-03 / D-15
+$ bash docs/write-surface-closure/evidence/cycle-27/acceptance/mbti_checks.sh $PWD 9043118
+non-internal mbti at 9043118:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 51
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  … plus 46 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+357:pub struct Controller {
+358-  schema : @core.Schema
+359-  derived_guard : DerivedFieldGuard
+360-  config : ControllerConfig
+361-  // private fields
+362-}
+381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
+# HEAD 9043118 (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      51
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  44 Self, @kernel.Cap, 
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+
+## progress measure of M-03 steps (1)-(3): ungated storage symbols (0 expected)
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh 9043118
+# rev 9043118
+storage write methods ungated: 0 of       44
+absent Controller.storage (public field of Controller)
+gated Controller::driver
+gated Controller::read_replica_driver
+gated @driver.with_transaction
+gated Controller::blob_store
+gated ERStorage::blob_store
+gated ERStorage::ensure_blob_store
+other storage-side symbols ungated: 0
+ungated-storage-symbols: 0
+[exit 0]
+
+## D-20 (i): the read-only entry and its error type
+$ grep -nE 'read_external_blob|suberror ExternalBlobReadError|type ExternalBlobReadError' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+[exit 0]
+
+## contract 1 B (5): every pub line added since e225a67 has a population row
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | grep -cE ' MISSING$'; bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | sed -n '1,4p'
+0
+# rev 9043118
+non-internal .mbti files: 9
+added lines: 64
+## added lines that are not pub lines (printed for inspection)
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 9043118 | grep -E '^[^#].* (HX-1(2[0-9]|3[01])|MISSING)'
+ExternalBlobReadError HX-128
+Controller::read_external_blob HX-130
+Controller::storage HX-127
+ExternalBlobReadError HX-128
+ERStorage::read_external_blob HX-129
+[exit 0]
+
+## contract 3 class B: reverse compare of the tests and executable documents changed since e225a67
+$ bash docs/write-surface-closure/evidence/cycle-27/gate/05-reverse-compare.sh 9043118 $S/c34/g/rev > $S/c34/g/rev.txt 2>&1; echo script-exit=$?; grep -E '^(# rev|occurrences|files changed|moon fmt|identical|DIFFERS|NEW|same|DIFFERENT)' $S/c34/g/rev.txt
+script-exit=0
+# rev 9043118 exported to scratch
+occurrences: 0
+files changed or added since e225a67: 98
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 92; differ: 3; new: 3
+same src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+same src/pg_retention_and_atomic_test.mbt
+[exit 0]
+
+$ diff <(sed 's/[0-9a-f]\{7\}/REV/g' $S/c34/g/rev.txt) <(sed 's/[0-9a-f]\{7\}/REV/g' docs/write-surface-closure/evidence/cycle-28/lane-a/05-reverse-compare.txt); echo whole-output-compared-with-cycle-28-lane-a-a23bfa2
+whole-output-compared-with-cycle-28-lane-a-a23bfa2
+[exit 0]
+

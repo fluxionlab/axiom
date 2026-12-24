@@ -1,0 +1,55 @@
+# target HEAD; M-03 末 rows in 附录 H: 30; (ii) rows handing a storage-handle type or a transaction (0a81e35 .mbti): 24; union with TR-001/TR-142/TR-164: 46
+# ungated consumers of the storage-handle types on HEAD: 6
+#   src/computations/pkg.generated.mbti:pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, Strin
+#   src/runtime/pkg.generated.mbti:pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? :
+#   src/runtime/pkg.generated.mbti:pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) 
+#   src/runtime/pkg.generated.mbti:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Arra
+#   src/runtime/pkg.generated.mbti:pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutat
+#   src/runtime/pkg.generated.mbti:pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@st
+id	symbol	kind	handed	disposition	step-now	premise(rule)	step(rule)	step(who-chooses)
+HX-001	AsyncCleanupHookContext.storage	handle	storage	保留	M-03 末	consumers	M-04 末	M-04 末
+HX-002	AsyncCleanupHookContext.tx	handle	tx	不关闭	不再裁定	-	不再裁定	不再裁定
+HX-005	AsyncComputationDef::new	handle	storage	暂定	M-04 末	consumers	M-04 末	M-04 末
+HX-043	with_transaction	handle	tx,driver	加闸	不再裁定	-	(closure: B(2)(3))	(closure: B(2)(3))
+HX-047	trait DatabaseDriver::begin_transaction	handle	tx	不关闭	不再裁定	-	不再裁定	不再裁定
+HX-048	trait DatabaseDriver::commit	handle	tx	不关闭	不再裁定	-	不再裁定	不再裁定
+HX-049	trait DatabaseDriver::rollback	handle	tx	不关闭	不再裁定	-	不再裁定	不再裁定
+HX-052	ComputationContext::new	handle	storage,tx	加闸	不再裁定	-	(closure: B(2)(3))	(closure: B(2)(3))
+HX-053	Controller.storage	handle	storage	改为私有	不再裁定	-	(closure: B(2)(3))	(closure: B(2)(3))
+HX-057	Controller::register_post_commit	handle	-	暂定	M-03 末	-	M-03 末	M-03 末
+HX-059	Controller::run_in_retryable_framework_transaction	handle	tx	加闸	不再裁定	-	(closure: B(2)(3))	(closure: B(2)(3))
+HX-062	trait AsyncTaskLifecycleHook::on_setup	handle	storage,driver	暂定	M-03 末	consumers	M-04 末	M-04 末
+HX-063	trait AsyncTaskLifecycleHook::on_sync_output_produced	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-064	trait AsyncTaskLifecycleHook::on_async_scheduled	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-065	trait AsyncTaskLifecycleHook::on_mutations_propagated	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-071	trait PiiErasureHook::on_erase_subject	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-072	trait PiiErasureHook::on_erase_subject_with_context	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-073	trait RuntimeHook::on_setup	handle	storage,driver	暂定	M-03 末	consumers	M-04 末	M-04 末
+HX-075	trait RuntimeHook::before_commit	handle	tx	暂定	M-03 末	-	M-03 末	M-03 末
+HX-077	trait RuntimeHook::on_schedule_timer	handle	tx	暂定	M-04 末	-	M-04 末	M-04 末
+HX-078	trait SetupAcceptanceHook::before_setup	handle	storage,driver	不关闭	M-04 末	consumers	M-04 末	M-04 末
+HX-079	trait SetupAcceptanceHook::after_setup	handle	storage,driver	暂定	M-03 末	consumers	M-04 末	M-04 末
+HX-080	ERStorage::new	handle	storage	保留	M-04 末	consumers	M-04 末	M-04 末
+HX-081	ERStorage::with_blob_store	handle	storage	保留	M-03 末	consumers	M-04 末	M-04 末
+HX-084	AsyncComputationDef.async_return	handle	storage	暂定	M-04 末	consumers	M-04 末	M-04 末
+TR-001	ManagedRuntime::setup	entry	-	不关闭	不再裁定	-	不再裁定	M-04 末
+TR-004	ManagedRuntime::dispatch	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-005	ManagedRuntime::dispatch_internal	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-112	Controller::erase_subject	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-114	ActionWriteContext::create_facts_batch	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-116	ActionWriteContext::delete_fact	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-117	ActionWriteContext::create_relation	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-118	ActionWriteContext::update_relation	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-119	ActionWriteContext::delete_relation	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-120	ActionWriteContext::atomic_increment	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-121	ActionWriteContext::atomic_compare_and_set	own-write	-	暂定	M-03 末	-	M-03 末	M-03 末
+TR-127	Controller::recompute_time_dependent	entry	-	暂定	M-03 末	-	M-04 末 (forwarding row, c23)	M-04 末 (forwarding row, c23)
+TR-128	Controller::setup_with_mode	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-129	Controller::setup	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-130	Controller::dispatch_internal	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-131	Controller::dispatch	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-132	Controller::dispatch_event_source	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-142	PostCommitContext::dispatch	entry	-	不关闭	不再裁定	-	不再裁定	M-04 末
+TR-143	PostCommitContext::dispatch_event_source	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-144	PostCommitContext::erase_subject	entry	-	暂定	M-03 末	-	M-03 末	M-04 末
+TR-164	Controller::maintain_entity_retention	entry	-	不关闭	不再裁定	-	不再裁定	M-04 末

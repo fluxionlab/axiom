@@ -1,0 +1,98 @@
+// Acceptor probe (cycle 53, lane A), compile only: the foreign key `p` of a
+// relation declared on one record against a property `p` declared on another
+// record of the same table. `In1`/`In2` hold different rows of one table.
+
+///|
+fn cs_compile(
+  rel_on : String,
+  prop_on : String,
+  relation_computed : Bool,
+  prop_owner : String,
+  one_to_one : Bool,
+) -> String {
+  let props = fn(name : String) {
+    let out = [
+      @core.Property::string("kind", nullable=true),
+      @core.Property::int("fence", nullable=true),
+      @core.Property::int("due", nullable=true),
+    ]
+    if name == prop_on {
+      out.push(@core.Property::string("p", nullable=true))
+    }
+    out
+  }
+  let is_a = @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a")))
+  let view = fn(name : String, base : String) {
+    @core.Entity::filtered(name, base_entity=base, match_exp=is_a, properties=if name == prop_on {
+      [@core.Property::string("p", nullable=true)]
+    } else {
+      []
+    })
+  }
+  let merged = fn(name : String, inputs : Array[String]) {
+    @core.Entity::merged(name, input_entities=inputs, common_properties=if name == prop_on {
+      [@core.Property::string("p", nullable=true)]
+    } else {
+      []
+    })
+  }
+  let custom = fn(id : String, target : @core.BindingTarget) {
+    @core.ComputationBinding::new(id=Some(id), target~, spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id)))
+  }
+  let bindings = []
+  if relation_computed {
+    bindings.push(custom("links", @core.BindingTarget::Relation("Lk")))
+  }
+  if prop_owner == "computation" {
+    bindings.push(custom("p_owner", @core.BindingTarget::Property(record=prop_on, property="p")))
+  }
+  let patch = @core.FieldPatchSpec::new(property="p", expr=@core.FieldPatchExpr::Literal(Json::string("done")))
+  let processes = if prop_owner == "process" {
+    [@core.ExternalProcessSpec::new(name="proc", host_entity=prop_on, attempt_fence_property="fence", outbox_topic="proc", on_completed=[patch])]
+  } else {
+    []
+  }
+  try {
+    ignore(@core.Schema::compile([
+      @core.SchemaModule::new("cs",
+        entities=[
+          @core.Entity::new("Peer", properties=[@core.Property::string("label", nullable=true)]),
+          @core.Entity::new("Base", properties=props("Base")),
+          view("V1", "Base"), view("V2", "Base"), view("VV", "V1"),
+          @core.Entity::new("In1", properties=props("In1")),
+          @core.Entity::new("In2", properties=props("In2")),
+          @core.Entity::new("In3", properties=props("In3")),
+          merged("M", ["In1", "In2"]), merged("MM", ["M", "In3"]),
+        ],
+        relations=[
+          @core.Relation::new(name=Some("Lk"), source=rel_on, source_property="p", target="Peer", target_property="hosts",
+            cardinality=if one_to_one { @core.Cardinality::OneToOne } else { @core.Cardinality::ManyToOne }),
+        ],
+        computation_bindings=bindings, external_processes=processes),
+    ]))
+    "accepted"
+  } catch {
+    DuplicateDerivedOwner(..) => "two owners"
+    DuplicateName(kind~, ..) => "duplicate " + kind
+    err => "other " + @debug.to_string(err).split("\n").map(s => s.to_string().trim().to_string()).join(" ")
+  }
+}
+
+///|
+test "a53 census" {
+  let views = ["Base", "V1", "V2", "VV"]
+  let inputs = ["In1", "In2", "In3", "M", "MM"]
+  for group in [views, inputs] {
+    for rel_on in group {
+      for prop_on in group {
+        for one_to_one in [false, true] {
+          let cells = []
+          for c in [(true, "computation"), (true, "process"), (true, "plain"), (false, "computation"), (false, "process"), (false, "plain")] {
+            cells.push((if c.0 { "computed" } else { "plain" }) + " relation+" + c.1 + "=" + cs_compile(rel_on, prop_on, c.0, c.1, one_to_one))
+          }
+          println("A53C relation on " + rel_on + ", p on " + prop_on + (if one_to_one { " 1:1" } else { " n:1" }) + ": " + cells.join("; "))
+        }
+      }
+    }
+  }
+}

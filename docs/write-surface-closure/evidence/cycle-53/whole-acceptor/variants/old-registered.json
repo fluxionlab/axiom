@@ -1,0 +1,157 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "m51 C atomic_delta_owned does not copy deltas",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  let deltas = deltas.copy()\n  self.authorize_write(\n",
+     "new": "  self.authorize_write(\n"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt",
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/runtime/computation_target_key_test.mbt",
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/runtime/computation_owner_scope_wbtest.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt",
+    "src/async_task_table_target_key_test.mbt",
+    "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt",
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "m51 M advance_external_process_fence is not authorized",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  self.authorize_write(\n    ProcessFence(process=process_name, entity=proc.host_entity, columns=[\n      proc.attempt_fence_property,\n    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+     "new": "  let written : Array[@storage.RecordMutationEvent] = []\n"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt",
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/runtime/computation_target_key_test.mbt",
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/runtime/computation_owner_scope_wbtest.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt",
+    "src/async_task_table_target_key_test.mbt",
+    "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt",
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "m51 S2 a returned dictionary value is not authorized",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let change = ctx.storage",
+     "new": "          let change = ctx.storage"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt",
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/runtime/computation_target_key_test.mbt",
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/runtime/computation_owner_scope_wbtest.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt",
+    "src/async_task_table_target_key_test.mbt",
+    "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt",
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "m50 A advance_external_process_fence does not record",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer self.report_write(written, emitted)\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n",
+     "new": "    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n  defer written.each(fn(e) { emitted.push(e) })\n  self.storage.update_in_tx(\n    @kernel.Cap::mint(),\n    self.tx,\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 B scheduler drops the window of FullRecomputeFallback(_)",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::FullRecomputeFallback(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 C own events lose the relation keys",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          extra_source_keys=extra_keys,\n",
+     "new": "          extra_source_keys=[],\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "m50 D auto-created host event not copied",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "          buf.push(detached_event(ev))\n",
+     "new": "          buf.push(ev)\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  }
+ ]
+}

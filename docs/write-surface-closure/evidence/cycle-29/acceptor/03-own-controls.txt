@@ -1,0 +1,28 @@
+## ac-mid-move (positive: positions move in the middle of files)
+沿用 36 (main 36)
+flips 沿用->重裁: -
+flips 重裁->沿用: -
+expected flips (population text): -
+premise states differing from main: -
+RESULT: as expected
+
+# ac-mid-move summary: command premises whose raw standard output differs between the trees but is the same after masking line numbers (positions moved): 18: C01 C02 C03 C04 C05 C06 C09 C23 C26 C28 C29 C32 C33 C34 C35 C43 C48 C50
+
+## ac-ctx-new (negative: one more ComputationContext::new( call site in the grep)
+沿用 35 (main 36)
+flips 沿用->重裁: HX-052
+flips 重裁->沿用: -
+expected flips (population text): HX-052
+premise states differing from main: C26:same->differs
+  HX-052	premise-differs:C26[HX-052 cell] ; premise-differs:C26[(viii)-10]
+RESULT: as expected
+
+## ac-retry-site (negative: one more framework-transaction call site)
+沿用 35 (main 36)
+flips 沿用->重裁: HX-059
+flips 重裁->沿用: -
+expected flips (population text): HX-059
+premise states differing from main: C30:same->differs
+  HX-059	premise-differs:C30[HX-059 cell]
+RESULT: as expected
+

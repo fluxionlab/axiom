@@ -1,0 +1,52 @@
+import sys
+B,C,L='src/runtime/business_transaction.mbt','src/runtime/controller.mbt','src/runtime/loan.mbt'
+Q,A='src/computations/scoped_sequence.mbt','src/async_computations/'
+BT="src/runtime/business_transaction_scope_kept_test.mbt src/runtime/business_transaction_cancelled_test.mbt src/action_context_kept_test.mbt src/runtime/business_transaction_scope_lifecycle_test.mbt src/runtime/business_transaction_known_secrets_test.mbt"
+SQ="src/computations/sequence_reserve_transaction_test.mbt"
+ER="src/engine_registration_test.mbt"
+PI="src/facade_test.mbt src/runtime/v2_runtime_contracts_test.mbt"
+bk='''              if delay > 0 {
+                @async.sleep(delay)
+              }
+              continue
+            }
+            let generic : Error = lifted
+            raise RuntimeError::TransactionRetryExhausted(
+              operation=interaction_name,'''
+V={
+ 'none':([],BT+" "+SQ+" "+ER+" "+PI),
+ 'O1-savepoint-running-ignored':([(B,'  self.dispatching || self.open_savepoints > 0\n','  self.dispatching\n')],BT),
+ 'O2-dispatch-running-ignored':([(B,'  self.dispatching || self.open_savepoints > 0\n','  self.open_savepoints > 0\n')],BT),
+ 'O3-scope-open-in-backoff':([(B,bk,bk.replace('                @async.sleep(delay)\n','                self.dispatching = false\n                @async.sleep(delay)\n                self.dispatching = true\n'))],BT),
+ 'O4-secrets-cleared-while-running':([(B,'          if !bt.is_running() {\n','          if true {\n')],BT),
+ 'O5-telemetry-not-dropped':([(B,'      truncate_array(self.deferred_telemetry, saved_telemetry_len)\n','')],BT),
+ 'O6-blobs-not-dropped':([(B,'      truncate_array(self.pending_blobs_to_delete, saved_blobs_len)\n','')],BT),
+ 'O7-audit-entries-not-dropped':([(B,'      truncate_array(self.audit_entries, saved_audit_entries_len)\n','')],BT),
+ 'O8-audit-events-not-dropped':([(B,'      truncate_array(self.audit_events, saved_audit_events_len)\n','')],BT),
+ 'O9-no-rollback-notice':([(B,'  self.controller.notify_rollback(self.tx.tx_id())\n  undone\n','  undone\n')],BT),
+ 'O10-retry-after-failed-rollback':([(B,'          if undone && is_bt','          if is_bt')],BT),
+ 'O11-cancel-in-ro-not-aborted':([(B,'          errdefer self.undo_savepoint(sp_name) |> ignore\n','          errdefer (if !@async.is_being_cancelled() { self.undo_savepoint(sp_name) |> ignore })\n')],BT),
+ 'O12-loan-does-not-count':([(L,'  self.running = self.running + 1\n','  self.running = self.running + 0\n')],BT),
+ 'O13-left-running-only-on-return':([(C,'            left_running.val = loan.running > 0\n','')],BT),
+ 'O14-loan-other-error':([(L,'''    raise RuntimeError::Driver(
+      @driver.DriverError::TransactionCapability(
+        "the context of''','''    raise RuntimeError::Driver(
+      @driver.DriverError::Unsupported(
+        "the context of''')],BT),
+ 'O15-reserve-driver-error-wrapped':([(Q,'          @driver.DriverError::_ as err => @runtime.RuntimeError::Driver(err)\n','')],SQ),
+ 'O16-reserve-one-attempt-more':([(Q,'        if attempt < max_attempts &&\n','        if attempt <= max_attempts &&\n')],SQ),
+ 'O17-erasure-hooks-not-told':([(C,'  _cap : @kernel.Cap,\n  tx : &@driver.TransactionConn,\n  ctx : PiiErasureHookContext,\n) -> Int32 raise RuntimeError {\n','  _cap : @kernel.Cap,\n  tx : &@driver.TransactionConn,\n  ctx : PiiErasureHookContext,\n) -> Int32 raise RuntimeError {\n  if ctx.subject_kind != "" { return 0 }\n')],PI),
+ 'O18-outbox-commit-not-asked':([(A+'outbox.mbt',2018,'  let (schema, table_map) = (self.schema.schema, self.schema.table_map)\n')],ER),
+ 'O19-outbox-erasure-not-asked':([(A+'outbox.mbt',2430,'  let (schema, table_map) = (self.schema.schema, self.schema.table_map)\n')],ER),
+ 'O20-trigger-commit-not-asked':([(A+'scheduled_trigger.mbt',1116,'  let (schema, table_map) = (self.schema.schema, self.schema.table_map)\n')],ER),
+}
+v=sys.argv[1]
+if v=='list': print('\n'.join(V)); sys.exit()
+if v=='files': print(V[sys.argv[2]][1]); sys.exit()
+for f,old,new in V[v][0]:
+    t=open(f).read()
+    if isinstance(old,int):
+        ls=t.split('\n'); assert 'self.schema.declared()' in ls[old-1]; ls[old-1]=new.rstrip('\n'); t='\n'.join(ls)
+    else:
+        assert t.count(old)==1,(v,t.count(old),old); t=t.replace(old,new)
+    open(f,'w').write(t)

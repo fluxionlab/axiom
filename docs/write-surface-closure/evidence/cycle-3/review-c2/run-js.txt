@@ -1,0 +1,42 @@
+$ git -C <clone> log --oneline -1: 794670d docs(write-surface-closure): request a run-time review for the global-key cells of M-01 step 3
+$ git diff --stat e225a67 HEAD -- src scripts moon.mod   (empty = product code identical to the baseline)
+$ cp global_key_positive_control_experiment_test.mbt.txt src/zz_review_global_key_experiment_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/zz_review_global_key_experiment_test.mbt
+[Controller, atomic_increment, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_increment, SQLite] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[Controller, atomic_increment, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_increment, SQLite, fix emulated by the probe] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(8)); target (mirror == stored) HOLDS
+[Controller, atomic_compare_and_set, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_compare_and_set, SQLite] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[Controller, atomic_compare_and_set, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_compare_and_set, SQLite, fix emulated by the probe] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(7)); target (mirror == stored) HOLDS
+[BusinessTransactionScope, atomic_increment, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_increment, SQLite] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[BusinessTransactionScope, atomic_increment, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_increment, SQLite, fix emulated by the probe] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(8)); target (mirror == stored) HOLDS
+[BusinessTransactionScope, atomic_compare_and_set, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_compare_and_set, SQLite] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[BusinessTransactionScope, atomic_compare_and_set, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_compare_and_set, SQLite, fix emulated by the probe] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(7)); target (mirror == stored) HOLDS
+[ActionWriteContext, atomic_increment, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_increment, SQLite] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[ActionWriteContext, atomic_increment, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_increment, SQLite, fix emulated by the probe] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(8)); target (mirror == stored) HOLDS
+[ActionWriteContext, atomic_compare_and_set, SQLite] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_compare_and_set, SQLite] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[ActionWriteContext, atomic_compare_and_set, SQLite, fix emulated by the probe] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_compare_and_set, SQLite, fix emulated by the probe] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(7)); target (mirror == stored) HOLDS
+[Controller, atomic_increment, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_increment, PostgreSQL] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[Controller, atomic_compare_and_set, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[Controller, atomic_compare_and_set, PostgreSQL] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[BusinessTransactionScope, atomic_increment, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_increment, PostgreSQL] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[BusinessTransactionScope, atomic_compare_and_set, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[BusinessTransactionScope, atomic_compare_and_set, PostgreSQL] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[ActionWriteContext, atomic_increment, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_increment, PostgreSQL] write: accepted, returned Int(8); ng_base Some(Int(3)) -> Some(Int(8)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+[ActionWriteContext, atomic_compare_and_set, PostgreSQL] positive control: ng_base Some(Int(3)), mirror Some(Int(0)) -> Some(Int(3)) PASS
+[ActionWriteContext, atomic_compare_and_set, PostgreSQL] write: accepted, returned true; ng_base Some(Int(3)) -> Some(Int(7)); mirror Some(Int(3)) -> Some(Int(3)); target (mirror == stored) VIOLATED -> reproduced
+Total tests: 2, passed: 2, failed: 0.
+exit code: 0

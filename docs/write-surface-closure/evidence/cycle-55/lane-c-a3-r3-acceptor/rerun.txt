@@ -1,0 +1,27 @@
+# REDO=1 P2_KEEP=d568527e CYCLE=55 a3.sh 3292a25a, in a clone; the outputs and both population files are byte for byte those committed
+# batch A3 on 3292a25, cycle 55, documents of e9fff573
+ok    every part of step (7) but the batches exits 0
+ok    P1 from all entries reports nothing, every exclusion is used once
+ok    every excluded declaration reads as when its reason was read
+ok    no closing row fails
+ok    every row left is in one batch, batches in order (a batch over the limit is printed below and not a failure here)
+unadjudicated-m04-rows: 146
+# rows left 146, in batches 146, missing 0 ; judgements 193; problems 0
+# condition (1): entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24 -> True
+# condition (2): 6 probe files on native and js, all passed -> True
+ok    a3_rows.py: rows go with a group
+rows of population-additions.md adjudicated: HX-150
+ok    the rows of population-additions.md are filled in
+violations 0
+ok    population.md generated again is the same, violations 0
+rows of population.md that changed: 97; not of A3: []; bases without the one sentence that cites appendix F, or that cite another row: 0
+rows of population-additions.md that changed: HX-150
+ok    the rows that changed are the rows of the groups, and each cites rows of appendix F in one sentence and no other row
+bases 98; the sentence on P2 missing or not what the basis cites: 0
+ok    each basis says once which request kinds P2 covers: those of the rule branches it cites, and those of a context it lends and of the output
+rows 420 errors 0
+ok    every position in a basis of step (8) names a line of code
+unadjudicated-m04-rows: 48 with these bases in place
+took 350 s
+result: every check passed
+exit 0

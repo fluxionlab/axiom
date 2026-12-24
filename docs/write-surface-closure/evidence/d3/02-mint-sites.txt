@@ -1,0 +1,32 @@
+# every non-test place where kernel code mints the capability — a mint site is where kernel code calls a gated symbol; if the function around it is public and ungated and passes a caller's choice of written object through, the gate is re-exported
+# rule for each site: (p) the enclosing function is private or itself takes a Cap -> its public callers are already rows of the sink trace; (q) the enclosing function is public and ungated -> it is a population row and is judged by P-1 (a): the object written must come from a schema declaration or be checked against one before the gated call
+# command: git grep -nE 'Cap::mint\(\)' <tree> -- src | grep -vE '_test\.mbt|_wbtest\.mbt|src/internal/'
+## slice 4 tree (scratch commit 8c5edb1): 8 sites
+src/async_computations/engine.mbt:82:      @kernel.Cap::mint(),
+src/async_computations/external_process.mbt:472:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/async_computations/scheduled_trigger.mbt:676:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/migration/recompute_executor.mbt:722:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:1100:    @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:50:  storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
+src/storage/er_storage.mbt:68:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5194:      @kernel.Cap::mint(),
+## verdicts on the slice 4 tree
+src/async_computations/engine.mbt:82          (q) pub fn AsyncComputationEngine::attach(Self, Controller): registers AsyncComputationHandle::new(entry.def); the definition, target included, comes from the public register(AsyncComputationDef) with no check against the schema  -> FLAGGED (this is review item B-01, third round)
+src/async_computations/external_process.mbt:472   (p) private fn resolve_storage_for_tx: builds a storage handle from the engine's schema; a constructor, writes nothing
+src/async_computations/scheduled_trigger.mbt:676  (p) private fn resolve_storage_for_tx: same
+src/migration/recompute_executor.mbt:722      (p) private fn build_old_filtered_eval_storage: builds a storage handle for a schema derived from the previous manifest; a constructor
+src/runtime/controller.mbt:1100               (q) pub fn Controller::new(schema, driver, ..): builds its storage handle from the schema argument; a constructor, selects no written object -> passes
+src/runtime/row_insert.mbt:50                 (p) private async fn insert_entity_row_in_tx: its public callers are rows of the sink trace (evidence/d0/population/sink-trace-output.txt)
+src/storage/er_storage.mbt:68                 (q) pub fn ERStorage::with_blob_store(schema, dialect, blob_store, ..): a constructor, selects no written object -> passes (under D-03 the constructor is not gated at all and this mint site disappears)
+src/storage/er_storage.mbt:5194               (p) pub async fn ERStorage::create(Self, Cap, ..): itself gated
+## result on the slice 4 tree: 8 sites, 1 flagged, 7 pass
+## HEAD (scratch commit 48b3db2): 7 sites
+src/async_computations/external_process.mbt:472:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/async_computations/scheduled_trigger.mbt:676:    _ => @storage.ERStorage::new(@kernel.Cap::mint(), self.schema, tx.dialect())
+src/migration/recompute_executor.mbt:722:    @kernel.Cap::mint(),
+src/runtime/controller.mbt:1100:    @kernel.Cap::mint(),
+src/runtime/row_insert.mbt:50:  storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
+src/storage/er_storage.mbt:68:    @kernel.Cap::mint(),
+src/storage/er_storage.mbt:5194:      @kernel.Cap::mint(),
+## result at HEAD: the engine.mbt site is gone (attach now offers the handle through register_declared_computation, which mints nothing); the other 7 verdicts are unchanged: 7 sites, 0 flagged
+## the population after the full gating of M-03 and M-04 is the output of the same command on that tree; each site gets a row in the population document (M-02 and the step that adds the site)

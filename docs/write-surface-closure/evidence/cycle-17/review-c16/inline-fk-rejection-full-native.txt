@@ -1,0 +1,6 @@
+# moon test --target native on clone of 8406973 with inline-fk-rejection-instrumentation.diff applied (an earlier 4-probe version of probes.mbt included: E1, E2, E3 without the "none" mode, E4 without its control; the committed probes.mbt adds those two controls)
+26435:  computation="REVIEW-C16-FK",
+26436:  message="REVIEW-C16-FK entity=Own relation=OwnW fk=w",
+26439:  computation="REVIEW-C16-FK",
+26440:  message="REVIEW-C16-FK entity=Own relation=OwnW2 fk=w2",
+Total tests: 844, passed: 844, failed: 0.

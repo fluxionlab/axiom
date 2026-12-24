@@ -3122,43 +3122,32 @@ fn manifest_hash_payload_json(
 
 ///|
 /// Normalizes a `ComputationBinding` to its canonical `(id, data_context, target_kind,
-/// target_record, target_property, target_properties)` tuple matching `src/runtime/protocol.mbt:680-722`.
+/// target_record, target_property, target_properties)` tuple. The id is the one
+/// the runtime resolves the computation under.
 fn normalize_binding_target_identity(
   binding : @core.ComputationBinding,
 ) -> (String, String, String, String, String?, Array[String]) {
-  let canon = binding.target.canonical_key()
+  let id = binding.computation_id()
   match binding.target {
-    @core.BindingTarget::Global(name) => {
-      let id = if binding.id == canon { "global:" + name } else { binding.id }
+    @core.BindingTarget::Global(name) =>
       (id, "global:" + name, "global", name, None, [])
-    }
-    @core.BindingTarget::Entity(name) => {
-      let id = if binding.id == canon { "entity:" + name } else { binding.id }
+    @core.BindingTarget::Entity(name) =>
       (id, "entity:" + name, "entity", name, None, [])
-    }
-    @core.BindingTarget::Relation(name) => {
-      let id = if binding.id == canon { "relation:" + name } else { binding.id }
+    @core.BindingTarget::Relation(name) =>
       (id, "relation:" + name, "relation", name, None, [])
-    }
-    @core.BindingTarget::Property(record~, property~) => {
-      let id = if binding.id == canon {
-        record + "." + property
-      } else {
-        binding.id
-      }
+    @core.BindingTarget::Property(record~, property~) =>
       (id, record + "." + property, "property", record, Some(property), [])
-    }
     @core.BindingTarget::Properties(record~, properties~) => {
       let sorted_props = sorted_strings(properties)
       let dc = "properties:" + record + ":" + sorted_props.join(",")
-      (binding.id, dc, "properties", record, None, sorted_props)
+      (id, dc, "properties", record, None, sorted_props)
     }
   }
 }
 
 ///|
 /// Builds the canonical `MigrationManifest` and deterministic SHA-256 `model_hash`
-/// directly from an immutable `@core.Schema` (and optional per-computation function version labels).
+/// directly from a `@core.Schema` (and optional per-computation function version labels).
 pub fn build_migration_manifest(
   schema : @core.Schema,
   function_versions~ : Map[String, String] = Map([]),
@@ -3316,12 +3305,10 @@ pub fn build_migration_manifest(
   // Build computations from `schema.resolved_bindings()` (authoritative desugared + external source)
   let computations : Array[ComputationManifest] = []
   let sequences : Array[ScopedSequenceManifest] = []
-  let covered_contexts : Map[String, Bool] = Map([])
   for binding in schema.resolved_bindings() {
     let (id, dc, tkind, trec, tprop, tprops) = normalize_binding_target_identity(
       binding,
     )
-    covered_contexts.set(dc, true)
     computations.push(
       build_computation_manifest(
         id,
@@ -3339,142 +3326,6 @@ pub fn build_migration_manifest(
         auto_create_host=binding.auto_create_host,
       ),
     )
-  }
-  // Defensive fallback for any manually constructed Schema without desugared bindings
-  for e in schema.entities {
-    match e.computation {
-      Some(spec) => {
-        let dc = "entity:" + e.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "entity",
-              e.name,
-              None,
-              [],
-              spec,
-              None,
-              e.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(spec) => {
-          let dc = e.name + "." + p.name
-          if !covered_contexts.contains(dc) {
-            covered_contexts.set(dc, true)
-            computations.push(
-              build_computation_manifest(
-                dc,
-                dc,
-                "property",
-                e.name,
-                Some(p.name),
-                [],
-                spec,
-                p.join_key,
-                p.computation_version,
-                false,
-                function_versions,
-                sequences,
-              ),
-            )
-          }
-        }
-        None => ()
-      }
-    }
-  }
-  for r in schema.relations {
-    match r.computation {
-      Some(spec) => {
-        let dc = "relation:" + r.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "relation",
-              r.name,
-              None,
-              [],
-              spec,
-              None,
-              r.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(spec) => {
-          let dc = r.name + "." + p.name
-          if !covered_contexts.contains(dc) {
-            covered_contexts.set(dc, true)
-            computations.push(
-              build_computation_manifest(
-                dc,
-                dc,
-                "property",
-                r.name,
-                Some(p.name),
-                [],
-                spec,
-                p.join_key,
-                p.computation_version,
-                false,
-                function_versions,
-                sequences,
-              ),
-            )
-          }
-        }
-        None => ()
-      }
-    }
-  }
-  for d in schema.dictionaries {
-    match d.computation {
-      Some(spec) => {
-        let dc = "global:" + d.name
-        if !covered_contexts.contains(dc) {
-          covered_contexts.set(dc, true)
-          computations.push(
-            build_computation_manifest(
-              dc,
-              dc,
-              "global",
-              d.name,
-              None,
-              [],
-              spec,
-              None,
-              d.computation_version,
-              false,
-              function_versions,
-              sequences,
-            ),
-          )
-        }
-      }
-      None => ()
-    }
   }
   computations.sort_by(fn(a, b) { a.id.compare(b.id) })
   sequences.sort_by(fn(a, b) { a.data_context.compare(b.data_context) })
@@ -4518,9 +4369,11 @@ pub async fn save_migration_manifest(
   manifest : MigrationManifest,
   updated_at : Int64,
 ) -> Unit raise MigrationError {
+  // Before the first statement: the caller can still change the arrays of its
+  // manifest, whose hash is stored next to the content.
+  let json_str = manifest.to_canonical_json_string()
   ensure_migration_manifest_table(driver)
   let sql = compile_manifest_upsert_sql(driver.dialect())
-  let json_str = manifest.to_canonical_json_string()
   let _ = driver.execute(sql, [
     @driver.SqlValue::Text(migration_manifest_current_key),
     @driver.SqlValue::Text(manifest.model_hash),

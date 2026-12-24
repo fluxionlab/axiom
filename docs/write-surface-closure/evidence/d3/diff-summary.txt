@@ -1,0 +1,18 @@
+# git diff --stat b9a6591 HEAD (d0 slices 1+2 -> scratch commit 48b3db2); apply slice3-6.diff on top of the two d0 slice diffs at 1ad923a
+ 28 files changed, 448 insertions(+), 73 deletions(-)
+## non-test files
+ src/async_computations/engine.mbt                  |  23 +-
+ src/runtime/controller.mbt                         |  14 +-
+ src/runtime/pkg.generated.mbti                     |  10 +-
+ src/runtime/protocol.mbt                           | 251 ++++++++++++++++++++-
+ src/runtime/scheduler.mbt                          |   2 +-
+## interface changes (pkg.generated.mbti)
++pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
++pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+-pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
++pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
++pub fn ComputationTarget::owned_copy(Self) -> Self
+-pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
++pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
++pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+## supersedes evidence/d2/owner-pinning/slice3-4.diff (slices 3 and 4 are unchanged inside it except that the wrapper also pins the handle id)

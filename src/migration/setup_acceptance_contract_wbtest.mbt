@@ -196,6 +196,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let ctrl_fail = @runtime.Controller::new(init_schema, driver)
   ctrl_fail.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: true, } :
       FailingInitHandle),
@@ -226,6 +227,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Retry install after fixing failing computation -> succeeds and writes manifest
   let ctrl_ok = @runtime.Controller::new(init_schema, driver)
   ctrl_ok.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
       FailingInitHandle),
@@ -243,6 +245,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Exact idempotent attach preserves state
   let ctrl_exact = @runtime.Controller::new(init_schema, driver)
   ctrl_exact.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
       FailingInitHandle),
@@ -282,7 +285,9 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   u1_fields.set("email", @driver.SqlValue::Text("alice@example.com"))
   u1_fields.set("status", @driver.SqlValue::Text("active"))
   u1_fields.set("bio", @driver.SqlValue::Text("hello"))
-  let _ = ctrl_v2_raw.create_fact("User", u1_fields)
+  let _ = ctrl_v2_raw
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", u1_fields)
 
   let mut saw_legacy_baseline = false
   try {
@@ -702,7 +707,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let syn_ctrl = @runtime.Controller::new(syn_schema, driver)
     let syn_manifest = engine.build_manifest(syn_schema)
     let syn_viols = find_catalog_superset_violations(
-      syn_ctrl.storage,
+      syn_ctrl.storage(@kernel.Cap::mint()),
       driver,
       syn_manifest,
     )
@@ -898,7 +903,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   pred_ctrl.setup()
   let pred_manifest = engine.build_manifest(pred_schema)
   let pred_viols = find_catalog_superset_violations(
-    pred_ctrl.storage,
+    pred_ctrl.storage(@kernel.Cap::mint()),
     driver,
     pred_manifest,
   )
@@ -925,7 +930,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       [],
     )
     let viols = find_catalog_superset_violations(
-      pred_ctrl.storage,
+      pred_ctrl.storage(@kernel.Cap::mint()),
       driver,
       pred_manifest,
     )

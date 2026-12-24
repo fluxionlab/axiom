@@ -1,0 +1,620 @@
+// M-04 step (2a) first batch, lane B: probes for the write requests the fact table marks as going beyond the pinned
+// binding's declared target and that are not already E1, E3, E4 or F-16. One-off; not part of src/.
+// run.sh copies this file to src/wsc_c40b_probes_test.mbt of a copy of the tree and runs the root package's tests
+// filtered to it, SQLite, --target native. Each probe prints what happened; nothing asserts, so a run shows the
+// outcome on the tree it ran on.
+
+///|
+async fn c40b_dict_keys(drv : &@axiom.DatabaseDriver) -> Array[String] {
+  let rows = drv.query(
+    "SELECT \"key\" FROM \"" + @axiom.real_dictionary_table_name + "\" ORDER BY \"key\"",
+    [],
+  )
+  rows.map(fn(r) { @debug.to_string(r) })
+}
+
+///|
+/// N1 (ensure_group_host_by_key): a Custom computation declared on the single property `PHost.tag` (no
+/// auto_create_host) passes an inline foreign-key property in `fields`; a link of `PHostW` (a relation no binding
+/// targets) is created together with the host row. Control: the same fields without the foreign key.
+async test "c40b probe N1: ensure_group_host_by_key writes an inline foreign key under a Property owner" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let host = @axiom.Entity::new(
+    "PHost",
+    properties=[
+      @axiom.Property::string("k"),
+      @axiom.Property::string("mode", nullable=true),
+      @axiom.Property::string("wid", nullable=true),
+      @axiom.Property::string("tag", nullable=true),
+    ],
+    constraints=[@axiom.UniqueConstraint::new("uq_phost_k", ["k"])],
+  )
+  let w = @axiom.Entity::new("PW", properties=[@axiom.Property::string("label")])
+  let host_w = @axiom.Relation::new(
+    name=Some("PHostW"),
+    source="PHost",
+    source_property="w",
+    target="PW",
+    target_property="hosts",
+    cardinality=@axiom.Cardinality::ManyToOne,
+  )
+  let binding = @axiom.ComputationBinding::new(
+    id=Some("phost_tag"),
+    target=@axiom.BindingTarget::Property(record="PHost", property="tag"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="phost_tag_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "host_create",
+          "PHost",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "n1",
+      entities=[host, w],
+      relations=[host_w],
+      computation_bindings=[binding],
+    ),
+  ])
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "phost_tag_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(
+        ctx,
+        ev,
+        _host_id,
+        _cur,
+      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let (mode, wid) = match ev.record {
+          Some(r) =>
+            (
+              r.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or(""),
+              r.get("wid").bind(@axiom.SqlValue::as_text).unwrap_or(""),
+            )
+          None => ("", "")
+        }
+        if mode == "fk" {
+          let _ = ctx.ensure_group_host_by_key(
+            "PHost",
+            ["k"],
+            Map([
+              ("k", @axiom.SqlValue::Text("rogue-fk")),
+              ("w", @axiom.SqlValue::Text(wid)),
+            ]),
+          )
+        } else if mode == "nofk" {
+          let _ = ctx.ensure_group_host_by_key(
+            "PHost",
+            ["k"],
+            Map([("k", @axiom.SqlValue::Text("rogue-nofk"))]),
+          )
+        }
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let target = tw.create_fact("PW", Map([("label", @axiom.SqlValue::Text("w1"))]))
+  let wid = target.id().unwrap_or("")
+  let control = try {
+    let _ = tw.create_fact(
+      "PHost",
+      Map([
+        ("k", @axiom.SqlValue::Text("c1")),
+        ("mode", @axiom.SqlValue::Text("nofk")),
+      ]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N1 control (no foreign key): " + control)
+  println("N1 PHostW links after control=" + ctrl.find_relations("PHostW").length().to_string())
+  let attack = try {
+    let _ = tw.create_fact(
+      "PHost",
+      Map([
+        ("k", @axiom.SqlValue::Text("a1")),
+        ("mode", @axiom.SqlValue::Text("fk")),
+        ("wid", @axiom.SqlValue::Text(wid)),
+      ]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N1 attack (inline foreign key w): " + attack)
+  let links = ctrl.find_relations("PHostW")
+  println("N1 PHostW links after attack=" + links.length().to_string())
+  for l in links {
+    let src = l.get("source_id").bind(@axiom.SqlValue::as_text).unwrap_or("")
+    let host_row = ctrl.find_one("PHost", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(src)))
+    let hk = match host_row {
+      Some(r) => @debug.to_string(r.get("k"))
+      None => "?"
+    }
+    println(
+      "N1 link source k=" + hk + " target_is_w1=" +
+      (l.get("target_id").bind(@axiom.SqlValue::as_text) == Some(wid)).to_string(),
+    )
+  }
+  println("N1 PHost rows=" + ctrl.find_records("PHost").length().to_string())
+  driver.close()
+}
+
+///|
+fn c40b_n2_host() -> @axiom.Entity {
+  @axiom.Entity::new("MHost", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::string("note", nullable=true),
+  ])
+}
+
+///|
+fn c40b_n2_host_v2() -> @axiom.Entity {
+  @axiom.Entity::new("MHost", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::string("note", nullable=true),
+    @axiom.Property::string("tag", nullable=true),
+  ])
+}
+
+///|
+fn c40b_n2_binding() -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(
+    id=Some("mhost_tag"),
+    target=@axiom.BindingTarget::Property(record="MHost", property="tag"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="mhost_tag_cb", data_deps=[
+        @axiom.DataDepSpec::new(
+          "code",
+          @axiom.DataDepKind::PropertyDep(property_path="code"),
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+fn c40b_n2_callbacks() -> @axiom.ComputationCallbacks {
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "mhost_tag_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @axiom.ComputationOutput::RecordPatch(
+          Map([
+            ("tag", @axiom.SqlValue::Text("t")),
+            ("note", @axiom.SqlValue::Text("rogue-note")),
+          ]),
+        )
+      }),
+      apply_event=Some(async fn(_ctx, _ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs
+}
+
+///|
+async fn c40b_n2_rows(ctrl : @axiom.Controller) -> String {
+  let parts : Array[String] = []
+  for r in ctrl.find_records("MHost") {
+    parts.push(
+      @debug.to_string(r.get("code")) + " note=" + @debug.to_string(r.get("note")) + " tag=" +
+      @debug.to_string(r.get("tag")),
+    )
+  }
+  parts.sort()
+  parts.join("; ")
+}
+
+///|
+/// N2 (apply_migration_computation_output_in_tx): a migration adds `MHost.tag` and a Custom computation declared
+/// on it; its compute_full returns a RecordPatch that also sets `note`, a fact column no binding targets. The
+/// migration rebuild applies the whole patch. Control: the runtime applies the same output on setup and rejects
+/// `note` (scheduler.mbt RecordPatch check).
+async test "c40b probe N2: migration rebuild applies a RecordPatch column outside the target" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let drv : &@axiom.DatabaseDriver = sd
+  let schema_v1 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("n2", entities=[c40b_n2_host()]),
+  ])
+  let ctrl_v1 = @axiom.Controller::new(schema_v1, drv)
+  let engine = @migration.MigrationEngine::new()
+  let _ = engine.setup(ctrl_v1, options=@migration.SetupMigrationOptions::install())
+  for code in ["a", "b"] {
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MHost",
+        Map([("code", @axiom.SqlValue::Text(code)), ("note", @axiom.SqlValue::Text("orig-" + code))]),
+      )
+  }
+  println("N2 before: " + c40b_n2_rows(ctrl_v1))
+  let schema_v2 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "n2",
+      entities=[c40b_n2_host_v2()],
+      computation_bindings=[c40b_n2_binding()],
+    ),
+  ])
+  let ctrl_v2 = @axiom.Controller::new(
+    schema_v2,
+    drv,
+    registry=@axiom.builtin_computation_registry(schema_v2, callbacks=Some(c40b_n2_callbacks())),
+  )
+  let res = try {
+    let diff = engine.generate_migration_diff(ctrl_v2)
+    let decisions : Array[@migration.MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        @migration.MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+          decisions.push(
+            @migration.MigrationDecision::Computation(
+              id~,
+              data_context~,
+              decision=@migration.ComputationDecisionKind::Changed,
+              reason="rebuild the new computation",
+            ),
+          )
+        other => println("N2 other requirement: " + @debug.to_string(other))
+      }
+    }
+    println("N2 computation decisions=" + decisions.length().to_string())
+    let approved = @migration.approve_migration_diff(diff, decisions)
+    let _ = engine.migrate(
+      ctrl_v2,
+      options=@migration.MigrationOptions::new(approved_diff=Some(approved)),
+    )
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N2 migrate: " + res)
+  let after = try {
+    c40b_n2_rows(ctrl_v2)
+  } catch {
+    err => "read raised: " + @debug.to_string(err)
+  }
+  println("N2 after migration: " + after)
+  drv.close()
+  // Control: the same schema and handler on the runtime path (setup runs compute_full and applies its output).
+  let sd2 = @axiom.SqliteDriver::open_memory()
+  let drv2 : &@axiom.DatabaseDriver = sd2
+  let schema_c = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "n2c",
+      entities=[c40b_n2_host_v2()],
+      computation_bindings=[c40b_n2_binding()],
+    ),
+  ])
+  let ctrl_c = @axiom.Controller::new(
+    schema_c,
+    drv2,
+    registry=@axiom.builtin_computation_registry(schema_c, callbacks=Some(c40b_n2_callbacks())),
+  )
+  let c0 = try {
+    ctrl_c.setup()
+    let tw = ctrl_c.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact(
+      "MHost",
+      Map([("code", @axiom.SqlValue::Text("c")), ("note", @axiom.SqlValue::Text("orig-c"))]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N2 control runtime setup and create (compute runs on create through the property dependency): " + c0)
+  let crow = try {
+    c40b_n2_rows(ctrl_c)
+  } catch {
+    err => "read raised: " + @debug.to_string(err)
+  }
+  println("N2 control rows: " + crow)
+  drv2.close()
+}
+
+///|
+/// N3 (set_internal_state): an application factory answers a declared Custom binding (id `decl_id`) with a built-in
+/// Average handle it builds itself under the id `self_chosen`. The internal state that the built-in handle writes
+/// through ComputationContext::set_internal_state lands under the id the factory chose, not the binding's id.
+/// Control: the same Average declared in the schema (id `decl_avg`) keys its state by the binding id.
+/// N3b: the factory picks `decl_avg`, the id of the other declared binding; reports whether setup refuses it and,
+/// if not, which keys the two computations write.
+async test "c40b probe N3: internal state key namespace chosen by an application factory" {
+  c40b_n3("N3", "self_chosen")
+  c40b_n3("N3b", "decl_avg")
+}
+
+///|
+async fn c40b_n3(label : String, factory_id : String) -> Unit raise Error {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let host = @axiom.Entity::new("AHost", properties=[
+    @axiom.Property::string("k"),
+    @axiom.Property::float("avg_decl", nullable=true),
+    @axiom.Property::float("avg_app", nullable=true),
+  ])
+  let src = @axiom.Entity::new("ASrc", properties=[
+    @axiom.Property::string("hk"),
+    @axiom.Property::float("v"),
+  ])
+  let join = @axiom.JoinKeySpec::equi_join([
+    @axiom.KeyEquiJoinPair::new(host_property="k", source_property="hk"),
+  ])
+  let declared_avg = @axiom.ComputationBinding::new(
+    id=Some("decl_avg"),
+    target=@axiom.BindingTarget::Property(record="AHost", property="avg_decl"),
+    spec=@axiom.ComputationSpec::Average(
+      @axiom.AverageSpec::new(record_name="ASrc", value_field="v"),
+    ),
+    join_key=Some(join),
+  )
+  let declared_custom = @axiom.ComputationBinding::new(
+    id=Some("decl_id"),
+    target=@axiom.BindingTarget::Property(record="AHost", property="avg_app"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="app_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "asrc_create",
+          "ASrc",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "n3",
+      entities=[host, src],
+      computation_bindings=[declared_avg, declared_custom],
+    ),
+  ])
+  let made_up = @axiom.ComputationBinding::new(
+    id=Some("made_up"),
+    target=@axiom.BindingTarget::Property(record="AHost", property="avg_app"),
+    spec=@axiom.ComputationSpec::Average(
+      @axiom.AverageSpec::new(record_name="ASrc", value_field="v"),
+    ),
+    join_key=Some(join),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_binding_factory("app_cb", fn(_id, target, _binding) raise @axiom.RuntimeError {
+    @axiom.build_computation_handle_from_binding(factory_id, target, made_up, schema=Some(schema))
+  })
+  let setup = try {
+    ctrl.setup()
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " setup: " + setup)
+  if setup != "ok" {
+    driver.close()
+    return
+  }
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("AHost", Map([("k", @axiom.SqlValue::Text("h1"))]))
+  let res = try {
+    let _ = tw.create_fact(
+      "ASrc",
+      Map([("hk", @axiom.SqlValue::Text("h1")), ("v", @axiom.SqlValue::Float(2.0))]),
+    )
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " create ASrc: " + res)
+  for k in c40b_dict_keys(driver) {
+    println(label + " dictionary key " + k)
+  }
+  for r in ctrl.find_records("AHost") {
+    println(
+      label + " AHost avg_decl=" + @debug.to_string(r.get("avg_decl")) + " avg_app=" +
+      @debug.to_string(r.get("avg_app")),
+    )
+  }
+  driver.close()
+}
+
+///|
+/// N4 (create_owned_entity): an Entity(`Der`) owner creates a row and sets `score`, the declared target of a second
+/// binding Property(`Der`, `score`). Reports whether Schema::compile accepts the two bindings, and what `score`
+/// holds after the create.
+async test "c40b probe N4: Entity owner sets a column another binding targets" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let der = @axiom.Entity::new("Der", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::string("score", nullable=true),
+  ])
+  let ent_binding = @axiom.ComputationBinding::new(
+    id=Some("der_rows"),
+    target=@axiom.BindingTarget::Entity("Der"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="der_rows_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "ntrig_create",
+          "NTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let prop_binding = @axiom.ComputationBinding::new(
+    id=Some("der_score"),
+    target=@axiom.BindingTarget::Property(record="Der", property="score"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="der_score_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "der_create",
+          "Der",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new(
+        "n4",
+        entities=[trig, der],
+        computation_bindings=[ent_binding, prop_binding],
+      ),
+    ])
+  } catch {
+    err => {
+      println("N4 Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  println("N4 Schema::compile accepted")
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "der_score_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, _ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "der_rows_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, _ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        let _ = ctx.create_owned_entity(
+          "Der",
+          Map([
+            ("code", @axiom.SqlValue::Text("d1")),
+            ("score", @axiom.SqlValue::Text("set-by-entity-owner")),
+          ]),
+          emitted,
+        )
+        @axiom.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let setup = try {
+    ctrl.setup()
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N4 setup: " + setup)
+  let res = try {
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("go"))]))
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N4 create NTrig: " + res)
+  for r in ctrl.find_records("Der") {
+    println("N4 Der code=" + @debug.to_string(r.get("code")) + " score=" + @debug.to_string(r.get("score")))
+  }
+  driver.close()
+}
+
+///|
+/// B-F16 (backtest of F-16 on apply_record_patch_in_tx and hard_delete_host_in_tx): a Custom computation declared
+/// on the single property `FHost.note` (the entity declares no `_isDeleted_`) returns a RecordPatch whose only key
+/// is `_isDeleted_` once armed; updating the row's `code` makes the scheduler apply it. Control before arming: the
+/// same update with the computation returning Skip leaves the row.
+async test "c40b probe B-F16: RecordPatch with _isDeleted_ under a single-property binding" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let host = @axiom.Entity::new("FHost", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::string("note", nullable=true),
+  ])
+  let binding = @axiom.ComputationBinding::new(
+    id=Some("fhost_note"),
+    target=@axiom.BindingTarget::Property(record="FHost", property="note"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="fhost_note_cb", data_deps=[
+        @axiom.DataDepSpec::new(
+          "code",
+          @axiom.DataDepKind::PropertyDep(property_path="code"),
+        ),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("f16", entities=[host], computation_bindings=[binding]),
+  ])
+  let armed = Ref::new(false)
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "fhost_note_cb",
+    @axiom.CustomComputationHandlers::new(compute_full=Some(fn(_ctx, _hid, _deps) {
+      if armed.val {
+        @axiom.ComputationOutput::RecordPatch(
+          Map([("_isDeleted_", @axiom.SqlValue::Bool(true))]),
+        )
+      } else {
+        @axiom.ComputationOutput::Skip
+      }
+    })),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let a = tw.create_fact("FHost", Map([("code", @axiom.SqlValue::Text("a"))]))
+  let aid = a.id().unwrap_or("")
+  let r0 = try {
+    let _ = tw.update_fact(
+      "FHost",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(aid)),
+      Map([("code", @axiom.SqlValue::Text("a1"))]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("B-F16 control (unarmed) update: " + r0 + " rows=" + ctrl.find_records("FHost").length().to_string())
+  armed.val = true
+  let r1 = try {
+    let _ = tw.update_fact(
+      "FHost",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(aid)),
+      Map([("code", @axiom.SqlValue::Text("a2"))]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("B-F16 armed update: " + r1 + " rows=" + ctrl.find_records("FHost").length().to_string())
+  driver.close()
+}

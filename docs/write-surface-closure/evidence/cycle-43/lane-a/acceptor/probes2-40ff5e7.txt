@@ -1,0 +1,147 @@
+# probes on src/ of 40ff5e7
+P1-control sqlite [seeding setup] accepted
+P1-control sqlite [seed] accepted
+P1-control sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1-control sqlite task table: _AsyncTask_entity_Shd
+P1-control sqlite [register] accepted
+P1-control sqlite [attach] accepted
+P1-control sqlite [setup] accepted
+P1-control sqlite removed=0
+P1-control sqlite [invalidate(All)] accepted
+P1-control sqlite [cleanup] accepted
+P1-control sqlite [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1 sqlite Tk [seeding setup] accepted
+P1 sqlite Tk [seed] accepted
+P1 sqlite Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1 sqlite Tk task table: Tk
+P1 sqlite Tk [register] accepted
+P1 sqlite Tk [attach] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite Tk [setup] accepted
+P1 sqlite Tk [invalidate(All)] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite Tk [cleanup] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1 sqlite tK [seeding setup] accepted
+P1 sqlite tK [seed] accepted
+P1 sqlite tK [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1 sqlite tK task table: tK
+P1 sqlite tK [register] accepted
+P1 sqlite tK [attach] raised: InvalidConfiguration("async task table 'tK' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite tK [setup] accepted
+P1 sqlite tK [invalidate(All)] raised: InvalidConfiguration("async task table 'tK' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite tK [cleanup] raised: InvalidConfiguration("async task table 'tK' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 sqlite tK [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P5 sqlite setup(install) [run] raised: Runtime(Unsupported("async task table 'Tk' of the asynchronous computation on 'entity:Shd' is also the physical name of the table of entity 'Tk'"))
+P5 sqlite setup(install) objects: []
+P5 sqlite create_migration_baseline [run] raised: Runtime(Unsupported("async task table 'Tk' of the asynchronous computation on 'entity:Shd' is also the physical name of the table of entity 'Tk'"))
+P5 sqlite create_migration_baseline objects: []
+P6 sqlite Tk [first controller setup] accepted
+P6 sqlite Tk [attach (no definitions)] accepted
+P6 sqlite Tk [register between attach and setup] accepted
+P6 sqlite Tk [setup_with_mode(Attach)] accepted
+P6 sqlite Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6 sqlite Tk [delete host] accepted
+P6 sqlite Tk [after] Tk rows: 1 ["t2/done"]
+P6 postgres Tk [first controller setup] accepted
+P6 postgres Tk [attach (no definitions)] accepted
+P6 postgres Tk [register between attach and setup] accepted
+P6 postgres Tk [setup_with_mode(Attach)] accepted
+P1-control postgres [seeding setup] accepted
+P1-control postgres [seed] accepted
+P1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1-control postgres task table: _AsyncTask_entity_Shd
+P1-control postgres [register] accepted
+P1-control postgres [attach] accepted
+P6 postgres Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6 postgres Tk [delete host] accepted
+P6 postgres Tk [after] Tk rows: 1 ["t2/done"]
+P1-control postgres [setup] accepted
+P1-control postgres removed=0
+P1-control postgres [invalidate(All)] accepted
+P1-control postgres [cleanup] accepted
+P1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6-control sqlite default [first controller setup] accepted
+P6-control sqlite default [attach (no definitions)] accepted
+P6-control sqlite default [register between attach and setup] accepted
+P6-control sqlite default [setup_with_mode(Attach)] accepted
+P6-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6-control sqlite default [delete host] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: _AsyncTask_Hst_name",
+  ),
+)
+P6-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 sqlite Tk [attach (no definitions)] accepted
+P7 sqlite Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 sqlite Tk [late register id=hst_count] accepted
+P7 sqlite Tk [create Hst] accepted
+P7 sqlite Tk [after] Tk rows: 1 ["t2/done"]
+P7 postgres Tk [attach (no definitions)] accepted
+P1 postgres Tk [seeding setup] accepted
+P7 postgres Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 postgres Tk [late register id=hst_count] accepted
+P1 postgres Tk [seed] accepted
+P1 postgres Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P1 postgres Tk task table: Tk
+P1 postgres Tk [register] accepted
+P1 postgres Tk [attach] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P7 postgres Tk [create Hst] accepted
+P7 postgres Tk [after] Tk rows: 1 ["t2/done"]
+P1 postgres Tk [setup] accepted
+P1 postgres Tk [invalidate(All)] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 postgres Tk [cleanup] raised: InvalidConfiguration("async task table 'Tk' of computation 'acc_async' is also the physical name of the table of entity 'Tk'")
+P1 postgres Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7-control sqlite default [attach (no definitions)] accepted
+P7-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7-control sqlite default [late register id=hst_count] accepted
+P7-control sqlite default [create Hst] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: _AsyncTask_hst_count",
+  ),
+)
+P7-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P2 sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P2 sqlite [invalidate(All), never attached] raised: InvalidConfiguration("async task table 'Tk' of computation 'loose' is also the physical name of the table of entity 'Tk'")
+P2 sqlite [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P2 postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P2 postgres [invalidate(All), never attached] raised: InvalidConfiguration("async task table 'Tk' of computation 'loose' is also the physical name of the table of entity 'Tk'")
+P2 postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 sqlite via_attach=true Tk [attach (no definitions)] accepted
+P3 sqlite via_attach=true Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 sqlite via_attach=true Tk [late register] accepted
+P3 sqlite via_attach=true Tk [delete host] accepted
+P3 sqlite via_attach=true Tk [after] Tk rows: 1 ["t2/done"]
+P3 sqlite via_attach=false Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 sqlite via_attach=false Tk [late register] accepted
+P3 sqlite via_attach=false Tk [delete host] accepted
+P3 sqlite via_attach=false Tk [after] Tk rows: 1 ["t2/done"]
+P3 postgres via_attach=true Tk [attach (no definitions)] accepted
+P3 postgres via_attach=true Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 postgres via_attach=true Tk [late register] accepted
+P3 postgres via_attach=true Tk [delete host] accepted
+P3 postgres via_attach=true Tk [after] Tk rows: 1 ["t2/done"]
+P3-control sqlite default [attach (no definitions)] accepted
+P3-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3-control sqlite default [late register] accepted
+P3-control sqlite default [delete host] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: _AsyncTask_Hst_name",
+  ),
+)
+P3-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P4 entity _InteractionEvent_: compile accepted, physical table _InteractionEvent_; sqlite setup ok
+P4 entity _RealDictionary_: compile accepted, physical table _RealDictionary_; sqlite setup ok
+P4 entity _DispatchIdempotency_: compile accepted, physical table _DispatchIdempotency_; sqlite setup ok
+P4 entity _Outbox_: compile accepted, physical table _Outbox_; sqlite setup ok
+P4 entity _ScheduledTrigger_: compile accepted, physical table _ScheduledTrigger_; sqlite setup ok
+P4 entity _MigrationLock_: compile accepted, physical table _MigrationLock_; sqlite setup ok
+P4 entity _MigrationManifest_: compile accepted, physical table _MigrationManifest_; sqlite setup ok
+P4 entity _MigrationOpLog_: compile accepted, physical table _MigrationOpLog_; sqlite setup ok
+P4 entity _MigrationRunState_: compile accepted, physical table _MigrationRunState_; sqlite setup ok
+P4 entity _axiom_id_seq: compile accepted, physical table _axiom_id_seq; sqlite setup ok
+P4 entity __axiom_shadow_X: compile accepted, physical table __axiom_shadow_X; sqlite setup ok
+P4 entity _AsyncTask_x: compile accepted, physical table _AsyncTask_x; sqlite setup ok
+Total tests: 3, passed: 3, failed: 0.
+exit=0

@@ -1,0 +1,11 @@
+# rev 85b5b54, target native
+=== R1-Controller::register_computation-without-capability (expect: rejected in attacker code) moon check exit=0; errors in attacker file 0, elsewhere 0 -> FAIL
+=== R2-ComputationRegistry::register_handle-without-capability (expect: rejected in attacker code) moon check exit=0; errors in attacker file 0, elsewhere 0 -> FAIL
+=== R3-both-with-a-capability-minted-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== C1-control-same-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=1; errors in attacker file 2, elsewhere 0 -> FAIL
+    error codes ['4080']; attacker lines [56, 57]
+    | This function has type (@fluxionlab/axiom/runtime.Controller, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 2 arguments, but is given 3 arguments.
+    | This function has type (@fluxionlab/axiom/runtime.ComputationRegistry, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 2 arguments, but is given 3 arguments.
+=== C2-control-same-handle-through-a-factory-for-a-declared-binding (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+# results: 2 OK of 5; FAIL 3

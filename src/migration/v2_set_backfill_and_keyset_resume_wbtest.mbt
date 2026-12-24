@@ -495,27 +495,33 @@ async fn run_c02_07_fact_defaults_on_driver(
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
-  let _ = c_v1.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("code", @driver.SqlValue::Text("A1")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a2")),
-      ("code", @driver.SqlValue::Text("A2")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a3")),
-      ("code", @driver.SqlValue::Text("A3")),
-    ]),
-  )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a1")),
+        ("code", @driver.SqlValue::Text("A1")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a2")),
+        ("code", @driver.SqlValue::Text("A2")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a3")),
+        ("code", @driver.SqlValue::Text("A3")),
+      ]),
+    )
   let seed_orders : Array[(String, String, String)] = [
     ("o1", "a1", "100.00"),
     ("o2", "a1", "250.50"),
@@ -524,14 +530,16 @@ async fn run_c02_07_fact_defaults_on_driver(
     ("o5", "a2", "42.00"),
   ]
   for item in seed_orders {
-    let _ = c_v1.create_fact(
-      "Order",
-      Map([
-        ("id", @driver.SqlValue::Text(item.0)),
-        ("account_id", @driver.SqlValue::Text(item.1)),
-        ("subtotal", @driver.SqlValue::Decimal(c0207_dec(item.2))),
-      ]),
-    )
+    let _ = c_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Order",
+        Map([
+          ("id", @driver.SqlValue::Text(item.0)),
+          ("account_id", @driver.SqlValue::Text(item.1)),
+          ("subtotal", @driver.SqlValue::Decimal(c0207_dec(item.2))),
+        ]),
+      )
   }
 
   // 2. Migrate V1 -> V2 under SQL spy capture
@@ -571,40 +579,48 @@ async fn run_c02_07_fact_defaults_on_driver(
   )
   @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
-  let _ = c_fresh.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("code", @driver.SqlValue::Text("A1")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a2")),
-      ("code", @driver.SqlValue::Text("A2")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a3")),
-      ("code", @driver.SqlValue::Text("A3")),
-    ]),
-  )
-  for item in seed_orders {
-    let _ = c_fresh.create_fact(
-      "Order",
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
       Map([
-        ("id", @driver.SqlValue::Text(item.0)),
-        ("account_id", @driver.SqlValue::Text(item.1)),
-        ("subtotal", @driver.SqlValue::Decimal(c0207_dec(item.2))),
-        ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.0825"))),
-        ("region", @driver.SqlValue::Text("US")),
-        ("migrated_at", @driver.SqlValue::Int(fixed_now)),
-        ("is_eligible", @driver.SqlValue::Bool(true)),
+        ("id", @driver.SqlValue::Text("a1")),
+        ("code", @driver.SqlValue::Text("A1")),
       ]),
     )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a2")),
+        ("code", @driver.SqlValue::Text("A2")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a3")),
+        ("code", @driver.SqlValue::Text("A3")),
+      ]),
+    )
+  for item in seed_orders {
+    let _ = c_fresh
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Order",
+        Map([
+          ("id", @driver.SqlValue::Text(item.0)),
+          ("account_id", @driver.SqlValue::Text(item.1)),
+          ("subtotal", @driver.SqlValue::Decimal(c0207_dec(item.2))),
+          ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.0825"))),
+          ("region", @driver.SqlValue::Text("US")),
+          ("migrated_at", @driver.SqlValue::Int(fixed_now)),
+          ("is_eligible", @driver.SqlValue::Bool(true)),
+        ]),
+      )
   }
 
   let order_fields = [
@@ -646,30 +662,36 @@ async fn run_c02_07_fact_defaults_on_driver(
 
   // 4. Post-migration live incremental writes on BOTH migrated and fresh controllers
   for ctrl in [c_v2, c_fresh] {
-    let _ = ctrl.create_fact(
-      "Order",
-      Map([
-        ("id", @driver.SqlValue::Text("o6")),
-        ("account_id", @driver.SqlValue::Text("a3")),
-        ("subtotal", @driver.SqlValue::Decimal(c0207_dec("50.00"))),
-        ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.1000"))),
-        ("region", @driver.SqlValue::Text("US")),
-        ("migrated_at", @driver.SqlValue::Int(fixed_now + 100L)),
-        ("is_eligible", @driver.SqlValue::Bool(true)),
-      ]),
-    )
-    let _ = ctrl.update_fact(
-      "Order",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o1")),
-      Map([
-        ("region", @driver.SqlValue::Text("EU")),
-        ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.2000"))),
-      ]),
-    )
-    let _ = ctrl.delete_fact(
-      "Order",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o4")),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Order",
+        Map([
+          ("id", @driver.SqlValue::Text("o6")),
+          ("account_id", @driver.SqlValue::Text("a3")),
+          ("subtotal", @driver.SqlValue::Decimal(c0207_dec("50.00"))),
+          ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.1000"))),
+          ("region", @driver.SqlValue::Text("US")),
+          ("migrated_at", @driver.SqlValue::Int(fixed_now + 100L)),
+          ("is_eligible", @driver.SqlValue::Bool(true)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Order",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o1")),
+        Map([
+          ("region", @driver.SqlValue::Text("EU")),
+          ("tax_rate", @driver.SqlValue::Decimal(c0207_dec("0.2000"))),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact(
+        "Order",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o4")),
+      )
   }
   assert_eq(
     c0207_snapshot_entity(c_v2, "Order", order_fields),
@@ -1260,75 +1282,91 @@ async fn c0207_seed_whitebox_matrix_data(ctrl : @runtime.Controller) -> Unit {
   // CatalogItems:
   // - c_b & c_a share non-unique code "PRO" -> deterministic tie-break picks c_a (id ASC)!
   // - c_null has code "NULLS" with NULL label/discount/note -> Lookup must apply defaults!
-  let _ = ctrl.create_fact(
-    "CatalogItem",
-    Map([
-      ("id", @driver.SqlValue::Text("c_b")),
-      ("code", @driver.SqlValue::Text("PRO")),
-      ("label", @driver.SqlValue::Text("Pro-B")),
-      ("discount", @driver.SqlValue::Decimal(c0207_dec("25.00"))),
-      ("note", @driver.SqlValue::Text("from-b")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "CatalogItem",
-    Map([
-      ("id", @driver.SqlValue::Text("c_a")),
-      ("code", @driver.SqlValue::Text("PRO")),
-      ("label", @driver.SqlValue::Text("Pro-A")),
-      ("discount", @driver.SqlValue::Decimal(c0207_dec("12.50"))),
-      ("note", @driver.SqlValue::Text("from-a")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "CatalogItem",
-    Map([
-      ("id", @driver.SqlValue::Text("c_null")),
-      ("code", @driver.SqlValue::Text("NULLS")),
-      ("label", @driver.SqlValue::Null),
-      ("discount", @driver.SqlValue::Null),
-      ("note", @driver.SqlValue::Null),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("id", @driver.SqlValue::Text("c_b")),
+        ("code", @driver.SqlValue::Text("PRO")),
+        ("label", @driver.SqlValue::Text("Pro-B")),
+        ("discount", @driver.SqlValue::Decimal(c0207_dec("25.00"))),
+        ("note", @driver.SqlValue::Text("from-b")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("id", @driver.SqlValue::Text("c_a")),
+        ("code", @driver.SqlValue::Text("PRO")),
+        ("label", @driver.SqlValue::Text("Pro-A")),
+        ("discount", @driver.SqlValue::Decimal(c0207_dec("12.50"))),
+        ("note", @driver.SqlValue::Text("from-a")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("id", @driver.SqlValue::Text("c_null")),
+        ("code", @driver.SqlValue::Text("NULLS")),
+        ("label", @driver.SqlValue::Null),
+        ("discount", @driver.SqlValue::Null),
+        ("note", @driver.SqlValue::Null),
+      ]),
+    )
 
   // Accounts:
   // - a_neg: negative Decimal average with NULL denominator + tied LatestBy with tie_breaker DESC NULLS LAST + id DESC
   // - a_null_win: winning LatestBy row has label=NULL (MUST produce NULL, NOT "NO_ENTRIES"!), Lookup points to "NULLS"
   // - a_empty: 0 ActiveEntry rows (only archived row!), NULL tier_code -> Lookup defaults, Every(false)=true, Every(true)=false, LatestBy="NO_ENTRIES"
   // - a_missing: tier_code points to non-existent "GHOST", all-true verified, COLLATE "C" tag case test ("Z" vs "a")
-  let _ = ctrl.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a_neg")),
-      ("name", @driver.SqlValue::Text("NegAvg")),
-      ("tier_code", @driver.SqlValue::Text("PRO")),
-    ]),
-  )
-  let _ = ctrl.create_relation("AccountPrimaryCatalog", "a_neg", "c_b")
-  let _ = ctrl.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a_null_win")),
-      ("name", @driver.SqlValue::Text("NullWinner")),
-      ("tier_code", @driver.SqlValue::Text("NULLS")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a_empty")),
-      ("name", @driver.SqlValue::Text("EmptyActive")),
-      ("tier_code", @driver.SqlValue::Null),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Account",
-    Map([
-      ("id", @driver.SqlValue::Text("a_missing")),
-      ("name", @driver.SqlValue::Text("MissingTarget")),
-      ("tier_code", @driver.SqlValue::Text("GHOST")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a_neg")),
+        ("name", @driver.SqlValue::Text("NegAvg")),
+        ("tier_code", @driver.SqlValue::Text("PRO")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AccountPrimaryCatalog", "a_neg", "c_b")
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a_null_win")),
+        ("name", @driver.SqlValue::Text("NullWinner")),
+        ("tier_code", @driver.SqlValue::Text("NULLS")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a_empty")),
+        ("name", @driver.SqlValue::Text("EmptyActive")),
+        ("tier_code", @driver.SqlValue::Null),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("id", @driver.SqlValue::Text("a_missing")),
+        ("name", @driver.SqlValue::Text("MissingTarget")),
+        ("tier_code", @driver.SqlValue::Text("GHOST")),
+      ]),
+    )
 
   // Entries for a_neg:
   // avg_entry_amount over LedgerEntry = (-10.00 + NULL(0) + 0.00) / 3 = -3.3333 (trunc toward zero!)
@@ -1336,177 +1374,195 @@ async fn c0207_seed_whitebox_matrix_data(ctrl : @runtime.Controller) -> Unit {
   // LatestBy tie-break: e1 (seq=10, prio=NULL), e2 (seq=10, prio=5), e3 (seq=10, prio=5) -> e3 wins ("win-e3")!
   // Every: verified = true, NULL, true -> FALSE (3VL NULL fails!)
   // Any: flagged = NULL, false, true -> TRUE
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e1")),
-      ("account_id", @driver.SqlValue::Text("a_neg")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(2L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("15.50"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("-10.00"))),
-      ("score", @driver.SqlValue::Float(10.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Null),
-      ("seq", @driver.SqlValue::Int(10L)),
-      ("priority", @driver.SqlValue::Null),
-      ("tag", @driver.SqlValue::Text("beta")),
-      ("label", @driver.SqlValue::Text("lose-null-prio")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e2")),
-      ("account_id", @driver.SqlValue::Text("a_neg")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Null),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("5.25"))),
-      ("amount", @driver.SqlValue::Null),
-      ("score", @driver.SqlValue::Null),
-      ("verified", @driver.SqlValue::Null),
-      ("flagged", @driver.SqlValue::Bool(false)),
-      ("seq", @driver.SqlValue::Int(10L)),
-      ("priority", @driver.SqlValue::Int(5L)),
-      ("tag", @driver.SqlValue::Text("Zeta")),
-      ("label", @driver.SqlValue::Text("lose-lower-id")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e3")),
-      ("account_id", @driver.SqlValue::Text("a_neg")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(3L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-      ("score", @driver.SqlValue::Float(2.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(true)),
-      ("seq", @driver.SqlValue::Int(10L)),
-      ("priority", @driver.SqlValue::Int(5L)),
-      ("tag", @driver.SqlValue::Text("alpha")),
-      ("label", @driver.SqlValue::Text("win-e3")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e1")),
+        ("account_id", @driver.SqlValue::Text("a_neg")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(2L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("15.50"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("-10.00"))),
+        ("score", @driver.SqlValue::Float(10.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Null),
+        ("seq", @driver.SqlValue::Int(10L)),
+        ("priority", @driver.SqlValue::Null),
+        ("tag", @driver.SqlValue::Text("beta")),
+        ("label", @driver.SqlValue::Text("lose-null-prio")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e2")),
+        ("account_id", @driver.SqlValue::Text("a_neg")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Null),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("5.25"))),
+        ("amount", @driver.SqlValue::Null),
+        ("score", @driver.SqlValue::Null),
+        ("verified", @driver.SqlValue::Null),
+        ("flagged", @driver.SqlValue::Bool(false)),
+        ("seq", @driver.SqlValue::Int(10L)),
+        ("priority", @driver.SqlValue::Int(5L)),
+        ("tag", @driver.SqlValue::Text("Zeta")),
+        ("label", @driver.SqlValue::Text("lose-lower-id")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e3")),
+        ("account_id", @driver.SqlValue::Text("a_neg")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(3L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+        ("score", @driver.SqlValue::Float(2.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(true)),
+        ("seq", @driver.SqlValue::Int(10L)),
+        ("priority", @driver.SqlValue::Int(5L)),
+        ("tag", @driver.SqlValue::Text("alpha")),
+        ("label", @driver.SqlValue::Text("win-e3")),
+      ]),
+    )
 
   // Entries for a_null_win:
   // e4 (seq=1, label="old") and e5 (seq=2, label=NULL) -> winner is e5, output MUST be NULL (not "NO_ENTRIES")!
   // Also tests e6 with seq=NULL (ignored by LatestBy!)
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e4")),
-      ("account_id", @driver.SqlValue::Text("a_null_win")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(1L)),
-      ("unit_price", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
-      ("score", @driver.SqlValue::Float(6.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Null),
-      ("seq", @driver.SqlValue::Int(1L)),
-      ("priority", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Null),
-      ("label", @driver.SqlValue::Text("old")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e5")),
-      ("account_id", @driver.SqlValue::Text("a_null_win")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(4L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("2.50"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("20.00"))),
-      ("score", @driver.SqlValue::Float(9.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Null),
-      ("seq", @driver.SqlValue::Int(2L)),
-      ("priority", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Null),
-      ("label", @driver.SqlValue::Null),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e6")),
-      ("account_id", @driver.SqlValue::Text("a_null_win")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(1L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("99.00"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-      ("score", @driver.SqlValue::Float(0.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Null),
-      ("seq", @driver.SqlValue::Null),
-      ("priority", @driver.SqlValue::Int(99L)),
-      ("tag", @driver.SqlValue::Null),
-      ("label", @driver.SqlValue::Text("ignored-null-seq")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e4")),
+        ("account_id", @driver.SqlValue::Text("a_null_win")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(1L)),
+        ("unit_price", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
+        ("score", @driver.SqlValue::Float(6.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Null),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("priority", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Null),
+        ("label", @driver.SqlValue::Text("old")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e5")),
+        ("account_id", @driver.SqlValue::Text("a_null_win")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(4L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("2.50"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("20.00"))),
+        ("score", @driver.SqlValue::Float(9.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Null),
+        ("seq", @driver.SqlValue::Int(2L)),
+        ("priority", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Null),
+        ("label", @driver.SqlValue::Null),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e6")),
+        ("account_id", @driver.SqlValue::Text("a_null_win")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(1L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("99.00"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+        ("score", @driver.SqlValue::Float(0.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Null),
+        ("seq", @driver.SqlValue::Null),
+        ("priority", @driver.SqlValue::Int(99L)),
+        ("tag", @driver.SqlValue::Null),
+        ("label", @driver.SqlValue::Text("ignored-null-seq")),
+      ]),
+    )
 
   // Entries for a_empty: ONLY an archived row -> FilteredEntity ActiveEntry is EMPTY!
   // Yet avg_entry_amount (over LedgerEntry) sees 1 row (amount=7.50)!
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e7")),
-      ("account_id", @driver.SqlValue::Text("a_empty")),
-      ("status", @driver.SqlValue::Text("archived")),
-      ("qty", @driver.SqlValue::Int(10L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("50.00"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("7.50"))),
-      ("score", @driver.SqlValue::Float(5.0)),
-      ("verified", @driver.SqlValue::Bool(false)),
-      ("flagged", @driver.SqlValue::Bool(true)),
-      ("seq", @driver.SqlValue::Int(100L)),
-      ("priority", @driver.SqlValue::Int(10L)),
-      ("tag", @driver.SqlValue::Text("zzz")),
-      ("label", @driver.SqlValue::Text("archived-not-active")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e7")),
+        ("account_id", @driver.SqlValue::Text("a_empty")),
+        ("status", @driver.SqlValue::Text("archived")),
+        ("qty", @driver.SqlValue::Int(10L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("50.00"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("7.50"))),
+        ("score", @driver.SqlValue::Float(5.0)),
+        ("verified", @driver.SqlValue::Bool(false)),
+        ("flagged", @driver.SqlValue::Bool(true)),
+        ("seq", @driver.SqlValue::Int(100L)),
+        ("priority", @driver.SqlValue::Int(10L)),
+        ("tag", @driver.SqlValue::Text("zzz")),
+        ("label", @driver.SqlValue::Text("archived-not-active")),
+      ]),
+    )
 
   // Entries for a_missing: tests ASCII/UTF-8 codepoint COLLATE "C" ("a" > "Z"!) & all_verified=true
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e8")),
-      ("account_id", @driver.SqlValue::Text("a_missing")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(2L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("12.00"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
-      ("score", @driver.SqlValue::Float(8.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-      ("seq", @driver.SqlValue::Int(5L)),
-      ("priority", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("Z")),
-      ("label", @driver.SqlValue::Text("first")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "LedgerEntry",
-    Map([
-      ("id", @driver.SqlValue::Text("e9")),
-      ("account_id", @driver.SqlValue::Text("a_missing")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("qty", @driver.SqlValue::Int(1L)),
-      ("unit_price", @driver.SqlValue::Decimal(c0207_dec("20.00"))),
-      ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-      ("score", @driver.SqlValue::Float(2.0)),
-      ("verified", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-      ("seq", @driver.SqlValue::Int(6L)),
-      ("priority", @driver.SqlValue::Int(1L)),
-      ("tag", @driver.SqlValue::Text("a")),
-      ("label", @driver.SqlValue::Text("second")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e8")),
+        ("account_id", @driver.SqlValue::Text("a_missing")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(2L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("12.00"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("10.00"))),
+        ("score", @driver.SqlValue::Float(8.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+        ("seq", @driver.SqlValue::Int(5L)),
+        ("priority", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("Z")),
+        ("label", @driver.SqlValue::Text("first")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("id", @driver.SqlValue::Text("e9")),
+        ("account_id", @driver.SqlValue::Text("a_missing")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("qty", @driver.SqlValue::Int(1L)),
+        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("20.00"))),
+        ("amount", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+        ("score", @driver.SqlValue::Float(2.0)),
+        ("verified", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+        ("seq", @driver.SqlValue::Int(6L)),
+        ("priority", @driver.SqlValue::Int(1L)),
+        ("tag", @driver.SqlValue::Text("a")),
+        ("label", @driver.SqlValue::Text("second")),
+      ]),
+    )
 }
 
 ///|
@@ -1677,49 +1733,59 @@ async fn run_c02_07_whitebox_matrix_on_driver(
   // 4. Post-migration live incremental writes (exercising cleared __axiom_avg__ / __axiom_ext__ caches!)
   for ctrl in [c_v2, c_fresh] {
     // 4a. Delete winning LatestBy entry e3 on a_neg -> triggers __axiom_ext__ fallback & re-election of e2!
-    let _ = ctrl.delete_fact(
-      "LedgerEntry",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e3")),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact(
+        "LedgerEntry",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e3")),
+      )
     // 4b. Activate archived e7 on a_empty -> transitions empty group to non-empty across all aggs & extrema!
-    let _ = ctrl.update_fact(
-      "LedgerEntry",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e7")),
-      Map([("status", @driver.SqlValue::Text("active"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "LedgerEntry",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("e7")),
+        Map([("status", @driver.SqlValue::Text("active"))]),
+      )
     // 4c. Create new entry on a_neg -> triggers __axiom_avg__ fallback + summation/weighted/min/max/latest incremental!
-    let _ = ctrl.create_fact(
-      "LedgerEntry",
-      Map([
-        ("id", @driver.SqlValue::Text("e10")),
-        ("account_id", @driver.SqlValue::Text("a_neg")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("qty", @driver.SqlValue::Int(5L)),
-        ("unit_price", @driver.SqlValue::Decimal(c0207_dec("1.00"))),
-        ("amount", @driver.SqlValue::Decimal(c0207_dec("25.00"))),
-        ("score", @driver.SqlValue::Float(14.0)),
-        ("verified", @driver.SqlValue::Bool(true)),
-        ("flagged", @driver.SqlValue::Bool(false)),
-        ("seq", @driver.SqlValue::Int(20L)),
-        ("priority", @driver.SqlValue::Int(1L)),
-        ("tag", @driver.SqlValue::Text("omega")),
-        ("label", @driver.SqlValue::Text("newest-e10")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerEntry",
+        Map([
+          ("id", @driver.SqlValue::Text("e10")),
+          ("account_id", @driver.SqlValue::Text("a_neg")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("qty", @driver.SqlValue::Int(5L)),
+          ("unit_price", @driver.SqlValue::Decimal(c0207_dec("1.00"))),
+          ("amount", @driver.SqlValue::Decimal(c0207_dec("25.00"))),
+          ("score", @driver.SqlValue::Float(14.0)),
+          ("verified", @driver.SqlValue::Bool(true)),
+          ("flagged", @driver.SqlValue::Bool(false)),
+          ("seq", @driver.SqlValue::Int(20L)),
+          ("priority", @driver.SqlValue::Int(1L)),
+          ("tag", @driver.SqlValue::Text("omega")),
+          ("label", @driver.SqlValue::Text("newest-e10")),
+        ]),
+      )
     // 4d. Update Lookup target c_a and switch a_missing.tier_code to "PRO"
-    let _ = ctrl.update_fact(
-      "CatalogItem",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c_a")),
-      Map([
-        ("label", @driver.SqlValue::Text("Pro-A-Updated")),
-        ("discount", @driver.SqlValue::Decimal(c0207_dec("15.00"))),
-      ]),
-    )
-    let _ = ctrl.update_fact(
-      "Account",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_missing")),
-      Map([("tier_code", @driver.SqlValue::Text("PRO"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "CatalogItem",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c_a")),
+        Map([
+          ("label", @driver.SqlValue::Text("Pro-A-Updated")),
+          ("discount", @driver.SqlValue::Decimal(c0207_dec("15.00"))),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Account",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_missing")),
+        Map([("tier_code", @driver.SqlValue::Text("PRO"))]),
+      )
   }
 
   assert_eq(
@@ -1907,61 +1973,81 @@ async fn run_c02_07_fallback_safety_on_driver(
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
-  let _ = c_v1.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_vip")),
-      ("tier", @driver.SqlValue::Text("VIP")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_std")),
-      ("tier", @driver.SqlValue::Text("STD")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Team",
-    Map([
-      ("id", @driver.SqlValue::Text("t1")),
-      ("name", @driver.SqlValue::Text("Alpha")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Team",
-    Map([
-      ("id", @driver.SqlValue::Text("t2")),
-      ("name", @driver.SqlValue::Text("Beta")),
-    ]),
-  )
-  let _ = c_v1.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k1")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(4L)),
-    ]),
-  )
-  let _ = c_v1.create_relation("TaskOrg", "k1", "o_vip")
-  let _ = c_v1.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k2")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(3L)),
-    ]),
-  )
-  let _ = c_v1.create_relation("TaskOrg", "k2", "o_std")
-  let _ = c_v1.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k3")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(6L)),
-    ]),
-  )
-  let _ = c_v1.create_relation("TaskOrg", "k3", "o_vip")
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_vip")),
+        ("tier", @driver.SqlValue::Text("VIP")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_std")),
+        ("tier", @driver.SqlValue::Text("STD")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("name", @driver.SqlValue::Text("Alpha")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("id", @driver.SqlValue::Text("t2")),
+        ("name", @driver.SqlValue::Text("Beta")),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k1")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k1", "o_vip")
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k2")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(3L)),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k2", "o_std")
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k3")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(6L)),
+      ]),
+    )
+  let _ = c_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k3", "o_vip")
 
   // 2. Migrate V1 -> V2 with NamedGenerator handler
   let s_v2 = c0207_build_fallback_v2_schema()
@@ -2007,63 +2093,83 @@ async fn run_c02_07_fallback_safety_on_driver(
     callbacks=Some(cbs),
   )
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
-  let _ = c_fresh.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_vip")),
-      ("tier", @driver.SqlValue::Text("VIP")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Org",
-    Map([
-      ("id", @driver.SqlValue::Text("o_std")),
-      ("tier", @driver.SqlValue::Text("STD")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Team",
-    Map([
-      ("id", @driver.SqlValue::Text("t1")),
-      ("name", @driver.SqlValue::Text("Alpha")),
-      ("slug", @driver.SqlValue::Text("team-Alpha")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Team",
-    Map([
-      ("id", @driver.SqlValue::Text("t2")),
-      ("name", @driver.SqlValue::Text("Beta")),
-      ("slug", @driver.SqlValue::Text("team-Beta")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k1")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(4L)),
-    ]),
-  )
-  let _ = c_fresh.create_relation("TaskOrg", "k1", "o_vip")
-  let _ = c_fresh.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k2")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(3L)),
-    ]),
-  )
-  let _ = c_fresh.create_relation("TaskOrg", "k2", "o_std")
-  let _ = c_fresh.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("k3")),
-      ("team_id", @driver.SqlValue::Text("t1")),
-      ("points", @driver.SqlValue::Int(6L)),
-    ]),
-  )
-  let _ = c_fresh.create_relation("TaskOrg", "k3", "o_vip")
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_vip")),
+        ("tier", @driver.SqlValue::Text("VIP")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("id", @driver.SqlValue::Text("o_std")),
+        ("tier", @driver.SqlValue::Text("STD")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("name", @driver.SqlValue::Text("Alpha")),
+        ("slug", @driver.SqlValue::Text("team-Alpha")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("id", @driver.SqlValue::Text("t2")),
+        ("name", @driver.SqlValue::Text("Beta")),
+        ("slug", @driver.SqlValue::Text("team-Beta")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k1")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k1", "o_vip")
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k2")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(3L)),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k2", "o_std")
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("k3")),
+        ("team_id", @driver.SqlValue::Text("t1")),
+        ("points", @driver.SqlValue::Int(6L)),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TaskOrg", "k3", "o_vip")
 
   let team_fields = [
     "id", "name", "slug", "even_point_tasks", "vip_org_tasks", "total_points",
@@ -2278,38 +2384,46 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
   ) -> Unit {
     // g1="ProCore" (matches), g2="proLower" (lowercase -> MUST NOT match case-sensitive StartsWith("Pro")!),
     // g3="ProBeta" (excluded by Not(Contains("Beta"))), g4=NULL (3VL UNKNOWN -> MUST NOT match!)
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("g1")),
-        ("code", @driver.SqlValue::Text("ProCore")),
-        ("weight", @driver.SqlValue::Int(10L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("g2")),
-        ("code", @driver.SqlValue::Text("proLower")),
-        ("weight", @driver.SqlValue::Int(25L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("g3")),
-        ("code", @driver.SqlValue::Text("ProBeta")),
-        ("weight", @driver.SqlValue::Int(15L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("g4")),
-        ("code", @driver.SqlValue::Null),
-        ("weight", @driver.SqlValue::Null),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("g1")),
+          ("code", @driver.SqlValue::Text("ProCore")),
+          ("weight", @driver.SqlValue::Int(10L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("g2")),
+          ("code", @driver.SqlValue::Text("proLower")),
+          ("weight", @driver.SqlValue::Int(25L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("g3")),
+          ("code", @driver.SqlValue::Text("ProBeta")),
+          ("weight", @driver.SqlValue::Int(15L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("g4")),
+          ("code", @driver.SqlValue::Null),
+          ("weight", @driver.SqlValue::Null),
+        ]),
+      )
     let p1_fields : Map[String, @driver.SqlValue] = Map([
       ("id", @driver.SqlValue::Text("p1")),
       ("name", @driver.SqlValue::Text("Apollo")),
@@ -2322,12 +2436,24 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
       p1_fields.set("pro_tag_count", @driver.SqlValue::Int(999L))
       p2_fields.set("pro_tag_count", @driver.SqlValue::Int(888L))
     }
-    let _ = ctrl.create_fact("Project", p1_fields)
-    let _ = ctrl.create_fact("Project", p2_fields)
-    let _ = ctrl.create_relation("ProjectTags", "p1", "g1")
-    let _ = ctrl.create_relation("ProjectTags", "p1", "g2")
-    let _ = ctrl.create_relation("ProjectTags", "p1", "g3")
-    let _ = ctrl.create_relation("ProjectTags", "p1", "g4")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Project", p1_fields)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Project", p2_fields)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ProjectTags", "p1", "g1")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ProjectTags", "p1", "g2")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ProjectTags", "p1", "g3")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ProjectTags", "p1", "g4")
   }
   seed_tags_and_projects(c_v1, true)
 
@@ -2428,16 +2554,22 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
 
   // 4. Post-migration live incremental writes on JoinTable links & target Tag (tests cleared __axiom_agg_item__!)
   for ctrl in [c_v2, c_fresh] {
-    let _ = ctrl.update_fact(
-      "Tag",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("g2")),
-      Map([
-        ("code", @driver.SqlValue::Text("ProFixed")),
-        ("weight", @driver.SqlValue::Int(40L)),
-      ]),
-    )
-    let _ = ctrl.delete_relation("ProjectTags", "p1", "g1")
-    let _ = ctrl.create_relation("ProjectTags", "p2", "g2")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Tag",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("g2")),
+        Map([
+          ("code", @driver.SqlValue::Text("ProFixed")),
+          ("weight", @driver.SqlValue::Int(40L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_relation("ProjectTags", "p1", "g1")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ProjectTags", "p2", "g2")
   }
   assert_eq(
     c0207_snapshot_entity(c_v2, "Project", proj_fields),
@@ -2583,70 +2715,86 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
   }
 
   let seed = async fn(ctrl : @runtime.Controller) -> Unit {
-    let _ = ctrl.create_fact(
-      "Bucket",
-      Map([
-        ("id", @driver.SqlValue::Text("b_pos")),
-        ("name", @driver.SqlValue::Text("PosLarge")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Bucket",
-      Map([
-        ("id", @driver.SqlValue::Text("b_neg")),
-        ("name", @driver.SqlValue::Text("NegLarge")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Bucket",
+        Map([
+          ("id", @driver.SqlValue::Text("b_pos")),
+          ("name", @driver.SqlValue::Text("PosLarge")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Bucket",
+        Map([
+          ("id", @driver.SqlValue::Text("b_neg")),
+          ("name", @driver.SqlValue::Text("NegLarge")),
+        ]),
+      )
     // 20000000000000.00 / 3 = 6666666666666.6666 (trunc toward zero, NOT .6667!)
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sp1")),
-        ("bucket_id", @driver.SqlValue::Text("b_pos")),
-        ("val", @driver.SqlValue::Decimal(c0207_dec("20000000000000.00"))),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sp2")),
-        ("bucket_id", @driver.SqlValue::Text("b_pos")),
-        ("val", @driver.SqlValue::Null),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sp3")),
-        ("bucket_id", @driver.SqlValue::Text("b_pos")),
-        ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sp1")),
+          ("bucket_id", @driver.SqlValue::Text("b_pos")),
+          ("val", @driver.SqlValue::Decimal(c0207_dec("20000000000000.00"))),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sp2")),
+          ("bucket_id", @driver.SqlValue::Text("b_pos")),
+          ("val", @driver.SqlValue::Null),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sp3")),
+          ("bucket_id", @driver.SqlValue::Text("b_pos")),
+          ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+        ]),
+      )
     // -20000000000000.00 / 3 = -6666666666666.6666 (trunc toward zero, NOT -.6667!)
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sn1")),
-        ("bucket_id", @driver.SqlValue::Text("b_neg")),
-        ("val", @driver.SqlValue::Decimal(c0207_dec("-20000000000000.00"))),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sn2")),
-        ("bucket_id", @driver.SqlValue::Text("b_neg")),
-        ("val", @driver.SqlValue::Null),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Sample",
-      Map([
-        ("id", @driver.SqlValue::Text("sn3")),
-        ("bucket_id", @driver.SqlValue::Text("b_neg")),
-        ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sn1")),
+          ("bucket_id", @driver.SqlValue::Text("b_neg")),
+          ("val", @driver.SqlValue::Decimal(c0207_dec("-20000000000000.00"))),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sn2")),
+          ("bucket_id", @driver.SqlValue::Text("b_neg")),
+          ("val", @driver.SqlValue::Null),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Sample",
+        Map([
+          ("id", @driver.SqlValue::Text("sn3")),
+          ("bucket_id", @driver.SqlValue::Text("b_neg")),
+          ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+        ]),
+      )
   }
 
   let c_v1 = @runtime.Controller::new(
@@ -2859,76 +3007,92 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
       }
 
       let seed = async fn(ctrl : @runtime.Controller) -> Unit {
-        let _ = ctrl.create_fact(
-          "HiBucket",
-          Map([
-            ("id", @driver.SqlValue::Text("h1")),
-            ("name", @driver.SqlValue::Text("TwoThirds")),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "HiBucket",
-          Map([
-            ("id", @driver.SqlValue::Text("h2")),
-            ("name", @driver.SqlValue::Text("OneThirdNeg")),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiBucket",
+            Map([
+              ("id", @driver.SqlValue::Text("h1")),
+              ("name", @driver.SqlValue::Text("TwoThirds")),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiBucket",
+            Map([
+              ("id", @driver.SqlValue::Text("h2")),
+              ("name", @driver.SqlValue::Text("OneThirdNeg")),
+            ]),
+          )
         // h1: v sum = 2.00 over 3 rows -> 0.66666666666666666666 / 0.6666666666666666666666; iv sum = 10 over 3 -> 3
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s1")),
-            ("bucket_id", @driver.SqlValue::Text("h1")),
-            ("v", @driver.SqlValue::Decimal(c0207_dec("2.00"))),
-            ("iv", @driver.SqlValue::Int(10L)),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s2")),
-            ("bucket_id", @driver.SqlValue::Text("h1")),
-            ("v", @driver.SqlValue::Null),
-            ("iv", @driver.SqlValue::Null),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s3")),
-            ("bucket_id", @driver.SqlValue::Text("h1")),
-            ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-            ("iv", @driver.SqlValue::Int(0L)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s1")),
+              ("bucket_id", @driver.SqlValue::Text("h1")),
+              ("v", @driver.SqlValue::Decimal(c0207_dec("2.00"))),
+              ("iv", @driver.SqlValue::Int(10L)),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s2")),
+              ("bucket_id", @driver.SqlValue::Text("h1")),
+              ("v", @driver.SqlValue::Null),
+              ("iv", @driver.SqlValue::Null),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s3")),
+              ("bucket_id", @driver.SqlValue::Text("h1")),
+              ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+              ("iv", @driver.SqlValue::Int(0L)),
+            ]),
+          )
         // h2: v sum = -1.00 over 3 rows -> -0.33333333333333333333 / -0.3333333333333333333333; iv sum = -10 over 3 -> -3
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s4")),
-            ("bucket_id", @driver.SqlValue::Text("h2")),
-            ("v", @driver.SqlValue::Decimal(c0207_dec("-1.00"))),
-            ("iv", @driver.SqlValue::Int(-10L)),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s5")),
-            ("bucket_id", @driver.SqlValue::Text("h2")),
-            ("v", @driver.SqlValue::Null),
-            ("iv", @driver.SqlValue::Null),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "HiSample",
-          Map([
-            ("id", @driver.SqlValue::Text("s6")),
-            ("bucket_id", @driver.SqlValue::Text("h2")),
-            ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
-            ("iv", @driver.SqlValue::Int(0L)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s4")),
+              ("bucket_id", @driver.SqlValue::Text("h2")),
+              ("v", @driver.SqlValue::Decimal(c0207_dec("-1.00"))),
+              ("iv", @driver.SqlValue::Int(-10L)),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s5")),
+              ("bucket_id", @driver.SqlValue::Text("h2")),
+              ("v", @driver.SqlValue::Null),
+              ("iv", @driver.SqlValue::Null),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "HiSample",
+            Map([
+              ("id", @driver.SqlValue::Text("s6")),
+              ("bucket_id", @driver.SqlValue::Text("h2")),
+              ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+              ("iv", @driver.SqlValue::Int(0L)),
+            ]),
+          )
       }
 
       let c_v1 = @runtime.Controller::new(
@@ -3101,21 +3265,25 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
   let _ = engine.setup(c1_ov, options=SetupMigrationOptions::install())
-  let _ = c1_ov.create_fact(
-    "Owner",
-    Map([
-      ("id", @driver.SqlValue::Text("o1")),
-      ("name", @driver.SqlValue::Text("Ov")),
-    ]),
-  )
-  let _ = c1_ov.create_fact(
-    "Reading",
-    Map([
-      ("id", @driver.SqlValue::Text("r1")),
-      ("owner_id", @driver.SqlValue::Text("o1")),
-      ("raw_int", @driver.SqlValue::Int(2000000L)),
-    ]),
-  )
+  let _ = c1_ov
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Owner",
+      Map([
+        ("id", @driver.SqlValue::Text("o1")),
+        ("name", @driver.SqlValue::Text("Ov")),
+      ]),
+    )
+  let _ = c1_ov
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Reading",
+      Map([
+        ("id", @driver.SqlValue::Text("r1")),
+        ("owner_id", @driver.SqlValue::Text("o1")),
+        ("raw_int", @driver.SqlValue::Int(2000000L)),
+      ]),
+    )
   let c2_ov = @runtime.Controller::new(
     avg_v2,
     sq_avg_ov,
@@ -3143,21 +3311,25 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
   let _ = engine.setup(c1_ok, options=SetupMigrationOptions::install())
-  let _ = c1_ok.create_fact(
-    "Owner",
-    Map([
-      ("id", @driver.SqlValue::Text("o1")),
-      ("name", @driver.SqlValue::Text("Ok")),
-    ]),
-  )
-  let _ = c1_ok.create_fact(
-    "Reading",
-    Map([
-      ("id", @driver.SqlValue::Text("r1")),
-      ("owner_id", @driver.SqlValue::Text("o1")),
-      ("raw_int", @driver.SqlValue::Int(500L)),
-    ]),
-  )
+  let _ = c1_ok
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Owner",
+      Map([
+        ("id", @driver.SqlValue::Text("o1")),
+        ("name", @driver.SqlValue::Text("Ok")),
+      ]),
+    )
+  let _ = c1_ok
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Reading",
+      Map([
+        ("id", @driver.SqlValue::Text("r1")),
+        ("owner_id", @driver.SqlValue::Text("o1")),
+        ("raw_int", @driver.SqlValue::Int(500L)),
+      ]),
+    )
   let c2_ok = @runtime.Controller::new(
     avg_v2,
     sq_avg_ok,
@@ -3323,22 +3495,26 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
     )
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
-    let _ = c1.create_fact(
-      "Source",
-      Map([
-        ("id", @driver.SqlValue::Text("s1")),
-        ("owner_id", @driver.SqlValue::Text("h1")),
-        ("seq", @driver.SqlValue::Int(1L)),
-        ("raw_int", @driver.SqlValue::Int(9999999L)),
-      ]),
-    )
-    let _ = c1.create_fact(
-      "Host",
-      Map([
-        ("id", @driver.SqlValue::Text("h1")),
-        ("ref_id", @driver.SqlValue::Text("s1")),
-      ]),
-    )
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Source",
+        Map([
+          ("id", @driver.SqlValue::Text("s1")),
+          ("owner_id", @driver.SqlValue::Text("h1")),
+          ("seq", @driver.SqlValue::Int(1L)),
+          ("raw_int", @driver.SqlValue::Int(9999999L)),
+        ]),
+      )
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Host",
+        Map([
+          ("id", @driver.SqlValue::Text("h1")),
+          ("ref_id", @driver.SqlValue::Text("s1")),
+        ]),
+      )
     let c2 = @runtime.Controller::new(
       s2,
       sq_ov,
@@ -3366,22 +3542,26 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
     )
     let _ = engine.setup(c1b, options=SetupMigrationOptions::install())
-    let _ = c1b.create_fact(
-      "Source",
-      Map([
-        ("id", @driver.SqlValue::Text("s1")),
-        ("owner_id", @driver.SqlValue::Text("h1")),
-        ("seq", @driver.SqlValue::Int(1L)),
-        ("raw_int", @driver.SqlValue::Int(123456L)),
-      ]),
-    )
-    let _ = c1b.create_fact(
-      "Host",
-      Map([
-        ("id", @driver.SqlValue::Text("h1")),
-        ("ref_id", @driver.SqlValue::Text("s1")),
-      ]),
-    )
+    let _ = c1b
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Source",
+        Map([
+          ("id", @driver.SqlValue::Text("s1")),
+          ("owner_id", @driver.SqlValue::Text("h1")),
+          ("seq", @driver.SqlValue::Int(1L)),
+          ("raw_int", @driver.SqlValue::Int(123456L)),
+        ]),
+      )
+    let _ = c1b
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Host",
+        Map([
+          ("id", @driver.SqlValue::Text("h1")),
+          ("ref_id", @driver.SqlValue::Text("s1")),
+        ]),
+      )
     let c2b = @runtime.Controller::new(
       s2,
       sq_ok,
@@ -3496,41 +3676,55 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
   }
 
   let seed = async fn(ctrl : @runtime.Controller) -> Unit {
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("tag_1")),
-        ("active", @driver.SqlValue::Bool(false)),
-        ("label", @driver.SqlValue::Text("InactiveMin")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([
-        ("id", @driver.SqlValue::Text("tag_2")),
-        ("active", @driver.SqlValue::Bool(true)),
-        ("label", @driver.SqlValue::Text("ActiveOne")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("tag_1")),
+          ("active", @driver.SqlValue::Bool(false)),
+          ("label", @driver.SqlValue::Text("InactiveMin")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([
+          ("id", @driver.SqlValue::Text("tag_2")),
+          ("active", @driver.SqlValue::Bool(true)),
+          ("label", @driver.SqlValue::Text("ActiveOne")),
+        ]),
+      )
     // i_filtered_min: links to tag_1 (inactive, min id) AND tag_2 (active) -> LookupHandle yields "NONE"!
-    let _ = ctrl.create_fact(
-      "Item",
-      Map([
-        ("id", @driver.SqlValue::Text("i_filtered_min")),
-        ("name", @driver.SqlValue::Text("MinFiltered")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Item",
+        Map([
+          ("id", @driver.SqlValue::Text("i_filtered_min")),
+          ("name", @driver.SqlValue::Text("MinFiltered")),
+        ]),
+      )
     // i_active_min: links ONLY to tag_2 (active) -> LookupHandle yields "ActiveOne"!
-    let _ = ctrl.create_fact(
-      "Item",
-      Map([
-        ("id", @driver.SqlValue::Text("i_active_min")),
-        ("name", @driver.SqlValue::Text("MinActive")),
-      ]),
-    )
-    let _ = ctrl.create_relation("ItemTags", "i_filtered_min", "tag_1")
-    let _ = ctrl.create_relation("ItemTags", "i_filtered_min", "tag_2")
-    let _ = ctrl.create_relation("ItemTags", "i_active_min", "tag_2")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Item",
+        Map([
+          ("id", @driver.SqlValue::Text("i_active_min")),
+          ("name", @driver.SqlValue::Text("MinActive")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ItemTags", "i_filtered_min", "tag_1")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ItemTags", "i_filtered_min", "tag_2")
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ItemTags", "i_active_min", "tag_2")
   }
 
   let c_v1 = @runtime.Controller::new(
@@ -3858,28 +4052,34 @@ async fn c0208_seed_data(
 ) -> Unit {
   let acct_codes = ["A0", "A1", "A2", "A3", "A4"]
   for ac in acct_codes {
-    let _ = ctrl.create_fact(
-      "K8Account",
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K8Account",
+        Map([
+          ("id", @driver.SqlValue::Text("acct_" + ac)),
+          ("code", @driver.SqlValue::Text(ac)),
+        ]),
+      )
+  }
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "K8Tag",
       Map([
-        ("id", @driver.SqlValue::Text("acct_" + ac)),
-        ("code", @driver.SqlValue::Text(ac)),
+        ("id", @driver.SqlValue::Text("tag_1")),
+        ("label", @driver.SqlValue::Text("primary")),
       ]),
     )
-  }
-  let _ = ctrl.create_fact(
-    "K8Tag",
-    Map([
-      ("id", @driver.SqlValue::Text("tag_1")),
-      ("label", @driver.SqlValue::Text("primary")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "K8Tag",
-    Map([
-      ("id", @driver.SqlValue::Text("tag_2")),
-      ("label", @driver.SqlValue::Text("secondary")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "K8Tag",
+      Map([
+        ("id", @driver.SqlValue::Text("tag_2")),
+        ("label", @driver.SqlValue::Text("secondary")),
+      ]),
+    )
   for i = 0; i < ids.length(); i = i + 1 {
     let rid = ids[i]
     let ac = acct_codes[i % acct_codes.length()]
@@ -3904,7 +4104,9 @@ async fn c0208_seed_data(
         @driver.SqlValue::Text("TG:" + rid + ":" + qty.to_string()),
       )
     }
-    let _ = ctrl.create_fact("K8Item", fields)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("K8Item", fields)
     if i < 40 {
       let tid = if i % 2 == 0 { "tag_1" } else { "tag_2" }
       let w : Int64 = (i + 1).to_int64()
@@ -3914,7 +4116,9 @@ async fn c0208_seed_data(
       if is_v2 {
         eprops.set("edge_note", @driver.SqlValue::Text("ED:w=" + w.to_string()))
       }
-      let _ = ctrl.create_relation("K8ItemTag", rid, tid, properties=eprops)
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_relation("K8ItemTag", rid, tid, properties=eprops)
     }
   }
 }
@@ -4042,8 +4246,12 @@ async fn run_c02_08_keyset_bound_on_driver(
     c0207_snapshot_entity(c_fresh, "K8Account", acct_fields),
   )
   // Verify JoinTable relation rows parity
-  let mig_edges = c_v2.storage.find_relations(mig_raw, "K8ItemTag")
-  let fresh_edges = c_fresh.storage.find_relations(fresh_raw, "K8ItemTag")
+  let mig_edges = c_v2
+    .storage(@kernel.Cap::mint())
+    .find_relations(mig_raw, "K8ItemTag")
+  let fresh_edges = c_fresh
+    .storage(@kernel.Cap::mint())
+    .find_relations(fresh_raw, "K8ItemTag")
   assert_eq(mig_edges.length(), 40)
   assert_eq(fresh_edges.length(), 40)
   let edge_snap = fn(rows : Array[@storage.Record]) -> Array[String] {
@@ -4289,7 +4497,7 @@ fn c0209_handlers() -> MigrationHandlers {
       None =>
         raise MigrationError::InvalidApprovedDiff(message="missing K9Job row")
     }
-    let _ = hctx.controller.driver().query("SELECT 1", []) catch {
+    let _ = hctx.controller.driver(@kernel.Cap::mint()).query("SELECT 1", []) catch {
         err => raise MigrationError::Driver(err)
       }
     let pr = match rec.get("priority") {
@@ -4350,13 +4558,15 @@ async fn c0209_seed_jobs(
 ) -> Unit {
   let accts = ["B0", "B1", "B2", "B3"]
   for ac in accts {
-    let _ = ctrl.create_fact(
-      "K9Account",
-      Map([
-        ("id", @driver.SqlValue::Text("acct_" + ac)),
-        ("code", @driver.SqlValue::Text(ac)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K9Account",
+        Map([
+          ("id", @driver.SqlValue::Text("acct_" + ac)),
+          ("code", @driver.SqlValue::Text(ac)),
+        ]),
+      )
   }
   for i = 0; i < ids.length(); i = i + 1 {
     let rid = ids[i]
@@ -4375,15 +4585,19 @@ async fn c0209_seed_jobs(
       ),
       ("priority", @driver.SqlValue::Int(pr)),
     ])
-    let _ = ctrl.create_fact("K9Job", fields)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("K9Job", fields)
     if is_v2_fresh && pr % 2L == 0L {
-      let _ = ctrl.create_fact(
-        "K9Signal",
-        Map([
-          ("job_id", @driver.SqlValue::Text(rid)),
-          ("kind", @driver.SqlValue::Text("promote")),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "K9Signal",
+          Map([
+            ("job_id", @driver.SqlValue::Text(rid)),
+            ("kind", @driver.SqlValue::Text("promote")),
+          ]),
+        )
     }
   }
 }
@@ -4599,20 +4813,24 @@ async fn run_c02_09_batched_kill_resume(
 
   // 6. Verify live post-resume RecordStateMachine transition & downstream incremental propagation!
   let queued_id = ids[0] // priority=1 (odd) -> queued
-  let _ = c3.create_fact(
-    "K9Signal",
-    Map([
-      ("job_id", @driver.SqlValue::Text(queued_id)),
-      ("kind", @driver.SqlValue::Text("promote")),
-    ]),
-  )
-  let _ = c_fresh.create_fact(
-    "K9Signal",
-    Map([
-      ("job_id", @driver.SqlValue::Text(queued_id)),
-      ("kind", @driver.SqlValue::Text("promote")),
-    ]),
-  )
+  let _ = c3
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "K9Signal",
+      Map([
+        ("job_id", @driver.SqlValue::Text(queued_id)),
+        ("kind", @driver.SqlValue::Text("promote")),
+      ]),
+    )
+  let _ = c_fresh
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "K9Signal",
+      Map([
+        ("job_id", @driver.SqlValue::Text(queued_id)),
+        ("kind", @driver.SqlValue::Text("promote")),
+      ]),
+    )
   assert_eq(
     c0207_snapshot_entity(c3, "K9Job", job_fields),
     c0207_snapshot_entity(c_fresh, "K9Job", job_fields),
@@ -4827,7 +5045,9 @@ async fn run_c02_09_exact_multiple_takeover_resume(
     if i < 20 {
       fields.set("summary", @driver.SqlValue::Text("legacy-" + i.to_string()))
     }
-    let _ = c0.create_fact("K9TkItem", fields)
+    let _ = c0
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("K9TkItem", fields)
   }
   drv0.close()
 
@@ -4964,13 +5184,15 @@ async fn run_c02_09_exact_multiple_takeover_resume(
   reg_cb(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   for i = 0; i < ids.length(); i = i + 1 {
-    let _ = c_fresh.create_fact(
-      "K9TkItem",
-      Map([
-        ("id", @driver.SqlValue::Text(ids[i])),
-        ("base_val", @driver.SqlValue::Int((i + 1).to_int64())),
-      ]),
-    )
+    let _ = c_fresh
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K9TkItem",
+        Map([
+          ("id", @driver.SqlValue::Text(ids[i])),
+          ("base_val", @driver.SqlValue::Int((i + 1).to_int64())),
+        ]),
+      )
   }
   let fields = ["id", "base_val", "summary"]
   assert_eq(
@@ -5114,13 +5336,15 @@ async fn run_c02_10_atomic_guards_on_driver(
   let _ = engine.setup(c_del_v1, options=SetupMigrationOptions::install())
   for i = 0; i < 40; i = i + 1 {
     let sc : Int64 = if i < 5 { -1L } else { (i + 1).to_int64() }
-    let _ = c_del_v1.create_fact(
-      "K10Doc",
-      Map([
-        ("id", @driver.SqlValue::Text("doc_" + c0208_pad3(i + 1))),
-        ("score", @driver.SqlValue::Int(sc)),
-      ]),
-    )
+    let _ = c_del_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K10Doc",
+        Map([
+          ("id", @driver.SqlValue::Text("doc_" + c0208_pad3(i + 1))),
+          ("score", @driver.SqlValue::Int(sc)),
+        ]),
+      )
   }
 
   let c_del_v2 = @runtime.Controller::new(
@@ -5132,13 +5356,16 @@ async fn run_c02_10_atomic_guards_on_driver(
   let del_diff = engine.generate_migration_diff(c_del_v2)
   // Approve exact diff first, then mutate 1 extra row to score=-1 right before migrate -> TOCTOU!
   let del_appr_stale = c0209_approve_all_with_takeover_and_destructive(del_diff)
-  let _ = c_del_v1.storage.update(
-    drv_del,
-    "K10Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
-    Map([("score", @driver.SqlValue::Int(-1L))]),
-    [],
-  )
+  let _ = c_del_v1
+    .storage(@kernel.Cap::mint())
+    .update(
+      @kernel.Cap::mint(),
+      drv_del,
+      "K10Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
+      Map([("score", @driver.SqlValue::Int(-1L))]),
+      [],
+    )
   let mut caught_toctou = false
   try {
     let _ = engine.migrate(
@@ -5155,7 +5382,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   }
   assert_true(caught_toctou)
   // ALL 40 rows MUST remain intact (atomic rollback — zero rows destroyed!)
-  assert_eq(c_del_v1.storage.count(drv_del, "K10Doc"), 40L)
+  assert_eq(c_del_v1.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 40L)
 
   // Now regenerate diff with all 6 deletions approved and execute with batch_size=Some(17)
   let del_diff_fresh = engine.generate_migration_diff(c_del_v2)
@@ -5172,7 +5399,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(del_plan.execution_stats.used_batched_short_tx, false)
   assert_true(del_plan.execution_stats.max_batch_rows_read <= 17)
   assert_true(del_plan.execution_stats.keyset_batches_executed >= 3)
-  assert_eq(c_del_v2.storage.count(drv_del, "K10Doc"), 34L)
+  assert_eq(c_del_v2.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 34L)
 
   // 2. Retained table UniqueConstraint tightening auto-guard: even with `batch_size = Some(17)`,
   //    MUST run atomically so UniqueViolation rolls back Phase 2 Custom updates completely!
@@ -5267,14 +5494,16 @@ async fn run_c02_10_atomic_guards_on_driver(
     } else {
       "user_" + c0208_pad3(i) + "@example.com"
     }
-    let _ = c_uq_v1.create_fact(
-      "K10User",
-      Map([
-        ("id", @driver.SqlValue::Text("u_" + c0208_pad3(i))),
-        ("email", @driver.SqlValue::Text(email)),
-        ("tag", @driver.SqlValue::Text("orig")),
-      ]),
-    )
+    let _ = c_uq_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K10User",
+        Map([
+          ("id", @driver.SqlValue::Text("u_" + c0208_pad3(i))),
+          ("email", @driver.SqlValue::Text(email)),
+          ("tag", @driver.SqlValue::Text("orig")),
+        ]),
+      )
   }
   let c_uq_v2 = @runtime.Controller::new(
     s_uq_v2,
@@ -5304,11 +5533,13 @@ async fn run_c02_10_atomic_guards_on_driver(
   }
   assert_true(caught_uq)
   // Prove Phase 2 `norm_email` updates were 100% rolled back (ZERO rows leaked!)
-  let leaked = c_uq_v2.storage.count(
-    drv_uq,
-    "K10User",
-    match_exp=@storage.MatchExp::IsNotNull("norm_email"),
-  )
+  let leaked = c_uq_v2
+    .storage(@kernel.Cap::mint())
+    .count(
+      drv_uq,
+      "K10User",
+      match_exp=@storage.MatchExp::IsNotNull("norm_email"),
+    )
   assert_eq(leaked, 0L)
   assert_eq(
     load_latest_migration_run(drv_uq).unwrap().phase,
@@ -5317,13 +5548,16 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(load_latest_migration_run(drv_uq).unwrap().checkpoint_json, None)
 
   // Fix duplicate and re-run with batch_size=Some(17) -> succeeds atomically with Keyset pagination!
-  let _ = c_uq_v1.storage.update(
-    drv_uq,
-    "K10User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),
-    Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
-    [],
-  )
+  let _ = c_uq_v1
+    .storage(@kernel.Cap::mint())
+    .update(
+      @kernel.Cap::mint(),
+      drv_uq,
+      "K10User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),
+      Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
+      [],
+    )
   let uq_plan = engine.migrate(
     c_uq_v2,
     options=MigrationOptions::new(
@@ -5334,7 +5568,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(uq_plan.execution_stats.used_batched_short_tx, false)
   assert_true(uq_plan.execution_stats.max_batch_rows_read <= 17)
   assert_eq(
-    c_uq_v2.storage.count(
+    c_uq_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_uq,
       "K10User",
       match_exp=@storage.MatchExp::IsNotNull("norm_email"),
@@ -5423,13 +5659,15 @@ async fn run_c02_10_atomic_guards_on_driver(
   @computations.register_builtin_computations_on_controller(c_def_v1)
   let _ = engine.setup(c_def_v1, options=SetupMigrationOptions::install())
   for i = 0; i < 30; i = i + 1 {
-    let _ = c_def_v1.create_fact(
-      "K10Note",
-      Map([
-        ("id", @driver.SqlValue::Text("n_" + c0208_pad3(i))),
-        ("body", @driver.SqlValue::Text("hello_" + i.to_string())),
-      ]),
-    )
+    let _ = c_def_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "K10Note",
+        Map([
+          ("id", @driver.SqlValue::Text("n_" + c0208_pad3(i))),
+          ("body", @driver.SqlValue::Text("hello_" + i.to_string())),
+        ]),
+      )
   }
   let c_def_v2 = @runtime.Controller::new(
     s_def_v2,
@@ -5463,7 +5701,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(run_bm.checkpoint_json, None)
   // Atomic rollback means ZERO rows have `upper_body` populated yet!
   assert_eq(
-    c_def_v2.storage.count(
+    c_def_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_def,
       "K10Note",
       match_exp=@storage.MatchExp::IsNotNull("upper_body"),
@@ -5477,7 +5717,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   )
   assert_eq(def_plan.execution_stats.used_batched_short_tx, false)
   assert_eq(
-    c_def_v2.storage.count(
+    c_def_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_def,
       "K10Note",
       match_exp=@storage.MatchExp::IsNotNull("upper_body"),

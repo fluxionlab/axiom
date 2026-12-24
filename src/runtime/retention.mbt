@@ -45,7 +45,7 @@ async fn[T] Controller::run_retention_batch_tx(
   for ;; {
     attempt = attempt + 1
     try {
-      return @driver.with_transaction(self.driver, f)
+      return @driver.with_transaction(@kernel.Cap::mint(), self.driver, f)
     } catch {
       err => {
         let lifted = lift_runtime_error(op_name, err)
@@ -86,7 +86,8 @@ fn Controller::can_use_direct_window_cap_delete(
   if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
     return false
   }
-  let mapping = match self.storage.table_map.entities.get(entity_name) {
+  let mapping = match
+    self.storage.table_map(@kernel.Cap::mint()).entities.get(entity_name) {
     Some(m) => m
     None => return false
   }
@@ -108,7 +109,7 @@ fn Controller::can_use_direct_window_cap_delete(
     }
   }
   let mut has_view_dep = false
-  self.storage.table_map.views.each(fn(_vname, vm) {
+  self.storage.table_map(@kernel.Cap::mint()).views.each(fn(_vname, vm) {
     if vm.direct_base_name == entity_name ||
       vm.resolved_base_name == entity_name ||
       vm.dep_entities.contains(entity_name) {
@@ -122,7 +123,7 @@ fn Controller::can_use_direct_window_cap_delete(
     return false
   }
   let mut has_incoming_fk = false
-  self.storage.table_map.entities.each(fn(_ename, other) {
+  self.storage.table_map(@kernel.Cap::mint()).entities.each(fn(_ename, other) {
     if other.table_name != mapping.table_name {
       for col in other.columns {
         if col.references_table == Some(mapping.table_name) {
@@ -134,7 +135,7 @@ fn Controller::can_use_direct_window_cap_delete(
   if has_incoming_fk {
     return false
   }
-  self.storage.table_map.relations.each(fn(_rname, rel) {
+  self.storage.table_map(@kernel.Cap::mint()).relations.each(fn(_rname, rel) {
     if rel.source_entity == entity_name || rel.target_entity == entity_name {
       has_incoming_fk = true
     }
@@ -188,6 +189,7 @@ async fn Controller::delete_expired_by_ttl(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         entity_name,
         @storage.MatchExp::In("id", id_vals),
@@ -203,9 +205,7 @@ async fn Controller::delete_expired_by_ttl(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (expired.length(), deleted.length(), events)
     })
     if events.length() > 0 {
@@ -242,7 +242,12 @@ async fn Controller::delete_beyond_cap(
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
     return self.run_retention_batch_tx(op_name, async fn(tx) {
       self.storage.delete_beyond_cap_window_in_tx(
-        tx, entity_name, partition_by, retain_latest, order_by,
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        partition_by,
+        retain_latest,
+        order_by,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
@@ -274,6 +279,7 @@ async fn Controller::delete_beyond_cap(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         entity_name,
         @storage.MatchExp::In("id", batch_id_vals),
@@ -289,9 +295,7 @@ async fn Controller::delete_beyond_cap(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (excess_ids.length(), deleted.length(), events)
     })
     if events.length() > 0 {
@@ -359,6 +363,7 @@ async fn Controller::delete_expired_audit_for_interaction(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         event_entity_name,
         @storage.MatchExp::In("id", id_vals),
@@ -374,9 +379,7 @@ async fn Controller::delete_expired_audit_for_interaction(
         self.hooks,
         self.async_hooks,
       )
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
-      }
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
       (expired.length(), deleted.length(), events)
     })
     if events.length() > 0 {

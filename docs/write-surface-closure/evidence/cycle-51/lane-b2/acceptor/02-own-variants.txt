@@ -1,0 +1,427 @@
+## variant control on 7a0a07e
+  edit src/runtime/test_writer.mbt: 4 site(s)
+  edit src/runtime/test_writer.mbt: 4 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   TRACE enter FileVersion [name, size]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter FileNode [title, version_id, raw_tag]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter FileNode [raw_tag]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter FileNode [proj_name]
+   TRACE enter FileNode [proj_size]
+   TRACE enter FileNode [status]
+   TRACE enter FileNode [settled_at]
+   TRACE enter FileNode [badge]
+   TRACE enter FileVersion [name, size]
+   TRACE   guard passed
+   TRACE   committed
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   TRACE enter User [name]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Profile [bio]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Team [label]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Order [title, owner]
+   TRACE enter Order [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Order [owner]
+   TRACE enter Member [handle, team]
+   TRACE enter User [name, profile]
+   TRACE enter StdOrder [title, assigned_user]
+   TRACE enter StdOrder [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter VipOrder [title, assigned_user]
+   TRACE enter VipOrder [title]
+   TRACE   guard passed
+   TRACE   committed
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   TRACE enter Order [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Order [title, badge]
+   TRACE enter Order [title, status]
+   TRACE enter Order [title, reason]
+   TRACE enter Tag [label]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter OrderTag []
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter OrderTag [computed_weight]
+   TRACE enter BugItem [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter TaskItem [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter BugItem [title, triage_state]
+   TRACE enter TaskItem [title, triage_owner]
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   TRACE enter Order [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter Order [title, badge]
+   TRACE enter Order [title, status]
+   TRACE enter Order [title, reason]
+   TRACE enter Tag [label]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter OrderTag []
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter OrderTag [computed_weight]
+   TRACE enter BugItem [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter TaskItem [title]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter BugItem [title, triage_state]
+   TRACE enter TaskItem [title, triage_owner]
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d, ep_note]
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d, due_hits]
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d, ep_note]
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d, due_hits]
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d]
+   TRACE   guard passed
+   TRACE   committed
+   TRACE enter ParityAccount [id, code, tier, denom_i, denom_f, denom_d]
+   TRACE   guard passed
+   TRACE   committed
+   Total tests: 1, passed: 1, failed: 0.
+## variant tw-guard-off on 7a0a07e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:704:5-704:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:704:5-704:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:704:5-704:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:704:5-704:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:704:5-704:28@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:742:3-745:4@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:746:3-749:4@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1783:3-1783:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1809:3-1809:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1831:3-1831:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1853:3-1853:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL other-error src/runtime/v2_properties_and_routing_test.mbt:2253:10-2253:79@fluxionlab/axiom expected DerivedFieldWriteForbidden on relation bound col
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2255:3-2255:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2289:5-2289:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2289:5-2289:22@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2219:5-2219:22@fluxionlab/axiom
+   SOFT-FAIL other-error src/runtime/v2_properties_and_routing_test.mbt:2253:10-2253:79@fluxionlab/axiom expected DerivedFieldWriteForbidden on relation bound col
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2255:3-2255:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2289:5-2289:22@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:2289:5-2289:22@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   SOFT-FAIL true src/v2_patch_and_rsm_contracts_test.mbt:468:3-468:28@fluxionlab/axiom
+   SOFT-FAIL true src/v2_patch_and_rsm_contracts_test.mbt:493:3-493:29@fluxionlab/axiom
+   SOFT-FAIL true src/v2_patch_and_rsm_contracts_test.mbt:468:3-468:28@fluxionlab/axiom
+   SOFT-FAIL true src/v2_patch_and_rsm_contracts_test.mbt:493:3-493:29@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+## variant app-guard-off on 7a0a07e
+  edit src/runtime/controller.mbt: 7 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant tw-no-propagate on 7a0a07e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=255
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:666:3-666:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:667:3-670:4@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:671:3-671:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:732:3-732:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:733:3-733:72@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:739:3-739:40@fluxionlab/axiom
+   PanicError
+   Error: failed to run test for target Native
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2193:3-2193:75@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2194:3-2194:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2195:3-2195:73@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2236:3-2236:78@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2193:3-2193:75@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2194:3-2194:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2195:3-2195:73@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2236:3-2236:78@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant tw-no-before-commit on 7a0a07e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=255
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:739:3-739:40@fluxionlab/axiom
+   PanicError
+   Error: failed to run test for target Native
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant rsm-initial-off on 7a0a07e
+  edit src/runtime/rsm_init.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant bound-col-not-null on 7a0a07e
+  edit src/storage/table_map.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2294 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2301 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant guard-no-inline-fk on 7a0a07e
+  edit src/runtime/protocol.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1743:3-1743:66@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1744:3-1744:66@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1745:3-1745:67@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1746:3-1746:78@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1747:3-1747:77@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1748:3-1748:77@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1783:3-1783:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1809:3-1809:28@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1831:3-1831:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1853:3-1853:24@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant guard-no-merged-member on 7a0a07e
+  edit src/runtime/protocol.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1747:3-1747:77@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1748:3-1748:77@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/v2_properties_and_routing_test.mbt:1879:5-1879:29@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant guard-overblock on 7a0a07e
+  edit src/runtime/protocol.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=2
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:1871:9-1871:39@fluxionlab/axiom
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1639 ("External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbi
+   Total tests: 1, passed: 0, failed: 1.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant initial-state-both-off on 7a0a07e
+  edit src/runtime/rsm_init.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=255
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:666:3-666:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:667:3-670:4@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:671:3-671:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:672:3-672:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:732:3-732:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:733:3-733:72@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:739:3-739:40@fluxionlab/axiom
+   PanicError
+   Error: failed to run test for target Native
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=0
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2193:3-2193:75@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2194:3-2194:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2195:3-2195:73@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2236:3-2236:78@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=0
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2193:3-2193:75@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2194:3-2194:76@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2195:3-2195:73@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/v2_properties_and_routing_test.mbt:2236:3-2236:78@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   SOFT-FAIL eq src/v2_patch_and_rsm_contracts_test.mbt:550:3-550:76@fluxionlab/axiom
+   SOFT-FAIL eq src/v2_patch_and_rsm_contracts_test.mbt:550:3-550:76@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+## variant not-null-relation-only on 7a0a07e
+  edit src/storage/table_map.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2294 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2301 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+## variant not-null-merged-only on 7a0a07e
+  edit src/storage/table_map.mbt: 1 site(s)
+  soft assertions in C2-53 (lines 247-824): 38
+  soft assertions in C2-55 (lines 1639-1891): 26
+  soft assertions in C2-56 (lines 1952-2291): 25
+  soft fail() in src/runtime/v2_properties_and_routing_test.mbt: 9
+  soft assertions in C2-64 (lines 20-670): 16
+  soft fail() in src/v2_patch_and_rsm_contracts_test.mbt: 0
+-- [Properties + RecordPatch full pipeline*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant A*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- [External ComputationBinding Invariant C (SQLite)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2294 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [External ComputationBinding Invariant C (PostgreSQL)*] exit=2
+   [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2301 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 1, passed: 0, failed: 1.
+-- [patch_eval_div_mod_zero_parity*] exit=0
+   Total tests: 1, passed: 1, failed: 0.

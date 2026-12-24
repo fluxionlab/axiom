@@ -1,0 +1,137 @@
+## commit
+$ git rev-parse --short HEAD; git diff --stat 49bba66 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-49bba66-done
+2997531
+src-diff-vs-49bba66-done
+[exit 0]
+
+## (0) handle base set on 0a81e35: the types in the three signatures
+$ cd /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.zZ6fESG9Su && python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | grep -nxE 'ExternalBlobReadError|ExternalBlobDescriptor|StorageError|Bytes|String|Controller|ERStorage' || echo none
+40:ERStorage
+[exit 0]
+
+## (1) HX-128-HX-130: the .mbti lines naming the three symbols
+$ grep -nE 'ExternalBlobReadError|read_external_blob' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+[exit 0]
+
+$ awk '/^pub\(all\) suberror ExternalBlobReadError \{/,/^}/' src/storage/pkg.generated.mbti
+pub(all) suberror ExternalBlobReadError {
+  NotFound(uri~ : String)
+  Store(StorageError)
+}
+[exit 0]
+
+## (2) HX-129, HX-130: method bodies, and every call in them that could write or mint
+$ awk '/^pub async fn ERStorage::read_external_blob\(/,/^}/{print FNR": "$0}' src/storage/blob_store.mbt
+511: pub async fn ERStorage::read_external_blob(
+512:   self : ERStorage,
+513:   descriptor : ExternalBlobDescriptor,
+514: ) -> Bytes raise ExternalBlobReadError {
+515:   match self.blob_store {
+516:     None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+517:     Some(store) => {
+518:       let found = store.get(descriptor.uri) catch {
+519:         err => raise ExternalBlobReadError::Store(err)
+520:       }
+521:       match found {
+522:         Some(bytes) => bytes
+523:         None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+524:       }
+525:     }
+526:   }
+527: }
+[exit 0]
+
+$ awk '/^pub async fn Controller::read_external_blob\(/,/^}/{print FNR": "$0}' src/runtime/controller.mbt
+1189: pub async fn Controller::read_external_blob(
+1190:   self : Controller,
+1191:   descriptor : @storage.ExternalBlobDescriptor,
+1192: ) -> Bytes raise @storage.ExternalBlobReadError {
+1193:   self.storage.read_external_blob(descriptor)
+1194: }
+[exit 0]
+
+$ { awk '/^pub async fn ERStorage::read_external_blob\(/,/^}/' src/storage/blob_store.mbt; awk '/^pub async fn Controller::read_external_blob\(/,/^}/' src/runtime/controller.mbt; } | grep -nE '\.put\(|\.delete\(|\.execute\(|\.query\(|_in_tx\(|Cap::mint|Scheduler|active_owner|ComputationHandle|ComputationOutput' || echo none
+none
+[exit 0]
+
+$ git grep -n -E 'read_external_blob\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:1189:pub async fn Controller::read_external_blob(
+HEAD:src/runtime/controller.mbt:1193:  self.storage.read_external_blob(descriptor)
+HEAD:src/storage/blob_store.mbt:511:pub async fn ERStorage::read_external_blob(
+[exit 0]
+
+## (3) HX-131: ManagedRuntime::settle_external_process
+$ grep -nE 'ManagedRuntime::settle_external_process|^pub async fn settle_external_process' src/pkg.generated.mbti
+194:pub async fn settle_external_process(@runtime.Controller, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+246:pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+[exit 0]
+
+$ awk '/^pub async fn ManagedRuntime::settle_external_process\(/,/^}/{print FNR": "$0}' src/facade.mbt
+1007: pub async fn ManagedRuntime::settle_external_process(
+1008:   self : ManagedRuntime,
+1009:   process_name : String,
+1010:   record_id : String,
+1011:   attempt_fence : Int64,
+1012:   outcome : ExternalProcessOutcome,
+1013:   now_ms~ : Int64? = None,
+1014:   options~ : DispatchOptions = DispatchOptions::default(),
+1015:   max_chain_depth~ : Int32 = 8,
+1016: ) -> SettleOutcome raise AsyncError {
+1017:   settle_external_process(
+1018:     self.controller,
+1019:     process_name,
+1020:     record_id,
+1021:     attempt_fence,
+1022:     outcome,
+1023:     now_ms~,
+1024:     options~,
+1025:     max_chain_depth~,
+1026:   )
+1027: }
+[exit 0]
+
+$ grep -nE '^using|^pub using|settle_external_process' src/facade.mbt | sed -n '1,20p'
+7:pub using @core {
+140:pub using @driver {
+163:pub using @storage {
+274:pub using @runtime {
+365:pub using @computations {
+428:pub using @async_computations {
+470:  settle_external_process,
+475:pub using @migration {
+1007:pub async fn ManagedRuntime::settle_external_process(
+1017:  settle_external_process(
+[exit 0]
+
+$ grep -E '^\| TR-019 \|' docs/write-surface-closure/population.md | cut -d'|' -f2-6
+ TR-019 | (i) | `settle_external_process` | `src/async_computations/external_process.mbt:1966` | 经调用；trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+4)；根门面重导出（src/facade.mbt:428） 
+[exit 0]
+
+$ grep -E '^\| `TR-019` \|' docs/write-surface-closure/population.md
+| `TR-019` | 未锁定 | 暂定 | 规则 C7 | 由声明驱动的框架写 | M-04 末 | 规则 U6 |
+[exit 0]
+
+$ grep -cE 'ManagedRuntime::settle_external_process' docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv; echo grep-count-done
+docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv:0
+docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv:0
+grep-count-done
+[exit 0]
+
+$ grep -nE '1017|one population member missing' docs/write-surface-closure/evidence/cycle-33/review-c32/03-using-call-census.txt
+13:src/facade.mbt:1017 calls settle_external_process | enclosing 1007: pub async fn ManagedRuntime::settle_external_process( | edges at this call site: 0 | population rows whose symbol is `settle_external_process`: 1
+27:src/facade.mbt:1017 calls settle_external_process | enclosing 1007: pub async fn ManagedRuntime::settle_external_process( | edges at this call site: 0 | population rows whose symbol is `settle_external_process`: 1
+70:- 1017: enclosing ManagedRuntime::settle_external_process (public; src/pkg.generated.mbti:248 on 0a81e35, :246 on HEAD) calls TR-019 settle_external_process, which reaches the sink set. It is in no row of population.md or population-additions.md: one population member missing.
+[exit 0]
+
+## (4) contract 1 B (5) name lookup (the name part of evidence/cycle-28/lane-a/06-new-pub-lines.sh) on the four names
+$ P=docs/write-surface-closure/population.md; A=docs/write-surface-closure/population-additions.md; for n in ExternalBlobReadError ERStorage::read_external_blob Controller::read_external_blob ManagedRuntime::settle_external_process; do r=$(cat $P $A | grep -E '^\| [A-Z]{2}-[0-9]+ ' | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "$n ${r:-MISSING}"; done
+ExternalBlobReadError HX-128
+ERStorage::read_external_blob HX-129
+Controller::read_external_blob HX-130
+ManagedRuntime::settle_external_process HX-131
+[exit 0]
+

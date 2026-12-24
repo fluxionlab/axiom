@@ -1,0 +1,57 @@
+== none
+-- native
+Total tests: 11, passed: 11, failed: 0.
+-- js
+Total tests: 11, passed: 11, failed: 0.
+-- wasm-gc
+Total tests: 11, passed: 11, failed: 0.
+== P3 a producer is the consumer when the texts are the same
+-- native
+("a cycle of two columns of one record through a view is refused whatever id its computation has") failed
+Total tests: 11, passed: 10, failed: 1.
+-- js
+("a cycle of two columns of one record through a view is refused whatever id its computation has") failed
+Total tests: 11, passed: 10, failed: 1.
+-- wasm-gc
+("a cycle of two columns of one record through a view is refused whatever id its computation has") failed
+Total tests: 11, passed: 10, failed: 1.
+== P4 the order shows entity views only by name
+-- native
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+-- js
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+-- wasm-gc
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+== P4 the order shows relation views only by name
+-- native
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+-- js
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+-- wasm-gc
+("the order of a plan shows each view and each computation once, a view behind what writes its base") failed
+Total tests: 11, passed: 10, failed: 1.
+== A4 only next to each other in the list
+-- native
+("two bindings by one computation id are found wherever they stand among others") failed
+Total tests: 11, passed: 10, failed: 1.
+-- js
+("two bindings by one computation id are found wherever they stand among others") failed
+Total tests: 11, passed: 10, failed: 1.
+-- wasm-gc
+("two bindings by one computation id are found wherever they stand among others") failed
+Total tests: 11, passed: 10, failed: 1.
+== A6 columns of a relation are left out
+-- native
+("the default id of a column of a relation is taken as well") failed
+Total tests: 11, passed: 10, failed: 1.
+-- js
+("the default id of a column of a relation is taken as well") failed
+Total tests: 11, passed: 10, failed: 1.
+-- wasm-gc
+("the default id of a column of a relation is taken as well") failed
+Total tests: 11, passed: 10, failed: 1.

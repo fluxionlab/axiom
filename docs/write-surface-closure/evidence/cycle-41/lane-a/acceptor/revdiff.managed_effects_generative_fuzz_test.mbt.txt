@@ -1,0 +1,137 @@
+@@ -590,0 +591,19 @@
++/// Copies the SLA columns an interaction payload carries into `patch`: the fence
++/// when present, and the due time (null when absent).
++fn mf_patch_sla_from_payload(
++  patch : Map[String, @driver.SqlValue],
++  payload_obj : Map[String, Json],
++) -> Unit {
++  match payload_obj.get("sla_fence") {
++    Some(Json::Number(n, ..)) =>
++      patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
++    _ => ()
++  }
++  match payload_obj.get("sla_due_at") {
++    Some(Json::Number(n, ..)) =>
++      patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
++    _ => patch.set("sla_due_at", @driver.SqlValue::Null)
++  }
++}
++
++///|
+@@ -656,0 +676,22 @@
++  }
++  // The SLA columns are owned by this state machine (its spec declares them in
++  // `owned_properties`), so the SLA update is applied here, in the state the job
++  // is in, without a transition.
++  if iname == "UpdateFuzzJobSla" {
++    let sla_patch : Map[String, @driver.SqlValue] = Map([])
++    mf_patch_sla_from_payload(sla_patch, payload_obj)
++    let sla_events : Array[@storage.RecordMutationEvent] = []
++    return match
++      ctx.compare_and_set_owned(
++        "FuzzJob",
++        rid,
++        sla_patch,
++        sla_events,
++        expected_state=Some(
++          (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
++        ),
++      ) {
++      @storage.CasUpdateOutcome::Applied(_) =>
++        @runtime.ComputationOutput::Mutations(sla_events)
++      _ => @runtime.ComputationOutput::Skip
++    }
+@@ -686,0 +728,8 @@
++    // The interaction event stores its payload with `@secret` columns removed, so the
++    // secret travels as a tag, as for `RetryFuzzJob` below.
++    match payload_obj.get("secret_tag") {
++      Some(Json::String(tag)) =>
++        patch.set("secret_token", @driver.SqlValue::Text("tok-sec-" + tag))
++      _ => patch.set("secret_token", @driver.SqlValue::Text(""))
++    }
++    mf_patch_sla_from_payload(patch, payload_obj)
+@@ -688,0 +738,7 @@
++    patch.set("secret_token", @driver.SqlValue::Text("rollback-secret-" + rid))
++    patch.set("sla_fence", @driver.SqlValue::Int(1L))
++    match payload_obj.get("sla_due_at") {
++      Some(Json::Number(n, ..)) =>
++        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
++      _ => patch.set("sla_due_at", @driver.SqlValue::Int(200_000L))
++    }
+@@ -695,10 +751 @@
+-    match payload_obj.get("sla_fence") {
+-      Some(Json::Number(n, ..)) =>
+-        patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
+-      _ => ()
+-    }
+-    match payload_obj.get("sla_due_at") {
+-      Some(Json::Number(n, ..)) =>
+-        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
+-      _ => patch.set("sla_due_at", @driver.SqlValue::Null)
+-    }
++    mf_patch_sla_from_payload(patch, payload_obj)
+@@ -957,0 +1005 @@
++    owned_properties=["held_credits", "sla_fence", "sla_due_at", "secret_token"],
+@@ -2411,12 +2458,0 @@
+-    }
+-    let secret_token = match ictx.payload.get("secret_token") {
+-      Some(@driver.SqlValue::Text(s)) => s
+-      _ => ""
+-    }
+-    let sla_due_val = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
+-      _ => @driver.SqlValue::Null
+-    }
+-    let sla_fence = match ictx.payload.get("sla_fence") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 0L
+@@ -2430,3 +2465,0 @@
+-        ("secret_token", @driver.SqlValue::Text(secret_token)),
+-        ("sla_due_at", sla_due_val),
+-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
+@@ -2448,4 +2480,0 @@
+-    let due_ms = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 200_000L
+-    }
+@@ -2458,3 +2486,0 @@
+-        ("secret_token", @driver.SqlValue::Text("rollback-secret-" + id)),
+-        ("sla_due_at", @driver.SqlValue::Int(due_ms)),
+-        ("sla_fence", @driver.SqlValue::Int(1L)),
+@@ -2479,22 +2505,2 @@
+-  controller.register_action("UpdateFuzzJobSla", async fn(actx, ictx) {
+-    let id = match ictx.payload.get("id") {
+-      Some(@driver.SqlValue::Text(s)) => s
+-      _ => ""
+-    }
+-    let sla_due_val = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
+-      _ => @driver.SqlValue::Null
+-    }
+-    let sla_fence = match ictx.payload.get("sla_fence") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 0L
+-    }
+-    let _ = actx.update_fact(
+-      "FuzzJob",
+-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+-      Map([
+-        ("sla_due_at", sla_due_val),
+-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
+-      ]),
+-    )
+-  })
++  // The SLA columns are owned by `FuzzJobRsmHandle`, which applies the update.
++  controller.register_action("UpdateFuzzJobSla", fn(_actx, _ictx) { () })
+@@ -2975,6 +2981,2 @@
+-      let sec = "tok-sec-" +
+-        seed.to_string() +
+-        "-" +
+-        jid +
+-        "-s" +
+-        step.to_string()
++      let sec_tag = seed.to_string() + "-" + jid + "-s" + step.to_string()
++      let sec = "tok-sec-" + sec_tag
+@@ -2994 +2996 @@
+-        ("secret_token", @driver.SqlValue::Text(sec)),
++        ("secret_tag", @driver.SqlValue::Text(sec_tag)),

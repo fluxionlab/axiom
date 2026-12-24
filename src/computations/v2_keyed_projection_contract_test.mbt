@@ -371,17 +371,19 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   @computations.register_builtin_computations_on_controller(ctrl_missing_cb)
   let missing_err : @runtime.RuntimeError? = try {
     ctrl_missing_cb.setup()
-    let _ = ctrl_missing_cb.create_fact(
-      "KpOrderLine",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("sku", @driver.SqlValue::Text("A")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("label", @driver.SqlValue::Text("x")),
-        ("unit_price", kp_dec_sql("1.000000")),
-        ("priority", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = ctrl_missing_cb
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "KpOrderLine",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("sku", @driver.SqlValue::Text("A")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("label", @driver.SqlValue::Text("x")),
+          ("unit_price", kp_dec_sql("1.000000")),
+          ("priority", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     None
   } catch {
     err => Some(err)
@@ -421,17 +423,19 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   )
   ctrl_bad.setup()
   let null_key_err : @runtime.RuntimeError? = try {
-    let _ = ctrl_bad.create_fact(
-      "KpOrderLine",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("sku", @driver.SqlValue::Text("A")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("label", @driver.SqlValue::Text("x")),
-        ("unit_price", kp_dec_sql("1.000000")),
-        ("priority", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = ctrl_bad
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "KpOrderLine",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("sku", @driver.SqlValue::Text("A")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("label", @driver.SqlValue::Text("x")),
+          ("unit_price", kp_dec_sql("1.000000")),
+          ("priority", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     None
   } catch {
     err => Some(err)
@@ -463,17 +467,19 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   )
   ctrl_wrong.setup()
   let wrong_err : @runtime.RuntimeError? = try {
-    let _ = ctrl_wrong.create_fact(
-      "KpOrderLine",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("sku", @driver.SqlValue::Text("A")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("label", @driver.SqlValue::Text("x")),
-        ("unit_price", kp_dec_sql("1.000000")),
-        ("priority", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let _ = ctrl_wrong
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "KpOrderLine",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("sku", @driver.SqlValue::Text("A")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("label", @driver.SqlValue::Text("x")),
+          ("unit_price", kp_dec_sql("1.000000")),
+          ("priority", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     None
   } catch {
     err => Some(err)
@@ -500,8 +506,13 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
     bad_target_handle : &@runtime.ComputationHandle)
   let unsup_err : Error? = try {
     let st = @storage.ERStorage::new(schema, @driver.Dialect::Sqlite)
-    let _ = @driver.with_transaction(raw, async fn(tx) {
-      let ctx = @runtime.ComputationContext::new(storage=st, tx~, now_ms=1000L)
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), raw, async fn(tx) {
+      let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage=st,
+        tx~,
+        now_ms=1000L,
+      )
       let _ = bad_h.compute_full(ctx, None)
     })
     None
@@ -538,18 +549,20 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
     callbacks=Some(cbs),
   )
   ctrl_race.setup()
-  let _ = ctrl_race.create_fact(
-    "KpOrderLine",
-    Map([
-      ("id", @driver.SqlValue::Text("r1")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("sku", @driver.SqlValue::Text("RACE-OK")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("label", @driver.SqlValue::Text("Recovered")),
-      ("unit_price", kp_dec_sql("42.000000")),
-      ("priority", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl_race
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpOrderLine",
+      Map([
+        ("id", @driver.SqlValue::Text("r1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("sku", @driver.SqlValue::Text("RACE-OK")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("label", @driver.SqlValue::Text("Recovered")),
+        ("unit_price", kp_dec_sql("42.000000")),
+        ("priority", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   assert_eq(injected_count.val, 2)
   assert_eq(ctrl_race.find_records("KpCatalogSlot").length(), 1)
 
@@ -558,30 +571,36 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   remaining_faults.val = 5
   injected_count.val = 0
   let escalated_err : Error? = try {
-    let _ = @driver.with_transaction(race_drv, async fn(tx) {
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), race_drv, async fn(
+      tx,
+    ) {
       let ctx = @runtime.ComputationContext::new(
-        storage=ctrl_race.storage,
+        @kernel.Cap::mint(),
+        storage=ctrl_race.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=2000L,
-        active_owner=Some(h_bind.target()),
+        active_owner=Some(@runtime.ComputationOwner::of_handle(h_bind)),
       )
       let evs : Array[@storage.RecordMutationEvent] = []
-      let rec = ctrl_race.storage.create_in_tx(
-        tx,
-        "KpOrderLine",
-        Map([
-          ("id", @driver.SqlValue::Text("r2")),
-          ("tenant_id", @driver.SqlValue::Text("t1")),
-          ("sku", @driver.SqlValue::Text("RACE-EXHAUST")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("label", @driver.SqlValue::Text("Fail")),
-          ("unit_price", kp_dec_sql("1.000000")),
-          ("priority", @driver.SqlValue::Int(1L)),
-        ]),
-        evs,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let rec = ctrl_race
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "KpOrderLine",
+          Map([
+            ("id", @driver.SqlValue::Text("r2")),
+            ("tenant_id", @driver.SqlValue::Text("t1")),
+            ("sku", @driver.SqlValue::Text("RACE-EXHAUST")),
+            ("status", @driver.SqlValue::Text("active")),
+            ("label", @driver.SqlValue::Text("Fail")),
+            ("unit_price", kp_dec_sql("1.000000")),
+            ("priority", @driver.SqlValue::Int(1L)),
+          ]),
+          evs,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       ignore(rec)
       let _ = h_bind.compute_incremental(ctx, evs[0], None, None)
     })
@@ -624,22 +643,28 @@ async fn run_v2_kp_entity_spy_contract(
   )
   ctrl.setup()
 
-  let slot_tbl = ctrl.storage.table_map.get_entity("KpCatalogSlot").unwrap().table_name
+  let slot_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("KpCatalogSlot")
+    .unwrap().table_name
 
   // 1. Non-matching source (`status = "draft"`) -> 0 target table SQL
   spy.reset()
-  let o_draft = ctrl.create_fact(
-    "KpOrderLine",
-    Map([
-      ("id", @driver.SqlValue::Text("o0")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("label", @driver.SqlValue::Text("Draft")),
-      ("unit_price", kp_dec_sql("10.000000")),
-      ("priority", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let o_draft = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpOrderLine",
+      Map([
+        ("id", @driver.SqlValue::Text("o0")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("label", @driver.SqlValue::Text("Draft")),
+        ("unit_price", kp_dec_sql("10.000000")),
+        ("priority", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 0)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
@@ -647,19 +672,21 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 2. First matching source -> INSERT new natural key, capture stable PK id_0
   spy.reset()
-  let o1 = ctrl.create_fact(
-    "KpOrderLine",
-    Map([
-      ("id", @driver.SqlValue::Text("o1")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("label", @driver.SqlValue::Text("Alpha")),
-      ("unit_price", kp_dec_sql("123456789012.345678")),
-      ("priority", @driver.SqlValue::Int(10L)),
-      ("internal_note", @driver.SqlValue::Text("n1")),
-    ]),
-  )
+  let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpOrderLine",
+      Map([
+        ("id", @driver.SqlValue::Text("o1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("label", @driver.SqlValue::Text("Alpha")),
+        ("unit_price", kp_dec_sql("123456789012.345678")),
+        ("priority", @driver.SqlValue::Int(10L)),
+        ("internal_note", @driver.SqlValue::Text("n1")),
+      ]),
+    )
   assert_eq(spy.count_inserts_on(slot_tbl), 1)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   let slots_1 = ctrl.find_records("KpCatalogSlot")
@@ -675,11 +702,13 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 3. Updating unwatched column (`internal_note`) -> 4D routing prunes with 0 target SQL!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
-    Map([("internal_note", @driver.SqlValue::Text("n2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
+      Map([("internal_note", @driver.SqlValue::Text("n2"))]),
+    )
   assert_eq(spy.count_selects_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 0)
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
@@ -687,25 +716,29 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 4. Updating watched column to identical projected value -> 0 UPDATE / 0 INSERT / 0 DELETE
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
-    Map([("label", @driver.SqlValue::Text("Alpha"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
+      Map([("label", @driver.SqlValue::Text("Alpha"))]),
+    )
   assert_eq(spy.count_updates_on(slot_tbl), 0)
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
 
   // 5. In-place Decimal(18, 6) content update (ULP precision beyond float64) -> PK id strictly stable!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
-    Map([
-      ("label", @driver.SqlValue::Text("Alpha-v2")),
-      ("unit_price", kp_dec_sql("123456789012.345679")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
+      Map([
+        ("label", @driver.SqlValue::Text("Alpha-v2")),
+        ("unit_price", kp_dec_sql("123456789012.345679")),
+      ]),
+    )
   assert_eq(spy.count_updates_on(slot_tbl), 1)
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
@@ -725,18 +758,20 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 6. Same-table sibling fan-in (`o2` > `o1` by id): in-place update preserving PK id_0
   spy.reset()
-  let o2 = ctrl.create_fact(
-    "KpOrderLine",
-    Map([
-      ("id", @driver.SqlValue::Text("o2")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("label", @driver.SqlValue::Text("Beta")),
-      ("unit_price", kp_dec_sql("200.500000")),
-      ("priority", @driver.SqlValue::Int(20L)),
-    ]),
-  )
+  let o2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpOrderLine",
+      Map([
+        ("id", @driver.SqlValue::Text("o2")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("label", @driver.SqlValue::Text("Beta")),
+        ("unit_price", kp_dec_sql("200.500000")),
+        ("priority", @driver.SqlValue::Int(20L)),
+      ]),
+    )
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 1)
@@ -752,10 +787,12 @@ async fn run_v2_kp_entity_spy_contract(
   //    MUST emit strictly 0 DELETE on KpCatalogSlot, lock FOR UPDATE on PG, preserve PK id_0,
   //    and refresh in place back to `o1`'s fields!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 1)
   if is_pg {
@@ -774,17 +811,19 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 8. Cross-source multi-source fan-in (`KpManualAdj` has higher source precedence than `KpOrderLine`):
   spy.reset()
-  let m1 = ctrl.create_fact(
-    "KpManualAdj",
-    Map([
-      ("id", @driver.SqlValue::Text("m1")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("label", @driver.SqlValue::Text("ManualOverride")),
-      ("unit_price", kp_dec_sql("999.123456")),
-      ("priority", @driver.SqlValue::Int(99L)),
-    ]),
-  )
+  let m1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpManualAdj",
+      Map([
+        ("id", @driver.SqlValue::Text("m1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("label", @driver.SqlValue::Text("ManualOverride")),
+        ("unit_price", kp_dec_sql("999.123456")),
+        ("priority", @driver.SqlValue::Int(99L)),
+      ]),
+    )
   assert_eq(spy.count_inserts_on(slot_tbl), 0)
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 1)
@@ -803,10 +842,12 @@ async fn run_v2_kp_entity_spy_contract(
   // 9. Delete lower-precedence source `o1` while `m1` still backs `(t1, SKU-1)`:
   //    Strictly 0 DELETE and 0 UPDATE (fields already match `m1`), PK id_0 preserved!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 0)
   if is_pg {
@@ -822,11 +863,13 @@ async fn run_v2_kp_entity_spy_contract(
 
   // 10. Activate `o_draft` -> `o_draft` joins `(t1, SKU-1)` behind `m1` (does NOT clobber `m1`!)
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
-    Map([("status", @driver.SqlValue::Text("active"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
+      Map([("status", @driver.SqlValue::Text("active"))]),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 0)
   let slots_7 = ctrl.find_records("KpCatalogSlot")
@@ -840,10 +883,12 @@ async fn run_v2_kp_entity_spy_contract(
   // 11. Delete `m1` while `o_draft` is still active -> 0 DELETE, PK id_0 preserved,
   //     refreshes in place to `o_draft`'s values!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpManualAdj",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(m1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpManualAdj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(m1.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 0)
   assert_eq(spy.count_updates_on(slot_tbl), 1)
   if is_pg {
@@ -859,11 +904,13 @@ async fn run_v2_kp_entity_spy_contract(
   )
 
   // 12. 1-to-many expansion + natural key migration + match_exp exit (multiplicity -> 0)
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
-    Map([("secondary_sku", @driver.SqlValue::Text("SKU-2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
+      Map([("secondary_sku", @driver.SqlValue::Text("SKU-2"))]),
+    )
   let slots_9 = ctrl.find_records("KpCatalogSlot")
   assert_eq(slots_9.length(), 2)
   let mut sku2_id = ""
@@ -879,11 +926,13 @@ async fn run_v2_kp_entity_spy_contract(
   // Migrate primary key `SKU-1 -> SKU-3` while keeping `secondary_sku = SKU-2`:
   // `SKU-1` deleted (multiplicity 0), `SKU-2` preserved with identical PK `sku2_id`, `SKU-3` inserted!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
-    Map([("sku", @driver.SqlValue::Text("SKU-3"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
+      Map([("sku", @driver.SqlValue::Text("SKU-3"))]),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 1)
   assert_eq(spy.count_inserts_on(slot_tbl), 1)
   let slots_10 = ctrl.find_records("KpCatalogSlot")
@@ -902,11 +951,13 @@ async fn run_v2_kp_entity_spy_contract(
 
   // Exit `match_exp` (`status = "cancelled"`) -> both `SKU-2` and `SKU-3` reach multiplicity 0 & deleted!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpOrderLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
-    Map([("status", @driver.SqlValue::Text("cancelled"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpOrderLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o_draft.id().unwrap())),
+      Map([("status", @driver.SqlValue::Text("cancelled"))]),
+    )
   assert_eq(spy.count_deletes_on(slot_tbl), 2)
   if is_pg {
     assert_true(spy.count_for_update_on(slot_tbl) >= 2)
@@ -1201,60 +1252,75 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   )
 
   // Pre-seed orphan row & base records before setup() to test orphan cleanup + setup() idempotency
-  ctrl.storage.setup(drv)
+  ctrl.storage(@kernel.Cap::mint()).setup(drv)
   let seed_ev : Array[@storage.RecordMutationEvent] = []
-  let _ = ctrl.storage.create(
-    drv,
-    "KpDerivedItem",
-    Map([
-      ("id", @driver.SqlValue::Text("orphan-row")),
-      ("org_id", @driver.SqlValue::Text("org-ghost")),
-      ("item_code", @driver.SqlValue::Text("GHOST")),
-      ("effective_price", kp_dec_sql("999.000000")),
-      ("score", @driver.SqlValue::Int(1L)),
-    ]),
-    seed_ev,
-  )
-  let _ = ctrl.storage.create(
-    drv,
-    "KpTaxConfig",
-    Map([
-      ("id", @driver.SqlValue::Text("tax1")),
-      ("tax_bps", @driver.SqlValue::Int(100L)),
-    ]),
-    seed_ev,
-  )
-  let _ = ctrl.storage.create(
-    drv,
-    "KpVendor",
-    Map([
-      ("id", @driver.SqlValue::Text("v1")),
-      ("vendor_name", @driver.SqlValue::Text("AcmeCorp")),
-    ]),
-    seed_ev,
-  )
-  let _ = ctrl.storage.create(
-    drv,
-    "KpOrg",
-    Map([
-      ("id", @driver.SqlValue::Text("org1")),
-      ("org_name", @driver.SqlValue::Text("OrgOne")),
-    ]),
-    seed_ev,
-  )
-  let _ = ctrl.storage.create(
-    drv,
-    "KpRawItem",
-    Map([
-      ("id", @driver.SqlValue::Text("ri1")),
-      ("org_id", @driver.SqlValue::Text("org1")),
-      ("item_code", @driver.SqlValue::Text("ITEM-A")),
-      ("vendor_id", @driver.SqlValue::Text("v1")),
-      ("base_price", kp_dec_sql("100.000000")),
-      ("score", @driver.SqlValue::Int(50L)),
-    ]),
-    seed_ev,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      drv,
+      "KpDerivedItem",
+      Map([
+        ("id", @driver.SqlValue::Text("orphan-row")),
+        ("org_id", @driver.SqlValue::Text("org-ghost")),
+        ("item_code", @driver.SqlValue::Text("GHOST")),
+        ("effective_price", kp_dec_sql("999.000000")),
+        ("score", @driver.SqlValue::Int(1L)),
+      ]),
+      seed_ev,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      drv,
+      "KpTaxConfig",
+      Map([
+        ("id", @driver.SqlValue::Text("tax1")),
+        ("tax_bps", @driver.SqlValue::Int(100L)),
+      ]),
+      seed_ev,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      drv,
+      "KpVendor",
+      Map([
+        ("id", @driver.SqlValue::Text("v1")),
+        ("vendor_name", @driver.SqlValue::Text("AcmeCorp")),
+      ]),
+      seed_ev,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      drv,
+      "KpOrg",
+      Map([
+        ("id", @driver.SqlValue::Text("org1")),
+        ("org_name", @driver.SqlValue::Text("OrgOne")),
+      ]),
+      seed_ev,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      drv,
+      "KpRawItem",
+      Map([
+        ("id", @driver.SqlValue::Text("ri1")),
+        ("org_id", @driver.SqlValue::Text("org1")),
+        ("item_code", @driver.SqlValue::Text("ITEM-A")),
+        ("vendor_id", @driver.SqlValue::Text("v1")),
+        ("base_price", kp_dec_sql("100.000000")),
+        ("score", @driver.SqlValue::Int(50L)),
+      ]),
+      seed_ev,
+    )
   ctrl.setup()
 
   // Orphan row cleaned up, valid row initialized, downstream Lookup & GroupBy populated!
@@ -1290,7 +1356,11 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   assert_eq(org_after_setup.get("max_score"), Some(@driver.SqlValue::Int(50L)))
 
   // Repeated setup() MUST be strictly idempotent: 0 writes on KpDerivedItem, PK id preserved!
-  let derived_tbl = ctrl.storage.table_map.get_entity("KpDerivedItem").unwrap().table_name
+  let derived_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("KpDerivedItem")
+    .unwrap().table_name
   spy.reset()
   ctrl.setup()
   assert_eq(spy.count_inserts_on(derived_tbl), 0)
@@ -1302,11 +1372,13 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // Mutate `data_deps` (`KpTaxConfig.tax_bps`: 100 -> 250 = +2.50): triggers FullRecompute,
   // updates in place preserving `item_pk_0` and cascades to downstream `KpOrg.total_weighted`!
-  let _ = ctrl.update_fact(
-    "KpTaxConfig",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tax1")),
-    Map([("tax_bps", @driver.SqlValue::Int(250L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpTaxConfig",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tax1")),
+      Map([("tax_bps", @driver.SqlValue::Int(250L))]),
+    )
   let items_after_tax = ctrl.find_records("KpDerivedItem")
   assert_eq(items_after_tax.length(), 1)
   assert_eq(items_after_tax[0].id().unwrap(), item_pk_0)
@@ -1335,17 +1407,19 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   )
 
   // Multiplicity > 0 sibling on KpRawItem + downstream cascade
-  let ri2 = ctrl.create_fact(
-    "KpRawItem",
-    Map([
-      ("id", @driver.SqlValue::Text("ri2")),
-      ("org_id", @driver.SqlValue::Text("org1")),
-      ("item_code", @driver.SqlValue::Text("ITEM-A")),
-      ("vendor_id", @driver.SqlValue::Null),
-      ("base_price", kp_dec_sql("200.000000")),
-      ("score", @driver.SqlValue::Int(80L)),
-    ]),
-  )
+  let ri2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpRawItem",
+      Map([
+        ("id", @driver.SqlValue::Text("ri2")),
+        ("org_id", @driver.SqlValue::Text("org1")),
+        ("item_code", @driver.SqlValue::Text("ITEM-A")),
+        ("vendor_id", @driver.SqlValue::Null),
+        ("base_price", kp_dec_sql("200.000000")),
+        ("score", @driver.SqlValue::Int(80L)),
+      ]),
+    )
   let items_sibling = ctrl.find_records("KpDerivedItem")
   assert_eq(items_sibling.length(), 1)
   assert_eq(items_sibling[0].id().unwrap(), item_pk_0)
@@ -1375,10 +1449,12 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // Delete `ri2`: multiplicity > 0 -> 0 DELETE, PK preserved, cascades back to `ri1` + `AcmeCorp`!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpRawItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ri2.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpRawItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ri2.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(derived_tbl), 0)
   let items_reverted = ctrl.find_records("KpDerivedItem")
   assert_eq(items_reverted.length(), 1)
@@ -1403,34 +1479,44 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // --- Relation target (`KpProjectMember` JoinTable) multi-source fan-in & link_id stability ---
   let rel_tbl = match
-    ctrl.storage.table_map.get_relation("KpProjectMember").unwrap().layout {
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_relation("KpProjectMember")
+    .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
     _ => fail("expected JoinTable layout for KpProjectMember")
   }
-  let _ = ctrl.create_fact(
-    "KpProject",
-    Map([
-      ("id", @driver.SqlValue::Text("p1")),
-      ("title", @driver.SqlValue::Text("Apollo")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KpMember",
-    Map([
-      ("id", @driver.SqlValue::Text("u1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-    ]),
-  )
-  let a1 = ctrl.create_fact(
-    "KpAssignment",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("project_id", @driver.SqlValue::Text("p1")),
-      ("member_id", @driver.SqlValue::Text("u1")),
-      ("role", @driver.SqlValue::Text("contributor")),
-      ("weight", kp_dec_sql("1.2500")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpProject",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("title", @driver.SqlValue::Text("Apollo")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpMember",
+      Map([
+        ("id", @driver.SqlValue::Text("u1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+      ]),
+    )
+  let a1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpAssignment",
+      Map([
+        ("id", @driver.SqlValue::Text("a1")),
+        ("project_id", @driver.SqlValue::Text("p1")),
+        ("member_id", @driver.SqlValue::Text("u1")),
+        ("role", @driver.SqlValue::Text("contributor")),
+        ("weight", kp_dec_sql("1.2500")),
+      ]),
+    )
   let links_1 = ctrl.find_relations("KpProjectMember")
   assert_eq(links_1.length(), 1)
   let link_id_0 = links_1[0].id().unwrap()
@@ -1438,16 +1524,18 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // Second source (`KpGrant`, higher precedence) fans into same `(p1, u1)` -> preserves `link_id_0`!
   spy.reset()
-  let g1 = ctrl.create_fact(
-    "KpGrant",
-    Map([
-      ("id", @driver.SqlValue::Text("g1")),
-      ("project_id", @driver.SqlValue::Text("p1")),
-      ("member_id", @driver.SqlValue::Text("u1")),
-      ("role", @driver.SqlValue::Text("owner")),
-      ("weight", kp_dec_sql("5.5000")),
-    ]),
-  )
+  let g1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpGrant",
+      Map([
+        ("id", @driver.SqlValue::Text("g1")),
+        ("project_id", @driver.SqlValue::Text("p1")),
+        ("member_id", @driver.SqlValue::Text("u1")),
+        ("role", @driver.SqlValue::Text("owner")),
+        ("weight", kp_dec_sql("5.5000")),
+      ]),
+    )
   assert_eq(spy.count_deletes_on(rel_tbl), 0)
   assert_eq(spy.count_inserts_on(rel_tbl), 0)
   assert_eq(spy.count_updates_on(rel_tbl), 1)
@@ -1465,10 +1553,12 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   // Delete `g1` while `a1` still backs `(p1, u1)` -> 0 DELETE, `link_id_0` strictly unchanged,
   // refreshes back to `contributor` / `1.2500`!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpGrant",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(g1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpGrant",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(g1.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(rel_tbl), 0)
   assert_eq(spy.count_updates_on(rel_tbl), 1)
   if is_pg {
@@ -1484,10 +1574,12 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // Delete last contributor `a1` -> multiplicity == 0 -> relation link deleted!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpAssignment",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpAssignment",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(rel_tbl), 1)
   assert_eq(ctrl.find_relations("KpProjectMember").length(), 0)
 }
@@ -1946,10 +2038,9 @@ async fn run_v2_kp_oracle_seed(
     "100000000001.123456", "100000000001.123457", "250.500001", "0.000001", "99999999999.999999",
   ]
   for tid in tenants {
-    let _ = ctrl.create_fact(
-      "OrKpTenant",
-      Map([("id", @driver.SqlValue::Text(tid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("OrKpTenant", Map([("id", @driver.SqlValue::Text(tid))]))
   }
 
   let src_a : Array[OracleKpSrcA] = []
@@ -1991,7 +2082,9 @@ async fn run_v2_kp_oracle_seed(
         ("unit_price", @driver.SqlValue::Decimal(pr)),
         ("priority", @driver.SqlValue::Int(prio)),
       ])
-      let _ = ctrl.create_fact("KpOrderLine", fields)
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("KpOrderLine", fields)
       src_a.push({
         id,
         tenant_id: tid,
@@ -2011,17 +2104,19 @@ async fn run_v2_kp_oracle_seed(
       let lbl = "LB_" + step.to_string()
       let pr = kp_dec(rng.pick(high_prec_prices))
       let prio = (rng.next_int(50) + 50).to_int64()
-      let _ = ctrl.create_fact(
-        "KpManualAdj",
-        Map([
-          ("id", @driver.SqlValue::Text(id)),
-          ("tenant_id", @driver.SqlValue::Text(tid)),
-          ("sku", @driver.SqlValue::Text(sku)),
-          ("label", @driver.SqlValue::Text(lbl)),
-          ("unit_price", @driver.SqlValue::Decimal(pr)),
-          ("priority", @driver.SqlValue::Int(prio)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "KpManualAdj",
+          Map([
+            ("id", @driver.SqlValue::Text(id)),
+            ("tenant_id", @driver.SqlValue::Text(tid)),
+            ("sku", @driver.SqlValue::Text(sku)),
+            ("label", @driver.SqlValue::Text(lbl)),
+            ("unit_price", @driver.SqlValue::Decimal(pr)),
+            ("priority", @driver.SqlValue::Int(prio)),
+          ]),
+        )
       src_b.push({
         id,
         tenant_id: tid,
@@ -2057,25 +2152,27 @@ async fn run_v2_kp_oracle_seed(
       let new_lbl = "LA_u" + step.to_string()
       let new_pr = kp_dec(rng.pick(high_prec_prices))
       let new_prio = (rng.next_int(50) + 1).to_int64()
-      let _ = ctrl.update_fact(
-        "KpOrderLine",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-        Map([
-          ("tenant_id", @driver.SqlValue::Text(new_tid)),
-          ("sku", @driver.SqlValue::Text(new_sku)),
-          (
-            "secondary_sku",
-            match new_sec {
-              Some(s) => @driver.SqlValue::Text(s)
-              None => @driver.SqlValue::Null
-            },
-          ),
-          ("status", @driver.SqlValue::Text(new_st)),
-          ("label", @driver.SqlValue::Text(new_lbl)),
-          ("unit_price", @driver.SqlValue::Decimal(new_pr)),
-          ("priority", @driver.SqlValue::Int(new_prio)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "KpOrderLine",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+          Map([
+            ("tenant_id", @driver.SqlValue::Text(new_tid)),
+            ("sku", @driver.SqlValue::Text(new_sku)),
+            (
+              "secondary_sku",
+              match new_sec {
+                Some(s) => @driver.SqlValue::Text(s)
+                None => @driver.SqlValue::Null
+              },
+            ),
+            ("status", @driver.SqlValue::Text(new_st)),
+            ("label", @driver.SqlValue::Text(new_lbl)),
+            ("unit_price", @driver.SqlValue::Decimal(new_pr)),
+            ("priority", @driver.SqlValue::Int(new_prio)),
+          ]),
+        )
       src_a[idx] = {
         id: cur.id,
         tenant_id: new_tid,
@@ -2109,17 +2206,19 @@ async fn run_v2_kp_oracle_seed(
       let new_lbl = "LB_u" + step.to_string()
       let new_pr = kp_dec(rng.pick(high_prec_prices))
       let new_prio = (rng.next_int(50) + 50).to_int64()
-      let _ = ctrl.update_fact(
-        "KpManualAdj",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-        Map([
-          ("tenant_id", @driver.SqlValue::Text(new_tid)),
-          ("sku", @driver.SqlValue::Text(new_sku)),
-          ("label", @driver.SqlValue::Text(new_lbl)),
-          ("unit_price", @driver.SqlValue::Decimal(new_pr)),
-          ("priority", @driver.SqlValue::Int(new_prio)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "KpManualAdj",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+          Map([
+            ("tenant_id", @driver.SqlValue::Text(new_tid)),
+            ("sku", @driver.SqlValue::Text(new_sku)),
+            ("label", @driver.SqlValue::Text(new_lbl)),
+            ("unit_price", @driver.SqlValue::Decimal(new_pr)),
+            ("priority", @driver.SqlValue::Int(new_prio)),
+          ]),
+        )
       src_b[idx] = {
         id: cur.id,
         tenant_id: new_tid,
@@ -2132,18 +2231,22 @@ async fn run_v2_kp_oracle_seed(
     } else if action == 8 && src_a.length() > 0 {
       let idx = rng.next_int(src_a.length())
       let removed = src_a.remove(idx)
-      let _ = ctrl.delete_fact(
-        "KpOrderLine",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "KpOrderLine",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
+        )
       op_log.push("deleteA(" + removed.id + ")")
     } else if src_b.length() > 0 {
       let idx = rng.next_int(src_b.length())
       let removed = src_b.remove(idx)
-      let _ = ctrl.delete_fact(
-        "KpManualAdj",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "KpManualAdj",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
+        )
       op_log.push("deleteB(" + removed.id + ")")
     }
 
@@ -2173,53 +2276,62 @@ async fn run_v2_kp_oracle_seed(
     fresh_ctrl,
     callbacks=Some(cbs),
   )
-  fresh_ctrl.storage.setup(fresh_drv)
+  fresh_ctrl.storage(@kernel.Cap::mint()).setup(fresh_drv)
   let evs : Array[@storage.RecordMutationEvent] = []
   for tid in tenants {
-    let _ = fresh_ctrl.storage.create(
-      fresh_drv,
-      "OrKpTenant",
-      Map([("id", @driver.SqlValue::Text(tid))]),
-      evs,
-    )
+    let _ = fresh_ctrl
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        fresh_drv,
+        "OrKpTenant",
+        Map([("id", @driver.SqlValue::Text(tid))]),
+        evs,
+      )
   }
   for a in src_a {
-    let _ = fresh_ctrl.storage.create(
-      fresh_drv,
-      "KpOrderLine",
-      Map([
-        ("id", @driver.SqlValue::Text(a.id)),
-        ("tenant_id", @driver.SqlValue::Text(a.tenant_id)),
-        ("sku", @driver.SqlValue::Text(a.sku)),
-        (
-          "secondary_sku",
-          match a.secondary_sku {
-            Some(s) => @driver.SqlValue::Text(s)
-            None => @driver.SqlValue::Null
-          },
-        ),
-        ("status", @driver.SqlValue::Text(a.status)),
-        ("label", @driver.SqlValue::Text(a.label)),
-        ("unit_price", @driver.SqlValue::Decimal(a.unit_price)),
-        ("priority", @driver.SqlValue::Int(a.priority)),
-      ]),
-      evs,
-    )
+    let _ = fresh_ctrl
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        fresh_drv,
+        "KpOrderLine",
+        Map([
+          ("id", @driver.SqlValue::Text(a.id)),
+          ("tenant_id", @driver.SqlValue::Text(a.tenant_id)),
+          ("sku", @driver.SqlValue::Text(a.sku)),
+          (
+            "secondary_sku",
+            match a.secondary_sku {
+              Some(s) => @driver.SqlValue::Text(s)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          ("status", @driver.SqlValue::Text(a.status)),
+          ("label", @driver.SqlValue::Text(a.label)),
+          ("unit_price", @driver.SqlValue::Decimal(a.unit_price)),
+          ("priority", @driver.SqlValue::Int(a.priority)),
+        ]),
+        evs,
+      )
   }
   for b in src_b {
-    let _ = fresh_ctrl.storage.create(
-      fresh_drv,
-      "KpManualAdj",
-      Map([
-        ("id", @driver.SqlValue::Text(b.id)),
-        ("tenant_id", @driver.SqlValue::Text(b.tenant_id)),
-        ("sku", @driver.SqlValue::Text(b.sku)),
-        ("label", @driver.SqlValue::Text(b.label)),
-        ("unit_price", @driver.SqlValue::Decimal(b.unit_price)),
-        ("priority", @driver.SqlValue::Int(b.priority)),
-      ]),
-      evs,
-    )
+    let _ = fresh_ctrl
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        fresh_drv,
+        "KpManualAdj",
+        Map([
+          ("id", @driver.SqlValue::Text(b.id)),
+          ("tenant_id", @driver.SqlValue::Text(b.tenant_id)),
+          ("sku", @driver.SqlValue::Text(b.sku)),
+          ("label", @driver.SqlValue::Text(b.label)),
+          ("unit_price", @driver.SqlValue::Decimal(b.unit_price)),
+          ("priority", @driver.SqlValue::Int(b.priority)),
+        ]),
+        evs,
+      )
   }
   fresh_ctrl.setup()
   let (final_slot_exp, final_tenant_exp) = eval_kp_oracle(tenants, src_a, src_b)
@@ -2269,33 +2381,36 @@ async test "v2 KeyedProjection: bad-truth injection self-check (multiplicity dro
   )
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "OrKpTenant",
-    Map([("id", @driver.SqlValue::Text("T1"))]),
-  )
-  let _ = ctrl.create_fact(
-    "KpOrderLine",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("tenant_id", @driver.SqlValue::Text("T1")),
-      ("sku", @driver.SqlValue::Text("K1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("label", @driver.SqlValue::Text("v1")),
-      ("unit_price", kp_dec_sql("100000000001.123457")),
-      ("priority", @driver.SqlValue::Int(10L)),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KpManualAdj",
-    Map([
-      ("id", @driver.SqlValue::Text("b1")),
-      ("tenant_id", @driver.SqlValue::Text("T1")),
-      ("sku", @driver.SqlValue::Text("K1")),
-      ("label", @driver.SqlValue::Text("m1")),
-      ("unit_price", kp_dec_sql("100000000001.123457")),
-      ("priority", @driver.SqlValue::Int(50L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("OrKpTenant", Map([("id", @driver.SqlValue::Text("T1"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpOrderLine",
+      Map([
+        ("id", @driver.SqlValue::Text("a1")),
+        ("tenant_id", @driver.SqlValue::Text("T1")),
+        ("sku", @driver.SqlValue::Text("K1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("label", @driver.SqlValue::Text("v1")),
+        ("unit_price", kp_dec_sql("100000000001.123457")),
+        ("priority", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpManualAdj",
+      Map([
+        ("id", @driver.SqlValue::Text("b1")),
+        ("tenant_id", @driver.SqlValue::Text("T1")),
+        ("sku", @driver.SqlValue::Text("K1")),
+        ("label", @driver.SqlValue::Text("m1")),
+        ("unit_price", kp_dec_sql("100000000001.123457")),
+        ("priority", @driver.SqlValue::Int(50L)),
+      ]),
+    )
   let src_a : Array[OracleKpSrcA] = [
     {
       id: "a1",
@@ -2628,33 +2743,43 @@ async fn run_v2_kp_adversarial_edge_cases(
   )
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "KpRefBadge",
-    Map([
-      ("id", @driver.SqlValue::Text("gold_src")),
-      ("badge_text", @driver.SqlValue::Text("GOLD_VIP")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KpRefBadge",
-    Map([
-      ("id", @driver.SqlValue::Text("silver_src")),
-      ("badge_text", @driver.SqlValue::Text("SILVER_STD")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpRefBadge",
+      Map([
+        ("id", @driver.SqlValue::Text("gold_src")),
+        ("badge_text", @driver.SqlValue::Text("GOLD_VIP")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpRefBadge",
+      Map([
+        ("id", @driver.SqlValue::Text("silver_src")),
+        ("badge_text", @driver.SqlValue::Text("SILVER_STD")),
+      ]),
+    )
 
   // 1. Multi-alias same-record handover (`gold -> silver`) + Decimal natural key (`"10.5"` vs `"10.50"`):
-  let tier_tbl = ctrl.storage.table_map.get_entity("KpTierView").unwrap().table_name
-  let it1 = ctrl.create_fact(
-    "KpTierItem",
-    Map([
-      ("id", @driver.SqlValue::Text("ti1")),
-      ("code", @driver.SqlValue::Text("C1")),
-      ("tier", @driver.SqlValue::Text("gold")),
-      ("price_band", kp_dec_sql("10.5")),
-      ("label", @driver.SqlValue::Text("one")),
-    ]),
-  )
+  let tier_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("KpTierView")
+    .unwrap().table_name
+  let it1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpTierItem",
+      Map([
+        ("id", @driver.SqlValue::Text("ti1")),
+        ("code", @driver.SqlValue::Text("C1")),
+        ("tier", @driver.SqlValue::Text("gold")),
+        ("price_band", kp_dec_sql("10.5")),
+        ("label", @driver.SqlValue::Text("one")),
+      ]),
+    )
   let tv_1 = ctrl.find_records("KpTierView")
   assert_eq(tv_1.length(), 1)
   let tv_pk_0 = tv_1[0].id().unwrap()
@@ -2664,14 +2789,16 @@ async fn run_v2_kp_adversarial_edge_cases(
   // Handover `ti1` from `gold` -> `silver` while keeping natural key `("C1", 10.50)`:
   // MUST emit strictly 0 DELETE and 0 INSERT, preserving `tv_pk_0`!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "KpTierItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it1.id().unwrap())),
-    Map([
-      ("tier", @driver.SqlValue::Text("silver")),
-      ("price_band", kp_dec_sql("10.50")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpTierItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it1.id().unwrap())),
+      Map([
+        ("tier", @driver.SqlValue::Text("silver")),
+        ("price_band", kp_dec_sql("10.50")),
+      ]),
+    )
   assert_eq(spy.count_deletes_on(tier_tbl), 0)
   assert_eq(spy.count_inserts_on(tier_tbl), 0)
   let tv_2 = ctrl.find_records("KpTierView")
@@ -2685,48 +2812,60 @@ async fn run_v2_kp_adversarial_edge_cases(
 
   // 2. Symmetric self-relation fan-in: `(u1, u2)` and `(u2, u1)` collide on same canonical natural key!
   let buddy_tbl = match
-    ctrl.storage.table_map.get_relation("KpBuddyLink").unwrap().layout {
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_relation("KpBuddyLink")
+    .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
     _ => fail("expected JoinTable for KpBuddyLink")
   }
-  let _ = ctrl.create_fact(
-    "KpPerson",
-    Map([
-      ("id", @driver.SqlValue::Text("u1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KpPerson",
-    Map([
-      ("id", @driver.SqlValue::Text("u2")),
-      ("name", @driver.SqlValue::Text("Bob")),
-    ]),
-  )
-  let b1 = ctrl.create_fact(
-    "KpBuddyEdgeSrc",
-    Map([
-      ("id", @driver.SqlValue::Text("be1")),
-      ("left_id", @driver.SqlValue::Text("u1")),
-      ("right_id", @driver.SqlValue::Text("u2")),
-      ("note", @driver.SqlValue::Text("from-left")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpPerson",
+      Map([
+        ("id", @driver.SqlValue::Text("u1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpPerson",
+      Map([
+        ("id", @driver.SqlValue::Text("u2")),
+        ("name", @driver.SqlValue::Text("Bob")),
+      ]),
+    )
+  let b1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpBuddyEdgeSrc",
+      Map([
+        ("id", @driver.SqlValue::Text("be1")),
+        ("left_id", @driver.SqlValue::Text("u1")),
+        ("right_id", @driver.SqlValue::Text("u2")),
+        ("note", @driver.SqlValue::Text("from-left")),
+      ]),
+    )
   let bl_1 = ctrl.find_relations("KpBuddyLink")
   assert_eq(bl_1.length(), 1)
   let bl_id_0 = bl_1[0].id().unwrap()
 
   // Reverse direction `(u2, u1)` fans into the SAME symmetric relation row!
   spy.reset()
-  let b2 = ctrl.create_fact(
-    "KpBuddyEdgeSrc",
-    Map([
-      ("id", @driver.SqlValue::Text("be2")),
-      ("left_id", @driver.SqlValue::Text("u2")),
-      ("right_id", @driver.SqlValue::Text("u1")),
-      ("note", @driver.SqlValue::Text("from-right")),
-    ]),
-  )
+  let b2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KpBuddyEdgeSrc",
+      Map([
+        ("id", @driver.SqlValue::Text("be2")),
+        ("left_id", @driver.SqlValue::Text("u2")),
+        ("right_id", @driver.SqlValue::Text("u1")),
+        ("note", @driver.SqlValue::Text("from-right")),
+      ]),
+    )
   assert_eq(spy.count_inserts_on(buddy_tbl), 0)
   assert_eq(spy.count_deletes_on(buddy_tbl), 0)
   let bl_2 = ctrl.find_relations("KpBuddyLink")
@@ -2736,28 +2875,34 @@ async fn run_v2_kp_adversarial_edge_cases(
 
   // Delete `b2`: multiplicity > 0 (`b1` survives) -> 0 DELETE, `bl_id_0` preserved!
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "KpBuddyEdgeSrc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b2.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpBuddyEdgeSrc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b2.id().unwrap())),
+    )
   assert_eq(spy.count_deletes_on(buddy_tbl), 0)
   let bl_3 = ctrl.find_relations("KpBuddyLink")
   assert_eq(bl_3.length(), 1)
   assert_eq(bl_3[0].id().unwrap(), bl_id_0)
   assert_eq(bl_3[0].get("note"), Some(@driver.SqlValue::Text("from-left")))
-  let _ = ctrl.delete_fact(
-    "KpBuddyEdgeSrc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KpBuddyEdgeSrc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b1.id().unwrap())),
+    )
   assert_eq(ctrl.find_relations("KpBuddyLink").length(), 0)
 
   // 3. Relation driving source with `source.name` / `target.name` hydration & endpoint update refresh
-  let _ = ctrl.create_relation(
-    "KpFollowRel",
-    "u1",
-    "u2",
-    properties=Map([("kind", @driver.SqlValue::Text("mentor"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "KpFollowRel",
+      "u1",
+      "u2",
+      properties=Map([("kind", @driver.SqlValue::Text("mentor"))]),
+    )
   let fs_1 = ctrl.find_records("KpFollowSummary")
   assert_eq(fs_1.length(), 1)
   let fs_pk_0 = fs_1[0].id().unwrap()
@@ -2766,11 +2911,13 @@ async fn run_v2_kp_adversarial_edge_cases(
     Some(@driver.SqlValue::Text("Alice:mentor:Bob")),
   )
   // Update endpoint entity `u2.name = "Bobby"` -> refreshes derived summary in place preserving `fs_pk_0`!
-  let _ = ctrl.update_fact(
-    "KpPerson",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u2")),
-    Map([("name", @driver.SqlValue::Text("Bobby"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KpPerson",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u2")),
+      Map([("name", @driver.SqlValue::Text("Bobby"))]),
+    )
   let fs_2 = ctrl.find_records("KpFollowSummary")
   assert_eq(fs_2.length(), 1)
   assert_eq(fs_2[0].id().unwrap(), fs_pk_0)

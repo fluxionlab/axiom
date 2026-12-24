@@ -1,0 +1,184 @@
+# bash docs/write-surface-closure/evidence/cycle-29/run.sh d8989bb $S/c29 (TMPDIR under $S), then: git diff --quiet -- docs/write-surface-closure/evidence/cycle-29; git status --short -- docs/write-surface-closure/evidence/cycle-29
+population d8989bb:docs/write-surface-closure/population.md: 416 rows; 附录 H entries 416
+normalise norm-full-d8989bb: mode=full, files rewritten=131, moon fmt exit=0
+normalise norm-full-0a81e35: mode=full, files rewritten=0, moon fmt exit=0
+premise tree 0a81e35: docs from d8989bb
+premise tree d8989bb-from-0a81e35: docs from d8989bb, src positions carried to the target in 14 files
+target: d8989bb; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 36, 重裁 380
+rows by the set of reason kinds:
+  36	-
+  3	differs
+  45	differs,premise-differs
+  1	differs,premise-unknown
+# second run on a fresh work directory, compared byte for byte with 01-carry/
+rows.tsv identical
+summary.txt identical
+premises.txt identical
+## n1-cited-declaration-body
+RESULT: as expected
+## n2-cited-declaration-body
+RESULT: as expected
+## n3-own-declaration-body
+RESULT: as expected
+## n4-row-cited-by-id
+RESULT: as expected
+## n5-cited-interface-item
+RESULT: as expected
+## n8-guard-cited-by-section
+RESULT: as expected
+## n9-helper-cited-by-section-and-cells
+RESULT: as expected
+## p1-positions-moved
+RESULT: as expected
+## p2-uncompared-declaration
+RESULT: as expected
+## n6-no-normalisation
+RESULT: as expected
+## n7-wrong-order
+RESULT: no independent expectation (see note)
+# --bases check on HX-001 (附录 H 裁定步: M-03 末)
+step given: M-03 末 -> 重裁 | premise-differs:C22[(viii)-4]
+step given: M-04 末 -> 重裁 | premise:M-03 末 ; premise-differs:C22[(viii)-4]
+# verdicts that differ between --bare-reading all (01-carry) and --bare-reading preceding
+< TR-002	沿用
+< TR-003	沿用
+> TR-002	重裁
+> TR-003	重裁
+< TR-098	沿用
+< TR-099	沿用
+> TR-098	重裁
+> TR-099	重裁
+< TR-102	沿用
+< TR-103	沿用
+< TR-104	沿用
+< TR-105	沿用
+< TR-106	沿用
+< TR-107	沿用
+< TR-108	沿用
+< TR-109	沿用
+< TR-110	沿用
+> TR-102	重裁
+> TR-103	重裁
+> TR-104	重裁
+> TR-105	重裁
+> TR-106	重裁
+> TR-107	重裁
+> TR-108	重裁
+> TR-109	重裁
+> TR-110	重裁
+< TR-133	沿用
+< TR-134	沿用
+> TR-133	重裁
+> TR-134	重裁
+< TR-136	沿用
+< TR-137	沿用
+< TR-138	沿用
+< TR-139	沿用
+> TR-136	重裁
+> TR-137	重裁
+> TR-138	重裁
+> TR-139	重裁
+< HX-056	沿用
+> HX-056	重裁
+# reasons under --bare-reading preceding for the rows that differ
+HX-056	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-002	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-003	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-098	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-099	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-102	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-103	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-104	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-105	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-106	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-107	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-108	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-109	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-110	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-133	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-134	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-136	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-137	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-138	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+TR-139	unresolved-sec:no interface item at src/pkg.generated.mbti:203 ; unresolved-sec:no interface item at src/pkg.generated.mbti:426
+  of which more than one names a declaration: 670
+bare `:line` in a section paragraph that names no file (not compared): 42
+bare `:line` with more than one candidate file: 799
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/README.mbt.md norm-full-d8989bb/src/README.mbt.md
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/async_computations/moon.pkg norm-full-d8989bb/src/async_computations/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/computations/moon.pkg norm-full-d8989bb/src/computations/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/driver/moon.pkg norm-full-d8989bb/src/driver/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/driver/pkg.generated.mbti norm-full-d8989bb/src/driver/pkg.generated.mbti
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/facade.mbt norm-full-d8989bb/src/facade.mbt
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/migration/moon.pkg norm-full-d8989bb/src/migration/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/moon.pkg norm-full-d8989bb/src/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/pkg.generated.mbti norm-full-d8989bb/src/pkg.generated.mbti
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/controller.mbt norm-full-d8989bb/src/runtime/controller.mbt
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/moon.pkg norm-full-d8989bb/src/runtime/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/pkg.generated.mbti norm-full-d8989bb/src/runtime/pkg.generated.mbti
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/storage/moon.pkg norm-full-d8989bb/src/storage/moon.pkg
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/storage/pkg.generated.mbti norm-full-d8989bb/src/storage/pkg.generated.mbti
+  C22	differs	quoted in (viii)-4	awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; 
+  C24	differs	quoted in (viii)-2	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+  C36	unknown	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+  C37	unknown	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
+  C45	differs	quoted in (viii)-7	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+  F02	differs	quoted in (viii)-2	src/driver/moon.pkg
+  F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
+  F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
+## pc-positions
+RESULT: as expected
+## pc-positions-uncarried
+RESULT: fails, as it must without carrying (contrast; the control discriminates)
+## pc-import-line
+RESULT: as expected
+## pc-grep-line
+RESULT: as expected
+# --premises off against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry/rows.tsv, columns 1-11 (the cycle 28 columns), byte for byte
+identical
+# verdicts of 01-carry against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry (rows whose verdict differs, with this run's reasons)
+HX-002	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-042	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-044	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-045	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-046	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-047	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-048	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-049	沿用 -> 重裁	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+HX-050	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-051	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-054	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+HX-055	沿用 -> 重裁	premise-differs:C22[(viii)-4]
+# count of rows whose verdict differs
+12
+# columns 1-11 other than verdict and reasons (declarations compared, sections not expanded) against docs/write-surface-closure/evidence/cycle-28/lane-b/01-carry
+identical
+stated results: 32, matching the base run: 32
+# trial: target da991a5 (not part of the d8989bb figures); summary head, premise states not same, 沿用 list
+population d8989bb:docs/write-surface-closure/population.md: 416 rows; 附录 H entries 416
+normalise norm-full-da991a5: mode=full, files rewritten=134, moon fmt exit=0
+premise tree 0a81e35: docs from d8989bb
+premise tree da991a5-from-0a81e35: docs from d8989bb, src positions carried to the target in 15 files
+target: da991a5; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 35, 重裁 381
+rows by the set of reason kinds:
+  35	-
+  2	differs
+  45	differs,premise-differs
+  1	differs,premise-differs,premise-unknown,target-missing
+  1	differs,premise-differs,target-missing
+premises: on; command premises 52, file premises 4 (full text and outputs in premises.txt)
+  C22	differs	quoted in (viii)-4	awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; 
+  C24	differs	quoted in (viii)-2	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+  C36	unknown	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+  C37	unknown	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
+  C41	differs	quoted in (viii)-6, HX-125 cell, HX-126 cell	git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+  C45	differs	quoted in (viii)-7	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+  F02	differs	quoted in (viii)-2	src/driver/moon.pkg
+  F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
+  F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
+沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-052 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+bash docs/write-surface-closure/evidence/cycle-29/run.sh d8989bb   274.89s user 207.98s system 176% cpu 4:33.02 total
+run-exit=0
+cycle-29-diff-quiet=0

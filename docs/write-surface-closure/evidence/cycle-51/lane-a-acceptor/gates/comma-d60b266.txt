@@ -1,0 +1,27 @@
+# src/acc48_comma_probe_test.mbt on src/ of d60b266
+ACC48-COMMA sqlite {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: not declared",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA pg {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: not declared",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+[fluxionlab/axiom] test acc48_comma_probe_test.mbt:7 ("acc48 probe comma: a definition whose single column is written name,note") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+Total tests: 1, passed: 0, failed: 1.

@@ -1,0 +1,25 @@
+# the seven methods renamed on ce96a67, moon check --target js until no error (evidence/cycle-38/lane-a/census.py, mode m06 without the entry points already deleted)
+round 1: 20 errors, 20 call sites, 0 other
+round 2: 0 errors
+call sites: 20
+path	line	col	receiver	method	round
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	257	18	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	266	18	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	275	18	BusinessTransactionScope	update_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	280	18	BusinessTransactionScope	delete_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	284	18	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	291	21	BusinessTransactionScope	create_relation	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	298	18	BusinessTransactionScope	update_relation	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	303	18	BusinessTransactionScope	delete_relation	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	389	18	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	464	20	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	472	20	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1058	18	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1070	22	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1077	22	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1092	22	BusinessTransactionScope	update_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1114	20	BusinessTransactionScope	create_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1125	18	BusinessTransactionScope	update_fact	1
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	1130	18	BusinessTransactionScope	update_fact	1
+src/v21_batch_create_and_facade_test.mbt	230	18	BusinessTransactionScope	create_facts_batch	1
+src/v21_batch_create_and_facade_test.mbt	242	25	BusinessTransactionScope	create_facts_batch	1

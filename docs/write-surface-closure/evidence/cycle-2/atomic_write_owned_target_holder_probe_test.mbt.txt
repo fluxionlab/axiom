@@ -1,0 +1,456 @@
+// Probe: `atomic_increment` / `atomic_compare_and_set` on `Controller` and on
+// `BusinessTransactionScope`, aimed at a target that a declaration owns.
+// Write-surface closure task, candidate H-1 ("atomic writes skip the derived
+// field guard"), the eight cells
+// {Controller, BusinessTransactionScope} x {atomic_increment,
+// atomic_compare_and_set} x {RecordField, GlobalKey}, SQLite.
+//
+// Minimal schema (no application code):
+// - entity `OaItem` with `due_hits` (written only by the declared patch of the
+//   scheduled trigger `oa_due`, so it is a declaration-owned column) and
+//   `free_hits` (no declared writer);
+// - global `oa_item_count`, declared as the `Count` of `OaItem` rows (a
+//   declaration-owned global key) and global `oa_free_counter` (no computation);
+// - interaction `CreateItem` whose handler inserts an `OaItem`. Rows enter only
+//   through interaction dispatch.
+//
+// Contract asserted (target assertion): an atomic write to a declaration-owned
+// target is rejected with `DerivedFieldWriteForbidden`, and the stored value is
+// unchanged. Under the one-way flow Interaction -> Event -> Computation -> Data a
+// value owned by a declaration is written only by that declaration.
+//
+// Controls, asserted before the target assertion so that a fixture error never
+// reads as a conclusion:
+// - record-field cells: the same holder's ordinary `update_fact` writing the
+//   owned column is rejected by the guard (the declaration is live for the guard);
+// - global-key cells: the declared count reads 2 after two rows;
+// - every cell: the same holder and the same operation on the unowned column or
+//   key is accepted and changes the stored value (the call itself is legal, and a
+//   compare-and-set with this `expected` would succeed).
+
+///|
+priv enum OaHolder {
+  Ctrl
+  Scope
+}
+
+///|
+priv enum OaOp {
+  Increment
+  CompareAndSet
+}
+
+///|
+priv enum OaTargetKind {
+  Field
+  Global
+}
+
+///|
+fn oa_holder_name(h : OaHolder) -> String {
+  match h {
+    Ctrl => "Controller"
+    Scope => "BusinessTransactionScope"
+  }
+}
+
+///|
+fn oa_op_name(op : OaOp) -> String {
+  match op {
+    Increment => "atomic_increment"
+    CompareAndSet => "atomic_compare_and_set"
+  }
+}
+
+///|
+fn oa_target_name(t : OaTargetKind) -> String {
+  match t {
+    Field => "RecordField owned by a scheduled-trigger patch"
+    Global => "GlobalKey owned by a Count declaration"
+  }
+}
+
+///|
+fn oa_schema() -> @axiom.Schema raise {
+  let item = @axiom.Entity::new("OaItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @axiom.Property::int(
+      "free_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="oa_due",
+    host_entity="OaItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let owned_count = @axiom.RealDictionary::new(
+    "oa_item_count",
+    @axiom.ScalarType::Int,
+    computation=Some(
+      @axiom.ComputationSpec::Count(@axiom.CountSpec::new(record_name="OaItem")),
+    ),
+  )
+  let free_counter = @axiom.RealDictionary::new(
+    "oa_free_counter",
+    @axiom.ScalarType::Int,
+  )
+  let create_item = @axiom.Interaction::public(
+    name="CreateItem",
+    action=@axiom.Action::new("CreateItem", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("OaItem")),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "oa_mod",
+      entities=[item],
+      dictionaries=[owned_count, free_counter],
+      interactions=[create_item],
+      scheduled_triggers=[trig],
+    ),
+  ])
+}
+
+///|
+/// Builds the controller and seeds two rows (`a`, `b`) through interaction
+/// dispatch. Returns the controller and the id of row `a`.
+async fn oa_setup(
+  driver : &@axiom.DatabaseDriver,
+) -> (@axiom.Controller, String) {
+  let schema = oa_schema()
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl.register_action("CreateItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "OaItem",
+      Map([("code", ictx.payload.get("code").unwrap())]),
+    )
+  })
+  ctrl.setup()
+  for code in ["a", "b"] {
+    let res = ctrl.dispatch(
+      "CreateItem",
+      @axiom.InteractionContext::new(
+        payload=Map([("code", @axiom.SqlValue::Text(code))]),
+      ),
+    )
+    assert_eq(res.error is None, true)
+  }
+  let id = ctrl
+    .find_one("OaItem", @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("a")))
+    .unwrap()
+    .id()
+    .unwrap()
+  (ctrl, id)
+}
+
+///|
+async fn oa_read(
+  ctrl : @axiom.Controller,
+  target : @axiom.AtomicTarget,
+) -> @axiom.SqlValue? {
+  match target {
+    @axiom.AtomicTarget::RecordField(entity~, record_id~, property~) =>
+      ctrl
+      .find_one(
+        entity,
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(record_id)),
+      )
+      .unwrap()
+      .get(property)
+    @axiom.AtomicTarget::GlobalKey(key) => ctrl.get_global_value(key)
+  }
+}
+
+///|
+fn oa_classify(err : Error) -> String {
+  match err {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      "forbidden (" + entity + "." + field + ")"
+    other => "other error: " + @debug.to_string(other)
+  }
+}
+
+///|
+fn oa_is_forbidden(outcome : String) -> Bool {
+  outcome.has_prefix("forbidden")
+}
+
+///|
+/// Runs one atomic write through the given holder. `expected` and
+/// `default_value` are used by compare-and-set only. Returns an outcome label:
+/// `forbidden (...)`, `accepted, returned ...`, `other error: ...`, or
+/// `transaction failed: ...`.
+async fn oa_invoke(
+  ctrl : @axiom.Controller,
+  holder : OaHolder,
+  op : OaOp,
+  target : @axiom.AtomicTarget,
+  expected : @axiom.SqlValue,
+  default_value : @axiom.SqlValue?,
+) -> String {
+  match holder {
+    Ctrl =>
+      try {
+        match op {
+          Increment =>
+            "accepted, returned " +
+            @debug.to_string(
+              ctrl.atomic_increment(target, @axiom.SqlValue::Int(5L)),
+            )
+          CompareAndSet =>
+            "accepted, returned " +
+            @debug.to_string(
+              ctrl.atomic_compare_and_set(
+                target,
+                expected,
+                @axiom.SqlValue::Int(7L),
+                default_value~,
+              ),
+            )
+        }
+      } catch {
+        err => oa_classify(err)
+      }
+    Scope =>
+      try {
+        let r = ctrl.run_in_business_transaction(
+          @axiom.BusinessTransactionOptions::new(),
+          async fn(scope) {
+            try {
+              match op {
+                Increment =>
+                  "accepted, returned " +
+                  @debug.to_string(
+                    scope.atomic_increment(target, @axiom.SqlValue::Int(5L)),
+                  )
+                CompareAndSet =>
+                  "accepted, returned " +
+                  @debug.to_string(
+                    scope.atomic_compare_and_set(
+                      target,
+                      expected,
+                      @axiom.SqlValue::Int(7L),
+                      default_value~,
+                    ),
+                  )
+              }
+            } catch {
+              err => oa_classify(err)
+            }
+          },
+        )
+        r.value
+      } catch {
+        err => "transaction failed: " + @debug.to_string(err)
+      }
+  }
+}
+
+///|
+/// Control for record-field cells: the same holder's `update_fact` writing the
+/// owned column.
+async fn oa_guarded_update(
+  ctrl : @axiom.Controller,
+  holder : OaHolder,
+  id : String,
+) -> String {
+  let patch = Map([("due_hits", @axiom.SqlValue::Int(9L))])
+  let by_id = @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id))
+  match holder {
+    Ctrl =>
+      try {
+        let _ = ctrl.update_fact("OaItem", by_id, patch)
+        "accepted"
+      } catch {
+        err => oa_classify(err)
+      }
+    Scope =>
+      try {
+        let r = ctrl.run_in_business_transaction(
+          @axiom.BusinessTransactionOptions::new(),
+          async fn(scope) {
+            try {
+              let _ = scope.update_fact("OaItem", by_id, patch)
+              "accepted"
+            } catch {
+              err => oa_classify(err)
+            }
+          },
+        )
+        r.value
+      } catch {
+        err => "transaction failed: " + @debug.to_string(err)
+      }
+  }
+}
+
+///|
+async fn oa_run_cell(holder : OaHolder, op : OaOp, kind : OaTargetKind) -> Unit {
+  let cell = "[" +
+    oa_holder_name(holder) +
+    ", " +
+    oa_op_name(op) +
+    ", " +
+    oa_target_name(kind) +
+    ", SQLite] "
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let (ctrl, id) = oa_setup(driver)
+  let (owned, free, owned_expected, free_default) : (
+    @axiom.AtomicTarget,
+    @axiom.AtomicTarget,
+    @axiom.SqlValue,
+    @axiom.SqlValue?,
+  ) = match kind {
+    Field =>
+      (
+        @axiom.AtomicTarget::RecordField(
+          entity="OaItem",
+          record_id=id,
+          property="due_hits",
+        ),
+        @axiom.AtomicTarget::RecordField(
+          entity="OaItem",
+          record_id=id,
+          property="free_hits",
+        ),
+        @axiom.SqlValue::Int(0L),
+        None,
+      )
+    Global =>
+      (
+        @axiom.AtomicTarget::GlobalKey("oa_item_count"),
+        @axiom.AtomicTarget::GlobalKey("oa_free_counter"),
+        @axiom.SqlValue::Int(2L),
+        Some(@axiom.SqlValue::Int(0L)),
+      )
+  }
+  // Control 1: the declaration is live.
+  let declared_control = match kind {
+    Field => oa_guarded_update(ctrl, holder, id)
+    Global => @debug.to_string(oa_read(ctrl, owned))
+  }
+  println(
+    cell +
+    (match kind {
+      Field => "control update_fact writing the owned column: "
+      Global => "control declared count after two rows: "
+    }) +
+    declared_control,
+  )
+  // Control 2: the same call on the unowned column or key is legal.
+  let free_before = oa_read(ctrl, free)
+  let legality = oa_invoke(
+    ctrl,
+    holder,
+    op,
+    free,
+    @axiom.SqlValue::Int(0L),
+    free_default,
+  )
+  let free_after = oa_read(ctrl, free)
+  println(
+    cell +
+    "control same call on the unowned target: " +
+    legality +
+    "; stored " +
+    @debug.to_string(free_before) +
+    " -> " +
+    @debug.to_string(free_after),
+  )
+  // Probe.
+  let before = oa_read(ctrl, owned)
+  let outcome = oa_invoke(ctrl, holder, op, owned, owned_expected, None)
+  let after = oa_read(ctrl, owned)
+  let rows = ctrl.count("OaItem")
+  println(
+    cell +
+    "probe on the owned target: " +
+    outcome +
+    "; stored " +
+    @debug.to_string(before) +
+    " -> " +
+    @debug.to_string(after) +
+    "; OaItem rows=" +
+    rows.to_string(),
+  )
+  driver.close()
+  // Fixture checks: the controls must hold, or the probe is not a conclusion.
+  match kind {
+    Field => assert_eq(oa_is_forbidden(declared_control), true)
+    Global => assert_eq(declared_control, "Some(Int(2))")
+  }
+  assert_eq(legality.has_prefix("accepted"), true)
+  assert_eq(legality == "accepted, returned false", false)
+  assert_eq(free_before == free_after, false)
+  // Target assertion, both halves collected so that one run shows every violation.
+  let violations : Array[String] = []
+  if !oa_is_forbidden(outcome) {
+    violations.push("atomic write on the owned target not rejected: " + outcome)
+  }
+  if before != after {
+    violations.push(
+      "stored value of the owned target changed: " +
+      @debug.to_string(before) +
+      " -> " +
+      @debug.to_string(after),
+    )
+  }
+  assert_eq(violations, [])
+}
+
+///|
+async test "Controller atomic_increment on a declaration-owned record field is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Ctrl, OaOp::Increment, OaTargetKind::Field)
+}
+
+///|
+async test "Controller atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Ctrl, OaOp::CompareAndSet, OaTargetKind::Field)
+}
+
+///|
+async test "Controller atomic_increment on a declaration-owned global key is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Ctrl, OaOp::Increment, OaTargetKind::Global)
+}
+
+///|
+async test "Controller atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Ctrl, OaOp::CompareAndSet, OaTargetKind::Global)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on a declaration-owned record field is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Scope, OaOp::Increment, OaTargetKind::Field)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Scope, OaOp::CompareAndSet, OaTargetKind::Field)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on a declaration-owned global key is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Scope, OaOp::Increment, OaTargetKind::Global)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard" {
+  oa_run_cell(OaHolder::Scope, OaOp::CompareAndSet, OaTargetKind::Global)
+}

@@ -1,0 +1,6 @@
+escape-proof: package src/async_computations, target js, pre-fix ref 4f36b1c (4f36b1c)
+escape-proof: overlaid 22 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 67, passed: 67, failed: 0.
+ESCAPE-PROOF: green

@@ -1,0 +1,70 @@
+# gate checks, M-03 step 3 lane A, step commit a23bfa2 (src/ and README of the working tree equal a23bfa2)
+## bash scripts/ci.sh on a23bfa2 (worktree; only docs/ files untracked or modified)
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 82, passed: 82, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 842, passed: 842, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 809, passed: 809, failed: 0.
+==> All axiom CI gates passed.
+bash scripts/ci.sh  311.39s user 74.78s system 237% cpu 2:42.34 total
+exit=0
+## git status --short -- src README.mbt.md after ci.sh
+(end)
+## git status --short -- src README.mbt.md after moon info && moon fmt
+(end)
+ugrep: warning: src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti: No such file or directory
+## set_blob_store in the nine non-internal .mbti: 0
+## set_blob_store anywhere in src/ and README.mbt.md: 0
+ugrep: warning: src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti: No such file or directory
+## Controller::atomic_* / BusinessTransactionScope::atomic_* in the nine .mbti: 0
+## Controller public field storage: 0
+## root facade with_transaction: 0
+## moon.mod.json / moon.pkg.json files: 0
+## src/write_model_prototype vs e225a67: 0 lines of diff
+## src/internal/kernel public face:
+pub fn Cap::mint() -> Self
+## src/core/moon.pkg imports internal/kernel: 0
+## README.mbt.md changes in this step: 0 lines of diff
+## files changed by the step commit
+ src/facade.mbt                                 |   1 +
+ src/pkg.generated.mbti                         |   2 +
+ src/runtime/compliance.mbt                     |   2 +-
+ src/runtime/controller.mbt                     |  34 +++--
+ src/runtime/external_blob_read_test.mbt        | 160 +++++++++++++++++++++
+ src/runtime/pkg.generated.mbti                 |   4 +-
+ src/runtime/v2_replica_telemetry_blob_test.mbt |   2 +-
+ src/storage/blob_store.mbt                     |  50 ++++++-
+ src/storage/er_storage.mbt                     |  22 +--
+ src/storage/external_blob_read_test.mbt        | 184 +++++++++++++++++++++++++
+ src/storage/pkg.generated.mbti                 |  12 +-
+ src/storage/v2_idempotency_and_blob_test.mbt   |   4 +-
+ 12 files changed, 435 insertions(+), 42 deletions(-)
+## (rerun under bash; the two counts above ran under zsh, which does not split $M, so they are void)
+files:        9
+## set_blob_store in the nine non-internal .mbti: 0
+## Controller::atomic_* / BusinessTransactionScope::atomic_* in the nine .mbti: 0
+## kernel package interface:
+package "fluxionlab/axiom/internal/kernel"
+type Cap
+pub fn Cap::mint() -> Self

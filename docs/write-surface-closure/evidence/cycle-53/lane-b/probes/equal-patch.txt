@@ -1,0 +1,6 @@
+# What a rebuild reports for a patch whose values the row has already. The computation writes a = 1 through its
+# context and returns RecordPatch({a: 1}), target Properties(Doc, [a, b]); appended to
+# src/migration/computation_output_window_migration_wbtest.mbt as one more case of cowm_on_both. Native.
+2b96e69	sqlite: a=1/- then =1/-	postgres: a=1/- then =1/-
+78f75ad	sqlite: a=1/-	postgres: a=1/-
+# RecordPatch({a: 1, b: 3}): a=1/- then b=1/3 on both commits, both databases.

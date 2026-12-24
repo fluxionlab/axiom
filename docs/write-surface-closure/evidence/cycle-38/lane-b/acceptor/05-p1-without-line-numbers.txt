@@ -1,0 +1,35 @@
+# P1 on the step-tree tables (out/chain-step/tables; run from the lane worktree, src identical to 7e20c0a) against the archived outputs, line numbers removed (sed -E s/:[0-9]+//g)
+## p1.py all vs cycle-22/p1-output.txt
+p1.py exit=0
+diff exit=0
+raw lines differing: 125
+identical to out/chain-step/p1-output.txt
+## p1.py base vs cycle-21/review-c20/p1-backtest-output.txt (segment 156)
+p1.py exit=0
+diff exit=0
+## p1_backtest.py vs the same (segment 157)
+p1_backtest.py exit=0
+diff exit=0
+## p1.py base on the step tables: REPORT and GUARDED lines
+entries 43 reached 118 guarded-stops 12 unguarded write declarations 9
+GUARDED	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:643	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:668	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:735	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:865	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:890	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:921	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+REPORT	src/runtime/protocol.mbt:541	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:568	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:590	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1513	apply_computation_output

@@ -1,0 +1,6 @@
+escape-proof: package src, target js, pre-fix ref da4a842 (da4a842), filter 'async task table target identity control*'
+escape-proof: overlaid 47 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

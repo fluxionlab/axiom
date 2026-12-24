@@ -1,0 +1,36 @@
+== 0ce7c06
+A53Q machine and co-owner: refused, property:Host.p has binding(m):property:Host.p and external_process:a
+A53Q fence and patch: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and co-owner: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and foreign key: refused, property:Host.p has relation:Lk and external_process:a
+A53Q foreign key alone: accepted
+Total tests: 1, passed: 1, failed: 0.
+== 2b96e69
+A53Q machine and co-owner: refused, property:Host.p has binding(m):property:Host.p and external_process:a
+A53Q fence and patch: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and co-owner: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and foreign key: accepted
+A53Q foreign key alone: accepted
+Total tests: 1, passed: 1, failed: 0.
+== 0ce7c06 with w09
+ │ ╰───────────── Warning (unreachable_code): Unreachable code
+A53Q machine and co-owner: accepted
+A53Q fence and patch: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and co-owner: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and foreign key: refused, property:Host.p has relation:Lk and external_process:a
+A53Q foreign key alone: accepted
+Total tests: 1, passed: 1, failed: 0.
+== 0ce7c06 with w12
+A53Q machine and co-owner: refused, property:Host.p has binding(m):property:Host.p and external_process:a
+A53Q fence and patch: accepted
+A53Q fence and co-owner: accepted
+A53Q fence and foreign key: refused, property:Host.p has relation:Lk and external_process:a
+A53Q foreign key alone: accepted
+Total tests: 1, passed: 1, failed: 0.
+== 0ce7c06 with w14
+A53Q machine and co-owner: refused, property:Host.p has binding(m):property:Host.p and external_process:a
+A53Q fence and patch: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and co-owner: refused, property:Host.p has external_process:a and external_process:b
+A53Q fence and foreign key: accepted
+A53Q foreign key alone: accepted
+Total tests: 1, passed: 1, failed: 0.

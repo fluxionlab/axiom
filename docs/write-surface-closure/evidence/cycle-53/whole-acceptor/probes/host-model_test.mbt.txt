@@ -1,0 +1,373 @@
+// Acceptor's probe, cycle 53 whole. Random declarations of two relations and a
+// property that are one column `p` of the table of `MM`, each on rows of its own,
+// and random writes, against a model that knows only the declarations.
+
+///|
+priv struct A53Rel {
+  name : String
+  on : String
+  inputs : Array[String]
+  /// 0: n:1, 1: 1:1, 2: 1:n with the key on the target.
+  card : Int32
+  reliance : Bool
+}
+
+///|
+priv struct A53Row {
+  input : String
+  mut kind : String
+  mut p : String?
+}
+
+///|
+fn a53_inputs(record : String) -> Array[String] {
+  match record {
+    "M" | "VM" => ["In1", "In2"]
+    "V2" | "VV2" => ["In2"]
+    other => [other]
+  }
+}
+
+///|
+fn a53_schema(
+  rels : Array[A53Rel],
+  property_on : String?,
+) -> @core.Schema raise @core.SchemaError {
+  let kind = fn() { @core.Property::string("kind", nullable=true) }
+  let text_p = fn() { @core.Property::string("p", nullable=true) }
+  let input = fn(name : String) {
+    @core.Entity::new(
+      name,
+      properties=if property_on == Some(name) {
+        [kind(), text_p()]
+      } else {
+        [kind()]
+      },
+    )
+  }
+  let is_a = fn() {
+    @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a")))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53",
+      entities=[
+        @core.Entity::new("Peer", properties=[
+          @core.Property::string("label", nullable=true),
+        ]),
+        input("In1"),
+        input("In2"),
+        input("In3"),
+        @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[
+          kind(),
+        ]),
+        @core.Entity::merged("MM", input_entities=["M", "In3"], common_properties=[
+          kind(),
+        ]),
+        @core.Entity::filtered("V2", base_entity="In2", match_exp=is_a()),
+        @core.Entity::filtered("VV2", base_entity="V2", match_exp=is_a()),
+        @core.Entity::filtered("VM", base_entity="M", match_exp=is_a()),
+      ],
+      relations=rels.map(r => {
+        if r.card == 2 {
+          @core.Relation::new(
+            name=Some(r.name),
+            source="Peer",
+            source_property="of_" + r.name,
+            target=r.on,
+            target_property="p",
+            cardinality=@core.Cardinality::OneToMany,
+            is_target_reliance=r.reliance,
+          )
+        } else {
+          @core.Relation::new(
+            name=Some(r.name),
+            source=r.on,
+            source_property="p",
+            target="Peer",
+            target_property="of_" + r.name,
+            cardinality=if r.card == 1 { OneToOne } else { ManyToOne },
+            is_target_reliance=r.reliance,
+          )
+        }
+      }),
+    ),
+  ])
+}
+
+///|
+fn a53_dump(rows : Map[String, A53Row], peers : Map[String, Bool]) -> String {
+  let out = rows
+    .iter()
+    .map(e => "\{e.0}:\{e.1.input}:\{e.1.kind}:\{e.1.p.unwrap_or("-")}")
+    .collect()
+  out.sort()
+  let ps = peers.keys().collect()
+  ps.sort()
+  out.join(" ") + " | " + ps.join(" ")
+}
+
+///|
+/// Removes hosts and peers with what lives and dies with them.
+fn a53_kill(
+  rels : Array[A53Rel],
+  rows : Map[String, A53Row],
+  peers : Map[String, Bool],
+  hosts0 : Array[String],
+  peers0 : Array[String],
+) -> Unit {
+  let dead_hosts : Array[String] = hosts0.copy()
+  let dead_peers : Array[String] = peers0.copy()
+  let mut again = true
+  while again {
+    again = false
+    for id, row in rows {
+      guard row.p is Some(peer) else { continue }
+      for r in rels {
+        guard r.reliance && r.inputs.contains(row.input) else { continue }
+        if r.card == 1 && dead_hosts.contains(id) && !dead_peers.contains(peer) {
+          dead_peers.push(peer)
+          again = true
+        }
+        if r.card == 2 && dead_peers.contains(peer) && !dead_hosts.contains(id) {
+          dead_hosts.push(id)
+          again = true
+        }
+      }
+    }
+  }
+  for _, row in rows {
+    if row.p is Some(peer) &&
+      dead_peers.contains(peer) &&
+      rels.iter().any(r => r.inputs.contains(row.input)) {
+      row.p = None
+    }
+  }
+  for id in dead_hosts {
+    rows.remove(id)
+  }
+  for id in dead_peers {
+    peers.remove(id)
+  }
+}
+
+///|
+async fn a53_seed(
+  driver : &@driver.DatabaseDriver,
+  seed : Int32,
+  steps : Int32,
+  counts : Map[String, Int32],
+) -> Unit raise Error {
+  let rng = Mulberry32::new(seed)
+  let pick = fn(xs : Array[String]) { xs[rng.next_int(xs.length())] }
+  let count = fn(what : String) {
+    counts[what] = counts.get(what).unwrap_or(0) + 1
+  }
+  let rel = fn(name : String, on : String) -> A53Rel {
+    let card = rng.next_int(3)
+    {
+      name,
+      on,
+      inputs: a53_inputs(on),
+      card,
+      reliance: card != 0 && rng.next_int(2) == 0,
+    }
+  }
+  let rels = [rel("Lk", pick(["In1", "In2", "In3", "M", "V2", "VV2", "VM"]))]
+  let left = ["In1", "In2", "In3", "V2", "M", "VM"].filter(x => {
+    a53_inputs(x).iter().all(i => !rels[0].inputs.contains(i))
+  })
+  if rng.next_int(4) != 0 && !left.is_empty() {
+    rels.push(rel("Rk", pick(left)))
+  }
+  if rng.next_int(2) == 0 {
+    rels.rev_in_place()
+  }
+  let free = ["In1", "In2", "In3"].filter(x => {
+    rels.iter().all(r => !r.inputs.contains(x))
+  })
+  let property_on : String? = if free.is_empty() { None } else { Some(pick(free)) }
+  let what = "seed \{seed} " +
+    rels.map(r => "\{r.name} on \{r.on} card \{r.card} \{r.reliance}").join(", ") +
+    ", property on \{property_on.unwrap_or("none")}"
+  let schema = a53_schema(rels, property_on)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let by_id = fn(id : String) {
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
+  }
+  let rows : Map[String, A53Row] = Map([])
+  let peers : Map[String, Bool] = Map([])
+  let trace : Array[String] = []
+  for step = 0; step < steps; step = step + 1 {
+    let op = if step < 9 { step % 3 % 2 } else { rng.next_int(12) }
+    if peers.is_empty() || op == 0 {
+      let id = tw.create_fact("Peer", Map([])).id().unwrap()
+      peers[id] = true
+      trace.push("peer \{id}")
+      continue
+    }
+    if rows.is_empty() || op == 1 {
+      let input = pick(["In1", "In2", "In3"])
+      let kind = pick(["a", "a", "b"])
+      let id = tw
+        .create_fact(input, Map([("kind", @driver.SqlValue::Text(kind))]))
+        .id()
+        .unwrap()
+      rows[id] = { input, kind, p: None }
+      trace.push("row \{id} \{input}")
+      continue
+    }
+    let host = pick(rows.keys().collect())
+    let peer = pick(peers.keys().collect())
+    let row = rows[host]
+    match op {
+      2 | 3 | 4 | 5 => {
+        // Link, by a relation whose rows may or may not hold the host.
+        let r = rels[rng.next_int(rels.length())]
+        let (s, t) = if r.card == 2 { (peer, host) } else { (host, peer) }
+        let may = r.inputs.contains(row.input) &&
+          (!r.on.has_prefix("V") || row.kind == "a")
+        trace.push("link \{r.name} \{host} \{peer} (\{may})")
+        let done = try {
+          let _ = tw.create_relation(r.name, s, t)
+          true
+        } catch {
+          _ => false
+        }
+        if done {
+          row.p = Some(peer)
+          count(if may { "linked" } else { "LINKED A ROW OF ANOTHER RECORD" })
+        } else {
+          count(if may { "link of its own row refused" } else { "refused" })
+        }
+      }
+      6 | 7 => {
+        let r = rels[rng.next_int(rels.length())]
+        let peer = if rng.next_int(4) != 0 && row.p is Some(q) { q } else { peer }
+        let (s, t) = if r.card == 2 { (peer, host) } else { (host, peer) }
+        trace.push("unlink \{r.name} \{host} \{peer}")
+        ignore(tw.delete_relation(r.name, s, t)) catch {
+          _ => count("unlink raised")
+        }
+        if r.inputs.contains(row.input) && row.p == Some(peer) {
+          row.p = None
+          count("unlinked")
+        } else {
+          count("unlinked nothing")
+        }
+      }
+      8 =>
+        if property_on is Some(on) {
+          let mine = rows.iter().filter(e => e.1.input == on).collect()
+          if !mine.is_empty() {
+            let (id, row) = mine[rng.next_int(mine.length())]
+            trace.push("set \{id} \{peer}")
+            try {
+              let _ = tw.update_fact(
+                on,
+                by_id(id),
+                Map([("p", @driver.SqlValue::Text(peer))]),
+              )
+              row.p = Some(peer)
+              count("set")
+            } catch {
+              _ => count("set refused")
+            }
+          }
+        }
+      9 => {
+        let kind = pick(["a", "b"])
+        trace.push("kind \{host} \{kind}")
+        let _ = tw.update_fact(
+          row.input,
+          by_id(host),
+          Map([("kind", @driver.SqlValue::Text(kind))]),
+        )
+        row.kind = kind
+      }
+      10 => {
+        trace.push("delete peer \{peer}")
+        let _ = tw.delete_fact("Peer", by_id(peer))
+        let before = rows.length()
+        a53_kill(rels, rows, peers, [], [peer])
+        count(
+          if rows.length() < before {
+            "peer deleted with hosts"
+          } else {
+            "peer deleted"
+          },
+        )
+      }
+      _ => {
+        trace.push("delete row \{host}")
+        let _ = tw.delete_fact(row.input, by_id(host))
+        let before = peers.length()
+        a53_kill(rels, rows, peers, [host], [])
+        count(
+          if peers.length() < before {
+            "host deleted with peers"
+          } else {
+            "host deleted"
+          },
+        )
+      }
+    }
+    let real : Map[String, A53Row] = Map([])
+    for input in ["In1", "In2", "In3"] {
+      for r in ctrl.find_records(input) {
+        real[r.id().unwrap()] = {
+          input,
+          kind: r
+          .get("kind")
+          .bind(@driver.SqlValue::as_text)
+          .unwrap_or("?"),
+          p: match r.get("p") {
+            Some(Text(s)) => Some(s)
+            _ => None
+          },
+        }
+      }
+    }
+    let real_peers : Map[String, Bool] = Map([])
+    for r in ctrl.find_records("Peer") {
+      real_peers[r.id().unwrap()] = true
+    }
+    let got = a53_dump(real, real_peers)
+    let want = a53_dump(rows, peers)
+    if got != want {
+      println("A53 MISMATCH \{what}\n  got  \{got}\n  want \{want}\n  \{trace.join("; ")}")
+      count("MISMATCH")
+      return
+    }
+  }
+}
+
+///|
+async test "acc53c host model sqlite" {
+  let counts : Map[String, Int32] = Map([])
+  for seed in 1..<=400 {
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    a53_seed(sqlite, seed, 60, counts)
+    sqlite.close()
+  }
+  println("A53 sqlite \{@debug.to_string(counts)}")
+  assert_true(counts.get("MISMATCH") is None)
+}
+
+///|
+async test "acc53c host model postgres" {
+  let counts : Map[String, Int32] = Map([])
+  for seed in 1001..<=1040 {
+    @driver.with_isolated_pg_db("a53", async fn(pg) {
+      a53_seed(pg, seed, 60, counts)
+    })
+  }
+  println("A53 postgres \{@debug.to_string(counts)}")
+  assert_true(counts.get("MISMATCH") is None)
+}

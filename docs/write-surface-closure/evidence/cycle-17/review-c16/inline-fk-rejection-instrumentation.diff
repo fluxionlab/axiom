@@ -1,0 +1,60 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 1e87901..b01c241 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -609,6 +609,31 @@ pub async fn ComputationContext::set_owned_global_value(
+   }
+ }
+ 
++
++///|
++fn review_c16_fk_probe(
++  storage : @storage.ERStorage,
++  entity_name : String,
++  fields : Map[String, @driver.SqlValue],
++) -> Unit raise RuntimeError {
++  for rname in storage.table_map.relation_order {
++    match storage.table_map.get_relation(rname) {
++      Some(rel) =>
++        match rel.layout {
++          @storage.RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) if host_entity ==
++            entity_name &&
++            fields.contains(fk_property) =>
++            raise RuntimeError::ComputationFailed(
++              computation="REVIEW-C16-FK",
++              message="REVIEW-C16-FK entity=" + entity_name + " relation=" + rname + " fk=" + fk_property,
++            )
++          _ => ()
++        }
++      None => ()
++    }
++  }
++}
++
+ ///|
+ /// Creates a record in a derived entity owned by the active computation scope.
+ /// Enforces `active_owner == Some(Entity(entity_name))`.
+@@ -619,6 +644,7 @@ pub async fn ComputationContext::create_owned_entity(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  review_c16_fk_probe(self.storage, entity_name, fields)
+   insert_entity_row_in_tx(
+     self.storage,
+     self.tx,
+@@ -641,6 +667,7 @@ pub async fn ComputationContext::update_owned_entity(
+   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  review_c16_fk_probe(self.storage, entity_name, patch)
+   self.storage.update_in_tx(
+     self.tx,
+     entity_name,
+@@ -664,6 +691,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  review_c16_fk_probe(self.storage, entity_name, fields)
+   upsert_entity_row_by_key_in_tx(
+     self.storage,
+     self.tx,

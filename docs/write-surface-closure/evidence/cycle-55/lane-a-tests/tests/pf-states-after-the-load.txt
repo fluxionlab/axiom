@@ -1,0 +1,13 @@
+22:18:11 pf 8812 time_wait_55439 2691 time_wait_all 2705 established 157 udp 67
+22:18:21 pf 9050 time_wait_55439 2450 time_wait_all 2461 established 151 udp 67
+22:18:31 pf 9226 time_wait_55439 2221 time_wait_all 2230 established 133 udp 67
+22:18:41 pf 9497 time_wait_55439 2157 time_wait_all 2166 established 132 udp 67
+22:18:51 pf 8308 time_wait_55439 1478 time_wait_all 1486 established 104 udp 67
+22:19:01 pf 7815 time_wait_55439 1067 time_wait_all 1076 established 103 udp 67
+22:19:11 pf 7698 time_wait_55439 860 time_wait_all 867 established 105 udp 67
+22:19:21 pf 7266 time_wait_55439 1001 time_wait_all 1009 established 95 udp 67
+22:19:32 pf 6810 time_wait_55439 1241 time_wait_all 1254 established 109 udp 67
+22:19:42 pf 7272 time_wait_55439 1014 time_wait_all 1027 established 92 udp 67
+22:19:52 pf 6499 time_wait_55439 752 time_wait_all 772 established 95 udp 67
+22:20:02 pf 5575 time_wait_55439 274 time_wait_all 288 established 95 udp 67
+22:20:12 pf 4807 time_wait_55439 72 time_wait_all 86 established 98 udp 67

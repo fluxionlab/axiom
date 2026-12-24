@@ -1,0 +1,7 @@
+$ moon test --target native ./src/global_key_generic_write_probe_test.mbt
+create_fact on _RealDictionary_: rejected: Storage(UnknownEntity("_RealDictionary_"))
+update_fact on _RealDictionary_: rejected: Storage(UnknownEntity("_RealDictionary_"))
+dispatch error=None
+gw_base after=None
+Total tests: 1, passed: 1, failed: 0.
+exit code: 0

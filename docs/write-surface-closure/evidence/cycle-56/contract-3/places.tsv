@@ -1,0 +1,45 @@
+# What is left of class B outside the second class units that were rewritten. One line a place.
+# file	first baseline line	last	section of test-changes.md (its first words)	words that section must contain	what was read
+README.mbt.md	16	27	第 55 圈：说明文字	16、27	prose: the declarations are no longer called immutable; no code
+README.mbt.md	1207	1207	第 55 圈：说明文字	1207	prose: the list of writes that take an id leaves out the two entries an application no longer has
+src/async_computations/async_concurrency_and_retry_test.mbt	69	74	第 56 圈：契约 3	async_err_to_string	the helper takes any Error and adds the message; await_other_side is new
+src/async_computations/async_concurrency_and_retry_test.mbt	164	717	第 56 圈：契约 3	await_other_side	C2-07: a side waits for the other for 30 s and fails if it does not come; before, 250 turns of 2 ms and 60 ms
+src/async_computations/async_concurrency_and_retry_test.mbt	844	844	第 56 圈：契约 3	retry_state_key	the new helper retry_state_key
+src/async_computations/async_concurrency_and_retry_test.mbt	932	935	M-04 第 (6b) 步第二部分：上下文	改收子键	a context method takes the slot, not the key
+src/async_computations/async_concurrency_and_retry_test.mbt	1412	1562	第 56 圈：契约 3	await_other_side	the slot of the same state; the wait of the serializable round; the first error is kept
+src/async_computations/async_hygiene_compat_test.mbt	737	741	M-04 第 (6b) 步第二部分：断言	CompatItem.async_enriched	the ids the schema declares
+src/async_computations/async_lifecycle_test.mbt	90	90	第 55 圈：内核的表映射	compute_prefix_full	a mapping computed from the schema
+src/async_computations/external_process_test.mbt	624	624	F-10 夹具一	owned_properties	the machine declares the three columns it writes
+src/async_computations/managed_effects_generative_fuzz_test.mbt	590	704	F-10 夹具二	apply_event	the machine alone writes its four columns
+src/async_computations/managed_effects_generative_fuzz_test.mbt	957	957	F-10 夹具二	owned_properties	the machine declares them
+src/async_computations/managed_effects_generative_fuzz_test.mbt	2411	2994	F-10 夹具二	secret_tag	the actions no longer write them; the payload carries the tag
+src/async_computations/scheduled_trigger_test.mbt	155	161	M-04 第 (6b) 步第二部分：上下文	sub_rt_next	the two helpers give the slot and the key of the encoder
+src/async_computations/scheduled_trigger_test.mbt	3341	3898	M-04 第 (6b) 步第二部分：断言	__axiom_st_prog__	no row at all, before: no value or Null
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	890	1076	M-01 第 4 步	W2-A	A1 to A5 moved to atomic_baseline_dispatch_in_business_transaction_test.mbt
+src/computations/scoped_sequence_host_boundary_test.mbt	154	179	M-04 第 (6b) 步第一部分	r1_assert_clean_seq_dict_keys	all framework keys are read, at least one counter is required
+src/computations/state_machine_contract_test.mbt	1308	1308	M-04 第 (6b) 步第二部分：上下文	active_owner	the owner is given
+src/computations/v2_keyed_projection_contract_test.mbt	566	566	M-04 第 (6b) 步第二部分：上下文	属主参数	C2-21: the owner is an id with a target
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	95	106	M-04 第 (6b) 步第二部分：上下文	V2RtTimerHookSpy	the slot of the timer spy
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	444	512	M-04 第 (6b) 步第二部分：断言	sr_undeclared	the sequences are declared on SrMisc; a sequence that is not is refused
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	513	530	M-04 第 (6b) 步第二部分：断言	空作用域	the group of the empty scope
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	629	765	第 56 圈：契约 3	of_sequence	two reservations in a transaction name the sequence as the owner
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	825	953	M-04 第 (6b) 步第二部分：断言	SrMisc	the same assertions on a scope of one text column
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1148	1148	M-04 第 (6b) 步第二部分：上下文	rt2_timer_request	the new helper
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1300	1557	M-04 第 (6b) 步第二部分：上下文	V2RtTimerHookSpy	the slot of the timer spy
+src/core/external_process_coownership_and_settle_match_test.mbt	963	963	新增测试文件	w07	one block added at the end
+src/facade_test.mbt	1125	1125	M-04 第 (6b) 步第二部分：上下文	computation_id	one more argument
+src/facade_test.mbt	1173	1181	M-06 返工	hook_rows_erased	the hooks are notified by erase_subject
+src/migration/v2_bool_agg_backfill_wbtest.mbt	126	126	M-04 第 (6c) 步（迁移一侧）	只改实参	the arguments of the function under test
+src/migration/v2_modular_migration_contract_wbtest.mbt	1958	1959	M-04 第 (6c) 步（迁移一侧）	只改实参	the arguments of the function under test
+src/pg_retention_and_atomic_test.mbt	731	795	M-01 第 4 步	W2-C	C1, C2 dispatched
+src/runtime/pg_transaction_protocol_test.mbt	567	637	第 56 圈：契约 3	30_000	a dispatch waits for the other for 30 s and fails if it does not come; before, 200 turns of 1 ms
+src/runtime/runtime_test.mbt	758	760	M-04 第 (6b) 步第二部分：上下文	mock_async_key	the slot of the mock hook and two helpers
+src/runtime/runtime_test.mbt	1374	1376	M-04 第 (6b) 步第二部分：断言	Post.stage	the ids the schema declares, in the same order
+src/runtime/runtime_test.mbt	1651	1732	M-04 第 (6b) 步第二部分：上下文	mock_async_key	the rows are counted by the helper
+src/runtime/setup_hook_and_hard_delete_test.mbt	331	332	第 55 圈：内核的表映射	node_count	the same number, asked of the controller
+src/runtime/v2_properties_and_routing_test.mbt	874	928	C2-54	_isDeleted_	the fixture declares _isDeleted_
+src/runtime/v2_properties_and_routing_test.mbt	1359	1359	M-04 第 (6b) 步第二部分：断言	direct_lookup_override	the id the schema declares
+src/runtime/v2_runtime_contracts_test.mbt	485	492	M-04 第 (6b) 步第二部分：断言	host_id=None	the timer of a computation on a global target
+src/runtime/v2_runtime_contracts_test.mbt	1819	1821	M-04 第 (6b) 步第二部分：断言	host_id=None	the request the hook receives, field by field
+src/runtime/v2_runtime_contracts_test.mbt	1850	1869	M-06 返工	hook_rows_erased	the hooks are notified by erase_subject
+src/v2_patch_and_rsm_contracts_test.mbt	1434	1434	M-04 第 (6b) 步第二部分：断言	forbid_non_internal_dict	C2-65: the same write asked for through the one method that can still ask for it

@@ -124,7 +124,7 @@ async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
             Map([("note", @driver.SqlValue::Text("archived:" + iname))]),
             emitted,
           )
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }),
       ),
     )
@@ -334,27 +334,33 @@ async test "realtime_broadcast_recompute_scans_due_hosts" {
     )
     ctrl.setup()
 
-    let _ = ctrl.create_fact(
-      "BroadcastLease",
-      Map([
-        ("id", @driver.SqlValue::Text("lease_due_1")),
-        ("expires_at", @driver.SqlValue::Int(1500L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "BroadcastLease",
-      Map([
-        ("id", @driver.SqlValue::Text("lease_due_2")),
-        ("expires_at", @driver.SqlValue::Int(1800L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "BroadcastLease",
-      Map([
-        ("id", @driver.SqlValue::Text("lease_future")),
-        ("expires_at", @driver.SqlValue::Int(9000L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "BroadcastLease",
+        Map([
+          ("id", @driver.SqlValue::Text("lease_due_1")),
+          ("expires_at", @driver.SqlValue::Int(1500L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "BroadcastLease",
+        Map([
+          ("id", @driver.SqlValue::Text("lease_due_2")),
+          ("expires_at", @driver.SqlValue::Int(1800L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "BroadcastLease",
+        Map([
+          ("id", @driver.SqlValue::Text("lease_future")),
+          ("expires_at", @driver.SqlValue::Int(9000L)),
+        ]),
+      )
 
     // Advance clock past 1500 and 1800, trigger global broadcast recompute_time_dependent()
     clock.set(2000L)

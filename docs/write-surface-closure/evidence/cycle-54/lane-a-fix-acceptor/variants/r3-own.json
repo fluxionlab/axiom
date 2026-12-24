@@ -1,0 +1,57 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "r3 a copied event keeps the old row",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "old_record=event.old_record.map(fn(r) { r.clone() }),",
+     "new": "old_record=event.old_record,"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "r3 a copied event keeps the row",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "record=event.record.map(fn(r) { r.clone() }),\n    old_record",
+     "new": "record=event.record,\n    old_record"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "r3 a copied event keeps the changed keys",
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "changed_keys=event.changed_keys.copy(),\n  )\n}\n\n///|\n/// Copies of `events`",
+     "new": "changed_keys=event.changed_keys,\n  )\n}\n\n///|\n/// Copies of `events`"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "r3 lookups are copied after the rows are read",
+   "edits": [
+    {
+     "file": "src/runtime/read_query.mbt",
+     "old": "  let lookups = lookups.copy()\n  let hydrated = match self {\n    ReadExecutor::Driver(driver) =>\n      storage.hydrate_equi_joins(driver, records, lookups) catch {",
+     "new": "  let hydrated = match self {\n    ReadExecutor::Driver(driver) =>\n      storage.hydrate_equi_joins(driver, records, lookups.copy()) catch {"
+    }
+   ],
+   "killers": [
+    "src/secret_rule_changed_later_test.mbt"
+   ]
+  }
+ ]
+}

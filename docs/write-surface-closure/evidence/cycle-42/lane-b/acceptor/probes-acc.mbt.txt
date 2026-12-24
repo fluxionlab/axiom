@@ -1,0 +1,233 @@
+// Cycle 42 lane B, acceptor: two probes for facts the acceptor's independent table (01-independent.md) marked as
+// read-only or pending. One-off; not part of src/. run-acc.sh copies this file to src/wsc_c42b_acc_probes_test.mbt of
+// a copy of the tree and runs it, --target native, on SQLite and on the isolated PostgreSQL (127.0.0.1:55439).
+// Nothing asserts; each probe prints what happened.
+
+///|
+fn acc_forged(
+  kind : @axiom.MutationEventKind,
+  name : String,
+  id : String,
+  fields : Array[(String, @axiom.SqlValue)],
+) -> @axiom.RecordMutationEvent {
+  let m : Map[String, @axiom.SqlValue] = Map::from_array(fields)
+  m.set("id", @axiom.SqlValue::Text(id))
+  @axiom.RecordMutationEvent::new(
+    kind~,
+    record_name=name,
+    record_id=id,
+    record=Some(@axiom.Record::new(fields=m)),
+    changed_keys=m.keys().collect(),
+  )
+}
+
+///|
+async fn acc_step(label : String, tag : String, f : async () -> Unit raise Error) -> Unit {
+  let res = try {
+    f()
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " [" + tag + "] " + res)
+}
+
+///|
+/// A1 (TR-007, TR-008, TR-012): an async definition whose `AsyncConfig.task_record_name` equals the physical table of
+/// the fact entity `Tk` (which has a `status` column). `invalidate_unapplied_tasks(.., All)` runs
+/// `DELETE FROM <task table> WHERE status IN ('pending','success')`. Control: the same with the default task table.
+async fn acc_a1(label : String, driver : &@axiom.DatabaseDriver, collide : Bool) -> Unit raise Error {
+  let tk = @axiom.Entity::new("Tk", properties=[
+    @axiom.Property::string("status"),
+    @axiom.Property::string("label"),
+  ])
+  let src = @axiom.Entity::new("ASrc", properties=[@axiom.Property::string("k")])
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("acc_a1", entities=[tk, src]),
+  ])
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  let eng = @axiom.AsyncComputationEngine::new()
+  acc_step(label, "register", async fn() raise Error {
+    eng.register(
+      @axiom.AsyncComputationDef::new(
+        "g_tk",
+        @axiom.ComputationTarget::Global("g_tk"),
+        data_dep_sources=["ASrc"],
+        config=@axiom.AsyncConfig::new(task_record_name=if collide { "Tk" } else { "" }),
+        compute=async fn(_ctx, _host) { @axiom.AsyncComputeOutcome::Skip },
+        async_return=async fn(_rctx, _result, _args) { @axiom.AsyncReturnApplyResult::NoOp },
+      ),
+    )
+    println(label + " task table: " + eng.task_table_name("g_tk"))
+  })
+  eng.attach(ctrl)
+  acc_step(label, "setup", async fn() raise Error { ctrl.setup() })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  acc_step(label, "create Tk rows", async fn() raise Error {
+    for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+      let _ = tw.create_fact(
+        "Tk",
+        Map([
+          ("label", @axiom.SqlValue::Text(p.0)),
+          ("status", @axiom.SqlValue::Text(p.1)),
+        ]),
+      )
+    }
+  })
+  let show = async fn(tag : String) raise Error {
+    let rows = ctrl.find_records("Tk")
+    let labels : Array[String] = []
+    for r in rows {
+      labels.push(
+        r.get("label").bind(@axiom.SqlValue::as_text).unwrap_or("?") + "/" +
+        r.get("status").bind(@axiom.SqlValue::as_text).unwrap_or("?"),
+      )
+    }
+    labels.sort()
+    println(label + " [" + tag + "] Tk rows: " + labels.length().to_string() + " " + @debug.to_string(labels))
+  }
+  show("before")
+  acc_step(label, "invalidate_unapplied_tasks(All)", async fn() raise Error {
+    let n = eng.invalidate_unapplied_tasks(ctrl, "g_tk", @axiom.AsyncInvalidationScope::All)
+    println(label + " removed=" + n.to_string())
+  })
+  show("after")
+}
+
+///|
+async test "c42b acc A1: task_record_name equal to a fact entity's table" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  acc_a1("A1-control sqlite", d1, false)
+  d1.close()
+  let s2 = @axiom.SqliteDriver::open_memory()
+  let d2 : &@axiom.DatabaseDriver = s2
+  acc_a1("A1 sqlite", d2, true)
+  d2.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_acc_a1c", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc_a1("A1-control postgres", db, false)
+  })
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_acc_a1", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc_a1("A1 postgres", db, true)
+  })
+}
+
+///|
+/// A2 (OV-003 into TR-026): an outbox spec on `Ord` restricted to `interaction_names=["Pay"]`. An application
+/// computation (Custom on `NLog`, triggered by creating `NTrig`) returns `ComputationOutput::Mutations` with a forged
+/// `Create Ord`; with mode=forge it adds a forged `Create` of the interaction event entity carrying
+/// `interaction_name = "Pay"`. No interaction is dispatched in either case (the writes go through the test writer).
+async fn acc_a2(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ord = @axiom.Entity::new("Ord", properties=[@axiom.Property::string("code")])
+  let app = @axiom.ComputationBinding::new(
+    id=Some("acc_forge"),
+    target=@axiom.BindingTarget::Entity("NLog"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="acc_forge_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "ntrig_create",
+          "NTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "acc_a2",
+      entities=[trig, log, ord],
+      interactions=[
+        @axiom.Interaction::new(
+          name="Pay",
+          action=@axiom.Action::new("Pay", kind=@axiom.ActionKind::Custom("Pay")),
+          visibility=@axiom.InteractionVisibility::Internal,
+        ),
+      ],
+      computation_bindings=[app],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="ord_pay",
+          topic="ord.pay",
+          source_record="Ord",
+          mutation_types=[@axiom.MutationEventKind::Create],
+          interaction_names=["Pay"],
+        ),
+      ],
+    ),
+  ])
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "acc_forge_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = match ev.record {
+          Some(r) => r.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        let out = [
+          acc_forged(@axiom.MutationEventKind::Create, "Ord", "forged-" + mode, [
+            ("code", @axiom.SqlValue::Text("forged-" + mode)),
+          ]),
+        ]
+        if mode == "forge" {
+          out.push(
+            acc_forged(
+              @axiom.MutationEventKind::Create,
+              @axiom.interaction_event_entity_name,
+              "ie-forged",
+              [("interaction_name", @axiom.SqlValue::Text("Pay"))],
+            ),
+          )
+        }
+        @axiom.ComputationOutput::Mutations(out)
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for mode in ["control", "forge"] {
+    acc_step(label, mode, async fn() raise Error {
+      let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text(mode))]))
+    })
+    let ob = driver.query(
+      "SELECT \"topic\", \"record_id\", \"interaction_name\" FROM \"" + @axiom.outbox_table_name +
+      "\" ORDER BY \"id\"",
+      [],
+    )
+    println(label + " [" + mode + "] _Outbox_ rows: " + ob.length().to_string())
+    for r in ob {
+      println(
+        label + " [" + mode + "]   outbox topic=" + @debug.to_string(r.get("topic")) + " record_id=" +
+        @debug.to_string(r.get("record_id")) + " interaction=" + @debug.to_string(r.get("interaction_name")),
+      )
+    }
+    println(label + " [" + mode + "] Ord rows in storage: " + ctrl.find_records("Ord").length().to_string())
+  }
+}
+
+///|
+async test "c42b acc A2: a forged interaction event satisfies an outbox interaction filter" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  acc_a2("A2 sqlite", d1)
+  d1.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_acc_a2", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc_a2("A2 postgres", db)
+  })
+}

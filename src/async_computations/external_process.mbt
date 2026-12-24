@@ -25,6 +25,38 @@ pub fn ExternalProcessOutcome::to_kind_string(
 }
 
 ///|
+/// A copy of `json` that shares no object and no array with it, at any depth.
+fn detached_json(json : Json) -> Json {
+  match json {
+    Object(fields) => {
+      let copied : Map[String, Json] = Map([])
+      fields.each((key, value) => copied.set(key, detached_json(value)))
+      Json::object(copied)
+    }
+    Array(items) => Json::array(items.map(detached_json))
+    _ => json
+  }
+}
+
+///|
+/// What the outcome is when it is handed over to be settled. The application
+/// can keep the fields it gave; from here on it cannot change what is settled.
+fn ExternalProcessOutcome::handed_over(
+  self : ExternalProcessOutcome,
+) -> ExternalProcessOutcome {
+  let own = fn(fields : Map[String, Json]) -> Map[String, Json] {
+    let copied : Map[String, Json] = Map([])
+    fields.each((key, value) => copied.set(key, detached_json(value)))
+    copied
+  }
+  match self {
+    Completed(fields) => Completed(own(fields))
+    Failed(fields) => Failed(own(fields))
+    Started | Cancelled | Expired => self
+  }
+}
+
+///|
 /// Returns `true` when this outcome terminally settles the current attempt fence.
 /// `Started` is non-terminal (allows subsequent terminal settlement while blocking
 /// duplicate `Started` calls).
@@ -408,8 +440,7 @@ fn clear_active_started_settlement_tx(tx_id : Int64) -> Unit {
 /// Declarative `ExternalProcess` runtime engine.
 /// Strictly Perceus cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct ExternalProcessEngine {
-  priv schema : @core.Schema
-  priv table_map : @storage.EntityToTableMap
+  priv schema : EngineSchema
   priv clock : &@runtime.Clock
   priv outbox_max_retries : Int32
   priv outbox_retry_backoff_ms : Int64
@@ -420,7 +451,8 @@ pub struct ExternalProcessEngine {
 }
 
 ///|
-/// Creates a standalone `ExternalProcessEngine` bound to an immutable compiled `Schema`.
+/// Creates a standalone `ExternalProcessEngine` bound to a compiled `Schema`. It goes by that
+/// very value, not a copy: do not change the arrays in it.
 pub fn ExternalProcessEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
@@ -429,8 +461,7 @@ pub fn ExternalProcessEngine::new(
   outbox_lease_timeout_ms~ : Int64 = 30000L,
 ) -> ExternalProcessEngine {
   {
-    schema,
-    table_map: @storage.EntityToTableMap::from_schema(schema),
+    schema: EngineSchema::new("ExternalProcessEngine", schema),
     clock,
     outbox_max_retries: if outbox_max_retries >= 0 {
       outbox_max_retries
@@ -455,21 +486,34 @@ pub fn ExternalProcessEngine::new(
 
 ///|
 /// Attaches this `ExternalProcessEngine` to `controller` as a `@runtime.RuntimeHook`.
+/// An engine whose schema does not say the same as `controller.schema` is
+/// registered to refuse, as described at `OutboxEngine::attach`.
 pub fn ExternalProcessEngine::attach(
   self : ExternalProcessEngine,
   controller : @runtime.Controller,
 ) -> Unit {
-  controller.register_hook(self)
+  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
+}
+
+///|
+/// This engine as it works for `controller` alone.
+fn ExternalProcessEngine::bound_to(
+  self : ExternalProcessEngine,
+  controller : @runtime.Controller,
+) -> ExternalProcessEngine {
+  { ..self, schema: self.schema.bound_to(controller.schema), }
 }
 
 ///|
 fn ExternalProcessEngine::resolve_storage_for_tx(
   self : ExternalProcessEngine,
   tx : &@driver.TransactionConn,
+  schema : @core.Schema,
 ) -> @storage.ERStorage {
   match self.storage_cache {
     Some(s) if s.dialect == tx.dialect() => s
-    _ => @storage.ERStorage::new(self.schema, tx.dialect())
+    _ => @storage.ERStorage::new(schema, tx.dialect())
   }
 }
 
@@ -698,7 +742,7 @@ async fn check_external_process_trigger_match_in_ctx(
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let tm = ctx.table_map()
+      let tm = ctx.table_map(@kernel.Cap::mint())
       let base_ent = tm.resolve_base_entity_name(proc.host_entity)
       match tm.get_entity(base_ent) {
         Some(mapping) =>
@@ -735,8 +779,10 @@ async fn check_external_process_match_exp_in_tx(
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let base_ent = storage.table_map.resolve_base_entity_name(host_entity)
-      match storage.table_map.get_entity(base_ent) {
+      let base_ent = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(host_entity)
+      match storage.table_map(@kernel.Cap::mint()).get_entity(base_ent) {
         Some(mapping) =>
           if @storage.is_local_only_match_exp(mapping, match_exp) {
             eval_bool_exp_on_fields(expr, fields)
@@ -1016,11 +1062,21 @@ fn build_external_process_timeout_payload_json(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
   self,
   storage,
   driver,
 ) {
+  let _ = self.schema.declared_for(storage.schema)
   self.storage_cache = Some(storage)
   setup_outbox_table(storage.schema_dialect, driver)
   setup_scheduled_trigger_table(storage.schema_dialect, driver)
@@ -1053,23 +1109,23 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
 /// Phase 1 transactional hook:
 /// Detects legally triggered `ExternalProcessSpec` hosts, atomically increments
 /// `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands keyed by `tx_id`,
-/// and returns the controlled `Update` events for a single non-reentrant propagation wave.
+/// and returns the controlled `Update` events, which the caller propagates next.
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
   self,
   ctx,
   snapshot_events,
 ) {
+  let (schema, table_map) = self.schema.declared_for(ctx.schema())
   let tx_id = ctx.tx_id()
   self.tx_timestamps.set(tx_id, ctx.now_ms)
 
-  let procs = self.schema.external_processes
+  let procs = schema.external_processes
   if procs.length() == 0 || snapshot_events.length() == 0 {
     return []
   }
 
   let tx_interaction_names = collect_tx_interaction_names(
-    self.schema,
-    snapshot_events,
+    schema, snapshot_events,
   )
   let coalesced = coalesce_host_events(snapshot_events)
   if coalesced.length() == 0 {
@@ -1116,7 +1172,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       // Fast-path preserving `PlanDriven` blind updates: on an Update with no Create,
       // no trigger interaction hit, and no control column changed, never re-trigger or query DB.
       let control_changed = any_external_process_control_key_changed(
-        self.table_map,
+        table_map,
         proc,
         entry.changed_keys,
       )
@@ -1152,8 +1208,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       } else {
         // Update without explicit retry interaction: must have newly entered trigger condition.
         let is_non_local = external_process_has_non_local_trigger_match(
-          self.table_map,
-          proc,
+          table_map, proc,
         )
         match entry.first_old_record {
           Some(old_rec) => {
@@ -1184,7 +1239,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
                       any_diff = true
                       break
                     }
-                    match self.table_map.get_entity(proc.host_entity) {
+                    match table_map.get_entity(proc.host_entity) {
                       Some(mapping) =>
                         match mapping.column_by_property.get(r) {
                           Some(cm) =>
@@ -1218,6 +1273,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       ).unwrap_or(0L)
       let next_fence = current_fence + 1L
       let updated_recs = ctx.advance_external_process_fence(
+        @kernel.Cap::mint(),
         proc.name,
         entry.record_id,
         next_fence,
@@ -1280,6 +1336,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
   tx,
   events,
 ) {
+  let (schema, table_map) = self.schema.declared()
   let tx_id = tx.tx_id()
   let now_ms = match self.tx_timestamps.get(tx_id) {
     Some(ts) => {
@@ -1297,7 +1354,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
     None => []
   }
 
-  let procs = self.schema.external_processes
+  let procs = schema.external_processes
   if procs.length() == 0 {
     clear_active_started_settlement_tx(tx_id)
     return
@@ -1308,12 +1365,12 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
   for c in coalesced {
     coalesced_map.set(c.host_entity + "\u0000" + c.record_id, c)
   }
-  let tx_records_fallback = build_tx_records_fallback(self.table_map, events)
+  let tx_records_fallback = build_tx_records_fallback(table_map, events)
   let triggered_keys : Map[String, Bool] = Map([])
 
   // 1. Emit staged Phase 1 commands & manage per-attempt timeout rows
   for cmd in staged {
-    let proc = match find_external_process_spec(self.schema, cmd.process_name) {
+    let proc = match find_external_process_spec(schema, cmd.process_name) {
       Some(p) => p
       None => continue
     }
@@ -1352,8 +1409,8 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
 
     triggered_keys.set(proc.name + "\u0000" + cmd.record_id, true)
     let payload_json = build_external_process_command_payload_json(
-      self.schema,
-      self.table_map,
+      schema,
+      table_map,
       proc,
       cmd.record_id,
       cmd.attempt_fence,
@@ -1369,11 +1426,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
       changed_keys: [proc.attempt_fence_property],
     }
     let subject_refs = extract_subject_refs_in_tx(
-      self.schema,
-      self.table_map,
-      tx,
-      synthetic_ev,
-      tx_records_fallback,
+      schema, table_map, tx, synthetic_ev, tx_records_fallback,
     )
     let subject_refs_json = encode_subject_refs_json(subject_refs)
 
@@ -1460,7 +1513,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
         None => continue
       }
       let control_changed = any_external_process_control_key_changed(
-        self.table_map,
+        table_map,
         proc,
         entry.changed_keys,
       )
@@ -1487,7 +1540,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
             let storage = match storage_opt {
               Some(s) => s
               None => {
-                let s = self.resolve_storage_for_tx(tx)
+                let s = self.resolve_storage_for_tx(tx, schema)
                 storage_opt = Some(s)
                 s
               }
@@ -1515,7 +1568,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
         let storage = match storage_opt {
           Some(s) => s
           None => {
-            let s = self.resolve_storage_for_tx(tx)
+            let s = self.resolve_storage_for_tx(tx, schema)
             storage_opt = Some(s)
             s
           }
@@ -1580,6 +1633,7 @@ async fn settle_external_process_impl(
   options : @runtime.DispatchOptions,
   max_chain_depth : Int32,
 ) -> SettleOutcome raise AsyncError {
+  let outcome = outcome.handed_over()
   let proc = match find_external_process_spec(controller.schema, process_name) {
     Some(p) => p
     None =>
@@ -1596,17 +1650,20 @@ async fn settle_external_process_impl(
   let is_terminal = outcome.is_terminal()
 
   let ((settle_outcome, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
     async fn(tx, _iso, _attempt) {
-      let host_opt = controller.storage.find_one_in_tx(
-        tx,
-        proc.host_entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-        for_update=supports_for_update,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let host_opt = controller
+        .storage(@kernel.Cap::mint())
+        .find_one_in_tx(
+          tx,
+          proc.host_entity,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+          for_update=supports_for_update,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       let host_rec = match host_opt {
         Some(r) => r
         None =>
@@ -1638,9 +1695,11 @@ async fn settle_external_process_impl(
       }
 
       let dict_key = external_process_settled_dict_key(proc.name, record_id)
-      let settled_val = controller.storage.get_global_value_in_tx(tx, dict_key) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let settled_val = controller
+        .storage(@kernel.Cap::mint())
+        .get_global_value_in_tx(tx, dict_key) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
 
       // Check `_RealDictionary_` per-attempt settlement marker (tracking the active attempt fence and state column)
       match parse_external_process_settled_marker(settled_val, attempt_fence) {
@@ -1723,7 +1782,7 @@ async fn settle_external_process_impl(
       // when unsatisfied, skip with zero writes so admin/user state updates are never overwritten.
       if proc.settle_host_match is Some(_) {
         let settle_ok = check_external_process_settle_host_match_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           proc,
           record_id,
@@ -1774,7 +1833,7 @@ async fn settle_external_process_impl(
         event_json=Some(event_json),
       )
       let patch = eval_field_patches(
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         proc.host_entity,
         patch_specs,
         eval_ctx,
@@ -1789,21 +1848,27 @@ async fn settle_external_process_impl(
       // Empty-patch guard: skip `compare_and_set_record_in_tx` when `patch` is empty
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
-        let cas_out = controller.storage.compare_and_set_record_in_tx(
-          tx,
-          proc.host_entity,
-          record_id,
-          patch,
-          tx_events,
-          expected_fence=Some(
-            (proc.attempt_fence_property, @driver.SqlValue::Int(attempt_fence)),
-          ),
-          old_record_policy=controller.effective_update_old_record_policy(
+        let cas_out = controller
+          .storage(@kernel.Cap::mint())
+          .compare_and_set_record_in_tx(
+            @kernel.Cap::mint(),
+            tx,
             proc.host_entity,
-          ),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+            record_id,
+            patch,
+            tx_events,
+            expected_fence=Some(
+              (
+                proc.attempt_fence_property,
+                @driver.SqlValue::Int(attempt_fence),
+              ),
+            ),
+            old_record_policy=controller.effective_update_old_record_policy(
+              proc.host_entity,
+            ),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
         match cas_out {
           @storage.CasUpdateOutcome::Applied(_) => ()
           @storage.CasUpdateOutcome::NotFound =>
@@ -1867,7 +1932,10 @@ async fn settle_external_process_impl(
       } else {
         attempt_fence.to_string() + ":" + outcome_kind
       }
-      controller.storage.set_global_value_in_tx(
+      controller
+      .storage(@kernel.Cap::mint())
+      .set_global_value_in_tx(
+        @kernel.Cap::mint(),
         tx,
         dict_key,
         @driver.SqlValue::Text(marker_text),
@@ -1894,6 +1962,7 @@ async fn settle_external_process_impl(
       if tx_events.length() > 0 {
         let prop_res : Result[Unit, @runtime.RuntimeError] = try {
           controller.propagate_mutations_with_phase1_in_tx(
+            @kernel.Cap::mint(),
             tx,
             tx_events,
             now_ms=Some(effective_now),
@@ -1942,6 +2011,9 @@ async fn settle_external_process_impl(
 ///|
 /// Settles an active `ExternalProcess` attempt under generation-fence protection.
 /// Delegates to the single authoritative transactional implementation.
+///
+/// Raises `AsyncError::InvalidConfiguration`, before anything is read, when the
+/// engine's schema does not say the same as `controller.schema`.
 pub async fn ExternalProcessEngine::settle_external_process(
   self : ExternalProcessEngine,
   controller : @runtime.Controller,
@@ -1953,7 +2025,7 @@ pub async fn ExternalProcessEngine::settle_external_process(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
   max_chain_depth~ : Int32 = 8,
 ) -> SettleOutcome raise AsyncError {
-  let _ = self
+  let _ = self.schema.bound_to(controller.schema).require()
   settle_external_process_impl(
     controller, process_name, record_id, attempt_fence, outcome, now_ms, options,
     max_chain_depth,

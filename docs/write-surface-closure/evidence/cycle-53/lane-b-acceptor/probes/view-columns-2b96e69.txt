@@ -1,0 +1,12 @@
+BJ1 Postgres own and _isDeleted_ batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Postgres own and _isDeleted_ batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Postgres own column batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Postgres own column batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Postgres own set batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Postgres own set batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own and _isDeleted_ batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own and _isDeleted_ batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own column batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own column batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own set batch=None: run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None
+BJ1 Sqlite own set batch=Some(1): run time Storage(UnknownProperty(entity="P", property="own")) | migration Storage(UnknownProperty(entity="P", property="own")) | None

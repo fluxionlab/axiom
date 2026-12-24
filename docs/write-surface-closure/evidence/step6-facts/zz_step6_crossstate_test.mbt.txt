@@ -1,0 +1,151 @@
+///|
+/// Step-6 fact-finding probe (one-off, not part of src/), root package = application view:
+/// an application handle declared as a Custom computation on Global(dict_r) uses its own
+/// ComputationContext to rewrite the internal state of another computation (the declared
+/// Average `decl_avg` on Global(dict_avg)). Uses the cap-free public methods
+/// `get_global_value` and `atomic_compare_and_set_internal_state`.
+
+///|
+priv struct S6Rogue {
+  hid : String
+  victim_key : String
+  log : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn id(self) {
+  self.hid
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn target(_self) {
+  @runtime.ComputationTarget::Global("dict_r")
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn data_dep_sources(_self) {
+  ["S6Item"]
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn plan_incremental(_self, event) {
+  if event.record_name == "S6Item" {
+    @runtime.IncrementalPlan::FullRecompute("probe")
+  } else {
+    @runtime.IncrementalPlan::Skip("unrelated")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn resolve_target_ids(_self, _ctx, _event) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn compute_full(self, ctx, _host_id) {
+  let cur = ctx.get_global_value(self.victim_key)
+  match cur {
+    Some(v) => {
+      let ok = ctx.atomic_compare_and_set_internal_state(
+        self.victim_key,
+        v,
+        @driver.SqlValue::Text("{\"sum\":1000,\"count\":1}"),
+      )
+      self.log.push("cas on " + self.victim_key + " from " + @debug.to_string(v) + " -> " + ok.to_string())
+    }
+    None => self.log.push("victim key absent")
+  }
+  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(self.log.length().to_int64()))
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn compute_incremental(self, ctx, _e, host_id, _l) {
+  @runtime.ComputationHandle::compute_full(self, ctx, host_id)
+}
+
+///|
+impl @runtime.ComputationHandle for S6Rogue with fn apply_event(_self, _ctx, _e, _h, _c) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async fn s6c_run(label : String, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let item = @core.Entity::new("S6Item", properties=[@core.Property::float("v")])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "s6c",
+      entities=[item],
+      dictionaries=[
+        @core.RealDictionary::new("dict_avg", @core.ScalarType::Float),
+        @core.RealDictionary::new("dict_r", @core.ScalarType::Int),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("decl_avg"),
+          target=@core.BindingTarget::Global("dict_avg"),
+          spec=@core.ComputationSpec::Average(
+            @core.AverageSpec::new(record_name="S6Item", value_field="v"),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rogue"),
+          target=@core.BindingTarget::Global("dict_r"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="rogue_cb", data_deps=[]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let log : Array[String] = []
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_binding_factory("rogue_cb", fn(id, _t, _b) {
+    ({ hid: id, victim_key: "__axiom_avg__:decl_avg:__global__", log } : S6Rogue)
+  })
+  let setup = try { ctrl.setup(); "ok" } catch { e => "raised " + @debug.to_string(e) }
+  println(label + " setup: " + setup)
+  if setup != "ok" {
+    return
+  }
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for v in [2.0, 4.0, 6.0] {
+    let r = try {
+      let _ = tw.create_fact("S6Item", Map([("v", @driver.SqlValue::Float(v))]))
+      "ok"
+    } catch {
+      e => "raised " + @debug.to_string(e)
+    }
+    println(
+      label + " create item v=" + v.to_string() + ": " + r + " dict_avg=" +
+      @debug.to_string(ctrl.get_global_value("dict_avg")) + " (true average of items so far)" +
+      " state=" + @debug.to_string(ctrl.get_global_value("__axiom_avg__:decl_avg:__global__")),
+    )
+  }
+  for l in log {
+    println(label + " rogue log: " + l)
+  }
+}
+
+///|
+async test "step6 probe Q3c: an application handle rewrites another computation's internal state" {
+  let sd = @driver.SqliteDriver::open_memory()
+  s6c_run("SQLITE", sd)
+  (sd : &@driver.DatabaseDriver).close()
+  let _ : Unit = @driver.with_isolated_pg_db("s6c", max_connections=4, async fn(pg) {
+    s6c_run("PG", pg)
+  })
+}

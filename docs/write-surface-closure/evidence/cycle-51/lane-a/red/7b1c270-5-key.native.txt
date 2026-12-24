@@ -1,0 +1,16 @@
+escape-proof: package src/core, target native, pre-fix ref 7b1c270 (7b1c270), filter 'binding target key:*'
+escape-proof: overlaid 19 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:34 ("binding target key: a repeated column does not change the key") failed: src/core/binding_target_key_test.mbt:38:3-38:67@fluxionlab/axiom FAILED: `"properties:Acct.[name,name,note]" != "properties:Acct.[name,note]"`
+diff:
+-"properties:Acct.[name,name,note]" +"properties:Acct.[name,note]"
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:45 ("binding target key: targets whose names contain the key's separators have keys of their own") failed: src/core/binding_target_key_test.mbt:82:5-85:6@fluxionlab/axiom FAILED: `["properties:Acct.[name,note]", "properties:Acct.[name,note]"] != ["properties:Acct.[name,note]", "properties:Acct.[name\\,note]"]`
+diff:
+[
+  "properties:Acct.[name,note]",
+  -"properties:Acct.[name,note]" +"properties:Acct.[name\\,note]",
+]
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

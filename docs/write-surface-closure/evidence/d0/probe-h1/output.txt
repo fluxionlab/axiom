@@ -1,0 +1,26 @@
+# baseline 1ad923a (product code identical to main e225a67); file placed at src/h1_probe_test.mbt of a scratch clone
+## moon test --target native ./src/h1_probe_test.mbt   (uncached)
+(eval):5: no matches found: _build/native/debug/test/h1*
+control create_fact writing due_hits: forbidden
+probe atomic_increment on due_hits: accepted, returned Int(5)
+stored due_hits after probe: Some(Int(5))
+probe Controller::atomic_compare_and_set on a declaration-owned property: accepted, returned true
+stored due_hits after probe: Some(Int(7))
+probe BusinessTransactionScope::atomic_increment on a declaration-owned property: accepted, returned Int(5)
+stored due_hits after probe: Some(Int(5))
+probe BusinessTransactionScope::atomic_compare_and_set on a declaration-owned property: accepted, returned true
+stored due_hits after probe: Some(Int(7))
+dispatch error: None
+probe ActionWriteContext::atomic_increment on a declaration-owned property: accepted, returned Int(5)
+stored due_hits after probe: Some(Int(5))
+control declared count after two rows: Some(Int(2))
+probe Controller::atomic_increment on a declaration-owned global key: accepted, returned Int(7)
+stored count after probe, still two rows: Some(Int(7))
+[fluxionlab/axiom] test h1_probe_test.mbt:5 ("probe H-1: Controller::atomic_increment on a declaration-owned property") failed: src/h1_probe_test.mbt:84:3-84:34@fluxionlab/axiom FAILED: `"accepted, returned Int(5)" != "forbidden"`
+[fluxionlab/axiom] test h1_probe_test.mbt:88 ("probe H-1: Controller::atomic_compare_and_set on a declaration-owned property") failed: src/h1_probe_test.mbt:153:3-153:34@fluxionlab/axiom FAILED: `"accepted, returned true" != "forbidden"`
+[fluxionlab/axiom] test h1_probe_test.mbt:157 ("probe H-1: BusinessTransactionScope::atomic_increment on a declaration-owned property") failed: src/h1_probe_test.mbt:223:3-223:34@fluxionlab/axiom FAILED: `"accepted, returned Int(5)" != "forbidden"`
+[fluxionlab/axiom] test h1_probe_test.mbt:227 ("probe H-1: BusinessTransactionScope::atomic_compare_and_set on a declaration-owned property") failed: src/h1_probe_test.mbt:297:3-297:34@fluxionlab/axiom FAILED: `"accepted, returned true" != "forbidden"`
+[fluxionlab/axiom] test h1_probe_test.mbt:301 ("probe H-1: ActionWriteContext::atomic_increment on a declaration-owned property") failed: src/h1_probe_test.mbt:379:3-379:35@fluxionlab/axiom FAILED: `"accepted, returned Int(5)" != "forbidden"`
+[fluxionlab/axiom] test h1_probe_test.mbt:386 ("probe H-1: Controller::atomic_increment on a declaration-owned global key") failed: src/h1_probe_test.mbt:440:3-440:34@fluxionlab/axiom FAILED: `"accepted, returned Int(7)" != "forbidden"`
+Total tests: 6, passed: 0, failed: 6.
+real 9.91

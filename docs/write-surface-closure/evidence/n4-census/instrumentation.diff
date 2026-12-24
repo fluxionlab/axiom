@@ -1,0 +1,91 @@
+diff --git a/src/core/compile.mbt b/src/core/compile.mbt
+index 95ebbcc..d205c26 100644
+--- a/src/core/compile.mbt
++++ b/src/core/compile.mbt
+@@ -3841,6 +3841,7 @@ pub fn Schema::compile(
+     }
+   }
+ 
++  n4c_report("pre", modules, entities, relations, computation_bindings, external_processes)
+   let entity_index_by_name : Map[String, Int32] = Map([])
+   for i = 0; i < entities.length(); i = i + 1 {
+     let ename = entities[i].name
+@@ -3955,5 +3956,6 @@ pub fn Schema::compile(
+     cached_draft, idx, dep_graph,
+   )
+ 
++  n4c_report("post", modules, entities, relations, computation_bindings, external_processes)
+   { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }
+ }
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 7d91090..0236dd2 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -627,6 +627,7 @@ pub async fn ComputationContext::create_owned_entity(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  self.n4_owned_probe("create_owned_entity", entity_name, fields)
+   insert_entity_row_in_tx(
+     self.storage,
+     self.tx,
+@@ -649,6 +650,7 @@ pub async fn ComputationContext::update_owned_entity(
+   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  self.n4_owned_probe("update_owned_entity", entity_name, patch)
+   self.storage.update_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+@@ -673,6 +675,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise RuntimeError {
+   self.require_entity_owner(entity_name)
++  self.n4_owned_probe("upsert_owned_entity_by_key", entity_name, fields)
+   upsert_entity_row_by_key_in_tx(
+     self.storage,
+     self.tx,
+@@ -717,6 +720,7 @@ pub async fn ComputationContext::create_owned_relation(
+   properties~ : Map[String, @driver.SqlValue] = Map([]),
+ ) -> @storage.Record raise RuntimeError {
+   self.require_relation_owner(relation_name)
++  self.n4_owned_probe("create_owned_relation", relation_name, properties)
+   insert_relation_link_in_tx(
+     self.storage,
+     self.tx,
+@@ -740,6 +744,7 @@ pub async fn ComputationContext::update_owned_relation_by_id(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_relation_owner(relation_name)
++  self.n4_owned_probe("update_owned_relation_by_id", relation_name, patch)
+   self.storage.update_relation_by_id_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+@@ -2075,3 +2080,27 @@ pub fn DerivedFieldGuard::check_relation_delete(
+     )
+   }
+ }
++
++///|
++/// N4 census instrumentation (scratch clone only): reports every key of an entity/relation owner's write that is a
++/// derived field of the record (a column another binding, an ExternalProcess or a view declares).
++fn ComputationContext::n4_owned_probe(
++  self : ComputationContext,
++  method : String,
++  record_name : String,
++  fields : Map[String, @driver.SqlValue],
++) -> Unit {
++  fields.each(fn(k, v) {
++    if self.storage.schema.is_derived_field(record_name, k) {
++      println(
++        "N4OWNED|" + method + "|rec=" + record_name + "|col=" + k + "|null=" +
++        v.is_null().to_string() + "|owner=" + (match self.active_owner {
++          Some(ComputationTarget::Entity(e)) => "Entity(" + e + ")"
++          Some(ComputationTarget::Relation(r)) => "Relation(" + r + ")"
++          Some(_) => "other"
++          None => "none"
++        }),
++      )
++    }
++  })
++}

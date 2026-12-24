@@ -1,0 +1,137 @@
+// Review c48 probe (not part of src/): D-11's pin on a factory-built handle
+// compares `source_key` strings. The binding is on Properties(Acct, [name, note]);
+// the factory's handle reports Properties(Acct, ["name,note"]).
+
+///|
+priv struct Rc48Handle {
+  reported : @runtime.ComputationTarget
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn id(_self) {
+  "rc48"
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn target(self) {
+  self.reported
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn plan_incremental(
+  _self,
+  _ev,
+) {
+  @runtime.IncrementalPlan::Skip("rc48 probe")
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _ev,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn compute_full(
+  _self,
+  _ctx,
+  _id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn compute_incremental(
+  _self,
+  _ctx,
+  _ev,
+  _id,
+  _last,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Rc48Handle with fn apply_event(
+  _self,
+  _ctx,
+  _ev,
+  _id,
+  _last,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "rc48 probe sync pin: a factory handle reporting one column written name,note" {
+  let binding = @core.ComputationBinding::new(
+    id=Some("rc48"),
+    target=@core.BindingTarget::Properties(record="Acct", properties=[
+      "name", "note",
+    ]),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name="rc48probe"),
+    ),
+  )
+  let _schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rc48_sync",
+      entities=[
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("note"),
+        ]),
+      ],
+      computation_bindings=[binding],
+    ),
+  ])
+  for reported in [
+    ["name,note"],
+    ["note", "name"],
+    ["name", "note", "name"],
+    ["name"],
+    ["a,b", "c"],
+  ] {
+    let registry = @runtime.ComputationRegistry::new()
+    let rep = reported.copy()
+    registry.register_custom_factory("rc48probe", fn(_id, _target, _spec) {
+      Rc48Handle::{
+        reported: @runtime.ComputationTarget::Properties(
+          record="Acct",
+          properties=rep.copy(),
+        ),
+      }
+    })
+    let outcome = try {
+      let resolved = registry.build_handle_from_binding(
+        "rc48",
+        @runtime.ComputationTarget::Properties(record="Acct", properties=[
+          "name", "note",
+        ]),
+        binding,
+      )
+      "accepted, pinned " + @debug.to_string(resolved.target())
+    } catch {
+      e => "rejected: " + @debug.to_string(e)
+    }
+    println("RC48-SYNC reported " + @debug.to_string(reported) + " -> " + outcome)
+  }
+}

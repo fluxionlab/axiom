@@ -1,0 +1,15 @@
+# two further derived checks on the scratch clone at commit 48b3db2
+## 1. the capability value anywhere but a call argument or a parameter declaration (a field or a captured variable would hide a mint from the call-site list)
+## git grep -nE 'kernel\.Cap' HEAD -- src | non-test, non-internal, minus lines containing Cap::mint()
+src/runtime/controller.mbt:1225:  cap : @kernel.Cap,
+src/runtime/protocol.mbt:1195:  _cap : @kernel.Cap,
+src/storage/er_storage.mbt:25:  _cap : @kernel.Cap,
+src/storage/er_storage.mbt:646:  _cap : @kernel.Cap,
+src/storage/er_storage.mbt:5185:  _cap : @kernel.Cap,
+#    5 lines, each a parameter declaration of a gated function; 0 fields, 0 let-bindings, 0 closures
+## 2. every caller of the function that hard-deletes a host row on a computation's behalf: git grep -nE 'hard_delete_host_in_tx\(' HEAD -- src | non-test
+src/runtime/scheduler.mbt:1334:async fn hard_delete_host_in_tx(
+src/runtime/scheduler.mbt:1424:      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+src/runtime/scheduler.mbt:1611:                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
+#    scheduler.mbt:1424 — record patch: after slice 6 the key check requires the hard-deletion property to be among the target's properties
+#    scheduler.mbt:1611 — value output of a computation whose Property target is the hard-deletion property itself (property == hard_deletion_property_name): declared by construction

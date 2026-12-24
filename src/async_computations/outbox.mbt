@@ -98,22 +98,21 @@ priv struct OutboxTxErasureGuard {
 /// Transactional `_Outbox_` engine.
 /// Strictly cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct OutboxEngine {
-  priv schema : @core.Schema
-  priv table_map : @storage.EntityToTableMap
+  priv schema : EngineSchema
   priv clock : &@runtime.Clock
   priv tx_timestamps : Map[Int64, Int64]
   priv tx_erasure_guards : Map[Int64, Array[OutboxTxErasureGuard]]
 }
 
 ///|
-/// Creates a standalone `OutboxEngine` bound to an immutable compiled `Schema`.
+/// Creates a standalone `OutboxEngine` bound to a compiled `Schema`. It goes by that very value,
+/// not a copy: do not change the arrays in it.
 pub fn OutboxEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
 ) -> OutboxEngine {
   {
-    schema,
-    table_map: @storage.EntityToTableMap::from_schema(schema),
+    schema: EngineSchema::new("OutboxEngine", schema),
     clock,
     tx_timestamps: Map([]),
     tx_erasure_guards: Map([]),
@@ -124,12 +123,33 @@ pub fn OutboxEngine::new(
 /// Attaches this `OutboxEngine` to `controller` as both a `RuntimeHook` (transactional
 /// `_Outbox_` setup and commit-time persistence) and a `PiiErasureHook` (atomic cross-outbox
 /// `@pii` erasure and pseudonymization).
+///
+/// The engine must have been built from `controller.schema`, or from a schema
+/// that says the same in every detail. Otherwise it is registered to refuse:
+/// `setup`, every commit and every erasure of `controller` fail with an error
+/// that names the engine, and nothing is written. Attached to several
+/// controllers, it works for those of its own schema.
+///
+/// `attach` gives each controller an engine value of its own. The engine itself
+/// can be registered too, with `register_hook` and `register_pii_erasure_hook`:
+/// it is then one hook of all these controllers, and once one of them declares
+/// something else it refuses at all of them.
 pub fn OutboxEngine::attach(
   self : OutboxEngine,
   controller : @runtime.Controller,
 ) -> Unit {
-  controller.register_hook(self)
-  controller.register_pii_erasure_hook(self)
+  let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
+  controller.register_pii_erasure_hook(bound)
+}
+
+///|
+/// This engine as it works for `controller` alone.
+fn OutboxEngine::bound_to(
+  self : OutboxEngine,
+  controller : @runtime.Controller,
+) -> OutboxEngine {
+  { ..self, schema: self.schema.bound_to(controller.schema), }
 }
 
 ///|
@@ -1948,11 +1968,21 @@ fn encode_structured_outbox_error(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
-  _self,
+  self,
   storage,
   driver,
 ) {
+  let _ = self.schema.declared_for(storage.schema)
   setup_outbox_table(storage.schema_dialect, driver)
 }
 
@@ -1962,6 +1992,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_
   ctx,
   _events,
 ) {
+  let _ = self.schema.declared_for(ctx.schema())
   if self.tx_timestamps.length() > 4096 {
     self.tx_timestamps.clear()
   }
@@ -1985,6 +2016,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
   tx,
   events,
 ) {
+  let (schema, table_map) = self.schema.declared()
   let tx_id = tx.tx_id()
   let now_ms = match self.tx_timestamps.get(tx_id) {
     Some(ts) => {
@@ -2002,12 +2034,12 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
     None => []
   }
 
-  let specs = self.schema.outboxes
+  let specs = schema.outboxes
   if specs.length() == 0 || events.length() == 0 {
     return
   }
 
-  let tx_records_fallback = build_tx_records_fallback(self.table_map, events)
+  let tx_records_fallback = build_tx_records_fallback(table_map, events)
 
   // Collect transaction-level interaction names from any persisted `_InteractionEvent_` rows.
   let tx_interaction_names : Array[String] = []
@@ -2133,7 +2165,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
 
       // Collect secret plaintext values across both `record` and `old_record`
       let rec_secrets = collect_record_secret_columns(
-        self.schema,
+        schema,
         ev.record_name,
         matched_iname,
       )
@@ -2175,8 +2207,8 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
       }
 
       let payload_val = build_redacted_record_json(
-        self.schema,
-        self.table_map,
+        schema,
+        table_map,
         ev.record_name,
         matched_iname,
         primary_fields,
@@ -2189,8 +2221,8 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         match ev.old_record {
           Some(old) => {
             let old_val = build_redacted_record_json(
-              self.schema,
-              self.table_map,
+              schema,
+              table_map,
               ev.record_name,
               matched_iname,
               old.fields,
@@ -2217,8 +2249,8 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
                 match ev.record {
                   Some(r) => {
                     let old_val = build_redacted_record_json(
-                      self.schema,
-                      self.table_map,
+                      schema,
+                      table_map,
                       ev.record_name,
                       matched_iname,
                       r.fields,
@@ -2244,11 +2276,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         Some(r) => r.copy()
         None => {
           let r = extract_subject_refs_in_tx(
-            self.schema,
-            self.table_map,
-            tx,
-            ev,
-            tx_records_fallback,
+            schema, table_map, tx, ev, tx_records_fallback,
           )
           cached_refs = Some(r)
           r.copy()
@@ -2260,7 +2288,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
       let mut suppressed = false
       for g in guards {
         let (by_rec, all_cols, root_recs) = build_subject_pii_maps(
-          self.schema,
+          schema,
           g.subject_kind,
         )
         let mut matched_guard = outbox_row_matches_subject(
@@ -2298,7 +2326,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
             @runtime.PiiErasureMode::Pseudonymize(token) => {
               let rec_pii = by_rec.get(ev.record_name).unwrap_or(Map([]))
               payload_json = pseudonymize_json_string(
-                self.table_map,
+                table_map,
                 ev.record_name,
                 payload_json,
                 rec_pii,
@@ -2310,7 +2338,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
                 Some(oj) =>
                   Some(
                     pseudonymize_json_string(
-                      self.table_map,
+                      table_map,
                       ev.record_name,
                       oj,
                       rec_pii,
@@ -2377,6 +2405,15 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
 }
 
 ///|
+/// Compares the schema of the controller with the one this engine was built from.
+pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+  self,
+  schema,
+) {
+  self.schema.registered_at(schema)
+}
+
+///|
 /// Participates atomically in `Controller::erase_subject` inside the same SQL transaction
 /// (with same-transaction anti-reinsertion guard):
 /// - Registers a per-`tx_id` guard so trailing `before_commit(tx, fact_events)` never
@@ -2391,6 +2428,7 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
   subject_id,
   mode,
 ) {
+  let (schema, table_map) = self.schema.declared()
   let tx_id = tx.tx_id()
   if self.tx_erasure_guards.length() > 4096 {
     self.tx_erasure_guards.clear()
@@ -2402,8 +2440,7 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
   }
 
   let (by_record, all_pii_cols, root_records) = build_subject_pii_maps(
-    self.schema,
-    subject_kind,
+    schema, subject_kind,
   )
   let d = tx.dialect()
   let qtable = d.quote_identifier(outbox_table_name)
@@ -2497,24 +2534,14 @@ pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
       @runtime.PiiErasureMode::Pseudonymize(token) => {
         let rec_pii = by_record.get(source_record).unwrap_or(Map([]))
         let new_payload = pseudonymize_json_string(
-          self.table_map,
-          source_record,
-          payload_json,
-          rec_pii,
-          all_pii_cols,
-          subject_id,
+          table_map, source_record, payload_json, rec_pii, all_pii_cols, subject_id,
           token,
         )
         let new_old : @driver.SqlValue = match old_record_json {
           Some(oj) =>
             @driver.SqlValue::Text(
               pseudonymize_json_string(
-                self.table_map,
-                source_record,
-                oj,
-                rec_pii,
-                all_pii_cols,
-                subject_id,
+                table_map, source_record, oj, rec_pii, all_pii_cols, subject_id,
                 token,
               ),
             )
@@ -3074,6 +3101,7 @@ pub async fn OutboxEngine::claim_outbox_batch(
     return []
   }
   @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
@@ -3308,6 +3336,14 @@ async fn collect_target_record_secrets_in_tx(
 ///   caller-supplied `secret_values` with the target record's stored secret columns);
 /// - Schedules exponential backoff (`retry_backoff_ms * 2^(attempts - 1)`) when `attempts <= max_retries`,
 ///   or moves to `DeadLetter` when `attempts > max_retries` (including `max_retries = 0`).
+///
+/// Which columns are secret is in the engine's schema, so the engine must have
+/// been given to a controller, attached to it (`attach`) or registered there as
+/// a hook itself, and every controller it was given to must be of its schema.
+/// Otherwise this raises `AsyncError::InvalidConfiguration` before it reads or
+/// writes anything: the entry, its attempts and the claim stay as they are. If
+/// the engine was given to no controller yet, the holder of the claim can report
+/// the failure once it has been.
 pub async fn OutboxEngine::fail_outbox(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,
@@ -3318,6 +3354,9 @@ pub async fn OutboxEngine::fail_outbox(
   now_ms~ : Int64? = None,
   secret_values~ : Array[String] = [],
 ) -> OutboxFailOutcome raise AsyncError {
+  let (schema, table_map) = self.schema.require()
+  // The caller can keep the list; what it named is what is scrubbed.
+  let all_secrets = secret_values.copy()
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "fail_outbox requires a non-empty lease_owner",
@@ -3326,6 +3365,7 @@ pub async fn OutboxEngine::fail_outbox(
   let effective_now = now_ms.unwrap_or(self.clock.now_ms())
   let supports_for_update = driver.capabilities().supports_for_update
   @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
@@ -3409,14 +3449,8 @@ pub async fn OutboxEngine::fail_outbox(
         Some(@driver.SqlValue::Text(s)) => Some(s)
         _ => None
       }
-      let all_secrets = secret_values.copy()
       collect_target_record_secrets_in_tx(
-        self.schema,
-        self.table_map,
-        tx,
-        source_record,
-        target_record_id,
-        interaction_name,
+        schema, table_map, tx, source_record, target_record_id, interaction_name,
         all_secrets,
       )
       let sanitized_err_msg = @storage.sanitize_secret_text(

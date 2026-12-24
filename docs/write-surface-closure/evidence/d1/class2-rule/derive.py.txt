@@ -1,0 +1,43 @@
+# One-off estimate on the baseline tree (run from the repository root: python3 derive.py.txt).
+# Unit = a top-level `test` block or a top-level function of a test file that calls a write
+# method scheduled for removal. Receivers are classified by variable name, so the counts are
+# approximate; at execution time the population is the compiler's error list.
+# A unit is a second-class candidate if
+#   R1  its test name, function name or file name contains a removed method's name or a fixed term, or
+#   R2  a removed call sits inside the arguments of an assertion or inside a `try` expression.
+import re,glob,collections
+M=r'(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)'
+call=re.compile(r'([A-Za-z_][A-Za-z_0-9]*)((?:\.[a-z_]+)?)\s*\.\s*'+M+r'\(')
+def holder(r,sub):
+    if re.match(r'^(wctx|w|wc|write_ctx|action_ctx|awc)$',r): return None            # ActionWriteContext: kept
+    if re.match(r'^(storage|st|er|s)$',r) or sub=='.storage': return None             # ERStorage: not removed
+    if re.match(r'^(bt|scope|sp|tx|txs|bts)$',r): return 'transaction scope'
+    if re.match(r'^(actx|audit_ctx|a)$',r): return 'audit callback'
+    if re.match(r'^(rt|runtime|mr|managed)$',r): return 'managed runtime'
+    return 'controller'
+NAME=re.compile(r'create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation|direct[ _-]?writes?|direct (create|update|delete)|insert[ _]paths?|batch[ _]create|run_in_storage_transaction|storage[ _]transaction|audit[ _]callback',re.I)
+tot=collections.Counter(); cand=[]; files=collections.defaultdict(set)
+for f in sorted(glob.glob('src/**/*_test.mbt',recursive=True)+glob.glob('src/**/*_wbtest.mbt',recursive=True)):
+    s=open(f).read(); off=0
+    for b in re.split(r'(?m)^///\|\n',s):
+        line=s.count('\n',0,s.find(b,off))+1; off=s.find(b,off)+len(b)
+        m=re.search(r'(?m)^(?:async )?test "([^"]*)"',b); h=re.search(r'(?m)^(?:pub )?(?:async )?fn ([A-Za-z_0-9:]+)',b)
+        if not (m or h): continue
+        label=m.group(1) if m else h.group(1)
+        calls=[(c.start(),holder(c.group(1),c.group(2))) for c in call.finditer(b)]
+        calls=[c for c in calls if c[1]]
+        if not calls: continue
+        hs=sorted({c[1] for c in calls})
+        r1=bool(NAME.search(label)) or bool(NAME.search(f.split('/')[-1])); r2=False
+        for pos,_ in calls:
+            pre=b[max(0,pos-400):pos]; ls=b.rfind('\n',0,pos)+1
+            k=max(pre.rfind('assert_'),pre.rfind('inspect('))
+            if (k>=0 and pre[k:].count('(')>pre[k:].count(')')) or re.search(r'\btry\b[^\n]*$',b[ls:pos]) or re.search(r'\btry\??\s*\{[^}]*$',pre): r2=True
+        for hname in hs:
+            tot[(hname,'units')]+=1; files[hname].add(f)
+            if r1 or r2: tot[(hname,'candidates')]+=1
+        if r1 or r2: cand.append((f,line,label[:60],'R1' if r1 else '','R2' if r2 else '',','.join(hs)))
+for k in sorted(tot): print(k,tot[k])
+for hname in files: print('files with units,',hname,':',len(files[hname]))
+print('candidate units:',len(cand),'in',len({c[0] for c in cand}),'files')
+for c in cand: print(' ',c[0]+':'+str(c[1]),'|',c[2],'|',c[3],c[4],'|',c[5])

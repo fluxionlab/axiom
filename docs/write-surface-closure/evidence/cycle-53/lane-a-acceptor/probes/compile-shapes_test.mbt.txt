@@ -1,0 +1,117 @@
+// Acceptor probe (cycle 53, lane A): which declarations of one column under two
+// records compile when one of them is the foreign key of a computed relation.
+
+///|
+fn rv_compile(shape : String) -> String {
+  let p = fn() { @core.Property::string("p", nullable=true) }
+  let kind = fn() { @core.Property::string("kind", nullable=true) }
+  let entity = fn(name : String, props : Array[@core.Property]) {
+    @core.Entity::new(
+      name,
+      properties=[kind(), @core.Property::int("n", nullable=true), ..props],
+      indexes=if props.is_empty() {
+        []
+      } else {
+        [@core.IndexSpec::new("u_" + name, ["p"], unique=true)]
+      },
+    )
+  }
+  let view = fn(props : Array[@core.Property]) {
+    @core.Entity::filtered(
+      "V",
+      base_entity="Base",
+      match_exp=@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a"))),
+      properties=props,
+    )
+  }
+  let (source, entities, owner) = match shape {
+    "relation on the base, property on the view" =>
+      ("Base", [entity("Base", []), view([p()])], "V")
+    "relation on an input, property on the merged entity" =>
+      (
+        "Base",
+        [
+          entity("Base", []),
+          entity("Other", [p()]),
+          @core.Entity::merged("M", input_entities=["Base", "Other"], common_properties=[p()]),
+        ],
+        "M",
+      )
+    "relation on an input, property on the other input" =>
+      (
+        "Base",
+        [
+          entity("Base", []),
+          entity("Other", [p()]),
+          @core.Entity::merged("M", input_entities=["Base", "Other"]),
+        ],
+        "Other",
+      )
+    _ => ("V", [entity("Base", [p()]), view([])], "Base")
+  }
+  let bind = fn(id : String, target : @core.BindingTarget) {
+    @core.ComputationBinding::new(
+      id=Some(id),
+      target~,
+      spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id)),
+    )
+  }
+  let bindings = [bind("links", @core.BindingTarget::Relation("Lk"))]
+  if shape == "key of a grouped host" {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("count"),
+        target=@core.BindingTarget::Property(record="Base", property="n"),
+        spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+        join_key=Some(
+          @core.JoinKeySpec::equi_join([
+            @core.KeyEquiJoinPair::new(host_property="p", source_property="code"),
+          ]),
+        ),
+        auto_create_host=true,
+      ),
+    )
+  } else {
+    bindings.push(bind("p_owner", @core.BindingTarget::Property(record=owner, property="p")))
+  }
+  try {
+    ignore(
+      @core.Schema::compile([
+        @core.SchemaModule::new(
+          "rv",
+          entities=[
+            @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+            @core.Entity::new("Peer", properties=[kind()]),
+            ..entities,
+          ],
+          relations=[
+            @core.Relation::new(
+              name=Some("Lk"),
+              source~,
+              source_property="p",
+              target="Peer",
+              target_property="hosts",
+              cardinality=@core.Cardinality::ManyToOne,
+            ),
+          ],
+          computation_bindings=bindings,
+        ),
+      ]),
+    )
+    "ACCEPTED"
+  } catch {
+    err => "refused " + @debug.to_string(err)
+  }
+}
+
+///|
+test "a53 one column under two records, one the foreign key of a computed relation" {
+  for
+    shape in [
+      "relation on the base, property on the view", "relation on an input, property on the merged entity",
+      "relation on an input, property on the other input", "relation on the view, property on the base",
+      "key of a grouped host",
+    ] {
+    println("A53R " + shape + ": " + rv_compile(shape).split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+  }
+}

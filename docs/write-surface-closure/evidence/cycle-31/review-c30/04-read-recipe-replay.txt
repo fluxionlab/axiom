@@ -1,0 +1,14 @@
+# replay of the acceptor read recipe on cycle 30 (HEAD taken as efaedaa)
+$ P=$(git log --format=%h -n1 efaedaa -- docs/write-surface-closure/write-surface-closure-acceptance.md)
+P=efaedaa
+$ Q=$(git log --format=%h -n2 efaedaa -- <same> | sed -n 2p)
+Q=cbcca84
+$ git log --format=%h $Q..$P^   (no path restriction)
+49bba66
+8ee52cf
+7a7b9b8
+$ git log --format=%h $Q..$P^ -- docs/write-surface-closure/population.md
+49bba66
+8ee52cf
+$ parent of first step commit
+7a7b9b8

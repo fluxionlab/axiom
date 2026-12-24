@@ -393,13 +393,15 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   }
   assert_true(user_id.length() > 0)
 
-  let ver = ctrl.create_fact(
-    "AssetVersion",
-    Map([
-      ("label", @axiom.SqlValue::Text("v-\{iter}")),
-      ("duration_ms", @axiom.SqlValue::Int(4200L)),
-    ]),
-  )
+  let ver = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AssetVersion",
+      Map([
+        ("label", @axiom.SqlValue::Text("v-\{iter}")),
+        ("duration_ms", @axiom.SqlValue::Int(4200L)),
+      ]),
+    )
   let ver_id = ver.id().unwrap()
 
   let node_res = ctrl.dispatch(
@@ -436,11 +438,13 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
     loaded_node.get("display_duration_ms"),
     Some(@axiom.SqlValue::Int(4200L)),
   )
-  let summaries = ctrl.storage.find(
-    db,
-    "AssetSummary",
-    match_exp=@axiom.MatchExp::Eq("node_id", @axiom.SqlValue::Text(node_id)),
-  )
+  let summaries = ctrl
+    .storage(@kernel.Cap::mint())
+    .find(
+      db,
+      "AssetSummary",
+      match_exp=@axiom.MatchExp::Eq("node_id", @axiom.SqlValue::Text(node_id)),
+    )
   assert_eq(summaries.length(), 1)
 
   // Verify zero-write Auto Get ReadOnlyQuery dispatch
@@ -462,10 +466,12 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   assert_eq(get_res.data.length(), 1)
 
   // 5. RecordStateMachine + ExternalProcess + OutboxEngine + ScheduledTriggerEngine
-  let job = ctrl.create_fact(
-    "RenderJob",
-    Map([("prompt", @axiom.SqlValue::Text("frame-\{iter}"))]),
-  )
+  let job = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RenderJob",
+      Map([("prompt", @axiom.SqlValue::Text("frame-\{iter}"))]),
+    )
   let job_id = job.id().unwrap()
   let _ = ctrl.dispatch(
     "SubmitRenderJob",
@@ -567,7 +573,8 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   )
   assert_true(erase_rep.fact_rows_erased >= 2)
   assert_eq(
-    ctrl.storage
+    ctrl
+    .storage(@kernel.Cap::mint())
     .find(
       db,
       "AssetSummary",
@@ -800,9 +807,6 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
       default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
   ])
-  let audit_row = @axiom.Entity::new("MwStressAudit", properties=[
-    @axiom.Property::string("summary"),
-  ])
   let submit_inter = @axiom.Interaction::public(
     name="MwStressSubmit",
     action=@axiom.Action::new(
@@ -866,7 +870,7 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
   @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "mw_stress_mod",
-      entities=[job, audit_row],
+      entities=[job],
       interactions=[submit_inter, queue_inter, expire_inter],
       outboxes=[notify_ob],
       external_processes=[ep],
@@ -921,19 +925,12 @@ async fn run_perceus_managed_worker_iteration(iter : Int32) -> Int32 {
       Map([("due_at", @axiom.SqlValue::Null)]),
     )
   })
+  // Each commit audited: the interaction, its deltas, the jobs it leaves.
+  let audited : Array[String] = []
   ctrl.register_transactional_audit_callback(
     async fn(actx) {
-      let _ = actx.create_fact(
-        "MwStressAudit",
-        Map([
-          (
-            "summary",
-            @axiom.SqlValue::Text(
-              actx.interaction_name + ":" + actx.deltas.length().to_string(),
-            ),
-          ),
-        ]),
-      )
+      let jobs = actx.count("MwStressJob")
+      audited.push("\{actx.interaction_name}:\{actx.deltas.length()}:\{jobs}")
     },
     name="mw_stress_audit",
   )
@@ -978,7 +975,7 @@ async fn run_perceus_managed_worker_iteration(iter : Int32) -> Int32 {
   clock.advance(1000L)
   let t2 = worker.tick_once()
   assert_eq(t2.trigger_outcomes.length(), 1)
-  assert_eq(managed.count("MwStressAudit"), 1L)
+  assert_eq(audited, ["MwStressSubmit:1:1"])
 
   managed.close()
   6

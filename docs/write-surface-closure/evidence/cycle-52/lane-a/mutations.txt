@@ -1,0 +1,62 @@
+# 21c9d46: 60 variants, 59 caught
+passes  none (the step itself): none
+caught  E1  the owner has no length: storage 5, scenarios 12, joined 3, migration 8
+caught  E2  a part has no length: storage 2, scenarios 9, joined 3
+caught  E3  the sub-key has no number of parts: storage 3, scenarios 12, joined 3, migration 8
+caught  E4  the owner is not escaped: storage 1
+caught  E5  a part is not escaped: storage 3, migration 1
+caught  E6  a backslash is not escaped: storage 3, migration 1
+caught  E7  a NUL is not escaped: storage 2
+caught  E8  half a surrogate pair is not escaped: storage 1
+caught  E9  two kinds share a name: storage 4, scenarios 9, joined 1
+caught  E10 no host is the host __global__: storage 1
+caught  E11 two parts of real-time state share a name: storage 2, scenarios 1
+caught  E12 the SQL of a key does not escape the host id: storage 1, migration 1
+caught  D1  other spellings of a key are read: storage 2
+caught  G1  a read ignores the older row: storage 1, scenarios 1
+caught  G2  a read does not ask for the older row: storage 1, scenarios 1, migration 1
+caught  G3  a write goes through beside an older row: storage 1, scenarios 1, migration 1
+caught  G4  a write kept out is not reported: storage 1, scenarios 1, migration 1
+caught  G5  a lock leaves a row beside an older one: storage 1
+caught  G6  an increment kept out is reported as another failure: storage 1
+caught  G7  keys of the older format are used as they are: storage 1
+caught  G8  a malformed key is used as it is: storage 1
+caught  G9  a sub-key the database alters is used: storage ends the test process
+caught  G10 PostgreSQL is given a NUL: storage 1
+caught  C1  clearing ignores older rows: storage 1, migration 2
+caught  C2  clearing matches by LIKE: storage 1
+caught  C3  clearing takes an older owner for the start of another: storage 1
+caught  C4  clearing takes the older index of another owner for its own: storage 1
+caught  C5  clearing deletes nothing: storage 1, migration 1
+caught  C6  clearing deletes every kind of the owner: storage 1, migration 1
+caught  M1  the statement for boolean counters runs with a NUL in a host id: migration 1
+passes  M2  the counters of boolean aggregates are not cleared: none  (equivalent: both callers of the set-based rebuild clear every kind of the same owner first, in the same transaction)
+caught  M4  a key with a NUL is left behind: migration 1
+caught  M3  a rebuild clears no average: migration 1
+caught  S1  a sequence name declared twice compiles: core 2
+caught  S2  the same name with another step compiles: core 2
+caught  G11.1 an increment leaves a row beside an older one: storage 1
+caught  G11.2 an increment leaves a row beside an older one: storage 1
+caught  O  the older key of JoinItem is not known: storage 1, joined 1
+caught  O  the older key of ProjectionKey is not known: storage 1, joined 1
+caught  O  the older key of ProjectionSource is not known: storage 1, scenarios 1
+caught  O  the older key of TransformSource is not known: storage 1, scenarios 1
+caught  O  the older key of TransformIndex is not known: storage 1, scenarios 1
+caught  O  the older key of SequenceCounter is not known: storage 1, scenarios 1, migration 2
+caught  O  the older key of RealTime is not known: storage 1, scenarios 1
+caught  O  the older key of Sum is not known: storage 1, scenarios 4, joined 1, migration 1
+caught  U  sum_state_key builds the older key: joined 2
+caught  U  avg_state_key builds the older key: scenarios 12, joined 1, migration 3
+caught  U  bool_state_key builds the older key: scenarios 9, joined 1, migration 2
+caught  U  agg_item_state_key builds the older key: joined 2
+caught  U  extremum_state_key builds the older key: scenarios 9, joined 1
+caught  U  sm_state_key builds the older key: scenarios 9, joined 1, migration 1
+caught  U  rt_last_time_key builds the older key: scenarios 9, joined 1
+caught  U  rt_next_time_key builds the older key: scenarios 9, joined 1
+caught  U  rt_gen_key builds the older key: scenarios 9, joined 1
+caught  U  kp_source_state_key builds the older key: scenarios 9, joined 1
+caught  U  kp_key_state_key builds the older key: scenarios 9, joined 1
+caught  U  tf_source_state_key builds the older key: scenarios 9, joined 1
+caught  U  tf_source_index_key builds the older key: scenarios 9, joined 1
+caught  U  seq_counter_key builds the older key: scenarios 9, joined 1
+caught  U  sm_migration_state_key builds the older key: migration 1

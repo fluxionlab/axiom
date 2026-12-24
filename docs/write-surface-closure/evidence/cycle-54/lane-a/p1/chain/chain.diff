@@ -1,0 +1,4 @@
+67a68
+> run "python3 -I docs/write-surface-closure/evidence/cycle-52/lane-a2/p1/relabel.py <work dir>/read-sites.tsv $O/storage-sites.tsv"
+77a79
+> run "python3 -I docs/write-surface-closure/evidence/cycle-52/lane-a2/p1/relabel.py <work dir>/read-sites.tsv $O/sites-s4.tsv"

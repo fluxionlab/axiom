@@ -1,0 +1,400 @@
+///|
+let ac_modes : Array[String] = ["b-err", "a-err", "b-hang", "a-hang"]
+
+///|
+fn ac_fail(msg : String) -> @driver.DriverError {
+  @driver.DriverError::QueryFailed(sqlstate=None, message=msg)
+}
+
+///|
+/// Arms: call `k` in `mode`; with `then_` > 0 also the `then_`-th call after it fails (before it runs
+/// or after). Runs body, and cancels it when a call hangs.
+async fn ac_cut(
+  a : AcA,
+  k : Int,
+  mode : String,
+  then_ : Int,
+  then_after : Bool,
+  hit : Ref[String],
+  body : async () -> Unit,
+) -> Unit {
+  let sem = @async.Semaphore(1, initial_value=0)
+  a.arm(async fn(at, n, what) raise @driver.DriverError {
+    if n == k && at == mode[:1].to_owned() {
+      hit.val = what
+      if mode.has_suffix("err") {
+        raise ac_fail("fault")
+      }
+      sem.release()
+      for _ in 0..<40 {
+        @async.pause()
+      }
+    }
+    if then_ > 0 &&
+      hit.val != "" &&
+      n == k + then_ &&
+      (at == "a") == then_after {
+      hit.val = hit.val + " + " + what
+      raise ac_fail("fault 2")
+    }
+  })
+  defer a.off()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      sem.acquire()
+      group.return_immediately()
+    })
+    group.spawn_bg(() => {
+      body()
+      group.return_immediately()
+    })
+  })
+}
+
+///|
+priv enum AcWrite {
+  Act(AcAct)
+  Cmp(String, AcCmp)
+}
+
+///|
+fn ac_writes() -> Array[(String, AcWrite)] {
+  let all = @storage.MatchExp::All
+  let code = (c : String) => @storage.MatchExp::Eq("code", ac_t(c))
+  let field = @storage.AtomicTarget::RecordField(
+    entity="Item",
+    record_id="a",
+    property="stock",
+  )
+  let link = Map([("w", ac_i(3L))])
+  let made = (c : String) => {
+    Map([("id", ac_t(c)), ("code", ac_t(c)), ("n", ac_i(1L))])
+  }
+  let app = (n : String) => @storage.InternalStateSlot::Application(name=n)
+  [
+    ("create_fact", Act(async fn(w) { ignore(w.create_fact("Item", ac_item("n", 5L))) })),
+    (
+      "create_facts_batch",
+      Act(async fn(w) {
+        ignore(
+          w.create_facts_batch("Item", Array::makei(700, i => ac_item("n\{i}", 1L))),
+        )
+      }),
+    ),
+    (
+      "update_fact",
+      Act(async fn(w) {
+        ignore(w.update_fact("Item", code("a"), Map([("stock", ac_i(9L))])))
+      }),
+    ),
+    ("delete_fact", Act(async fn(w) { ignore(w.delete_fact("Item", all)) })),
+    (
+      "create_relation",
+      Act(async fn(w) { ignore(w.create_relation("Pair", "b", "a", properties=link)) }),
+    ),
+    (
+      "update_relation",
+      Act(async fn(w) {
+        let l = w.find_relations("Pair")[0].id().unwrap()
+        ignore(w.update_relation("Pair", l, Map([("w", ac_i(8L))])))
+      }),
+    ),
+    (
+      "delete_relation",
+      Act(async fn(w) { ignore(w.delete_relation("Pair", "a", "b")) }),
+    ),
+    (
+      "atomic_increment",
+      Act(async fn(w) {
+        ignore(w.atomic_increment(GlobalKey("free"), ac_i(4L)))
+      }),
+    ),
+    (
+      "atomic_compare_and_set",
+      Act(async fn(w) {
+        ignore(w.atomic_compare_and_set(GlobalKey("free"), ac_i(1L), ac_i(6L)))
+      }),
+    ),
+    (
+      "increment then update of the same row",
+      Act(async fn(w) {
+        ignore(w.atomic_increment(field, ac_i(0L)))
+        ignore(w.update_fact("Item", code("a"), Map([("stock", ac_i(9L))])))
+      }),
+    ),
+    (
+      "create_owned_entity",
+      Cmp("c_made", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.create_owned_entity("Made", made("n"), []))
+      }),
+    ),
+    (
+      "update_owned_entity",
+      Cmp("c_made", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.update_owned_entity("Made", all, Map([("n", ac_i(5L))]), []))
+      }),
+    ),
+    (
+      "upsert_owned_entity_by_key, new",
+      Cmp("c_made", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.upsert_owned_entity_by_key("Made", ["code"], made("n"), []))
+      }),
+    ),
+    (
+      "upsert_owned_entity_by_key, there",
+      Cmp("c_made", async fn(c) raise @runtime.RuntimeError {
+        let f = Map([("code", ac_t("m")), ("n", ac_i(5L))])
+        ignore(c.upsert_owned_entity_by_key("Made", ["code"], f, []))
+      }),
+    ),
+    (
+      "delete_owned_entity",
+      Cmp("c_made", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.delete_owned_entity("Made", all, []))
+      }),
+    ),
+    (
+      "create_owned_relation",
+      Cmp("c_madeof", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.create_owned_relation("MadeOf", "m", "b", [], properties=link))
+      }),
+    ),
+    (
+      "delete_owned_relation",
+      Cmp("c_madeof", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.delete_owned_relation("MadeOf", "m", "a", []))
+      }),
+    ),
+    (
+      "set_owned_global_value",
+      Cmp("own", ctx => ctx.set_owned_global_value("own", ac_i(7L))),
+    ),
+    (
+      "atomic_increment_internal_state",
+      Cmp("own", async fn(c) raise @runtime.RuntimeError {
+        ignore(c.atomic_increment_internal_state(app("x"), ac_i(1L)))
+      }),
+    ),
+    (
+      "atomic_compare_and_set_internal_state",
+      Cmp("own", async fn(c) raise @runtime.RuntimeError {
+        ignore(
+          c.atomic_compare_and_set_internal_state(
+            app("y"),
+            Null,
+            ac_i(1L),
+            default_value=Some(Null),
+          ),
+        )
+      }),
+    ),
+    (
+      "schedule_timer whose hook writes twice",
+      Cmp("c_made", ctx => ctx.schedule_timer(host_id=None, due_at_ms=5L)),
+    ),
+  ]
+}
+
+///|
+async fn AcApp::fill(self : AcApp) -> Unit {
+  let made = Map([("id", ac_t("m")), ("code", ac_t("m")), ("n", ac_i(1L))])
+  self.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+    ignore(c.create_owned_entity("Made", made, []))
+  }
+  let r = self.go(async fn(w) {
+    ignore(w.create_fact("Item", ac_item("a", 2L)))
+    ignore(w.create_fact("Item", ac_item("b", 3L)))
+    ignore(w.create_relation("Pair", "a", "b", properties=Map([("w", ac_i(1L))])))
+    ignore(w.create_fact("Go", Map([("what", ac_t("fill"))])))
+    ignore(w.atomic_increment(GlobalKey("free"), ac_i(1L)))
+  })
+  assert_eq(r, "ok 1")
+  self.cmp.clear()
+  self.cmp["c_madeof"] = async fn(c) raise @runtime.RuntimeError {
+    ignore(
+      c.create_owned_relation("MadeOf", "m", "a", [], properties=Map([
+        ("w", ac_i(1L)),
+      ])),
+    )
+  }
+  let r = self.go(async fn(w) {
+    ignore(w.create_fact("Go", Map([("what", ac_t("fill 2"))])))
+  })
+  assert_eq(r, "ok 1")
+  self.cmp.clear()
+  let twice = Ref(0)
+  self.hook.val = async fn(c) raise @runtime.RuntimeError {
+    for _ in 0..<2 {
+      twice.val += 1
+      let code = ac_t("h\{twice.val % 2}")
+      ignore(c.create_owned_entity("Made", Map([("id", code), ("code", code)]), []))
+    }
+  }
+}
+
+///|
+fn ac_no_go(state : String) -> String {
+  state
+  .split("\n")
+  .filter(l => !l.has_prefix("Go: "))
+  .map(l => l.to_owned())
+  .to_array()
+  .join("\n")
+}
+
+///|
+/// One dispatch that makes the write with the fault, handles whatever comes of it and goes on.
+async fn AcApp::cell(
+  self : AcApp,
+  write : AcWrite,
+  k : Int,
+  mode : String,
+  then_ : Int,
+  then_after : Bool,
+) -> (String, String, Int) {
+  let hit = Ref("")
+  let calls = Ref(0)
+  let r = match write {
+    Act(f) =>
+      self.go(async fn(w) {
+        ac_cut(self.a, k, mode, then_, then_after, hit, () => f(w)) catch {
+          _ => ()
+        }
+        calls.val = self.a.n
+        ignore(w.count("Item")) catch { _ => () }
+      })
+    Cmp(id, f) => {
+      self.cmp[id] = async fn(c) raise @runtime.RuntimeError {
+        ac_cut(self.a, k, mode, then_, then_after, hit, () => f(c)) catch {
+          _ => ()
+        }
+        calls.val = self.a.n
+        ignore(c.count("Item")) catch { _ => () }
+      }
+      let r = self.go(async fn(w) {
+        ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+      })
+      self.cmp.clear()
+      r
+    }
+  }
+  (r, hit.val, calls.val)
+}
+
+///|
+async fn ac_sweep(double : Bool) -> Unit {
+  let out : Array[String] = []
+  let cells = Ref(0)
+  let refused : Map[String, Int] = Map([])
+  let whole : Map[String, Int] = Map([])
+  for item in ac_writes() {
+    let (name, write) = item
+    if double && name == "create_facts_batch" {
+      continue
+    }
+    for pg in [false, true] {
+      let todo : Array[(Int, String, Int, Bool)] = []
+      let full = Ref("")
+      let on = if pg { "PG" } else { "SQLite" }
+      let mut next = 0
+      let mut first = true
+      let with_db = async fn(f : async (&@driver.DatabaseDriver) -> Unit) {
+        if pg {
+          @driver.with_isolated_pg_db("acc_sweep", async fn(d) { f(d) })
+        } else {
+          let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          f(db)
+          db.close()
+        }
+      }
+      while first || next < todo.length() {
+        with_db(async fn(db) {
+          let app = AcApp::new(db)
+          app.fill()
+          let base = ac_no_go(app.state())
+          if base.contains("ASTRAY") {
+            out.push("\{on} \{name}: base astray")
+          }
+          if first {
+            first = false
+            let (r, _, calls) = app.cell(write, 0, "b-err", 0, false)
+            full.val = ac_no_go(app.state())
+            if r != "ok 1" || full.val.contains("ASTRAY") || full.val == base {
+              out.push("\{on} \{name}: clean run \{r} \{full.val}")
+            }
+            for k in 1..<=calls {
+              for mode in ac_modes {
+                if double {
+                  for then_ in 1..<=2 {
+                    for after in [false, true] {
+                      todo.push((k, mode, then_, after))
+                    }
+                  }
+                } else {
+                  todo.push((k, mode, 0, false))
+                }
+              }
+            }
+            return
+          }
+          while next < todo.length() {
+            let (k, mode, then_, after) = todo[next]
+            next += 1
+            cells.val += 1
+            app.a.bad.clear()
+            let (r, hit, _) = app.cell(write, k, mode, then_, after)
+            let left = ac_no_go(app.state())
+            let cell = "\{on} \{name} \{k} \{mode} +\{then_} \{after} [\{hit}]: \{r}"
+            let ok = r == "ok 1"
+            // a savepoint inside goes with the outer one
+            app.a.bad.retain(b => !(b.has_prefix("back to axiom_write of axiom_write,axiom_write_inside") || b.has_suffix("of axiom_write") && b.contains("_inside")))
+            if left.contains("ASTRAY") ||
+              !(left == base || (ok && left == full.val)) {
+              out.push(cell + " LEFT\n" + left + "\nBASE\n" + base)
+            }
+            if ok && !app.a.bad.is_empty() {
+              let key = "SAVEPOINTS \{mode} [\{hit}]: " + app.a.bad.join("; ")
+              refused[key] = refused.get_or_default(key, 0) + 1
+            }
+            if !ok {
+              let key = "\{mode} \{hit[:hit.length().min(120)].to_owned()}".replace_all(
+                old="\n",
+                new=" ",
+              )
+              let key = if key.contains("SAVEPOINT") ||
+                key.contains("RELEASE") ||
+                key.contains("ROLLBACK") {
+                key
+              } else {
+                "\{mode} a statement, one fault only"
+              }
+              refused[key] = refused.get_or_default(key, 0) + 1
+            }
+            if ok && left == full.val {
+              whole[mode] = whole.get_or_default(mode, 0) + 1
+            }
+            if left != base {
+              break
+            }
+          }
+        })
+      }
+    }
+  }
+  println("CELLS double=\{double}: \{cells.val}; whole \{@debug.to_string(whole)}")
+  refused.each((k, v) => println("  \{v} x \{k}"))
+  for l in out {
+    println("WRONG " + l)
+  }
+  assert_eq(out.length(), 0)
+}
+
+///|
+async test "acc sweep, one fault" {
+  ac_sweep(false)
+}
+
+///|
+async test "acc sweep, two faults" {
+  ac_sweep(true)
+}

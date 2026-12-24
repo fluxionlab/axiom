@@ -1,0 +1,3 @@
+# m04-initial.sh on 4128fcc (P^), clean clone
+$ bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh | tail -1
+distinct symbols 17; ungated 3

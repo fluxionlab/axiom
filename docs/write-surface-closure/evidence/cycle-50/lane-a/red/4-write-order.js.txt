@@ -1,0 +1,15 @@
+escape-proof: package src, target js, pre-fix ref b3fda4d (b3fda4d), filter 'computation write order:*'
+escape-proof: overlaid 51 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test computation_write_order_test.mbt:79 ("computation write order: a write through the context comes before the returned RecordPatch") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: second{derived=Int(10) second=Int(12)}\npostgres: second{derived=Int(10) second=Int(12)}" != "sqlite: derived{derived=Int(10)} then second{derived=Int(10) second=Int(12)}\npostgres: derived{derived=Int(10)} then second{derived=Int(10) second=Int(12)}"`
+diff:
+-"sqlite: second{derived=Int(10) second=Int(12)}\npostgres: second{derived=Int(10) second=Int(12)}"
++"sqlite: derived{derived=Int(10)} then second{derived=Int(10) second=Int(12)}\npostgres: derived{derived=Int(10)} then second{derived=Int(10) second=Int(12)}"
+[fluxionlab/axiom] test computation_write_order_test.mbt:64 ("computation write order: a write through the context comes before the returned Value") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: derived{derived=Int(11)}\npostgres: derived{derived=Int(11)}" != "sqlite: derived{derived=Int(10)} then derived{derived=Int(11)}\npostgres: derived{derived=Int(10)} then derived{derived=Int(11)}"`
+diff:
+-"sqlite: derived{derived=Int(11)}\npostgres: derived{derived=Int(11)}"
++"sqlite: derived{derived=Int(10)} then derived{derived=Int(11)}\npostgres: derived{derived=Int(10)} then derived{derived=Int(11)}"
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

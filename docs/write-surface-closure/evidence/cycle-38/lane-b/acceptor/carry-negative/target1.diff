@@ -1,0 +1,35 @@
+diff --git a/src/driver/moon.pkg b/src/driver/moon.pkg
+index d69524e..5f39dee 100644
+--- a/src/driver/moon.pkg
++++ b/src/driver/moon.pkg
+@@ -35,3 +35,5 @@ options(
+     },
+   },
+ )
++
++// acceptor negative control
+diff --git a/src/driver/pg_common.mbt b/src/driver/pg_common.mbt
+index 4619dd3..be9450b 100644
+--- a/src/driver/pg_common.mbt
++++ b/src/driver/pg_common.mbt
+@@ -466,7 +466,7 @@ pub async fn[T] with_isolated_pg_db(
+   let base_url = test_pg_base_url()
+   let wt_hash = test_pg_wt_hash()
+   let clean_tag = sanitize_pg_suite_tag(suite_tag)
+-  let db_name = "axiom_test_" +
++  let db_name = "axiom_tst_" +
+     wt_hash +
+     "_" +
+     clean_tag +
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index cda59c7..e393d82 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -535,6 +535,7 @@ pub async fn ActionWriteContext::create_facts_batch(
+   entity_name : String,
+   rows : Array[Map[String, @driver.SqlValue]],
+ ) -> Array[@storage.Record] raise RuntimeError {
++  let _acc_neg = 1
+   for data in rows {
+     for
+       sv in collect_secret_values_from_fields(

@@ -1,0 +1,86 @@
+# rev 87702f60, target native
+=== map 1, by the context of a computation: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰───────── This function has type (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.EntityToTableMap, which requires 2 arguments, but is given 1 arguments.
+    | Error: failed when checking project
+=== map 2, by the storage a hook is given: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰────────── The type @fluxionlab/axiom/storage.ERStorage has no field table_map.
+    | Error: failed when checking project
+=== map 3, by the accessor of the storage: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.EntityToTableMap, which requires 2 arguments, but is given 1 arguments.
+    | Error: failed when checking project
+=== map 4, by a pattern on the storage: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:9 ]
+    | ╰────── The fields table_map is not defined in the record type @fluxionlab/axiom/storage.ERStorage.
+    | Error: failed when checking project
+=== map 5, by the hook of a cleanup: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰──────────── The type @fluxionlab/axiom/storage.ERStorage has no field table_map.
+    | Error: failed when checking project
+=== map 6, with a capability of its own: moon check exit=255
+    | Error: failed to run check for target Native
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/attack@0.1.0 due to internal visibility rules
+=== graph 1, by the scheduler: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰───────── The type @fluxionlab/axiom/runtime.Scheduler has no field source_map.
+    | Error: failed when checking project
+=== hook 1, registered as one of the kernel: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰───────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.RuntimeHook) -> Unit, which requires 3 arguments, but is given 2 arguments.
+    | Error: [4014]
+=== hook 2, the same with a capability of its own: moon check exit=255
+    | Error: failed to run check for target Native
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/attack@0.1.0 due to internal visibility rules
+=== instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0
+# rev 87702f60, target js
+=== map 1, by the context of a computation: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰───────── This function has type (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.EntityToTableMap, which requires 2 arguments, but is given 1 arguments.
+    | Error: failed when checking project
+=== map 2, by the storage a hook is given: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰────────── The type @fluxionlab/axiom/storage.ERStorage has no field table_map.
+    | Error: failed when checking project
+=== map 3, by the accessor of the storage: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.EntityToTableMap, which requires 2 arguments, but is given 1 arguments.
+    | Error: failed when checking project
+=== map 4, by a pattern on the storage: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:9 ]
+    | ╰────── The fields table_map is not defined in the record type @fluxionlab/axiom/storage.ERStorage.
+    | Error: failed when checking project
+=== map 5, by the hook of a cleanup: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰──────────── The type @fluxionlab/axiom/storage.ERStorage has no field table_map.
+    | Error: failed when checking project
+=== map 6, with a capability of its own: moon check exit=255
+    | Error: failed to run check for target Js
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/attack@0.1.0 due to internal visibility rules
+=== graph 1, by the scheduler: moon check exit=1
+    | Error: [4091]
+    | main.mbt:3:3 ]
+    | ╰───────── The type @fluxionlab/axiom/runtime.Scheduler has no field source_map.
+    | Error: failed when checking project
+=== hook 1, registered as one of the kernel: moon check exit=1
+    | Error: [4080]
+    | main.mbt:3:3 ]
+    | ╰───────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.RuntimeHook) -> Unit, which requires 3 arguments, but is given 2 arguments.
+    | Error: [4014]
+=== hook 2, the same with a capability of its own: moon check exit=255
+    | Error: failed to run check for target Js
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/attack@0.1.0 due to internal visibility rules
+=== instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0

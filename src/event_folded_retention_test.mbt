@@ -175,7 +175,7 @@ fn efr_controller(
       ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
         let emitted : Array[@storage.RecordMutationEvent] = []
         let _ = ctx.create_owned_entity("Doc", efr_doc_fields(ev), emitted)
-        @runtime.ComputationOutput::Mutations(emitted)
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )
@@ -184,7 +184,7 @@ fn efr_controller(
     _from,
     _to,
     ev,
-  ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
+  ) -> Unit raise @runtime.RuntimeError {
     let emitted : Array[@storage.RecordMutationEvent] = []
     match ev {
       // Initialization at setup carries no event and writes no row.
@@ -193,7 +193,6 @@ fn efr_controller(
         let _ = ctx.create_owned_entity("Doc", efr_doc_fields(e), emitted)
       }
     }
-    emitted
   })
   let ctrl = @runtime.Controller::new(
     schema,

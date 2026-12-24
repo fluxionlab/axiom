@@ -1,0 +1,2 @@
+### moon test --target js src/async_task_table_declared_late_registration_test.mbt on da4a842
+Total tests: 3, passed: 3, failed: 0.

@@ -314,7 +314,7 @@ pub fn Controller::redact_mutation_events(
   events : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.RecordMutationEvent] {
   let plan = self.schema.plan()
-  let table_map = self.storage.table_map
+  let table_map = self.storage.table_map(@kernel.Cap::mint())
   let out : Array[@storage.RecordMutationEvent] = []
   for ev in events {
     let clean_rec = match ev.record {
@@ -575,6 +575,18 @@ fn sanitize_runtime_error_with_keys(
         business_transaction_name~,
         message=s(message),
       )
+    RuntimeError::InsufficientIsolation(
+      interaction~,
+      required~,
+      actual~,
+      business_transaction_name~,
+    ) =>
+      RuntimeError::InsufficientIsolation(
+        interaction~,
+        required~,
+        actual~,
+        business_transaction_name~,
+      )
     RuntimeError::PostCommitRerun(
       code~,
       record_name~,
@@ -779,8 +791,11 @@ fn build_subject_match_exp_for_entity(
   key_paths : Array[String],
   subject_id : String,
 ) -> @storage.MatchExp raise RuntimeError {
-  let base_name = storage.table_map.resolve_base_entity_name(entity_name)
-  let mapping = match storage.table_map.get_entity(base_name) {
+  let base_name = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
+  let mapping = match
+    storage.table_map(@kernel.Cap::mint()).get_entity(base_name) {
     Some(m) => m
     None =>
       raise RuntimeError::Storage(
@@ -828,12 +843,19 @@ fn build_subject_match_exp_for_entity(
       let mut leaf_is_rel = false
       for i = 0; i < segs.length(); i = i + 1 {
         let seg = segs[i]
-        match storage.table_map.get_relation_endpoint(cur_ent, seg) {
+        match
+          storage
+          .table_map(@kernel.Cap::mint())
+          .get_relation_endpoint(cur_ent, seg) {
           Some(ep) =>
             if i == segs.length() - 1 {
-              let cur_m_opt = storage.table_map.get_entity(
-                storage.table_map.resolve_base_entity_name(cur_ent),
-              )
+              let cur_m_opt = storage
+                .table_map(@kernel.Cap::mint())
+                .get_entity(
+                  storage
+                  .table_map(@kernel.Cap::mint())
+                  .resolve_base_entity_name(cur_ent),
+                )
               match cur_m_opt {
                 Some(cm) if !cm.column_by_property.contains(seg) =>
                   leaf_is_rel = true
@@ -882,8 +904,10 @@ fn topological_sort_entities_for_erase(
   let table_to_entities : Map[String, Array[String]] = Map([])
   for ename in sorted_names {
     target_set.set(ename, true)
-    let base = storage.table_map.resolve_base_entity_name(ename)
-    match storage.table_map.get_entity(base) {
+    let base = storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(ename)
+    match storage.table_map(@kernel.Cap::mint()).get_entity(base) {
       Some(m) =>
         match table_to_entities.get(m.table_name) {
           Some(arr) => arr.push(ename)
@@ -922,8 +946,10 @@ fn topological_sort_entities_for_erase(
 
   // 1. Physical SQL foreign keys (`Child.fk REFERENCES Parent(id)` => delete Child before Parent)
   for child in sorted_names {
-    let base = storage.table_map.resolve_base_entity_name(child)
-    match storage.table_map.get_entity(base) {
+    let base = storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(child)
+    match storage.table_map(@kernel.Cap::mint()).get_entity(base) {
       Some(m) =>
         for col in m.columns {
           match col.references_table {
@@ -948,15 +974,22 @@ fn topological_sort_entities_for_erase(
       Some(paths) =>
         for path in paths {
           let segs = split_path_segments(path)
-          let mut cur = storage.table_map.resolve_base_entity_name(child)
+          let mut cur = storage
+            .table_map(@kernel.Cap::mint())
+            .resolve_base_entity_name(child)
           for seg in segs {
-            match storage.table_map.get_relation_endpoint(cur, seg) {
+            match
+              storage
+              .table_map(@kernel.Cap::mint())
+              .get_relation_endpoint(cur, seg) {
               Some(ep) => {
                 let target_ent = ep.target_entity
                 if target_set.contains(target_ent) {
                   add_edge(child, target_ent)
                 }
-                cur = storage.table_map.resolve_base_entity_name(target_ent)
+                cur = storage
+                  .table_map(@kernel.Cap::mint())
+                  .resolve_base_entity_name(target_ent)
               }
               None => break
             }
@@ -1093,10 +1126,11 @@ async fn find_matching_pii_relation_links_in_tx(
   key_paths : Array[String],
   subject_id : String,
 ) -> Array[(String, String, String, @storage.Record)] raise RuntimeError {
-  let base_rel_name = storage.table_map.resolve_base_relation_name(
-    relation_name,
-  )
-  let rel = match storage.table_map.get_relation(base_rel_name) {
+  let base_rel_name = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_relation_name(relation_name)
+  let rel = match
+    storage.table_map(@kernel.Cap::mint()).get_relation(base_rel_name) {
     Some(r) => r
     None => return []
   }
@@ -1276,7 +1310,7 @@ async fn Controller::reclaim_committed_external_blobs(
   if blobs.length() == 0 {
     return
   }
-  match self.storage.blob_store() {
+  match self.storage.blob_store(@kernel.Cap::mint()) {
     Some(store) => {
       let seen_uris : Map[String, Bool] = Map([])
       for desc in blobs {
@@ -1302,6 +1336,8 @@ async fn Controller::reclaim_committed_external_blobs(
 ///   dedicated event entity) and `_DispatchIdempotency_` row,
 ///   and `run_before_commit=false` so all erasure mutations merge into the dispatch's single
 ///   `before_commit` hook invocation.
+/// `fact_events` is an empty array the caller gives: whether the erasure ends well or not, it
+/// then holds the mutations the erasure made.
 async fn Controller::erase_subject_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -1310,15 +1346,13 @@ async fn Controller::erase_subject_in_tx(
   subject_kind : String,
   subject_id : String,
   mode : PiiErasureMode,
+  fact_events : Array[@storage.RecordMutationEvent],
   skip_event~ : (String, String)? = None,
   skip_idempotency_key~ : (String, String)? = None,
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
-) -> (
-  SubjectErasureReport,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.ExternalBlobDescriptor],
-) raise RuntimeError {
+  left_running~ : Ref[Bool] = Ref(false),
+) -> (SubjectErasureReport, Array[@storage.ExternalBlobDescriptor]) raise RuntimeError {
   if subject_kind.trim().length() == 0 {
     raise RuntimeError::InvalidPayload(
       interaction="erase_subject",
@@ -1536,7 +1570,8 @@ async fn Controller::erase_subject_in_tx(
     }
   }
   for event_entity in event_entities {
-    match self.storage.table_map.entities.get(event_entity) {
+    match
+      self.storage.table_map(@kernel.Cap::mint()).entities.get(event_entity) {
       Some(ev_mapping) => {
         let has_user_id = ev_mapping.column_by_property.contains("user_id")
         let has_payload = ev_mapping.column_by_property.contains("payload_json")
@@ -1791,7 +1826,7 @@ async fn Controller::erase_subject_in_tx(
     }
     let redacted_rec = redact_single_record_secrets(
       plan,
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       rec_name,
       raw_rec,
     )
@@ -1807,14 +1842,17 @@ async fn Controller::erase_subject_in_tx(
   }
 
   // Phase B: Execute Erase or Pseudonymize on relation links (first) and entity rows.
-  let fact_events : Array[@storage.RecordMutationEvent] = []
   let record_reports : Array[SubjectErasureRecordReport] = []
   let mut fact_rows_erased = 0
   let mut fact_rows_pseudonymized = 0
 
   for rname in relation_names {
-    let base_rel = self.storage.table_map.resolve_base_relation_name(rname)
-    let rel_map_opt = self.storage.table_map.get_relation(base_rel)
+    let base_rel = self.storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_relation_name(rname)
+    let rel_map_opt = self.storage
+      .table_map(@kernel.Cap::mint())
+      .get_relation(base_rel)
     let blob_cols = collect_external_blob_column_set(plan, rname, base_rel)
     let links = resolved_rel_links.get(rname).unwrap_or([])
     let affected_cols : Array[String] = []
@@ -1835,6 +1873,7 @@ async fn Controller::erase_subject_in_tx(
               blob_cols,
             )
             let deleted = self.storage.delete_relation_in_tx(
+              @kernel.Cap::mint(),
               tx,
               rname,
               link.sid,
@@ -1885,6 +1924,7 @@ async fn Controller::erase_subject_in_tx(
                   blob_cols,
                 )
                 let _ = self.storage.update_relation_by_id_in_tx(
+                  @kernel.Cap::mint(),
                   tx,
                   rname,
                   link.lid,
@@ -1922,8 +1962,12 @@ async fn Controller::erase_subject_in_tx(
   //   a `_InteractionEvent_` row that matched no `@pii` column.
   let mut interaction_events_erased = 0
   for ename in erasure_entities {
-    let base_ent = self.storage.table_map.resolve_base_entity_name(ename)
-    let ent_map_opt = self.storage.table_map.get_entity(base_ent)
+    let base_ent = self.storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(ename)
+    let ent_map_opt = self.storage
+      .table_map(@kernel.Cap::mint())
+      .get_entity(base_ent)
     let blob_cols = collect_external_blob_column_set(plan, ename, base_ent)
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
@@ -2040,6 +2084,7 @@ async fn Controller::erase_subject_in_tx(
           id_vals.push(@driver.SqlValue::Text(ids[j]))
         }
         let deleted = self.storage.delete_in_tx(
+          @kernel.Cap::mint(),
           tx,
           ename,
           @storage.MatchExp::In("id", id_vals),
@@ -2093,6 +2138,7 @@ async fn Controller::erase_subject_in_tx(
                 id_vals.push(@driver.SqlValue::Text(ids[j]))
               }
               let updated = self.storage.update_in_tx(
+                @kernel.Cap::mint(),
                 tx,
                 ename,
                 @storage.MatchExp::In("id", id_vals),
@@ -2178,6 +2224,7 @@ async fn Controller::erase_subject_in_tx(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      left_running~,
     )
     self.run_phase1_hooks_and_propagate_once(
       sched,
@@ -2185,6 +2232,7 @@ async fn Controller::erase_subject_in_tx(
       now_ms,
       fact_events,
       force_full_old_record~,
+      left_running~,
     )
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
@@ -2231,7 +2279,9 @@ async fn Controller::erase_subject_in_tx(
     }
   }
   let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
-    tx, matched_idem_keys,
+    @kernel.Cap::mint(),
+    tx,
+    matched_idem_keys,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -2248,13 +2298,13 @@ async fn Controller::erase_subject_in_tx(
     external_blobs=final_blobs_to_delete.copy(),
   )
   let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
-    tx, hook_ctx,
+    @kernel.Cap::mint(),
+    tx,
+    hook_ctx,
   )
 
   if run_before_commit {
-    for hook in self.hooks {
-      hook.before_commit(tx, fact_events)
-    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)
   }
 
   let rep : SubjectErasureReport = {
@@ -2269,7 +2319,7 @@ async fn Controller::erase_subject_in_tx(
     idempotency_rows_erased,
     hook_rows_erased,
   }
-  (rep, fact_events, final_blobs_to_delete)
+  (rep, final_blobs_to_delete)
 }
 
 ///|
@@ -2310,17 +2360,20 @@ pub async fn Controller::erase_subject(
     "erase_subject",
     options,
     async fn(tx, _attempt_iso, _attempt_num) {
-      self.erase_subject_in_tx(
+      let events : Array[@storage.RecordMutationEvent] = []
+      let (rep, blobs) = self.erase_subject_in_tx(
         tx,
         sched,
         now_ms,
         subject_kind,
         subject_id,
         mode,
+        events,
         skip_event=None,
         skip_idempotency_key=None,
         run_before_commit=true,
       )
+      (rep, events, blobs)
     },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
   )

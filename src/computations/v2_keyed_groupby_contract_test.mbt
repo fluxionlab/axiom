@@ -388,8 +388,12 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   )
   controller.setup()
 
-  let w1 = controller.create_fact("Wallet", Map([]))
-  let w2 = controller.create_fact("Wallet", Map([]))
+  let w1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
+  let w2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
   let w1_id = w1.id().unwrap()
   let w2_id = w2.id().unwrap()
 
@@ -408,9 +412,13 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
 
   // SQL delta pushdown check 1: Simulate a pre-existing host row whose derived columns start as NULL
   // (inserted directly via ERStorage bypassing Phase A), then verify COALESCE(col, 0) + $delta.
-  let w_null = @driver.with_transaction(driver, async fn(tx) {
+  let w_null = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
-    controller.storage.create_in_tx(tx, "Wallet", Map([]), evs)
+    controller
+    .storage(@kernel.Cap::mint())
+    .create_in_tx(@kernel.Cap::mint(), tx, "Wallet", Map([]), evs)
   })
   let w_null_id = w_null.id().unwrap()
   let w_null_before = controller
@@ -423,15 +431,17 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
 
   // Create tx targeting w_null with precision beyond IEEE-754 53-bit Double mantissa
   spy.reset()
-  let t_null = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w_null_id)),
-      ("points", @driver.SqlValue::Int(7L)),
-      ("amount", dec_sql("999999999999.123456")),
-      ("note", @driver.SqlValue::Text("seed")),
-    ]),
-  )
+  let t_null = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w_null_id)),
+        ("points", @driver.SqlValue::Int(7L)),
+        ("amount", dec_sql("999999999999.123456")),
+        ("note", @driver.SqlValue::Text("seed")),
+      ]),
+    )
   let t_null_id = t_null.id().unwrap()
   // Leaf BlindSetUpdate: 0 SELECTs on WalletTx and 0 SELECTs on Wallet, 3 atomic delta UPDATEs!
   assert_eq(spy.count_selects_on("WalletTx"), 0)
@@ -448,15 +458,17 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   assert_eq(w_null_after.get("balance"), Some(dec_sql("999999999999.123456")))
 
   // Add +0.000001 to w_null (would vanish under IEEE-754 Double!)
-  let _ = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w_null_id)),
-      ("points", @driver.SqlValue::Int(3L)),
-      ("amount", dec_sql("0.000001")),
-      ("note", @driver.SqlValue::Text("micro")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w_null_id)),
+        ("points", @driver.SqlValue::Int(3L)),
+        ("amount", dec_sql("0.000001")),
+        ("note", @driver.SqlValue::Text("micro")),
+      ]),
+    )
   let w_null_prec = controller
     .find_one(
       "Wallet",
@@ -466,25 +478,29 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   assert_eq(w_null_prec.get("balance"), Some(dec_sql("999999999999.123457")))
 
   // Create tx on w1 and test 0.1 + 0.2 == 0.3 exact decimal arithmetic
-  let t1 = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w1_id)),
-      ("points", @driver.SqlValue::Int(10L)),
-      ("amount", dec_sql("0.100000")),
-      ("note", @driver.SqlValue::Text("a")),
-    ]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w1_id)),
+        ("points", @driver.SqlValue::Int(10L)),
+        ("amount", dec_sql("0.100000")),
+        ("note", @driver.SqlValue::Text("a")),
+      ]),
+    )
   let t1_id = t1.id().unwrap()
-  let _ = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w1_id)),
-      ("points", @driver.SqlValue::Int(20L)),
-      ("amount", dec_sql("0.200000")),
-      ("note", @driver.SqlValue::Text("b")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w1_id)),
+        ("points", @driver.SqlValue::Int(20L)),
+        ("amount", dec_sql("0.200000")),
+        ("note", @driver.SqlValue::Text("b")),
+      ]),
+    )
   let w1_sum = controller
     .find_one(
       "Wallet",
@@ -499,15 +515,17 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   // MUST perform 0 source scans on WalletTx, 0 host SELECTs on Wallet (id fast-path + BlindSetUpdate),
   // and 6 atomic_delta_in_tx UPDATEs (3 on w1, 3 on w2)!
   spy.reset()
-  let _ = controller.update_fact(
-    "WalletTx",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w2_id)),
-      ("points", @driver.SqlValue::Int(15L)),
-      ("amount", dec_sql("0.250000")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WalletTx",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w2_id)),
+        ("points", @driver.SqlValue::Int(15L)),
+        ("amount", dec_sql("0.250000")),
+      ]),
+    )
   let w1_after_mig = controller
     .find_one(
       "Wallet",
@@ -529,15 +547,17 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   // Exclude the two verification find_one queries by checking spy BEFORE those reads?
   // Wait: let's re-run an identical migration with spy check immediately after update_fact!
   spy.reset()
-  let _ = controller.update_fact(
-    "WalletTx",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w1_id)),
-      ("points", @driver.SqlValue::Int(12L)),
-      ("amount", dec_sql("0.100000")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WalletTx",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w1_id)),
+        ("points", @driver.SqlValue::Int(12L)),
+        ("amount", dec_sql("0.100000")),
+      ]),
+    )
   // Note: update_fact itself issues 1 pre-SELECT on WalletTx to capture live_old_columns
   // (wallet_id, points, amount), and 0 additional SELECTs from computations!
   let wallet_tx_selects_mig = spy.count_selects_on("WalletTx")
@@ -585,11 +605,13 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   // White-box SQL spy: Updating unrelated column `note` MUST produce 0 Wallet UPDATEs
   // and 0 routed computations!
   spy.reset()
-  let _ = controller.update_fact(
-    "WalletTx",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t_null_id)),
-    Map([("note", @driver.SqlValue::Text("changed_unrelated"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WalletTx",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t_null_id)),
+      Map([("note", @driver.SqlValue::Text("changed_unrelated"))]),
+    )
   assert_eq(spy.count_updates_on("Wallet"), 0)
   assert_eq(controller.last_routed_candidate_count(), 0)
 
@@ -616,42 +638,52 @@ async fn run_v2_r03_dynamic_downstream_suite(
     @core.SummationSpec::new(record_name="Wallet", value_field="balance"),
     schema=Some(schema),
   )
-  controller.register_computation(dyn_sum_handle)
+  controller.register_computation(@kernel.Cap::mint(), dyn_sum_handle)
   controller.setup()
 
-  let w1 = controller.create_fact("Wallet", Map([]))
-  let w2 = controller.create_fact("Wallet", Map([]))
+  let w1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
+  let w2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
   let w1_id = w1.id().unwrap()
   let w2_id = w2.id().unwrap()
 
-  let tx1 = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w1_id)),
-      ("points", @driver.SqlValue::Int(5L)),
-      ("amount", dec_sql("12.345678")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w2_id)),
-      ("points", @driver.SqlValue::Int(2L)),
-      ("amount", dec_sql("7.654322")),
-    ]),
-  )
+  let tx1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w1_id)),
+        ("points", @driver.SqlValue::Int(5L)),
+        ("amount", dec_sql("12.345678")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w2_id)),
+        ("points", @driver.SqlValue::Int(2L)),
+        ("amount", dec_sql("7.654322")),
+      ]),
+    )
   let g1 = controller.get_global_value("dyn_wallet_balance")
   assert_true(comp_fuzz_sql_eq(g1, Some(@driver.SqlValue::Float(20.0))))
 
   // Migrate tx1 from w1 -> w2 with new amount 30.000000
-  let _ = controller.update_fact(
-    "WalletTx",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tx1.id().unwrap())),
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(w2_id)),
-      ("amount", dec_sql("30.000000")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WalletTx",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tx1.id().unwrap())),
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(w2_id)),
+        ("amount", dec_sql("30.000000")),
+      ]),
+    )
   let g2 = controller.get_global_value("dyn_wallet_balance")
   assert_true(comp_fuzz_sql_eq(g2, Some(@driver.SqlValue::Float(37.654322))))
 }
@@ -678,38 +710,44 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     )
     controller.setup()
 
-    let a1 = controller.create_fact(
-      "LedgerAccount",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Text("b1")),
-      ]),
-    )
-    let a2 = controller.create_fact(
-      "LedgerAccount",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Text("b2")),
-      ]),
-    )
+    let a1 = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerAccount",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Text("b1")),
+        ]),
+      )
+    let a2 = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerAccount",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Text("b2")),
+        ]),
+      )
     let a1_id = a1.id().unwrap()
     let a2_id = a2.id().unwrap()
 
     // NULL join key row must NEVER match any account (SQL NULL != NULL)
-    let _ = controller.create_fact(
-      "LedgerEntry",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Null),
-        ("qty", @driver.SqlValue::Int(99L)),
-        ("score", @driver.SqlValue::Float(99.5)),
-        ("amount", dec_sql("500.000000")),
-        ("rate", dec_sql("2.00")),
-        ("unit_price", dec_sql("10.0000")),
-        ("settled", @driver.SqlValue::Bool(true)),
-        ("flagged", @driver.SqlValue::Bool(true)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerEntry",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Null),
+          ("qty", @driver.SqlValue::Int(99L)),
+          ("score", @driver.SqlValue::Float(99.5)),
+          ("amount", dec_sql("500.000000")),
+          ("rate", dec_sql("2.00")),
+          ("unit_price", dec_sql("10.0000")),
+          ("settled", @driver.SqlValue::Bool(true)),
+          ("flagged", @driver.SqlValue::Bool(true)),
+        ]),
+      )
     let a1_after_null = controller
       .find_one(
         "LedgerAccount",
@@ -728,50 +766,56 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     )
 
     // Create 3 entries on (t1, b1) with non-terminating average 10 / 3 = 3.333333
-    let e1 = controller.create_fact(
-      "LedgerEntry",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Text("b1")),
-        ("qty", @driver.SqlValue::Int(2L)),
-        ("score", @driver.SqlValue::Float(1.5)),
-        ("amount", dec_sql("3.333334")),
-        ("rate", dec_sql("1.25")),
-        ("unit_price", dec_sql("2.0000")),
-        ("settled", @driver.SqlValue::Bool(true)),
-        ("flagged", @driver.SqlValue::Bool(false)),
-        ("memo", @driver.SqlValue::Text("m1")),
-      ]),
-    )
-    let _ = controller.create_fact(
-      "LedgerEntry",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Text("b1")),
-        ("qty", @driver.SqlValue::Int(3L)),
-        ("score", @driver.SqlValue::Float(2.5)),
-        ("amount", dec_sql("3.333333")),
-        ("rate", dec_sql("0.50")),
-        ("unit_price", dec_sql("4.0000")),
-        ("settled", @driver.SqlValue::Bool(true)),
-        ("flagged", @driver.SqlValue::Bool(false)),
-      ]),
-    )
+    let e1 = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerEntry",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Text("b1")),
+          ("qty", @driver.SqlValue::Int(2L)),
+          ("score", @driver.SqlValue::Float(1.5)),
+          ("amount", dec_sql("3.333334")),
+          ("rate", dec_sql("1.25")),
+          ("unit_price", dec_sql("2.0000")),
+          ("settled", @driver.SqlValue::Bool(true)),
+          ("flagged", @driver.SqlValue::Bool(false)),
+          ("memo", @driver.SqlValue::Text("m1")),
+        ]),
+      )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerEntry",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Text("b1")),
+          ("qty", @driver.SqlValue::Int(3L)),
+          ("score", @driver.SqlValue::Float(2.5)),
+          ("amount", dec_sql("3.333333")),
+          ("rate", dec_sql("0.50")),
+          ("unit_price", dec_sql("4.0000")),
+          ("settled", @driver.SqlValue::Bool(true)),
+          ("flagged", @driver.SqlValue::Bool(false)),
+        ]),
+      )
     spy.reset()
-    let _ = controller.create_fact(
-      "LedgerEntry",
-      Map([
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("bucket", @driver.SqlValue::Text("b1")),
-        ("qty", @driver.SqlValue::Int(5L)),
-        ("score", @driver.SqlValue::Float(3.0)),
-        ("amount", dec_sql("3.333333")),
-        ("rate", dec_sql("2.00")),
-        ("unit_price", dec_sql("1.5000")),
-        ("settled", @driver.SqlValue::Bool(true)),
-        ("flagged", @driver.SqlValue::Bool(true)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerEntry",
+        Map([
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("bucket", @driver.SqlValue::Text("b1")),
+          ("qty", @driver.SqlValue::Int(5L)),
+          ("score", @driver.SqlValue::Float(3.0)),
+          ("amount", dec_sql("3.333333")),
+          ("rate", dec_sql("2.00")),
+          ("unit_price", dec_sql("1.5000")),
+          ("settled", @driver.SqlValue::Bool(true)),
+          ("flagged", @driver.SqlValue::Bool(true)),
+        ]),
+      )
     // On PostgreSQL, composite state operators (Average, Every, Any) MUST acquire FOR UPDATE on LedgerAccount!
     if raw_driver.dialect() == @driver.Dialect::Postgres {
       assert_true(spy.count_for_update_on("LedgerAccount") >= 3)
@@ -817,14 +861,16 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     )
 
     // Migrate e1 from (t1, b1) -> (t1, b2) and verify both groups + global_balance_dec
-    let _ = controller.update_fact(
-      "LedgerEntry",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1.id().unwrap())),
-      Map([
-        ("bucket", @driver.SqlValue::Text("b2")),
-        ("amount", dec_sql("4.000000")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "LedgerEntry",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1.id().unwrap())),
+        Map([
+          ("bucket", @driver.SqlValue::Text("b2")),
+          ("amount", dec_sql("4.000000")),
+        ]),
+      )
     let a1_m = controller
       .find_one(
         "LedgerAccount",
@@ -849,11 +895,13 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     )
 
     // Host key mutation: change a2.bucket from "b2" -> "b1" -> FullRecompute aligns a2 with (t1, b1)!
-    let _ = controller.update_fact(
-      "LedgerAccount",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
-      Map([("bucket", @driver.SqlValue::Text("b1"))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "LedgerAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
+        Map([("bucket", @driver.SqlValue::Text("b1"))]),
+      )
     let a2_rekey = controller
       .find_one(
         "LedgerAccount",
@@ -899,13 +947,15 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     for i = 0; i < 3; i = i + 1 {
       let t = tenants[i % tenants.length()]
       let b = buckets[i % buckets.length()]
-      let rec = controller.create_fact(
-        "LedgerAccount",
-        Map([
-          ("tenant_id", @driver.SqlValue::Text(t)),
-          ("bucket", @driver.SqlValue::Text(b)),
-        ]),
-      )
+      let rec = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "LedgerAccount",
+          Map([
+            ("tenant_id", @driver.SqlValue::Text(t)),
+            ("bucket", @driver.SqlValue::Text(b)),
+          ]),
+        )
       accounts.push({ id: rec.id().unwrap(), tenant_id: t, bucket: b, })
     }
 
@@ -954,7 +1004,9 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
           ("flagged", @driver.SqlValue::Bool(flagged)),
           ("memo", @driver.SqlValue::Text("s" + step.to_string())),
         ])
-        let rec = controller.create_fact("LedgerEntry", fields)
+        let rec = controller
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("LedgerEntry", fields)
         let eid = rec.id().unwrap()
         entries.push({
           id: eid,
@@ -1048,11 +1100,13 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
           }
           op_log.push("update_entry(" + cur.id + ")")
         }
-        let _ = controller.update_fact(
-          "LedgerEntry",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          patch,
-        )
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "LedgerEntry",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            patch,
+          )
         entries[idx] = {
           id: cur.id,
           tenant_id: t_opt,
@@ -1069,22 +1123,26 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
         // Delete entry
         let idx = rng.next_int(entries.length())
         let removed = entries.remove(idx)
-        let _ = controller.delete_fact(
-          "LedgerEntry",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
-        )
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "LedgerEntry",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(removed.id)),
+          )
         op_log.push("delete_entry(" + removed.id + ")")
       } else if roll < 94 && accounts.length() < 6 {
         // Create new account (Phase A must initialize from already-existing entries!)
         let t = rng.pick(tenants)
         let b = rng.pick(buckets)
-        let rec = controller.create_fact(
-          "LedgerAccount",
-          Map([
-            ("tenant_id", @driver.SqlValue::Text(t)),
-            ("bucket", @driver.SqlValue::Text(b)),
-          ]),
-        )
+        let rec = controller
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "LedgerAccount",
+            Map([
+              ("tenant_id", @driver.SqlValue::Text(t)),
+              ("bucket", @driver.SqlValue::Text(b)),
+            ]),
+          )
         let aid = rec.id().unwrap()
         accounts.push({ id: aid, tenant_id: t, bucket: b, })
         op_log.push("create_account(" + aid + ")")
@@ -1094,14 +1152,16 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
         let cur = accounts[idx]
         let nt = rng.pick(tenants)
         let nb = rng.pick(buckets)
-        let _ = controller.update_fact(
-          "LedgerAccount",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([
-            ("tenant_id", @driver.SqlValue::Text(nt)),
-            ("bucket", @driver.SqlValue::Text(nb)),
-          ]),
-        )
+        let _ = controller
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "LedgerAccount",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([
+              ("tenant_id", @driver.SqlValue::Text(nt)),
+              ("bucket", @driver.SqlValue::Text(nb)),
+            ]),
+          )
         accounts[idx] = { id: cur.id, tenant_id: nt, bucket: nb, }
         op_log.push("rekey_account(" + cur.id + ")")
       }
@@ -1156,10 +1216,11 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     let fresh_storage = @storage.ERStorage::new(schema, fresh_drv.dialect())
     fresh_storage.setup(fresh_drv)
     let fresh_id_map : Map[String, String] = Map([])
-    @driver.with_transaction(fresh_drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), fresh_drv, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       for acct in accounts {
         let r = fresh_storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "LedgerAccount",
           Map([
@@ -1172,6 +1233,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
       }
       for e in entries {
         let _ = fresh_storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "LedgerEntry",
           Map([
@@ -1309,31 +1371,33 @@ async test "v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & F
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let t1 = controller.create_fact(
-    "Team",
-    Map([("name", @driver.SqlValue::Text("Alpha"))]),
-  )
-  let t2 = controller.create_fact(
-    "Team",
-    Map([("name", @driver.SqlValue::Text("Beta"))]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("name", @driver.SqlValue::Text("Alpha"))]))
+  let t2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("name", @driver.SqlValue::Text("Beta"))]))
   let t1_id = t1.id().unwrap()
   let t2_id = t2.id().unwrap()
 
-  let m1 = controller.create_fact(
-    "Member",
-    Map([
-      ("label", @driver.SqlValue::Text("Alice")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
-  let m2 = controller.create_fact(
-    "Member",
-    Map([
-      ("label", @driver.SqlValue::Text("Bob")),
-      ("team", @driver.SqlValue::Null),
-    ]),
-  )
+  let m1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Member",
+      Map([
+        ("label", @driver.SqlValue::Text("Alice")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
+  let m2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Member",
+      Map([
+        ("label", @driver.SqlValue::Text("Bob")),
+        ("team", @driver.SqlValue::Null),
+      ]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1366,11 +1430,13 @@ async test "v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & F
   )
 
   // Reassign m1 from t1 -> t2
-  let _ = controller.update_fact(
-    "Member",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(m1.id().unwrap())),
-    Map([("team", @driver.SqlValue::Text(t2_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Member",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(m1.id().unwrap())),
+      Map([("team", @driver.SqlValue::Text(t2_id))]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1439,42 +1505,50 @@ async test "v2: bad-truth injection self-check (oracle & SQL spy discrimination)
   @computations.register_builtin_computations_on_controller(controller)
   controller.setup()
 
-  let a1 = controller.create_fact(
-    "LedgerAccount",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("bucket", @driver.SqlValue::Text("b1")),
-    ]),
-  )
-  let a2 = controller.create_fact(
-    "LedgerAccount",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("bucket", @driver.SqlValue::Text("b2")),
-    ]),
-  )
+  let a1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerAccount",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("bucket", @driver.SqlValue::Text("b1")),
+      ]),
+    )
+  let a2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerAccount",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("bucket", @driver.SqlValue::Text("b2")),
+      ]),
+    )
   let a1_id = a1.id().unwrap()
   let a2_id = a2.id().unwrap()
-  let e1 = controller.create_fact(
-    "LedgerEntry",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("bucket", @driver.SqlValue::Text("b1")),
-      ("qty", @driver.SqlValue::Int(1L)),
-      ("score", @driver.SqlValue::Float(1.0)),
-      ("amount", dec_sql("999999999999.123456")),
-      ("rate", dec_sql("1.00")),
-      ("unit_price", dec_sql("1.0000")),
-      ("settled", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let e1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerEntry",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("bucket", @driver.SqlValue::Text("b1")),
+        ("qty", @driver.SqlValue::Int(1L)),
+        ("score", @driver.SqlValue::Float(1.0)),
+        ("amount", dec_sql("999999999999.123456")),
+        ("rate", dec_sql("1.00")),
+        ("unit_price", dec_sql("1.0000")),
+        ("settled", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   // Migrate e1 from (t1, b1) -> (t1, b2)
-  let _ = controller.update_fact(
-    "LedgerEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1.id().unwrap())),
-    Map([("bucket", @driver.SqlValue::Text("b2"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "LedgerEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1.id().unwrap())),
+      Map([("bucket", @driver.SqlValue::Text("b2"))]),
+    )
 
   let oracle_accounts : Array[OracleAccountRow] = [
     { id: a1_id, tenant_id: "t1", bucket: "b1", },
@@ -1555,23 +1629,31 @@ async test "v2: bad-truth injection self-check (oracle & SQL spy discrimination)
   let leaf_ctrl = @runtime.Controller::new(leaf_schema, leaf_drv)
   @computations.register_builtin_computations_on_controller(leaf_ctrl)
   leaf_ctrl.setup()
-  let lw1 = leaf_ctrl.create_fact("Wallet", Map([]))
-  let lw2 = leaf_ctrl.create_fact("Wallet", Map([]))
-  let ltx = leaf_ctrl.create_fact(
-    "WalletTx",
-    Map([
-      ("wallet_id", @driver.SqlValue::Text(lw1.id().unwrap())),
-      ("points", @driver.SqlValue::Int(1L)),
-      ("amount", dec_sql("1.000000")),
-    ]),
-  )
+  let lw1 = leaf_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
+  let lw2 = leaf_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([]))
+  let ltx = leaf_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WalletTx",
+      Map([
+        ("wallet_id", @driver.SqlValue::Text(lw1.id().unwrap())),
+        ("points", @driver.SqlValue::Int(1L)),
+        ("amount", dec_sql("1.000000")),
+      ]),
+    )
   // Clean migration passes: 0 computation source scans (<= 1 for update_fact's own pre-read)
   leaf_spy.reset()
-  let _ = leaf_ctrl.update_fact(
-    "WalletTx",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ltx.id().unwrap())),
-    Map([("wallet_id", @driver.SqlValue::Text(lw2.id().unwrap()))]),
-  )
+  let _ = leaf_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WalletTx",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ltx.id().unwrap())),
+      Map([("wallet_id", @driver.SqlValue::Text(lw2.id().unwrap()))]),
+    )
   assert_true(leaf_spy.count_selects_on("WalletTx") <= 1)
   // Inject pseudo full-table source scan -> spy immediately rejects (> 1)
   let _ = leaf_ctrl.find_records("WalletTx")
@@ -1672,27 +1754,33 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
 
-  let root = ctrl.create_fact(
-    "Org",
-    Map([
-      ("code", @driver.SqlValue::Text("R")),
-      ("parent_code", @driver.SqlValue::Null),
-    ]),
-  )
-  let child1 = ctrl.create_fact(
-    "Org",
-    Map([
-      ("code", @driver.SqlValue::Text("C1")),
-      ("parent_code", @driver.SqlValue::Text("R")),
-    ]),
-  )
-  let child2 = ctrl.create_fact(
-    "Org",
-    Map([
-      ("code", @driver.SqlValue::Text("C2")),
-      ("parent_code", @driver.SqlValue::Text("R")),
-    ]),
-  )
+  let root = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("code", @driver.SqlValue::Text("R")),
+        ("parent_code", @driver.SqlValue::Null),
+      ]),
+    )
+  let child1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("code", @driver.SqlValue::Text("C1")),
+        ("parent_code", @driver.SqlValue::Text("R")),
+      ]),
+    )
+  let child2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Org",
+      Map([
+        ("code", @driver.SqlValue::Text("C2")),
+        ("parent_code", @driver.SqlValue::Text("R")),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1704,11 +1792,13 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
     Some(@driver.SqlValue::Int(2L)),
   )
   // Move child2 under C1
-  let _ = ctrl.update_fact(
-    "Org",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(child2.id().unwrap())),
-    Map([("parent_code", @driver.SqlValue::Text("C1"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Org",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(child2.id().unwrap())),
+      Map([("parent_code", @driver.SqlValue::Text("C1"))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1733,46 +1823,56 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
   // Fine-scale decimal shadow: 1.25*0.05 = 0.0625, + 1.25*0.05 = 0.1250 -> 0.12,
   // + 1.00*1.00 = 1.1250 -> 1.12, + 1.25*0.05 = 1.1875 -> 1.18!
   // Also test Decimal BoolExp filter `v >= 1.50` (0.05 excluded, 1.00 excluded, 1.50 included).
-  let c1 = ctrl.create_fact(
-    "Charge",
-    Map([
-      ("org_code", @driver.SqlValue::Text("R")),
-      ("w", dec_sql("1.25")),
-      ("v", dec_sql("0.05")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Charge",
-    Map([
-      ("org_code", @driver.SqlValue::Text("R")),
-      ("w", dec_sql("1.25")),
-      ("v", dec_sql("0.05")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Charge",
-    Map([
-      ("org_code", @driver.SqlValue::Text("R")),
-      ("w", dec_sql("1.00")),
-      ("v", dec_sql("1.00")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Charge",
-    Map([
-      ("org_code", @driver.SqlValue::Text("R")),
-      ("w", dec_sql("1.25")),
-      ("v", dec_sql("0.05")),
-    ]),
-  )
-  let c_big = ctrl.create_fact(
-    "Charge",
-    Map([
-      ("org_code", @driver.SqlValue::Text("R")),
-      ("w", dec_sql("1.00")),
-      ("v", dec_sql("1.50")),
-    ]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Charge",
+      Map([
+        ("org_code", @driver.SqlValue::Text("R")),
+        ("w", dec_sql("1.25")),
+        ("v", dec_sql("0.05")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Charge",
+      Map([
+        ("org_code", @driver.SqlValue::Text("R")),
+        ("w", dec_sql("1.25")),
+        ("v", dec_sql("0.05")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Charge",
+      Map([
+        ("org_code", @driver.SqlValue::Text("R")),
+        ("w", dec_sql("1.00")),
+        ("v", dec_sql("1.00")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Charge",
+      Map([
+        ("org_code", @driver.SqlValue::Text("R")),
+        ("w", dec_sql("1.25")),
+        ("v", dec_sql("0.05")),
+      ]),
+    )
+  let c_big = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Charge",
+      Map([
+        ("org_code", @driver.SqlValue::Text("R")),
+        ("w", dec_sql("1.00")),
+        ("v", dec_sql("1.50")),
+      ]),
+    )
   // Total exact: 0.0625*3 + 1.00 + 1.50 = 2.6875 -> truncated to scale 2 = 2.68
   let r_cur = ctrl
     .find_one(
@@ -1784,15 +1884,19 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
   assert_eq(r_cur.get("large_charge_count"), Some(@driver.SqlValue::Int(1L)))
 
   // Delete c1 (0.0625) -> 2.6250 -> 2.62; update c_big.v to 1.49 -> large_charge_count becomes 0
-  let _ = ctrl.delete_fact(
-    "Charge",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1.id().unwrap())),
-  )
-  let _ = ctrl.update_fact(
-    "Charge",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c_big.id().unwrap())),
-    Map([("v", dec_sql("1.49"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Charge",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1.id().unwrap())),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Charge",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c_big.id().unwrap())),
+      Map([("v", dec_sql("1.49"))]),
+    )
   // Exact remaining: 0.0625*2 + 1.00 + 1.49 = 2.6150 -> 2.61
   let r_after = ctrl
     .find_one(

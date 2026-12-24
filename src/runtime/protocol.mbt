@@ -32,27 +32,56 @@ pub(all) enum ComputationTarget {
 }
 
 ///|
-/// Canonical dependency key produced by this computation target.
-/// For `Properties`, the column list is sorted and deduplicated so equivalent
-/// column sets always map to the same canonical key.
+/// The canonical key of this computation target: the `canonical_key` of the
+/// binding target it denotes, so a handle's target and a declared one are
+/// compared through a single encoding. Two targets have one key exactly when
+/// they are the same target, whatever strings they are made of; for
+/// `Properties` that is the same record and the same set of columns, in any
+/// order and with repetitions ignored.
 pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
+  self.binding_target().canonical_key()
+}
+
+///|
+/// The record the target is on, or the dictionary entry it is.
+pub fn ComputationTarget::record_name(self : ComputationTarget) -> String {
   match self {
-    Global(name) => "global:" + name
-    Entity(name) => "entity:" + name
-    Property(entity~, property~) => "property:" + entity + "." + property
-    Properties(record~, properties~) => {
-      let uniq : Array[String] = []
-      let seen : Map[String, Bool] = Map([])
-      for p in properties {
-        if !seen.contains(p) {
-          seen.set(p, true)
-          uniq.push(p)
-        }
-      }
-      uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
-      "properties:" + record + ".[" + uniq.join(",") + "]"
-    }
-    Relation(name) => "relation:" + name
+    Global(name) | Entity(name) | Relation(name) => name
+    Property(entity~, ..) => entity
+    Properties(record~, ..) => record
+  }
+}
+
+///|
+/// The binding target this computation target denotes.
+fn ComputationTarget::binding_target(
+  self : ComputationTarget,
+) -> @core.BindingTarget {
+  match self {
+    Global(name) => @core.BindingTarget::Global(name)
+    Entity(name) => @core.BindingTarget::Entity(name)
+    Relation(name) => @core.BindingTarget::Relation(name)
+    Property(entity~, property~) =>
+      @core.BindingTarget::Property(record=entity, property~)
+    Properties(record~, properties~) =>
+      @core.BindingTarget::Properties(record~, properties~)
+  }
+}
+
+///|
+/// The computation target a binding target denotes; shares no mutable array
+/// with it.
+pub fn ComputationTarget::of_binding_target(
+  target : @core.BindingTarget,
+) -> ComputationTarget {
+  match target {
+    @core.BindingTarget::Global(name) => Global(name)
+    @core.BindingTarget::Entity(name) => Entity(name)
+    @core.BindingTarget::Relation(name) => Relation(name)
+    @core.BindingTarget::Property(record~, property~) =>
+      Property(entity=record, property~)
+    @core.BindingTarget::Properties(record~, properties~) =>
+      Properties(record~, properties=properties.copy())
   }
 }
 
@@ -61,28 +90,34 @@ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
 /// - `Value(v)`: scalar/column result persisted by the scheduler to a `Global` or `Property` target.
 /// - `RecordPatch(patch)`: multi-column atomic patch persisted by the scheduler to a `Properties`
 ///   (or single `Property`) target in a single `UPDATE` emitting one consolidated mutation event.
-/// - `Mutations(events)`: transactional `RecordMutationEvent`s produced by an `Entity` or `Relation`
-///   computation handle so the scheduler propagates them downstream and initializes derived properties
-///   on newly created records.
-/// - `Skip`: no state change.
+/// - `Mutations`: the output of this invocation is what it wrote through its `ComputationContext`
+///   (an `Entity` or `Relation` computation); the scheduler has nothing left to write.
+/// - `Skip`: the scheduler has nothing to write.
 /// - `AsyncScheduled(payload)`: defer execution via `RuntimeHook::on_async_scheduled`.
 /// - `FullRecomputeFallback(reason)`: fall back to `compute_full`.
+///
+/// The variant only says what the scheduler itself still has to write. Every write an invocation
+/// made through its `ComputationContext` is propagated downstream whatever the variant is, from
+/// the events the storage layer reported for it.
 #derive(Eq, Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
   RecordPatch(Map[String, @driver.SqlValue])
-  Mutations(Array[@storage.RecordMutationEvent])
+  Mutations
   Skip
   AsyncScheduled(Json)
   FullRecomputeFallback(String)
 }
 
 ///|
-/// Declarative timer scheduling or cancellation request forwarded from synchronous
-/// computations (such as `RealTime`) to durable `_ScheduledTrigger_` hooks via
-/// `RuntimeHook::on_schedule_timer`.
+/// What `ComputationContext::schedule_timer` hands to `RuntimeHook::on_schedule_timer`:
+/// a timer the computation `computation_id` sets or cancels. `trigger_key` is the
+/// `@storage.ComputationTimer::key` of the timer; `record_name` is the record the
+/// computation is on, or its dictionary entry, and `record_id` the row of it the
+/// timer is for (`"__global__"` for none).
 #derive(Eq, Debug)
 pub(all) struct TimerScheduleRequest {
+  computation_id : String
   trigger_key : String
   record_name : String
   record_id : String
@@ -94,6 +129,7 @@ pub(all) struct TimerScheduleRequest {
 
 ///|
 pub fn TimerScheduleRequest::new(
+  computation_id~ : String,
   trigger_key~ : String,
   record_name~ : String,
   record_id~ : String,
@@ -103,6 +139,7 @@ pub fn TimerScheduleRequest::new(
   cancel~ : Bool = false,
 ) -> TimerScheduleRequest {
   {
+    computation_id,
     trigger_key,
     record_name,
     record_id,
@@ -117,41 +154,62 @@ pub fn TimerScheduleRequest::new(
 /// Transactional execution context passed to computation handles and lifecycle hooks.
 /// Direct storage and transaction handles are encapsulated as private fields so
 /// computation code can only perform controlled reads and owner-scoped writes.
+/// Lent to the callback it is passed to (`lend`): once that has returned, failed
+/// or been cancelled, every method that reads or writes the database raises
+/// `Driver(DriverError::TransactionCapability(_))`. If a task the callback
+/// started is still inside such a method then, the transaction does not commit.
 pub struct ComputationContext {
   priv storage : @storage.ERStorage
-  priv tx : &@driver.TransactionConn
+  priv tx : ContextTx
   now_ms : Int64
-  /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
-  /// inserts. Equal to `now_ms` except while propagating the writes of a
-  /// business or storage transaction scope, where it is the reading taken when
-  /// the transaction started.
-  priv insert_clock_ms : Int64
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]?
-  priv active_owner : ComputationTarget?
+  /// The computation this context runs for; `None` for the context of a
+  /// runtime hook, which may write and keep nothing for a computation.
+  priv active_owner : ComputationOwner?
   priv allow_external_process_fence : Bool
   priv auto_created_host_events : Array[@storage.RecordMutationEvent]?
+  /// The events the storage layer reported for the writes made through the
+  /// write methods of this context, in write order: the only source of the
+  /// propagation of those writes (`take_recorded_events`). They share no
+  /// mutable part with anything a write method hands out. Contexts derived by
+  /// `with_owner_scope` record into the same array. `None` for the context of
+  /// a runtime hook, whose events are propagated from what the hook returns.
+  priv recorded_events : Array[@storage.RecordMutationEvent]?
+  /// The events of the writes that were taken back, for the secret values in
+  /// them only: they are propagated to nothing. Shared like `recorded_events`.
+  priv undone_events : Array[@storage.RecordMutationEvent]
+  /// For how long the callback this context was lent to may use it; `None` for
+  /// the context the framework keeps for itself (`lend`).
+  priv loan : Loan?
+  /// Set when a callback this context was lent to has ended and an operation of
+  /// its loan has not.
+  priv left_running : Ref[Bool]
 }
 
 ///|
 /// Constructs a `ComputationContext` for transactional execution.
 pub fn ComputationContext::new(
+  _cap : @kernel.Cap,
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook] = [],
-  active_owner~ : ComputationTarget? = None,
+  active_owner~ : ComputationOwner? = None,
 ) -> ComputationContext {
   {
     storage,
-    tx,
+    tx: ContextTx::new(tx),
     now_ms,
-    insert_clock_ms: now_ms,
-    hooks,
+    hooks: RuntimeHooks::of_application(hooks),
     full_old_record_entities: None,
-    active_owner,
+    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
     auto_created_host_events: None,
+    recorded_events: Some([]),
+    undone_events: [],
+    loan: None,
+    left_running: Ref(false),
   }
 }
 
@@ -160,21 +218,24 @@ fn ComputationContext::with_full_old_record_entities(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
-  insert_clock_ms~ : Int64? = None,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> ComputationContext {
   {
     storage,
-    tx,
+    tx: ContextTx::new(tx),
     now_ms,
-    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: false,
     auto_created_host_events,
+    recorded_events: Some([]),
+    undone_events: [],
+    loan: None,
+    left_running,
   }
 }
 
@@ -183,45 +244,251 @@ fn ComputationContext::for_runtime_hook(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities~ : Map[String, Bool]? = None,
-  insert_clock_ms~ : Int64? = None,
+  left_running~ : Ref[Bool] = Ref(false),
 ) -> ComputationContext {
   {
     storage,
-    tx,
+    tx: ContextTx::new(tx),
     now_ms,
-    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: true,
     auto_created_host_events: None,
+    recorded_events: None,
+    undone_events: [],
+    loan: None,
+    left_running,
   }
 }
 
 ///|
+/// The context keeps its own copy of `owner`: the scheduler hands the same target
+/// value to hooks, and changing that value must not change the owner.
 fn ComputationContext::with_owner_scope(
   self : ComputationContext,
-  owner : ComputationTarget?,
+  owner : ComputationOwner?,
 ) -> ComputationContext {
   {
-    storage: self.storage,
-    tx: self.tx,
-    now_ms: self.now_ms,
-    insert_clock_ms: self.insert_clock_ms,
-    hooks: self.hooks,
-    full_old_record_entities: self.full_old_record_entities,
-    active_owner: owner,
+    ..self,
+    active_owner: owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
-    auto_created_host_events: self.auto_created_host_events,
+  }
+}
+
+///|
+/// Runs `callback`, which is code of the application, with this context lent to
+/// it: whatever way it ends, what it was given can do nothing in the transaction
+/// from then on. Raises when an operation of the lent context is still running
+/// at that time, and the transaction may not be committed then. `what` is the
+/// kind of the callback, for the messages, as in `hook`.
+///
+/// Every callback that is given a context is run by this. The one who lends goes
+/// on using its own context: it shares the recorded events with the lent one,
+/// and neither its use nor that of another loan ends with it. A context that is
+/// lent itself can be lent on, for no longer than it is lent.
+pub async fn[T] ComputationContext::lend(
+  self : ComputationContext,
+  _cap : @kernel.Cap,
+  what : String,
+  name : String,
+  callback : async (ComputationContext) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  let loan = Loan::new(
+    what,
+    name,
+    within=self.loan,
+    left_running=self.left_running,
+  )
+  loan.lasts_for(self.tx, async fn() raise RuntimeError {
+    callback({ ..self, loan: Some(loan), })
+  })
+}
+
+///|
+async fn[T] ComputationContext::read(
+  self : ComputationContext,
+  statements : async (&@driver.TransactionConn) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.tx.read(self.loan, statements)
+}
+
+///|
+/// Every write of this context: `statements` puts its events into the array it
+/// is given, and `record` gets that array where the write takes effect.
+async fn[T] ComputationContext::write(
+  self : ComputationContext,
+  record : (Array[@storage.RecordMutationEvent]) -> Unit,
+  statements : async (
+    &@driver.TransactionConn,
+    Array[@storage.RecordMutationEvent],
+  ) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.tx.write(
+    self.loan,
+    record=(_, written) => record(written),
+    undone=written => self.undone_events.append(written),
+    statements,
+  )
+}
+
+///|
+/// A copy of `event` that shares no mutable part with it: the field maps, the
+/// values inside its relations and the changed keys are all new.
+fn detached_event(
+  event : @storage.RecordMutationEvent,
+) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=event.kind,
+    record_name=event.record_name,
+    record_id=event.record_id,
+    record=event.record.map(fn(r) { r.clone() }),
+    old_record=event.old_record.map(fn(r) { r.clone() }),
+    changed_keys=event.changed_keys.copy(),
+  )
+}
+
+///|
+/// Copies of `events` for the application: what it does to them reaches
+/// neither the other readers nor what the framework writes.
+fn detached_events(
+  events : Array[@storage.RecordMutationEvent],
+) -> Array[@storage.RecordMutationEvent] {
+  events.map(detached_event)
+}
+
+///|
+/// A copy of `json` that shares no object and no array with it, at any depth.
+fn detached_json(json : Json) -> Json {
+  match json {
+    Object(fields) => {
+      let copied : Map[String, Json] = Map([])
+      fields.each(fn(key, value) { copied.set(key, detached_json(value)) })
+      Json::object(copied)
+    }
+    Array(items) => Json::array(items.map(detached_json))
+    _ => json
+  }
+}
+
+///|
+/// A condition that shares no array with `match_exp`, at any depth.
+fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
+  match match_exp {
+    In(key, values) => In(key, values.copy())
+    NotIn(key, values) => NotIn(key, values.copy())
+    RelationMatch(relation, of_target) =>
+      RelationMatch(relation, detached_match(of_target))
+    RelationLinkMatch(relation, of_link, of_target) =>
+      RelationLinkMatch(
+        relation,
+        detached_match(of_link),
+        detached_match(of_target),
+      )
+    Exists(target_entity~, join_pairs~, filter~) =>
+      Exists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    NotExists(target_entity~, join_pairs~, filter~) =>
+      NotExists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    And(left, right) => And(detached_match(left), detached_match(right))
+    Or(left, right) => Or(detached_match(left), detached_match(right))
+    Not(inner) => Not(detached_match(inner))
+    All
+    | Eq(_, _)
+    | Ne(_, _)
+    | Gt(_, _)
+    | Gte(_, _)
+    | Lt(_, _)
+    | Lte(_, _)
+    | IsNull(_)
+    | IsNotNull(_)
+    | Like(_, _)
+    | NotLike(_, _)
+    | Contains(_, _)
+    | StartsWith(_, _)
+    | EndsWith(_, _)
+    | Between(_, _, _)
+    | FieldRef(_, _, _)
+    | HierarchyMatch(..)
+    | CustomOp(_, _, _) => match_exp
+  }
+}
+
+///|
+/// What `output` is at the moment the computation returns it. The computation
+/// can keep the patch or the payload it returned; from here on it cannot change
+/// what is asked about and written.
+fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
+  match self {
+    RecordPatch(patch) => RecordPatch(patch.copy())
+    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+    Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
+  }
+}
+
+///|
+/// What `plan` is at the moment the computation returns it; see
+/// `ComputationOutput::settled`.
+fn IncrementalPlan::settled(self : IncrementalPlan) -> IncrementalPlan {
+  match self {
+    Async(payload) => Async(detached_json(payload))
+    // The source names of an `Incremental` are not read.
+    Incremental(_, _) | FullRecompute(_) | Skip(_) => self
+  }
+}
+
+///|
+/// Records the events of one write (`written`, filled by the storage layer)
+/// and hands them to the caller of the write method through `emitted`. For a
+/// write that took effect: one that failed has left no rows and no events.
+fn ComputationContext::report_write(
+  self : ComputationContext,
+  written : Array[@storage.RecordMutationEvent],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Unit {
+  match self.recorded_events {
+    Some(recorded) =>
+      for ev in written {
+        recorded.push(detached_event(ev))
+      }
+    None => ()
+  }
+  for ev in written {
+    emitted.push(ev)
+  }
+}
+
+///|
+/// Takes the events recorded since the last call: what the computation wrote
+/// through this context (and the contexts derived from it) in between. The
+/// caller propagates them; every recorded event is returned exactly once.
+pub fn ComputationContext::take_recorded_events(
+  self : ComputationContext,
+  _cap : @kernel.Cap,
+) -> Array[@storage.RecordMutationEvent] {
+  match self.recorded_events {
+    Some(recorded) => {
+      let taken = recorded.copy()
+      recorded.clear()
+      taken
+    }
+    None => []
   }
 }
 
 ///|
 fn resolve_runtime_update_policy(
   storage : @storage.ERStorage,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   entity_name : String,
 ) -> @storage.UpdateOldRecordPolicy {
@@ -232,20 +499,28 @@ fn resolve_runtime_update_policy(
   if full_map.contains("*") {
     return @storage.UpdateOldRecordPolicy::FullSnapshot
   }
-  let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
+  let base_entity = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
   let checked_names : Array[String] = [entity_name]
   if base_entity != entity_name {
     checked_names.push(base_entity)
   }
-  match storage.table_map.get_entity(base_entity) {
+  match storage.table_map(@kernel.Cap::mint()).get_entity(base_entity) {
     Some(mapping) if mapping.has_discriminator =>
-      match storage.table_map.resolve_merged_entity_input(entity_name) {
+      match
+        storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_merged_entity_input(entity_name) {
         Some(inp) =>
           if !checked_names.contains(inp.input_name) {
             checked_names.push(inp.input_name)
           }
         None =>
-          storage.table_map.merged_entity_inputs.each(fn(_k, inp) {
+          storage.table_map(@kernel.Cap::mint()).merged_entity_inputs.each(fn(
+            _k,
+            inp,
+          ) {
             if inp.physical_base_name == base_entity &&
               !checked_names.contains(inp.input_name) {
               checked_names.push(inp.input_name)
@@ -300,14 +575,120 @@ fn ComputationContext::effective_old_record_policy(
 }
 
 ///|
-/// Forwards a declarative timer scheduling or cancellation request to all registered
-/// `RuntimeHook::on_schedule_timer` hooks within the active transaction.
+/// Sets the durable timer `name` of the computation this context runs for, or
+/// with `cancel` cancels it, through every registered
+/// `RuntimeHook::on_schedule_timer` in the active transaction. Setting a timer
+/// that is set already moves it.
+///
+/// A computation reaches its own timers only: the computation and the record
+/// it is on come from its binding. `host_id` is the row of that record the
+/// timer is for; `authorize_computation_write` says which computations give
+/// one. Two timers of a computation on one row differ by `name`.
+///
+/// Once a hook of the application has given way to another task, everything else
+/// asked of this context is refused until the hook ends. A hook that ends without
+/// giving way, and an engine that was attached to the controller, are waited for.
 pub async fn ComputationContext::schedule_timer(
+  self : ComputationContext,
+  host_id~ : String?,
+  due_at_ms~ : Int64,
+  name~ : String? = None,
+  generation_fence~ : Int64 = 0L,
+  payload_json~ : String? = None,
+  cancel~ : Bool = false,
+) -> Unit raise RuntimeError {
+  let hosts : Array[@storage.RecordMutationEvent] = []
+  let record = written => {
+    self.report_write(written, [])
+    if self.auto_created_host_events is Some(created) {
+      created.append(hosts)
+    }
+  }
+  errdefer self.undone_events.append(hosts)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(Timer(host_id~))
+    guard self.active_owner is Some(owner) else { return }
+    let request = TimerScheduleRequest::new(
+      computation_id=owner.id,
+      trigger_key=@storage.ComputationTimer::{
+        computation_id: owner.id,
+        name,
+        host_id,
+      }.key(),
+      record_name=owner.target.record_name(),
+      record_id=timer_record_id(host_id),
+      due_at_ms~,
+      generation_fence~,
+      payload_json~,
+      cancel~,
+    )
+    // The hooks write inside this write, with turns of their own. What else is asked of this
+    // context waits for a statement of the kernel, but not for code of the application that gives
+    // way.
+    for entry in self.hooks.entries {
+      let { hook, of_kernel, } = entry
+      let call = async fn(inside : ContextTx) raise RuntimeError {
+        let ctx = {
+          ..self,
+          tx: inside,
+          recorded_events: self.recorded_events.map(_ => written),
+          auto_created_host_events: Some(hosts),
+        }
+        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
+          lent,
+        ) raise RuntimeError {
+          hook.on_schedule_timer(tx, lent, request)
+        })
+      }
+      if of_kernel {
+        call(self.tx.inside())
+      } else {
+        self.tx.run_inside(call)
+      }
+    }
+  })
+}
+
+///|
+/// Raises `DerivedFieldWriteForbidden` unless `request` is one that
+/// `schedule_timer` makes for the computation this context runs for. For a hook
+/// that acts on requests, since its `on_schedule_timer` may be called with one
+/// that never went through `schedule_timer`.
+pub fn ComputationContext::require_own_timer(
   self : ComputationContext,
   request : TimerScheduleRequest,
 ) -> Unit raise RuntimeError {
-  for hook in self.hooks {
-    hook.on_schedule_timer(self.tx, self, request)
+  let host_id = match self.own_timer(request.trigger_key) {
+    Some(timer) => timer.host_id
+    None => raise forbidden_timer(request.record_name)
+  }
+  self.authorize_write(Timer(host_id~))
+  guard self.active_owner is Some(owner) &&
+    request.computation_id == owner.id &&
+    request.record_name == owner.target.record_name() &&
+    request.record_id == timer_record_id(host_id) else {
+    raise forbidden_timer(request.record_name)
+  }
+}
+
+///|
+/// The `record_id` of the request for a timer on `host_id`.
+fn timer_record_id(host_id : String?) -> String {
+  host_id.unwrap_or("__global__")
+}
+
+///|
+/// The timer a trigger key names, if it is one of the computation this context
+/// runs for: tells a computation whether the timer behind a clock tick is its
+/// own, and which.
+pub fn ComputationContext::own_timer(
+  self : ComputationContext,
+  trigger_key : String,
+) -> @storage.ComputationTimer? {
+  match (@storage.ComputationTimer::from_key(trigger_key), self.active_owner) {
+    (Some(timer), Some(owner)) if timer.computation_id == owner.id =>
+      Some(timer)
+    _ => None
   }
 }
 
@@ -322,32 +703,45 @@ pub fn ComputationContext::dialect(
 ///|
 /// Returns the monotonically increasing transaction identifier for the active transaction.
 pub fn ComputationContext::tx_id(self : ComputationContext) -> Int64 {
-  self.tx.tx_id()
+  self.tx.conn.tx_id()
 }
 
 ///|
-/// Returns the immutable compiled `Schema` associated with this context.
+/// Returns the compiled `Schema` the kernel goes by: this very value, not a copy. Do not change
+/// the arrays in it.
 pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
   self.storage.schema
 }
 
 ///|
-/// Returns the immutable `EntityToTableMap` metadata associated with this context.
+/// The mapping the kernel writes by, for the computations of the kernel (`ERStorage::table_map`).
+/// One of its own `EntityToTableMap::from_schema` makes from `schema()`.
 pub fn ComputationContext::table_map(
   self : ComputationContext,
+  _cap : @kernel.Cap,
 ) -> @storage.EntityToTableMap {
-  self.storage.table_map
+  self.storage.table_map(@kernel.Cap::mint())
 }
 
 ///|
 /// Reads a persisted global dictionary / global computation value inside the active transaction.
+/// Raises `DerivedFieldWriteForbidden` for a key of the framework: the state a
+/// computation keeps is read with `get_internal_state`, and only its own.
 pub async fn ComputationContext::get_global_value(
   self : ComputationContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value_in_tx(self.tx, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    if key.has_prefix("__axiom_") {
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=real_dictionary_table_name,
+        field=key,
+      )
+    }
+    self.storage.get_global_value_in_tx(tx, key) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -359,9 +753,11 @@ pub async fn ComputationContext::find_records(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~, modifier~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_in_tx(tx, entity_name, match_exp~, query~, modifier~) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -375,17 +771,19 @@ pub async fn ComputationContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one_in_tx(
-    self.tx,
-    entity_name,
-    match_exp,
-    query~,
-    modifier~,
-    for_update~,
-    lock_mode~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_one_in_tx(
+      tx,
+      entity_name,
+      match_exp,
+      query~,
+      modifier~,
+      for_update~,
+      lock_mode~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -396,14 +794,11 @@ pub async fn ComputationContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations_in_tx(
-    self.tx,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_relations_in_tx(tx, relation_name, source_id~, target_id~) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -413,9 +808,11 @@ pub async fn ComputationContext::find_relation_by_id(
   relation_name : String,
   link_id : String,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_relation_by_id_in_tx(self.tx, relation_name, link_id) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_relation_by_id_in_tx(tx, relation_name, link_id) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -428,210 +825,248 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
   lock_mode~ : @storage.RowLockMode? = Some(@storage.RowLockMode::ForUpdate),
   symmetric_endpoints~ : Bool = false,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_first_relation_by_fields_in_tx(
-    self.tx,
-    relation_name,
-    eq_fields,
-    lock_mode~,
-    symmetric_endpoints~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_first_relation_by_fields_in_tx(
+      tx,
+      relation_name,
+      eq_fields,
+      lock_mode~,
+      symmetric_endpoints~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
-  if !key.has_prefix("__axiom_") {
-    raise RuntimeError::DerivedFieldWriteForbidden(
-      entity=real_dictionary_table_name,
-      field=key,
-    )
-  }
-}
-
-///|
-fn ComputationContext::require_entity_owner(
+/// The key of a piece of state of the computation this context runs for. Every
+/// access to state goes through here: what a computation names is `slot`, and
+/// whose state it is follows from its binding.
+fn ComputationContext::own_state_key(
   self : ComputationContext,
-  entity_name : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Entity(owned)) if owned == entity_name => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=entity_name,
-        field="*",
-      )
+  slot : @storage.InternalStateSlot,
+) -> String raise RuntimeError {
+  let family = slot.family()
+  self.authorize_write(InternalState(family~))
+  guard state_namespace_owner(self.storage.schema, self.active_owner, family)
+    is Some(owner) else {
+    raise forbidden_state(family)
   }
+  @storage.internal_state_key(owner, slot)
 }
 
 ///|
-fn ComputationContext::require_relation_owner(
+/// Reads a piece of state the computation this context runs for keeps.
+pub async fn ComputationContext::get_internal_state(
   self : ComputationContext,
-  relation_name : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Relation(owned)) if owned == relation_name => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=relation_name,
-        field="*",
-      )
-  }
+  slot : @storage.InternalStateSlot,
+) -> @driver.SqlValue? raise RuntimeError {
+  self.read(async fn(tx) raise RuntimeError {
+    let key = self.own_state_key(slot)
+    self.storage.get_global_value_in_tx(tx, key) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-fn ComputationContext::require_global_owner(
-  self : ComputationContext,
-  key : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Global(owned)) if owned == key => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=real_dictionary_table_name,
-        field=key,
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_property_owner(
-  self : ComputationContext,
-  record_name : String,
-  property : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Property(entity~, property=owned_prop)) if entity ==
-      record_name &&
-      owned_prop == property => ()
-    Some(ComputationTarget::Properties(record~, properties~)) if record ==
-      record_name &&
-      properties.contains(property) => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=record_name,
-        field=property,
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_patch_properties_owned(
-  self : ComputationContext,
-  record_name : String,
-  patch : Map[String, @driver.SqlValue],
-) -> Unit raise RuntimeError {
-  if patch.length() == 0 {
-    raise RuntimeError::DerivedFieldWriteForbidden(
-      entity=record_name,
-      field="*",
-    )
-  }
-  for k, _ in patch {
-    self.require_property_owner(record_name, k)
-  }
-}
-
-///|
-/// Acquires an exclusive database-level row lock on an internal `"__axiom_"` state key
-/// in `_RealDictionary_` inside the active transaction (`ON CONFLICT ("key") DO NOTHING`
-/// + `SELECT ... FOR UPDATE` on PostgreSQL). Keys must start with `"__axiom_"`; any other
-/// key raises `DerivedFieldWriteForbidden`.
+/// Reads a piece of state the computation this context runs for keeps, and on
+/// PostgreSQL holds an exclusive row lock on it until the transaction ends. A
+/// piece that does not exist yet is locked too, so that transactions creating
+/// it run one after the other.
 pub async fn ComputationContext::lock_internal_state(
   self : ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> @driver.SqlValue? raise RuntimeError {
-  require_internal_state_key(key)
-  self.storage.lock_global_key_in_tx(self.tx, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(_ => (), async fn(tx, _) raise RuntimeError {
+    let key = self.own_state_key(slot)
+    self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), tx, key) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-/// Writes an internal framework state key in `_RealDictionary_` inside the active transaction.
-/// Keys must start with `"__axiom_"`; any other key raises `DerivedFieldWriteForbidden`.
+/// Writes a piece of state the computation this context runs for keeps.
 pub async fn ComputationContext::set_internal_state(
   self : ComputationContext,
-  key : String,
+  _cap : @kernel.Cap,
+  slot : @storage.InternalStateSlot,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
-  require_internal_state_key(key)
-  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(_ => (), async fn(tx, _) raise RuntimeError {
+    let key = self.own_state_key(slot)
+    self.storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, value) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-/// Performs an atomic compare-and-set on an internal `"__axiom_"` dictionary key inside `tx`.
+/// Writes `next` to a piece of state the computation this context runs for
+/// keeps, if it is `expected` now; says whether it was. A piece that does not
+/// exist, or is null, counts as `default_value`.
 pub async fn ComputationContext::atomic_compare_and_set_internal_state(
   self : ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   expected : @driver.SqlValue,
   next : @driver.SqlValue,
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise RuntimeError {
-  require_internal_state_key(key)
-  self.storage.atomic_compare_and_set_global_in_tx(
-    self.tx,
-    key,
-    expected,
-    next,
-    default_value~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(_ => (), async fn(tx, _) raise RuntimeError {
+    let key = self.own_state_key(slot)
+    self.storage.atomic_compare_and_set_global_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      key,
+      expected,
+      next,
+      default_value~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-/// Performs an atomic increment on an internal `"__axiom_"` dictionary key inside `tx`.
+/// Adds `delta` to a piece of state the computation this context runs for
+/// keeps, a number that starts at zero, and gives the sum.
 pub async fn ComputationContext::atomic_increment_internal_state(
   self : ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
-  require_internal_state_key(key)
-  self.storage.atomic_increment_global_in_tx(self.tx, key, delta) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(_ => (), async fn(tx, _) raise RuntimeError {
+    let key = self.own_state_key(slot)
+    self.storage.atomic_increment_global_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      key,
+      delta,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
+}
+
+///|
+/// The sequence whose binding this context runs for, as the schema declares
+/// it; `None` when it runs for no computation or another one.
+pub fn ComputationContext::declared_sequence(
+  self : ComputationContext,
+) -> @core.ScopedSequenceSpec? {
+  self.active_owner.bind(fn(owner) {
+    sequence_of_owner(self.storage.schema, owner)
+  })
 }
 
 ///|
 /// Writes the owned `Global(key)` dictionary entry inside the active transaction.
-/// Enforces `active_owner == Some(Global(key))`.
+/// The active owner must be `Global(key)`, and the write one that
+/// `authorize_computation_write` allows it. A change propagates like that of a
+/// value the computation returns; the value the entry has already writes and
+/// propagates nothing.
 pub async fn ComputationContext::set_owned_global_value(
   self : ComputationContext,
   key : String,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
-  self.require_global_owner(key)
-  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let record = written => self.report_write(written, [])
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(GlobalValue(key~))
+    let change = self.storage.change_global_value_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      key,
+      value,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    if change is Some(event) {
+      written.push(event)
+    }
+  })
 }
 
 ///|
 /// Creates a record in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::create_owned_entity(
   self : ComputationContext,
   entity_name : String,
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
-  self.require_entity_owner(entity_name)
-  insert_entity_row_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    fields,
-    emitted,
-    self.insert_clock_ms,
-  )
+  let fields = fields.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      EntityRows(entity=entity_name, columns=given_columns(fields)),
+    )
+    insert_entity_row_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      fields,
+      written,
+      self.now_ms,
+    )
+  })
+}
+
+///|
+/// Takes out of `fields` the values given for sequence columns of
+/// `record_name`. The number of a row is settled when the row is created, so
+/// these are part of a new row only; for a row that exists they are compared
+/// (`require_settled_values`) and never written.
+fn ComputationContext::take_settled_values(
+  self : ComputationContext,
+  record_name : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Map[String, @driver.SqlValue] {
+  let settled : Map[String, @driver.SqlValue] = Map([])
+  for column in given_columns(fields) {
+    if self.storage.schema.accepts_manual_value(record_name, column) &&
+      fields.get(column) is Some(value) {
+      settled[column] = value
+      fields.remove(column)
+    }
+  }
+  settled
+}
+
+///|
+/// Raises `DerivedFieldWriteForbidden` when one of `rows`, which exist already,
+/// has another number than `settled` gives for it.
+fn require_settled_values(
+  record_name : String,
+  rows : Array[@storage.Record],
+  settled : Map[String, @driver.SqlValue],
+) -> Unit raise RuntimeError {
+  for row in rows {
+    for column, given in settled {
+      let same = match (row.get(column), given) {
+        (Some(Int(has)), Float(value)) | (Some(Float(value)), Int(has)) =>
+          has.to_double() == value
+        (Some(has), given) => has == given
+        (None, given) => given.is_null()
+      }
+      if !same {
+        raise RuntimeError::DerivedFieldWriteForbidden(
+          entity=record_name,
+          field=column,
+        )
+      }
+    }
+  }
 }
 
 ///|
 /// Updates records in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it. `patch` may repeat the number a
+/// sequence column of the rows has, and may not change it.
 pub async fn ComputationContext::update_owned_entity(
   self : ComputationContext,
   entity_name : String,
@@ -640,22 +1075,46 @@ pub async fn ComputationContext::update_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_entity_owner(entity_name)
-  self.storage.update_in_tx(
-    self.tx,
-    entity_name,
-    match_exp,
-    patch,
-    emitted,
-    old_record_policy=self.effective_old_record_policy(old_record_policy),
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let match_exp = detached_match(match_exp)
+  let patch = patch.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      EntityRows(entity=entity_name, columns=given_columns(patch)),
+    )
+    let settled = self.take_settled_values(entity_name, patch)
+    if !settled.is_empty() {
+      let rows = self.storage.find_in_tx(tx, entity_name, match_exp~) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      require_settled_values(entity_name, rows, settled)
+      if patch.is_empty() {
+        return rows
+      }
+    }
+    let rows = self.storage.update_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      patch,
+      written,
+      old_record_policy=self.effective_old_record_policy(old_record_policy),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    // Rows that came to match after they were compared.
+    require_settled_values(entity_name, rows, settled)
+    rows
+  })
 }
 
 ///|
 /// Upserts a record by natural key in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it. A number given for a sequence
+/// column is that of a new row; for a row that exists it may repeat the number
+/// the row has, and may not change it.
 pub async fn ComputationContext::upsert_owned_entity_by_key(
   self : ComputationContext,
   entity_name : String,
@@ -663,36 +1122,94 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise RuntimeError {
-  self.require_entity_owner(entity_name)
-  upsert_entity_row_by_key_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    key_properties,
-    fields,
-    emitted,
-    self.insert_clock_ms,
-  )
+  let fields = fields.copy()
+  let key_properties = key_properties.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      EntityRows(
+        entity=entity_name,
+        columns=key_properties + given_columns(fields),
+      ),
+    )
+    // A sequence column that is part of the key is found by, not written.
+    let settled = self.take_settled_values(entity_name, fields)
+    for column in key_properties {
+      if settled.get(column) is Some(value) {
+        fields[column] = value
+        settled.remove(column)
+      }
+    }
+    if !settled.is_empty() {
+      let mut by_key = @storage.MatchExp::All
+      for i, column in key_properties {
+        let is_key = @storage.MatchExp::Eq(
+          column,
+          fields.get(column).unwrap_or(@driver.SqlValue::Null),
+        )
+        by_key = if i == 0 {
+          is_key
+        } else {
+          @storage.MatchExp::And(by_key, is_key)
+        }
+      }
+      if !key_properties.is_empty() {
+        let rows = self.storage.find_in_tx(tx, entity_name, match_exp=by_key) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        require_settled_values(entity_name, rows, settled)
+      }
+    }
+    let outcome = upsert_entity_row_by_key_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      key_properties,
+      fields,
+      written,
+      self.now_ms,
+      new_row_only=settled,
+    )
+    match outcome {
+      Inserted(_) => ()
+      // A row another transaction created after the comparison.
+      Updated(row) | Unchanged(row) =>
+        require_settled_values(entity_name, [row], settled)
+    }
+    outcome
+  })
 }
 
 ///|
 /// Deletes records from a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::delete_owned_entity(
   self : ComputationContext,
   entity_name : String,
   match_exp : @storage.MatchExp,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_entity_owner(entity_name)
-  self.storage.delete_in_tx(self.tx, entity_name, match_exp, emitted) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let match_exp = detached_match(match_exp)
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+    self.storage.delete_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
 /// Creates a link in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::create_owned_relation(
   self : ComputationContext,
   relation_name : String,
@@ -701,22 +1218,30 @@ pub async fn ComputationContext::create_owned_relation(
   emitted : Array[@storage.RecordMutationEvent],
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
-  self.require_relation_owner(relation_name)
-  insert_relation_link_in_tx(
-    self.storage,
-    self.tx,
-    relation_name,
-    source_id,
-    target_id,
-    properties,
-    emitted,
-    self.insert_clock_ms,
-  )
+  let properties = properties.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      RelationLinks(relation=relation_name, columns=given_columns(properties)),
+    )
+    insert_relation_link_in_tx(
+      self.storage,
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      properties,
+      written,
+      self.now_ms,
+    )
+  })
 }
 
 ///|
 /// Updates a join-table link by `id` in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it. `patch` may repeat the number a
+/// sequence column of the link has, and may not change it.
 pub async fn ComputationContext::update_owned_relation_by_id(
   self : ComputationContext,
   relation_name : String,
@@ -724,21 +1249,43 @@ pub async fn ComputationContext::update_owned_relation_by_id(
   patch : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
-  self.require_relation_owner(relation_name)
-  self.storage.update_relation_by_id_in_tx(
-    self.tx,
-    relation_name,
-    link_id,
-    patch,
-    emitted,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let patch = patch.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      RelationLinks(relation=relation_name, columns=given_columns(patch)),
+    )
+    let settled = self.take_settled_values(relation_name, patch)
+    if !settled.is_empty() {
+      let link = self.storage.find_relation_by_id_in_tx(
+        tx, relation_name, link_id,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      if link is Some(link) {
+        require_settled_values(relation_name, [link], settled)
+        if patch.is_empty() {
+          return link
+        }
+      }
+    }
+    self.storage.update_relation_by_id_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
 /// Deletes a link in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::delete_owned_relation(
   self : ComputationContext,
   relation_name : String,
@@ -746,61 +1293,62 @@ pub async fn ComputationContext::delete_owned_relation(
   target_id : String,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_relation_owner(relation_name)
-  self.storage.delete_relation_in_tx(
-    self.tx,
-    relation_name,
-    source_id,
-    target_id,
-    emitted,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+    self.storage.delete_relation_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
-/// Idempotently ensures a `KeyEquiJoin` group host record exists for a `Property`
-/// computation targeting `host_entity` with `auto_create_host = true`.
-/// Enforces `active_owner == Some(Property(entity=host_entity, ..))`, records any
-/// newly emitted `Create` events into the active scheduler's propagation buffer,
-/// and returns `(host_record, created_in_this_tx)`.
+/// Ensures that `host_entity` has a row with the values `fields` gives for
+/// `key_properties`, for a grouped aggregate on a property of that entity whose
+/// binding declares `auto_create_host = true`. The key and the fields are the
+/// host columns of the binding's `KeyEquiJoin`; anything else is refused
+/// (`authorize_computation_write`). Events of a new row go to the active
+/// scheduler's propagation buffer. Returns the row and whether this call
+/// inserted it.
 pub async fn ComputationContext::ensure_group_host_by_key(
   self : ComputationContext,
+  _cap : @kernel.Cap,
   host_entity : String,
   key_properties : Array[String],
   fields : Map[String, @driver.SqlValue],
 ) -> (@storage.Record, Bool) raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Property(entity~, ..)) if entity == host_entity =>
-      ()
-    _ =>
-      raise RuntimeError::ComputationFailed(
-        computation="auto_create_host:" + host_entity,
-        message="ensure_group_host_by_key requires active Property owner on host entity '" +
-          host_entity +
-          "'",
-      )
-  }
-  let local_events : Array[@storage.RecordMutationEvent] = []
-  let (rec, created) = ensure_entity_row_by_key_in_tx(
-    self.storage,
-    self.tx,
-    host_entity,
-    key_properties,
-    fields,
-    local_events,
-    self.insert_clock_ms,
-  )
-  if created {
-    match self.auto_created_host_events {
-      Some(buf) =>
-        for ev in local_events {
-          buf.push(ev)
-        }
-      None => ()
+  let key_properties = key_properties.copy()
+  let fields = fields.copy()
+  let record = written => {
+    if self.auto_created_host_events is Some(created) {
+      created.append(detached_events(written))
     }
   }
-  (rec, created)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      GroupHost(
+        entity=host_entity,
+        key_columns=key_properties,
+        columns=given_columns(fields),
+      ),
+    )
+    ensure_entity_row_by_key_in_tx(
+      self.storage,
+      tx,
+      host_entity,
+      key_properties,
+      fields,
+      written,
+      self.now_ms,
+    )
+  })
 }
 
 ///|
@@ -814,31 +1362,38 @@ pub async fn ComputationContext::update_owned_property(
   value : @driver.SqlValue,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  self.require_property_owner(record_name, property)
   let patch : Map[String, @driver.SqlValue] = Map([])
   patch.set(property, value)
-  if self.storage.table_map.is_relation_or_relation_view(record_name) {
-    let _ = self.storage.update_relation_by_id_in_tx(
-      self.tx,
-      record_name,
-      record_id,
-      patch,
-      emitted,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+    if self.storage
+      .table_map(@kernel.Cap::mint())
+      .is_relation_or_relation_view(record_name) {
+      let _ = self.storage.update_relation_by_id_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        record_name,
+        record_id,
+        patch,
+        written,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    } else {
+      let _ = self.storage.update_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        record_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+        patch,
+        written,
+        old_record_policy=self.update_old_record_policy(record_name),
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
     }
-  } else {
-    let _ = self.storage.update_in_tx(
-      self.tx,
-      record_name,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-      patch,
-      emitted,
-      old_record_policy=self.update_old_record_policy(record_name),
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-  }
+  })
 }
 
 ///|
@@ -851,17 +1406,24 @@ pub async fn ComputationContext::atomic_delta_owned(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_patch_properties_owned(entity_name, deltas)
-  self.storage.atomic_delta_in_tx(
-    self.tx,
-    entity_name,
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-    deltas,
-    emitted,
-    old_record_policy=self.effective_old_record_policy(old_record_policy),
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let deltas = deltas.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      RecordColumns(record=entity_name, columns=given_columns(deltas)),
+    )
+    self.storage.atomic_delta_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+      deltas,
+      written,
+      old_record_policy=self.effective_old_record_policy(old_record_policy),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -878,20 +1440,27 @@ pub async fn ComputationContext::compare_and_set_owned(
   expected_fence~ : (String, @driver.SqlValue)? = None,
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
-  self.require_patch_properties_owned(entity_name, patch)
-  self.storage.compare_and_set_record_in_tx(
-    self.tx,
-    entity_name,
-    record_id,
-    patch,
-    emitted,
-    expected_state~,
-    expected_version~,
-    expected_fence~,
-    old_record_policy=self.effective_old_record_policy(old_record_policy),
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let patch = patch.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      RecordColumns(record=entity_name, columns=given_columns(patch)),
+    )
+    self.storage.compare_and_set_record_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      record_id,
+      patch,
+      written,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+      old_record_policy=self.effective_old_record_policy(old_record_policy),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -907,19 +1476,26 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
   expected_version~ : (String, @driver.SqlValue)? = None,
   expected_fence~ : (String, @driver.SqlValue)? = None,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
-  self.require_patch_properties_owned(relation_name, patch)
-  self.storage.compare_and_set_relation_in_tx(
-    self.tx,
-    relation_name,
-    link_id,
-    patch,
-    emitted,
-    expected_state~,
-    expected_version~,
-    expected_fence~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  let patch = patch.copy()
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    self.authorize_write(
+      RecordColumns(record=relation_name, columns=given_columns(patch)),
+    )
+    self.storage.compare_and_set_relation_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      written,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -928,44 +1504,54 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
 /// or undeclared process names with `DerivedFieldWriteForbidden`.
 pub async fn ComputationContext::advance_external_process_fence(
   self : ComputationContext,
+  _cap : @kernel.Cap,
   process_name : String,
   record_id : String,
   next_fence : Int64,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  if !self.allow_external_process_fence {
-    raise RuntimeError::DerivedFieldWriteForbidden(
-      entity=process_name,
-      field="attempt_fence",
-    )
-  }
-  let mut matched_proc : @core.ExternalProcessSpec? = None
-  for proc in self.storage.schema.external_processes {
-    if proc.name == process_name {
-      matched_proc = Some(proc)
-      break
-    }
-  }
-  let proc = match matched_proc {
-    Some(p) => p
-    None =>
+  let record = written => self.report_write(written, emitted)
+  self.write(record, async fn(tx, written) raise RuntimeError {
+    if !self.allow_external_process_fence {
       raise RuntimeError::DerivedFieldWriteForbidden(
         entity=process_name,
         field="attempt_fence",
       )
-  }
-  self.storage.update_in_tx(
-    self.tx,
-    proc.host_entity,
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-    Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
-    emitted,
-    old_record_policy=self.effective_old_record_policy(
-      @storage.UpdateOldRecordPolicy::PlanDriven,
-    ),
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    }
+    let mut matched_proc : @core.ExternalProcessSpec? = None
+    for proc in self.storage.schema.external_processes {
+      if proc.name == process_name {
+        matched_proc = Some(proc)
+        break
+      }
+    }
+    let proc = match matched_proc {
+      Some(p) => p
+      None =>
+        raise RuntimeError::DerivedFieldWriteForbidden(
+          entity=process_name,
+          field="attempt_fence",
+        )
+    }
+    self.authorize_write(
+      ProcessFence(process=process_name, entity=proc.host_entity, columns=[
+        proc.attempt_fence_property,
+      ]),
+    )
+    self.storage.update_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      proc.host_entity,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+      Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
+      written,
+      old_record_policy=self.effective_old_record_policy(
+        @storage.UpdateOldRecordPolicy::PlanDriven,
+      ),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -975,9 +1561,11 @@ pub async fn ComputationContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.count_in_tx(tx, entity_name, match_exp~) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -987,9 +1575,11 @@ pub async fn ComputationContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.aggregate_in_tx(tx, entity_name, request) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -1003,17 +1593,19 @@ pub async fn ComputationContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page_in_tx(
-    self.tx,
-    entity_name,
-    match_exp~,
-    query~,
-    order_by~,
-    page~,
-    include_total~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.find_page_in_tx(
+      tx,
+      entity_name,
+      match_exp~,
+      query~,
+      order_by~,
+      page~,
+      include_total~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -1041,12 +1633,16 @@ pub(open) trait ComputationHandle {
     String?,
     @driver.SqlValue?,
   ) -> ComputationOutput raise RuntimeError
+  /// Offers all pending events of a data-based computation at once. `true`:
+  /// the computation has processed them. `false`: the scheduler goes on to
+  /// deliver them one by one. The writes made through the context are
+  /// propagated in both cases.
   async fn compute_batch_incremental(
     Self,
     ComputationContext,
     Array[@storage.RecordMutationEvent],
     Map[String, Bool],
-  ) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+  ) -> Bool raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1073,7 +1669,7 @@ impl ComputationHandle with fn compute_batch_incremental(
   _events,
   _skip_hosts,
 ) {
-  None
+  false
 }
 
 ///|
@@ -1126,6 +1722,10 @@ pub struct ComputationRegistry {
   priv binding_factories : Map[String, ComputationBindingBuilder]
   priv custom_binding_factories : Map[String, ComputationBindingBuilder]
   priv handles : Array[&ComputationHandle]
+  // Parallel to `handles`: true for a handle offered through
+  // `register_declared_handle`, which is checked against the schema and pinned
+  // when handles are resolved.
+  priv needs_declaration : Array[Bool]
 }
 
 ///|
@@ -1136,6 +1736,7 @@ pub fn ComputationRegistry::new() -> ComputationRegistry {
     binding_factories: Map([]),
     custom_binding_factories: Map([]),
     handles: [],
+    needs_declaration: [],
   }
 }
 
@@ -1184,12 +1785,48 @@ pub fn ComputationRegistry::register_custom_binding_factory(
 }
 
 ///|
-/// Directly registers a pre-constructed computation handle instance.
+/// Directly registers a pre-constructed computation handle instance. It needs
+/// no schema binding, so this entry requires the kernel capability. On a target
+/// the schema declares a computation for, the handle stands for that computation
+/// and has its id.
 pub fn ComputationRegistry::register_handle(
+  self : ComputationRegistry,
+  _cap : @kernel.Cap,
+  handle : &ComputationHandle,
+) -> Unit {
+  self.handles.push(handle)
+  self.needs_declaration.push(false)
+}
+
+///|
+/// The computation, as the schema declares it, of the asynchronous computation
+/// binding whose target has exactly this canonical key.
+pub fn declared_async_computation(
+  schema : @core.Schema,
+  target_key : String,
+) -> ComputationOwner? {
+  for binding in schema.resolved_bindings() {
+    if binding.target.canonical_key() == target_key &&
+      binding.spec.async_config() is Some(_) {
+      return Some(ComputationOwner::of_binding(binding))
+    }
+  }
+  None
+}
+
+///|
+/// Offers an application-built handle for a computation the schema declares as
+/// asynchronous. Nothing is trusted here: `resolve_schema_handles` reads the
+/// handle's target once, requires an asynchronous computation binding on
+/// exactly that target, and pins the target and the id of that binding as it
+/// does for a factory-built handle; a handle without such a binding raises
+/// `RuntimeError::Unsupported`, so `Controller::setup` fails closed.
+pub fn ComputationRegistry::register_declared_handle(
   self : ComputationRegistry,
   handle : &ComputationHandle,
 ) -> Unit {
   self.handles.push(handle)
+  self.needs_declaration.push(true)
 }
 
 ///|
@@ -1258,7 +1895,217 @@ pub fn ComputationRegistry::build_handle(
 /// Builds a `&ComputationHandle` for a normalized `@core.ComputationBinding`,
 /// preferring binding-aware factories (`register_binding_factory` / `register_custom_binding_factory`)
 /// over legacy `register_factory` / `register_custom_factory`.
+///
+/// The factory is application code, and the target its handle reports is the
+/// owner of every write the handle performs through its context. The declared
+/// target is fixed before the factory runs (the factory receives its own copy of
+/// `target`); the handle's reported target is then read once, copied, and must be
+/// `target` itself or, for a `RecordStateMachine`, a set of properties on the
+/// same record drawn from `target` and the spec's owned and version properties.
+/// Otherwise this raises `RuntimeError::Unsupported`. The returned handle keeps
+/// the declared target or, for a state machine that reports other columns than
+/// the declared ones, the checked set of columns; its `target()` returns a fresh
+/// copy on every call. Its `id()` is `id`, whatever id the factory's handle has:
+/// the id names the state and the timers the computation may touch.
 pub fn ComputationRegistry::build_handle_from_binding(
+  self : ComputationRegistry,
+  id : String,
+  target : ComputationTarget,
+  binding : @core.ComputationBinding,
+) -> &ComputationHandle raise RuntimeError {
+  let declared = target.owned_copy()
+  let state_machine_owned : Array[String]? = match binding.spec {
+    @core.ComputationSpec::RecordStateMachine(rsm) =>
+      Some(rsm.all_owned_properties().copy())
+    _ => None
+  }
+  let handle = self.build_handle_from_binding_unchecked(
+    id,
+    target.owned_copy(),
+    binding,
+  )
+  let reported = handle.target().owned_copy()
+  let pinned = if reported.source_key() == declared.source_key() {
+    Some(declared)
+  } else {
+    state_machine_target(reported, declared, state_machine_owned)
+  }
+  guard pinned is Some(pinned) else {
+    raise RuntimeError::Unsupported(
+      "computation handle for binding '" +
+      id +
+      "' reports target '" +
+      reported.source_key() +
+      "' but the schema declares '" +
+      declared.source_key() +
+      "'",
+    )
+  }
+  PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+}
+
+///|
+/// A copy that shares no mutable array with the value it was made from.
+pub fn ComputationTarget::owned_copy(
+  self : ComputationTarget,
+) -> ComputationTarget {
+  match self {
+    ComputationTarget::Properties(record~, properties~) =>
+      ComputationTarget::Properties(record~, properties=properties.copy())
+    other => other
+  }
+}
+
+///|
+/// The target of a state machine whose handle reports other columns than its
+/// binding declares: the reported columns, each once, if they are on the bound
+/// record and each is a bound property or one the state machine's spec declares
+/// as owned (its state, `owned_properties` and `version_property`). `None` if
+/// not, or if the binding is not of a state machine.
+fn state_machine_target(
+  reported : ComputationTarget,
+  declared : ComputationTarget,
+  state_machine_owned : Array[String]?,
+) -> ComputationTarget? {
+  guard state_machine_owned is Some(owned) &&
+    reported is ComputationTarget::Properties(record~, properties~) else {
+    return None
+  }
+  let (declared_record, declared_properties) = match declared {
+    ComputationTarget::Property(entity~, property~) => (entity, [property])
+    ComputationTarget::Properties(record~, properties~) => (record, properties)
+    _ => return None
+  }
+  let columns = @core.canonical_target_properties(properties)
+  if record == declared_record &&
+    columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
+    Some(ComputationTarget::Properties(record~, properties=columns))
+  } else {
+    None
+  }
+}
+
+///|
+/// A handle with the target and the id that were fixed when handles were
+/// resolved. Every other method is forwarded to the wrapped handle, with the
+/// context lent to it; what it returns is copied before anything else runs, so
+/// that the scheduler and the migration work on what was returned.
+priv struct PinnedHandle {
+  inner : &ComputationHandle
+  pinned : ComputationTarget
+  pinned_id : String
+}
+
+///|
+async fn[T] PinnedHandle::lend(
+  self : PinnedHandle,
+  ctx : ComputationContext,
+  method_ : async (ComputationContext) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  ctx.lend(@kernel.Cap::mint(), "computation", self.pinned_id, method_)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn id(self) {
+  self.pinned_id
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn target(self) {
+  self.pinned.owned_copy()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn kind(self) {
+  self.inner.kind()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
+  self.inner.data_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
+  self.inner.event_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn event_interaction_names(self) {
+  self.inner.event_interaction_names()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn watched_fields_for_source(
+  self,
+  source,
+) {
+  self.inner.watched_fields_for_source(source)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
+  self.inner.plan_incremental(event).settled()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  event,
+) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.resolve_target_ids(lent, event)
+  })
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_full(self, ctx, id) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.compute_full(lent, id).settled()
+  })
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_incremental(
+  self,
+  ctx,
+  event,
+  id,
+  last,
+) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.compute_incremental(lent, event, id, last).settled()
+  })
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  seen,
+) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.compute_batch_incremental(lent, events, seen)
+  })
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn apply_event(
+  self,
+  ctx,
+  event,
+  id,
+  last,
+) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.apply_event(lent, event, id, last).settled()
+  })
+}
+
+///|
+fn ComputationRegistry::build_handle_from_binding_unchecked(
   self : ComputationRegistry,
   id : String,
   target : ComputationTarget,
@@ -1311,7 +2158,8 @@ pub fn ComputationRegistry::build_handle_from_binding(
 }
 
 ///|
-/// Returns a copy of directly registered handles.
+/// Returns a copy of the list of handles registered directly or offered through
+/// `register_declared_handle`.
 pub fn ComputationRegistry::registered_handles(
   self : ComputationRegistry,
 ) -> Array[&ComputationHandle] {
@@ -1322,8 +2170,18 @@ pub fn ComputationRegistry::registered_handles(
 /// Resolves all handles for `schema`: combines directly registered handles with
 /// schema-declared computations built via registered factories (direct handles take
 /// precedence when targeting the same canonical `ComputationTarget::source_key()`).
-/// Traverses `schema.resolved_bindings()` first (supporting `Properties` and preferring
-/// `register_binding_factory` over `register_factory`). When `strict=true`, any
+/// A handle offered through `register_declared_handle` is kept only when the
+/// schema declares an asynchronous computation binding on the target it reports,
+/// otherwise this raises `RuntimeError::Unsupported`.
+///
+/// The id of every resolved handle is the one its binding declares
+/// (`@core.ComputationBinding::computation_id`), whatever the handle reports. A directly
+/// registered handle on a target without a binding keeps the id it reports,
+/// read once. No two resolved handles have one id, and no handle without a
+/// binding has the id of one: `RuntimeError::DuplicateComputation` otherwise,
+/// since the id names the state and the timers a computation may touch.
+/// Traverses `schema.resolved_bindings()`, which holds the inline computations
+/// too, preferring `register_binding_factory` over `register_factory`. When `strict=true`, any
 /// schema-declared computation lacking both a direct handle and a factory raises
 /// `RuntimeError::Unsupported`.
 pub fn ComputationRegistry::resolve_schema_handles(
@@ -1331,11 +2189,47 @@ pub fn ComputationRegistry::resolve_schema_handles(
   schema : @core.Schema,
   strict~ : Bool = false,
 ) -> Array[&ComputationHandle] raise RuntimeError {
+  let declared_ids : Map[String, String] = Map([])
+  let taken_ids : Map[String, Bool] = Map([])
+  for binding in schema.resolved_bindings() {
+    let id = binding.computation_id()
+    declared_ids.set(binding.target.canonical_key(), id)
+    taken_ids.set(id, true)
+  }
   let out : Array[&ComputationHandle] = []
   let covered_targets : Map[String, Bool] = Map([])
-  for h in self.handles {
-    out.push(h)
-    covered_targets.set(h.target().source_key(), true)
+  for idx, h in self.handles {
+    let reported = h.target().owned_copy()
+    let key = reported.source_key()
+    if self.needs_declaration[idx] {
+      guard declared_async_computation(schema, key) is Some(declared) else {
+        raise RuntimeError::Unsupported(
+          "asynchronous computation '" +
+          h.id() +
+          "' reports target '" +
+          key +
+          "' but the schema declares no asynchronous computation binding on it",
+        )
+      }
+      out.push(PinnedHandle::{
+        inner: h,
+        pinned: declared.target,
+        pinned_id: declared.id,
+      })
+    } else {
+      let pinned_id = match declared_ids.get(key) {
+        Some(id) => id
+        None => {
+          let id = h.id()
+          if taken_ids.contains(id) {
+            raise RuntimeError::DuplicateComputation(id)
+          }
+          id
+        }
+      }
+      out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+    }
+    covered_targets.set(key, true)
   }
 
   let try_add_binding = fn(
@@ -1356,143 +2250,41 @@ pub fn ComputationRegistry::resolve_schema_handles(
     }
   }
 
-  let try_add_spec = fn(
-    id : String,
-    target : ComputationTarget,
-    btarget : @core.BindingTarget,
-    spec : @core.ComputationSpec,
-  ) -> Unit raise RuntimeError {
-    let tkey = target.source_key()
-    if covered_targets.contains(tkey) {
-      return
-    }
-    let synthetic = @core.ComputationBinding::new(
-      target=btarget,
-      spec~,
-      id=Some(id),
-    )
-    try_add_binding(id, target, synthetic)
-  }
-
   for binding in schema.resolved_bindings() {
-    match binding.target {
-      @core.BindingTarget::Global(name) => {
-        let cid = if binding.id == binding.target.canonical_key() {
-          "global:" + name
-        } else {
-          binding.id
-        }
-        try_add_binding(cid, ComputationTarget::Global(name), binding)
-      }
-      @core.BindingTarget::Entity(name) => {
-        let cid = if binding.id == binding.target.canonical_key() {
-          "entity:" + name
-        } else {
-          binding.id
-        }
-        try_add_binding(cid, ComputationTarget::Entity(name), binding)
-      }
-      @core.BindingTarget::Relation(name) => {
-        let cid = if binding.id == binding.target.canonical_key() {
-          "relation:" + name
-        } else {
-          binding.id
-        }
-        try_add_binding(cid, ComputationTarget::Relation(name), binding)
-      }
-      @core.BindingTarget::Property(record~, property~) => {
-        let cid = if binding.id == binding.target.canonical_key() {
-          record + "." + property
-        } else {
-          binding.id
-        }
-        try_add_binding(
-          cid,
-          ComputationTarget::Property(entity=record, property~),
-          binding,
-        )
-      }
-      @core.BindingTarget::Properties(record~, properties~) =>
-        try_add_binding(
-          binding.id,
-          ComputationTarget::Properties(record~, properties=properties.copy()),
-          binding,
-        )
-    }
+    try_add_binding(
+      binding.computation_id(),
+      ComputationTarget::of_binding_target(binding.target),
+      binding,
+    )
   }
-  for e in schema.entities {
-    match e.computation {
-      Some(spec) =>
-        try_add_spec(
-          "entity:" + e.name,
-          ComputationTarget::Entity(e.name),
-          @core.BindingTarget::Entity(e.name),
-          spec,
-        )
-      None => ()
+  let resolved_ids : Map[String, Bool] = Map([])
+  for h in out {
+    let id = h.id()
+    if resolved_ids.contains(id) {
+      raise RuntimeError::DuplicateComputation(id)
     }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          try_add_spec(
-            e.name + "." + p.name,
-            ComputationTarget::Property(entity=e.name, property=p.name),
-            @core.BindingTarget::Property(record=e.name, property=p.name),
-            spec,
-          )
-        None => ()
-      }
-    }
-  }
-  for r in schema.relations {
-    match r.computation {
-      Some(spec) =>
-        try_add_spec(
-          "relation:" + r.name,
-          ComputationTarget::Relation(r.name),
-          @core.BindingTarget::Relation(r.name),
-          spec,
-        )
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          try_add_spec(
-            r.name + "." + p.name,
-            ComputationTarget::Property(entity=r.name, property=p.name),
-            @core.BindingTarget::Property(record=r.name, property=p.name),
-            spec,
-          )
-        None => ()
-      }
-    }
-  }
-  for d in schema.dictionaries {
-    match d.computation {
-      Some(spec) =>
-        try_add_spec(
-          "global:" + d.name,
-          ComputationTarget::Global(d.name),
-          @core.BindingTarget::Global(d.name),
-          spec,
-        )
-      None => ()
-    }
+    resolved_ids.set(id, true)
   }
   out
 }
 
 ///|
 /// Two-phase transactional & lifecycle extension hook interface.
-/// - Phase 1 (`after_propagation_before_finalize`): runs after `Scheduler::propagate`
-///   converges and BEFORE `after_dispatch` and idempotency finalization. Returned
-///   events trigger a single non-reentrant propagation wave (never re-invoking Phase 1).
+/// - Phase 1 (`after_propagation_before_finalize`): runs after propagation converges
+///   and BEFORE `after_dispatch` and idempotency finalization. Returned events are
+///   propagated in one more wave, for which Phase 1 is not run again. Only where an
+///   engine settles an external process or fires a scheduled trigger is it run again,
+///   for the events that wave added, and so on until it returns none; if it still
+///   returns some after `max_chain_depth` waves, the transaction fails.
 /// - Phase 2 (`before_commit`): runs after idempotency finalization and right before
 ///   SQL `COMMIT` (e.g., atomic `_Outbox_` / `_ScheduledTrigger_` persistence).
 /// - `on_schedule_timer`: bridges synchronous computations (e.g., `RealTime`) to
 ///   durable `_ScheduledTrigger_` storage in the same transaction.
+/// - `on_registered`: tells the hook the schema of the controller it now runs for,
+///   as part of `Controller::register_hook`. The other methods do not say which
+///   controller they run for, and not every controller is set up by its process.
 pub(open) trait RuntimeHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   async fn after_propagation_before_finalize(
     Self,
@@ -1521,6 +2313,51 @@ pub(open) trait RuntimeHook {
   ) -> Unit raise RuntimeError = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+}
+
+///|
+/// The hooks of a controller, in the order they were registered.
+priv struct RuntimeHooks {
+  entries : Array[RegisteredHook]
+}
+
+///|
+priv struct RegisteredHook {
+  hook : &RuntimeHook
+  /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
+  /// itself: one of the application that hands on to an engine would say it too.
+  of_kernel : Bool
+}
+
+///|
+fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
+  { entries: hooks.map(hook => { hook, of_kernel: false, }), }
+}
+
+///|
+fn RuntimeHooks::push(
+  self : RuntimeHooks,
+  hook : &RuntimeHook,
+  of_kernel~ : Bool,
+) -> Unit {
+  self.entries.push({ hook, of_kernel, })
+}
+
+///|
+fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[&RuntimeHook] {
+  self.entries.iter().map(entry => entry.hook)
+}
+
+///|
+fn RuntimeHooks::length(self : RuntimeHooks) -> Int32 {
+  self.entries.length()
+}
+
+///|
+/// Default for a hook that does not go by declarations. One that hands its calls
+/// on to another hook hands this one on too.
+impl RuntimeHook with fn on_registered(_self, _schema) {
+  ()
 }
 
 ///|
@@ -1612,7 +2449,10 @@ pub fn PiiErasureHookContext::new(
 ///|
 /// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
 /// to participate atomically in `@pii` subject erasure without reverse dependencies.
+/// `on_registered` tells the hook the schema of the controller it now runs for, as
+/// part of `Controller::register_pii_erasure_hook`.
 pub(open) trait PiiErasureHook {
+  fn on_registered(Self, @core.Schema) -> Unit = _
   async fn on_erase_subject(
     Self,
     &@driver.TransactionConn,
@@ -1625,6 +2465,13 @@ pub(open) trait PiiErasureHook {
     &@driver.TransactionConn,
     PiiErasureHookContext,
   ) -> Int32 raise RuntimeError = _
+}
+
+///|
+/// Default for a hook that does not go by declarations. One that hands its calls
+/// on to another hook hands this one on too.
+impl PiiErasureHook with fn on_registered(_self, _schema) {
+  ()
 }
 
 ///|

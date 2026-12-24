@@ -10,19 +10,64 @@ pub(all) enum BindingTarget {
 }
 
 ///|
-/// Returns a deterministic canonical identifier for this binding target.
+/// The canonical form of the column list of a `Properties` target: each column
+/// once, in lexical order (`String::lexical_compare`). A `Properties` target
+/// is a set of columns of one record, so a quantity that names the target (the
+/// runtime target's `source_key`, the default name of an asynchronous
+/// computation's task table, its `ByComputationGlobal` freshness key) is built
+/// from this list and never from the list as it was written. Returns a new
+/// array; `properties` is not changed.
+pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+  let uniq : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for p in properties {
+    if !seen.contains(p) {
+      seen.set(p, true)
+      uniq.push(p)
+    }
+  }
+  uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
+  uniq
+}
+
+///|
+/// The canonical key of this binding target. Targets are compared by this key,
+/// and it is encoded here only: the runtime target's `source_key` is this
+/// function. For any strings, two targets have one key exactly when they are
+/// the same target: the same kind, the same record and property or name and,
+/// for `Properties`, the same set of columns (`canonical_target_properties`).
+/// A target made of identifiers, which is what `Schema::compile` accepts, is
+/// written without any escape.
 pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {
   match self {
     Global(name) => "global:" + name
     Entity(name) => "entity:" + name
     Relation(name) => "relation:" + name
-    Property(record~, property~) => "property:" + record + "." + property
-    Properties(record~, properties~) => {
-      let sorted = properties.copy()
-      sorted.sort_by(fn(a, b) { a.lexical_compare(b) })
-      "properties:" + record + ".[" + sorted.join(",") + "]"
-    }
+    Property(record~, property~) =>
+      "property:" + target_key_part(record) + "." + target_key_part(property)
+    Properties(record~, properties~) =>
+      "properties:" +
+      target_key_part(record) +
+      ".[" +
+      canonical_target_properties(properties).map(target_key_part).join(",") +
+      "]"
   }
+}
+
+///|
+/// `name` as one part of a canonical key made of several parts. The key
+/// separates its parts with `.` and `,`, so inside a part these are written
+/// `\.` and `\,`, and the escape character itself `\\`. The empty name is
+/// written `\e`: a part is never empty, which keeps a list of one empty column
+/// apart from the empty list. An identifier is returned unchanged.
+fn target_key_part(name : String) -> String {
+  if name.is_empty() {
+    return "\\e"
+  }
+  name
+  .replace_all(old="\\", new="\\\\")
+  .replace_all(old=".", new="\\.")
+  .replace_all(old=",", new="\\,")
 }
 
 ///|
@@ -63,6 +108,23 @@ pub fn ComputationBinding::new(
     requires_serializable,
     module_name,
     auto_create_host,
+  }
+}
+
+///|
+/// The id the computation of this binding goes by: its state, its timers, its
+/// handle and its entry in the migration manifest are found under it. It is
+/// `id`, unless that is the canonical key of the target, as it is when no id was
+/// given; then it is the default name of the target. The two differ on one
+/// column, whose default name is `Record.column`.
+///
+/// `Schema::compile` accepts no two bindings that give the same one. This is
+/// the only place it is derived.
+pub fn ComputationBinding::computation_id(self : ComputationBinding) -> String {
+  match self.target {
+    Property(record~, property~) if self.id == self.target.canonical_key() =>
+      record + "." + property
+    _ => self.id
   }
 }
 

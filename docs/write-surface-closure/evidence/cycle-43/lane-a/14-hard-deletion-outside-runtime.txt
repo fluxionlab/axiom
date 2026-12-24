@@ -1,0 +1,23 @@
+$ git grep -n hard_deletion_property_name 40ff5e7 -- src/storage src/migration src/core ':!*_test.mbt' ':!*_wbtest.mbt'
+src/core/compile.mbt:3279:          props.contains(hard_deletion_property_name) &&
+src/core/entity.mbt:3:pub let hard_deletion_property_name : String = "_isDeleted_"
+src/core/pkg.generated.mbti:15:pub let hard_deletion_property_name : String
+src/core/schema.mbt:1765:      if prop_map.contains(hard_deletion_property_name) {
+src/core/schema.mbt:1768:          detail="entity cannot combine retention with hard-deletion property '\{hard_deletion_property_name}'",
+src/migration/dependency_graph.mbt:1315:          if p == @core.hard_deletion_property_name {
+src/migration/dependency_graph.mbt:1336:          if p == @core.hard_deletion_property_name {
+src/migration/dependency_graph.mbt:1553:        ca.target_property == Some(@core.hard_deletion_property_name) &&
+src/migration/destructive_audit.mbt:104:    comp.target_property == Some(@core.hard_deletion_property_name) {
+src/migration/destructive_audit.mbt:603:        c.target_property == Some(@core.hard_deletion_property_name) =>
+src/migration/destructive_audit.mbt:669:              c.target_property == Some(@core.hard_deletion_property_name) {
+src/migration/diff_validation.mbt:277:          c.target_property == Some(@core.hard_deletion_property_name) &&
+src/migration/diff_validation.mbt:412:          c.target_property == Some(@core.hard_deletion_property_name) &&
+src/migration/keyset_batch.mbt:415:        if c.target_property == Some(@core.hard_deletion_property_name) {
+src/migration/recompute_executor.mbt:2674:          if property == @core.hard_deletion_property_name &&
+src/migration/recompute_executor.mbt:3812:          Some(@core.hard_deletion_property_name) {
+src/migration/set_backfill.mbt:1841:    if proj.host_property == @core.hard_deletion_property_name {
+src/migration/set_backfill.mbt:2019:    host_property == @core.hard_deletion_property_name {
+src/migration/set_backfill.mbt:2733:  if host_property == @core.hard_deletion_property_name {
+
+$ git grep -nE 'ComputationOutput::RecordPatch' 40ff5e7 -- src/migration ':!*_test.mbt' ':!*_wbtest.mbt'
+src/migration/recompute_executor.mbt:2858:    @runtime.ComputationOutput::RecordPatch(patch) =>

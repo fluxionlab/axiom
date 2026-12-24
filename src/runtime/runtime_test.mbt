@@ -755,9 +755,26 @@ impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
   self.async_payloads.push((computation_id, payload))
   let seq = self.async_payloads.length().to_string()
   ctx.set_internal_state(
-    "__axiom_mock_async:" + seq + ":" + computation_id,
+    @kernel.Cap::mint(),
+    Application(name="mock_async:" + seq),
     @driver.SqlValue::Int(ctx.now_ms),
   )
+}
+
+///|
+/// The key `MockLifecycleHook` marks the scheduling `seq` of `post_metric` under.
+fn mock_async_key(seq : String) -> String {
+  @storage.internal_state_key(
+    "global:post_metric",
+    Application(name="mock_async:" + seq),
+  )
+}
+
+///|
+fn mock_async_keys_sql() -> String {
+  "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '" +
+  mock_async_key("%") +
+  "'"
 }
 
 ///|
@@ -1001,27 +1018,27 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   controller.setup()
 
   // Seed legitimate Post & Tag
-  let p_rec = controller.create_fact(
-    "Post",
-    Map([("title", @driver.SqlValue::Text("Legit"))]),
-  )
-  let t_rec = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("moonbit"))]),
-  )
+  let p_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Post", Map([("title", @driver.SqlValue::Text("Legit"))]))
+  let t_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("moonbit"))]))
   let pid = p_rec.id().unwrap()
   let tid = t_rec.id().unwrap()
 
   // 1. Direct create_fact on derived property -> forbidden
   let mut err1 = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("Bad")),
-        ("review_count", @driver.SqlValue::Int(99L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("Bad")),
+          ("review_count", @driver.SqlValue::Int(99L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1034,11 +1051,13 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 2. Direct update_fact on derived property -> forbidden
   let mut err2 = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("review_count", @driver.SqlValue::Int(123L))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("review_count", @driver.SqlValue::Int(123L))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1051,10 +1070,12 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 3. Direct create_fact and delete_fact on derived entity -> forbidden
   let mut err3a = false
   try {
-    let _ = controller.create_fact(
-      "AuditLog",
-      Map([("note", @driver.SqlValue::Text("forged"))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditLog",
+        Map([("note", @driver.SqlValue::Text("forged"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="AuditLog",
@@ -1066,7 +1087,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
 
   let mut err3b = false
   try {
-    let _ = controller.delete_fact("AuditLog", @storage.MatchExp::All)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact("AuditLog", @storage.MatchExp::All)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="AuditLog",
@@ -1079,12 +1102,14 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 4. Direct create_relation with derived relation property -> forbidden
   let mut err4 = false
   try {
-    let _ = controller.create_relation(
-      "PostTags",
-      pid,
-      tid,
-      properties=Map([("score", @driver.SqlValue::Int(10L))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "PostTags",
+        pid,
+        tid,
+        properties=Map([("score", @driver.SqlValue::Int(10L))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="PostTags",
@@ -1097,7 +1122,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 5. Direct create_relation and delete_relation on derived relation -> forbidden
   let mut err5a = false
   try {
-    let _ = controller.create_relation("FeaturedTags", pid, tid)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("FeaturedTags", pid, tid)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="FeaturedTags",
@@ -1109,7 +1136,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
 
   let mut err5b = false
   try {
-    let _ = controller.delete_relation("FeaturedTags", pid, tid)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_relation("FeaturedTags", pid, tid)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="FeaturedTags",
@@ -1153,12 +1182,14 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   )
 
   // 7. Legitimate fact relation link with non-derived property succeeds
-  let _ = controller.create_relation(
-    "PostTags",
-    pid,
-    tid,
-    properties=Map([("weight", @driver.SqlValue::Int(9L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "PostTags",
+      pid,
+      tid,
+      properties=Map([("weight", @driver.SqlValue::Int(9L))]),
+    )
   assert_eq(
     controller.find_relations("PostTags", source_id=Some(pid)).length(),
     1,
@@ -1291,8 +1322,8 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   ])
   let cyc_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let cyc_ctrl = @runtime.Controller::new(dummy_schema, cyc_driver)
-  cyc_ctrl.register_computation(g_a)
-  cyc_ctrl.register_computation(g_b)
+  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_a)
+  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_b)
   let mut saw_setup_cycle = false
   cyc_ctrl.setup() catch {
     @runtime.RuntimeError::CyclicComputationDependency(_) =>
@@ -1366,14 +1397,15 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   let h_badge : MockBadgeHandle = { handle_id: "post_badge", exec_log, }
   let h_stage : MockStageHandle = { handle_id: "post_stage", exec_log, }
   // Register deliberately in REVERSE topological order
-  controller.register_computation(h_score)
-  controller.register_computation(h_total)
-  controller.register_computation(h_badge)
-  controller.register_computation(h_stage)
+  controller.register_computation(@kernel.Cap::mint(), h_score)
+  controller.register_computation(@kernel.Cap::mint(), h_total)
+  controller.register_computation(@kernel.Cap::mint(), h_badge)
+  controller.register_computation(@kernel.Cap::mint(), h_stage)
 
   let source_map = controller.build_source_map()
+  // A handle on a declared target goes by the id the schema declares.
   assert_eq(source_map.topo_order_ids(), [
-    "post_stage", "post_badge", "published_total", "published_score",
+    "Post.stage", "Post.badge", "published_total", "published_score",
   ])
 
   controller.register_action("CreatePost", async fn(write_ctx, ictx) {
@@ -1461,10 +1493,12 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   )
 
   // Direct delete_fact propagates reactive updates downstream through Scheduler
-  let deleted = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-  )
+  let deleted = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+    )
   assert_eq(deleted.length(), 1)
   assert_eq(
     controller.get_global_value("published_total"),
@@ -1648,13 +1682,10 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     "before_commit:2",
     "after_commit:" + r5.event_id + ":2",
   ])
-  let tasks_after_plan = driver.query(
-    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-    [],
-  )
+  let tasks_after_plan = driver.query(mock_async_keys_sql(), [])
   assert_eq(tasks_after_plan.length(), 1)
   assert_eq(
-    controller.get_global_value("__axiom_mock_async:1:global:post_metric"),
+    controller.get_global_value(mock_async_key("1")),
     Some(@driver.SqlValue::Int(5250L)),
   )
 
@@ -1671,15 +1702,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     "before_commit:2",
     "after_commit:" + r6.event_id + ":2",
   ])
-  assert_eq(
-    driver
-    .query(
-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-      [],
-    )
-    .length(),
-    2,
-  )
+  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
 
   // Branch 7: ComputationOutput::Skip preserves metric 400
   let _ = controller.dispatch(
@@ -1721,15 +1744,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     controller.find_records(@core.interaction_event_entity_name).length(),
     events_before_rb1,
   )
-  assert_eq(
-    driver
-    .query(
-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-      [],
-    )
-    .length(),
-    2,
-  )
+  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
   // Verify after_commit was NEVER called on rollback
   for entry in hook.events_log {
     assert_false(entry.has_prefix("after_commit"))
@@ -1872,38 +1887,40 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   )
   assert_false(controller.derived_guard.is_derived_field("Post", "author"))
 
-  let u_rec = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let u_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let uid = u_rec.id().unwrap()
-  let prof_rec = controller.create_fact(
-    "Profile",
-    Map([("bio", @driver.SqlValue::Text("Engineer"))]),
-  )
+  let prof_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Profile", Map([("bio", @driver.SqlValue::Text("Engineer"))]))
   let prof_id = prof_rec.id().unwrap()
 
   // Ordinary fact inline FK write succeeds
-  let ok_post = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Legit Post")),
-      ("author", @driver.SqlValue::Text(uid)),
-    ]),
-  )
+  let ok_post = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Legit Post")),
+        ("author", @driver.SqlValue::Text(uid)),
+      ]),
+    )
   let pid = ok_post.id().unwrap()
   assert_eq(ok_post.get("author"), Some(@driver.SqlValue::Text(uid)))
 
   // 1. ManyToOne derived inline FK blocked on create_fact and update_fact
   let mut blocked_m2o_create = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("P_M2O")),
-        ("primary_reviewer", @driver.SqlValue::Text(uid)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("P_M2O")),
+          ("primary_reviewer", @driver.SqlValue::Text(uid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1915,11 +1932,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_m2o_update = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("primary_reviewer", @driver.SqlValue::Text(uid))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("primary_reviewer", @driver.SqlValue::Text(uid))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1932,13 +1951,15 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   // 2. OneToMany derived inline FK (on target entity) blocked on create_fact and update_fact
   let mut blocked_o2m_create = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("P_O2M")),
-        ("featured_owner", @driver.SqlValue::Text(uid)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("P_O2M")),
+          ("featured_owner", @driver.SqlValue::Text(uid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1950,11 +1971,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_o2m_update = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("featured_owner", @driver.SqlValue::Text(uid))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("featured_owner", @driver.SqlValue::Text(uid))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1967,13 +1990,15 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   // 3. OneToOne derived inline FK blocked on create_fact and update_fact
   let mut blocked_o2o_create = false
   try {
-    let _ = controller.create_fact(
-      "User",
-      Map([
-        ("name", @driver.SqlValue::Text("Bob")),
-        ("primary_profile", @driver.SqlValue::Text(prof_id)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([
+          ("name", @driver.SqlValue::Text("Bob")),
+          ("primary_profile", @driver.SqlValue::Text(prof_id)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="User",
@@ -1985,11 +2010,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_o2o_update = false
   try {
-    let _ = controller.update_fact(
-      "User",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(uid)),
-      Map([("primary_profile", @driver.SqlValue::Text(prof_id))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "User",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(uid)),
+        Map([("primary_profile", @driver.SqlValue::Text(prof_id))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="User",
@@ -2074,7 +2101,7 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
 ///|
 /// Mock `Entity`-scoped Transform handle creating an `AuditLog` row for each created `Post`
-/// and returning `ComputationOutput::Mutations(emitted)`.
+/// and returning `ComputationOutput::Mutations`.
 priv struct MockAuditLogEntityHandle {
   handle_id : String
 }
@@ -2156,7 +2183,7 @@ impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_inc
     Map([("note", @driver.SqlValue::Text("audit:" + title))]),
     emitted,
   )
-  @runtime.ComputationOutput::Mutations(emitted)
+  @runtime.ComputationOutput::Mutations
 }
 
 ///|
@@ -2380,7 +2407,7 @@ impl @runtime.ComputationHandle for MockAuditCountHandle with fn apply_event(
 
 ///|
 /// Mock `Relation`-scoped Transform handle automatically linking created `Post` records
-/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations(emitted)`.
+/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations`.
 priv struct MockAutoTagRelationHandle {
   handle_id : String
   default_tag_id : String
@@ -2465,7 +2492,7 @@ impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_in
     self.default_tag_id,
     emitted,
   )
-  @runtime.ComputationOutput::Mutations(emitted)
+  @runtime.ComputationOutput::Mutations
 }
 
 ///|
@@ -2637,10 +2664,9 @@ async test "Entity and Relation computation handles propagate Mutations downstre
   controller.setup()
 
   // Seed default tag for Relation computation
-  let default_tag = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("auto"))]),
-  )
+  let default_tag = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("auto"))]))
   let default_tag_id = default_tag.id().unwrap()
 
   // Register handles deliberately in REVERSE topological order
@@ -2660,11 +2686,11 @@ async test "Entity and Relation computation handles propagate Mutations downstre
     handle_id: "relation:PostAutoTags",
     default_tag_id,
   }
-  controller.register_computation(h_audit_count)
-  controller.register_computation(h_severity)
-  controller.register_computation(h_audit_entity)
-  controller.register_computation(h_tag_count)
-  controller.register_computation(h_auto_tag_rel)
+  controller.register_computation(@kernel.Cap::mint(), h_audit_count)
+  controller.register_computation(@kernel.Cap::mint(), h_severity)
+  controller.register_computation(@kernel.Cap::mint(), h_audit_entity)
+  controller.register_computation(@kernel.Cap::mint(), h_tag_count)
+  controller.register_computation(@kernel.Cap::mint(), h_auto_tag_rel)
 
   // Verify Kahn topological ordering places Entity/Relation producers strictly before their downstream Property & Global consumers
   let smap = controller.build_source_map()

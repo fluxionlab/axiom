@@ -1,0 +1,159 @@
+// Probe zu1-zu3 of step U1 (cycle 55, lane D). Not part of the product; run in a clone only.
+
+///|
+fn zu_text(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+fn zu_schema() -> @core.Schema raise {
+  let line = [
+    @core.Property::string("name", nullable=true),
+    @core.Property::string("mark", nullable=true),
+    @core.Property::string("plain", nullable=true),
+  ]
+  let dep = @core.DataDepSpec::new(
+    "src",
+    RecordDep(record_name="Src", attribute_query=["name"], match_exp=None),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zu",
+      entities=[
+        @core.Entity::new("Src", properties=line),
+        @core.Entity::new("Other", properties=line),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("free", @core.ScalarType::String),
+        @core.RealDictionary::new(
+          "tot",
+          @core.ScalarType::String,
+          computation=Some(
+            RealDictionary(
+              @core.DictionaryComputationSpec::new(
+                dictionary_name="tot",
+                callback_name="d",
+                data_deps=[dep],
+              ),
+            ),
+          ),
+        ),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="make",
+          action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c_mark"),
+          target=Property(record="Src", property="mark"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", data_deps=[dep])),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// What the context `c` lets through. Each write is one attempt.
+async fn zu_try(
+  out : Array[String],
+  tag : String,
+  c : @runtime.ComputationContext,
+  id : String,
+) -> Unit {
+  let t = zu_text("w")
+  let one = async fn(what : String, f : async () -> Unit) {
+    let r = try { f(); "written" } catch { err => @debug.to_string(err) }
+    out.push("\{tag} \{what}: \{r}")
+  }
+  one("Src.mark", async fn() { c.update_owned_property("Src", id, "mark", t, []) })
+  one("Src.plain", async fn() { c.update_owned_property("Src", id, "plain", t, []) })
+  one("row of Other", async fn() { let _ = c.create_owned_entity("Other", { "id": zu_text("o") }, []) })
+  one("tot", async fn() { c.set_owned_global_value("tot", t) })
+  one("free", async fn() { c.set_owned_global_value("free", t) })
+  one("own state", async fn() {
+    let _ = c.atomic_increment_internal_state(Application(name="n"), @driver.SqlValue::Int(1L))
+  })
+}
+
+///|
+async fn zu_run(
+  tag : String,
+  custom_output : @runtime.ComputationOutput,
+  dictionary_output : @runtime.ComputationOutput,
+  shift : Bool,
+) -> Unit {
+  let out : Array[String] = []
+  let kept : Array[@runtime.ComputationContext] = []
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(zu_schema(), driver)
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "c",
+    @computations.CustomComputationHandlers::new(
+      resolve_target_ids=Some(async fn(_c, e) raise @runtime.RuntimeError { [e.record_id] }),
+      compute_full=Some(async fn(c, h, _d) raise @runtime.RuntimeError {
+        kept.push(c)
+        zu_try(out, "custom", c, h.unwrap_or("-")) catch { _ => () }
+        custom_output
+      }),
+    ),
+  )
+  cbs.register_dictionary_compute("d", async fn(_c, _d) raise @runtime.RuntimeError { zu_text("full") })
+  cbs.register_dictionary_incremental("d", async fn(c, _e, _l, _d) raise @runtime.RuntimeError {
+    kept.push(c)
+    zu_try(out, "dictionary", c, "a") catch { _ => () }
+    dictionary_output
+  })
+  ctrl.register_custom_computation_factory("c", (id, target, spec) => {
+    guard spec is Custom(s) else { abort("spec") }
+    let given = if shift { @runtime.ComputationTarget::Property(entity="Src", property="plain") } else { target }
+    @computations.CustomHandle::new(id, given, s, callbacks=Some(cbs))
+  })
+  ctrl.register_computation_factory("RealDictionary", (id, target, spec) => {
+    guard spec is RealDictionary(s) else { abort("spec") }
+    @computations.RealDictionaryHandle::new(id, target, s, callbacks=Some(cbs))
+  })
+  ctrl.register_action("make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+  let r = try {
+    ctrl.setup()
+    let _ = ctrl.dispatch(
+      "make",
+      @runtime.InteractionContext::new(payload=Map([("id", zu_text("a")), ("name", zu_text("n"))])),
+    )
+    "dispatched"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  out.push(r)
+  for c in kept {
+    zu_try(out, "kept", c, "a")
+  }
+  for table in ["Src", "Other", "_RealDictionary_"] {
+    let rows = driver.query("SELECT * FROM \"\{table}\"", []) catch { _ => [] }
+    out.push("\{table}: \{@debug.to_string(rows)}")
+  }
+  for l in out {
+    println("\{tag} \{l}")
+  }
+  driver.close()
+}
+
+///|
+async test "zu1 the callbacks of the two handles, made by the application, and what they may write" {
+  zu_run("zu1", Value(zu_text("v")), Value(zu_text("d")), false)
+}
+
+///|
+async test "zu2 outputs that name another column" {
+  zu_run("zu2a", RecordPatch({ "plain": zu_text("x") }), Skip, false)
+  zu_run("zu2b", Value(zu_text("v")), RecordPatch({ "plain": zu_text("x") }), false)
+}
+
+///|
+async test "zu3 a handle whose target is not the declared one" {
+  zu_run("zu3", Skip, Skip, true)
+}

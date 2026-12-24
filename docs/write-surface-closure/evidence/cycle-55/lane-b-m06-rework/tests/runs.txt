@@ -1,0 +1,144 @@
+Whole packages at 91f8dd48, one at a time, under the lock of the full runs.
+== native src/runtime 18:00:29
+Total tests: 158, passed: 158, failed: 0.
+== native src/async_computations 18:00:38
+Total tests: 94, passed: 94, failed: 0.
+== js src/runtime 18:00:55
+Total tests: 158, passed: 158, failed: 0.
+== js src/async_computations 18:01:01
+Total tests: 94, passed: 94, failed: 0.
+
+Named files: 91f8dd48 is this branch, daf8fb29 the tree of 'git merge-tree' of 91f8dd48 with lane A at 95b15ee7. On that tree 'moon check --deny-warn' passes on native and js.
+== 91f8dd48 native src/computations/sequence_reserve_transaction_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 91f8dd48 native src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 native src/computations/v2_pg_concurrency_stress_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== 91f8dd48 native src/migration/recompute_write_authorization_wbtest.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 91f8dd48 native src/engine_registration_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== 91f8dd48 native src/action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 native src/action_derived_guard_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== 91f8dd48 native src/facade_test.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 91f8dd48 native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 91f8dd48 native src/business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 native src/migration/setup_acceptance_given_wbtest.mbt
+Total tests: 1, passed: 1, failed: 0.
+== 91f8dd48 js src/computations/sequence_reserve_transaction_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 91f8dd48 js src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 js src/computations/v2_pg_concurrency_stress_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== 91f8dd48 js src/migration/recompute_write_authorization_wbtest.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 91f8dd48 js src/engine_registration_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== 91f8dd48 js src/action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 js src/action_derived_guard_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== 91f8dd48 js src/facade_test.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 91f8dd48 js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 91f8dd48 js src/business_transaction_dispatch_isolation_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 91f8dd48 js src/migration/setup_acceptance_given_wbtest.mbt
+Total tests: 1, passed: 1, failed: 0.
+== daf8fb29 native src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== daf8fb29 native src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== daf8fb29 native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== daf8fb29 native src/runtime/business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== daf8fb29 native src/action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== daf8fb29 js src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== daf8fb29 js src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== daf8fb29 js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== daf8fb29 js src/runtime/business_transaction_scope_kept_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== daf8fb29 js src/action_context_kept_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+54a84845 is the tree of f8b1bff0 merged with lane A at 4c66c0bb.
+moon check --deny-warn, native: Finished. moon: ran 23 tasks, now up to date
+moon check --deny-warn, js: Finished. moon: ran 20 tasks, now up to date
+== 54a84845 native src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 54a84845 native src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 54a84845 native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== 54a84845 js src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 54a84845 js src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 54a84845 js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== f8b1bff0 native src/computation_state_scope_test.mbt
+Total tests: 8, passed: 8, failed: 0.
+== f8b1bff0 native src/given_values_changed_later_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== f8b1bff0 native src/internal_state_key_test.mbt
+Total tests: 13, passed: 13, failed: 0.
+== f8b1bff0 native src/mesh_reference_archetype_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== f8b1bff0 js src/computation_state_scope_test.mbt
+Total tests: 8, passed: 8, failed: 0.
+== f8b1bff0 js src/given_values_changed_later_test.mbt
+Total tests: 7, passed: 7, failed: 0.
+== f8b1bff0 js src/internal_state_key_test.mbt
+Total tests: 13, passed: 13, failed: 0.
+== f8b1bff0 js src/mesh_reference_archetype_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+
+trial merge 0306637a of 2489511a with lane A at 94db01e2
+moon check --deny-warn, native: Finished. moon: ran 16 tasks, now up to date
+moon check --deny-warn, js: Finished. moon: ran 15 tasks, now up to date
+== 0306637a native src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 0306637a native src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 0306637a native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+== 0306637a js src/timers_set_in_migration_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== 0306637a js src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 0306637a js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+moon fmt --check: exit 0
+moon info native: exit 0; interface files changed: 0
+moon info js: exit 0; interface files changed: 0
+== 2489511a native src/facade_test.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 2489511a native src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 2489511a js src/facade_test.mbt
+Total tests: 9, passed: 9, failed: 0.
+== 2489511a js src/computation_id_shared_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+
+Whole packages again at 2489511a, after the capability and the merges.
+== native src/runtime 18:10:38
+Total tests: 158, passed: 158, failed: 0.
+== native src/async_computations 18:10:50
+Total tests: 94, passed: 94, failed: 0.
+== js src/runtime 18:11:10
+Total tests: 158, passed: 158, failed: 0.
+== js src/async_computations 18:11:17
+Total tests: 94, passed: 94, failed: 0.

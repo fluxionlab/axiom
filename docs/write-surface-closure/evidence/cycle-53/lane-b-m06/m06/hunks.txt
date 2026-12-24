@@ -1,0 +1,49 @@
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 7-8: baseline 7-8 comment outside the declarations
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 63-74: baseline 17-84 itrsw_schema
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 115-140: baseline 86-228 itrsw_run
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 221-231: baseline 86-228 itrsw_run
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 235-235: baseline 230-233 insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)
+listed  src/insert_time_rsm_initial_state_write_api_test.mbt 240-240: baseline 235-238 insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (pg)
+listed  src/now_ms_default_insert_paths_test.mbt 176-177: baseline 176-177 comment outside the declarations
+listed  src/now_ms_default_insert_paths_test.mbt 212-222: baseline 180-226 nmd_write_api_schema
+listed  src/now_ms_default_insert_paths_test.mbt 268-288: baseline 228-291 nmd_write_api_controller
+listed  src/now_ms_default_insert_paths_test.mbt 467-487: baseline 456-465 nmd_audit_run
+listed  src/now_ms_default_insert_paths_test.mbt 467-487: baseline 467-470 NowMs default on insert paths: transactional audit create_fact and batch (sqlite)
+listed  src/now_ms_default_insert_paths_test.mbt 467-487: baseline 472-479 NowMs default on insert paths: transactional audit create_fact and batch (pg)
+listed  src/now_ms_default_insert_paths_test.mbt 768-770: baseline 753-755 comment outside the declarations
+listed  src/now_ms_default_insert_paths_test.mbt 836-836: baseline 820-851 nmd_tx_audit_run
+listed  src/now_ms_default_insert_paths_test.mbt 840-840: baseline 820-851 nmd_tx_audit_run
+listed  src/now_ms_default_insert_paths_test.mbt 842-848: baseline 820-851 nmd_tx_audit_run
+listed  src/now_ms_default_insert_paths_test.mbt 858-861: baseline 820-851 nmd_tx_audit_run
+listed  src/now_ms_default_insert_paths_test.mbt 869-870: baseline 853-856 NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)
+listed  src/now_ms_default_insert_paths_test.mbt 874-875: baseline 858-867 NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)
+listed  src/perceus_stress_test.mbt 810-812: baseline 791-876 perceus_build_managed_worker_schema
+listed  src/perceus_stress_test.mbt 876-876: baseline 791-876 perceus_build_managed_worker_schema
+listed  src/perceus_stress_test.mbt 930-930: baseline 878-985 run_perceus_managed_worker_iteration
+listed  src/perceus_stress_test.mbt 933-943: baseline 878-985 run_perceus_managed_worker_iteration
+listed  src/perceus_stress_test.mbt 988-988: baseline 878-985 run_perceus_managed_worker_iteration
+listed  src/runtime/v21_transactional_audit_test.mbt 6-7: baseline 6-7 comment outside the declarations
+listed  src/runtime/v21_transactional_audit_test.mbt 34-40: baseline 12-153 build_tx_audit_schema
+listed  src/runtime/v21_transactional_audit_test.mbt 145-145: baseline 12-153 build_tx_audit_schema
+listed  src/runtime/v21_transactional_audit_test.mbt 372-404: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 537-539: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 544-544: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 546-546: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 572-572: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 580-580: baseline 175-573 run_tx_audit_single_dispatch_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 604-604: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 608-608: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 684-684: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 696-708: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 756-756: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 763-767: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 768-768: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 824-824: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 834-834: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 855-855: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/runtime/v21_transactional_audit_test.mbt 870-870: baseline 575-861 run_tx_audit_business_tx_suite
+listed  src/v21_managed_worker_and_audit_facade_test.mbt 25-28: baseline 8-102 build_facade_mw_audit_schema
+listed  src/v21_managed_worker_and_audit_facade_test.mbt 95-95: baseline 8-102 build_facade_mw_audit_schema
+listed  src/v21_managed_worker_and_audit_facade_test.mbt 171-177: baseline 111-268 run_facade_mw_audit_e2e
+listed  src/v21_managed_worker_and_audit_facade_test.mbt 201-201: baseline 111-268 run_facade_mw_audit_e2e
+48 part(s), not listed: 0

@@ -1,0 +1,366 @@
+{
+ "variants": [
+  {
+   "name": "s01 counters are under the id of whoever runs",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    SequenceCounter => sequence_of_owner(schema, owner).map(spec => spec.name)\n",
+   "new": "    SequenceCounter =>\n      Some(\n        sequence_of_owner(schema, owner).map_or(owner.id, spec => spec.name),\n      )\n",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "s02 counters are under the id of the sequence's computation",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    SequenceCounter => sequence_of_owner(schema, owner).map(spec => spec.name)\n",
+   "new": "    SequenceCounter => sequence_of_owner(schema, owner).map(_ => owner.id)\n",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "s03 the id a handle reports names its state",
+   "file": "src/runtime/protocol.mbt",
+   "old": "impl ComputationHandle for PinnedHandle with fn id(self) {\n  self.pinned_id\n}",
+   "new": "impl ComputationHandle for PinnedHandle with fn id(self) {\n  self.inner.id()\n}",
+   "killers": [
+    "src/computation_state_scope_test.mbt"
+   ]
+  },
+  {
+   "name": "s04 a context gives framework keys as dictionary entries",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  if key.has_prefix(\"__axiom_\") {\n    raise RuntimeError::DerivedFieldWriteForbidden(\n      entity=real_dictionary_table_name,\n      field=key,\n    )\n  }\n",
+   "new": "",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "s05 a sequence hands out numbers by any spec in a computation",
+   "file": "src/computations/scoped_sequence.mbt",
+   "old": "  if ctx.declared_sequence() != Some(spec) {",
+   "new": "  if ctx.declared_sequence() is None {",
+   "killers": [
+    "src/computation_state_scope_test.mbt"
+   ]
+  },
+  {
+   "name": "t01 a timer needs no computation and no fitting host",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(Timer(host_id~))\n  guard self.active_owner is Some(owner) else { return }\n",
+   "new": "  guard self.active_owner is Some(owner) else { return }\n",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "t02 a timer on the whole database may name a row",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))\n",
+   "new": "    (Timer(host_id=_), Some(Global(_)))\n    | (Timer(host_id=None), Some(Entity(_) | Relation(_)))\n",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "t03 a timer on a property needs no row",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))\n",
+   "new": "    (Timer(host_id=None), Some(_))\n",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "t04 the engine takes any request",
+   "file": "src/async_computations/scheduled_trigger.mbt",
+   "old": "  ctx.require_own_timer(request)\n",
+   "new": "",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t05 a request may name another computation",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    request.computation_id == owner.id &&\n",
+   "new": "",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t06 a request may name another record",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    request.record_name == owner.target.record_name() &&\n",
+   "new": "",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t07 a request may name another row",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    request.record_name == owner.target.record_name() &&\n    request.record_id == timer_record_id(host_id) else {",
+   "new": "    request.record_name == owner.target.record_name() else {",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t08 every timer is one's own",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    (Some(timer), Some(owner)) if timer.computation_id == owner.id =>\n      Some(timer)\n",
+   "new": "    (Some(timer), Some(_)) => Some(timer)\n",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t09 no name is the empty name",
+   "file": "src/storage/computation_timer_key.mbt",
+   "old": "    Some(name) => \"1:\" + part(name)\n    None => \"0:\"",
+   "new": "    Some(\"\") | None => \"0:\"\n    Some(name) => \"1:\" + part(name)",
+   "killers": [
+    "src/storage/computation_timer_key_test.mbt"
+   ]
+  },
+  {
+   "name": "t10 timers of a computation on one row are one",
+   "file": "src/runtime/protocol.mbt",
+   "old": "      computation_id: owner.id,\n      name,\n      host_id,\n    }.key(),",
+   "new": "      computation_id: owner.id,\n      name: None,\n      host_id,\n    }.key(),",
+   "killers": [
+    "src/runtime/state_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "t11 a timer of the older format is passed over when one is set or cancelled",
+   "file": "src/async_computations/scheduled_trigger.mbt",
+   "old": "  refuse_older_timer_on_host_in_tx(tx, request)\n",
+   "new": "",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t12 a timer of the older format stops those of every row",
+   "file": "src/async_computations/scheduled_trigger.mbt",
+   "old": "    d.quote_identifier(\"record_id\") +\n    \" = \" +\n    d.placeholder(2) +\n    \" AND \" +\n    d.quote_identifier(\"status\") +\n    \" IN ('\" +",
+   "new": "    d.placeholder(2) +\n    \" <> '' AND \" +\n    d.quote_identifier(\"status\") +\n    \" IN ('\" +",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "t13 a timer fires without looking for the row of a relation",
+   "file": "src/async_computations/scheduled_trigger.mbt",
+   "old": "          table_map.is_entity_or_entity_view(entry.host_entity) ||\n          table_map.is_relation_or_relation_view(entry.host_entity)\n",
+   "new": "          table_map.is_entity_or_entity_view(entry.host_entity)\n",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ]
+  },
+  {
+   "name": "o01 rows of the older format are never looked for",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  if self.no_older_state {\n    return\n  }\n",
+   "new": "  if !self.no_older_state {\n    return\n  }\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt",
+    "src/internal_state_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "o02 the first look is remembered whatever it found",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  for row in rows {\n    raise older_format_error(\n      row.get(\"key\").bind(@driver.SqlValue::as_text).unwrap_or(\"(unreadable)\"),\n    )\n  }\n  self.no_older_state = true\n",
+   "new": "  self.no_older_state = true\n  for row in rows {\n    raise older_format_error(\n      row.get(\"key\").bind(@driver.SqlValue::as_text).unwrap_or(\"(unreadable)\"),\n    )\n  }\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt",
+    "src/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "o03 the look is not remembered",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  self.no_older_state = true\n",
+   "new": "  self.no_older_state = false\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "o04 clearing does not look",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  let d = tx.dialect()\n  self.refuse_older_state(\n    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },\n    d,\n  )\n",
+   "new": "  let d = tx.dialect()\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "o05 settlements are of the older format",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  [internal_state_marker, ..framework_key_prefixes]\n",
+   "new": "  [internal_state_marker]\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt",
+    "src/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "o06 the current format is of the older format",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  [internal_state_marker, ..framework_key_prefixes]\n",
+   "new": "  [..framework_key_prefixes]\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt",
+    "src/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "o07 a key an application chose may still be used",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "    raise older_format_error(key)\n  }\n  None\n}",
+   "new": "    ignore(older_format_error(key))\n  }\n  None\n}",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "o08 an access does not look at the row of its own older key",
+   "file": "src/storage/internal_state_key.mbt",
+   "old": "  let older = older_format_key(d, key)\n  if key.has_prefix(internal_state_marker) {\n    self.refuse_older_state(query, d)\n  }\n  older\n",
+   "new": "  ignore(older_format_key(d, key))\n  if key.has_prefix(internal_state_marker) {\n    self.refuse_older_state(query, d)\n  }\n  None\n",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ]
+  },
+  {
+   "name": "i01 a handle on an undeclared target may take a declared id",
+   "file": "src/runtime/protocol.mbt",
+   "old": "          if taken_ids.contains(id) {\n            raise RuntimeError::DuplicateComputation(id)\n          }\n",
+   "new": "",
+   "killers": [
+    "src/runtime/computation_taken_id_test.mbt"
+   ]
+  },
+  {
+   "name": "i02 two handles may have one id",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    if resolved_ids.contains(id) {\n      raise RuntimeError::DuplicateComputation(id)\n    }\n",
+   "new": "",
+   "killers": [
+    "src/runtime/computation_taken_id_test.mbt"
+   ]
+  },
+  {
+   "name": "a01 a result is applied under the name of the definition",
+   "file": "src/async_computations/engine.mbt",
+   "old": "  let owner = @runtime.ComputationOwner::{\n    id: declared.computation_id(entry),\n",
+   "new": "  let owner = @runtime.ComputationOwner::{\n    id: entry.def.id,\n",
+   "killers": [
+    "src/async_definition_name_test.mbt"
+   ]
+  },
+  {
+   "name": "a02 a hook takes the first definition of the engine",
+   "file": "src/async_computations/engine.mbt",
+   "old": "  let entries = indices.map(idx => self.engine.entries[idx])\n",
+   "new": "  let entries = indices.map(_ => self.engine.entries[0])\n",
+   "killers": [
+    "src/async_definition_name_test.mbt"
+   ]
+  },
+  {
+   "name": "a03 two engines may queue for one computation",
+   "file": "src/runtime/async_hook.mbt",
+   "old": "  if async_hooks.length() < 2 {",
+   "new": "  if async_hooks.length() < 9 {",
+   "killers": [
+    "src/async_task_table_pin_test.mbt"
+   ]
+  },
+  {
+   "name": "a04 a definition that is not declared counts as the second one",
+   "file": "src/async_computations/engine.mbt",
+   "old": "    Some(entry) => {\n      admit_for_hook(entry, hook.declared)\n      true\n    }\n",
+   "new": "    Some(_) => true\n",
+   "killers": [
+    "src/async_task_table_pin_test.mbt"
+   ]
+  },
+  {
+   "name": "a05 a failed cleanup names the definition",
+   "file": "src/async_computations/engine.mbt",
+   "old": "            declared.computation_id(entry),\n            dedup_statuses,",
+   "new": "            entry.def.id,\n            dedup_statuses,",
+   "killers": [
+    "src/async_definition_name_test.mbt"
+   ]
+  },
+  {
+   "name": "s08 s07, and the allocator does not compare either",
+   "killers": [
+    "src/computation_state_scope_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "    if binding.spec is ScopedSequence(spec) && spec == sequence {",
+     "new": "    if binding.spec is ScopedSequence(spec) && spec.name == sequence.name {"
+    },
+    {
+     "file": "src/computations/scoped_sequence.mbt",
+     "old": "  if ctx.declared_sequence() != Some(spec) {",
+     "new": "  if ctx.declared_sequence() is None {"
+    }
+   ]
+  },
+  {
+   "name": "s09 s06, and any computation may keep counters",
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/runtime/state_authorization_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/scoped_sequence.mbt",
+     "old": "  if ctx.declared_sequence() != Some(spec) {",
+     "new": "  if ctx.declared_sequence() is Some(own) && own != spec {"
+    },
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "    SequenceCounter => sequence_of_owner(schema, owner).map(spec => spec.name)\n",
+     "new": "    SequenceCounter =>\n      Some(\n        sequence_of_owner(schema, owner).map_or(owner.id, spec => spec.name),\n      )\n"
+    }
+   ]
+  }
+ ],
+ "equivalent, not run": [
+  {
+   "name": "s06 a sequence hands out numbers in any computation",
+   "file": "src/computations/scoped_sequence.mbt",
+   "old": "  if ctx.declared_sequence() != Some(spec) {",
+   "new": "  if ctx.declared_sequence() is Some(own) && own != spec {",
+   "killers": [
+    "src/computation_state_scope_test.mbt"
+   ],
+   "why": "a computation that declares no sequence is refused one line later, by the rule, when the counter is read (s09 removes that too)"
+  },
+  {
+   "name": "s07 a reservation goes by the name of the sequence only",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    if binding.spec is ScopedSequence(spec) && spec == sequence {",
+   "new": "    if binding.spec is ScopedSequence(spec) && spec.name == sequence.name {",
+   "killers": [
+    "src/computation_state_scope_test.mbt"
+   ],
+   "why": "the allocator compares the whole specification with the one the binding declares before it reads the counter (s08 removes that too)"
+  }
+ ]
+}

@@ -1,0 +1,902 @@
+src/async_computations/engine.mbt:1380	cleanup_single_task_table_in_tx	src/async_computations/engine.mbt:1687	AsyncComputationEngine::cleanup_async_tasks	pub	fn	src/async_computations/engine.mbt:1730:11
+src/async_computations/external_process.mbt:1625	settle_external_process_impl	src/async_computations/external_process.mbt:2016	ExternalProcessEngine::settle_external_process	pub	fn	src/async_computations/external_process.mbt:2028:3
+src/async_computations/external_process.mbt:1625	settle_external_process_impl	src/async_computations/external_process.mbt:2037	settle_external_process	pub	fn	src/async_computations/external_process.mbt:2047:3
+src/async_computations/external_process.mbt:734	check_external_process_trigger_match_in_ctx	src/async_computations/external_process.mbt:1112	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	pub	impl-method	src/async_computations/external_process.mbt:1186:26
+src/async_computations/external_process.mbt:769	check_external_process_match_exp_in_tx	src/async_computations/external_process.mbt:810	check_external_process_trigger_match_in_tx	priv	fn	src/async_computations/external_process.mbt:817:3
+src/async_computations/external_process.mbt:769	check_external_process_match_exp_in_tx	src/async_computations/external_process.mbt:828	check_external_process_settle_host_match_in_tx	priv	fn	src/async_computations/external_process.mbt:835:3
+src/async_computations/handle.mbt:206	apply_return_result_in_tx	src/async_computations/engine.mbt:1065	AsyncComputationEngine::handle_async_return	pub	fn	src/async_computations/engine.mbt:1287:7
+src/async_computations/handle.mbt:206	apply_return_result_in_tx	src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	priv	fn	src/async_computations/handle.mbt:325:7
+src/async_computations/handle.mbt:206	apply_return_result_in_tx	src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	priv	fn	src/async_computations/handle.mbt:335:7
+src/async_computations/handle.mbt:206	apply_return_result_in_tx	src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	priv	fn	src/async_computations/handle.mbt:358:11
+src/async_computations/handle.mbt:295	lend_to_definition	src/async_computations/engine.mbt:1065	AsyncComputationEngine::handle_async_return	pub	fn	src/async_computations/engine.mbt:1278:23
+src/async_computations/handle.mbt:295	lend_to_definition	src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	priv	fn	src/async_computations/handle.mbt:345:21
+src/async_computations/handle.mbt:295	lend_to_definition	src/async_computations/handle.mbt:491	impl @runtime.ComputationHandle for AsyncComputationHandle :: resolve_target_ids	pub	impl-method	src/async_computations/handle.mbt:498:7
+src/async_computations/handle.mbt:295	lend_to_definition	src/async_computations/handle.mbt:533	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full	pub	impl-method	src/async_computations/handle.mbt:538:17
+src/async_computations/handle.mbt:295	lend_to_definition	src/async_computations/handle.mbt:545	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental	pub	impl-method	src/async_computations/handle.mbt:552:17
+src/async_computations/scheduled_trigger.mbt:1845	save_trigger_dispatch_progress	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:3653:21
+src/async_computations/scheduled_trigger.mbt:1845	save_trigger_dispatch_progress	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:3679:21
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:1115	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit	pub	impl-method	src/async_computations/scheduled_trigger.mbt:1155:33
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:1115	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit	pub	impl-method	src/async_computations/scheduled_trigger.mbt:1223:19
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:1115	impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit	pub	impl-method	src/async_computations/scheduled_trigger.mbt:1272:43
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:2319	ScheduledTriggerEngine::record_trigger_failure	priv	fn	src/async_computations/scheduled_trigger.mbt:2429:23
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:2786	ScheduledTriggerEngine::execute_spec_trigger_atomic	priv	fn	src/async_computations/scheduled_trigger.mbt:2946:27
+src/async_computations/scheduled_trigger.mbt:1998	check_spec_match_exp_in_tx	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:3902:31
+src/async_computations/scheduled_trigger.mbt:2039	check_spec_match_exp_outside_tx	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:3514:23
+src/async_computations/scheduled_trigger.mbt:2228	propagate_trigger_events_in_tx	src/async_computations/scheduled_trigger.mbt:2786	ScheduledTriggerEngine::execute_spec_trigger_atomic	priv	fn	src/async_computations/scheduled_trigger.mbt:3101:9
+src/async_computations/scheduled_trigger.mbt:2228	propagate_trigger_events_in_tx	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:4056:9
+src/async_computations/scheduled_trigger.mbt:2228	propagate_trigger_events_in_tx	src/async_computations/scheduled_trigger.mbt:4102	ScheduledTriggerEngine::execute_realtime_trigger	priv	fn	src/async_computations/scheduled_trigger.mbt:4254:28
+src/async_computations/scheduled_trigger.mbt:2228	propagate_trigger_events_in_tx	src/async_computations/scheduled_trigger.mbt:4321	ScheduledTriggerEngine::execute_external_process_timeout_trigger	priv	fn	src/async_computations/scheduled_trigger.mbt:4653:9
+src/async_computations/scheduled_trigger.mbt:2319	ScheduledTriggerEngine::record_trigger_failure	src/async_computations/scheduled_trigger.mbt:4704	ScheduledTriggerEngine::drain_due_triggers	pub	fn	src/async_computations/scheduled_trigger.mbt:4820:14
+src/async_computations/scheduled_trigger.mbt:2786	ScheduledTriggerEngine::execute_spec_trigger_atomic	src/async_computations/scheduled_trigger.mbt:4704	ScheduledTriggerEngine::drain_due_triggers	pub	fn	src/async_computations/scheduled_trigger.mbt:4793:22
+src/async_computations/scheduled_trigger.mbt:3210	reschedule_trigger_via_defer_signal	src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	priv	fn	src/async_computations/scheduled_trigger.mbt:3603:29
+src/async_computations/scheduled_trigger.mbt:3448	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	src/async_computations/scheduled_trigger.mbt:4704	ScheduledTriggerEngine::drain_due_triggers	pub	fn	src/async_computations/scheduled_trigger.mbt:4789:22
+src/async_computations/scheduled_trigger.mbt:4102	ScheduledTriggerEngine::execute_realtime_trigger	src/async_computations/scheduled_trigger.mbt:4704	ScheduledTriggerEngine::drain_due_triggers	pub	fn	src/async_computations/scheduled_trigger.mbt:4803:16
+src/async_computations/scheduled_trigger.mbt:4321	ScheduledTriggerEngine::execute_external_process_timeout_trigger	src/async_computations/scheduled_trigger.mbt:4704	ScheduledTriggerEngine::drain_due_triggers	pub	fn	src/async_computations/scheduled_trigger.mbt:4809:20
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/agg_common.mbt:2086	resolve_agg_target_ids	priv	fn	src/computations/agg_common.mbt:2099:12
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/agg_common.mbt:2086	resolve_agg_target_ids	priv	fn	src/computations/agg_common.mbt:2379:7
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	priv	fn	src/computations/deps_common.mbt:1252:16
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	priv	fn	src/computations/deps_common.mbt:1263:41
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	priv	fn	src/computations/deps_common.mbt:1266:13
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/deps_common.mbt:1280	resolve_event_property_default_target_ids	priv	fn	src/computations/deps_common.mbt:1325:15
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/deps_common.mbt:1280	resolve_event_property_default_target_ids	priv	fn	src/computations/deps_common.mbt:1328:5
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/lookup.mbt:1099	impl @runtime.ComputationHandle for LookupHandle :: resolve_target_ids	pub	impl-method	src/computations/lookup.mbt:1154:29
+src/computations/agg_common.mbt:2062	find_all_host_ids	src/computations/real_time.mbt:348	impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids	pub	impl-method	src/computations/real_time.mbt:371:27
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/average.mbt:276	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids	pub	impl-method	src/computations/average.mbt:281:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/bool_agg.mbt:421	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids	pub	impl-method	src/computations/bool_agg.mbt:426:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/bool_agg.mbt:685	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids	pub	impl-method	src/computations/bool_agg.mbt:690:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/count.mbt:193	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids	pub	impl-method	src/computations/count.mbt:198:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/extremum.mbt:1105	ExtremumCore::resolve_target_ids	priv	fn	src/computations/extremum.mbt:1116:19
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/extremum.mbt:1105	ExtremumCore::resolve_target_ids	priv	fn	src/computations/extremum.mbt:1128:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/summation.mbt:1290	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids	pub	impl-method	src/computations/summation.mbt:1295:3
+src/computations/agg_common.mbt:2086	resolve_agg_target_ids	src/computations/summation.mbt:874	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids	pub	impl-method	src/computations/summation.mbt:879:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/agg_common.mbt:3013	write_bool_counts_state	priv	fn	src/computations/agg_common.mbt:3020:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	priv	fn	src/computations/agg_common.mbt:3122:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/agg_common.mbt:3138	write_agg_join_item_state	priv	fn	src/computations/agg_common.mbt:3145:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/agg_common.mbt:3164	write_sum_count_state	priv	fn	src/computations/agg_common.mbt:3171:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/extremum.mbt:557	write_winner_state	priv	fn	src/computations/extremum.mbt:562:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/keyed_projection.mbt:328	kp_write_source_keys	priv	fn	src/computations/keyed_projection.mbt:340:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/keyed_projection.mbt:359	kp_write_key_state	priv	fn	src/computations/keyed_projection.mbt:374:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:176:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:185:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/real_time.mbt:70	bump_timer_generation_in_tx	priv	fn	src/computations/real_time.mbt:80:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/state_machine.mbt:53	write_persisted_sm_state	priv	fn	src/computations/state_machine.mbt:58:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/transform.mbt:188	write_tf_source_index	priv	fn	src/computations/transform.mbt:197:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/transform.mbt:235	write_tf_entity_entries	priv	fn	src/computations/transform.mbt:245:3
+src/computations/agg_common.mbt:2923	set_internal_state_in_tx	src/computations/transform.mbt:260	write_tf_relation_entries	priv	fn	src/computations/transform.mbt:270:3
+src/computations/agg_common.mbt:3347	precompute_single_entity_atom	src/computations/agg_common.mbt:3427	precompute_entity_atoms	priv	fn	src/computations/agg_common.mbt:3439:7
+src/computations/agg_common.mbt:3347	precompute_single_entity_atom	src/computations/agg_common.mbt:3455	precompute_join_nested_atoms	priv	fn	src/computations/agg_common.mbt:3473:9
+src/computations/agg_common.mbt:3347	precompute_single_entity_atom	src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	priv	fn	src/computations/agg_common.mbt:3508:9
+src/computations/agg_common.mbt:3347	precompute_single_entity_atom	src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	priv	fn	src/computations/agg_common.mbt:3521:9
+src/computations/agg_common.mbt:4190	compute_agg_full_summary	src/computations/agg_common.mbt:4825	compute_agg_decimal_full	priv	fn	src/computations/agg_common.mbt:4837:17
+src/computations/agg_common.mbt:4190	compute_agg_full_summary	src/computations/agg_common.mbt:4857	compute_agg_full	priv	fn	src/computations/agg_common.mbt:4869:17
+src/computations/agg_common.mbt:4190	compute_agg_full_summary	src/computations/bool_agg.mbt:29	compute_bool_agg_full	priv	fn	src/computations/bool_agg.mbt:41:17
+src/computations/agg_common.mbt:4893	compute_agg_incremental_step	src/computations/agg_common.mbt:5547	compute_agg_delta	priv	fn	src/computations/agg_common.mbt:5559:5
+src/computations/agg_common.mbt:4893	compute_agg_incremental_step	src/computations/agg_common.mbt:5601	compute_agg_decimal_delta	priv	fn	src/computations/agg_common.mbt:5613:5
+src/computations/agg_common.mbt:4893	compute_agg_incremental_step	src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	priv	fn	src/computations/bool_agg.mbt:150:5
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/average.mbt:291	impl @runtime.ComputationHandle for AverageHandle :: compute_full	pub	impl-method	src/computations/average.mbt:297:9
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:373:9
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/bool_agg.mbt:436	impl @runtime.ComputationHandle for EveryHandle :: compute_full	pub	impl-method	src/computations/bool_agg.mbt:441:9
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/bool_agg.mbt:700	impl @runtime.ComputationHandle for AnyHandle :: compute_full	pub	impl-method	src/computations/bool_agg.mbt:705:9
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	priv	fn	src/computations/bool_agg.mbt:87:5
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/count.mbt:208	impl @runtime.ComputationHandle for CountHandle :: compute_full	pub	impl-method	src/computations/count.mbt:214:11
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/count.mbt:240	impl @runtime.ComputationHandle for CountHandle :: compute_incremental	pub	impl-method	src/computations/count.mbt:253:13
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/extremum.mbt:1755	ExtremumCore::compute_full	priv	fn	src/computations/extremum.mbt:1761:5
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:1904:5
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:154:15
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:234:17
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:363:17
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:418:13
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:48:11
+src/computations/agg_common.mbt:754	lock_entity_host_for_update_if_pg	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:498:17
+src/computations/agg_common.mbt:843	try_coalesce_int_create_batch_delta	src/computations/count.mbt:352	impl @runtime.ComputationHandle for CountHandle :: compute_batch_incremental	pub	impl-method	src/computations/count.mbt:361:3
+src/computations/agg_common.mbt:843	try_coalesce_int_create_batch_delta	src/computations/summation.mbt:944	impl @runtime.ComputationHandle for SummationHandle :: compute_batch_incremental	pub	impl-method	src/computations/summation.mbt:956:3
+src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	src/computations/bool_agg.mbt:468	impl @runtime.ComputationHandle for EveryHandle :: compute_incremental	pub	impl-method	src/computations/bool_agg.mbt:476:3
+src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	src/computations/bool_agg.mbt:732	impl @runtime.ComputationHandle for AnyHandle :: compute_incremental	pub	impl-method	src/computations/bool_agg.mbt:740:3
+src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	src/computations/custom.mbt:235	impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	pub	impl-method	src/computations/custom.mbt:272:7
+src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	src/computations/real_time.mbt:348	impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids	pub	impl-method	src/computations/real_time.mbt:385:9
+src/computations/deps_common.mbt:1234	resolve_property_data_dep_target_ids	src/computations/transform.mbt:958	impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	pub	impl-method	src/computations/transform.mbt:972:11
+src/computations/deps_common.mbt:1280	resolve_event_property_default_target_ids	src/computations/custom.mbt:235	impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	pub	impl-method	src/computations/custom.mbt:259:20
+src/computations/deps_common.mbt:1280	resolve_event_property_default_target_ids	src/computations/transform.mbt:958	impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	pub	impl-method	src/computations/transform.mbt:994:11
+src/computations/deps_common.mbt:1336	load_property_host_record	src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	priv	fn	src/computations/deps_common.mbt:1549:30
+src/computations/deps_common.mbt:1336	load_property_host_record	src/computations/scoped_sequence.mbt:2505	impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full	pub	impl-method	src/computations/scoped_sequence.mbt:2529:5
+src/computations/deps_common.mbt:1336	load_property_host_record	src/computations/scoped_sequence.mbt:2582	ScopedSequenceHandle::matches_spec_for_event	priv	fn	src/computations/scoped_sequence.mbt:2596:9
+src/computations/deps_common.mbt:1336	load_property_host_record	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1121:15
+src/computations/deps_common.mbt:1336	load_property_host_record	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1246:15
+src/computations/deps_common.mbt:1379	filter_entity_records_in_tx	src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	priv	fn	src/computations/deps_common.mbt:1570:22
+src/computations/deps_common.mbt:1379	filter_entity_records_in_tx	src/computations/keyed_projection.mbt:1089	kp_load_all_matching_source_records	priv	fn	src/computations/keyed_projection.mbt:1103:5
+src/computations/deps_common.mbt:1379	filter_entity_records_in_tx	src/computations/scoped_sequence.mbt:1971	compute_seed_from_initializer_for_spec	priv	fn	src/computations/scoped_sequence.mbt:1993:5
+src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	priv	fn	src/computations/deps_common.mbt:1565:26
+src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	src/computations/keyed_projection.mbt:1089	kp_load_all_matching_source_records	priv	fn	src/computations/keyed_projection.mbt:1096:5
+src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	src/computations/scoped_sequence.mbt:1971	compute_seed_from_initializer_for_spec	priv	fn	src/computations/scoped_sequence.mbt:1986:5
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/custom.mbt:286	impl @runtime.ComputationHandle for CustomHandle :: compute_full	pub	impl-method	src/computations/custom.mbt:303:24
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/custom.mbt:286	impl @runtime.ComputationHandle for CustomHandle :: compute_full	pub	impl-method	src/computations/custom.mbt:334:22
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/custom.mbt:353	impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	pub	impl-method	src/computations/custom.mbt:382:22
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	priv	fn	src/computations/keyed_projection.mbt:1128:9
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2430:5
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2626:5
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/real_dictionary.mbt:225	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	pub	impl-method	src/computations/real_dictionary.mbt:231:18
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/real_dictionary.mbt:245	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	pub	impl-method	src/computations/real_dictionary.mbt:269:9
+src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:158:14
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/deps_common.mbt:1336	load_property_host_record	priv	fn	src/computations/deps_common.mbt:1345:24
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	priv	fn	src/computations/deps_common.mbt:1459:24
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/deps_common.mbt:1522	resolve_data_deps_in_tx	priv	fn	src/computations/deps_common.mbt:1589:13
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	priv	fn	src/computations/keyed_projection.mbt:968:20
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/transform.mbt:688	TransformHandle::load_data_source_records	priv	fn	src/computations/transform.mbt:698:5
+src/computations/deps_common.mbt:305	hydrate_relation_records_in_tx	src/computations/transform.mbt:710	TransformHandle::load_single_data_source_record	priv	fn	src/computations/transform.mbt:722:24
+src/computations/extremum.mbt:1219	resolve_equi_join_host_key_values	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1350:9
+src/computations/extremum.mbt:1219	resolve_equi_join_host_key_values	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:1931:27
+src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	src/computations/extremum.mbt:1755	ExtremumCore::compute_full	priv	fn	src/computations/extremum.mbt:1770:25
+src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1826:33
+src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1870:33
+src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2009:29
+src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	src/computations/extremum.mbt:2340	impl @runtime.ComputationHandle for MinHandle :: compute_incremental	pub	impl-method	src/computations/extremum.mbt:2347:13
+src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	src/computations/extremum.mbt:2487	impl @runtime.ComputationHandle for MaxHandle :: compute_incremental	pub	impl-method	src/computations/extremum.mbt:2494:13
+src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	src/computations/extremum.mbt:2637	impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental	pub	impl-method	src/computations/extremum.mbt:2644:13
+src/computations/keyed_projection.mbt:1089	kp_load_all_matching_source_records	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2469:16
+src/computations/keyed_projection.mbt:1089	kp_load_all_matching_source_records	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2667:16
+src/computations/keyed_projection.mbt:1146	KeyedProjectionHandle::update_locked_entity_if_changed	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1332:24
+src/computations/keyed_projection.mbt:1146	KeyedProjectionHandle::update_locked_entity_if_changed	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1361:28
+src/computations/keyed_projection.mbt:1146	KeyedProjectionHandle::update_locked_entity_if_changed	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1416:28
+src/computations/keyed_projection.mbt:1146	KeyedProjectionHandle::update_locked_entity_if_changed	src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1500:24
+src/computations/keyed_projection.mbt:1146	KeyedProjectionHandle::update_locked_entity_if_changed	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2545:26
+src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1351:46
+src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1406:46
+src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1487:38
+src/computations/keyed_projection.mbt:1617	KeyedProjectionHandle::find_and_lock_relation_by_key	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1905:27
+src/computations/keyed_projection.mbt:1617	KeyedProjectionHandle::find_and_lock_relation_by_key	src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1976:27
+src/computations/keyed_projection.mbt:1731	KeyedProjectionHandle::apply_relation_entry	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1920:22
+src/computations/keyed_projection.mbt:1731	KeyedProjectionHandle::apply_relation_entry	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1941:16
+src/computations/keyed_projection.mbt:1731	KeyedProjectionHandle::apply_relation_entry	src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1999:22
+src/computations/keyed_projection.mbt:1731	KeyedProjectionHandle::apply_relation_entry	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2733:24
+src/computations/keyed_projection.mbt:1833	KeyedProjectionHandle::resolve_surviving_relation_winner	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1931:42
+src/computations/keyed_projection.mbt:1833	KeyedProjectionHandle::resolve_surviving_relation_winner	src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1989:38
+src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2195:10
+src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2315:10
+src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	src/computations/keyed_projection.mbt:3046	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental	pub	impl-method	src/computations/keyed_projection.mbt:3101:12
+src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	src/computations/keyed_projection.mbt:3046	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental	pub	impl-method	src/computations/keyed_projection.mbt:3105:12
+src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	src/computations/keyed_projection.mbt:3028	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full	pub	impl-method	src/computations/keyed_projection.mbt:3035:12
+src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	src/computations/keyed_projection.mbt:3028	impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full	pub	impl-method	src/computations/keyed_projection.mbt:3037:12
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	priv	fn	src/computations/keyed_projection.mbt:1274:19
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:1833	KeyedProjectionHandle::resolve_surviving_relation_winner	priv	fn	src/computations/keyed_projection.mbt:1863:19
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2064:11
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2130:11
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2221:13
+src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2341:13
+src/computations/lookup.mbt:759	LookupHandle::resolve_projection_kind_and_default	src/computations/lookup.mbt:799	LookupHandle::evaluate_host_lookup	priv	fn	src/computations/lookup.mbt:943:44
+src/computations/lookup.mbt:799	LookupHandle::evaluate_host_lookup	src/computations/lookup.mbt:1204	impl @runtime.ComputationHandle for LookupHandle :: compute_full	pub	impl-method	src/computations/lookup.mbt:1211:43
+src/computations/lookup.mbt:799	LookupHandle::evaluate_host_lookup	src/computations/lookup.mbt:1217	impl @runtime.ComputationHandle for LookupHandle :: compute_incremental	pub	impl-method	src/computations/lookup.mbt:1226:43
+src/computations/record_state_machine.mbt:233	RecordStateMachineHandle::extract_transfer_targets	src/computations/record_state_machine.mbt:309	RecordStateMachineHandle::resolve_targets_for_event_cached	priv	fn	src/computations/record_state_machine.mbt:326:26
+src/computations/record_state_machine.mbt:739	RecordStateMachineHandle::fetch_host_record	src/computations/record_state_machine.mbt:767	impl @runtime.ComputationHandle for RecordStateMachineHandle :: compute_full	pub	impl-method	src/computations/record_state_machine.mbt:779:29
+src/computations/record_state_machine.mbt:739	RecordStateMachineHandle::fetch_host_record	src/computations/record_state_machine.mbt:946	impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event	pub	impl-method	src/computations/record_state_machine.mbt:981:10
+src/computations/scoped_sequence.mbt:1860	record_matches_bool_exp_in_tx	src/computations/scoped_sequence.mbt:2505	impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full	pub	impl-method	src/computations/scoped_sequence.mbt:2538:21
+src/computations/scoped_sequence.mbt:1860	record_matches_bool_exp_in_tx	src/computations/scoped_sequence.mbt:2582	ScopedSequenceHandle::matches_spec_for_event	priv	fn	src/computations/scoped_sequence.mbt:2598:11
+src/computations/scoped_sequence.mbt:1971	compute_seed_from_initializer_for_spec	src/computations/scoped_sequence.mbt:2103	allocate_steps_in_tx_for_spec	priv	fn	src/computations/scoped_sequence.mbt:2139:13
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:764	ComputationCallbacks::get_state_target	priv	fn	src/computations/trace_and_callbacks.mbt:770:29
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:774	ComputationCallbacks::get_state_mutation	priv	fn	src/computations/trace_and_callbacks.mbt:782:7
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:788	ComputationCallbacks::get_record_state_patch	priv	fn	src/computations/trace_and_callbacks.mbt:795:27
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:800	ComputationCallbacks::get_transform_data	priv	fn	src/computations/trace_and_callbacks.mbt:806:27
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:810	ComputationCallbacks::get_transform_property	priv	fn	src/computations/trace_and_callbacks.mbt:816:27
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:820	ComputationCallbacks::get_transform_event	priv	fn	src/computations/trace_and_callbacks.mbt:826:29
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:830	ComputationCallbacks::get_transform_event_property	priv	fn	src/computations/trace_and_callbacks.mbt:838:7
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:844	ComputationCallbacks::get_transform_event_target	priv	fn	src/computations/trace_and_callbacks.mbt:850:29
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:854	ComputationCallbacks::get_keyed_projection	priv	fn	src/computations/trace_and_callbacks.mbt:862:7
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:868	ComputationCallbacks::get_realtime_value	priv	fn	src/computations/trace_and_callbacks.mbt:875:28
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:880	ComputationCallbacks::get_realtime_next	priv	fn	src/computations/trace_and_callbacks.mbt:887:28
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks::get_dictionary_compute	priv	fn	src/computations/trace_and_callbacks.mbt:898:28
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	priv	fn	src/computations/trace_and_callbacks.mbt:910:7
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	priv	fn	src/computations/trace_and_callbacks.mbt:932:31
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	priv	fn	src/computations/trace_and_callbacks.mbt:936:9
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	priv	fn	src/computations/trace_and_callbacks.mbt:941:9
+src/computations/trace_and_callbacks.mbt:755	lend_to	src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	priv	fn	src/computations/trace_and_callbacks.mbt:945:23
+src/computations/transform.mbt:506	TransformHandle::align_relation_source	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1081:28
+src/computations/transform.mbt:506	TransformHandle::align_relation_source	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1094:29
+src/computations/transform.mbt:506	TransformHandle::align_relation_source	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1223:27
+src/computations/transform.mbt:688	TransformHandle::load_data_source_records	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1017:30
+src/computations/transform.mbt:688	TransformHandle::load_data_source_records	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1065:30
+src/computations/transform.mbt:710	TransformHandle::load_single_data_source_record	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1178:20
+src/computations/transform.mbt:710	TransformHandle::load_single_data_source_record	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1215:20
+src/migration/column_promotion.mbt:1366	execute_sqlite_table_evolution_with_op_log	src/migration/column_promotion.mbt:1694	apply_table_evolutions_with_op_log	priv	fn	src/migration/column_promotion.mbt:1723:9
+src/migration/column_promotion.mbt:1655	execute_postgres_table_evolution_with_op_log	src/migration/column_promotion.mbt:1694	apply_table_evolutions_with_op_log	priv	fn	src/migration/column_promotion.mbt:1728:9
+src/migration/column_promotion.mbt:545	collect_declared_check_constraint_specs_for_table	src/migration/column_promotion.mbt:1470	apply_postgres_table_evolution_in_tx	priv	fn	src/migration/column_promotion.mbt:1623:25
+src/migration/column_promotion.mbt:545	collect_declared_check_constraint_specs_for_table	src/migration/column_promotion.mbt:569	compile_declared_check_ddls_for_table	priv	fn	src/migration/column_promotion.mbt:573:15
+src/migration/column_promotion.mbt:634	collect_already_promoted_tables	src/migration/diff_validation.mbt:1593	MigrationEngine::validate_approved_diff	pub	fn	src/migration/diff_validation.mbt:1691:13
+src/migration/column_promotion.mbt:894	compile_sqlite_shadow_rebuild_plan	src/migration/column_promotion.mbt:1366	execute_sqlite_table_evolution_with_op_log	priv	fn	src/migration/column_promotion.mbt:1396:64
+src/migration/column_promotion.mbt:894	compile_sqlite_shadow_rebuild_plan	src/migration/column_promotion.mbt:1740	apply_table_evolutions_in_tx	priv	fn	src/migration/column_promotion.mbt:1787:70
+src/migration/computation_succession.mbt:117	clear_computation_state_in_tx	src/migration/computation_succession.mbt:58	clear_leavings_of_earlier_targets_in_tx	priv	fn	src/migration/computation_succession.mbt:68:5
+src/migration/computation_succession.mbt:117	clear_computation_state_in_tx	src/migration/recompute_executor.mbt:1750	clear_computation_internal_cache_in_tx	priv	fn	src/migration/recompute_executor.mbt:1770:3
+src/migration/computation_succession.mbt:227	require_account_of_replaced_rows	src/migration/diff_validation.mbt:1593	MigrationEngine::validate_approved_diff	pub	fn	src/migration/diff_validation.mbt:1720:3
+src/migration/computation_succession.mbt:310	delete_rows_of_replaced_computation_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4076:7
+src/migration/computation_succession.mbt:58	clear_leavings_of_earlier_targets_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:561:9
+src/migration/computation_succession.mbt:58	clear_leavings_of_earlier_targets_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3459:3
+src/migration/computation_writes.mbt:122	delete_computation_rows_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4051:7
+src/migration/computation_writes.mbt:122	delete_computation_rows_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4069:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_succession.mbt:117	clear_computation_state_in_tx	priv	fn	src/migration/computation_succession.mbt:124:5
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_succession.mbt:310	delete_rows_of_replaced_computation_in_tx	priv	fn	src/migration/computation_succession.mbt:321:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_succession.mbt:310	delete_rows_of_replaced_computation_in_tx	priv	fn	src/migration/computation_succession.mbt:334:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_writes.mbt:122	delete_computation_rows_in_tx	priv	fn	src/migration/computation_writes.mbt:130:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_writes.mbt:122	delete_computation_rows_in_tx	priv	fn	src/migration/computation_writes.mbt:142:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	priv	fn	src/migration/computation_writes.mbt:61:3
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	priv	fn	src/migration/recompute_executor.mbt:2619:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/recompute_executor.mbt:4612	seed_scoped_sequences_in_tx	priv	fn	src/migration/recompute_executor.mbt:4796:9
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/set_backfill.mbt:1762	try_recompute_lookup_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:1965:3
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:2690:3
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:2698:7
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/set_backfill.mbt:2774	try_recompute_extremum_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3037:3
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	priv	fn	src/migration/state_machine_migration.mbt:16:3
+src/migration/computation_writes.mbt:29	authorize_rebuild_write	src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	priv	fn	src/migration/state_machine_migration.mbt:36:3
+src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	priv	fn	src/migration/recompute_executor.mbt:2634:9
+src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	priv	fn	src/migration/recompute_executor.mbt:2678:17
+src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	priv	fn	src/migration/recompute_executor.mbt:2715:11
+src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	src/migration/recompute_executor.mbt:3258	apply_event_rebuild_properties_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3400:5
+src/migration/computation_writes.mbt:52	write_computation_columns_in_tx	src/migration/state_machine_migration.mbt:387	apply_rsm_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:457:13
+src/migration/ddl_executor.mbt:1030	apply_pre_recompute_ddl_with_exec	src/migration/ddl_executor.mbt:1653	apply_pre_recompute_ddl_in_tx	priv	fn	src/migration/ddl_executor.mbt:1659:3
+src/migration/ddl_executor.mbt:1273	apply_pre_recompute_ddl_with_op_log	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:691:5
+src/migration/ddl_executor.mbt:1733	ensure_entity_identity_index_for_entity_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4061:11
+src/migration/ddl_executor.mbt:1767	ensure_entity_identity_indexes_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:564:9
+src/migration/ddl_executor.mbt:1767	ensure_entity_identity_indexes_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3485:3
+src/migration/ddl_executor.mbt:1874	reconcile_post_recompute_constraints_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:786:11
+src/migration/ddl_executor.mbt:1874	reconcile_post_recompute_constraints_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:949:11
+src/migration/ddl_executor.mbt:2063	reconcile_post_recompute_managed_indexes_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:790:11
+src/migration/ddl_executor.mbt:2063	reconcile_post_recompute_managed_indexes_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:953:11
+src/migration/ddl_executor.mbt:553	assert_dialect_capabilities_for_schema_plan	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:617:3
+src/migration/ddl_executor.mbt:736	require_distinct_async_task_tables	src/migration/diff.mbt:1631	plan_migration_schema	priv	fn	src/migration/diff.mbt:1637:3
+src/migration/ddl_executor.mbt:736	require_distinct_async_task_tables	src/migration/migrate.mbt:389	MigrationEngine::migrate	pub	fn	src/migration/migrate.mbt:415:3
+src/migration/ddl_executor.mbt:736	require_distinct_async_task_tables	src/migration/setup_acceptance.mbt:1061	MigrationEngine::create_migration_baseline	pub	fn	src/migration/setup_acceptance.mbt:1065:3
+src/migration/ddl_executor.mbt:736	require_distinct_async_task_tables	src/migration/setup_acceptance.mbt:1156	MigrationEngine::setup	pub	fn	src/migration/setup_acceptance.mbt:1162:3
+src/migration/destructive_audit.mbt:156	collect_audited_deletions	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3499:9
+src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	src/migration/destructive_audit.mbt:713	get_cascade_aware_deletion_scope	priv	fn	src/migration/destructive_audit.mbt:767:5
+src/migration/destructive_audit.mbt:713	get_cascade_aware_deletion_scope	src/migration/diff.mbt:4076	enrich_diff_with_live_db	priv	fn	src/migration/diff.mbt:4338:21
+src/migration/destructive_audit.mbt:713	get_cascade_aware_deletion_scope	src/migration/diff_validation.mbt:1593	MigrationEngine::validate_approved_diff	pub	fn	src/migration/diff_validation.mbt:1666:21
+src/migration/diff.mbt:1631	plan_migration_schema	src/migration/diff.mbt:4036	MigrationEngine::generate_migration_diff	pub	fn	src/migration/diff.mbt:4052:21
+src/migration/diff.mbt:1631	plan_migration_schema	src/migration/diff_validation.mbt:1593	MigrationEngine::validate_approved_diff	pub	fn	src/migration/diff_validation.mbt:1610:21
+src/migration/diff.mbt:4076	enrich_diff_with_live_db	src/migration/diff.mbt:4036	MigrationEngine::generate_migration_diff	pub	fn	src/migration/diff.mbt:4064:3
+src/migration/diff.mbt:4076	enrich_diff_with_live_db	src/migration/diff_validation.mbt:1593	MigrationEngine::validate_approved_diff	pub	fn	src/migration/diff_validation.mbt:1622:23
+src/migration/keyset_batch.mbt:129	fetch_relation_keyset_batch_in_tx	src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	priv	fn	src/migration/keyset_batch.mbt:317:5
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1039:30
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1246:30
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1366:30
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1678:28
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:671:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2244:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2316:20
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:235	backfill_new_fact_property_defaults_in_tx	priv	fn	src/migration/recompute_executor.mbt:274:18
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3712:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3827:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3905:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4138:24
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/recompute_executor.mbt:4612	seed_scoped_sequences_in_tx	priv	fn	src/migration/recompute_executor.mbt:4736:22
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:111:20
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	priv	fn	src/migration/state_machine_migration.mbt:309:20
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/state_machine_migration.mbt:387	apply_rsm_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:418:16
+src/migration/keyset_batch.mbt:304	fetch_record_keyset_batch_in_tx	src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	priv	fn	src/migration/state_machine_migration.mbt:523:16
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/computation_succession.mbt:227	require_account_of_replaced_rows	priv	fn	src/migration/computation_succession.mbt:243:3
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1022:57
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1129:27
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1241:48
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1361:48
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1457:13
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1511:13
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1578:11
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1640:60
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1764:11
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1793:16
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:539:30
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:620:28
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:661:42
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:753:5
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:821:9
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:863:15
+src/migration/keyset_batch.mbt:468	with_migration_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:963:9
+src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:751:18
+src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	src/migration/migrate.mbt:389	MigrationEngine::migrate	pub	fn	src/migration/migrate.mbt:417:17
+src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	src/migration/migrate.mbt:389	MigrationEngine::migrate	pub	fn	src/migration/migrate.mbt:431:19
+src/migration/recompute_executor.mbt:1099	query_record_count_in_tx	src/migration/recompute_executor.mbt:1175	query_host_and_non_null_counts_in_tx	priv	fn	src/migration/recompute_executor.mbt:1181:18
+src/migration/recompute_executor.mbt:1099	query_record_count_in_tx	src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	priv	fn	src/migration/recompute_executor.mbt:1436:28
+src/migration/recompute_executor.mbt:1099	query_record_count_in_tx	src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	priv	fn	src/migration/recompute_executor.mbt:1455:28
+src/migration/recompute_executor.mbt:1099	query_record_count_in_tx	src/migration/recompute_executor.mbt:4612	seed_scoped_sequences_in_tx	priv	fn	src/migration/recompute_executor.mbt:4638:24
+src/migration/recompute_executor.mbt:1175	query_host_and_non_null_counts_in_tx	src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	priv	fn	src/migration/recompute_executor.mbt:1355:44
+src/migration/recompute_executor.mbt:1175	query_host_and_non_null_counts_in_tx	src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	priv	fn	src/migration/recompute_executor.mbt:1402:44
+src/migration/recompute_executor.mbt:175	apply_fact_backfill_row_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:682:15
+src/migration/recompute_executor.mbt:175	apply_fact_backfill_row_in_tx	src/migration/recompute_executor.mbt:235	backfill_new_fact_property_defaults_in_tx	priv	fn	src/migration/recompute_executor.mbt:287:9
+src/migration/recompute_executor.mbt:1821	resolve_host_table_and_columns	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1351:15
+src/migration/recompute_executor.mbt:1821	resolve_host_table_and_columns	src/migration/recompute_executor.mbt:1888	validate_takeover_preserve_check_constraints_in_tx	priv	fn	src/migration/recompute_executor.mbt:1895:5
+src/migration/recompute_executor.mbt:1821	resolve_host_table_and_columns	src/migration/recompute_executor.mbt:1970	validate_takeover_preserve_checks_before_phase1	priv	fn	src/migration/recompute_executor.mbt:2015:11
+src/migration/recompute_executor.mbt:1821	resolve_host_table_and_columns	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2151:5
+src/migration/recompute_executor.mbt:1821	resolve_host_table_and_columns	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3896:13
+src/migration/recompute_executor.mbt:1888	validate_takeover_preserve_check_constraints_in_tx	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2406:3
+src/migration/recompute_executor.mbt:1970	validate_takeover_preserve_checks_before_phase1	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:683:5
+src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:826:13
+src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3553:7
+src/migration/recompute_executor.mbt:235	backfill_new_fact_property_defaults_in_tx	src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	priv	fn	src/migration/destructive_audit.mbt:535:9
+src/migration/recompute_executor.mbt:235	backfill_new_fact_property_defaults_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:865:11
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1153:25
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1481:21
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	priv	fn	src/migration/recompute_executor.mbt:2685:13
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	priv	fn	src/migration/recompute_executor.mbt:2721:7
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3088	apply_async_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3115:7
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3088	apply_async_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3126:9
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3195:7
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3244:9
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3753:15
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3977:15
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:160:21
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:212:17
+src/migration/recompute_executor.mbt:2608	write_migration_scalar_value_in_tx	src/migration/state_machine_migration.mbt:387	apply_rsm_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:447:13
+src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1599:15
+src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1701:19
+src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4111:9
+src/migration/recompute_executor.mbt:2655	apply_migration_computation_output_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4157:15
+src/migration/recompute_executor.mbt:2909	prepare_recompute_plan_metadata	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:530:14
+src/migration/recompute_executor.mbt:2909	prepare_recompute_plan_metadata	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3470:14
+src/migration/recompute_executor.mbt:3088	apply_async_property_row_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1049:21
+src/migration/recompute_executor.mbt:3088	apply_async_property_row_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3724:15
+src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1256:21
+src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3839:15
+src/migration/recompute_executor.mbt:3258	apply_event_rebuild_properties_row_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1376:21
+src/migration/recompute_executor.mbt:3258	apply_event_rebuild_properties_row_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3917:15
+src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	priv	fn	src/migration/destructive_audit.mbt:548:17
+src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:900:31
+src/migration/recompute_executor.mbt:4612	seed_scoped_sequences_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1798:15
+src/migration/recompute_executor.mbt:4612	seed_scoped_sequences_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:919:24
+src/migration/recompute_executor.mbt:679	build_old_filtered_eval_storage	src/migration/recompute_executor.mbt:735	recompute_filtered_memberships_in_tx	priv	fn	src/migration/recompute_executor.mbt:773:10
+src/migration/recompute_executor.mbt:735	recompute_filtered_memberships_in_tx	src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	priv	fn	src/migration/destructive_audit.mbt:542:31
+src/migration/recompute_executor.mbt:735	recompute_filtered_memberships_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:876:33
+src/migration/set_backfill.mbt:1762	try_recompute_lookup_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3078:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3088:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3109:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3130:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3154:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3175:7
+src/migration/set_backfill.mbt:2017	try_recompute_abelian_agg_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3196:7
+src/migration/set_backfill.mbt:2774	try_recompute_extremum_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3221:7
+src/migration/set_backfill.mbt:2774	try_recompute_extremum_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3248:7
+src/migration/set_backfill.mbt:2774	try_recompute_extremum_set_sql_in_tx	src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	priv	fn	src/migration/set_backfill.mbt:3275:7
+src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:625:16
+src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx	src/migration/recompute_executor.mbt:235	backfill_new_fact_property_defaults_in_tx	priv	fn	src/migration/recompute_executor.mbt:261:8
+src/migration/setup_acceptance.mbt:1118	MigrationEngine::run_install	src/migration/setup_acceptance.mbt:1156	MigrationEngine::setup	pub	fn	src/migration/setup_acceptance.mbt:1188:27
+src/migration/setup_acceptance.mbt:1118	MigrationEngine::run_install	src/migration/setup_acceptance.mbt:1156	MigrationEngine::setup	pub	fn	src/migration/setup_acceptance.mbt:1208:12
+src/migration/setup_acceptance.mbt:412	collect_structural_index_keys	src/migration/ddl_executor.mbt:2063	reconcile_post_recompute_managed_indexes_in_tx	priv	fn	src/migration/ddl_executor.mbt:2134:29
+src/migration/setup_acceptance.mbt:412	collect_structural_index_keys	src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	priv	fn	src/migration/setup_acceptance.mbt:602:25
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	src/migration/ddl_executor.mbt:2063	reconcile_post_recompute_managed_indexes_in_tx	priv	fn	src/migration/ddl_executor.mbt:2153:20
+src/migration/setup_acceptance.mbt:516	find_managed_index_reconciliation_violations	src/migration/setup_acceptance.mbt:897	find_catalog_superset_violations	priv	fn	src/migration/setup_acceptance.mbt:999:24
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	src/migration/ddl_executor.mbt:1874	reconcile_post_recompute_constraints_in_tx	priv	fn	src/migration/ddl_executor.mbt:2043:20
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	src/migration/setup_acceptance.mbt:1156	MigrationEngine::setup	pub	fn	src/migration/setup_acceptance.mbt:1260:41
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	src/migration/setup_acceptance.mbt:1334	impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup	pub	impl-method	src/migration/setup_acceptance.mbt:1450:13
+src/migration/setup_acceptance.mbt:660	find_constraint_reconciliation_violations	src/migration/setup_acceptance.mbt:897	find_catalog_superset_violations	priv	fn	src/migration/setup_acceptance.mbt:991:31
+src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1286:25
+src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:907:25
+src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3608:17
+src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3868:17
+src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2261:19
+src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3218:15
+src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:143:15
+src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:204:11
+src/migration/state_machine_migration.mbt:29	write_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:238:11
+src/migration/state_machine_migration.mbt:387	apply_rsm_state_graph_mapping_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:888:35
+src/migration/state_machine_migration.mbt:387	apply_rsm_state_graph_mapping_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3586:27
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1295:25
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1405:25
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:916:25
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3617:17
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3877:17
+src/migration/state_machine_migration.mbt:487	assert_rsm_persisted_states_legal_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3945:17
+src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:873:35
+src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3573:27
+src/runtime/admission_snapshot.mbt:514	resolve_admission_lock_base_entity	src/runtime/admission_snapshot.mbt:529	register_pending_point_lock	priv	fn	src/runtime/admission_snapshot.mbt:543:36
+src/runtime/atomic_baseline.mbt:112	merge_tx_baseline_snapshots_into_events	src/runtime/controller.mbt:619	ActionWriteContext::update_fact	pub	fn	src/runtime/controller.mbt:637:5
+src/runtime/atomic_baseline.mbt:18	pre_read_tx_baseline_if_needed	src/runtime/controller.mbt:1002	ActionWriteContext::atomic_increment	pub	fn	src/runtime/controller.mbt:1016:20
+src/runtime/atomic_baseline.mbt:18	pre_read_tx_baseline_if_needed	src/runtime/controller.mbt:1037	ActionWriteContext::atomic_compare_and_set	pub	fn	src/runtime/controller.mbt:1055:20
+src/runtime/atomic_baseline.mbt:185	clear_tx_baselines_for_deleted_events	src/runtime/controller.mbt:680	ActionWriteContext::delete_fact	pub	fn	src/runtime/controller.mbt:687:5
+src/runtime/atomic_baseline.mbt:58	record_tx_baseline_after_atomic	src/runtime/controller.mbt:1002	ActionWriteContext::atomic_increment	pub	fn	src/runtime/controller.mbt:1008:5
+src/runtime/atomic_baseline.mbt:58	record_tx_baseline_after_atomic	src/runtime/controller.mbt:1037	ActionWriteContext::atomic_compare_and_set	pub	fn	src/runtime/controller.mbt:1046:7
+src/runtime/atomic_baseline.mbt:87	has_tx_baseline_for_entity	src/runtime/controller.mbt:619	ActionWriteContext::update_fact	pub	fn	src/runtime/controller.mbt:651:21
+src/runtime/audit.mbt:305	is_relation_audit_record	src/runtime/audit.mbt:380	Controller::aggregate_audit_deltas	priv	fn	src/runtime/audit.mbt:414:24
+src/runtime/audit.mbt:525	Controller::run_transactional_audit_callbacks_in_tx	src/runtime/business_transaction.mbt:1105	Controller::run_in_business_transaction	pub	fn	src/runtime/business_transaction.mbt:1214:12
+src/runtime/audit.mbt:525	Controller::run_transactional_audit_callbacks_in_tx	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3893:10
+src/runtime/compliance.mbt:1122	find_matching_pii_relation_links_in_tx	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:1674:19
+src/runtime/compliance.mbt:1306	Controller::reclaim_committed_external_blobs	src/runtime/business_transaction.mbt:1105	Controller::run_in_business_transaction	pub	fn	src/runtime/business_transaction.mbt:1283:8
+src/runtime/compliance.mbt:1306	Controller::reclaim_committed_external_blobs	src/runtime/compliance.mbt:2329	Controller::erase_subject	pub	fn	src/runtime/compliance.mbt:2383:8
+src/runtime/compliance.mbt:1306	Controller::reclaim_committed_external_blobs	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4237:10
+src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	src/runtime/compliance.mbt:2329	Controller::erase_subject	pub	fn	src/runtime/compliance.mbt:2364:31
+src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3767:14
+src/runtime/compliance.mbt:788	build_subject_match_exp_for_entity	src/runtime/compliance.mbt:1122	find_matching_pii_relation_links_in_tx	priv	fn	src/runtime/compliance.mbt:1191:18
+src/runtime/compliance.mbt:788	build_subject_match_exp_for_entity	src/runtime/compliance.mbt:1122	find_matching_pii_relation_links_in_tx	priv	fn	src/runtime/compliance.mbt:1224:18
+src/runtime/compliance.mbt:788	build_subject_match_exp_for_entity	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:1717:23
+src/runtime/compliance.mbt:896	topological_sort_entities_for_erase	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:1516:7
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:1548:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/controller.mbt:1535	Controller::effective_update_old_record_policy	pub	fn	src/runtime/controller.mbt:1539:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/controller.mbt:1781	Controller::propagate_mutations_with_phase1_in_tx	pub	fn	src/runtime/controller.mbt:1808:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	priv	fn	src/runtime/controller.mbt:3197:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3647:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:118:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:196:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/test_writer.mbt:255	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:264:23
+src/runtime/controller.mbt:1477	Controller::compute_dynamic_full_old_record_entities	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:35:23
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/business_transaction.mbt:1105	Controller::run_in_business_transaction	pub	fn	src/runtime/business_transaction.mbt:1136:24
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/controller.mbt:1907	Controller::recompute_time_dependent	pub	fn	src/runtime/controller.mbt:1912:59
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/controller.mbt:2250	Controller::setup_with_mode	pub	fn	src/runtime/controller.mbt:2283:10
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/controller.mbt:2304	Controller::setup	pub	fn	src/runtime/controller.mbt:2320:8
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:103:17
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:122:12
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:206:12
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:255	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:268:12
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:303	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:314:85
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:36:85
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:368	TestWriter::update_relation	pub	fn	src/runtime/test_writer.mbt:378:85
+src/runtime/controller.mbt:1713	Controller::with_hooked_transaction	src/runtime/test_writer.mbt:431	TestWriter::delete_relation	pub	fn	src/runtime/test_writer.mbt:444:12
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/business_transaction.mbt:469	BusinessTransactionScope::dispatch	pub	fn	src/runtime/business_transaction.mbt:599:33
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/compliance.mbt:2329	Controller::erase_subject	pub	fn	src/runtime/compliance.mbt:2348:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:1667	Controller::initialize_scheduler_only	pub	fn	src/runtime/controller.mbt:1671:8
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:1740	Controller::propagate_mutations_in_tx	pub	fn	src/runtime/controller.mbt:1749:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:1781	Controller::propagate_mutations_with_phase1_in_tx	pub	fn	src/runtime/controller.mbt:1798:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:1907	Controller::recompute_time_dependent	pub	fn	src/runtime/controller.mbt:1910:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:1986	Controller::build_source_map	pub	fn	src/runtime/controller.mbt:1990:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:2250	Controller::setup_with_mode	pub	fn	src/runtime/controller.mbt:2270:18
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:2250	Controller::setup_with_mode	pub	fn	src/runtime/controller.mbt:2281:22
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:2304	Controller::setup	pub	fn	src/runtime/controller.mbt:2318:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4178:22
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4509:22
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/retention.mbt:418	Controller::maintain_entity_retention	pub	fn	src/runtime/retention.mbt:460:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:116:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:194:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:255	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:262:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:303	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:312:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:33:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:368	TestWriter::update_relation	pub	fn	src/runtime/test_writer.mbt:376:20
+src/runtime/controller.mbt:1961	Controller::ensure_scheduler	src/runtime/test_writer.mbt:431	TestWriter::delete_relation	pub	fn	src/runtime/test_writer.mbt:439:20
+src/runtime/controller.mbt:3012	Controller::serialize_interaction_payload_json	src/runtime/business_transaction.mbt:469	BusinessTransactionScope::dispatch	pub	fn	src/runtime/business_transaction.mbt:549:48
+src/runtime/controller.mbt:3012	Controller::serialize_interaction_payload_json	src/runtime/business_transaction.mbt:469	BusinessTransactionScope::dispatch	pub	fn	src/runtime/business_transaction.mbt:714:29
+src/runtime/controller.mbt:3012	Controller::serialize_interaction_payload_json	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3610:29
+src/runtime/controller.mbt:3012	Controller::serialize_interaction_payload_json	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4138:35
+src/runtime/controller.mbt:3012	Controller::serialize_interaction_payload_json	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4249:16
+src/runtime/controller.mbt:3137	Controller::collect_event_source_secret_columns	src/runtime/controller.mbt:4336	Controller::build_event_source_row_data	priv	fn	src/runtime/controller.mbt:4342:28
+src/runtime/controller.mbt:3137	Controller::collect_event_source_secret_columns	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4441:21
+src/runtime/controller.mbt:3137	Controller::collect_event_source_secret_columns	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4476:29
+src/runtime/controller.mbt:3137	Controller::collect_event_source_secret_columns	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4766:27
+src/runtime/controller.mbt:3156	Controller::ask_phase1_hooks	src/runtime/controller.mbt:1781	Controller::propagate_mutations_with_phase1_in_tx	pub	fn	src/runtime/controller.mbt:1831:12
+src/runtime/controller.mbt:3156	Controller::ask_phase1_hooks	src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	priv	fn	src/runtime/controller.mbt:3211:8
+src/runtime/controller.mbt:3420	Controller::with_attempt_events	src/runtime/controller.mbt:3372	Controller::execute_dispatch_attempt_in_tx	priv	fn	src/runtime/controller.mbt:3391:8
+src/runtime/controller.mbt:3420	Controller::with_attempt_events	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4530:14
+src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	src/runtime/controller.mbt:3372	Controller::execute_dispatch_attempt_in_tx	priv	fn	src/runtime/controller.mbt:3394:10
+src/runtime/controller.mbt:4336	Controller::build_event_source_row_data	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4467:23
+src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	src/runtime/controller.mbt:4412	Controller::dispatch_event_source	pub	fn	src/runtime/controller.mbt:4418:8
+src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	src/runtime/post_commit.mbt:400	PostCommitContext::dispatch_event_source	pub	fn	src/runtime/post_commit.mbt:418:19
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:1002	ActionWriteContext::atomic_increment	pub	fn	src/runtime/controller.mbt:1015:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:1037	ActionWriteContext::atomic_compare_and_set	pub	fn	src/runtime/controller.mbt:1054:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:546	ActionWriteContext::create_fact	pub	fn	src/runtime/controller.mbt:561:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:582	ActionWriteContext::create_facts_batch	pub	fn	src/runtime/controller.mbt:599:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:619	ActionWriteContext::update_fact	pub	fn	src/runtime/controller.mbt:644:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:680	ActionWriteContext::delete_fact	pub	fn	src/runtime/controller.mbt:694:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:709	ActionWriteContext::create_relation	pub	fn	src/runtime/controller.mbt:726:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:742	ActionWriteContext::update_relation	pub	fn	src/runtime/controller.mbt:758:8
+src/runtime/controller.mbt:515	ActionWriteContext::write	src/runtime/controller.mbt:774	ActionWriteContext::delete_relation	pub	fn	src/runtime/controller.mbt:780:8
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	src/runtime/protocol.mbt:2051	impl ComputationHandle for PinnedHandle :: resolve_target_ids	priv	impl-method	src/runtime/protocol.mbt:2056:8
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	src/runtime/protocol.mbt:2062	impl ComputationHandle for PinnedHandle :: compute_full	priv	impl-method	src/runtime/protocol.mbt:2063:8
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	src/runtime/protocol.mbt:2069	impl ComputationHandle for PinnedHandle :: compute_incremental	priv	impl-method	src/runtime/protocol.mbt:2076:8
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	src/runtime/protocol.mbt:2082	impl ComputationHandle for PinnedHandle :: compute_batch_incremental	priv	impl-method	src/runtime/protocol.mbt:2088:8
+src/runtime/protocol.mbt:1999	PinnedHandle::lend	src/runtime/protocol.mbt:2094	impl ComputationHandle for PinnedHandle :: apply_event	priv	impl-method	src/runtime/protocol.mbt:2101:8
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	src/runtime/controller.mbt:1535	Controller::effective_update_old_record_policy	pub	fn	src/runtime/controller.mbt:1540:3
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	src/runtime/controller.mbt:619	ActionWriteContext::update_fact	pub	fn	src/runtime/controller.mbt:658:7
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	src/runtime/protocol.mbt:548	ComputationContext::update_old_record_policy	priv	fn	src/runtime/protocol.mbt:552:3
+src/runtime/protocol.mbt:489	resolve_runtime_update_policy	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:197:16
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/audit.mbt:109	TransactionalAuditContext::hydrate_lookups	pub	fn	src/runtime/audit.mbt:114:15
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/business_transaction.mbt:1082	BusinessTransactionScope::hydrate_lookups	pub	fn	src/runtime/business_transaction.mbt:1088:31
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/controller.mbt:382	ConditionCheckContext::hydrate_lookups	pub	fn	src/runtime/controller.mbt:387:15
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/controller.mbt:4940	Controller::hydrate_lookups	pub	fn	src/runtime/controller.mbt:4945:37
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/controller.mbt:990	ActionWriteContext::hydrate_lookups	pub	fn	src/runtime/controller.mbt:996:26
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/post_commit.mbt:198	AfterDispatchContext::hydrate_lookups	pub	fn	src/runtime/post_commit.mbt:203:15
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/post_commit.mbt:354	PostCommitContext::hydrate_lookups	pub	fn	src/runtime/post_commit.mbt:359:37
+src/runtime/read_query.mbt:284	ReadExecutor::hydrate_lookups	src/runtime/post_commit.mbt:566	SideEffectContext::hydrate_lookups	pub	fn	src/runtime/post_commit.mbt:571:37
+src/runtime/read_query.mbt:863	Controller::execute_get_query_with_audit_ids	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3796:10
+src/runtime/read_query.mbt:863	Controller::execute_get_query_with_audit_ids	src/runtime/read_query.mbt:1006	Controller::execute_get_query	priv	fn	src/runtime/read_query.mbt:1012:24
+src/runtime/retention.mbt:147	Controller::delete_expired_by_ttl	src/runtime/retention.mbt:418	Controller::maintain_entity_retention	pub	fn	src/runtime/retention.mbt:479:28
+src/runtime/retention.mbt:147	Controller::delete_expired_by_ttl	src/runtime/retention.mbt:418	Controller::maintain_entity_retention	pub	fn	src/runtime/retention.mbt:501:20
+src/runtime/retention.mbt:231	Controller::delete_beyond_cap	src/runtime/retention.mbt:418	Controller::maintain_entity_retention	pub	fn	src/runtime/retention.mbt:511:16
+src/runtime/retention.mbt:317	Controller::delete_expired_audit_for_interaction	src/runtime/retention.mbt:418	Controller::maintain_entity_retention	pub	fn	src/runtime/retention.mbt:541:28
+src/runtime/retention.mbt:38	Controller::run_retention_batch_tx	src/runtime/retention.mbt:147	Controller::delete_expired_by_ttl	priv	fn	src/runtime/retention.mbt:167:14
+src/runtime/retention.mbt:38	Controller::run_retention_batch_tx	src/runtime/retention.mbt:231	Controller::delete_beyond_cap	priv	fn	src/runtime/retention.mbt:243:17
+src/runtime/retention.mbt:38	Controller::run_retention_batch_tx	src/runtime/retention.mbt:231	Controller::delete_beyond_cap	priv	fn	src/runtime/retention.mbt:262:14
+src/runtime/retention.mbt:38	Controller::run_retention_batch_tx	src/runtime/retention.mbt:317	Controller::delete_expired_audit_for_interaction	priv	fn	src/runtime/retention.mbt:341:14
+src/runtime/retention.mbt:81	Controller::can_use_direct_window_cap_delete	src/runtime/retention.mbt:231	Controller::delete_beyond_cap	priv	fn	src/runtime/retention.mbt:242:11
+src/runtime/row_insert.mbt:121	upsert_entity_row_by_key_in_tx	src/runtime/protocol.mbt:1117	ComputationContext::upsert_owned_entity_by_key	pub	fn	src/runtime/protocol.mbt:1162:19
+src/runtime/row_insert.mbt:159	ensure_entity_row_by_key_in_tx	src/runtime/protocol.mbt:1319	ComputationContext::ensure_group_host_by_key	pub	fn	src/runtime/protocol.mbt:1341:5
+src/runtime/row_insert.mbt:264	clock_default_properties	src/runtime/row_insert.mbt:184	resolve_insert_row	priv	fn	src/runtime/row_insert.mbt:196:5
+src/runtime/row_insert.mbt:264	clock_default_properties	src/runtime/row_insert.mbt:212	resolve_insert_rows	priv	fn	src/runtime/row_insert.mbt:220:26
+src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3627:21
+src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4622:31
+src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	src/runtime/controller.mbt:546	ActionWriteContext::create_fact	pub	fn	src/runtime/controller.mbt:567:5
+src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	src/runtime/protocol.mbt:994	ComputationContext::create_owned_entity	pub	fn	src/runtime/protocol.mbt:1006:5
+src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:40:17
+src/runtime/row_insert.mbt:59	insert_entity_rows_in_tx	src/runtime/controller.mbt:582	ActionWriteContext::create_facts_batch	pub	fn	src/runtime/controller.mbt:607:5
+src/runtime/row_insert.mbt:59	insert_entity_rows_in_tx	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:104:7
+src/runtime/row_insert.mbt:59	insert_entity_rows_in_tx	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:124:16
+src/runtime/row_insert.mbt:84	insert_relation_link_in_tx	src/runtime/controller.mbt:709	ActionWriteContext::create_relation	pub	fn	src/runtime/controller.mbt:728:5
+src/runtime/row_insert.mbt:84	insert_relation_link_in_tx	src/runtime/protocol.mbt:1212	ComputationContext::create_owned_relation	pub	fn	src/runtime/protocol.mbt:1226:5
+src/runtime/row_insert.mbt:84	insert_relation_link_in_tx	src/runtime/test_writer.mbt:303	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:318:17
+src/runtime/row_locking.mbt:28	resolve_lock_target_base_entity	src/runtime/row_locking.mbt:48	lock_records_in_tx	priv	fn	src/runtime/row_locking.mbt:65:34
+src/runtime/row_locking.mbt:48	lock_records_in_tx	src/runtime/business_transaction.mbt:956	BusinessTransactionScope::lock_records	pub	fn	src/runtime/business_transaction.mbt:962:5
+src/runtime/row_locking.mbt:48	lock_records_in_tx	src/runtime/controller.mbt:864	ActionWriteContext::lock_records	pub	fn	src/runtime/controller.mbt:870:5
+src/runtime/rsm_init.mbt:543	apply_rsm_initial_materialization	src/runtime/rsm_init.mbt:694	materialize_rsm_initial_fields	priv	fn	src/runtime/rsm_init.mbt:704:3
+src/runtime/rsm_init.mbt:543	apply_rsm_initial_materialization	src/runtime/rsm_init.mbt:714	materialize_rsm_initial_fields_batch	priv	fn	src/runtime/rsm_init.mbt:724:5
+src/runtime/scheduler.mbt:1263	read_target_current_value	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2290:21
+src/runtime/scheduler.mbt:1263	read_target_current_value	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2315:33
+src/runtime/scheduler.mbt:1341	hard_delete_host_in_tx	src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	priv	fn	src/runtime/scheduler.mbt:1447:7
+src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1551	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1596:11
+src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1551	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1638:11
+src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1551	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1648:13
+src/runtime/scheduler.mbt:1524	tell_async_scheduled	src/runtime/scheduler.mbt:1551	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1566:7
+src/runtime/scheduler.mbt:1524	tell_async_scheduled	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2223:19
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:1716:11
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:1745:19
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:1791:17
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:1811:9
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:1972:17
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2029:17
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2252:19
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2270:23
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2304:19
+src/runtime/scheduler.mbt:1551	apply_computation_output	src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	priv	fn	src/runtime/scheduler.mbt:2326:15
+src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	src/runtime/controller.mbt:2250	Controller::setup_with_mode	pub	fn	src/runtime/controller.mbt:2284:13
+src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	src/runtime/controller.mbt:2304	Controller::setup	pub	fn	src/runtime/controller.mbt:2321:11
+src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	src/runtime/scheduler.mbt:1828	Scheduler::initialize_all	pub	fn	src/runtime/scheduler.mbt:1836:8
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:2219:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:1740	Controller::propagate_mutations_in_tx	pub	fn	src/runtime/controller.mbt:1759:9
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:1781	Controller::propagate_mutations_with_phase1_in_tx	pub	fn	src/runtime/controller.mbt:1809:9
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:1781	Controller::propagate_mutations_with_phase1_in_tx	pub	fn	src/runtime/controller.mbt:1846:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:1907	Controller::recompute_time_dependent	pub	fn	src/runtime/controller.mbt:1926:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	priv	fn	src/runtime/controller.mbt:3213:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3689:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4642:19
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/retention.mbt:147	Controller::delete_expired_by_ttl	priv	fn	src/runtime/retention.mbt:200:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/retention.mbt:231	Controller::delete_beyond_cap	priv	fn	src/runtime/retention.mbt:290:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/retention.mbt:317	Controller::delete_expired_audit_for_interaction	priv	fn	src/runtime/retention.mbt:374:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/scheduler.mbt:2347	Scheduler::propagate	pub	fn	src/runtime/scheduler.mbt:2356:8
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:133:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:219:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:255	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:279:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:303	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:328:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:368	TestWriter::update_relation	pub	fn	src/runtime/test_writer.mbt:392:13
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:431	TestWriter::delete_relation	pub	fn	src/runtime/test_writer.mbt:456:11
+src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:48:13
+src/runtime/transaction_retry.mbt:192	run_with_transaction_retry	src/runtime/compliance.mbt:2329	Controller::erase_subject	pub	fn	src/runtime/compliance.mbt:2358:7
+src/runtime/transaction_retry.mbt:192	run_with_transaction_retry	src/runtime/controller.mbt:1689	Controller::run_in_retryable_framework_transaction	pub	fn	src/runtime/controller.mbt:1696:3
+src/runtime/transaction_retry.mbt:192	run_with_transaction_retry	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4185:9
+src/runtime/transaction_retry.mbt:192	run_with_transaction_retry	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4525:9
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:994	ComputationContext::create_owned_entity	pub	fn	src/runtime/protocol.mbt:1003:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1069	ComputationContext::update_owned_entity	pub	fn	src/runtime/protocol.mbt:1081:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1117	ComputationContext::upsert_owned_entity_by_key	pub	fn	src/runtime/protocol.mbt:1128:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1186	ComputationContext::delete_owned_entity	pub	fn	src/runtime/protocol.mbt:1195:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1212	ComputationContext::create_owned_relation	pub	fn	src/runtime/protocol.mbt:1223:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1244	ComputationContext::update_owned_relation_by_id	pub	fn	src/runtime/protocol.mbt:1254:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1288	ComputationContext::delete_owned_relation	pub	fn	src/runtime/protocol.mbt:1297:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1319	ComputationContext::ensure_group_host_by_key	pub	fn	src/runtime/protocol.mbt:1334:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1356	ComputationContext::update_owned_property	pub	fn	src/runtime/protocol.mbt:1368:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1400	ComputationContext::atomic_delta_owned	pub	fn	src/runtime/protocol.mbt:1411:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1431	ComputationContext::compare_and_set_owned	pub	fn	src/runtime/protocol.mbt:1445:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1468	ComputationContext::compare_and_set_relation_owned	pub	fn	src/runtime/protocol.mbt:1481:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:1504	ComputationContext::advance_external_process_fence	pub	fn	src/runtime/protocol.mbt:1535:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:591	ComputationContext::schedule_timer	pub	fn	src/runtime/protocol.mbt:609:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:657	ComputationContext::require_own_timer	pub	fn	src/runtime/protocol.mbt:665:8
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:844	ComputationContext::own_state_key	priv	fn	src/runtime/protocol.mbt:849:8
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/protocol.mbt:968	ComputationContext::set_owned_global_value	pub	fn	src/runtime/protocol.mbt:975:10
+src/runtime/write_authorization.mbt:363	ComputationContext::authorize_write	src/runtime/scheduler.mbt:1409	authorize_output_write	priv	fn	src/runtime/scheduler.mbt:1414:7
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/concurrency_primitives.mbt:1209	ERStorage::ensure_record_by_key_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:1274:21
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/concurrency_primitives.mbt:114	ERStorage::compare_and_set_record_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:194:20
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/concurrency_primitives.mbt:531	ERStorage::compare_and_set_relation_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:587:20
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/concurrency_primitives.mbt:848	ERStorage::upsert_by_key_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:918:28
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/concurrency_primitives.mbt:848	ERStorage::upsert_by_key_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:929:12
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/er_storage.mbt:1009	ERStorage::create_batch_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:1110:21
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:2850:20
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:4294:29
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/er_storage.mbt:664	ERStorage::create_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:727:19
+src/storage/blob_store.mbt:534	ERStorage::offload_external_blob_fields	src/storage/relation_writes.mbt:429	ERStorage::update_relation_in_tx_with_ledger	priv	fn	src/storage/relation_writes.mbt:543:20
+src/async_computations/external_process.mbt:810	check_external_process_trigger_match_in_tx	src/async_computations/external_process.mbt:1333	impl @runtime.RuntimeHook for ExternalProcessEngine :: before_commit	pub	impl-method	src/async_computations/external_process.mbt:1575:24
+src/async_computations/external_process.mbt:828	check_external_process_settle_host_match_in_tx	src/async_computations/external_process.mbt:1625	settle_external_process_impl	priv	fn	src/async_computations/external_process.mbt:1783:25
+src/async_computations/external_process.mbt:828	check_external_process_settle_host_match_in_tx	src/async_computations/scheduled_trigger.mbt:4321	ScheduledTriggerEngine::execute_external_process_timeout_trigger	priv	fn	src/async_computations/scheduled_trigger.mbt:4494:25
+src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	src/async_computations/handle.mbt:533	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full	pub	impl-method	src/async_computations/handle.mbt:541:3
+src/async_computations/handle.mbt:314	execute_compute_outcome_in_tx	src/async_computations/handle.mbt:545	impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental	pub	impl-method	src/async_computations/handle.mbt:555:3
+src/computations/agg_common.mbt:3013	write_bool_counts_state	src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	priv	fn	src/computations/bool_agg.mbt:178:7
+src/computations/agg_common.mbt:3013	write_bool_counts_state	src/computations/bool_agg.mbt:71	compute_bool_agg_incremental	priv	fn	src/computations/bool_agg.mbt:222:7
+src/computations/agg_common.mbt:3013	write_bool_counts_state	src/computations/bool_agg.mbt:29	compute_bool_agg_full	priv	fn	src/computations/bool_agg.mbt:55:3
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/average.mbt:291	impl @runtime.ComputationHandle for AverageHandle :: compute_full	pub	impl-method	src/computations/average.mbt:323:7
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:451:11
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:469:11
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:208:13
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:220:13
+src/computations/agg_common.mbt:3115	write_decimal_sum_count_state	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:73:9
+src/computations/agg_common.mbt:3138	write_agg_join_item_state	src/computations/agg_common.mbt:4190	compute_agg_full_summary	priv	fn	src/computations/agg_common.mbt:4755:17
+src/computations/agg_common.mbt:3138	write_agg_join_item_state	src/computations/agg_common.mbt:4893	compute_agg_incremental_step	priv	fn	src/computations/agg_common.mbt:5380:9
+src/computations/agg_common.mbt:3138	write_agg_join_item_state	src/computations/agg_common.mbt:4893	compute_agg_incremental_step	priv	fn	src/computations/agg_common.mbt:5436:11
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/average.mbt:291	impl @runtime.ComputationHandle for AverageHandle :: compute_full	pub	impl-method	src/computations/average.mbt:350:7
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:523:11
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:540:11
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:471:11
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:483:11
+src/computations/agg_common.mbt:3164	write_sum_count_state	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:99:9
+src/computations/agg_common.mbt:3427	precompute_entity_atoms	src/computations/agg_common.mbt:4190	compute_agg_full_summary	priv	fn	src/computations/agg_common.mbt:4245:23
+src/computations/agg_common.mbt:3427	precompute_entity_atoms	src/computations/deps_common.mbt:1379	filter_entity_records_in_tx	priv	fn	src/computations/deps_common.mbt:1405:19
+src/computations/agg_common.mbt:3427	precompute_entity_atoms	src/computations/extremum.mbt:1271	ExtremumCore::fold_entity_rows_with_filter	priv	fn	src/computations/extremum.mbt:1287:12
+src/computations/agg_common.mbt:3427	precompute_entity_atoms	src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	priv	fn	src/computations/keyed_projection.mbt:1052:21
+src/computations/agg_common.mbt:3427	precompute_entity_atoms	src/computations/scoped_sequence.mbt:1860	record_matches_bool_exp_in_tx	priv	fn	src/computations/scoped_sequence.mbt:1915:15
+src/computations/agg_common.mbt:3455	precompute_join_nested_atoms	src/computations/agg_common.mbt:4190	compute_agg_full_summary	priv	fn	src/computations/agg_common.mbt:4659:40
+src/computations/agg_common.mbt:3455	precompute_join_nested_atoms	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1468:13
+src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	src/computations/agg_common.mbt:4190	compute_agg_full_summary	priv	fn	src/computations/agg_common.mbt:4478:32
+src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	src/computations/deps_common.mbt:1437	filter_relation_records_in_tx	priv	fn	src/computations/deps_common.mbt:1480:17
+src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1679:13
+src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	src/computations/keyed_projection.mbt:946	kp_load_single_matching_source_record	priv	fn	src/computations/keyed_projection.mbt:989:19
+src/computations/agg_common.mbt:3492	precompute_unbound_relation_nested_atoms	src/computations/scoped_sequence.mbt:1860	record_matches_bool_exp_in_tx	priv	fn	src/computations/scoped_sequence.mbt:1882:15
+src/computations/agg_common.mbt:4825	compute_agg_decimal_full	src/computations/average.mbt:291	impl @runtime.ComputationHandle for AverageHandle :: compute_full	pub	impl-method	src/computations/average.mbt:310:27
+src/computations/agg_common.mbt:4825	compute_agg_decimal_full	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:59:27
+src/computations/agg_common.mbt:4857	compute_agg_full	src/computations/average.mbt:291	impl @runtime.ComputationHandle for AverageHandle :: compute_full	pub	impl-method	src/computations/average.mbt:337:26
+src/computations/agg_common.mbt:4857	compute_agg_full	src/computations/count.mbt:208	impl @runtime.ComputationHandle for CountHandle :: compute_full	pub	impl-method	src/computations/count.mbt:224:23
+src/computations/agg_common.mbt:4857	compute_agg_full	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:109:26
+src/computations/agg_common.mbt:4857	compute_agg_full	src/computations/summation.mbt:24	execute_sum_full	priv	fn	src/computations/summation.mbt:85:26
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:494:9
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/count.mbt:240	impl @runtime.ComputationHandle for CountHandle :: compute_incremental	pub	impl-method	src/computations/count.mbt:264:11
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/count.mbt:240	impl @runtime.ComputationHandle for CountHandle :: compute_incremental	pub	impl-method	src/computations/count.mbt:319:5
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:373:15
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:442:9
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:508:15
+src/computations/agg_common.mbt:5547	compute_agg_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:564:9
+src/computations/agg_common.mbt:5601	compute_agg_decimal_delta	src/computations/average.mbt:364	impl @runtime.ComputationHandle for AverageHandle :: compute_incremental	pub	impl-method	src/computations/average.mbt:422:9
+src/computations/agg_common.mbt:5601	compute_agg_decimal_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:179:11
+src/computations/agg_common.mbt:5601	compute_agg_decimal_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:244:15
+src/computations/agg_common.mbt:5601	compute_agg_decimal_delta	src/computations/summation.mbt:132	execute_sum_incremental	priv	fn	src/computations/summation.mbt:311:9
+src/computations/bool_agg.mbt:29	compute_bool_agg_full	src/computations/bool_agg.mbt:436	impl @runtime.ComputationHandle for EveryHandle :: compute_full	pub	impl-method	src/computations/bool_agg.mbt:452:16
+src/computations/bool_agg.mbt:29	compute_bool_agg_full	src/computations/bool_agg.mbt:700	impl @runtime.ComputationHandle for AnyHandle :: compute_full	pub	impl-method	src/computations/bool_agg.mbt:716:16
+src/computations/extremum.mbt:1105	ExtremumCore::resolve_target_ids	src/computations/extremum.mbt:2322	impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids	pub	impl-method	src/computations/extremum.mbt:2327:13
+src/computations/extremum.mbt:1105	ExtremumCore::resolve_target_ids	src/computations/extremum.mbt:2469	impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids	pub	impl-method	src/computations/extremum.mbt:2474:13
+src/computations/extremum.mbt:1105	ExtremumCore::resolve_target_ids	src/computations/extremum.mbt:2619	impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids	pub	impl-method	src/computations/extremum.mbt:2624:13
+src/computations/extremum.mbt:1755	ExtremumCore::compute_full	src/computations/extremum.mbt:2331	impl @runtime.ComputationHandle for MinHandle :: compute_full	pub	impl-method	src/computations/extremum.mbt:2336:13
+src/computations/extremum.mbt:1755	ExtremumCore::compute_full	src/computations/extremum.mbt:2478	impl @runtime.ComputationHandle for MaxHandle :: compute_full	pub	impl-method	src/computations/extremum.mbt:2483:13
+src/computations/extremum.mbt:1755	ExtremumCore::compute_full	src/computations/extremum.mbt:2628	impl @runtime.ComputationHandle for LatestByHandle :: compute_full	pub	impl-method	src/computations/extremum.mbt:2633:13
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:1958:12
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2003:12
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2073:12
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2146:14
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2154:20
+src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2192:28
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1755	ExtremumCore::compute_full	priv	fn	src/computations/extremum.mbt:1773:7
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1755	ExtremumCore::compute_full	priv	fn	src/computations/extremum.mbt:1777:7
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1811:11
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1831:17
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1838:17
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1847:15
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1858:15
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1875:17
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1789	ExtremumCore::apply_candidate_transition	priv	fn	src/computations/extremum.mbt:1882:17
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2013:11
+src/computations/extremum.mbt:557	write_winner_state	src/computations/extremum.mbt:1894	ExtremumCore::compute_incremental	priv	fn	src/computations/extremum.mbt:2017:11
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	priv	fn	src/computations/keyed_projection.mbt:1277:33
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:1833	KeyedProjectionHandle::resolve_surviving_relation_winner	priv	fn	src/computations/keyed_projection.mbt:1866:33
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2068:25
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2134:25
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2225:27
+src/computations/keyed_projection.mbt:1117	KeyedProjectionHandle::resolve_deps_lazy	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2345:27
+src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2087:14
+src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2250:10
+src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2095:18
+src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2274:10
+src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2152:14
+src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2368:10
+src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2160:18
+src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2391:10
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2103:5
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2168:5
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2292:7
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2408:7
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2583:11
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2595:9
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2756:11
+src/computations/keyed_projection.mbt:328	kp_write_source_keys	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2768:9
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1339:11
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1371:11
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1426:11
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1302	KeyedProjectionHandle::upsert_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1438:11
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1517:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1455	KeyedProjectionHandle::withdraw_entity_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1544:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1923:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1890	KeyedProjectionHandle::upsert_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:1946:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:2002:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:1961	KeyedProjectionHandle::withdraw_relation_key_for_source	priv	fn	src/computations/keyed_projection.mbt:2026:7
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2533:5
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2563:9
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2723:5
+src/computations/keyed_projection.mbt:359	kp_write_key_state	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2737:9
+src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	src/computations/real_time.mbt:398	impl @runtime.ComputationHandle for RealTimeHandle :: compute_full	pub	impl-method	src/computations/real_time.mbt:403:18
+src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	src/computations/real_time.mbt:409	impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental	pub	impl-method	src/computations/real_time.mbt:425:20
+src/computations/real_time.mbt:70	bump_timer_generation_in_tx	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:188:17
+src/computations/real_time.mbt:70	bump_timer_generation_in_tx	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:193:19
+src/computations/record_state_machine.mbt:309	RecordStateMachineHandle::resolve_targets_for_event_cached	src/computations/record_state_machine.mbt:676	impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids	pub	impl-method	src/computations/record_state_machine.mbt:681:26
+src/computations/record_state_machine.mbt:309	RecordStateMachineHandle::resolve_targets_for_event_cached	src/computations/record_state_machine.mbt:946	impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event	pub	impl-method	src/computations/record_state_machine.mbt:961:26
+src/computations/scoped_sequence.mbt:2103	allocate_steps_in_tx_for_spec	src/computations/scoped_sequence.mbt:2209	allocate_reserved_range_in_tx	priv	fn	src/computations/scoped_sequence.mbt:2216:30
+src/computations/scoped_sequence.mbt:2103	allocate_steps_in_tx_for_spec	src/computations/scoped_sequence.mbt:2246	ScopedSequenceHandle::allocate_next_in_tx	priv	fn	src/computations/scoped_sequence.mbt:2251:27
+src/computations/scoped_sequence.mbt:2582	ScopedSequenceHandle::matches_spec_for_event	src/computations/scoped_sequence.mbt:2616	impl @runtime.ComputationHandle for ScopedSequenceHandle :: apply_event	pub	impl-method	src/computations/scoped_sequence.mbt:2653:16
+src/computations/state_machine.mbt:53	write_persisted_sm_state	src/computations/state_machine.mbt:496	impl @runtime.ComputationHandle for StateMachineHandle :: compute_full	pub	impl-method	src/computations/state_machine.mbt:520:11
+src/computations/state_machine.mbt:53	write_persisted_sm_state	src/computations/state_machine.mbt:496	impl @runtime.ComputationHandle for StateMachineHandle :: compute_full	pub	impl-method	src/computations/state_machine.mbt:539:7
+src/computations/state_machine.mbt:53	write_persisted_sm_state	src/computations/state_machine.mbt:559	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	pub	impl-method	src/computations/state_machine.mbt:674:7
+src/computations/state_machine.mbt:53	write_persisted_sm_state	src/computations/state_machine.mbt:559	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	pub	impl-method	src/computations/state_machine.mbt:696:7
+src/computations/summation.mbt:132	execute_sum_incremental	src/computations/summation.mbt:1331	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental	pub	impl-method	src/computations/summation.mbt:1340:3
+src/computations/summation.mbt:132	execute_sum_incremental	src/computations/summation.mbt:915	impl @runtime.ComputationHandle for SummationHandle :: compute_incremental	pub	impl-method	src/computations/summation.mbt:924:3
+src/computations/summation.mbt:24	execute_sum_full	src/computations/summation.mbt:1305	impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_full	pub	impl-method	src/computations/summation.mbt:1312:3
+src/computations/summation.mbt:24	execute_sum_full	src/computations/summation.mbt:889	impl @runtime.ComputationHandle for SummationHandle :: compute_full	pub	impl-method	src/computations/summation.mbt:896:3
+src/computations/trace_and_callbacks.mbt:764	ComputationCallbacks::get_state_target	src/computations/record_state_machine.mbt:233	RecordStateMachineHandle::extract_transfer_targets	priv	fn	src/computations/record_state_machine.mbt:243:21
+src/computations/trace_and_callbacks.mbt:764	ComputationCallbacks::get_state_target	src/computations/state_machine.mbt:117	StateMachineHandle::extract_transfer_targets	priv	fn	src/computations/state_machine.mbt:127:21
+src/computations/trace_and_callbacks.mbt:774	ComputationCallbacks::get_state_mutation	src/computations/state_machine.mbt:183	StateMachineHandle::require_state_mutation	priv	fn	src/computations/state_machine.mbt:189:17
+src/computations/trace_and_callbacks.mbt:788	ComputationCallbacks::get_record_state_patch	src/computations/record_state_machine.mbt:946	impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event	pub	impl-method	src/computations/record_state_machine.mbt:1202:21
+src/computations/trace_and_callbacks.mbt:800	ComputationCallbacks::get_transform_data	src/computations/transform.mbt:294	TransformHandle::require_data_fn	priv	fn	src/computations/transform.mbt:299:17
+src/computations/trace_and_callbacks.mbt:810	ComputationCallbacks::get_transform_property	src/computations/transform.mbt:321	TransformHandle::require_property_fn	priv	fn	src/computations/transform.mbt:326:17
+src/computations/trace_and_callbacks.mbt:820	ComputationCallbacks::get_transform_event	src/computations/transform.mbt:345	TransformHandle::require_event_fn	priv	fn	src/computations/transform.mbt:350:17
+src/computations/trace_and_callbacks.mbt:830	ComputationCallbacks::get_transform_event_property	src/computations/transform.mbt:372	TransformHandle::require_event_property_fn	priv	fn	src/computations/transform.mbt:377:17
+src/computations/trace_and_callbacks.mbt:844	ComputationCallbacks::get_transform_event_target	src/computations/transform.mbt:958	impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	pub	impl-method	src/computations/transform.mbt:987:25
+src/computations/trace_and_callbacks.mbt:854	ComputationCallbacks::get_keyed_projection	src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	priv	fn	src/computations/keyed_projection.mbt:473:17
+src/computations/trace_and_callbacks.mbt:868	ComputationCallbacks::get_realtime_value	src/computations/real_time.mbt:85	RealTimeHandle::require_value_fn	priv	fn	src/computations/real_time.mbt:90:17
+src/computations/trace_and_callbacks.mbt:880	ComputationCallbacks::get_realtime_next	src/computations/real_time.mbt:109	RealTimeHandle::resolve_next_fn	priv	fn	src/computations/real_time.mbt:117:21
+src/computations/trace_and_callbacks.mbt:892	ComputationCallbacks::get_dictionary_compute	src/computations/real_dictionary.mbt:99	RealDictionaryHandle::require_compute_fn	priv	fn	src/computations/real_dictionary.mbt:104:17
+src/computations/trace_and_callbacks.mbt:902	ComputationCallbacks::get_dictionary_incremental	src/computations/real_dictionary.mbt:123	RealDictionaryHandle::lookup_incremental_fn	priv	fn	src/computations/real_dictionary.mbt:127:22
+src/computations/trace_and_callbacks.mbt:924	ComputationCallbacks::get_custom_handlers	src/computations/custom.mbt:73	CustomHandle::lookup_handlers	priv	fn	src/computations/custom.mbt:77:22
+src/computations/transform.mbt:188	write_tf_source_index	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1055:11
+src/computations/transform.mbt:188	write_tf_source_index	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1103:11
+src/computations/transform.mbt:188	write_tf_source_index	src/computations/transform.mbt:201	update_tf_source_index_entry	priv	fn	src/computations/transform.mbt:210:7
+src/computations/transform.mbt:188	write_tf_source_index	src/computations/transform.mbt:201	update_tf_source_index_entry	priv	fn	src/computations/transform.mbt:219:5
+src/computations/transform.mbt:235	write_tf_entity_entries	src/computations/transform.mbt:406	TransformHandle::align_entity_source	priv	fn	src/computations/transform.mbt:485:3
+src/computations/transform.mbt:260	write_tf_relation_entries	src/computations/transform.mbt:506	TransformHandle::align_relation_source	priv	fn	src/computations/transform.mbt:683:3
+src/migration/column_promotion.mbt:1470	apply_postgres_table_evolution_in_tx	src/migration/column_promotion.mbt:1655	execute_postgres_table_evolution_with_op_log	priv	fn	src/migration/column_promotion.mbt:1675:7
+src/migration/column_promotion.mbt:1470	apply_postgres_table_evolution_in_tx	src/migration/column_promotion.mbt:1740	apply_table_evolutions_in_tx	priv	fn	src/migration/column_promotion.mbt:1767:9
+src/migration/column_promotion.mbt:1694	apply_table_evolutions_with_op_log	src/migration/ddl_executor.mbt:1273	apply_pre_recompute_ddl_with_op_log	priv	fn	src/migration/ddl_executor.mbt:1569:3
+src/migration/column_promotion.mbt:1740	apply_table_evolutions_in_tx	src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	priv	fn	src/migration/destructive_audit.mbt:521:9
+src/migration/column_promotion.mbt:569	compile_declared_check_ddls_for_table	src/migration/column_promotion.mbt:1366	execute_sqlite_table_evolution_with_op_log	priv	fn	src/migration/column_promotion.mbt:1377:18
+src/migration/column_promotion.mbt:569	compile_declared_check_ddls_for_table	src/migration/column_promotion.mbt:1655	execute_postgres_table_evolution_with_op_log	priv	fn	src/migration/column_promotion.mbt:1665:18
+src/migration/column_promotion.mbt:569	compile_declared_check_ddls_for_table	src/migration/column_promotion.mbt:634	collect_already_promoted_tables	priv	fn	src/migration/column_promotion.mbt:691:20
+src/migration/ddl_executor.mbt:1653	apply_pre_recompute_ddl_in_tx	src/migration/destructive_audit.mbt:452	simulate_cascade_deletion_scope_inner	priv	fn	src/migration/destructive_audit.mbt:515:9
+src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:549:9
+src/migration/recompute_executor.mbt:1330	assert_computation_takeover_in_tx	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	priv	fn	src/migration/migrate.mbt:888:11
+src/migration/recompute_executor.mbt:1750	clear_computation_internal_cache_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1583:15
+src/migration/recompute_executor.mbt:1750	clear_computation_internal_cache_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1647:19
+src/migration/recompute_executor.mbt:1750	clear_computation_internal_cache_in_tx	src/migration/recompute_executor.mbt:2124	validate_and_sync_takeover_preserve_existing_in_tx	priv	fn	src/migration/recompute_executor.mbt:2414:3
+src/migration/recompute_executor.mbt:1750	clear_computation_internal_cache_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4040:5
+src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1653:22
+src/migration/set_backfill.mbt:3056	try_recompute_computation_set_sql_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:4129:13
+src/migration/setup_acceptance.mbt:897	find_catalog_superset_violations	src/migration/setup_acceptance.mbt:1061	MigrationEngine::create_migration_baseline	pub	fn	src/migration/setup_acceptance.mbt:1067:28
+src/migration/setup_acceptance.mbt:897	find_catalog_superset_violations	src/migration/setup_acceptance.mbt:1156	MigrationEngine::setup	pub	fn	src/migration/setup_acceptance.mbt:1231:34
+src/migration/setup_acceptance.mbt:897	find_catalog_superset_violations	src/migration/setup_acceptance.mbt:1334	impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup	pub	impl-method	src/migration/setup_acceptance.mbt:1428:22
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1464:19
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/keyset_batch.mbt:497	run_batched_short_tx_phase2	priv	fn	src/migration/keyset_batch.mbt:1517:19
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/recompute_executor.mbt:3140	apply_event_rebuild_property_row_in_tx	priv	fn	src/migration/recompute_executor.mbt:3170:9
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3960:13
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/recompute_executor.mbt:3427	run_migration_recomputations_in_tx	priv	fn	src/migration/recompute_executor.mbt:3992:13
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:122:27
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:186:23
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:87	apply_state_graph_mapping_in_tx	priv	fn	src/migration/state_machine_migration.mbt:231:23
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	priv	fn	src/migration/state_machine_migration.mbt:320:17
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	priv	fn	src/migration/state_machine_migration.mbt:342:13
+src/migration/state_machine_migration.mbt:10	read_persisted_sm_state_in_tx	src/migration/state_machine_migration.mbt:253	assert_persisted_states_legal_in_tx	priv	fn	src/migration/state_machine_migration.mbt:359:13
+src/runtime/admission_snapshot.mbt:529	register_pending_point_lock	src/runtime/admission_snapshot.mbt:588	acquire_admission_snapshot	priv	fn	src/runtime/admission_snapshot.mbt:617:13
+src/runtime/admission_snapshot.mbt:529	register_pending_point_lock	src/runtime/admission_snapshot.mbt:588	acquire_admission_snapshot	priv	fn	src/runtime/admission_snapshot.mbt:653:13
+src/runtime/admission_snapshot.mbt:529	register_pending_point_lock	src/runtime/admission_snapshot.mbt:588	acquire_admission_snapshot	priv	fn	src/runtime/admission_snapshot.mbt:665:17
+src/runtime/audit.mbt:380	Controller::aggregate_audit_deltas	src/runtime/audit.mbt:525	Controller::run_transactional_audit_callbacks_in_tx	priv	fn	src/runtime/audit.mbt:545:21
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/compliance.mbt:1341	Controller::erase_subject_in_tx	priv	fn	src/runtime/compliance.mbt:2229:10
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3703:8
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/controller.mbt:4427	Controller::dispatch_event_source_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4652:16
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:91	TestWriter::create_facts_batch	pub	fn	src/runtime/test_writer.mbt:142:12
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:186	TestWriter::update_fact	pub	fn	src/runtime/test_writer.mbt:228:10
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:255	TestWriter::delete_fact	pub	fn	src/runtime/test_writer.mbt:288:10
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:303	TestWriter::create_relation	pub	fn	src/runtime/test_writer.mbt:336:12
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:368	TestWriter::update_relation	pub	fn	src/runtime/test_writer.mbt:400:12
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:431	TestWriter::delete_relation	pub	fn	src/runtime/test_writer.mbt:464:10
+src/runtime/controller.mbt:3185	Controller::run_phase1_hooks_and_propagate_once	src/runtime/test_writer.mbt:26	TestWriter::create_fact	pub	fn	src/runtime/test_writer.mbt:57:12
+src/runtime/controller.mbt:3372	Controller::execute_dispatch_attempt_in_tx	src/runtime/business_transaction.mbt:469	BusinessTransactionScope::dispatch	pub	fn	src/runtime/business_transaction.mbt:628:43
+src/runtime/controller.mbt:3372	Controller::execute_dispatch_attempt_in_tx	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4190:14
+src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	src/runtime/controller.mbt:4069	Controller::dispatch	pub	fn	src/runtime/controller.mbt:4075:8
+src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	src/runtime/post_commit.mbt:370	PostCommitContext::dispatch	pub	fn	src/runtime/post_commit.mbt:388:19
+src/runtime/protocol.mbt:548	ComputationContext::update_old_record_policy	src/runtime/protocol.mbt:1356	ComputationContext::update_owned_property	pub	fn	src/runtime/protocol.mbt:1390:32
+src/runtime/protocol.mbt:548	ComputationContext::update_old_record_policy	src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	priv	fn	src/runtime/scheduler.mbt:1512:35
+src/runtime/protocol.mbt:844	ComputationContext::own_state_key	src/runtime/protocol.mbt:859	ComputationContext::get_internal_state	pub	fn	src/runtime/protocol.mbt:864:20
+src/runtime/protocol.mbt:844	ComputationContext::own_state_key	src/runtime/protocol.mbt:876	ComputationContext::lock_internal_state	pub	fn	src/runtime/protocol.mbt:881:20
+src/runtime/protocol.mbt:844	ComputationContext::own_state_key	src/runtime/protocol.mbt:890	ComputationContext::set_internal_state	pub	fn	src/runtime/protocol.mbt:897:20
+src/runtime/protocol.mbt:844	ComputationContext::own_state_key	src/runtime/protocol.mbt:908	ComputationContext::atomic_compare_and_set_internal_state	pub	fn	src/runtime/protocol.mbt:916:20
+src/runtime/protocol.mbt:844	ComputationContext::own_state_key	src/runtime/protocol.mbt:933	ComputationContext::atomic_increment_internal_state	pub	fn	src/runtime/protocol.mbt:939:20
+src/runtime/read_query.mbt:1006	Controller::execute_get_query	src/runtime/controller.mbt:3232	Controller::execute_readonly_get_dispatch	priv	fn	src/runtime/controller.mbt:3275:21
+src/runtime/row_insert.mbt:184	resolve_insert_row	src/runtime/row_insert.mbt:121	upsert_entity_row_by_key_in_tx	priv	fn	src/runtime/row_insert.mbt:133:18
+src/runtime/row_insert.mbt:184	resolve_insert_row	src/runtime/row_insert.mbt:159	ensure_entity_row_by_key_in_tx	priv	fn	src/runtime/row_insert.mbt:168:18
+src/runtime/row_insert.mbt:184	resolve_insert_row	src/runtime/row_insert.mbt:41	insert_entity_row_in_tx	priv	fn	src/runtime/row_insert.mbt:49:13
+src/runtime/row_insert.mbt:184	resolve_insert_row	src/runtime/row_insert.mbt:84	insert_relation_link_in_tx	priv	fn	src/runtime/row_insert.mbt:94:18
+src/runtime/row_insert.mbt:212	resolve_insert_rows	src/runtime/row_insert.mbt:59	insert_entity_rows_in_tx	priv	fn	src/runtime/row_insert.mbt:67:18
+src/runtime/rsm_init.mbt:694	materialize_rsm_initial_fields	src/runtime/row_insert.mbt:184	resolve_insert_row	priv	fn	src/runtime/row_insert.mbt:201:3
+src/runtime/rsm_init.mbt:714	materialize_rsm_initial_fields_batch	src/runtime/row_insert.mbt:212	resolve_insert_rows	priv	fn	src/runtime/row_insert.mbt:225:3
+src/runtime/scheduler.mbt:1409	authorize_output_write	src/runtime/scheduler.mbt:1421	apply_record_patch_in_tx	priv	fn	src/runtime/scheduler.mbt:1440:3
+src/runtime/scheduler.mbt:1409	authorize_output_write	src/runtime/scheduler.mbt:1551	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1624:11
+src/storage/concurrency_primitives.mbt:114	ERStorage::compare_and_set_record_in_tx_inner	src/storage/concurrency_primitives.mbt:85	ERStorage::compare_and_set_record_in_tx	pub	fn	src/storage/concurrency_primitives.mbt:98:8
+src/storage/concurrency_primitives.mbt:1209	ERStorage::ensure_record_by_key_in_tx_inner	src/storage/concurrency_primitives.mbt:1192	ERStorage::ensure_record_by_key_in_tx	pub	fn	src/storage/concurrency_primitives.mbt:1201:8
+src/storage/concurrency_primitives.mbt:531	ERStorage::compare_and_set_relation_in_tx_inner	src/storage/concurrency_primitives.mbt:504	ERStorage::compare_and_set_relation_in_tx	pub	fn	src/storage/concurrency_primitives.mbt:516:8
+src/storage/concurrency_primitives.mbt:848	ERStorage::upsert_by_key_in_tx_inner	src/storage/concurrency_primitives.mbt:811	ERStorage::upsert_by_key_in_tx	pub	fn	src/storage/concurrency_primitives.mbt:821:8
+src/storage/er_storage.mbt:1009	ERStorage::create_batch_in_tx_with_ledger	src/storage/er_storage.mbt:981	ERStorage::create_batch_in_tx	pub	fn	src/storage/er_storage.mbt:989:8
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/concurrency_primitives.mbt:848	ERStorage::upsert_by_key_in_tx_inner	priv	fn	src/storage/concurrency_primitives.mbt:1168:22
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/er_storage.mbt:2769	ERStorage::update_in_tx	pub	fn	src/storage/er_storage.mbt:2779:8
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/er_storage.mbt:3237	ERStorage::delete_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:3774:26
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:4246:26
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:4523:12
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	priv	fn	src/storage/relation_writes.mbt:1145:24
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/relation_writes.mbt:1201	ERStorage::prune_existing_links_for_owner_in_tx	priv	fn	src/storage/relation_writes.mbt:1231:32
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/relation_writes.mbt:1201	ERStorage::prune_existing_links_for_owner_in_tx	priv	fn	src/storage/relation_writes.mbt:1270:24
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1750:20
+src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	src/storage/er_storage.mbt:4125	ERStorage::create_relation_in_tx	pub	fn	src/storage/er_storage.mbt:4135:8
+src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1536:20
+src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1854:26
+src/storage/er_storage.mbt:664	ERStorage::create_in_tx_with_ledger	src/storage/er_storage.mbt:1009	ERStorage::create_batch_in_tx_with_ledger	priv	fn	src/storage/er_storage.mbt:1052:14
+src/storage/er_storage.mbt:664	ERStorage::create_in_tx_with_ledger	src/storage/er_storage.mbt:644	ERStorage::create_in_tx	pub	fn	src/storage/er_storage.mbt:652:8
+src/storage/er_storage.mbt:664	ERStorage::create_in_tx_with_ledger	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1427:22
+src/storage/relation_writes.mbt:429	ERStorage::update_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:407	ERStorage::update_relation_in_tx	pub	fn	src/storage/relation_writes.mbt:416:8
+src/storage/relation_writes.mbt:429	ERStorage::update_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:751	ERStorage::update_relation_by_id_in_tx_with_ledger	priv	fn	src/storage/relation_writes.mbt:779:22
+src/computations/custom.mbt:73	CustomHandle::lookup_handlers	src/computations/custom.mbt:169	impl @runtime.ComputationHandle for CustomHandle :: plan_incremental	pub	impl-method	src/computations/custom.mbt:179:14
+src/computations/custom.mbt:73	CustomHandle::lookup_handlers	src/computations/custom.mbt:235	impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	pub	impl-method	src/computations/custom.mbt:262:40
+src/computations/custom.mbt:73	CustomHandle::lookup_handlers	src/computations/custom.mbt:83	CustomHandle::require_handlers	priv	fn	src/computations/custom.mbt:86:14
+src/computations/extremum.mbt:1271	ExtremumCore::fold_entity_rows_with_filter	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1365:14
+src/computations/extremum.mbt:1271	ExtremumCore::fold_entity_rows_with_filter	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1378:14
+src/computations/extremum.mbt:1271	ExtremumCore::fold_entity_rows_with_filter	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1413:20
+src/computations/extremum.mbt:1271	ExtremumCore::fold_entity_rows_with_filter	src/computations/extremum.mbt:1336	ExtremumCore::elect_winner_for_host	priv	fn	src/computations/extremum.mbt:1559:16
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:1244	KeyedProjectionHandle::resolve_surviving_entity_winner	priv	fn	src/computations/keyed_projection.mbt:1254:17
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:1833	KeyedProjectionHandle::resolve_surviving_relation_winner	priv	fn	src/computations/keyed_projection.mbt:1843:17
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2048	KeyedProjectionHandle::reconcile_source_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2067:23
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2114	KeyedProjectionHandle::reconcile_source_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2133:23
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2184	KeyedProjectionHandle::reconcile_sources_incremental_entity	priv	fn	src/computations/keyed_projection.mbt:2224:25
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2304	KeyedProjectionHandle::reconcile_sources_incremental_relation	priv	fn	src/computations/keyed_projection.mbt:2344:25
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2420	KeyedProjectionHandle::compute_full_entity	priv	fn	src/computations/keyed_projection.mbt:2425:17
+src/computations/keyed_projection.mbt:468	KeyedProjectionHandle::require_callback	src/computations/keyed_projection.mbt:2616	KeyedProjectionHandle::compute_full_relation	priv	fn	src/computations/keyed_projection.mbt:2621:17
+src/computations/real_dictionary.mbt:123	RealDictionaryHandle::lookup_incremental_fn	src/computations/real_dictionary.mbt:179	impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental	pub	impl-method	src/computations/real_dictionary.mbt:205:18
+src/computations/real_dictionary.mbt:123	RealDictionaryHandle::lookup_incremental_fn	src/computations/real_dictionary.mbt:245	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	pub	impl-method	src/computations/real_dictionary.mbt:252:14
+src/computations/real_dictionary.mbt:99	RealDictionaryHandle::require_compute_fn	src/computations/real_dictionary.mbt:225	impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	pub	impl-method	src/computations/real_dictionary.mbt:230:25
+src/computations/real_time.mbt:109	RealTimeHandle::resolve_next_fn	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:157:22
+src/computations/real_time.mbt:85	RealTimeHandle::require_value_fn	src/computations/real_time.mbt:151	RealTimeHandle::evaluate_and_persist	priv	fn	src/computations/real_time.mbt:156:23
+src/computations/scoped_sequence.mbt:2209	allocate_reserved_range_in_tx	src/computations/scoped_sequence.mbt:2267	ScopedSequenceHandle::reserve_sequence_range_in_tx	pub	fn	src/computations/scoped_sequence.mbt:2285:3
+src/computations/scoped_sequence.mbt:2209	allocate_reserved_range_in_tx	src/computations/scoped_sequence.mbt:2318	ScopedSequenceHandle::reserve_sequence_range	pub	fn	src/computations/scoped_sequence.mbt:2355:7
+src/computations/scoped_sequence.mbt:2209	allocate_reserved_range_in_tx	src/computations/scoped_sequence.mbt:2387	reserve_sequence_range	pub	fn	src/computations/scoped_sequence.mbt:2417:7
+src/computations/scoped_sequence.mbt:2246	ScopedSequenceHandle::allocate_next_in_tx	src/computations/scoped_sequence.mbt:2505	impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full	pub	impl-method	src/computations/scoped_sequence.mbt:2557:24
+src/computations/state_machine.mbt:117	StateMachineHandle::extract_transfer_targets	src/computations/state_machine.mbt:466	impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids	pub	impl-method	src/computations/state_machine.mbt:477:26
+src/computations/state_machine.mbt:117	StateMachineHandle::extract_transfer_targets	src/computations/state_machine.mbt:559	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	pub	impl-method	src/computations/state_machine.mbt:633:28
+src/computations/state_machine.mbt:183	StateMachineHandle::require_state_mutation	src/computations/state_machine.mbt:496	impl @runtime.ComputationHandle for StateMachineHandle :: compute_full	pub	impl-method	src/computations/state_machine.mbt:515:44
+src/computations/state_machine.mbt:183	StateMachineHandle::require_state_mutation	src/computations/state_machine.mbt:559	impl @runtime.ComputationHandle for StateMachineHandle :: apply_event	pub	impl-method	src/computations/state_machine.mbt:669:40
+src/computations/transform.mbt:201	update_tf_source_index_entry	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1191:11
+src/computations/transform.mbt:201	update_tf_source_index_entry	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1228:11
+src/computations/transform.mbt:294	TransformHandle::require_data_fn	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1016:30
+src/computations/transform.mbt:294	TransformHandle::require_data_fn	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1064:30
+src/computations/transform.mbt:294	TransformHandle::require_data_fn	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1163:30
+src/computations/transform.mbt:294	TransformHandle::require_data_fn	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1200:30
+src/computations/transform.mbt:321	TransformHandle::require_property_fn	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1112:30
+src/computations/transform.mbt:321	TransformHandle::require_property_fn	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1132:30
+src/computations/transform.mbt:321	TransformHandle::require_property_fn	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1237:30
+src/computations/transform.mbt:345	TransformHandle::require_event_fn	src/computations/transform.mbt:1269	impl @runtime.ComputationHandle for TransformHandle :: apply_event	pub	impl-method	src/computations/transform.mbt:1290:28
+src/computations/transform.mbt:345	TransformHandle::require_event_fn	src/computations/transform.mbt:1269	impl @runtime.ComputationHandle for TransformHandle :: apply_event	pub	impl-method	src/computations/transform.mbt:1317:28
+src/computations/transform.mbt:372	TransformHandle::require_event_property_fn	src/computations/transform.mbt:1269	impl @runtime.ComputationHandle for TransformHandle :: apply_event	pub	impl-method	src/computations/transform.mbt:1355:33
+src/computations/transform.mbt:406	TransformHandle::align_entity_source	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1033:28
+src/computations/transform.mbt:406	TransformHandle::align_entity_source	src/computations/transform.mbt:1002	impl @runtime.ComputationHandle for TransformHandle :: compute_full	pub	impl-method	src/computations/transform.mbt:1046:29
+src/computations/transform.mbt:406	TransformHandle::align_entity_source	src/computations/transform.mbt:1148	impl @runtime.ComputationHandle for TransformHandle :: compute_incremental	pub	impl-method	src/computations/transform.mbt:1186:27
+src/runtime/admission_snapshot.mbt:588	acquire_admission_snapshot	src/runtime/controller.mbt:3441	Controller::execute_dispatch_attempt_in_tx_inner	priv	fn	src/runtime/controller.mbt:3567:18
+src/runtime/controller.mbt:3232	Controller::execute_readonly_get_dispatch	src/runtime/business_transaction.mbt:469	BusinessTransactionScope::dispatch	pub	fn	src/runtime/business_transaction.mbt:535:40
+src/runtime/controller.mbt:3232	Controller::execute_readonly_get_dispatch	src/runtime/controller.mbt:4084	Controller::dispatch_with_post_commit_depth	priv	fn	src/runtime/controller.mbt:4127:27
+src/storage/er_storage.mbt:3237	ERStorage::delete_in_tx_with_ledger	src/storage/er_storage.mbt:3219	ERStorage::delete_in_tx	pub	fn	src/storage/er_storage.mbt:3227:8
+src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	src/storage/er_storage.mbt:4474	ERStorage::delete_relation_in_tx	pub	fn	src/storage/er_storage.mbt:4483:8
+src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	priv	fn	src/storage/relation_writes.mbt:1169:28
+src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	priv	fn	src/storage/relation_writes.mbt:1186:28
+src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	src/storage/relation_writes.mbt:1201	ERStorage::prune_existing_links_for_owner_in_tx	priv	fn	src/storage/relation_writes.mbt:1331:24
+src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1385:18
+src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1527:12
+src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1715:20
+src/storage/relation_writes.mbt:1112	ERStorage::unbind_exclusive_conflicts_for_link_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1845:18
+src/storage/relation_writes.mbt:1201	ERStorage::prune_existing_links_for_owner_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1820:31
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1399:37
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1460:26
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1472:34
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1494:28
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	priv	fn	src/storage/relation_writes.mbt:1506:36
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1553	ERStorage::create_with_relations_in_tx	pub	fn	src/storage/relation_writes.mbt:1571:10
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1729:39
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1783:32
+src/storage/relation_writes.mbt:1342	ERStorage::create_nested_node_in_tx	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1801:34
+src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	src/storage/relation_writes.mbt:1621	ERStorage::update_with_relations_in_tx	pub	fn	src/storage/relation_writes.mbt:1630:8
+src/storage/relation_writes.mbt:751	ERStorage::update_relation_by_id_in_tx_with_ledger	src/storage/relation_writes.mbt:1638	ERStorage::update_with_relations_in_tx_inner	priv	fn	src/storage/relation_writes.mbt:1831:28
+src/storage/relation_writes.mbt:751	ERStorage::update_relation_by_id_in_tx_with_ledger	src/storage/relation_writes.mbt:729	ERStorage::update_relation_by_id_in_tx	pub	fn	src/storage/relation_writes.mbt:738:8
+src/computations/custom.mbt:83	CustomHandle::require_handlers	src/computations/custom.mbt:235	impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	pub	impl-method	src/computations/custom.mbt:247:22
+src/computations/custom.mbt:83	CustomHandle::require_handlers	src/computations/custom.mbt:286	impl @runtime.ComputationHandle for CustomHandle :: compute_full	pub	impl-method	src/computations/custom.mbt:291:23
+src/computations/custom.mbt:83	CustomHandle::require_handlers	src/computations/custom.mbt:353	impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	pub	impl-method	src/computations/custom.mbt:364:23
+src/computations/custom.mbt:83	CustomHandle::require_handlers	src/computations/custom.mbt:409	impl @runtime.ComputationHandle for CustomHandle :: apply_event	pub	impl-method	src/computations/custom.mbt:420:23

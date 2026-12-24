@@ -1,0 +1,423 @@
+// Probes of batch A2b (cycle 55, lane D). Not part of the product; run in a clone only. The first part, a driver that
+// keeps every statement, is copied from evidence/cycle-55/lane-c-a4a-acceptor/probes/zz_c55q_test.mbt.txt.
+
+///|
+/// Forwards to `inner`, keeps every statement.
+priv struct ZdDriver {
+  inner : &@driver.DatabaseDriver
+  statements : Array[String]
+  transactions : Map[Int64, &@driver.TransactionConn]
+}
+
+///|
+priv struct ZdTx {
+  inner : &@driver.TransactionConn
+  owner : ZdDriver
+}
+
+///|
+fn ZdDriver::over(inner : &@driver.DatabaseDriver) -> ZdDriver {
+  {
+    inner,
+    statements: [],
+    transactions: Map([]),
+  }
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn query(self, sql, params) {
+  self.owner.statements.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn execute(self, sql, params) {
+  self.owner.statements.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for ZdTx with fn rollback_to_savepoint(self, name) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn query(self, sql, params) {
+  self.statements.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn execute(self, sql, params) {
+  self.statements.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let tx = self.inner.begin_transaction(isolation)
+  self.transactions.set(tx.tx_id(), tx)
+  ({ inner: tx, owner: self } : ZdTx)
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn commit(self, tx) {
+  self.inner.commit(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn rollback(self, tx) {
+  self.inner.rollback(self.transactions.get(tx.tx_id()).unwrap_or(tx))
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for ZdDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+
+///|
+fn zd_say(text : String) -> Unit {
+  println(text.split("\n").map(p => p.trim().to_owned()).join(" "))
+}
+
+///|
+/// What a statement does and to which table and columns; reads give nothing.
+fn zd_writes(log : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for sql in log {
+    if sql.contains("UPDATE \"") || sql.contains("DELETE FROM") || sql.contains("INSERT INTO") {
+      let line = sql.split("\n").map(p => p.to_owned()).join(" ")
+      if !out.contains(line) {
+        out.push(line)
+      }
+    }
+  }
+  out
+}
+
+///|
+async fn zd_dump(d : &@driver.DatabaseDriver, table : String) -> Array[String] {
+  let out : Array[String] = []
+  for row in d.query("SELECT * FROM \"" + table + "\" ORDER BY 1", []) {
+    out.push(@debug.to_string(row))
+  }
+  out
+}
+
+///|
+/// An application hook that hands its lent context and events of its own making to the engine.
+priv struct ZdForger {
+  engine : ExternalProcessEngine
+  mut on : Bool
+  mut returned : Int
+}
+
+///|
+impl @runtime.RuntimeHook for ZdForger with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZdForger with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZdForger with fn after_commit(_self, _o, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZdForger with fn on_async_scheduled(_self, _c, _i, _t, _h, _p) { () }
+
+///|
+fn zd_event(entity : String, id : String) -> @storage.RecordMutationEvent {
+  let fields : Map[String, @driver.SqlValue] = Map([
+    ("id", @driver.SqlValue::Text(id)),
+    ("stage", @driver.SqlValue::Text("queued_a")),
+    ("note", @driver.SqlValue::Text("forged")),
+    ("fence_a", @driver.SqlValue::Int(40L)),
+  ])
+  @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name=entity,
+    record_id=id,
+    record=Some(@storage.Record::new(fields~)),
+  )
+}
+
+///|
+impl @runtime.RuntimeHook for ZdForger with fn after_propagation_before_finalize(self, ctx, _events) {
+  if self.on {
+    self.on = false
+    let extra = @runtime.RuntimeHook::after_propagation_before_finalize(self.engine, ctx, [
+      zd_event("RbChainJob", "victim"),
+      zd_event("Other", "victim"),
+      zd_event("RbChainJob", "nobody"),
+    ])
+    self.returned = extra.length()
+  }
+  []
+}
+
+///|
+async test "zd1 external process hook: forged events, and a context that is not a hook's" {
+  let schema = build_rollback_chain_schema()
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let clock = @runtime.ManualClock::new(initial_ms=10000L)
+  let (ctrl, ep, _outbox, _triggers) = wire_rollback_chain_controller(schema, driver, clock)
+  let forger : ZdForger = { engine: ep, on: false, returned: -1, }
+  ctrl.register_hook(forger)
+  ctrl.setup()
+  let run = async fn(id : String) {
+    let _ = ctrl.dispatch(
+      "create_chain_ok",
+      @runtime.InteractionContext::new(payload=Map([("job_id", @driver.SqlValue::Text(id))])),
+    )
+  }
+  run("victim")
+  zd_say("zd1 before \{zd_dump(driver, "RbChainJob")}")
+  forger.on = true
+  run("other")
+  zd_say("zd1 after \{zd_dump(driver, "RbChainJob")}")
+  zd_say("zd1 events returned \{forger.returned}")
+  let cap = @kernel.Cap::mint()
+  for owner in ([None, Some({ id: "c", target: Entity("RbChainJob") })] : Array[@runtime.ComputationOwner?]) {
+    let r = try {
+      @driver.with_transaction(cap, driver, async fn(tx) raise Error {
+        let ctx = @runtime.ComputationContext::new(cap, storage=ctrl.storage(cap), tx~, now_ms=0L, active_owner=owner)
+        let _ = @runtime.RuntimeHook::after_propagation_before_finalize(ep, ctx, [zd_event("RbChainJob", "victim")])
+      })
+      "accepted"
+    } catch {
+      err => @debug.to_string(err)
+    }
+    zd_say("zd1 context of ComputationContext::new, owner \{owner is Some(_)}: \{r}")
+  }
+  driver.close()
+}
+
+///|
+fn zd_trigger_schema() -> @core.Schema raise Error {
+  let patch = v => [@core.FieldPatchSpec::new(property="done", expr=@core.FieldPatchExpr::Literal(Json::string(v)))]
+  let act = name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zd",
+      entities=[
+        @core.Entity::new("ZT", properties=[
+          @core.Property::int("due_a", nullable=true),
+          @core.Property::int("due_b", nullable=true),
+          @core.Property::string("done", nullable=true),
+          @core.Property::string("other", nullable=true),
+        ]),
+      ],
+      interactions=[act("zd_make"), act("zd_fire")],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(name="t_patch", host_entity="ZT", due_at_property="due_a", on_due_patches=patch("a")),
+        @core.ScheduledTriggerSpec::new(name="t_disp", host_entity="ZT", due_at_property="due_b", target_interaction=Some("zd_fire"), on_due_patches=patch("b")),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "zd2 the drain: every write statement of one run" {
+  let schema = zd_trigger_schema()
+  let log = ZdDriver::over(@driver.SqliteDriver::open_memory())
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let engine = ScheduledTriggerEngine::new(schema)
+  engine.attach(ctrl)
+  ctrl.setup()
+  ctrl.register_action("zd_make", async fn(a, ic) {
+    let _ = a.create_fact("ZT", ic.payload)
+  })
+  ctrl.register_action("zd_fire", (_a, _ic) => ())
+  let make = async fn(id : String, col : String) {
+    let _ = ctrl.dispatch(
+      "zd_make",
+      @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text(id)), (col, @driver.SqlValue::Int(2000L)), ("other", @driver.SqlValue::Text("o"))])),
+    )
+  }
+  make("h1", "due_a")
+  make("h2", "due_b")
+  make("h3", "due_a")
+  // A row whose declaration is not known, as a changed schema leaves it.
+  let _ = driver.execute("UPDATE \"_ScheduledTrigger_\" SET \"spec_name\" = 'gone' WHERE \"record_id\" = 'h3'", [])
+  log.statements.clear()
+  let out = engine.drain_due_triggers(ctrl, now_ms=Some(3000L))
+  for o in out {
+    zd_say("zd2 outcome \{@debug.to_string(o)}")
+  }
+  for w in zd_writes(log.statements) {
+    zd_say("zd2 write \{w}")
+  }
+  zd_say("zd2 hosts \{zd_dump(driver, "ZT")}")
+  driver.close()
+}
+
+///|
+/// `Job.mark` and `Job.late` are asynchronous.
+fn zd_async_schema() -> @core.Schema raise Error {
+  let binding = p => @core.ComputationBinding::new(
+    id=Some(p + "_declared"),
+    target=@core.BindingTarget::Property(record="Job", property=p),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=p + "_custom", async_config=Some(@core.AsyncConfig::new())),
+    ),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zd",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::string("mark", nullable=true),
+          @core.Property::string("late", nullable=true),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(name="zd_job", action=@core.Action::new("zd_job", kind=@core.ActionKind::Custom("custom"))),
+      ],
+      computation_bindings=[binding("mark"), binding("late")],
+    ),
+  ])
+}
+
+///|
+fn zd_def(
+  id : String,
+  property : String,
+  resolver : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?,
+) -> AsyncComputationDef {
+  AsyncComputationDef::new(
+    id,
+    @runtime.ComputationTarget::Property(entity="Job", property~),
+    data_dep_sources=["Job"],
+    resolve_target_ids=resolver,
+    skip_setup_init=Some(true),
+    compute=(_c, _h) => Skip,
+    async_return=(_c, _r, _a) => NoOp,
+  )
+}
+
+///|
+async test "zd3 the cleanup: its statements, and a definition registered in the callback" {
+  let schema = zd_async_schema()
+  let log = ZdDriver::over(@driver.SqliteDriver::open_memory())
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = AsyncComputationEngine::new()
+  engine.register(zd_def("mark_own", "mark", None))
+  engine.attach(ctrl)
+  ctrl.setup()
+  let mark = engine.task_table_name("mark_own")
+  let late = resolve_task_table_name(Property(entity="Job", property="late"), @core.AsyncConfig::new())
+  let _ = driver.execute("CREATE TABLE \"" + late + "\" AS SELECT * FROM \"" + mark + "\"", [])
+  for t in [mark, late] {
+    for s in ["applied", "skipped", "pending", "success"] {
+      let _ = driver.execute(
+        "INSERT INTO \"\{t}\" (\"id\", \"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES (NULL, '\{s}', '{}', 'k_\{s}', 'h')",
+        [],
+      )
+    }
+  }
+  log.statements.clear()
+  let reports = engine.cleanup_async_tasks(ctrl, on_tasks_deleted=Some(async fn(c) {
+    engine.register(zd_def("late_own", "late", None))
+    c.deleted_tasks.clear()
+  }))
+  zd_say("zd3 \{@debug.to_string(reports)}")
+  for w in zd_writes(log.statements) {
+    zd_say("zd3 write \{w}")
+  }
+  for t in [mark, late] {
+    zd_say("zd3 left in \{t}: \{driver.query("SELECT \"status\" FROM \"" + t + "\"", []).length()}")
+  }
+  log.statements.clear()
+  let _ = engine.list_tasks(driver, "mark_own")
+  let _ = engine.find_task(driver, "mark_own", 3L)
+  for s in log.statements {
+    zd_say("zd3 read \{s}")
+  }
+  let loose = AsyncComputationEngine::new()
+  loose.register(zd_def("mark_own", "mark", None))
+  let r = try { let _ = loose.list_tasks(driver, "mark_own"); "accepted" } catch { err => @debug.to_string(err) }
+  zd_say("zd3 never attached: \{r}")
+  driver.close()
+}
+
+///|
+async test "zd4 the id and the hosts of an asynchronous handle" {
+  let schema = zd_async_schema()
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let tries : Array[String] = []
+  let resolver = async fn(ctx : @runtime.ComputationContext, ev : @storage.RecordMutationEvent) -> Array[String] {
+    if ev.record_name == "Job" && ev.kind == @core.MutationEventKind::Create {
+      for p in ["name", "late", "mark"] {
+        let r = try {
+          ctx.update_owned_property("Job", "bystander", p, @driver.SqlValue::Text("w"), [])
+          "written"
+        } catch {
+          err => @debug.to_string(err)
+        }
+        tries.push(p + ": " + r)
+      }
+    }
+    ["bystander"]
+  }
+  let handle = AsyncComputationHandle::new({
+    ..zd_def("own_id", "mark", Some(resolver)),
+    compute: (_c, h) => SyncValue(@driver.SqlValue::Text("computed for " + h.unwrap_or("none"))),
+  })
+  ctrl.register_declared_computation(handle)
+  ctrl.register_custom_computation_factory("late_custom", (_id, _t, _s) => AsyncComputationHandle::new(zd_def("factory_id", "late", None)))
+  zd_say("zd4 its own id \{@runtime.ComputationHandle::id(handle)}, resolved \{ctrl.resolved_handles().map(h => h.id())}")
+  ctrl.setup()
+  let _ = driver.execute("INSERT INTO \"Job\" (\"id\") VALUES ('bystander')", [])
+  ctrl.register_action("zd_job", async fn(a, ic) { let _ = a.create_fact("Job", ic.payload) })
+  let _ = ctrl.dispatch("zd_job", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text("new")), ("name", @driver.SqlValue::Text("n"))])))
+  for t in tries {
+    zd_say("zd4 in the resolver, \{t}")
+  }
+  zd_say("zd4 hosts \{zd_dump(driver, "Job")}")
+  driver.close()
+}

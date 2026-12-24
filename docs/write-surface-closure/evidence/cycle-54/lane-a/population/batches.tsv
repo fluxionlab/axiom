@@ -1,0 +1,15 @@
+batch	wave	decided by	rows	judgements (estimate)	after	ids
+A0 rows of the first step, in place	1	read	0	5	-	
+A1 context write methods, where an owner is set	1	read	4	20	-	TR-159 TR-160 TR-161 TR-162
+A2 outbox, triggers, external processes, erasure	1	read	0	20	-	
+A3 B3 group	2	command	8	8	A1	AD-009 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 TR-072
+A4 the asynchronous engine, forwarding rows	2	read	0	18	A1 A2	
+A5 output variants, sources of handles	3	read	1	19	A1 A4	HX-117
+A6 the migration engine, stores and handles it gives out, setup hooks	3	read	6	17	A1	HX-001 HX-080 HX-081 HX-121 HX-123 HX-078
+A9 additions, first half	4	read	4	20	A1 A2 A4 A5	HX-142 HX-154 HX-155 HX-156
+A7 what gives out handles and factories; trait methods	4	read	6	18	A1 A2 A3 A5	SC-029 SC-030 HX-005 HX-074 HX-077 HX-084
+A10 additions, second half	5	read	10	20	A9	HX-169 HX-172 HX-177 HX-185 HX-186 HX-187 HX-188 HX-189 HX-190 HX-197
+A8 locked rows, in place	5	read	0	20	A1 A4 A6 A7	
+A11 locked rows no row of A8 rests on, in place	6	read	0	4	A8	
+A12 what gives out Controller and ManagedRuntime, additions and rows of cycle 55	6	read	9	4	A2 A4 A5 A7 A9 A10	HX-082 HX-083 HX-087 HX-205 HX-207 HX-208 HX-209 HX-210 HX-211
+# rows left 48, in batches 48, missing 0 ; judgements 193; problems 0

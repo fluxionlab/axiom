@@ -1,0 +1,96 @@
+acceptor probes on 4c084f2, --target native
+A53R relation on the base, property on the view: refused DuplicateDerivedOwner( target="property:Base.p", first_owner="binding(rv):p_owner", second_owner="relation:Lk", )
+A53R relation on an input, property on the merged entity: refused DuplicateDerivedOwner( target="property:Base.p", first_owner="binding(rv):p_owner", second_owner="relation:Lk", )
+A53R relation on an input, property on the other input: ACCEPTED
+A53R relation on the view, property on the base: refused DuplicateDerivedOwner( target="property:Base.p", first_owner="binding(rv):p_owner", second_owner="relation:Lk", )
+A53R key of a grouped host: refused DuplicateDerivedOwner( target="property:Base.p", first_owner="relation:Lk", second_owner="property:Base.p", )
+A53K plain relation: accepted
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K relation with a column: refused InvalidComputation( owner="Host.n", detail="key column 'Host.peer' is not one computation 'agg' can write", )
+A53K min own: accepted
+A53K min other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K max own: accepted
+A53K max other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K latest own: accepted
+A53K latest other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53 view/none sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view/none postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53M merged/none sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Other.p",
+A53M merged/none postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Other.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 view/computation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view/computation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53M merged/computation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Both.p",
+A53M merged/computation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Both.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 view/process sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view/process postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53M merged/process sqlite  : COMPILE REFUSED UnknownReference(
+A53M merged/process postgres: COMPILE REFUSED UnknownReference(
+A53 view/computation, plain relation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view/computation, plain relation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53M merged/computation, plain relation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Both.p",
+A53M merged/computation, plain relation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Both.p",
+A53 view_n1/none sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/none postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/computation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/computation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 view_n1/process sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/process postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/computation, plain relation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 view_n1/computation, plain relation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 merged/none sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 merged/none postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 merged/computation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 merged/computation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+A53 merged/process sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 merged/process postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 merged/computation, plain relation sqlite  : COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+A53 merged/computation, plain relation postgres: COMPILE REFUSED DuplicateDerivedOwner(
+  target="property:Base.p",
+  target="property:Base.p",
+  target="property:Base.p",
+Total tests: 7, passed: 7, failed: 0.

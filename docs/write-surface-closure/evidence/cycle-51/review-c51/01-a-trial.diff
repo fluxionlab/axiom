@@ -1,0 +1,240 @@
+diff --git a/src/computations/scoped_sequence.mbt b/src/computations/scoped_sequence.mbt
+index b901126..38b9890 100644
+--- a/src/computations/scoped_sequence.mbt
++++ b/src/computations/scoped_sequence.mbt
+@@ -1814,7 +1814,28 @@ fn normalize_scope_key_for_spec(
+ 
+ ///|
+ fn seq_counter_key(seq_name : String, canonical_scope_json : String) -> String {
+-  "__axiom_seq__:" + seq_name + ":" + canonical_scope_json
++  @runtime.internal_state_namespace("seq", seq_name) + canonical_scope_json
++}
++
++///|
++/// The target of the binding that declares `spec`; a specification the compiled
++/// schema does not declare names no counter.
++fn declared_sequence_target(
++  handle_id : String,
++  schema : @core.Schema,
++  spec : @core.ScopedSequenceSpec,
++) -> @runtime.ComputationTarget raise @runtime.RuntimeError {
++  for b in schema.resolved_bindings() {
++    if b.spec is @core.ComputationSpec::ScopedSequence(declared) &&
++      declared == spec &&
++      b.target is @core.BindingTarget::Property(record~, property~) {
++      return @runtime.ComputationTarget::Property(entity=record, property~)
++    }
++  }
++  raise @runtime.RuntimeError::ComputationFailed(
++    computation=handle_id,
++    message="ScopedSequence '" + spec.name + "' is not declared by the schema",
++  )
+ }
+ 
+ ///|
+@@ -2121,6 +2142,17 @@ async fn allocate_steps_in_tx_for_spec(
+         )
+       }
+     _ => {
++      if ctx.get_global_value(
++          "__axiom_seq__:" + spec.name + ":" + canonical_scope_json,
++        )
++        is Some(_) {
++        raise @runtime.RuntimeError::ComputationFailed(
++          computation=handle_id,
++          message="ScopedSequence '" +
++            spec.name +
++            "' has a counter persisted in the old key format; upgrade the database first",
++        )
++      }
+       let mut seed_before_first = spec.initial_value - spec.step
+       match spec.initialize_from {
+         Some(init) =>
+@@ -2303,6 +2335,11 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
+     scope_key,
+   )
+   let _ = validate_sequence_reserve_params(self.handle_id, self.spec, count)
++  let owner = declared_sequence_target(
++    self.handle_id,
++    storage.schema,
++    self.spec,
++  )
+   let max_attempts : Int32 = 6
+   let mut attempt : Int32 = 0
+   let mut last_err_msg = ""
+@@ -2325,6 +2362,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
+       storage~,
+       tx~,
+       now_ms=@driver.current_time_ms(),
++      active_owner=Some(owner),
+     )
+     let result_opt : ReservedSequenceRange? = Some(
+       allocate_reserved_range_in_tx(
+@@ -2404,6 +2442,9 @@ pub async fn reserve_sequence_range(
+         storage=controller.storage(@kernel.Cap::mint()),
+         tx~,
+         now_ms=controller.now_ms(),
++        active_owner=Some(
++          declared_sequence_target(handle_id, controller.schema, spec),
++        ),
+       )
+       allocate_reserved_range_in_tx(
+         handle_id, spec, ctx, canonical_scope_json, count,
+diff --git a/src/core/compile.mbt b/src/core/compile.mbt
+index 217b146..3b87357 100644
+--- a/src/core/compile.mbt
++++ b/src/core/compile.mbt
+@@ -2400,6 +2400,17 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
+     seen_binding_ids[b.id] = true
+   }
+ 
++  // One sequence name is one counter family, owned by one declaration.
++  let seen_sequence_names : Map[String, Bool] = Map([])
++  for b in schema.computation_bindings {
++    if b.spec is ScopedSequence(seq) {
++      if seen_sequence_names.contains(seq.name) {
++        raise SchemaError::DuplicateName(kind="ScopedSequence", name=seq.name)
++      }
++      seen_sequence_names[seq.name] = true
++    }
++  }
++
+   // 3a. ExternalProcessSpec: reserve all strictly exclusive `attempt_fence_property`
+   //     columns across the host and all expanded MergedEntity members first so
+   //     declaration order never allows cross-process or cross-merge co-ownership.
+diff --git a/src/migration/recompute_executor.mbt b/src/migration/recompute_executor.mbt
+index 4f9548d..54d7bd0 100644
+--- a/src/migration/recompute_executor.mbt
++++ b/src/migration/recompute_executor.mbt
+@@ -4986,7 +4986,19 @@ async fn seed_scoped_sequences_in_tx(
+         for scope_json in group_order {
+           let raw_max = group_max.get(scope_json).unwrap_or(floor_seed)
+           let seed_val = if raw_max < floor_seed { floor_seed } else { raw_max }
+-          let counter_key = "__axiom_seq__:" + seq_spec.name + ":" + scope_json
++          let counter_key = @runtime.internal_state_namespace("seq", seq_spec.name) +
++            scope_json
++          let old_counter = storage.get_global_value_in_tx(
++            tx,
++            "__axiom_seq__:" + seq_spec.name + ":" + scope_json,
++          ) catch {
++            err => raise MigrationError::Storage(err)
++          }
++          if old_counter is Some(_) {
++            raise MigrationError::InvalidApprovedDiff(
++              message="counter persisted in the old key format",
++            )
++          }
+           let final_val = match mode {
+             ScopedSequenceSeedMode::Replace => seed_val
+             ScopedSequenceSeedMode::Max => {
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 5ec4dcb..f69e842 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -24,6 +24,8 @@ pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_u
+ 
+ pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
+ 
++pub fn internal_state_namespace(String, String) -> String
++
+ pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
+ 
+ pub let max_post_commit_dispatch_depth : Int32
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 3a82c8c..f542da5 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -437,6 +437,9 @@ pub async fn ComputationContext::get_global_value(
+   self : ComputationContext,
+   key : String,
+ ) -> @driver.SqlValue? raise RuntimeError {
++  if key.has_prefix("__axiom_state__:") {
++    self.require_internal_state_key(key)
++  }
+   self.storage.get_global_value_in_tx(self.tx, key) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -532,13 +535,45 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
+ }
+ 
+ ///|
+-fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
+-  if !key.has_prefix("__axiom_") {
++/// The namespace of the state `family` keeps for `owner`: injective in
++/// (family, owner), and no namespace is a prefix of another.
++pub fn internal_state_namespace(family : String, owner : String) -> String {
++  "__axiom_state__:" + family + ":" + owner.length().to_string() + ":" + owner + ":"
++}
++
++///|
++fn ComputationContext::require_internal_state_key(
++  self : ComputationContext,
++  key : String,
++) -> Unit raise RuntimeError {
++  let refuse = fn() -> Unit raise RuntimeError {
+     raise RuntimeError::DerivedFieldWriteForbidden(
+       entity=real_dictionary_table_name,
+       field=key,
+     )
+   }
++  if !key.has_prefix("__axiom_") {
++    refuse()
++  }
++  if key.has_prefix("__axiom_seq__") {
++    refuse()
++  }
++  if key.has_prefix("__axiom_state__:seq:") {
++    let mut allowed = false
++    if self.active_owner is Some(owner) {
++      let target_key = owner.source_key()
++      for b in self.storage.schema.resolved_bindings() {
++        if b.spec is @core.ComputationSpec::ScopedSequence(seq) &&
++          b.target.canonical_key() == target_key &&
++          key.has_prefix(internal_state_namespace("seq", seq.name)) {
++          allowed = true
++        }
++      }
++    }
++    if !allowed {
++      refuse()
++    }
++  }
+ }
+ 
+ ///|
+@@ -550,7 +585,7 @@ pub async fn ComputationContext::lock_internal_state(
+   self : ComputationContext,
+   key : String,
+ ) -> @driver.SqlValue? raise RuntimeError {
+-  require_internal_state_key(key)
++  self.require_internal_state_key(key)
+   self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), self.tx, key) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -565,7 +600,7 @@ pub async fn ComputationContext::set_internal_state(
+   key : String,
+   value : @driver.SqlValue,
+ ) -> Unit raise RuntimeError {
+-  require_internal_state_key(key)
++  self.require_internal_state_key(key)
+   self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -580,7 +615,7 @@ pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+   next : @driver.SqlValue,
+   default_value~ : @driver.SqlValue? = None,
+ ) -> Bool raise RuntimeError {
+-  require_internal_state_key(key)
++  self.require_internal_state_key(key)
+   self.storage.atomic_compare_and_set_global_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+@@ -600,7 +635,7 @@ pub async fn ComputationContext::atomic_increment_internal_state(
+   key : String,
+   delta : @driver.SqlValue,
+ ) -> @driver.SqlValue raise RuntimeError {
+-  require_internal_state_key(key)
++  self.require_internal_state_key(key)
+   self.storage.atomic_increment_global_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,

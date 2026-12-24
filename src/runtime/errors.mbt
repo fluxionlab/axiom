@@ -7,16 +7,13 @@ pub(all) enum IdempotencyErrorCode {
 }
 
 ///|
-/// Boundary error codes for `run_in_business_transaction` ownership and
-/// transaction path uniqueness.
+/// Boundary error codes for `run_in_business_transaction` ownership.
 #derive(Eq, Debug)
 pub(all) enum BusinessTransactionBoundaryCode {
-  NestedStorageTransaction
   Reentrant
   SavepointUnsupported
   Aborted
   TransactionsUnsupported
-  DispatchInNonBtTransaction
 }
 
 ///|
@@ -125,6 +122,15 @@ pub(all) suberror RuntimeError {
     code~ : BusinessTransactionBoundaryCode,
     business_transaction_name~ : String?,
     message~ : String,
+  )
+  /// An interaction was dispatched in a business transaction whose isolation (`actual`) is
+  /// lower than the one `Controller::dispatch` runs it at (`required`). Nothing was run and
+  /// nothing written. Open the transaction at `required`, or dispatch outside it.
+  InsufficientIsolation(
+    interaction~ : String,
+    required~ : @driver.IsolationLevel,
+    actual~ : @driver.IsolationLevel,
+    business_transaction_name~ : String,
   )
   PostCommitRerun(
     code~ : PostCommitRerunErrorCode,

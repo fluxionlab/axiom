@@ -483,8 +483,8 @@ async fn run_c3_z3_pure_legacy_sync_contract(
     prefix: "sync:",
   }
   controller.register_hook(hook)
-  controller.register_computation(count_handle)
-  controller.register_computation(mirror_handle)
+  controller.register_computation(@kernel.Cap::mint(), count_handle)
+  controller.register_computation(@kernel.Cap::mint(), mirror_handle)
 
   let side_effect_hits : Ref[Int32] = Ref(0)
   controller.register_record_mutation_side_effect(
@@ -533,20 +533,39 @@ async fn run_c3_z3_pure_legacy_sync_contract(
   )
 
   // Verify legacy Scheduler::initialize_all and Scheduler::propagate direct APIs remain unbroken.
-  let direct_sched = @runtime.Scheduler::new([count_handle, mirror_handle])
+  let direct_sched = @runtime.Scheduler::new(@kernel.Cap::mint(), [
+    count_handle, mirror_handle,
+  ])
   let created_direct_id = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
-      direct_sched.initialize_all(controller.storage, tx, 100L, [])
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      let created_direct = controller.storage.create_in_tx(
+      direct_sched.initialize_all(
+        @kernel.Cap::mint(),
+        controller.storage(@kernel.Cap::mint()),
         tx,
-        "LegacyNote",
-        Map([("body", @driver.SqlValue::Text("direct"))]),
-        emitted,
+        100L,
+        [],
       )
-      direct_sched.propagate(controller.storage, tx, 100L, emitted, [])
+      let emitted : Array[@storage.RecordMutationEvent] = []
+      let created_direct = controller
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "LegacyNote",
+          Map([("body", @driver.SqlValue::Text("direct"))]),
+          emitted,
+        )
+      direct_sched.propagate(
+        @kernel.Cap::mint(),
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        100L,
+        emitted,
+        [],
+      )
       created_direct.id().unwrap()
     },
   )
@@ -691,9 +710,9 @@ async fn run_c3_z3_coexistence_contract(
 
   // Register legacy hook & sync handles alongside AsyncComputationEngine
   controller.register_hook(hook)
-  controller.register_computation(sync_count)
-  controller.register_computation(sync_note_mirror)
-  controller.register_computation(downstream_badge)
+  controller.register_computation(@kernel.Cap::mint(), sync_count)
+  controller.register_computation(@kernel.Cap::mint(), sync_note_mirror)
+  controller.register_computation(@kernel.Cap::mint(), downstream_badge)
   engine.attach(controller)
 
   controller.register_action("createCompatItem", async fn(wctx, ictx) {
@@ -735,10 +754,13 @@ async fn run_c3_z3_coexistence_contract(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(hook.async_scheduled_calls, 2)
+  // Under the ids the schema declares, not the engine's names for them.
   assert_true(
-    hook.async_scheduled_comp_ids.contains("async:CompatItem.async_enriched"),
+    hook.async_scheduled_comp_ids.contains("CompatItem.async_enriched"),
   )
-  assert_true(hook.async_scheduled_comp_ids.contains("async:global.digest"))
+  assert_true(
+    hook.async_scheduled_comp_ids.contains("global:async_global_digest"),
+  )
 
   let prop_tasks = engine.list_tasks(driver, "async:CompatItem.async_enriched")
   let glob_tasks = engine.list_tasks(driver, "async:global.digest")
@@ -748,11 +770,13 @@ async fn run_c3_z3_coexistence_contract(
   // Updating unrelated_note triggers legacy sync_note_mirror WITHOUT invalidating
   // or duplicating the pending async task!
   let item_id = controller.find_records("CompatItem")[0].id().unwrap()
-  let _ = controller.update_fact(
-    "CompatItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(item_id)),
-    Map([("unrelated_note", @driver.SqlValue::Text("memo1"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CompatItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(item_id)),
+      Map([("unrelated_note", @driver.SqlValue::Text("memo1"))]),
+    )
   let after_note = controller
     .find_one(
       "CompatItem",
@@ -900,14 +924,12 @@ async fn run_c3_z3_multi_instance_isolation_and_guards(
   )
 
   // Interleave writes, worker completions, deliveries, and cleanup across A and B.
-  let doc_a = ctrl_a.create_fact(
-    "IsoDoc",
-    Map([("val", @driver.SqlValue::Text("only_a"))]),
-  )
-  let doc_b = ctrl_b.create_fact(
-    "IsoDoc",
-    Map([("val", @driver.SqlValue::Text("only_b"))]),
-  )
+  let doc_a = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("IsoDoc", Map([("val", @driver.SqlValue::Text("only_a"))]))
+  let doc_b = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("IsoDoc", Map([("val", @driver.SqlValue::Text("only_b"))]))
   let tasks_a = eng_a.list_tasks(drv_a, "shared:IsoDoc.out")
   let tasks_b = eng_b.list_tasks(drv_b, "shared:IsoDoc.out")
   assert_eq(tasks_a.length(), 1)

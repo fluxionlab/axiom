@@ -402,7 +402,7 @@ fn efe_harness(
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let emitted : Array[@storage.RecordMutationEvent] = []
           efe_fold_into(ctx, target, ev, emitted)
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }),
       ),
     )
@@ -411,14 +411,13 @@ fn efe_harness(
       _from,
       _to,
       ev,
-    ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
+    ) -> Unit raise @runtime.RuntimeError {
       let emitted : Array[@storage.RecordMutationEvent] = []
       match ev {
         // Initialization at setup carries no event and writes no record.
         None => ()
         Some(e) => efe_fold_into(ctx, target, e, emitted)
       }
-      emitted
     })
   }
   let ctrl = @runtime.Controller::new(
@@ -476,16 +475,20 @@ fn efe_ictx(uid : String, tag_id : String) -> @runtime.InteractionContext {
 ///|
 async fn efe_seed(ctrl : @runtime.Controller) -> Unit {
   for uid in ["u1", "u2"] {
-    let _ = ctrl.create_fact(
-      "User",
-      Map([("id", efe_text(uid)), ("name", efe_text(uid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([("id", efe_text(uid)), ("name", efe_text(uid))]),
+      )
   }
   for tid in ["t1", "t2"] {
-    let _ = ctrl.create_fact(
-      "Tag",
-      Map([("id", efe_text(tid)), ("label", efe_text(tid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Tag",
+        Map([("id", efe_text(tid)), ("label", efe_text(tid))]),
+      )
   }
 }
 
@@ -806,7 +809,7 @@ fn efe_engine() -> @async_computations.AsyncComputationEngine raise {
           _ => ()
         }
         let _ = rctx.comp_ctx.create_owned_entity("Doc", row, emitted)
-        @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+        @async_computations.AsyncReturnApplyResult::Mutations
       },
     ),
   )
@@ -983,14 +986,16 @@ async fn efe_view_run(
   ctrl.setup()
   efe_seed(ctrl)
   for uid in ["u1", "u2"] {
-    let _ = ctrl.create_fact(
-      "FactDoc",
-      Map([
-        ("title", efe_text(uid + "-doc")),
-        ("owner_id", efe_text(uid)),
-        ("email", efe_text(uid + "@example.test")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FactDoc",
+        Map([
+          ("title", efe_text(uid + "-doc")),
+          ("owner_id", efe_text(uid)),
+          ("email", efe_text(uid + "@example.test")),
+        ]),
+      )
   }
   assert_eq(efe_rows(ctrl, "View", false), efe_rows(ctrl, "FactDoc", false))
   assert_eq(efe_rows(ctrl, "ViewLink", true), efe_rows(ctrl, "FactDoc", false))

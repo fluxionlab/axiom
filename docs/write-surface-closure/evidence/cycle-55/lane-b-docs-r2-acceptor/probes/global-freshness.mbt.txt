@@ -1,0 +1,47 @@
+///|
+async test "glob" {
+  for fresh in [true, false] {
+    println("\n######## freshness rewritten: \{fresh}")
+    let db = copy_of("glob.db", "glob-\{fresh}.db")
+    println("undecided " + @debug.to_string(rewrite_keys(db, gschema("other_no"), Map([]), Map([]), timers=false)))
+    let _ = db.execute("ALTER TABLE \"_AsyncTask_Item_nb_area\" RENAME TO \"_AsyncTask_Item_area_nb\"", [])
+    if fresh { let _ = db.execute("UPDATE \"_AsyncTask_Item_area_nb\" SET \"freshness_key\" = 'Item.[area,nb]' WHERE \"freshness_key\" = 'Item.[nb,area]'", []) }
+    let (rt, _) = gapp("other_no", db)
+    rt.setup()
+    for x in [("AddItem", "i3"), ("AddOther", "o3")] { one(rt, x.0, x.1) }
+    gshow(db, "_AsyncTask_Item_area_nb")
+    rt.close()
+  }
+}
+
+///|
+async test "not renamed" {
+  println("\n######## not renamed, migrated")
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let db = upgrade("plain.db", schema(true), true, normal, rename=false)
+  dump(db, "x", true)
+  let (rt, engine) = shop(schema(true), db, clock)
+  call(rt, "SetDept", [("id", Text("d2")), ("name", Text("renamed"))])
+  println("tasks the engine sees: " + engine.list_tasks(db, "addr").length().to_string())
+  rt.close()
+}
+
+///|
+async test "two sequences of one name" {
+  println("\n######## the counter copied for the renamed sequence")
+  let db = copy_of("glob.db", "seq.db")
+  let _ = rewrite_keys(db, gschema("other_no"), Map([]), Map([]), timers=false)
+  let cols = db.query("SELECT name FROM pragma_table_info('_RealDictionary_')", []).map(r => show(r.get("name").unwrap()))
+  println("  columns " + cols.join(","))
+  let rest = cols.filter(c => c != "key").map(c => "\"" + c + "\"").join(",")
+  let scope = "[[\"g\",\"string\",\"a\"]]"
+  let _ = db.execute("INSERT INTO \"_RealDictionary_\" (\"key\"," + rest + ") SELECT ?," + rest + " FROM \"_RealDictionary_\" WHERE \"key\" = ?", [
+    Text(@storage.internal_state_key("other_no", SequenceCounter(scope_json=scope))), Text(@storage.internal_state_key("no", SequenceCounter(scope_json=scope))),
+  ])
+  let _ = db.execute("ALTER TABLE \"_AsyncTask_Item_nb_area\" RENAME TO \"_AsyncTask_Item_area_nb\"", [])
+  let (rt, _) = gapp("other_no", db)
+  rt.setup()
+  for x in [("AddItem", "i3"), ("AddOther", "o3")] { one(rt, x.0, x.1) }
+  gshow(db, "_AsyncTask_Item_area_nb")
+  rt.close()
+}

@@ -413,7 +413,7 @@ fn collect_structural_index_keys(
   storage : @storage.ERStorage,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
-  storage.table_map.entities.each(fn(_k, m) {
+  storage.table_map(@kernel.Cap::mint()).entities.each(fn(_k, m) {
     for pair in m.unique_indexes {
       let safe_name = ddl_bounded_index_name(
         storage.schema_dialect,
@@ -431,7 +431,7 @@ fn collect_structural_index_keys(
       out.set(m.table_name + "\u0000" + safe_name, true)
     }
   })
-  storage.table_map.relations.each(fn(_k, r) {
+  storage.table_map(@kernel.Cap::mint()).relations.each(fn(_k, r) {
     match r.layout {
       @storage.RelationLayout::JoinTable(table_name~, ..) => {
         let src_unique = r.cardinality == @core.Cardinality::OneToOne ||
@@ -462,7 +462,7 @@ fn collect_structural_index_keys(
       @storage.RelationLayout::InlineForeignKey(..) => ()
     }
   })
-  for mc in storage.table_map.managed_constraints() {
+  for mc in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
     if mc.object_type == @storage.ManagedConstraintObjectType::Index {
       out.set(mc.table_name + "\u0000" + mc.physical_name, true)
     }
@@ -519,7 +519,7 @@ fn find_managed_index_reconciliation_violations(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let violations : Array[SchemaSupersetViolation] = []
-  let declared_specs = storage.table_map.managed_indexes()
+  let declared_specs = storage.table_map(@kernel.Cap::mint()).managed_indexes()
   let declared_keys : Map[String, Bool] = Map([])
   let eff_ignore = ignore_unsupported_index_methods ||
     storage.ignore_unsupported_index_methods
@@ -566,7 +566,7 @@ fn find_managed_index_reconciliation_violations(
             )
           Some(actual_idx) => {
             let col_map = resolve_column_map_for_managed_index(
-              storage.table_map,
+              storage.table_map(@kernel.Cap::mint()),
               spec,
             )
             if !catalog_secondary_index_matches_spec(
@@ -601,12 +601,12 @@ fn find_managed_index_reconciliation_violations(
   // (extra non-unique secondary indexes remain allowed for N-1 rolling compatibility).
   let structural_keys = collect_structural_index_keys(storage)
   let declared_tables : Array[String] = []
-  storage.table_map.entities.each(fn(_k, m) {
+  storage.table_map(@kernel.Cap::mint()).entities.each(fn(_k, m) {
     if !declared_tables.contains(m.table_name) {
       declared_tables.push(m.table_name)
     }
   })
-  storage.table_map.relations.each(fn(_k, r) {
+  storage.table_map(@kernel.Cap::mint()).relations.each(fn(_k, r) {
     match r.layout {
       @storage.RelationLayout::JoinTable(table_name~, ..) =>
         if !declared_tables.contains(table_name) {
@@ -662,7 +662,9 @@ fn find_constraint_reconciliation_violations(
   catalog : DatabaseCatalog,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let violations : Array[SchemaSupersetViolation] = []
-  let declared_specs = storage.table_map.managed_constraints()
+  let declared_specs = storage
+    .table_map(@kernel.Cap::mint())
+    .managed_constraints()
   let declared_index_keys : Map[String, Bool] = Map([])
   let declared_check_keys : Map[String, Bool] = Map([])
 
@@ -704,7 +706,7 @@ fn find_constraint_reconciliation_violations(
                 )
               Some(actual_idx) => {
                 let col_map = resolve_column_map_for_constraint(
-                  storage.table_map,
+                  storage.table_map(@kernel.Cap::mint()),
                   spec,
                 )
                 if !catalog_index_matches_spec(
@@ -770,7 +772,7 @@ fn find_constraint_reconciliation_violations(
                 )
               Some(actual_chk) => {
                 let col_map = resolve_column_map_for_constraint(
-                  storage.table_map,
+                  storage.table_map(@kernel.Cap::mint()),
                   spec,
                 )
                 if !catalog_check_matches_spec(
@@ -806,12 +808,12 @@ fn find_constraint_reconciliation_violations(
 
   // Detect extra managed constraints installed on tables used by the declared model
   let declared_tables : Array[String] = []
-  storage.table_map.entities.each(fn(_k, m) {
+  storage.table_map(@kernel.Cap::mint()).entities.each(fn(_k, m) {
     if !declared_tables.contains(m.table_name) {
       declared_tables.push(m.table_name)
     }
   })
-  storage.table_map.relations.each(fn(_k, r) {
+  storage.table_map(@kernel.Cap::mint()).relations.each(fn(_k, r) {
     match r.layout {
       @storage.RelationLayout::JoinTable(table_name~, ..) =>
         if !declared_tables.contains(table_name) {
@@ -1060,10 +1062,11 @@ pub async fn MigrationEngine::create_migration_baseline(
   self : MigrationEngine,
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
+  require_distinct_async_task_tables(controller.schema)
   let declared = self.build_manifest(controller.schema)
   let catalog_violations = find_catalog_superset_violations(
-    controller.storage,
-    controller.driver(),
+    controller.storage(@kernel.Cap::mint()),
+    controller.driver(@kernel.Cap::mint()),
     declared,
     ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
@@ -1081,7 +1084,11 @@ pub async fn MigrationEngine::create_migration_baseline(
       ),
     )
   }
-  save_migration_manifest(controller.driver(), declared, controller.now_ms())
+  save_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+    declared,
+    controller.now_ms(),
+  )
   declared
 }
 
@@ -1127,10 +1134,14 @@ async fn MigrationEngine::run_install(
   }
   ensure_v2_port_system_tables(
     controller.schema,
-    controller.storage.schema_dialect,
-    controller.driver(),
+    controller.storage(@kernel.Cap::mint()).schema_dialect,
+    controller.driver(@kernel.Cap::mint()),
   )
-  save_migration_manifest(controller.driver(), declared, controller.now_ms())
+  save_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+    declared,
+    controller.now_ms(),
+  )
   {
     mode: None,
     installed: true,
@@ -1148,8 +1159,11 @@ pub async fn MigrationEngine::setup(
   options~ : SetupMigrationOptions = SetupMigrationOptions::default(),
 ) -> SetupOutcome raise MigrationError {
   let acceptance = resolve_setup_acceptance(options)
+  require_distinct_async_task_tables(controller.schema)
   let declared = self.build_manifest(controller.schema)
-  let existing_manifest = load_migration_manifest(controller.driver())
+  let existing_manifest = load_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+  )
 
   if options.install {
     match existing_manifest {
@@ -1178,7 +1192,9 @@ pub async fn MigrationEngine::setup(
   // Attach path
   match existing_manifest {
     None => {
-      let catalog = introspect_database_catalog(controller.driver())
+      let catalog = introspect_database_catalog(
+        controller.driver(@kernel.Cap::mint()),
+      )
       if has_existing_database_state(catalog) {
         raise MigrationError::MigrationBaseline(
           message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
@@ -1213,8 +1229,8 @@ pub async fn MigrationEngine::setup(
           if acceptance.require_schema_superset {
             let violations = find_model_superset_violations(declared, stored)
             let cat_violations = find_catalog_superset_violations(
-              controller.storage,
-              controller.driver(),
+              controller.storage(@kernel.Cap::mint()),
+              controller.driver(@kernel.Cap::mint()),
               declared,
               ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
             )
@@ -1238,9 +1254,11 @@ pub async fn MigrationEngine::setup(
           } else {
             // Even when require_schema_superset is false, attach-time constraint
             // reconciliation still runs to prevent silent write rejection by extra/drifted constraints.
-            let catalog = introspect_database_catalog(controller.driver())
+            let catalog = introspect_database_catalog(
+              controller.driver(@kernel.Cap::mint()),
+            )
             let constraint_violations = find_constraint_reconciliation_violations(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               catalog,
             )
             if constraint_violations.length() > 0 {

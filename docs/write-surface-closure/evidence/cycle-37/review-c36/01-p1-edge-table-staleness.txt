@@ -1,0 +1,39 @@
+$ python3 stale_check.py --at 0 evidence/cycle-6/derive/sink-encl.tsv 0a81e35
+0a81e35	rows=140	resolve=140	stale=0
+exit 0
+
+$ python3 stale_check.py --at 0 evidence/cycle-6/derive/sink-encl.tsv 36c619f
+36c619f	rows=140	resolve=65	stale=75
+  stale	src/async_computations/engine.mbt:585 mark_task_status_in_tx
+  stale	src/async_computations/engine.mbt:925 cleanup_single_task_table_in_tx
+  stale	src/async_computations/outbox.mbt:3099 ack_outbox
+  stale	src/async_computations/outbox.mbt:3311 fail_outbox
+  stale	src/async_computations/outbox.mbt:3560 reclaim_expired_leases
+exit 1
+
+$ python3 stale_check.py --at 0 evidence/cycle-6/derive/all-edges2.tsv 0a81e35
+0a81e35	rows=205	resolve=205	stale=0
+exit 0
+
+$ python3 stale_check.py --at 0 evidence/cycle-6/derive/all-edges2.tsv 36c619f
+36c619f	rows=205	resolve=118	stale=87
+  stale	src/async_computations/engine.mbt:585 mark_task_status_in_tx
+  stale	src/async_computations/engine.mbt:925 cleanup_single_task_table_in_tx
+  stale	src/async_computations/external_process.mbt:1966 settle_external_process
+  stale	src/async_computations/outbox.mbt:3099 ack_outbox
+  stale	src/async_computations/outbox.mbt:3311 fail_outbox
+exit 1
+
+$ python3 stale_check.py --at 2 evidence/cycle-6/derive/all-edges2.tsv 0a81e35
+0a81e35	rows=232	resolve=232	stale=0
+exit 0
+
+$ python3 stale_check.py --at 2 evidence/cycle-6/derive/all-edges2.tsv 36c619f
+36c619f	rows=232	resolve=156	stale=76
+  stale	src/async_computations/engine.mbt:1228 cleanup_async_tasks
+  stale	src/async_computations/engine.mbt:624 handle_async_return
+  stale	src/async_computations/engine.mbt:925 cleanup_single_task_table_in_tx
+  stale	src/async_computations/external_process.mbt:1945 settle_external_process
+  stale	src/async_computations/external_process.mbt:1966 settle_external_process
+exit 1
+

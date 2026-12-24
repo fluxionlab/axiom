@@ -1,0 +1,7 @@
+   15.2  unchanged source: PASSES, 0 failing of 5 in the 3 selected files
+   15.9  1 trees ready, 1 variants
+   28.4  caught AV4 the rows an admission snapshot locks are not reported [cycle-54/lane-b-step5-acceptor/variants/mine.json]: 3 failing of 5 (killers, 13s)
+            v21_related_record_lock_test.mbt:787 ("RelatedRecordLock functional parity, projection trimming, lock dedup, and secret redaction (SQLite + PostgreSQL)")
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL")
+            runtime/v212_record_guard_runtime_test.mbt:1294 ("RecordGuardSpec and Condition.status_hint full runtime matrix on SQLite and PostgreSQL")
+   28.4  done: 1 caught

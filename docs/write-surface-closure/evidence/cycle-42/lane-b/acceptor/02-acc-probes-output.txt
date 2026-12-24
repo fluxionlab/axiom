@@ -1,0 +1,54 @@
+# src/ of 4128fcc (git diff --quiet 2ffeee0 4128fcc -- src: exit=0)
+$ moon test --target native src/wsc_c42b_acc_probes_test.mbt
+A1-control sqlite task table: _AsyncTask_g_tk
+A1-control sqlite [register] accepted
+A1-control sqlite [setup] accepted
+A1-control sqlite [create Tk rows] accepted
+A1-control sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control sqlite removed=0
+A1-control sqlite [invalidate_unapplied_tasks(All)] accepted
+A1-control sqlite [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite task table: Tk
+A1 sqlite [register] accepted
+A1 sqlite [setup] accepted
+A1 sqlite [create Tk rows] accepted
+A1 sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite removed=2
+A1 sqlite [invalidate_unapplied_tasks(All)] accepted
+A1 sqlite [after] Tk rows: 1 ["t2/done"]
+A2 sqlite [control] accepted
+A2 sqlite [control] _Outbox_ rows: 0
+A2 sqlite [control] Ord rows in storage: 0
+A2 sqlite [forge] accepted
+A2 sqlite [forge] _Outbox_ rows: 1
+A2 sqlite [forge]   outbox topic=Some(Text("ord.pay")) record_id=Some(Text("forged-forge")) interaction=Some(Text("Pay"))
+A2 sqlite [forge] Ord rows in storage: 0
+A1-control postgres task table: _AsyncTask_g_tk
+A1-control postgres [register] accepted
+A1-control postgres [setup] accepted
+A2 postgres [control] accepted
+A2 postgres [control] _Outbox_ rows: 0
+A2 postgres [control] Ord rows in storage: 0
+A2 postgres [forge] accepted
+A2 postgres [forge] _Outbox_ rows: 1
+A2 postgres [forge]   outbox topic=Some(Text("ord.pay")) record_id=Some(Text("forged-forge")) interaction=Some(Text("Pay"))
+A2 postgres [forge] Ord rows in storage: 0
+A1-control postgres [create Tk rows] accepted
+A1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control postgres removed=0
+A1-control postgres [invalidate_unapplied_tasks(All)] accepted
+A1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 postgres task table: Tk
+A1 postgres [register] accepted
+A1 postgres [setup] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"freshness_key\" does not exist",
+  ),
+)
+A1 postgres [create Tk rows] accepted
+A1 postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 postgres removed=2
+A1 postgres [invalidate_unapplied_tasks(All)] accepted
+A1 postgres [after] Tk rows: 1 ["t2/done"]
+Total tests: 2, passed: 2, failed: 0.

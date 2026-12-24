@@ -1,0 +1,186 @@
+-- NONLIT src/async_computations/async_fuzz_test.mbt
+   prop-nonlit ('<nonlit:host_name>', 'output', 877, 'Some(\n        @core.ComputationSpec::Custom({\n          name')
+== HIT src/async_computations/async_lifecycle_test.mbt
+   whole Entity Recommendation @1291 Some(custom_async_spec("entity_recommendations")) | prop Recommendation.label @1296 Some(custom_async_spec("rec_label"))
+   whole Relation UserItem @1315 Some(custom_async_spec("relation_user_item_scores")) | prop UserItem.display_score @1324 Some(custom_async_spec("user_item_display_score"))
+-- NONLIT src/chained_external_process_test.mbt
+   prop-nonlit ('<nonlit:record=name,           properties=rsm.al>', '?', 488, 'binding')
+== HIT src/computations/scoped_sequence_contract_test.mbt
+   whole Entity SqReceipt @197 Some(
+      @core.ComputationSpec::Transform({
+        track | prop SqReceipt.receipt_no @201 Some(
+          @core.ComputationSpec::ScopedSequence(
+     
+== HIT src/computations/scoped_sequence_host_boundary_test.mbt
+   whole Entity R1TfEnt @380 Some(
+      @core.ComputationSpec::Transform({
+        track | prop R1TfEnt.tf_seq @385 Some(
+          @core.ComputationSpec::ScopedSequence(
+     
+   whole Relation R1TfRel @409 Some(
+      @core.ComputationSpec::Transform({
+        track | prop R1TfRel.tf_rel_seq @417 Some(
+          @core.ComputationSpec::ScopedSequence(
+     
+== HIT src/computations/state_machine_contract_test.mbt
+   whole Entity SmAlert @1465 Some(
+      @core.ComputationSpec::StateMachine(
+        @co | prop SmAlert.badge @1469 Some(
+          @core.ComputationSpec::StateMachine(
+       
+== HIT src/computations/transform_contract_test.mbt
+   whole Entity InvoiceLine @154 Some(
+      @core.ComputationSpec::Transform({
+        track | prop InvoiceLine.badge @160 Some(badge_sm)
+== HIT src/computations/v2_keyed_projection_contract_test.mbt
+   whole Entity(binding) KpDerivedItem @1076  | prop KpDerivedItem."vendor_name", @1098 binding
+-- NONLIT src/core/compile.mbt
+   whole-nonlit ('Entity(binding)', 'ename', 647, '')
+   whole-nonlit ('Entity(binding)', 'ename', 666, '')
+   whole-nonlit ('Relation(binding)', 'rname', 675, '')
+   whole-nonlit ('Entity(binding)', 'e', 2048, '')
+   whole-nonlit ('Relation(binding)', 'r', 2049, '')
+   whole-nonlit ('Entity(binding)', 'e', 3421, '')
+   whole-nonlit ('Relation(binding)', 'r', 3422, '')
+   whole-nonlit ('Entity(binding)', 'e.name', 3708, '')
+   whole-nonlit ('Relation(binding)', 'r.name', 3739, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 684, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 703, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 1439, 'binding')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 2009, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 2023, 'binding')
+   prop-nonlit ('<nonlit:..>', '?', 2050, 'binding')
+   prop-nonlit ('<nonlit:..>', '?', 2050, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 3423, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 3424, 'binding')
+   prop-nonlit ('<nonlit:record=e.name, property=p.name>', '?', 3721, 'binding')
+   prop-nonlit ('<nonlit:record=r.name, property=p.name>', '?', 3752, 'binding')
+== HIT src/core/compiler_passes_test.mbt
+   whole Entity(binding) Document @584  | prop Document."read_count", @293 binding
+   whole Entity(binding) Document @584  | prop Document."status", @378 binding
+   whole Entity(binding) Document @584  | prop Document."status", @608 binding
+-- NONLIT src/core/compiler_passes_test.mbt
+   whole-nonlit ('Entity(binding)', 'mirror_name', 1973, '')
+   prop-nonlit ('<nonlit:record=host_name,         property="item>', '?', 1819, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="min_>', '?', 1840, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="late>', '?', 1861, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="ref_>', '?', 1876, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="cust>', '?', 1896, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="wild>', '?', 1913, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,         property="m2m_>', '?', 1938, 'binding')
+   prop-nonlit ('<nonlit:record=host_name,           property="re>', '?', 1951, 'binding')
+-- NONLIT src/core/schema.mbt
+   whole-nonlit ('Entity(binding)', 'name', 419, '')
+   whole-nonlit ('Relation(binding)', 'name', 445, '')
+   whole-nonlit ('Entity(binding)', 'name', 469, '')
+   whole-nonlit ('Relation(binding)', 'name', 470, '')
+   whole-nonlit ('Entity(binding)', 'name', 1843, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 337, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 351, 'binding')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 513, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 523, 'binding')
+   prop-nonlit ('<nonlit:property~, ..>', '?', 622, 'binding')
+   prop-nonlit ('<nonlit:properties~, ..>', '?', 623, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 631, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 632, 'binding')
+-- NONLIT src/declaration_taboo_fuzz_test.mbt
+   whole-nonlit ('Entity', '"Tb" + tag + "TfKcd"', 1408, 'Some(\n            @axiom.ComputationSpec::Transform({\n      ')
+   whole-nonlit ('Entity', '"Tb" + tag + "TfKyd"', 1443, 'Some(\n            @axiom.ComputationSpec::Transform({\n      ')
+   whole-nonlit ('Entity(binding)', 'idx_ent.name', 2926, '')
+   whole-nonlit ('Entity(binding)', 'idx_ent.name', 2977, '')
+   whole-nonlit ('Entity(binding)', 'idx_name', 4988, '')
+   prop-nonlit ('<nonlit:"Tb" + tag + "IdComp">', 'cnt', 1060, 'Some(\n                @axiom.ComputationSpec::Count(\n       ')
+   prop-nonlit ('<nonlit:"Tb" + tag + "CdHost">', 'n', 1258, 'Some(\n              @axiom.ComputationSpec::Count(\n         ')
+   prop-nonlit ('<nonlit:"Tb" + tag + "SmInit">', 'phase', 1287, 'Some(\n              @axiom.ComputationSpec::StateMachine(\n  ')
+   prop-nonlit ('<nonlit:"Tb" + tag + "Dang">', 'bad_count', 1481, 'Some(\n              @axiom.ComputationSpec::Count(\n         ')
+   prop-nonlit ('<nonlit:post_name>', 'status', 1549, 'Some(status_sm)')
+   prop-nonlit ('<nonlit:post_name>', 'approval_count', 1550, 'Some(cyclic_cnt)')
+   prop-nonlit ('<nonlit:"Tb" + tag + "DoHost">', 'cnt', 1918, 'Some(\n              @axiom.ComputationSpec::Count(\n         ')
+   prop-nonlit ('<nonlit:"Tb" + tag + "EpSHost">', 'status', 2122, 'Some(\n              @axiom.ComputationSpec::StateMachine(\n  ')
+   prop-nonlit ('<nonlit:parent_name>', 'child_count', 4533, 'Some(\n              @axiom.ComputationSpec::Count(\n         ')
+   prop-nonlit ('<nonlit:parent_name>', 'total_score', 4544, 'Some(\n              @axiom.ComputationSpec::Summation({\n    ')
+   prop-nonlit ('<nonlit:parent_name>', 'status', 4557, 'Some(status_sm)')
+   prop-nonlit ('<nonlit:record=host.name,               property>', '?', 1933, 'binding')
+   prop-nonlit ('<nonlit:record=node.name, properties=[          >', '?', 1987, 'binding')
+   prop-nonlit ('<nonlit:record=node.name,               property>', '?', 1997, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,                 proper>', '?', 2040, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,               property>', '?', 2051, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,                 proper>', '?', 2087, 'binding')
+   prop-nonlit ('<nonlit:record=ea_name,               property=">', '?', 2174, 'binding')
+   prop-nonlit ('<nonlit:record=eb_name,               property=">', '?', 2197, 'binding')
+   prop-nonlit ('<nonlit:record=ws.name, property="cnt">', '?', 2738, 'binding')
+   prop-nonlit ('<nonlit:record=ws.name, property="cnt">', '?', 2784, 'binding')
+   prop-nonlit ('<nonlit:record=doc.name,             property="d>', '?', 2820, 'binding')
+   prop-nonlit ('<nonlit:record=doc.name, properties=[           >', '?', 2873, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3017, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3057, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3120, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3164, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,                       >', '?', 3569, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,                       >', '?', 3636, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,                       >', '?', 3720, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3768, 'binding')
+   prop-nonlit ('<nonlit:record=host.name,             property=">', '?', 3842, 'binding')
+   prop-nonlit ('<nonlit:record=job_name,                   prope>', '?', 4228, 'binding')
+   prop-nonlit ('<nonlit:record=ws_name,                 property>', '?', 4738, 'binding')
+   prop-nonlit ('<nonlit:record=doc_name, properties=[           >', '?', 4966, 'binding')
+-- NONLIT src/insert_time_rsm_initial_state_test.mbt
+   prop-nonlit ('<nonlit:record~, properties=[       "status", "v>', '?', 142, 'binding')
+-- NONLIT src/migration/ddl_executor.mbt
+   whole-nonlit ('Entity(binding)', 'name', 742, '')
+   whole-nonlit ('Relation(binding)', 'name', 744, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 746, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 748, 'binding')
+-- NONLIT src/migration/manifest.mbt
+   whole-nonlit ('Entity(binding)', 'name', 3135, '')
+   whole-nonlit ('Relation(binding)', 'name', 3139, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 3143, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 3151, 'binding')
+== HIT src/migration/migration_destructive_fuzz_wbtest.mbt
+   whole Entity MigMir @415 Some(
+          @core.ComputationSpec::Transform({
+          | prop MigMir.<nonlit> @420 Some(
+              @core.ComputationSpec::Transform({
+     
+-- NONLIT src/migration/recompute_executor.mbt
+   whole-nonlit ('Entity(binding)', 'name', 1496, '')
+   whole-nonlit ('Relation(binding)', 'name', 1498, '')
+   whole-nonlit ('Entity(binding)', 'name', 1525, '')
+   whole-nonlit ('Relation(binding)', 'name', 1527, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 1500, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 1502, 'binding')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 1529, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 1531, 'binding')
+== HIT src/migration/state_machine_and_audit_contract_wbtest.mbt
+   whole Entity Mirror @2850 Some(
+      @core.ComputationSpec::Transform({
+        track | prop Mirror.<nonlit> @2854 Some(
+          @core.ComputationSpec::Transform({
+         
+-- NONLIT src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt
+   prop-nonlit ('<nonlit:record=parent_name,               proper>', '?', 50, 'binding')
+   prop-nonlit ('<nonlit:record=parent_name,               proper>', '?', 64, 'binding')
+-- NONLIT src/runtime/protocol.mbt
+   whole-nonlit ('Entity(binding)', 'name', 1410, '')
+   whole-nonlit ('Relation(binding)', 'name', 1418, '')
+   whole-nonlit ('Entity(binding)', 'e.name', 1452, '')
+   whole-nonlit ('Relation(binding)', 'r.name', 1476, '')
+   prop-nonlit ('<nonlit:record~, property~>', '?', 1426, 'binding')
+   prop-nonlit ('<nonlit:record~, properties~>', '?', 1438, 'binding')
+   prop-nonlit ('<nonlit:record=e.name, property=p.name>', '?', 1463, 'binding')
+   prop-nonlit ('<nonlit:record=r.name, property=p.name>', '?', 1487, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 1751, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 1752, 'binding')
+-- NONLIT src/runtime/rsm_init.mbt
+   prop-nonlit ('<nonlit:property~, ..>', '?', 508, 'binding')
+   prop-nonlit ('<nonlit:properties~, ..>', '?', 509, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 525, 'binding')
+   prop-nonlit ('<nonlit:record~, ..>', '?', 526, 'binding')
+== HIT src/runtime/runtime_test.mbt
+   whole Entity AuditLog @948 Some(
+      @core.ComputationSpec::Transform({
+        track | prop AuditLog.severity_badge @2623 Some(severity_sm)
+   whole Entity AuditLog @2619 Some(
+      @core.ComputationSpec::Transform({
+        track | prop AuditLog.severity_badge @2623 Some(severity_sm)
+files with literal-name hits: 10

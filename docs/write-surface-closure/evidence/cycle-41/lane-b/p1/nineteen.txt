@@ -1,0 +1,21 @@
+# the nineteen rows of the M-04 step (2a) second batch, as P1 prints their names (schedule_timer is an entry of the
+# app group, not a write declaration of the union; it is listed so that the focus shows its status)
+ComputationContext::set_owned_global_value
+ComputationContext::update_owned_entity
+ComputationContext::upsert_owned_entity_by_key
+ComputationContext::delete_owned_entity
+ComputationContext::create_owned_relation
+ComputationContext::update_owned_relation_by_id
+ComputationContext::delete_owned_relation
+ComputationContext::update_owned_property
+ComputationContext::atomic_delta_owned
+ComputationContext::compare_and_set_owned
+ComputationContext::compare_and_set_relation_owned
+ComputationContext::lock_internal_state
+ComputationContext::atomic_compare_and_set_internal_state
+ComputationContext::atomic_increment_internal_state
+ComputationContext::advance_external_process_fence
+ensure_entity_row_by_key_in_tx
+apply_computation_output
+mark_task_status_in_tx
+ComputationContext::schedule_timer

@@ -6,7 +6,7 @@ pub let postgres_id_sequence_name : String = "_axiom_id_seq"
 /// Entity-Relation SQL storage engine over an async `&DatabaseDriver`.
 pub struct ERStorage {
   schema : @core.Schema
-  table_map : EntityToTableMap
+  priv table_map : EntityToTableMap
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
@@ -14,6 +14,9 @@ pub struct ERStorage {
   priv mut blob_store : &ExternalBlobStore?
   priv mut next_id : Int64
   priv mut id_synced : Bool
+  /// Whether the database was seen to hold no state under the older key format
+  /// (`refuse_older_state`).
+  priv mut no_older_state : Bool
 }
 
 ///|
@@ -51,7 +54,18 @@ pub fn ERStorage::new(
     blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
+    no_older_state: false,
   }
+}
+
+///|
+/// The mapping the kernel writes by. It can be changed in place, so it is for the kernel only;
+/// `EntityToTableMap::from_schema` makes one that anybody may have.
+pub fn ERStorage::table_map(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+) -> EntityToTableMap {
+  self.table_map
 }
 
 ///|
@@ -73,25 +87,11 @@ pub fn ERStorage::with_blob_store(
 }
 
 ///|
-/// Updates the `ExternalBlobStore` bound to this `ERStorage`.
-pub fn ERStorage::set_blob_store(
-  self : ERStorage,
-  blob_store : &ExternalBlobStore?,
-) -> Unit {
-  self.blob_store = match blob_store {
-    Some(s) => Some(s)
-    None =>
-      if schema_declares_external_blob_ref(self.schema) {
-        Some((InMemoryBlobStore::new() : &ExternalBlobStore))
-      } else {
-        None
-      }
-  }
-}
-
-///|
 /// Returns the currently bound `ExternalBlobStore`, if any.
-pub fn ERStorage::blob_store(self : ERStorage) -> &ExternalBlobStore? {
+pub fn ERStorage::blob_store(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+) -> &ExternalBlobStore? {
   self.blob_store
 }
 
@@ -433,6 +433,8 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
         message~,
       )
     StorageError::Driver(d) => StorageError::Driver(d)
+    StorageError::OlderInternalState(key~, message~) =>
+      StorageError::OlderInternalState(key~, message~)
     StorageError::InvalidRecord(s) => StorageError::InvalidRecord(s)
     StorageError::InvalidQuery(s) => StorageError::InvalidQuery(s)
     StorageError::Unsupported(s) => StorageError::Unsupported(s)
@@ -641,6 +643,7 @@ pub async fn ERStorage::setup(
 /// Declared `UniqueConstraint` / `NonNullConstraint` violations always raise typed errors without being swallowed.
 pub async fn ERStorage::create_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
@@ -977,6 +980,7 @@ priv struct PreparedBatchCreateRow {
 /// constraint classification.
 pub async fn ERStorage::create_batch_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
@@ -2764,6 +2768,7 @@ fn ERStorage::resolve_update_execution_plan(
 ///   `UPDATE ... RETURNING` (0 pre-SELECTs) when safe, or project only the minimal active column set.
 pub async fn ERStorage::update_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -3213,6 +3218,7 @@ fn chunk_strings(
 /// and appending relation unlink/delete events followed by view and base `Delete` events.
 pub async fn ERStorage::delete_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -3308,44 +3314,29 @@ async fn ERStorage::delete_in_tx_with_ledger(
         for rel in rel_list {
           let dependent_ids : Array[String] = []
           match rel.layout {
-            RelationLayout::InlineForeignKey(host_entity~, fk_column~, ..) =>
+            RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) =>
               if rel.cardinality == @core.Cardinality::OneToMany {
-                let target_mapping = self.require_entity(host_entity)
-                let q = "SELECT " +
-                  self.dialect.quote_identifier("id") +
-                  " FROM " +
-                  self.dialect.quote_identifier(target_mapping.table_name) +
-                  " WHERE " +
-                  self.dialect.quote_identifier(fk_column) +
-                  " = " +
-                  self.dialect.placeholder(1) +
-                  " ORDER BY " +
-                  self.dialect.quote_identifier("id") +
-                  " ASC"
-                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
-                  err => raise StorageError::Driver(err)
-                }
-                for row in rows {
-                  match row.get_at(0) {
-                    Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
-                    _ => ()
-                  }
-                }
+                dependent_ids.append(
+                  self.foreign_key_host_ids_in_tx(
+                    tx,
+                    rel,
+                    host_entity,
+                    fk_property,
+                    [cur_id],
+                  ),
+                )
               } else {
-                let source_mapping = self.require_entity(host_entity)
-                let q = "SELECT " +
-                  self.dialect.quote_identifier(fk_column) +
-                  " FROM " +
-                  self.dialect.quote_identifier(source_mapping.table_name) +
-                  " WHERE " +
-                  self.dialect.quote_identifier("id") +
-                  " = " +
-                  self.dialect.placeholder(1)
-                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
-                  err => raise StorageError::Driver(err)
-                }
-                for row in rows {
-                  match row.get_at(0) {
+                let hosts = self.find_in_tx(
+                  tx,
+                  host_entity,
+                  match_exp=self.match_foreign_key_hosts(
+                    rel,
+                    MatchExp::Eq("id", @driver.SqlValue::Text(cur_id)),
+                  ),
+                  query=AttributeQuery::Fields(["id", fk_property]),
+                )
+                for host in hosts {
+                  match host.get(fk_property) {
                     Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
                     _ => ()
                   }
@@ -3751,41 +3742,26 @@ async fn ERStorage::delete_in_tx_with_ledger(
           continue
         }
         let host_mapping = self.require_entity(host_entity)
+        // A property of the same name may have given the column its own.
+        let fk_column = match host_mapping.column_by_property.get(fk_property) {
+          Some(column) => column.column_name
+          None => fk_column
+        }
         let surviving_host_ids : Array[String] = []
         let dying_host_ids : Array[String] = []
         let seen_hosts : Map[String, Bool] = Map([])
         for chunk in chunk_strings(tgt_ids, chunk_sz) {
-          let params : Array[@driver.SqlValue] = []
-          let placeholders : Array[String] = []
-          for tid in chunk {
-            params.push(@driver.SqlValue::Text(tid))
-            placeholders.push(self.dialect.placeholder(params.length()))
-          }
-          let sel_sql = "SELECT " +
-            self.dialect.quote_identifier("id") +
-            " FROM " +
-            self.dialect.quote_identifier(host_mapping.table_name) +
-            " WHERE " +
-            self.dialect.quote_identifier(fk_column) +
-            " IN (" +
-            placeholders.join(", ") +
-            ") ORDER BY " +
-            self.dialect.quote_identifier("id") +
-            " ASC"
-          let rows = tx.query(sel_sql, params) catch {
-            err => raise StorageError::Driver(err)
-          }
-          for row in rows {
-            match row.get_at(0) {
-              Some(@driver.SqlValue::Text(hid)) if !seen_hosts.contains(hid) => {
-                seen_hosts.set(hid, true)
-                if visited.contains(dying_record_key(host_entity, hid)) {
-                  dying_host_ids.push(hid)
-                } else {
-                  surviving_host_ids.push(hid)
-                }
+          for
+            hid in self.foreign_key_host_ids_in_tx(
+              tx, rel, host_entity, fk_property, chunk,
+            ) {
+            if !seen_hosts.contains(hid) {
+              seen_hosts.set(hid, true)
+              if visited.contains(dying_record_key(host_entity, hid)) {
+                dying_host_ids.push(hid)
+              } else {
+                surviving_host_ids.push(hid)
               }
-              _ => ()
             }
           }
         }
@@ -4148,6 +4124,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
 /// For `InlineForeignKey` relations, updates the host entity's FK column and emits `Update` + view events.
 pub async fn ERStorage::create_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   source_id : String,
@@ -4496,6 +4473,7 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
 /// For `InlineForeignKey` relations, sets the host FK column to `NULL` if currently linked and emits `Update` + view events.
 pub async fn ERStorage::delete_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   source_id : String,
@@ -4545,9 +4523,12 @@ async fn ERStorage::delete_relation_in_tx_with_ledger(
       self.update_in_tx_with_ledger(
         tx,
         host_entity,
-        MatchExp::And(
-          MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
-          MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),
+        self.match_foreign_key_hosts(
+          rel,
+          MatchExp::And(
+            MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
+            MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),
+          ),
         ),
         patch,
         events,
@@ -5118,7 +5099,7 @@ pub async fn ERStorage::find(
 ) -> Array[Record] raise StorageError {
   match (self.dialect, iterative_scan) {
     (@driver.Dialect::Postgres, Some(_)) =>
-      @driver.with_transaction(driver, async fn(tx) {
+      @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
         self.find_in_tx(
           tx,
           entity_name,
@@ -5179,14 +5160,23 @@ pub async fn ERStorage::find_one(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::create(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let local_events : Array[RecordMutationEvent] = []
-    let created = self.create_in_tx(tx, entity_name, data, local_events)
+    let created = self.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      data,
+      local_events,
+    )
     (created, local_events)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -5202,16 +5192,27 @@ pub async fn ERStorage::create(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::create_batch(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let created = self.create_batch_in_tx(tx, entity_name, rows, local_events)
-    (created, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let created = self.create_batch_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        rows,
+        local_events,
+      )
+      (created, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -5225,6 +5226,7 @@ pub async fn ERStorage::create_batch(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::update(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
@@ -5232,18 +5234,23 @@ pub async fn ERStorage::update(
   events : Array[RecordMutationEvent],
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::FullSnapshot,
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let updated = self.update_in_tx(
-      tx,
-      entity_name,
-      match_exp,
-      patch,
-      local_events,
-      old_record_policy~,
-    )
-    (updated, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let updated = self.update_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        match_exp,
+        patch,
+        local_events,
+        old_record_policy~,
+      )
+      (updated, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -5257,16 +5264,27 @@ pub async fn ERStorage::update(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::delete(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let deleted = self.delete_in_tx(tx, entity_name, match_exp, local_events)
-    (deleted, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let deleted = self.delete_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        match_exp,
+        local_events,
+      )
+      (deleted, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -5279,6 +5297,7 @@ pub async fn ERStorage::delete(
 /// Creates a relation link in an atomic transaction on `driver`.
 pub async fn ERStorage::create_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   source_id : String,
@@ -5286,9 +5305,12 @@ pub async fn ERStorage::create_relation(
   events : Array[RecordMutationEvent],
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> Record raise StorageError {
-  let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let local_events : Array[RecordMutationEvent] = []
     let created = self.create_relation_in_tx(
+      @kernel.Cap::mint(),
       tx,
       relation_name,
       source_id,
@@ -5310,19 +5332,29 @@ pub async fn ERStorage::create_relation(
 /// Removes a relation link in an atomic transaction on `driver`.
 pub async fn ERStorage::delete_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   source_id : String,
   target_id : String,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let deleted = self.delete_relation_in_tx(
-      tx, relation_name, source_id, target_id, local_events,
-    )
-    (deleted, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let deleted = self.delete_relation_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        relation_name,
+        source_id,
+        target_id,
+        local_events,
+      )
+      (deleted, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {

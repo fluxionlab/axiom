@@ -1,0 +1,23 @@
+# rev 652d219; baseline e225a67
+M-05 call sites: 15; files: 1; units: 6
+  by receiver type: {'Controller': 13, 'ManagedRuntime': 2}
+  units with both receiver types: 0
+M-06 call sites (for the overlap only): 98; units: 31
+class 1: 0
+class 2 adjudicated in M-05: 6
+class 2 adjudicated in M-04 step (3) / step (5) (unit placed there by a decision): 0 / 0
+class 2 adjudicated in M-06 (unit also calls an M-06 symbol): 0
+  of which class 2 by M-05's own rules too: 0
+class 2 total: 6
+rule hits among all units (a unit can hit several):
+  R1: 0
+  R2: 1 (R2a 0, R2b 1, R2c 0)
+  R3: 0 (every deleted symbol has a same-name, same-parameter TestWriter method)
+  R4: 0
+  README units: 6
+  units with a postfix catch that only re-raises or has no assertion (fixture): 0
+diagnostic beyond the literal R2c: class-1 units with a call inside a group directly followed by `catch`
+  class-1 units whose enclosing catch contains an assertion: 0
+units without a baseline counterpart: 0
+by package (class 1 / class 2 in M-05 / class 2 in M-06 / class 2 in M-04):
+  README: 0 / 6 / 0 / 0

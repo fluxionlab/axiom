@@ -1,0 +1,16 @@
+# the block as it was before the rework, its read begun late by the limits of the file; PostgreSQL only, native
+cd /private/tmp/claude-501/s/189661908435/scratchpad/c56b-acceptor/t
+F=src/runtime/business_transaction_running_read_test.mbt
+git checkout -q -- src; git show edd5485e:$F > $F
+python3 -I - $F <<'P'
+import sys; f=sys.argv[1]; t=open(f).read(); o='"found " + sp.count("ReadBox").to_string()\n'; assert t.count(o)==1
+open(f,'w').write(t.replace(o,'@async.sleep(25000)\n'+o))
+P
+moon test --target native --build-only $F >/dev/null 2>&1
+python3 -I - $F <<'P'
+import subprocess,sys,os,signal
+p=subprocess.Popen(['moon','test','--target','native',sys.argv[1],'--index','3'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
+try: print(p.communicate(timeout=100)[0].decode()[-300:])
+except subprocess.TimeoutExpired: os.killpg(p.pid,signal.SIGKILL); p.communicate(); print('HUNG, killed after 100 s')
+P
+git checkout -q -- src

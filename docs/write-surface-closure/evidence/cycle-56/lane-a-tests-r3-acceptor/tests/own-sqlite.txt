@@ -1,0 +1,425 @@
+# own.py.txt run by run.py.txt in a clone of ed1e3f60 without PostgreSQL (own.py sqlite). Block = its number in the file, from 0. S-: the sixth block, on SQLite. The limits of 20 s and 60 s are 3 s and 9 s wherever own.py says FAST.
+== 11:02:26 none native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:26 none native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:02:26 none native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:26 none native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:02:26 none native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:28 none js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:02:28 none js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:29 none js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:02:29 none js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:29 none js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:35 none-fast native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:35 none-fast native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:02:35 none-fast native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:35 none-fast native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:02:35 none-fast native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:02:37 none-fast js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:02:37 none-fast js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:37 none-fast js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:02:38 none-fast js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:38 none-fast js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:02:47 G6-every-read-begins-late native block 0 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:02:50 G6-every-read-begins-late native block 1 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:443 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:480:9-496:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:02:53 G6-every-read-begins-late native block 2 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:02:57 G6-every-read-begins-late native block 3 Total tests: 1, passed: 0, failed: 1. 4.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:544 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:583:7-598:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:03:01 G6-every-read-begins-late native block 4 Total tests: 1, passed: 0, failed: 1. 4.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:606 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:648:7-651:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "closed", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:03:06 G6-every-read-begins-late js block 0 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:03:09 G6-every-read-begins-late js block 1 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:443 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:480:9-496:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:03:12 G6-every-read-begins-late js block 2 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:03:16 G6-every-read-begins-late js block 3 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:544 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:583:7-598:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:03:20 G6-every-read-begins-late js block 4 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:606 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:648:7-651:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "closed", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:03:26 H2-waits-for-the-read-left native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:03:27 H2-waits-for-the-read-left native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:03:27 H2-waits-for-the-read-left native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:03:27 H2-waits-for-the-read-left native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:03:36 H2-waits-for-the-read-left native block 4 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: Failure: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:03:37 H2-waits-for-the-read-left js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:03:38 H2-waits-for-the-read-left js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:03:38 H2-waits-for-the-read-left js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:03:38 H2-waits-for-the-read-left js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:03:47 H2-waits-for-the-read-left js block 4 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: Failure: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:04:03 W1-waits-for-a-read-instead-of-refusing native block 0 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:12 W1-waits-for-a-read-instead-of-refusing native block 1 Total tests: 1, passed: 0, failed: 1. 9.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:12 W1-waits-for-a-read-instead-of-refusing native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:04:21 W1-waits-for-a-read-instead-of-refusing native block 3 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:21 W1-waits-for-a-read-instead-of-refusing native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:04:31 W1-waits-for-a-read-instead-of-refusing js block 0 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:41 W1-waits-for-a-read-instead-of-refusing js block 1 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:41 W1-waits-for-a-read-instead-of-refusing js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:04:50 W1-waits-for-a-read-instead-of-refusing js block 3 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:04:50 W1-waits-for-a-read-instead-of-refusing js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:05:05 X1-never-let-go native block 0 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:05:14 X1-never-let-go native block 1 Total tests: 1, passed: 0, failed: 1. 9.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:06:35 X1-never-let-go native block 2 Total tests: 1, passed: 0, failed: 1. 81.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: the test went on / Total tests: 1, passed: 0, failed: 1. / 
+== 11:06:45 X1-never-let-go native block 3 Total tests: 1, passed: 0, failed: 1. 9.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:06:54 X1-never-let-go native block 4 Total tests: 1, passed: 0, failed: 1. 9.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:07:04 X1-never-let-go js block 0 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:07:13 X1-never-let-go js block 1 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:08:35 X1-never-let-go js block 2 Total tests: 1, passed: 0, failed: 1. 81.3 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: the test went on / Total tests: 1, passed: 0, failed: 1. / 
+== 11:08:44 X1-never-let-go js block 3 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:08:53 X1-never-let-go js block 4 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the gate was never opened; then: Failure: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:09:08 X3-busy-for-ever native block 0 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:386 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the statement before it never ended; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:09:08 X3-busy-for-ever native block 1 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:09:08 X3-busy-for-ever native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:09:08 X3-busy-for-ever native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:09:17 X3-busy-for-ever native block 4 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:597 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:09:28 X3-busy-for-ever js block 0 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:386 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the statement before it never ended; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:09:28 X3-busy-for-ever js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:09:28 X3-busy-for-ever js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:09:28 X3-busy-for-ever js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:09:37 X3-busy-for-ever js block 4 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:597 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the statement before it never ended; then: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:09:52 X4-slow-behind-the-gate native block 0 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:395 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the statement before it never ended; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:10:52 X4-slow-behind-the-gate native block 1 Total tests: 1, passed: 1, failed: 0. 60.1 s 
+== 11:10:52 X4-slow-behind-the-gate native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:11:22 X4-slow-behind-the-gate native block 3 Total tests: 1, passed: 1, failed: 0. 30.1 s 
+== 11:11:31 X4-slow-behind-the-gate native block 4 Total tests: 1, passed: 0, failed: 1. 9.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:606 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:11:42 X4-slow-behind-the-gate js block 0 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:395 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: the statement before it never ended; then: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:12:42 X4-slow-behind-the-gate js block 1 Total tests: 1, passed: 1, failed: 0. 60.3 s 
+== 11:12:43 X4-slow-behind-the-gate js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:13:13 X4-slow-behind-the-gate js block 3 Total tests: 1, passed: 1, failed: 0. 30.2 s 
+== 11:13:22 X4-slow-behind-the-gate js block 4 Total tests: 1, passed: 0, failed: 1. 9.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:606 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:13:28 X5-locks-never-told native block 0 Total tests: 1, passed: 0, failed: 1. 0.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:436:3-436:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: d
+== 11:13:28 X5-locks-never-told native block 1 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:13:28 X5-locks-never-told native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:13:28 X5-locks-never-told native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:13:28 X5-locks-never-told native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:13:30 X5-locks-never-told js block 0 Total tests: 1, passed: 0, failed: 1. 0.3 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:436:3-436:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: d
+== 11:13:30 X5-locks-never-told js block 1 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:13:30 X5-locks-never-told js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:13:30 X5-locks-never-told js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:13:31 X5-locks-never-told js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== X6-X1-not-noted native DOES NOT BUILD : String?
+    │       ───┬───  
+    │          ╰───── Error Warning (unused_mut): The mutability of field 'overdue' is never used, try remove `mut`.
+────╯
+Warning: [0002]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c56h-acceptor/sqlite/src/runtime/business_transaction_running_read_test.mbt:68:3 ]
+    │
+ 68 │   self : ReadGate,
+    │   ──┬─  
+    │     ╰─── Warning (unused_value): Unused variable 'self'
+────╯
+Warning: [0002]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c56h-acceptor/sqlite/src/runtime/business_transaction_scope_kept_test.mbt:396:3 ]
+     │
+ 396 │   name : String,
+     │   ──┬─  
+     │     ╰─── Warning (unused_value): Unused variable 'name'
+─────╯
+
+== X6-X1-not-noted js DOES NOT BUILD : String?
+    │       ───┬───  
+    │          ╰───── Error Warning (unused_mut): The mutability of field 'overdue' is never used, try remove `mut`.
+────╯
+Warning: [0002]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c56h-acceptor/sqlite/src/runtime/business_transaction_running_read_test.mbt:68:3 ]
+    │
+ 68 │   self : ReadGate,
+    │   ──┬─  
+    │     ╰─── Warning (unused_value): Unused variable 'self'
+────╯
+Warning: [0002]
+     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c56h-acceptor/sqlite/src/runtime/business_transaction_scope_kept_test.mbt:396:3 ]
+     │
+ 396 │   name : String,
+     │   ──┬─  
+     │     ╰─── Warning (unused_value): Unused variable 'name'
+─────╯
+
+== 11:13:42 G1-never-noted native block 0 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:13:45 G1-never-noted native block 1 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:13:48 G1-never-noted native block 2 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:13:51 G1-never-noted native block 3 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:13:54 G1-never-noted native block 4 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:13:59 G1-never-noted js block 0 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:02 G1-never-noted js block 1 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:14:05 G1-never-noted js block 2 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:09 G1-never-noted js block 3 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:14:12 G1-never-noted js block 4 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:14:21 G2-noted-too-late native block 0 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:392 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:24 G2-noted-too-late native block 1 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:445 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:479:9-495:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:14:27 G2-noted-too-late native block 2 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:502 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:31 G2-noted-too-late native block 3 Total tests: 1, passed: 0, failed: 1. 4.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:542 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:580:7-595:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:14:35 G2-noted-too-late native block 4 Total tests: 1, passed: 0, failed: 1. 4.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:603 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:644:7-647:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:14:39 G2-noted-too-late js block 0 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:392 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:43 G2-noted-too-late js block 1 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:445 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:479:9-495:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:14:46 G2-noted-too-late js block 2 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:502 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:14:50 G2-noted-too-late js block 3 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:542 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:580:7-595:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:14:54 G2-noted-too-late js block 4 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:603 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:644:7-647:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:15:03 G3-passes-the-gate native block 0 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:15:06 G3-passes-the-gate native block 1 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:15:09 G3-passes-the-gate native block 2 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:15:12 G3-passes-the-gate native block 3 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:15:15 G3-passes-the-gate native block 4 Total tests: 1, passed: 0, failed: 1. 3.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "handed out", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:15:20 G3-passes-the-gate js block 0 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:15:23 G3-passes-the-gate js block 1 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:15:26 G3-passes-the-gate js block 2 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:499 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:15:29 G3-passes-the-gate js block 3 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:15:32 G3-passes-the-gate js block 4 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "handed out", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:15:38 G4-begins-too-late native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:15:38 G4-begins-too-late native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:15:38 G4-begins-too-late native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:15:42 G4-begins-too-late native block 3 Total tests: 1, passed: 0, failed: 1. 4.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:578:7-593:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:15:46 G4-begins-too-late native block 4 Total tests: 1, passed: 0, failed: 1. 4.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:601 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:643:7-646:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "closed", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:15:48 G4-begins-too-late js block 0 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:15:48 G4-begins-too-late js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:15:48 G4-begins-too-late js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:15:53 G4-begins-too-late js block 3 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:578:7-593:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:15:57 G4-begins-too-late js block 4 Total tests: 1, passed: 0, failed: 1. 4.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:601 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:643:7-646:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", false, "closed", "TimeoutError") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / (
+== 11:16:03 G5-limit-of-1-ms native block 0 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:390 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:03 G5-limit-of-1-ms native block 1 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:443 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:477:9-493:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:16:03 G5-limit-of-1-ms native block 2 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:500 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:03 G5-limit-of-1-ms native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:540 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:578:7-593:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:16:03 G5-limit-of-1-ms native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:601 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:642:7-645:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:16:04 G5-limit-of-1-ms js block 0 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:390 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:04 G5-limit-of-1-ms js block 1 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:443 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:477:9-493:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` / diff: / ("SQLite", false, -"TimeoutError" +"committed", -1 +2)
+== 11:16:05 G5-limit-of-1-ms js block 2 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:500 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:05 G5-limit-of-1-ms js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:540 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:578:7-593:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:16:05 G5-limit-of-1-ms js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:601 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:642:7-645:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:16:11 T1-commit-refused-by-the-driver native block 0 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:393 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:11 T1-commit-refused-by-the-driver native block 1 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:446 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:11 T1-commit-refused-by-the-driver native block 2 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:11 T1-commit-refused-by-the-driver native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:543 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:11 T1-commit-refused-by-the-driver native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:604 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:12 T1-commit-refused-by-the-driver js block 0 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:393 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:12 T1-commit-refused-by-the-driver js block 1 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:446 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:13 T1-commit-refused-by-the-driver js block 2 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:13 T1-commit-refused-by-the-driver js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:543 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:13 T1-commit-refused-by-the-driver js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:604 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:19 T2-refused-before-the-commit native block 0 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:393 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:19 T2-refused-before-the-commit native block 1 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:446 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:19 T2-refused-before-the-commit native block 2 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:19 T2-refused-before-the-commit native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:543 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:19 T2-refused-before-the-commit native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:604 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:21 T2-refused-before-the-commit js block 0 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:393 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:21 T2-refused-before-the-commit js block 1 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:446 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:21 T2-refused-before-the-commit js block 2 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:503 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:21 T2-refused-before-the-commit js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:543 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:22 T2-refused-before-the-commit js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:604 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:28 H1-refused-with-a-read-left native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:28 H1-refused-with-a-read-left native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:28 H1-refused-with-a-read-left native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:28 H1-refused-with-a-read-left native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:28 H1-refused-with-a-read-left native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:16:29 H1-refused-with-a-read-left js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:30 H1-refused-with-a-read-left js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:30 H1-refused-with-a-read-left js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:30 H1-refused-with-a-read-left js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:30 H1-refused-with-a-read-left js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   "find_records",
+== 11:16:37 H3-aborted-by-a-read-left-in-a-savepoint native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:37 H3-aborted-by-a-read-left-in-a-savepoint native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:37 H3-aborted-by-a-read-left-in-a-savepoint native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:37 H3-aborted-by-a-read-left-in-a-savepoint native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:37 H3-aborted-by-a-read-left-in-a-savepoint native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:39 H3-aborted-by-a-read-left-in-a-savepoint js block 0 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:39 H3-aborted-by-a-read-left-in-a-savepoint js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:39 H3-aborted-by-a-read-left-in-a-savepoint js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:39 H3-aborted-by-a-read-left-in-a-savepoint js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary / Total tests: 1, passed: 0, failed: 1. / 
+== 11:16:39 H3-aborted-by-a-read-left-in-a-savepoint js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:46 R1-ended-read-of-the-body-handed-out native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:46 R1-ended-read-of-the-body-handed-out native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:46 R1-ended-read-of-the-body-handed-out native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:46 R1-ended-read-of-the-body-handed-out native block 3 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:46 R1-ended-read-of-the-body-handed-out native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / ("SQLite", "find_records", true, -"handed out" +"closed", "com
+== 11:16:48 R1-ended-read-of-the-body-handed-out js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:48 R1-ended-read-of-the-body-handed-out js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:48 R1-ended-read-of-the-body-handed-out js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:48 R1-ended-read-of-the-body-handed-out js block 3 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:48 R1-ended-read-of-the-body-handed-out js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / ("SQLite", "find_records", true, -"handed out" +"closed", "com
+== 11:16:55 R2-ended-read-handed-out native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:55 R2-ended-read-handed-out native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:16:55 R2-ended-read-handed-out native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:16:55 R2-ended-read-handed-out native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:16:55 R2-ended-read-handed-out native block 4 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / ("SQLite", "find_records", true, -"handed out" +"closed", "com
+== 11:16:57 R2-ended-read-handed-out js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:57 R2-ended-read-handed-out js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:16:57 R2-ended-read-handed-out js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:16:57 R2-ended-read-handed-out js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:16:57 R2-ended-read-handed-out js block 4 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "committed")` / diff: / ("SQLite", "find_records", true, -"handed out" +"closed", "com
+== 11:17:04 R3-ended-read-of-a-savepoint-handed-out native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:04 R3-ended-read-of-a-savepoint-handed-out native block 1 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:17:04 R3-ended-read-of-a-savepoint-handed-out native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:04 R3-ended-read-of-a-savepoint-handed-out native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:04 R3-ended-read-of-a-savepoint-handed-out native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:05 R3-ended-read-of-a-savepoint-handed-out js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:06 R3-ended-read-of-a-savepoint-handed-out js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:06 R3-ended-read-of-a-savepoint-handed-out js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:06 R3-ended-read-of-a-savepoint-handed-out js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:06 R3-ended-read-of-a-savepoint-handed-out js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:12 R4-read-not-counted native block 0 Total tests: 1, passed: 0, failed: 1. 0.1 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:436:3-436:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: d
+== 11:17:12 R4-read-not-counted native block 1 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:13 R4-read-not-counted native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:13 R4-read-not-counted native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:13 R4-read-not-counted native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:14 R4-read-not-counted js block 0 Total tests: 1, passed: 0, failed: 1. 0.3 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:436:3-436:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: d
+== 11:17:15 R4-read-not-counted js block 1 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:476:9-492:10@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:15 R4-read-not-counted js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:15 R4-read-not-counted js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:15 R4-read-not-counted js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:21 R5-savepoint-with-a-read-left-refused native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:21 R5-savepoint-with-a-read-left-refused native block 1 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:21 R5-savepoint-with-a-read-left-refused native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:22 R5-savepoint-with-a-read-left-refused native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:22 R5-savepoint-with-a-read-left-refused native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:23 R5-savepoint-with-a-read-left-refused js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:24 R5-savepoint-with-a-read-left-refused js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:24 R5-savepoint-with-a-read-left-refused js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:24 R5-savepoint-with-a-read-left-refused js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   false,
+== 11:17:24 R5-savepoint-with-a-read-left-refused js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:30 R6-failure-of-the-callback-swallowed native block 0 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:30 R6-failure-of-the-callback-swallowed native block 1 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:30 R6-failure-of-the-callback-swallowed native block 2 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:31 R6-failure-of-the-callback-swallowed native block 3 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   true,
+== 11:17:31 R6-failure-of-the-callback-swallowed native block 4 Total tests: 1, passed: 1, failed: 0. 0.1 s 
+== 11:17:32 R6-failure-of-the-callback-swallowed js block 0 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:33 R6-failure-of-the-callback-swallowed js block 1 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:33 R6-failure-of-the-callback-swallowed js block 2 Total tests: 1, passed: 1, failed: 0. 0.3 s 
+== 11:17:33 R6-failure-of-the-callback-swallowed js block 3 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:577:7-592:8@fluxionlab/axiom FAILED: `( /   "SQLite", /   true,
+== 11:17:33 R6-failure-of-the-callback-swallowed js block 4 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:39 S0-as-it-is native block 5 Total tests: 1, passed: 1, failed: 0. 0.0 s 
+== 11:17:41 S0-as-it-is js block 5 Total tests: 1, passed: 1, failed: 0. 0.2 s 
+== 11:17:50 S-G1-never-noted native block 5 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:17:54 S-G1-never-noted js block 5 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:03 S-G2-noted-too-late native block 5 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:655 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:08 S-G2-noted-too-late js block 5 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:655 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:17 S-G3-passes-the-gate native block 5 Total tests: 1, passed: 0, failed: 1. 3.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:21 S-G3-passes-the-gate js block 5 Total tests: 1, passed: 0, failed: 1. 3.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:27 S-T1-commit-refused native block 5 Total tests: 1, passed: 0, failed: 1. 0.0 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:656 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:18:29 S-T1-commit-refused js block 5 Total tests: 1, passed: 0, failed: 1. 0.2 s 
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:656 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 

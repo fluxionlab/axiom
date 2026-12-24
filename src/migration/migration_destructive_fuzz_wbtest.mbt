@@ -656,7 +656,9 @@ async fn run_destructive_fuzz_seed(
             @driver.SqlValue::Text("manual_" + op_i.to_string()),
           )
         }
-        let _ = ctrl_v1.create_fact("MigA", fields)
+        let _ = ctrl_v1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("MigA", fields)
       }
       1 => {
         // create B (+ optional reliance child)
@@ -666,23 +668,29 @@ async fn run_destructive_fuzz_seed(
           "keep_" + op_i.to_string()
         }
         let sc = rng.next_int(100).to_int64()
-        let brec = ctrl_v1.create_fact(
-          "MigB",
-          Map([
-            ("label", @driver.SqlValue::Text(lbl)),
-            ("score", @driver.SqlValue::Int(sc)),
-          ]),
-        )
+        let brec = ctrl_v1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "MigB",
+            Map([
+              ("label", @driver.SqlValue::Text(lbl)),
+              ("score", @driver.SqlValue::Int(sc)),
+            ]),
+          )
         if rng.chance(1, 2) {
-          let crec = ctrl_v1.create_fact(
-            "MigBChild",
-            Map([("note", @driver.SqlValue::Text("ch_" + op_i.to_string()))]),
-          )
-          let _ = ctrl_v1.create_relation(
-            "MigBChildren",
-            brec.id().unwrap_or(""),
-            crec.id().unwrap_or(""),
-          )
+          let crec = ctrl_v1
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "MigBChild",
+              Map([("note", @driver.SqlValue::Text("ch_" + op_i.to_string()))]),
+            )
+          let _ = ctrl_v1
+            .test_writer(@test_support.TestCap::mint())
+            .create_relation(
+              "MigBChildren",
+              brec.id().unwrap_or(""),
+              crec.id().unwrap_or(""),
+            )
         }
       }
       2 => {
@@ -691,11 +699,15 @@ async fn run_destructive_fuzz_seed(
         if arows.length() > 0 {
           let pick_a = arows[rng.next_int(arows.length())]
           let aid = pick_a.id().unwrap_or("")
-          let _ = ctrl_v1.update_fact(
-            "MigA",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
-            Map([("score", @driver.SqlValue::Int(rng.next_int(100).to_int64()))]),
-          )
+          let _ = ctrl_v1
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "MigA",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
+              Map([
+                ("score", @driver.SqlValue::Int(rng.next_int(100).to_int64())),
+              ]),
+            )
         }
       }
       3 => {
@@ -706,7 +718,9 @@ async fn run_destructive_fuzz_seed(
           let aid = arows[rng.next_int(arows.length())].id().unwrap_or("")
           let bid = brows[rng.next_int(brows.length())].id().unwrap_or("")
           try {
-            let _ = ctrl_v1.create_relation("MigRelAB", aid, bid)
+            let _ = ctrl_v1
+              .test_writer(@test_support.TestCap::mint())
+              .create_relation("MigRelAB", aid, bid)
           } catch {
             _ => ()
           }
@@ -718,11 +732,13 @@ async fn run_destructive_fuzz_seed(
         if links.length() > 1 {
           let l = links[rng.next_int(links.length())]
           try {
-            let _ = ctrl_v1.delete_relation(
-              "MigRelAB",
-              mig_fuzz_sql_text(l.get("source_id")),
-              mig_fuzz_sql_text(l.get("target_id")),
-            )
+            let _ = ctrl_v1
+              .test_writer(@test_support.TestCap::mint())
+              .delete_relation(
+                "MigRelAB",
+                mig_fuzz_sql_text(l.get("source_id")),
+                mig_fuzz_sql_text(l.get("target_id")),
+              )
           } catch {
             _ => ()
           }
@@ -735,38 +751,50 @@ async fn run_destructive_fuzz_seed(
   // - B(gone) with reliance child + link from A
   // - B(keep) with reliance child
   // - A(low=10), A(mid=60 -> exits MigBig under 0.7x!), A(high=80 -> stays in MigBig under 0.7x!)
-  let b_gone = ctrl_v1.create_fact(
-    "MigB",
-    Map([
-      ("label", @driver.SqlValue::Text("gone")),
-      ("score", @driver.SqlValue::Int(rng.next_int(100).to_int64())),
-    ]),
-  )
-  let b_gone_child = ctrl_v1.create_fact(
-    "MigBChild",
-    Map([("note", @driver.SqlValue::Text("child_of_gone"))]),
-  )
-  let _ = ctrl_v1.create_relation(
-    "MigBChildren",
-    b_gone.id().unwrap_or(""),
-    b_gone_child.id().unwrap_or(""),
-  )
-  let b_keep = ctrl_v1.create_fact(
-    "MigB",
-    Map([
-      ("label", @driver.SqlValue::Text("keep")),
-      ("score", @driver.SqlValue::Int(rng.next_int(100).to_int64())),
-    ]),
-  )
-  let b_keep_child = ctrl_v1.create_fact(
-    "MigBChild",
-    Map([("note", @driver.SqlValue::Text("child_of_keep"))]),
-  )
-  let _ = ctrl_v1.create_relation(
-    "MigBChildren",
-    b_keep.id().unwrap_or(""),
-    b_keep_child.id().unwrap_or(""),
-  )
+  let b_gone = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MigB",
+      Map([
+        ("label", @driver.SqlValue::Text("gone")),
+        ("score", @driver.SqlValue::Int(rng.next_int(100).to_int64())),
+      ]),
+    )
+  let b_gone_child = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MigBChild",
+      Map([("note", @driver.SqlValue::Text("child_of_gone"))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MigBChildren",
+      b_gone.id().unwrap_or(""),
+      b_gone_child.id().unwrap_or(""),
+    )
+  let b_keep = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MigB",
+      Map([
+        ("label", @driver.SqlValue::Text("keep")),
+        ("score", @driver.SqlValue::Int(rng.next_int(100).to_int64())),
+      ]),
+    )
+  let b_keep_child = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MigBChild",
+      Map([("note", @driver.SqlValue::Text("child_of_keep"))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MigBChildren",
+      b_keep.id().unwrap_or(""),
+      b_keep_child.id().unwrap_or(""),
+    )
   let mk_a = fn(
     lbl : String,
     sc : Int64,
@@ -781,15 +809,23 @@ async fn run_destructive_fuzz_seed(
     }
     m
   }
-  let a_low = ctrl_v1.create_fact("MigA", mk_a("low", 10L, "manual-low"))
-  let _ = ctrl_v1.create_fact("MigA", mk_a("mid", 60L, "manual-mid"))
-  let _ = ctrl_v1.create_fact("MigA", mk_a("high", 80L, "manual-high"))
+  let a_low = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MigA", mk_a("low", 10L, "manual-low"))
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MigA", mk_a("mid", 60L, "manual-mid"))
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MigA", mk_a("high", 80L, "manual-high"))
   try {
-    let _ = ctrl_v1.create_relation(
-      "MigRelAB",
-      a_low.id().unwrap_or(""),
-      b_gone.id().unwrap_or(""),
-    )
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "MigRelAB",
+        a_low.id().unwrap_or(""),
+        b_gone.id().unwrap_or(""),
+      )
   } catch {
     _ => ()
   }
@@ -1227,20 +1263,26 @@ async fn run_destructive_fuzz_seed(
   match bad_truth {
     DestrFuzzBadTruth::StaleTransformRowLeftBehind => {
       // Simulate TransformShrink failing to delete a stale derived row
-      let _ = ctrl_v2.storage.create(
-        drv_v2,
-        "MigDrv",
-        Map([
-          ("src_id", @driver.SqlValue::Text("stale_src")),
-          ("tag", @driver.SqlValue::Text("d:stale_low")),
-          ("value", @driver.SqlValue::Float(10.0)),
-        ]),
-        [],
-      )
+      let _ = ctrl_v2
+        .storage(@kernel.Cap::mint())
+        .create(
+          @kernel.Cap::mint(),
+          drv_v2,
+          "MigDrv",
+          Map([
+            ("src_id", @driver.SqlValue::Text("stale_src")),
+            ("tag", @driver.SqlValue::Text("d:stale_low")),
+            ("value", @driver.SqlValue::Float(10.0)),
+          ]),
+          [],
+        )
     }
     DestrFuzzBadTruth::FilteredExitMissedDownstream =>
       // Simulate FilteredEntity exit not propagating to downstream bigSum
-      ctrl_v2.storage.set_global_value(
+      ctrl_v2
+      .storage(@kernel.Cap::mint())
+      .set_global_value(
+        @kernel.Cap::mint(),
         drv_v2,
         "migd_big_sum",
         @driver.SqlValue::Float(999999.0),
@@ -1248,10 +1290,12 @@ async fn run_destructive_fuzz_seed(
     DestrFuzzBadTruth::StateOnlyUnexpectedDeletion =>
       // Simulate HardDeletionStateOnly mistakenly deleting a 'gone' B row
       for gid, _ in gone_b_ids {
-        let _ = ctrl_v2.delete_fact(
-          "MigB",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gid)),
-        )
+        let _ = ctrl_v2
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "MigB",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gid)),
+          )
         break
       }
     _ => ()
@@ -1565,13 +1609,15 @@ async fn run_destructive_fuzz_seed(
     0.0,
   )
   let drv_before = ctrl_v2.find_records("MigDrv").length()
-  let smoke_a = ctrl_v2.create_fact(
-    "MigA",
-    Map([
-      ("label", @driver.SqlValue::Text("post")),
-      ("score", @driver.SqlValue::Int(80L)),
-    ]),
-  )
+  let smoke_a = ctrl_v2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MigA",
+      Map([
+        ("label", @driver.SqlValue::Text("post")),
+        ("score", @driver.SqlValue::Int(80L)),
+      ]),
+    )
   let cnt_a_after = mig_fuzz_sql_double(ctrl_v2.get_global_value("migd_cnt_a")).unwrap_or(
     0.0,
   )
@@ -1655,13 +1701,15 @@ async fn run_destructive_fuzz_seed(
   // For CountChange(Unchanged): verify live predicate (score > 50) applies to new low-score row (+0)
   match mutation {
     DestrMutation::CountChange(decision_changed=false) => {
-      let _ = ctrl_v2.create_fact(
-        "MigA",
-        Map([
-          ("label", @driver.SqlValue::Text("post-low-cnt")),
-          ("score", @driver.SqlValue::Int(10L)),
-        ]),
-      )
+      let _ = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "MigA",
+          Map([
+            ("label", @driver.SqlValue::Text("post-low-cnt")),
+            ("score", @driver.SqlValue::Int(10L)),
+          ]),
+        )
       let cnt_after_low = mig_fuzz_sql_double(
         ctrl_v2.get_global_value("migd_cnt_a"),
       ).unwrap_or(0.0)
@@ -1680,13 +1728,15 @@ async fn run_destructive_fuzz_seed(
     }
     DestrMutation::HardDeletionNewHost => {
       let mir_after_high = ctrl_v2.find_records("MigMir").length()
-      let _ = ctrl_v2.create_fact(
-        "MigA",
-        Map([
-          ("label", @driver.SqlValue::Text("post-low-mir")),
-          ("score", @driver.SqlValue::Int(10L)),
-        ]),
-      )
+      let _ = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "MigA",
+          Map([
+            ("label", @driver.SqlValue::Text("post-low-mir")),
+            ("score", @driver.SqlValue::Int(10L)),
+          ]),
+        )
       let mir_after_low = ctrl_v2.find_records("MigMir").length()
       if mir_after_low != mir_after_high {
         drv_v2.close()
@@ -1698,13 +1748,15 @@ async fn run_destructive_fuzz_seed(
       }
     }
     DestrMutation::HardDeletionStateOnly(..) => {
-      let created_gone = ctrl_v2.create_fact(
-        "MigB",
-        Map([
-          ("label", @driver.SqlValue::Text("gone")),
-          ("score", @driver.SqlValue::Int(1L)),
-        ]),
-      )
+      let created_gone = ctrl_v2
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "MigB",
+          Map([
+            ("label", @driver.SqlValue::Text("gone")),
+            ("score", @driver.SqlValue::Int(1L)),
+          ]),
+        )
       let found = ctrl_v2.find_one(
         "MigB",
         @storage.MatchExp::Eq(
@@ -1815,19 +1867,21 @@ async fn run_v2_destructive_variant(
       let _ = engine.setup(c1, options=SetupMigrationOptions::install())
       let n = 4 + rng.next_int(5)
       for i = 0; i < n; i = i + 1 {
-        let _ = c1.create_fact(
-          "V2LossyLedger",
-          Map([
-            ("code", @driver.SqlValue::Text("l_" + i.to_string())),
-            (
-              "dec_val",
-              @driver.SqlValue::Decimal(
-                mig_fuzz_decimal((10 + i).to_string() + ".123456"),
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2LossyLedger",
+            Map([
+              ("code", @driver.SqlValue::Text("l_" + i.to_string())),
+              (
+                "dec_val",
+                @driver.SqlValue::Decimal(
+                  mig_fuzz_decimal((10 + i).to_string() + ".123456"),
+                ),
               ),
-            ),
-            ("flt_val", @driver.SqlValue::Float(1.5 + i.to_double())),
-          ]),
-        )
+              ("flt_val", @driver.SqlValue::Float(1.5 + i.to_double())),
+            ]),
+          )
       }
       let before_snap = mig_fuzz_take_snapshot(
         c1,
@@ -1985,7 +2039,9 @@ async fn run_v2_destructive_variant(
         if i != n - 1 {
           fields.set("cnt", @driver.SqlValue::Int((i + 1).to_int64()))
         }
-        let _ = c1.create_fact("V2TkNnHost", fields)
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("V2TkNnHost", fields)
       }
       let before_snap = mig_fuzz_take_snapshot(
         c1,
@@ -2142,14 +2198,16 @@ async fn run_v2_destructive_variant(
       let n = 4 + rng.next_int(4)
       for i = 0; i < n; i = i + 1 {
         let st = if i == n - 1 { "corrupted_illegal_state" } else { "idle" }
-        let _ = c1.create_fact(
-          "V2TkStHost",
-          Map([
-            ("code", @driver.SqlValue::Text("s_" + i.to_string())),
-            ("status", @driver.SqlValue::Text(st)),
-            ("ver", @driver.SqlValue::Int(i.to_int64())),
-          ]),
-        )
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2TkStHost",
+            Map([
+              ("code", @driver.SqlValue::Text("s_" + i.to_string())),
+              ("status", @driver.SqlValue::Text(st)),
+              ("ver", @driver.SqlValue::Int(i.to_int64())),
+            ]),
+          )
       }
       let before_snap = mig_fuzz_take_snapshot(
         c1,
@@ -2297,13 +2355,15 @@ async fn run_v2_destructive_variant(
       let n = 4 + rng.next_int(4)
       for i = 0; i < n; i = i + 1 {
         let tot : Int64 = if i == n - 1 { -5L } else { (i + 1).to_int64() }
-        let _ = c1.create_fact(
-          "V2TkChkHost",
-          Map([
-            ("code", @driver.SqlValue::Text("c_" + i.to_string())),
-            ("total", @driver.SqlValue::Int(tot)),
-          ]),
-        )
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2TkChkHost",
+            Map([
+              ("code", @driver.SqlValue::Text("c_" + i.to_string())),
+              ("total", @driver.SqlValue::Int(tot)),
+            ]),
+          )
       }
       let before_snap = mig_fuzz_take_snapshot(
         c1,
@@ -2588,13 +2648,15 @@ async fn run_v2_destructive_variant(
       let c1 = make_ctrl(s1, drv1, None)
       let _ = engine.setup(c1, options=SetupMigrationOptions::install())
       for i = 0; i < 4; i = i + 1 {
-        let _ = c1.create_fact(
-          "V2N1Item",
-          Map([
-            ("code", @driver.SqlValue::Text("u_" + i.to_string())),
-            ("score", @driver.SqlValue::Int((20 + i * 5).to_int64())),
-          ]),
-        )
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2N1Item",
+            Map([
+              ("code", @driver.SqlValue::Text("u_" + i.to_string())),
+              ("score", @driver.SqlValue::Int((20 + i * 5).to_int64())),
+            ]),
+          )
       }
       drv1.close()
 
@@ -2740,13 +2802,15 @@ async fn run_v2_destructive_variant(
         } else {
           50L + i.to_int64()
         }
-        let _ = c1.create_fact(
-          "V2GuardDoc",
-          Map([
-            ("label", @driver.SqlValue::Text("doc_" + i.to_string())),
-            ("score", @driver.SqlValue::Int(sc)),
-          ]),
-        )
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2GuardDoc",
+            Map([
+              ("label", @driver.SqlValue::Text("doc_" + i.to_string())),
+              ("score", @driver.SqlValue::Int(sc)),
+            ]),
+          )
       }
       drv1.close()
 
@@ -2760,13 +2824,15 @@ async fn run_v2_destructive_variant(
       )
       // Inject TOCTOU extra low-score row after approval
       let c1_toctou = make_ctrl(s1, drv2, Some(cbs))
-      let _ = c1_toctou.create_fact(
-        "V2GuardDoc",
-        Map([
-          ("label", @driver.SqlValue::Text("toctou_doc")),
-          ("score", @driver.SqlValue::Int(1L)),
-        ]),
-      )
+      let _ = c1_toctou
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "V2GuardDoc",
+          Map([
+            ("label", @driver.SqlValue::Text("toctou_doc")),
+            ("score", @driver.SqlValue::Int(1L)),
+          ]),
+        )
       let before_snap = mig_fuzz_take_snapshot(
         c1_toctou,
         ["V2GuardDoc"],
@@ -2919,13 +2985,15 @@ async fn run_v2_destructive_variant(
         } else {
           (10 + i).to_int64()
         }
-        let _ = c1.create_fact(
-          "V2GuardUser",
-          Map([
-            ("code", @driver.SqlValue::Text(code)),
-            ("score", @driver.SqlValue::Int(sc)),
-          ]),
-        )
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "V2GuardUser",
+            Map([
+              ("code", @driver.SqlValue::Text(code)),
+              ("score", @driver.SqlValue::Int(sc)),
+            ]),
+          )
       }
       let before_snap = mig_fuzz_take_snapshot(
         c1,

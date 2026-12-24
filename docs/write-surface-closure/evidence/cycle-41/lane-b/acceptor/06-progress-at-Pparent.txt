@@ -1,0 +1,5 @@
+Scheduler::new (SC-037): gated
+Scheduler::new_with_schema (SC-038): gated
+Scheduler::propagate (TR-168): gated
+Scheduler::propagate_with_async_hooks (TR-167): gated
+distinct symbols 17; ungated 3

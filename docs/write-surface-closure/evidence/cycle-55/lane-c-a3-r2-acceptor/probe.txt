@@ -1,0 +1,9 @@
+# In a clone of this repository at 3292a25a: probe.mbt.txt as src/zz_a3r2_probe_test.mbt; moon test --target native src/zz_a3r2_probe_test.mbt (SQLite in memory). Lines of the build are left out.
+wx1 setup: done
+wx1 its output: Value(Int(7))
+wx1 the context given to a built-in handle, compute_full: done
+wx1 the context given to the engine of external processes: DerivedFieldWriteForbidden(entity="p", field="attempt_fence")
+wx1 make a Host and a Src: done
+wx1 SELECT id, top, fence FROM "Host": Text("h"),Null,Null
+wx1 SELECT * FROM "_RealDictionary_": Text("__axiom_state__:ext:3:top:1:h"),Text("text"),Null,Null,Text("{\"s\":\"winner\",\"id\":\"rec_2\",\"o\":{\"t\":\"int\",\"v\":\"7\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"7\"}}"),Null
+Total tests: 1, passed: 1, failed: 0.

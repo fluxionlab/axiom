@@ -1,0 +1,94 @@
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+TR-007	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-008	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-009	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-010	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-013	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-016	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+TR-017	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-026	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-027	沿用	不关闭	不再裁定	9b829e7	9b829e7	-
+TR-036	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}
+TR-037	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-054	沿用	不关闭	不再裁定	62b9c9b	62b9c9b	-
+TR-093	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+TR-096	沿用	不关闭	不再裁定	8efac75	8efac75	-
+TR-101	沿用	不关闭	M-06 末	3626584	3626584	-
+TR-127	沿用	不关闭	M-04 末	b6663a9	b6663a9	-
+TR-151	重裁	不关闭	不再裁定	87702f6	0a81e35,87702f6	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row SC-011]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[row SC-012]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext}
+TR-152	重裁	不关闭	不再裁定	87702f6	0a81e35,87702f6	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext}
+TR-153	重裁	不关闭	不再裁定	87702f6	0a81e35,87702f6	differs[cite]:src/runtime{fn ComputationContext::new} ; differs[cite]:src/runtime{fn apply_computation_output} ; differs[cite]:src/runtime{fn ComputationContext::with_full_old_record_entities} ; differs[cite]:src/runtime{fn ComputationContext::for_runtime_hook} ; differs[cite]:src/runtime{fn Scheduler::initialize_all_with_async_hooks} ; differs[row TR-166]:src/runtime{fn Scheduler::initialize_all} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks} ; differs[row TR-168]:src/runtime{fn Scheduler::propagate} ; differs[cite]:src/runtime{type ComputationContext}
+TR-165	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-166	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+TR-168	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+HX-088	沿用	不关闭	M-04 末	3626584	3626584	-
+HX-089	沿用	不关闭	M-04 末	b6663a9	b6663a9	-
+HX-090	沿用	不关闭	M-04 末	b6663a9	b6663a9	-
+HX-092	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-094	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-096	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-097	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-115	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+HX-122	沿用	不关闭	不再裁定	3626584	3626584	-
+SC-001	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-002	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-003	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-004	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-006	重裁	不关闭	不再裁定	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+SC-007	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-008	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-009	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-010	沿用	加闸	不再裁定	b6663a9	b6663a9	-
+SC-011	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-012	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-013	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-014	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-015	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-016	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-017	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-018	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-019	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-020	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-021	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-022	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-023	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-024	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-025	沿用	不关闭	不再裁定	21e7066	21e7066	-
+SC-027	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-028	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-036	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-039	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-040	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-041	沿用	不关闭	不再裁定	f921c81	f921c81	-
+SC-042	沿用	不关闭	不再裁定	f921c81	f921c81	-
+OV-001	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-002	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-004	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-005	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-006	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-007	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-008	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-009	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-011	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-012	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-013	沿用	不关闭	不再裁定	3626584	3626584	-
+OV-014	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-015	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-016	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+OV-018	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+AD-010	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+AD-011	沿用	不关闭	不再裁定	b6663a9	b6663a9	-
+# 重裁 6: TR-036 TR-093 TR-151 TR-152 TR-153 SC-006
+# 沿用 73: TR-007 TR-008 TR-009 TR-010 TR-013 TR-016 TR-017 TR-026 TR-027 TR-037 TR-054 TR-096 TR-101 TR-127 TR-165 TR-166 TR-168 HX-088 HX-089 HX-090 HX-092 HX-094 HX-096 HX-097 HX-115 HX-122 SC-001 SC-002 SC-003 SC-004 SC-007 SC-008 SC-009 SC-010 SC-011 SC-012 SC-013 SC-014 SC-015 SC-016 SC-017 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-027 SC-028 SC-036 SC-039 SC-040 SC-041 SC-042 OV-001 OV-002 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 OV-018 AD-010 AD-011
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-141	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-165	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-167	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-203	重裁	本项关闭（处置：加闸）	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+HX-174	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+# 重裁 2: HX-203 HX-174
+# 沿用 5: HX-141 HX-165 HX-167 HX-230 HX-231
+# 读不出 0: 

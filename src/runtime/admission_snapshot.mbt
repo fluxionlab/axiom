@@ -515,10 +515,10 @@ fn resolve_admission_lock_base_entity(
   storage : @storage.ERStorage,
   record_name : String,
 ) -> (String, Bool) {
-  match storage.table_map.get_entity(record_name) {
+  match storage.table_map(@kernel.Cap::mint()).get_entity(record_name) {
     Some(m) => (m.entity_name, false)
     None =>
-      match storage.table_map.get_view(record_name) {
+      match storage.table_map(@kernel.Cap::mint()).get_view(record_name) {
         Some(v) if v.is_entity_view() => (v.resolved_base_name, true)
         _ => (record_name, false)
       }

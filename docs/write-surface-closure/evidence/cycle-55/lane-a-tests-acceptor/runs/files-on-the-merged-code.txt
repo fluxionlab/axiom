@@ -1,0 +1,7 @@
+# the eleven files on the merged code (a6c1d09c with the src of d7d14877)
+== native pf 521
+Total tests: 48, passed: 48, failed: 0.
+23 s pf 2675
+== js pf 2675
+Total tests: 48, passed: 48, failed: 0.
+12 s pf 4898

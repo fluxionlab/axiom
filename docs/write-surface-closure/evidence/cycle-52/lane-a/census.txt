@@ -1,0 +1,292 @@
+# 21c9d46
+
+== 1. every caller of the encoder
+src/computations/agg_common.mbt:2975:  @storage.internal_state_key(handle_id, BooleanCounters(host_id~))
+src/computations/agg_common.mbt:3134:  @storage.internal_state_key(handle_id, JoinItem(host_id~, link_id~))
+src/computations/average.mbt:3:  @storage.internal_state_key(handle_id, Average(host_id~))
+src/computations/extremum.mbt:468:  @storage.internal_state_key(handle_id, Extremum(host_id~))
+src/computations/keyed_projection.mbt:119:  @storage.internal_state_key(
+src/computations/keyed_projection.mbt:127:  @storage.internal_state_key(
+src/computations/real_time.mbt:79:  @storage.internal_state_key(handle_id, RealTime(part=LastTime, host_id~))
+src/computations/real_time.mbt:84:  @storage.internal_state_key(handle_id, RealTime(part=NextTime, host_id~))
+src/computations/real_time.mbt:89:  @storage.internal_state_key(handle_id, RealTime(part=Generation, host_id~))
+src/computations/scoped_sequence.mbt:1817:  @storage.internal_state_key(
+src/computations/state_machine.mbt:43:  @storage.internal_state_key(handle_id, StateMachine(host_id~))
+src/computations/summation.mbt:3:  @storage.internal_state_key(handle_id, Sum(host_id~))
+src/computations/transform.mbt:51:  @storage.internal_state_key(handle_id, TransformSource(source_id~))
+src/computations/transform.mbt:56:  @storage.internal_state_key(handle_id, TransformIndex)
+src/migration/recompute_executor.mbt:1764:  @storage.clear_internal_state_in_tx(
+src/migration/recompute_executor.mbt:4970:          let counter_key = @storage.internal_state_key(
+src/migration/set_backfill.mbt:2565:      let pfx = @storage.internal_state_key(
+src/migration/set_backfill.mbt:2634:        @storage.internal_state_key_sql(
+src/migration/set_backfill.mbt:2678:        @storage.clear_internal_state_in_tx(
+src/migration/set_backfill.mbt:2707:              @storage.internal_state_namespace(BooleanCounters, handle_id),
+src/migration/state_machine_migration.mbt:5:  @storage.internal_state_key(handle_id, StateMachine(host_id~))
+src/runtime/protocol.mbt:535:fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
+src/runtime/protocol.mbt:553:  require_internal_state_key(key)
+src/runtime/protocol.mbt:568:  require_internal_state_key(key)
+src/runtime/protocol.mbt:583:  require_internal_state_key(key)
+src/runtime/protocol.mbt:603:  require_internal_state_key(key)
+src/storage/internal_state_key.mbt:229:pub fn internal_state_namespace(
+src/storage/internal_state_key.mbt:250:pub fn internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+src/storage/internal_state_key.mbt:253:  out.write_string(internal_state_namespace(slot.family(), owner))
+src/storage/internal_state_key.mbt:273:pub fn internal_state_key_sql(
+src/storage/internal_state_key.mbt:365:pub fn decode_internal_state_key(key : String) -> (String, InternalStateSlot)? {
+src/storage/internal_state_key.mbt:403:  if internal_state_key(owner, slot) == key {
+src/storage/internal_state_key.mbt:419:fn older_internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+src/storage/internal_state_key.mbt:471:    guard decode_internal_state_key(key) is Some((owner, slot)) else {
+src/storage/internal_state_key.mbt:481:    return Some(older_internal_state_key(owner, slot))
+src/storage/internal_state_key.mbt:527:pub async fn clear_internal_state_in_tx(
+src/storage/internal_state_key.mbt:563:      @driver.SqlValue::Text(internal_state_namespace(family, owner)),
+
+== 2. every text that begins like an internal key (expected: no older family)
+src/async_computations/ddl.mbt:163:let migration_shadow_table_prefix : String = "__axiom_shadow_"
+src/async_computations/engine.mbt:1384:      let live_alias = d.quote_identifier("__axiom_live")
+src/async_computations/scheduled_trigger.mbt:4222:  "__axiom_ep_settled__:" + process_name + ":" + record_id
+src/migration/column_promotion.mbt:886:let migration_shadow_table_prefix : String = "__axiom_shadow_"
+src/runtime/controller.mbt:411:pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger_defer_due_at_ms"
+src/runtime/protocol.mbt:536:  if !key.has_prefix("__axiom_") {
+src/storage/blob_store.mbt:4:pub let external_blob_ref_marker_key : String = "__axiom_blob_ref__"
+src/storage/er_storage.mbt:1560:          let parent_key_col = "__axiom_parent_id"
+src/storage/er_storage.mbt:1881:      let parent_key_col = "__axiom_parent_id"
+src/storage/er_storage.mbt:1945:                self.dialect.quote_identifier("__axiom_ob_" + k.to_string()),
+src/storage/er_storage.mbt:2022:              self.qualified_col("u0", "__axiom_ob_" + k.to_string()) +
+src/storage/er_storage.mbt:2025:              self.qualified_col("u0", "__axiom_ob_" + k.to_string())
+src/storage/internal_state_key.mbt:53:let internal_state_marker : String = "__axiom_state__:"
+src/storage/internal_state_key.mbt:413:  "__axiom_" + self.token() + "__:"
+src/storage/internal_state_key.mbt:483:  if !key.has_prefix("__axiom_") {
+src/storage/rich_queries.mbt:1336:          self.dialect.quote_identifier("__axiom_total_count"),
+src/storage/rich_queries.mbt:1484:          self.dialect.quote_identifier("__axiom_ck_" + k.to_string()),
+src/storage/rich_queries.mbt:1493:          self.dialect.quote_identifier("__axiom_total_count"),
+src/storage/sql_compiler.mbt:3098:  if alias_name == "__axiom_total_count" || alias_name.has_prefix("__axiom_ck_") {
+
+== 3. the dictionary table in SQL: every place that names it
+src/async_computations/ddl.mbt:41:  @storage.postgres_id_sequence_name, @core.interaction_event_entity_name, @storage.real_dictionary_table_name,
+src/async_computations/external_process.mbt:1651:      // Check `_RealDictionary_` per-attempt settlement marker (tracking the active attempt fence and state column)
+src/async_computations/external_process.mbt:1860:      // Persist settlement marker atomically in `_RealDictionary_` tracking the active attempt fence and state column.
+src/async_computations/handle.mbt:234:                record_name=@runtime.real_dictionary_table_name,
+src/computations/deps_common.mbt:1041:        if event.record_name == @runtime.real_dictionary_table_name &&
+src/computations/extremum.mbt:1942:  // Always acquire PostgreSQL `FOR UPDATE` on entity host BEFORE reading `_RealDictionary_`
+src/computations/summation.mbt:425:      // Int-shadow path: lock host row FOR UPDATE on PostgreSQL before reading/writing _RealDictionary_.
+src/facade.mbt:259:  real_dictionary_table_name,
+src/migration/ddl_executor.mbt:1186:    @storage.real_dictionary_table_name,
+src/migration/ddl_executor.mbt:1541:    @storage.real_dictionary_table_name,
+src/migration/ddl_executor.mbt:1553:    "pre-ddl:sys-table:" + @storage.real_dictionary_table_name,
+src/migration/ddl_executor.mbt:1554:    pre_catalog.tables.contains(@storage.real_dictionary_table_name),
+src/migration/recompute_executor.mbt:2643:            record_name=@storage.real_dictionary_table_name,
+src/migration/set_backfill.mbt:2553:  // `(total_count, matched_count)` dual counters into `_RealDictionary_` in the same
+src/migration/set_backfill.mbt:2557:      let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
+src/migration/set_backfill.mbt:2697:          d.quote_identifier(@storage.real_dictionary_table_name) +
+src/migration/setup_acceptance.mbt:907:    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
+src/runtime/audit.mbt:363:    record_name == @storage.real_dictionary_table_name ||
+src/runtime/protocol.mbt:538:      entity=real_dictionary_table_name,
+src/runtime/scheduler.mbt:4:pub let real_dictionary_table_name : String = @storage.real_dictionary_table_name
+src/runtime/scheduler.mbt:981:      if rec == real_dictionary_table_name {
+src/runtime/scheduler.mbt:1620:                record_name=real_dictionary_table_name,
+src/runtime/write_authorization.mbt:229:    (GlobalValue(key~), _) => refuse(real_dictionary_table_name, key)
+src/storage/atomic.mbt:256:      let qdict = d.quote_identifier(real_dictionary_table_name)
+src/storage/atomic.mbt:614:      let qdict = d.quote_identifier(real_dictionary_table_name)
+src/storage/global_state.mbt:4:pub let real_dictionary_table_name : String = "_RealDictionary_"
+src/storage/global_state.mbt:17:    d.quote_identifier(real_dictionary_table_name) +
+src/storage/global_state.mbt:176:    d.quote_identifier(real_dictionary_table_name) +
+src/storage/global_state.mbt:277:  d.quote_identifier(real_dictionary_table_name) +
+src/storage/global_state.mbt:295:  d.quote_identifier(real_dictionary_table_name) +
+src/storage/internal_state_key.mbt:1:// The keys under which `_RealDictionary_` holds the state computations keep
+src/storage/internal_state_key.mbt:514:  d.quote_identifier(real_dictionary_table_name) +
+src/storage/internal_state_key.mbt:537:  let table = d.quote_identifier(real_dictionary_table_name)
+
+== 4. inside src/storage: who builds a statement on it, and who classifies the key first
+src/storage/atomic.mbt:251:      let older = older_format_key(d, key)
+src/storage/atomic.mbt:277:              no_older_row_sql(d, d.placeholder(2))
+src/storage/atomic.mbt:312:              " AND " + no_older_row_sql(d, d.placeholder(3))
+src/storage/atomic.mbt:358:              no_older_row_sql(d, d.placeholder(2))
+src/storage/atomic.mbt:402:              " AND " + no_older_row_sql(d, d.placeholder(3))
+src/storage/atomic.mbt:606:      let row = select_global_row(
+src/storage/global_state.mbt:158:fn build_select_global_sql(
+src/storage/global_state.mbt:194:async fn select_global_row(
+src/storage/global_state.mbt:200:  let older = older_format_key(d, key)
+src/storage/global_state.mbt:206:    build_select_global_sql(d, for_update~, or_older=older is Some(_)),
+src/storage/global_state.mbt:224:async fn upsert_global_row(
+src/storage/global_state.mbt:230:  let older = older_format_key(d, key)
+src/storage/global_state.mbt:236:    build_upsert_global_sql(d, unless_older=older is Some(_)),
+src/storage/global_state.mbt:247:fn build_upsert_global_sql(
+src/storage/global_state.mbt:272:    no_older_row_sql(d, d.placeholder(values.length() + 1))
+src/storage/global_state.mbt:289:fn build_ensure_global_placeholder_sql(
+src/storage/global_state.mbt:303:  (if unless_older { no_older_row_sql(d, d.placeholder(2)) } else { "1 = 1" }) +
+src/storage/global_state.mbt:324:    let older = older_format_key(d, key)
+src/storage/global_state.mbt:330:      build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),
+src/storage/global_state.mbt:335:    select_global_row(
+src/storage/global_state.mbt:354:  select_global_row(
+src/storage/global_state.mbt:369:  select_global_row(
+src/storage/global_state.mbt:388:  upsert_global_row(
+src/storage/global_state.mbt:406:  upsert_global_row(
+src/storage/internal_state_key.mbt:466:fn older_format_key(
+src/storage/internal_state_key.mbt:512:fn no_older_row_sql(d : @driver.Dialect, placeholder : String) -> String {
+
+== 5. every keyed access outside src/storage
+src/async_computations/external_process.mbt:1500:            let settled_val = storage.get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/external_process.mbt:1647:        .get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/external_process.mbt:1884:      .set_global_value_in_tx(
+src/async_computations/handle.mbt:212:          let old_val = ctx.get_global_value(key)
+src/async_computations/scheduled_trigger.mbt:2478:                      .get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/scheduled_trigger.mbt:4346:        .get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/scheduled_trigger.mbt:4556:      .set_global_value_in_tx(
+src/computations/agg_common.mbt:785:async fn lock_internal_state_for_update_if_pg(
+src/computations/agg_common.mbt:792:  let _ = ctx.lock_internal_state(state_key)
+src/computations/agg_common.mbt:2921:async fn set_internal_state_in_tx(
+src/computations/agg_common.mbt:2926:  ctx.set_internal_state(@kernel.Cap::mint(), key, val)
+src/computations/agg_common.mbt:3009:  match ctx.get_global_value(key) {
+src/computations/agg_common.mbt:3023:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+src/computations/agg_common.mbt:3111:  match ctx.get_global_value(key) {
+src/computations/agg_common.mbt:3125:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+src/computations/agg_common.mbt:3145:  match ctx.get_global_value(key) {
+src/computations/agg_common.mbt:3161:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+src/computations/agg_common.mbt:3169:  match ctx.get_global_value(key) {
+src/computations/agg_common.mbt:3183:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+src/computations/average.mbt:309:      lock_internal_state_for_update_if_pg(ctx, state_key)
+src/computations/average.mbt:385:      lock_internal_state_for_update_if_pg(ctx, state_key)
+src/computations/bool_agg.mbt:101:      lock_internal_state_for_update_if_pg(ctx, state_key)
+src/computations/bool_agg.mbt:105:            ctx.get_global_value(name)
+src/computations/bool_agg.mbt:448:      lock_internal_state_for_update_if_pg(
+src/computations/bool_agg.mbt:716:      lock_internal_state_for_update_if_pg(
+src/computations/deps_common.mbt:1556:        let v = ctx.get_global_value(dictionary_name)
+src/computations/extremum.mbt:557:  let raw_opt = ctx.get_global_value(key)
+src/computations/extremum.mbt:572:  set_internal_state_in_tx(
+src/computations/keyed_projection.mbt:343:    ctx.get_global_value(
+src/computations/keyed_projection.mbt:365:  set_internal_state_in_tx(
+src/computations/keyed_projection.mbt:378:  match ctx.get_global_value(kp_key_state_key(handle_id, canonical_key_id)) {
+src/computations/keyed_projection.mbt:401:  set_internal_state_in_tx(
+src/computations/real_time.mbt:110:  let prev_gen : Int64 = match ctx.get_global_value(gen_key) {
+src/computations/real_time.mbt:115:  set_internal_state_in_tx(ctx, gen_key, @driver.SqlValue::Int(next_gen))
+src/computations/real_time.mbt:177:  let last_val = ctx.get_global_value(rt_last_time_key(self.handle_id, host_id))
+src/computations/real_time.mbt:178:  let next_val = ctx.get_global_value(rt_next_time_key(self.handle_id, host_id))
+src/computations/real_time.mbt:207:  let prev_next_val = ctx.get_global_value(
+src/computations/real_time.mbt:214:  set_internal_state_in_tx(
+src/computations/real_time.mbt:223:  set_internal_state_in_tx(
+src/computations/real_time.mbt:395:      match ctx.get_global_value(rt_gen_key(self.handle_id, host_id)) {
+src/computations/scoped_sequence.mbt:2114:  let existing = ctx.get_global_value(counter_key)
+src/computations/scoped_sequence.mbt:2153:      let inserted_seed = ctx.atomic_compare_and_set_internal_state(
+src/computations/scoped_sequence.mbt:2166:  let next_val = ctx.atomic_increment_internal_state(
+src/computations/state_machine.mbt:52:  match ctx.get_global_value(sm_state_key(handle_id, host_id)) {
+src/computations/state_machine.mbt:65:  set_internal_state_in_tx(
+src/computations/transform.mbt:192:  match ctx.get_global_value(tf_source_index_key(handle_id)) {
+src/computations/transform.mbt:209:  set_internal_state_in_tx(ctx, tf_source_index_key(handle_id), val)
+src/computations/transform.mbt:242:  match ctx.get_global_value(tf_source_state_key(handle_id, source_id)) {
+src/computations/transform.mbt:260:  set_internal_state_in_tx(ctx, tf_source_state_key(handle_id, source_id), val)
+src/computations/transform.mbt:269:  match ctx.get_global_value(tf_source_state_key(handle_id, source_id)) {
+src/computations/transform.mbt:287:  set_internal_state_in_tx(ctx, tf_source_state_key(handle_id, source_id), val)
+src/facade.mbt:859:pub async fn ManagedRuntime::get_global_value(
+src/facade.mbt:863:  self.controller.get_global_value(key)
+src/facade.mbt:942:pub impl RecordReader for ManagedRuntime with fn get_global_value(self, key) {
+src/facade.mbt:943:  ManagedRuntime::get_global_value(self, key)
+src/migration/recompute_executor.mbt:2617:      let old_val = storage.get_global_value_in_tx(tx, key) catch {
+src/migration/recompute_executor.mbt:2621:        storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, new_val) catch {
+src/migration/recompute_executor.mbt:4977:              let existing = storage.get_global_value_in_tx(tx, counter_key) catch {
+src/migration/recompute_executor.mbt:4986:          storage.set_global_value_in_tx(
+src/migration/state_machine_migration.mbt:30:  let val = storage.get_global_value_in_tx(tx, key) catch {
+src/migration/state_machine_migration.mbt:49:  storage.set_global_value_in_tx(
+src/migration/state_machine_migration.mbt:201:      let prev_dict_val = storage.get_global_value_in_tx(tx, dict_name) catch {
+src/migration/state_machine_migration.mbt:376:            let gval = storage.get_global_value_in_tx(tx, dict_name) catch {
+src/runtime/atomic_baseline.mbt:73:    @storage.AtomicTarget::GlobalKey(_) => None
+src/runtime/atomic_baseline.mbt:102:    @storage.AtomicTarget::GlobalKey(_) => ()
+src/runtime/audit.mbt:158:pub async fn TransactionalAuditContext::get_global_value(
+src/runtime/audit.mbt:162:  self.reader.get_global_value(self.storage, key)
+src/runtime/audit.mbt:321:pub impl RecordReader for TransactionalAuditContext with fn get_global_value(
+src/runtime/audit.mbt:325:  TransactionalAuditContext::get_global_value(self, key)
+src/runtime/business_transaction.mbt:1276:pub async fn BusinessTransactionScope::get_global_value(
+src/runtime/business_transaction.mbt:1281:  self.controller.storage.get_global_value_in_tx(self.tx, key) catch {
+src/runtime/controller.mbt:319:pub async fn ConditionCheckContext::get_global_value(
+src/runtime/controller.mbt:323:  self.reader.get_global_value(self.storage, key)
+src/runtime/controller.mbt:833:pub async fn ActionWriteContext::get_global_value(
+src/runtime/controller.mbt:837:  self.storage.get_global_value_in_tx(self.tx, key) catch {
+src/runtime/controller.mbt:4810:pub async fn Controller::get_global_value(
+src/runtime/controller.mbt:4814:  self.storage.get_global_value(self.driver, key) catch {
+src/runtime/post_commit.mbt:145:pub async fn AfterDispatchContext::get_global_value(
+src/runtime/post_commit.mbt:149:  self.reader.get_global_value(self.storage, key)
+src/runtime/post_commit.mbt:293:pub async fn PostCommitContext::get_global_value(
+src/runtime/post_commit.mbt:297:  self.storage.get_global_value(self.driver, key) catch {
+src/runtime/post_commit.mbt:505:pub async fn SideEffectContext::get_global_value(
+src/runtime/post_commit.mbt:509:  self.storage.get_global_value(self.driver, key) catch {
+src/runtime/protocol.mbt:436:pub async fn ComputationContext::get_global_value(
+src/runtime/protocol.mbt:440:  self.storage.get_global_value_in_tx(self.tx, key) catch {
+src/runtime/protocol.mbt:549:pub async fn ComputationContext::lock_internal_state(
+src/runtime/protocol.mbt:554:  self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), self.tx, key) catch {
+src/runtime/protocol.mbt:562:pub async fn ComputationContext::set_internal_state(
+src/runtime/protocol.mbt:569:  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+src/runtime/protocol.mbt:576:pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+src/runtime/protocol.mbt:584:  self.storage.atomic_compare_and_set_global_in_tx(
+src/runtime/protocol.mbt:598:pub async fn ComputationContext::atomic_increment_internal_state(
+src/runtime/protocol.mbt:604:  self.storage.atomic_increment_global_in_tx(
+src/runtime/protocol.mbt:624:  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+src/runtime/read_query.mbt:112:async fn ReadExecutor::get_global_value(
+src/runtime/read_query.mbt:119:      storage.get_global_value(driver, key) catch {
+src/runtime/read_query.mbt:123:      storage.get_global_value_in_tx(tx, key) catch {
+src/runtime/record_reader.mbt:42:  async fn get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/record_reader.mbt:180:pub impl RecordReader for Controller with fn get_global_value(self, key) {
+src/runtime/record_reader.mbt:181:  Controller::get_global_value(self, key)
+src/runtime/record_reader.mbt:264:pub impl RecordReader for ConditionCheckContext with fn get_global_value(
+src/runtime/record_reader.mbt:268:  ConditionCheckContext::get_global_value(self, key)
+src/runtime/record_reader.mbt:351:pub impl RecordReader for ActionWriteContext with fn get_global_value(self, key) {
+src/runtime/record_reader.mbt:352:  ActionWriteContext::get_global_value(self, key)
+src/runtime/record_reader.mbt:435:pub impl RecordReader for AfterDispatchContext with fn get_global_value(
+src/runtime/record_reader.mbt:439:  AfterDispatchContext::get_global_value(self, key)
+src/runtime/record_reader.mbt:522:pub impl RecordReader for BusinessTransactionScope with fn get_global_value(
+src/runtime/record_reader.mbt:526:  BusinessTransactionScope::get_global_value(self, key)
+src/runtime/record_reader.mbt:604:pub impl RecordReader for SideEffectContext with fn get_global_value(self, key) {
+src/runtime/record_reader.mbt:605:  SideEffectContext::get_global_value(self, key)
+src/runtime/record_reader.mbt:683:pub impl RecordReader for PostCommitContext with fn get_global_value(self, key) {
+src/runtime/record_reader.mbt:684:  PostCommitContext::get_global_value(self, key)
+src/runtime/scheduler.mbt:1269:      ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+src/runtime/scheduler.mbt:1589:          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+src/runtime/scheduler.mbt:1593:            ctx.storage.set_global_value_in_tx(
+src/runtime/scheduler.mbt:1703:        let existing = storage.get_global_value_in_tx(tx, key) catch {
+
+== 6. tests that still name an older key
+src/computations/bool_agg_contract_test.mbt:3187:      message="intentional post-propagation rollback for __axiom_agg_item__ verification",
+src/internal_state_key_joined_test.mbt:154:      link => "__axiom_agg_item__:k_count:t1:" + link,
+src/internal_state_key_joined_test.mbt:164:    iskj_scenario(_ => "__axiom_sum__:k_sum:t1", "{\"sum\":1.5,\"count\":1}", d)
+src/internal_state_key_joined_test.mbt:172:      "__axiom_kp_key__:k_slot:[[\"tag\",{\"t\":\"text\",\"v\":\"x\"}]]",
+src/internal_state_key_test.mbt:513:      "__axiom_seq__:item_no:[[\"tag\",\"string\",\"x\"]]",
+src/internal_state_key_test.mbt:526:      "__axiom_avg__:k_avg:__global__",
+src/internal_state_key_test.mbt:539:      "__axiom_bool__:k_every:__global__",
+src/internal_state_key_test.mbt:552:      "__axiom_ext__:k_max:__global__",
+src/internal_state_key_test.mbt:565:      "__axiom_sm__:k_state:__global__",
+src/internal_state_key_test.mbt:579:        "__axiom_rt__:k_late:i1:" + part.0,
+src/internal_state_key_test.mbt:593:      "__axiom_tf__:k_line:i1",
+src/internal_state_key_test.mbt:602:      "__axiom_tf_idx__:k_line",
+src/internal_state_key_test.mbt:615:      "__axiom_kp_src__:k_slot:items:i1",
+src/migration/internal_state_key_wbtest.mbt:235:    iskm_rebuild_over_old_format("__axiom_avg__:avg:__global__", d)
+src/migration/internal_state_key_wbtest.mbt:242:    iskm_rebuild_over_old_format("__axiom_avg__:avg:b:__global__", d)
+src/migration/internal_state_key_wbtest.mbt:275:    "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]",
+src/migration/internal_state_key_wbtest.mbt:371:      "__axiom_bool__:box_ok:b1",
+src/migration/internal_state_key_wbtest.mbt:480:      "__axiom_sm__:Ticket.status:t1",
+src/migration/v2_modular_migration_contract_wbtest.mbt:2125:async test "MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanu
+src/storage/internal_state_key_test.mbt:53:    "__axiom_avg__:avg:h",
+src/storage/internal_state_key_test.mbt:173:      "__axiom_avg__:a:h",
+src/storage/internal_state_key_test.mbt:373:  ("c:1", JoinItem(host_id="h", link_id="l"), "__axiom_agg_item__:c:1:h:l"),
+src/storage/internal_state_key_test.mbt:374:  ("c:1", Sum(host_id=None), "__axiom_sum__:c:1:__global__"),
+src/storage/internal_state_key_test.mbt:375:  ("c:1", Sum(host_id=Some("h")), "__axiom_sum__:c:1:h"),
+src/storage/internal_state_key_test.mbt:376:  ("c:1", Average(host_id=None), "__axiom_avg__:c:1:__global__"),
+src/storage/internal_state_key_test.mbt:377:  ("c:1", Average(host_id=Some("h")), "__axiom_avg__:c:1:h"),
+src/storage/internal_state_key_test.mbt:378:  ("c:1", BooleanCounters(host_id=None), "__axiom_bool__:c:1:__global__"),
+src/storage/internal_state_key_test.mbt:379:  ("c:1", BooleanCounters(host_id=Some("h")), "__axiom_bool__:c:1:h"),
+src/storage/internal_state_key_test.mbt:380:  ("c:1", Extremum(host_id=None), "__axiom_ext__:c:1:__global__"),
+src/storage/internal_state_key_test.mbt:381:  ("c:1", Extremum(host_id=Some("h")), "__axiom_ext__:c:1:h"),
+src/storage/internal_state_key_test.mbt:382:  ("c:1", StateMachine(host_id=None), "__axiom_sm__:c:1:__global__"),
+src/storage/internal_state_key_test.mbt:383:  ("c:1", StateMachine(host_id=Some("h")), "__axiom_sm__:c:1:h"),
+src/storage/internal_state_key_test.mbt:387:    "__axiom_rt__:c:1:__global__:last",
+src/storage/internal_state_key_test.mbt:389:  ("c:1", RealTime(part=NextTime, host_id=Some("h")), "__axiom_rt__:c:1:h:next"),
+src/storage/internal_state_key_test.mbt:393:    "__axiom_rt__:c:1:h:gen",
+src/storage/internal_state_key_test.mbt:395:  ("c:1", ProjectionKey(canonical_key="k"), "__axiom_kp_key__:c:1:k"),
+src/storage/internal_state_key_test.mbt:399:    "__axiom_kp_src__:c:1:a:s",
+src/storage/internal_state_key_test.mbt:401:  ("c:1", TransformSource(source_id="s"), "__axiom_tf__:c:1:s"),
+src/storage/internal_state_key_test.mbt:402:  ("c:1", TransformIndex, "__axiom_tf_idx__:c:1"),
+src/storage/internal_state_key_test.mbt:406:    "__axiom_seq__:inv:[[\"k\",\"string\",\"x\"]]",
+src/storage/internal_state_key_test.mbt:465:    isk_put_raw(driver, "__axiom_avg__:c:other")
+src/storage/internal_state_key_test.mbt:466:    isk_put_raw(driver, "__axiom_avg__:c")
+src/storage/internal_state_key_test.mbt:467:    isk_put_raw(driver, "__axiom_sum__:c:h")
+src/storage/internal_state_key_test.mbt:593:        "__axiom_agg_item__:avg:h:l", "__axiom_sum__:avg:h", "__axiom_avg__:avg:h",
+src/storage/internal_state_key_test.mbt:594:        "__axiom_avg__:avg:b:h", "__axiom_bool__:avg:h", "__axiom_ext__:avg:h", "__axiom_sm__:avg:h",
+src/storage/internal_state_key_test.mbt:595:        "__axiom_rt__:avg:h:last", "__axiom_kp_key__:avg:k", "__axiom_kp_src__:avg:a:s",
+src/storage/internal_state_key_test.mbt:596:        "__axiom_tf__:avg:s", "__axiom_tf_idx__:avg", "__axiom_seq__:avg:[]",
+src/storage/internal_state_key_test.mbt:602:        "__axiom_avg__:avg2:h", "__axiom_avg__:AVG:h", "__axiom_tf_idx__:avg2", "__axiom_ep_settled__:avg:

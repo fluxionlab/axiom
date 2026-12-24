@@ -1,0 +1,147 @@
+{
+ "files": [
+  "src/migration/internal_state_key_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "O4 migration recomputes under another id",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),",
+     "new": "      active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O5 keyset migration recomputes a whole target under another id",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "                active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),",
+     "new": "                active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O6 keyset migration recomputes hosts under another id",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "                  active_owner=Some(\n                    @runtime.ComputationOwner::of_handle(handle),\n                  ),",
+     "new": "                  active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "C JoinItem is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    JoinItem,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C Sum is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    Sum,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C BooleanCounters is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    BooleanCounters,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C RealTime is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    RealTime,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C Extremum is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    Extremum,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C ProjectionKey is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C ProjectionSource is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n  ]"
+    }
+   ]
+  },
+  {
+   "name": "C TransformSource is not cleared on a takeover",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    families.push(TransformSource)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C TransformIndex is not cleared on a takeover",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    families.push(TransformIndex)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C2 a rebuild clears state machines as well",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n    ProjectionSource,\n    StateMachine,\n  ]"
+    }
+   ]
+  },
+  {
+   "name": "C3 a rebuild clears what an application keeps as well",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n    ProjectionSource,\n    Application,\n  ]"
+    }
+   ]
+  }
+ ]
+}

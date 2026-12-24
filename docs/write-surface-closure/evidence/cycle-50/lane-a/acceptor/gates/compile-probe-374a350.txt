@@ -1,0 +1,3 @@
+# acc45_compile_probe_test.mbt on src/ of 374a350
+Error: [4018]
+exit=1

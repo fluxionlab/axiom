@@ -1,0 +1,39 @@
+# Checks of the acceptance of the first part of batch A4, in a clean clone checked out at 9c617bfa. E is docs/write-surface-closure/evidence.
+$ git rev-parse 9b829e7b:src 9c617bfa:src
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+a48258a36d1aa52ebdf42c41feeee1f2fe84fcdf
+$ bash E/cycle-30/regen.sh 9c617bfa <dir>
+population.md identical to the committed file; violations 0; exit 0
+$ python3 E/cycle-54/lane-a/population/positions.py
+rows 57 errors 0; exit 0
+$ python3 E/cycle-55/lane-a-acceptor/scripts/changed_rows.py cf0d0fb2 9c617bfa TR-007,TR-008,TR-009,TR-010,TR-011,TR-012,AD-001,AD-002,AD-003,AD-004,AD-005
+11 rows, each from unclassified to 由声明驱动的框架写; not dispatched 0, dispatched but not changed 0; exit 0
+  the same without AD-005: not dispatched 1
+  the same with TR-014 added: dispatched but not changed 1: TR-014
+$ git diff cf0d0fb2 9c617bfa -- population.md
+the 11 rows, the new group of section 6, the counts, and the 11 rows of appendix H; unclassified 233 -> 222
+$ statements.py 9b829e7b
+identical to lane-c-a4a/statements.txt
+$ cited_decls.py classified.d/c55-a4a.py 4219524
+identical to lane-c-a4a/cited-4219524.txt
+$ calls of the hook methods outside the tests (grep of .on_setup( .on_mutations_propagated( .on_async_scheduled( .on_sync_output_produced( in src)
+controller.mbt:2166, :2204 (setup); scheduler.mbt:1538, :2200, :2322; async_hook.mbt:75, :97 (private).
+The public ways in that take a transaction from the caller, Scheduler::propagate_with_async_hooks, Scheduler::initialize_all_with_async_hooks
+and Controller::propagate_mutations_in_tx, take @kernel.Cap (src/runtime/pkg.generated.mbti:741, :735, :435).
+$ every file:line of the 11 grounds printed from 9b829e7b
+each is the line the ground says it is
+$ probes: probes/out-native.txt, probes/out-js.txt, as printed (SQLite and the isolated PostgreSQL on 127.0.0.1:55439)
+moon test --target native src/zz_c55q_test.mbt ; NODE_PATH=<worktree>/node_modules moon test --target js src/zz_c55q_test.mbt, in the root package of the clone
+both: Total tests: 3, passed: 3, failed: 0; the lines of the two outputs are the same when sorted
+$ grep of &@driver.DatabaseDriver in every pkg.generated.mbti
+handed out without @kernel.Cap: runtime :883, :930 (on_setup), :941 (before_setup), :942 (after_setup); FaultInjectingDriver::inner gives back the
+application's own driver; Controller::driver (:411) and Controller::read_replica_driver (:438) take @kernel.Cap; every other place takes a driver
+$ grep of the entries and the index by host in src/async_computations/engine.mbt
+private fields; written only by register (:107, :117-:119), which appends
+$ grep of RecordMutationEvent::new and record_name= in engine.mbt, handle.mbt, ddl.mbt
+one place, :1548-:1550, in cleanup_single_task_table_in_tx
+$ databases left behind: select datname from pg_database where datname like '%c55q%'
+0 rows
+$ unadjudicated.py with 9b829e7 in m4.txt (changed in the clone, put back)
+at cf0d0fb2: 325; at 9c617bfa: 314
+Not run: ci.sh, whole-package tests, variants (dispatch).

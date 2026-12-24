@@ -1,0 +1,141 @@
+$ check.py 5fb6cd96 HX-131,HX-140,HX-141,HX-142,HX-143,HX-144,HX-145,HX-146,HX-147,HX-148,HX-149,HX-151,HX-152,HX-153,HX-156,HX-157,HX-158,HX-159,HX-160,HX-161,HX-162,HX-163,HX-164,HX-165,HX-166,HX-167,HX-168
+HX-131	b6663a9	src/pkg.generated.mbti:244	pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.External
+HX-131	b6663a9	src/facade.mbt:985	pub async fn ManagedRuntime::settle_external_process(
+HX-131	b6663a9	src/facade.mbt:1005	}
+HX-131	b6663a9	src/facade.mbt:995	settle_external_process(
+HX-131	b6663a9	src/facade.mbt:471	settle_external_process,
+HX-131	b6663a9	src/facade.mbt:995	settle_external_process(
+HX-131	b6663a9	src/facade.mbt:1004	)
+HX-131	b6663a9	src/async_computations/external_process.mbt:2035	pub async fn settle_external_process(
+HX-140	b6663a9	src/runtime/pkg.generated.mbti:450	pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+HX-140	b6663a9	src/runtime/controller.mbt:1358	pub fn Controller::register_declared_computation(
+HX-140	b6663a9	src/runtime/controller.mbt:1364	}
+HX-140	b6663a9	src/runtime/controller.mbt:1362	self.registry.register_declared_handle(handle)
+HX-140	b6663a9	src/runtime/controller.mbt:1362	self.registry.register_declared_handle(handle)
+HX-140	b6663a9	src/runtime/controller.mbt:1363	self.scheduler_dirty = true
+HX-141	b6663a9	src/runtime/pkg.generated.mbti:303	pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+HX-141	b6663a9	src/runtime/protocol.mbt:1807	pub fn ComputationRegistry::register_declared_handle(
+HX-141	b6663a9	src/runtime/protocol.mbt:1813	}
+HX-141	b6663a9	src/runtime/protocol.mbt:1811	self.handles.push(handle)
+HX-141	b6663a9	src/runtime/protocol.mbt:1812	self.needs_declaration.push(true)
+HX-141	b6663a9	src/runtime/protocol.mbt:1811	self.handles.push(handle)
+HX-141	b6663a9	src/runtime/protocol.mbt:1812	self.needs_declaration.push(true)
+HX-141	b6663a9	src/runtime/protocol.mbt:2184	let reported = h.target().owned_copy()
+HX-141	b6663a9	src/runtime/protocol.mbt:2187	guard declared_async_computation(schema, key) is Some(declared) else {
+HX-141	b6663a9	src/runtime/protocol.mbt:2188	raise RuntimeError::Unsupported(
+HX-141	b6663a9	src/runtime/protocol.mbt:2198	pinned: declared.target,
+HX-141	b6663a9	src/runtime/protocol.mbt:2199	pinned_id: declared.id,
+HX-141	b6663a9	src/runtime/scheduler.mbt:1702	Some(ComputationOwner::of_handle(handle)),
+HX-141	b6663a9	src/runtime/scheduler.mbt:1935	Some(ComputationOwner::of_handle(t_handle)),
+HX-141	b6663a9	src/runtime/scheduler.mbt:2060	Some(ComputationOwner::of_handle(handle)),
+HX-141	b6663a9	src/runtime/write_authorization.mbt:26	{ id: handle.id(), target: handle.target().owned_copy(), }
+HX-141	b6663a9	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-141	b6663a9	src/runtime/scheduler.mbt:1437	authorize_output_write(
+HX-141	b6663a9	src/runtime/scheduler.mbt:1619	authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+HX-142	b6663a9	src/runtime/pkg.generated.mbti:54	pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
+HX-142	b6663a9	src/runtime/protocol.mbt:1777	pub fn schema_declares_async_computation_on(
+HX-142	b6663a9	src/runtime/protocol.mbt:1782	}
+HX-142	b6663a9	src/runtime/protocol.mbt:1787	pub fn declared_async_computation(
+HX-142	b6663a9	src/runtime/protocol.mbt:1798	}
+HX-143	b6663a9	src/runtime/pkg.generated.mbti:349	pub fn ComputationTarget::owned_copy(Self) -> Self
+HX-143	b6663a9	src/runtime/protocol.mbt:1932	pub fn ComputationTarget::owned_copy(
+HX-143	b6663a9	src/runtime/protocol.mbt:1940	}
+HX-144	b6663a9	src/async_computations/pkg.generated.mbti:35	pub fn task_table_collision(@storage.EntityToTableMap, String) -> String?
+HX-144	b6663a9	src/async_computations/ddl.mbt:98	pub fn task_table_collision(
+HX-144	b6663a9	src/async_computations/ddl.mbt:103	}
+HX-144	b6663a9	src/async_computations/ddl.mbt:110	fn other_table_names(
+HX-144	b6663a9	src/async_computations/ddl.mbt:140	fn collision_with_tables(
+HX-145	b6663a9	src/async_computations/pkg.generated.mbti:93	pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit raise AsyncError
+HX-145	b6663a9	src/async_computations/engine.mbt:152	pub fn AsyncComputationEngine::attach(
+HX-145	b6663a9	src/async_computations/engine.mbt:174	}
+HX-145	b6663a9	src/async_computations/engine.mbt:163	controller.register_async_hook(ControllerBoundHook::{
+HX-145	b6663a9	src/async_computations/engine.mbt:170	controller.register_declared_computation(
+HX-145	b6663a9	src/async_computations/engine.mbt:156	let declared = controller_tables(controller)
+HX-145	b6663a9	src/async_computations/engine.mbt:173	}
+HX-145	b6663a9	src/async_computations/engine.mbt:163	controller.register_async_hook(ControllerBoundHook::{
+HX-145	b6663a9	src/async_computations/engine.mbt:35	priv struct ControllerBoundHook {
+HX-145	b6663a9	src/async_computations/engine.mbt:170	controller.register_declared_computation(
+HX-145	b6663a9	src/async_computations/engine.mbt:167	self.bound.push(declared)
+HX-145	b6663a9	src/async_computations/engine.mbt:967	let entry = self.bound_entry(computation_id)
+HX-145	b6663a9	src/async_computations/engine.mbt:425	for declared in self.bound {
+HX-146	e225a67	src/async_computations/pkg.generated.mbti:97	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
+HX-146	b6663a9	src/async_computations/engine.mbt:35	priv struct ControllerBoundHook {
+HX-147	b6663a9	src/async_computations/pkg.generated.mbti:33	pub fn table_name_key(String) -> String
+HX-147	b6663a9	src/async_computations/ddl.mbt:64	pub fn table_name_key(name : String) -> String {
+HX-147	b6663a9	src/async_computations/ddl.mbt:89	}
+HX-148	b6663a9	src/core/pkg.generated.mbti:13	pub fn canonical_target_properties(Array[String]) -> Array[String]
+HX-148	b6663a9	src/core/open_schema.mbt:20	pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+HX-148	b6663a9	src/core/open_schema.mbt:31	}
+HX-149	b6663a9	src/runtime/pkg.generated.mbti:251	pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+HX-149	b6663a9	src/runtime/protocol.mbt:474	pub fn ComputationContext::take_recorded_events(
+HX-149	b6663a9	src/runtime/protocol.mbt:486	}
+HX-149	b6663a9	src/runtime/protocol.mbt:480	let taken = recorded.copy()
+HX-149	b6663a9	src/runtime/protocol.mbt:481	recorded.clear()
+HX-151	b6663a9	src/runtime/pkg.generated.mbti:16	pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap
+HX-151	b6663a9	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-151	b6663a9	src/runtime/write_authorization.mbt:327	}
+HX-152	b6663a9	src/runtime/pkg.generated.mbti:354	pub(all) enum ComputationWriteRequest {
+HX-152	b6663a9	src/runtime/write_authorization.mbt:105	pub(all) enum ComputationWriteRequest {
+HX-153	b6663a9	src/core/pkg.generated.mbti:1198	pub fn Schema::accepts_manual_value(Self, String, String) -> Bool
+HX-153	b6663a9	src/core/schema.mbt:767	pub fn Schema::accepts_manual_value(
+HX-153	b6663a9	src/core/schema.mbt:775	}
+HX-156	21c9d46	src/storage/pkg.generated.mbti:17	pub async fn clear_internal_state_in_tx(@kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFami
+HX-157	b6663a9	src/storage/pkg.generated.mbti:45	pub fn internal_state_key(String, InternalStateSlot) -> String
+HX-157	b6663a9	src/storage/internal_state_key.mbt:262	pub fn internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+HX-157	b6663a9	src/storage/internal_state_key.mbt:280	}
+HX-158	b6663a9	src/storage/pkg.generated.mbti:47	pub fn internal_state_key_sql(String, String) -> String
+HX-158	b6663a9	src/storage/internal_state_key.mbt:285	pub fn internal_state_key_sql(
+HX-158	b6663a9	src/storage/internal_state_key.mbt:290	}
+HX-159	b6663a9	src/storage/pkg.generated.mbti:49	pub fn internal_state_namespace(InternalStateFamily, String) -> String
+HX-159	b6663a9	src/storage/internal_state_key.mbt:241	pub fn internal_state_namespace(
+HX-159	b6663a9	src/storage/internal_state_key.mbt:253	}
+HX-160	b6663a9	src/storage/pkg.generated.mbti:29	pub fn decode_internal_state_key(String) -> (String, InternalStateSlot)?
+HX-160	b6663a9	src/storage/internal_state_key.mbt:377	pub fn decode_internal_state_key(key : String) -> (String, InternalStateSlot)? {
+HX-160	b6663a9	src/storage/internal_state_key.mbt:420	}
+HX-161	b6663a9	src/storage/pkg.generated.mbti:499	pub(all) enum InternalStateFamily {
+HX-161	b6663a9	src/storage/internal_state_key.mbt:9	pub(all) enum InternalStateFamily {
+HX-162	b6663a9	src/storage/pkg.generated.mbti:516	pub(all) enum InternalStateSlot {
+HX-162	b6663a9	src/storage/internal_state_key.mbt:38	pub(all) enum InternalStateSlot {
+HX-163	b6663a9	src/storage/pkg.generated.mbti:734	pub(all) enum RealTimePart {
+HX-163	b6663a9	src/storage/internal_state_key.mbt:28	pub(all) enum RealTimePart {
+HX-164	b6663a9	src/storage/pkg.generated.mbti:110	OlderInternalState(key~ : String, message~ : String)
+HX-164	b6663a9	src/storage/types.mbt:31	OlderInternalState(key~ : String, message~ : String)
+HX-165	b6663a9	src/runtime/pkg.generated.mbti:285	pub(all) struct ComputationOwner {
+HX-165	b6663a9	src/runtime/write_authorization.mbt:5	pub(all) struct ComputationOwner {
+HX-165	b6663a9	src/runtime/pkg.generated.mbti:243	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now
+HX-165	b6663a9	src/runtime/pkg.generated.mbti:438	pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ 
+HX-166	b6663a9	src/runtime/pkg.generated.mbti:289	pub fn ComputationOwner::of_binding(@core.ComputationBinding) -> Self
+HX-166	b6663a9	src/runtime/write_authorization.mbt:11	pub fn ComputationOwner::of_binding(
+HX-166	b6663a9	src/runtime/write_authorization.mbt:18	}
+HX-167	b6663a9	src/runtime/pkg.generated.mbti:290	pub fn ComputationOwner::of_handle(&ComputationHandle) -> Self
+HX-167	b6663a9	src/runtime/write_authorization.mbt:23	pub fn ComputationOwner::of_handle(
+HX-167	b6663a9	src/runtime/write_authorization.mbt:27	}
+HX-167	b6663a9	src/runtime/write_authorization.mbt:26	{ id: handle.id(), target: handle.target().owned_copy(), }
+HX-167	b6663a9	src/runtime/pkg.generated.mbti:243	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now
+HX-167	b6663a9	src/runtime/pkg.generated.mbti:438	pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ 
+HX-167	b6663a9	src/runtime/scheduler.mbt:1702	Some(ComputationOwner::of_handle(handle)),
+HX-167	b6663a9	src/runtime/scheduler.mbt:1935	Some(ComputationOwner::of_handle(t_handle)),
+HX-167	b6663a9	src/runtime/scheduler.mbt:2060	Some(ComputationOwner::of_handle(handle)),
+HX-167	b6663a9	src/migration/keyset_batch.mbt:1586	owner=@runtime.ComputationOwner::of_handle(handle),
+HX-167	b6663a9	src/migration/keyset_batch.mbt:1682	owner=@runtime.ComputationOwner::of_handle(handle),
+HX-167	b6663a9	src/migration/recompute_executor.mbt:4066	let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+HX-167	b6663a9	src/runtime/write_authorization.mbt:163	pub fn authorize_computation_write(
+HX-168	b6663a9	src/runtime/pkg.generated.mbti:291	pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> Self?
+HX-168	b6663a9	src/runtime/write_authorization.mbt:31	pub fn ComputationOwner::of_sequence(
+HX-168	b6663a9	src/runtime/write_authorization.mbt:41	}
+rows 27 positions 124 errors 0
+exit 0
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ positions.py (last line)
+rows 142 errors 0
+$ closing_rows.py (the additions file, and the counts)
+HX-127	Controller::storage	加闸	附加文件	ok	src/runtime/pkg.generated.mbti:469
+HX-146	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine`（删去）	删除	附加文件	ok	-
+# 删除 gone (D-06, not counted) 22
+# 删除 ok 7
+# 加闸 ok 71
+# 改为私有 ok 1
+$ git diff b6663a91 -- src (lines)
+       0

@@ -1,0 +1,12 @@
+src/async_computations/engine.mbt	1306	cleanup_single_task_table_in_tx	C	C2-async-id-use
+src/async_computations/engine.mbt	1610	AsyncComputationEngine::cleanup_async_tasks	C	C2-async-id-use
+src/async_computations/engine.mbt	405	AsyncComputationEngine::require_entry	C	C2-async-id-use
+src/async_computations/engine.mbt	454	AsyncComputationEngine::registered_computation_ids	C	C2-async-id-use
+src/async_computations/engine.mbt	506	insert_pending_task_in_tx	C	C2-async-id-use
+src/async_computations/engine.mbt	54	AsyncComputationEngine::new	C	C2-async-id-use
+src/async_computations/engine.mbt	67	AsyncComputationEngine::register	C	C2-async-id-use
+src/async_computations/engine.mbt	710	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: should_skip_setup_init	C	C2-async-id-use
+src/async_computations/engine.mbt	723	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_sync_output_produced	C	C2-async-id-use
+src/async_computations/engine.mbt	753	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_async_scheduled	C	C2-async-id-use
+src/async_computations/engine.mbt	994	AsyncComputationEngine::handle_async_return	C	C2-async-id-use
+src/async_computations/handle.mbt	377	impl @runtime.ComputationHandle for AsyncComputationHandle :: id	C	C2-async-id-use

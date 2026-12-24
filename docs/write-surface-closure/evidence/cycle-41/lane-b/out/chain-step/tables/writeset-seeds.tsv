@@ -1,0 +1,4 @@
+src/storage/blob_store.mbt	534	ERStorage::offload_external_blob_fields
+src/storage/er_storage.mbt	247	ERStorage::allocate_id_in_tx
+src/storage/er_storage.mbt	292	ERStorage::allocate_ids_batch_in_tx
+src/storage/er_storage.mbt	352	ERStorage::observe_explicit_id_in_tx

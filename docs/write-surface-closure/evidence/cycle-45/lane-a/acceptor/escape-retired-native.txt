@@ -1,0 +1,26 @@
+escape-proof: package src/migration, target native, pre-fix ref 40ff5e7 (40ff5e7), filter 'async task table retired name*'
+escape-proof: overlaid 28 test file(s) from the working tree
+escape-proof: building tests...
+scripts/escape-proof.sh: child setpgid (56349 to 56349): Operation not permitted
+escape-proof: running tests...
+[fluxionlab/axiom] test migration/async_task_table_retired_name_migration_wbtest.mbt:213 ("async task table retired name: a previous manifest whose task table is an entity's table is refused by migrate on SQLite and PostgreSQL and the entity's rows stay") failed: src/migration/async_task_table_retired_name_migration_wbtest.mbt:225:3-225:60@fluxionlab/axiom FAILED: `(("accepted", [("t2", "done")]), ("accepted", [("t2", "done")])) != (
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+)`
+diff:
+-(("accepted", [("t2", "done")]), ("accepted", [("t2", "done")]))
++(
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+)
+[fluxionlab/axiom] test migration/async_task_table_retired_name_migration_wbtest.mbt:197 ("async task table retired name: migrating to an entity named like the previous manifest's task table is refused on SQLite and PostgreSQL and the table's rows stay") failed: src/migration/async_task_table_retired_name_migration_wbtest.mbt:209:3-209:60@fluxionlab/axiom FAILED: `(("accepted", ["failed"]), ("accepted", ["failed"])) != (
+  ("rejected", ["failed", "pending", "success"]),
+  ("rejected", ["failed", "pending", "success"]),
+)`
+diff:
+(
+  (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+  (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+)
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]

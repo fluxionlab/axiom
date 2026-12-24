@@ -1,0 +1,161 @@
+# cc6e9c7
+
+== 1. the decision, and every caller of it
+src/runtime/protocol.mbt:623:  self.authorize_write(GlobalValue(key~))
+src/runtime/protocol.mbt:640:  self.authorize_write(
+src/runtime/protocol.mbt:668:  self.authorize_write(
+src/runtime/protocol.mbt:699:  self.authorize_write(
+src/runtime/protocol.mbt:728:  self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+src/runtime/protocol.mbt:755:  self.authorize_write(
+src/runtime/protocol.mbt:784:  self.authorize_write(
+src/runtime/protocol.mbt:812:  self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+src/runtime/protocol.mbt:844:  self.authorize_write(
+src/runtime/protocol.mbt:884:  self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+src/runtime/protocol.mbt:926:  self.authorize_write(
+src/runtime/protocol.mbt:959:  self.authorize_write(
+src/runtime/protocol.mbt:994:  self.authorize_write(
+src/runtime/protocol.mbt:1047:  self.authorize_write(
+src/runtime/scheduler.mbt:1405:fn authorize_output_write(
+src/runtime/scheduler.mbt:1410:  ctx.authorize_write(request) catch {
+src/runtime/scheduler.mbt:1445:  authorize_output_write(
+src/runtime/scheduler.mbt:1588:          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+src/runtime/write_authorization.mbt:54:pub fn authorize_computation_write(
+src/runtime/write_authorization.mbt:241:  authorize_computation_write(
+
+== 2. what is left of the five checks it replaces (expected: nothing)
+
+== 3. where a context gets its owner
+src/async_computations/engine.mbt:1195:      let comp_ctx = @runtime.ComputationContext::new(
+src/async_computations/engine.mbt:1200:        active_owner=Some(entry.def.target),
+src/computations/scoped_sequence.mbt:2323:    let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2402:      let ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1589:              let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1594:                active_owner=Some(target),
+src/migration/keyset_batch.mbt:1687:                let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1692:                  active_owner=Some(target),
+src/migration/recompute_executor.mbt:4279:    let comp_ctx = @runtime.ComputationContext::new(
+src/migration/recompute_executor.mbt:4284:      active_owner=Some(target),
+src/runtime/controller.mbt:1691:      let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:3024:  let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/protocol.mbt:153:  priv active_owner : ComputationTarget?
+src/runtime/protocol.mbt:167:pub fn ComputationContext::new(
+src/runtime/protocol.mbt:173:  active_owner~ : ComputationTarget? = None,
+src/runtime/protocol.mbt:182:    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+src/runtime/protocol.mbt:206:    active_owner: None,
+src/runtime/protocol.mbt:214:fn ComputationContext::for_runtime_hook(
+src/runtime/protocol.mbt:229:    active_owner: None,
+src/runtime/protocol.mbt:239:fn ComputationContext::with_owner_scope(
+src/runtime/protocol.mbt:250:    active_owner: owner.map(fn(t) { t.owned_copy() }),
+src/runtime/scheduler.mbt:1686:  let ctx = ComputationContext::new(
+src/runtime/scheduler.mbt:1696:    let handle_ctx = ctx.with_owner_scope(Some(target))
+src/runtime/scheduler.mbt:1945:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+src/runtime/scheduler.mbt:2066:      let handle_ctx = ctx.with_owner_scope(Some(target))
+src/runtime/write_authorization.mbt:245:    owner=self.active_owner,
+
+== 4. where the owner of an asynchronous result and of a migration recomputation comes from
+src/async_computations/engine.mbt:74:  let def = { ..def, target: def.target.owned_copy(), }
+src/async_computations/engine.mbt:262:fn pin_refusal(
+src/async_computations/engine.mbt:1200:        active_owner=Some(entry.def.target),
+src/migration/keyset_batch.mbt:793:      let target = match handle_opt {
+src/migration/keyset_batch.mbt:794:        Some(h) => h.target()
+src/migration/recompute_executor.mbt:3073:    let ctx_key = h.target().source_key()
+src/migration/recompute_executor.mbt:3074:    let manifest_ctx = manifest_data_context_for_target(h.target())
+src/migration/recompute_executor.mbt:3695:    let target = match handle_opt {
+src/migration/recompute_executor.mbt:3696:      Some(h) => h.target()
+
+== 5. creating a host row: the method, the function under it, their callers
+src/computations/agg_common.mbt:2266:                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/computations/agg_common.mbt:2326:              let (ensured, _created) = ctx.ensure_group_host_by_key(
+src/runtime/protocol.mbt:835:pub async fn ComputationContext::ensure_group_host_by_key(
+src/runtime/protocol.mbt:852:  let (rec, created) = ensure_entity_row_by_key_in_tx(
+src/runtime/row_insert.mbt:155:async fn ensure_entity_row_by_key_in_tx(
+
+== 6. the parameters a built-in handle takes from the binding it is given and uses for a write
+src/async_computations/engine.mbt:167:    match binding.spec.async_config() {
+src/async_computations/engine.mbt:169:        let target_key = binding.target.canonical_key()
+src/async_computations/engine.mbt:175:          resolve_task_table_name(declared_target(binding.target), config),
+src/computations/computations.mbt:200:    binding.spec,
+src/computations/computations.mbt:204:    join_key=binding.join_key,
+src/computations/computations.mbt:206:    auto_create_host=binding.auto_create_host,
+src/computations/computations.mbt:261:      binding.spec,
+src/computations/computations.mbt:265:      join_key=binding.join_key,
+src/computations/computations.mbt:267:      auto_create_host=binding.auto_create_host,
+src/computations/computations.mbt:324:      binding.spec,
+src/computations/computations.mbt:328:      join_key=binding.join_key,
+src/computations/computations.mbt:330:      auto_create_host=binding.auto_create_host,
+
+== 7. the write methods of the storage layer called from src/runtime (each with the function it is in)
+src/runtime/audit.mbt:184 in TransactionalAuditContext::create_fact : insert_entity_row_in_tx(
+src/runtime/audit.mbt:218 in TransactionalAuditContext::create_facts_batch : insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:701 in BusinessTransactionScope::create_fact : let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:775 in BusinessTransactionScope::create_facts_batch : let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:856 in BusinessTransactionScope::update_fact : let recs = self.controller.storage.update_in_tx(
+src/runtime/business_transaction.mbt:923 in BusinessTransactionScope::delete_fact : let recs = self.controller.storage.delete_in_tx(
+src/runtime/business_transaction.mbt:994 in BusinessTransactionScope::create_relation : let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:1061 in BusinessTransactionScope::update_relation : let r = self.controller.storage.update_relation_by_id_in_tx(
+src/runtime/business_transaction.mbt:1122 in BusinessTransactionScope::delete_relation : let recs = self.controller.storage.delete_relation_in_tx(
+src/runtime/business_transaction.mbt:1449 in StorageTransactionScope::create_fact : let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1482 in StorageTransactionScope::create_facts_batch : let recs = insert_entity_rows_in_tx(
+src/runtime/compliance.mbt:1837 in Controller::erase_subject_in_tx : let deleted = self.storage.delete_relation_in_tx(
+src/runtime/compliance.mbt:1888 in Controller::erase_subject_in_tx : let _ = self.storage.update_relation_by_id_in_tx(
+src/runtime/compliance.mbt:2044 in Controller::erase_subject_in_tx : let deleted = self.storage.delete_in_tx(
+src/runtime/compliance.mbt:2098 in Controller::erase_subject_in_tx : let updated = self.storage.update_in_tx(
+src/runtime/compliance.mbt:2238 in Controller::erase_subject_in_tx : let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_
+src/runtime/controller.mbt:519 in ActionWriteContext::create_fact : insert_entity_row_in_tx(
+src/runtime/controller.mbt:554 in ActionWriteContext::create_facts_batch : insert_entity_rows_in_tx(
+src/runtime/controller.mbt:601 in ActionWriteContext::update_fact : let updated = self.storage.update_in_tx(
+src/runtime/controller.mbt:629 in ActionWriteContext::delete_fact : let deleted = self.storage.delete_in_tx(
+src/runtime/controller.mbt:665 in ActionWriteContext::create_relation : insert_relation_link_in_tx(
+src/runtime/controller.mbt:694 in ActionWriteContext::update_relation : self.storage.update_relation_by_id_in_tx(
+src/runtime/controller.mbt:714 in ActionWriteContext::delete_relation : self.storage.delete_relation_in_tx(
+src/runtime/controller.mbt:960 in ActionWriteContext::atomic_compare_and_set : let ok = self.storage.atomic_compare_and_set_in_tx(
+src/runtime/controller.mbt:3426 in Controller::execute_dispatch_attempt_in_tx_inner : let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:3666 in Controller::execute_dispatch_attempt_in_tx_inner : let _ = self.storage.update_in_tx(
+src/runtime/controller.mbt:4440 in Controller::dispatch_event_source_with_post_commit_depth : let event_rec = insert_entity_row_in_tx(
+src/runtime/protocol.mbt:569 in ComputationContext::set_internal_state : self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) c
+src/runtime/protocol.mbt:584 in ComputationContext::atomic_compare_and_set_internal_state : self.storage.atomic_compare_and_set_global_in_tx(
+src/runtime/protocol.mbt:624 in ComputationContext::set_owned_global_value : self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) c
+src/runtime/protocol.mbt:645 in ComputationContext::create_owned_entity : insert_entity_row_in_tx(
+src/runtime/protocol.mbt:673 in ComputationContext::update_owned_entity : self.storage.update_in_tx(
+src/runtime/protocol.mbt:707 in ComputationContext::upsert_owned_entity_by_key : upsert_entity_row_by_key_in_tx(
+src/runtime/protocol.mbt:731 in ComputationContext::delete_owned_entity : self.storage.delete_in_tx(
+src/runtime/protocol.mbt:760 in ComputationContext::create_owned_relation : insert_relation_link_in_tx(
+src/runtime/protocol.mbt:789 in ComputationContext::update_owned_relation_by_id : self.storage.update_relation_by_id_in_tx(
+src/runtime/protocol.mbt:815 in ComputationContext::delete_owned_relation : self.storage.delete_relation_in_tx(
+src/runtime/protocol.mbt:890 in ComputationContext::update_owned_property : let _ = self.storage.update_relation_by_id_in_tx(
+src/runtime/protocol.mbt:901 in ComputationContext::update_owned_property : let _ = self.storage.update_in_tx(
+src/runtime/protocol.mbt:931 in ComputationContext::atomic_delta_owned : self.storage.atomic_delta_in_tx(
+src/runtime/protocol.mbt:964 in ComputationContext::compare_and_set_owned : self.storage.compare_and_set_record_in_tx(
+src/runtime/protocol.mbt:999 in ComputationContext::compare_and_set_relation_owned : self.storage.compare_and_set_relation_in_tx(
+src/runtime/protocol.mbt:1054 in ComputationContext::advance_external_process_fence : self.storage.update_in_tx(
+src/runtime/retention.mbt:190 in Controller::delete_expired_by_ttl : let deleted = self.storage.delete_in_tx(
+src/runtime/retention.mbt:246 in Controller::delete_beyond_cap : self.storage.delete_beyond_cap_window_in_tx(
+src/runtime/retention.mbt:283 in Controller::delete_beyond_cap : let deleted = self.storage.delete_in_tx(
+src/runtime/retention.mbt:370 in Controller::delete_expired_audit_for_interaction : let deleted = self.storage.delete_in_tx(
+src/runtime/row_insert.mbt:50 in insert_entity_row_in_tx : storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:68 in insert_entity_rows_in_tx : storage.create_batch_in_tx(
+src/runtime/row_insert.mbt:104 in insert_relation_link_in_tx : storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:138 in upsert_entity_row_by_key_in_tx : storage.upsert_by_key_in_tx(
+src/runtime/scheduler.mbt:1361 in hard_delete_host_in_tx : let _ = ctx.storage.delete_relation_in_tx(
+src/runtime/scheduler.mbt:1386 in hard_delete_host_in_tx : let _ = ctx.storage.delete_in_tx(
+src/runtime/scheduler.mbt:1452 in apply_record_patch_in_tx : hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+src/runtime/scheduler.mbt:1476 in apply_record_patch_in_tx : let _ = ctx.storage.update_relation_by_id_in_tx(
+src/runtime/scheduler.mbt:1508 in apply_record_patch_in_tx : let _ = ctx.storage.update_in_tx(
+src/runtime/scheduler.mbt:1593 in apply_computation_output : ctx.storage.set_global_value_in_tx(
+src/runtime/test_writer.mbt:40 in TestWriter::create_fact : let rec = insert_entity_row_in_tx(
+src/runtime/test_writer.mbt:107 in TestWriter::create_facts_batch : insert_entity_rows_in_tx(
+src/runtime/test_writer.mbt:127 in TestWriter::create_facts_batch : let recs = insert_entity_rows_in_tx(
+src/runtime/test_writer.mbt:214 in TestWriter::update_fact : let updated = self.storage.update_in_tx(
+src/runtime/test_writer.mbt:279 in TestWriter::delete_fact : let deleted = self.storage.delete_in_tx(
+src/runtime/test_writer.mbt:330 in TestWriter::create_relation : let rec = insert_relation_link_in_tx(
+src/runtime/test_writer.mbt:397 in TestWriter::update_relation : let rec = self.storage.update_relation_by_id_in_tx(
+src/runtime/test_writer.mbt:464 in TestWriter::delete_relation : let deleted = self.storage.delete_relation_in_tx(
+
+== 8. comparisons of targets: by key, and any left that is not
+src/migration/fault_injector.mbt:222:    Some(target) if target == batch_index && self.remaining_batch_triggers > 0 => {
+src/migration/fault_injector.mbt:259:    Some(target) if target == point && self.remaining_triggers > 0 => {
+src/migration/recompute_executor.mbt:1508:    if bt.source_key() == want_key {
+src/migration/recompute_executor.mbt:1537:    if bt.source_key() == want_key {
+src/runtime/protocol.mbt:1323:    if binding.target.canonical_key() == target_key &&
+src/runtime/protocol.mbt:1442:  let pinned = if reported.source_key() == declared.source_key() {
+src/runtime/write_authorization.mbt:154:        if binding.auto_create_host && binding.target.canonical_key() == key {

@@ -1,0 +1,30 @@
+// In src/, next to returned_output_changed_later_test.mbt, whose helpers it uses. Prints; asserts nothing.
+// A custom computation over the rows of `Src`, with a resolver, on one column of `Host` or on two.
+
+///|
+async test "zz custom computation on several columns" {
+  for target in [@core.BindingTarget::Property(record="Host", property="one"), Properties(record="Host", properties=["one", "un"])] {
+    println("ZZ " + @debug.to_string(target).split("\n").map(l => l.to_owned()).to_array().join(" ") + " | " + rcl_on_both("zz", async fn(db) {
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zz",
+        entities=[@core.Entity::new("Host", properties=["one", "un"].map(p => @core.Property::string(p, nullable=true))), @core.Entity::new("Src", properties=[@core.Property::string("name")])],
+        computation_bindings=[@core.ComputationBinding::new(id=Some("One"), target~, spec=Custom(@core.CustomComputationSpec::new(name="One",
+          data_deps=[@core.DataDepSpec::new("src", RecordDep(record_name="Src", attribute_query=["name"], match_exp=None))])))])])
+      let resolved = Ref(0)
+      let computed = Ref(0)
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_custom_handlers("One", @computations.CustomComputationHandlers::new(
+        resolve_target_ids=Some((_c, _e) => { resolved.val += 1; ["h1"] }),
+        compute_full=Some((_c, _h, _d) => { computed.val += 1; RecordPatch(Map([("one", rcl_text("run \{computed.val}"))])) })))
+      let ctrl = @runtime.Controller::new(schema, db, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+      ctrl.setup()
+      let writer = ctrl.test_writer(@test_support.TestCap::mint())
+      let said : Array[String] = []
+      let say = async fn(when : String) { said.push(when + ": resolver \{resolved.val}, computed \{computed.val}, one = " + ctrl.find_records("Host")[0].get("one").bind(@driver.SqlValue::as_text).unwrap_or("nothing")) }
+      ignore(writer.create_fact("Host", Map([("id", rcl_text("h1"))])))
+      say("Host made")
+      ignore(writer.create_fact("Src", Map([("name", rcl_text("n"))])))
+      say("Src made")
+      said.join("; ")
+    }))
+  }
+}

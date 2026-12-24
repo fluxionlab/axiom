@@ -1,0 +1,42 @@
+// Cycle 46 lane A worker probe: the runtime error text of the three D-12 negative tests of
+// `async_declared_target_test.mbt` (same definitions, schemas and calls; the error is printed instead of discarded).
+///|
+async test "c46 probe: D-12 negatives, error text" {
+  for via_context in [true, false] {
+    let schema = async_target_schema(false)
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver)
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(self_chosen_target_def(via_context))
+    let attach = try { engine.attach(ctrl); "returned" } catch { e => "raised " + c46_text(e) }
+    println("self_chosen_async via_context=" + via_context.to_string() + " attach: " + attach)
+    let setup = try { ctrl.setup(); "returned" } catch { e => "raised " + c46_text(e) }
+    println("self_chosen_async via_context=" + via_context.to_string() + " setup: " + setup)
+    driver.close()
+  }
+  let schema = async_target_schema(true)
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let attached = @async_computations.AsyncComputationEngine::new()
+  attached.register(shadow_named_def("Shadow"))
+  attached.attach(ctrl)
+  ctrl.setup()
+  let tasks = attached.list_tasks(driver, "shadow_async")
+  let task_id = tasks[0].id
+  let _ = attached.complete_task_as_worker(driver, "shadow_async", task_id, Json::string("result"))
+  let never_attached = @async_computations.AsyncComputationEngine::new()
+  never_attached.register(shadow_named_def("Acct"))
+  let apply = try { let _ = never_attached.handle_async_return(ctrl, "shadow_async", task_id); "returned" } catch { e => "raised " + c46_text(e) }
+  println("shadow_async on Acct, never attached, handle_async_return: " + apply)
+  driver.close()
+}
+
+///|
+fn c46_text(e : Error) -> String {
+  match e {
+    @async_computations.AsyncError::InvalidConfiguration(m) => "AsyncError::InvalidConfiguration: " + m
+    @async_computations.AsyncError::Runtime(@runtime.RuntimeError::Unsupported(m)) => "AsyncError::Runtime(RuntimeError::Unsupported): " + m
+    @runtime.RuntimeError::Unsupported(m) => "RuntimeError::Unsupported: " + m
+    _ => "another error: " + e.to_string()
+  }
+}

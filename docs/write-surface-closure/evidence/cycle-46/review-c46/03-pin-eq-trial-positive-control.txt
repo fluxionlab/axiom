@@ -1,0 +1,33 @@
+# Positive control: the cycle-46 lane-A acceptor's probe A (acc46_probes_test.mbt.txt) under the same instrumentation, native
+# command: moon test --target native src/zz_acc46_probes_test.mbt
+
+PINTRIAL accept exact=true name_eq=true kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note
+A declared order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
+PINTRIAL accept exact=true name_eq=true kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note
+A declared order: list_tasks(pp_async) accepted, 0 tasks
+A declared order: the task table the schema's binding names: _AsyncTask_Acct_name_note
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_note_name
+A reversed order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_note_name"]
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_note_name
+A reversed order: list_tasks(pp_async) accepted, 0 tasks
+A reversed order: the task table the schema's binding names: _AsyncTask_Acct_name_note
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note_name
+A a property listed twice: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note_name"]
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note_name
+A a property listed twice: list_tasks(pp_async) accepted, 0 tasks
+A a property listed twice: the task table the schema's binding names: _AsyncTask_Acct_name_note
+PINTRIAL accept exact=true name_eq=true kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_note_name
+A both orders: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note", "_AsyncTask_Acct_note_name"]
+PINTRIAL accept exact=true name_eq=true kind=properties:Acct.[name,note] table=_AsyncTask_Acct_name_note
+A both orders: list_tasks(pp_async) accepted, 0 tasks
+PINTRIAL accept exact=false name_eq=false kind=properties:Acct.[name,note] table=_AsyncTask_Acct_note_name
+A both orders: list_tasks(pp_async_2) accepted, 0 tasks
+A both orders: the task table the schema's binding names: _AsyncTask_Acct_name_note
+B self_chosen: attach accepted; setup raised Unsupported("asynchronous computation 'self_chosen_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct'"); Acct rows 0
+PINTRIAL accept exact=true name_eq=true kind=entity:Shadow table=_AsyncTask_shared
+PINTRIAL accept exact=true name_eq=true kind=entity:Shadow table=_AsyncTask_shared
+PINTRIAL accept exact=true name_eq=true kind=entity:Shadow table=_AsyncTask_shared
+PINTRIAL accept exact=true name_eq=true kind=entity:Shadow table=_AsyncTask_shared
+B never attached: handle_async_return raised InvalidConfiguration("async task table '_AsyncTask_shared' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow'"); Acct rows 0
+Total tests: 2, passed: 2, failed: 0.

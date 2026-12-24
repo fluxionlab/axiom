@@ -1,0 +1,258 @@
+///|
+fn zz_tamper(on : Bool, rec : @storage.Record) -> Unit {
+  if on {
+    for k in rec.fields.keys().collect() {
+      rec.fields.set(k, match rec.fields.get(k) {
+        Some(Int(_)) => Int(77L)
+        Some(Text(_)) => Text("tampered")
+        Some(v) => v
+        None => Null
+      })
+    }
+    rec.relations.clear()
+  }
+}
+
+///|
+fn zz_tamper_ev(on : Bool, ev : @storage.RecordMutationEvent) -> Unit {
+  if ev.record is Some(r) { zz_tamper(on, r) }
+  if ev.old_record is Some(r) { zz_tamper(on, r) }
+}
+
+///|
+async fn zz_run(driver : &@driver.DatabaseDriver, on : Bool) -> Array[String] raise Error {
+  let q = ["n", "code"]
+  let specs = fn(p : String?) -> Array[(String, @core.ScalarType, @core.ComputationSpec)] {
+    [
+      ("cnt", Int, Count(@core.CountSpec::new(record_name="Item", property_name=p, attribute_query=q, callback_name=Some("pos")))),
+      ("evr", Boolean, Every(@core.EverySpec::new(record_name="Item", property_name=p, attribute_query=q, callback_name=Some("pos")))),
+      ("any", Boolean, Any(@core.AnySpec::new(record_name="Item", property_name=p, attribute_query=q, callback_name=Some("pos")))),
+      ("sum", Float, Summation(@core.SummationSpec::new(record_name="Item", value_field="n", property_name=p, attribute_query=q, callback_name=Some("val")))),
+      ("wsm", Float, WeightedSummation(@core.WeightedSummationSpec::new(record_name="Item", weight_field="n", value_field="n", property_name=p, attribute_query=q, callback_name=Some("wv")))),
+      ("avg", Float, Average(@core.AverageSpec::new(record_name="Item", value_field="n", property_name=p, attribute_query=q, callback_name=Some("val")))),
+    ]
+  }
+  let bindings : Array[@core.ComputationBinding] = []
+  for s in specs(None) {
+    bindings.push(@core.ComputationBinding::new(id=Some("g_" + s.0), target=Global("g_" + s.0), spec=s.2))
+  }
+  for s in specs(Some("items")) {
+    bindings.push(@core.ComputationBinding::new(id=Some("h_" + s.0), target=Property(record="Host", property="h_" + s.0), spec=s.2))
+  }
+  bindings.push(@core.ComputationBinding::new(id=Some("dt"), target=Entity("Dt"), spec=Transform(@core.TransformSpec::new(track=DataTrack(record_name="Item", attribute_query=q), callback_name="dt"))))
+  bindings.push(@core.ComputationBinding::new(id=Some("kp"), target=Entity("Kp"), spec=KeyedProjection(@core.KeyedProjectionSpec::single_source(record_name="Item", key_properties=["code"], callback_name="kp", attribute_query=q))))
+  bindings.push(@core.ComputationBinding::new(id=Some("tp"), target=Property(record="Host", property="tp"), spec=Transform(@core.TransformSpec::new(track=DataTrack(record_name="Host", attribute_query=["label"]), callback_name="tp"))))
+  bindings.push(@core.ComputationBinding::new(id=Some("rsm"), target=Properties(record="Host", properties=["phase", "remark", "ver"]), spec=RecordStateMachine(@core.RecordStateMachineSpec::new(
+    state_property="phase", owned_properties=["remark"], version_property=Some("ver"),
+    states=[@core.StateNodeSpec::new("new"), @core.StateNodeSpec::new("done")], initial_state="new",
+    transfers=[@core.RecordStateTransferSpec::new(current="new", next="done", trigger_record="Item", trigger_mutation=Update, target_id_path="hid", compute_patch_name=Some("patch")),
+    @core.RecordStateTransferSpec::new(current="done", next="new", trigger_record="Item", trigger_mutation=Update, target_id_path="hid", compute_patch_name=Some("patch"))]))))
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zz",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("label"), @core.Property::string("tp", nullable=true), @core.Property::string("phase", nullable=true), @core.Property::string("remark", nullable=true), @core.Property::int("ver", nullable=true),
+          ..specs(None).map(s => zz_prop("h_" + s.0, s.1))]),
+        @core.Entity::new("Item", properties=[@core.Property::string("code"), @core.Property::string("hid"), @core.Property::int("n")]),
+        @core.Entity::new("Dt", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Kp", properties=[@core.Property::string("code")]),
+      ],
+      relations=[@core.Relation::new(name=Some("HI"), source="Host", source_property="items", target="Item", target_property="host", cardinality=OneToMany)],
+      dictionaries=specs(None).map(s => @core.RealDictionary::new("g_" + s.0, s.1)),
+      outboxes=[@core.OutboxSpec::new(name="o", topic="o", source_record="Item", payload_fields=["code"])],
+      computation_bindings=bindings,
+    ),
+  ])
+  let num = fn(r : @storage.Record) {
+    let n = r.get("n").bind(@driver.SqlValue::as_int).unwrap_or(0L)
+    zz_tamper(on, r)
+    n
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_count_predicate("pos", r => num(r) > 1L)
+  cbs.register_every_predicate("pos", r => num(r) > 1L)
+  cbs.register_any_predicate("pos", r => num(r) > 1L)
+  cbs.register_summation_callback("val", r => num(r).to_double())
+  cbs.register_average_callback("val", r => num(r).to_double())
+  cbs.register_weighted_summation_callback("wv", r => { let n = num(r).to_double(); (n, n) })
+  let row = fn(r : @storage.Record) {
+    let c = r.get("code").unwrap_or(Null)
+    zz_tamper(on, r)
+    [@computations.TransformRowOutput::entity(Map([("code", c)]))]
+  }
+  cbs.register_transform_data("dt", (_c, r) => row(r))
+  cbs.register_keyed_projection("kp", (_c, _a, r, _d) => row(r))
+  cbs.register_transform_property("tp", (_c, r) => {
+    let v = r.bind(x => x.get("label"))
+    if r is Some(x) { zz_tamper(on, x) }
+    v
+  })
+  cbs.register_record_state_patch("patch", (_c, h, ev) => {
+    zz_tamper(on, h)
+    zz_tamper_ev(on, ev)
+    Map([("remark", rcl_text("p"))])
+  })
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for h in ["h1", "h2"] {
+    let _ = tw.create_fact("Host", Map([("id", rcl_text(h)), ("label", rcl_text("l" + h))]))
+  }
+  let n : Ref[Int64] = { val: 0L }
+  for i in ["i1", "i2", "i3"] {
+    n.val += 1L
+    let h = if i == "i3" { "h2" } else { "h1" }
+    let _ = tw.create_fact("Item", Map([("id", rcl_text(i)), ("code", rcl_text("c" + i)), ("hid", rcl_text(h)), ("n", Int(n.val))]))
+    let _ = tw.create_relation("HI", h, i)
+  }
+  let _ = tw.update_fact("Item", Eq("id", rcl_text("i1")), Map([("n", Int(5L)), ("code", rcl_text("changed"))]))
+  let _ = tw.update_fact("Item", Eq("id", rcl_text("i3")), Map([("n", Int(1L))]))
+  let _ = tw.delete_fact("Item", Eq("id", rcl_text("i2")))
+  let out = []
+  for s in specs(None) { out.push("g_" + s.0 + "=" + @debug.to_string(ctrl.get_global_value("g_" + s.0))) }
+  let hosts = ctrl.find_records("Host")
+  hosts.sort_by((a, b) => a.id().unwrap_or("").lexical_compare(b.id().unwrap_or("")))
+  for h in hosts {
+    for c in ["tp", "phase", "remark", "ver", ..specs(None).map(s => "h_" + s.0)] {
+      out.push(h.id().unwrap_or("") + "." + c + "=" + @debug.to_string(h.get(c)))
+    }
+  }
+  for e in ["Dt", "Kp"] {
+    let codes = ctrl.find_records(e).map(r => @debug.to_string(r.get("code")))
+    codes.sort()
+    out.push(e + "=" + codes.join(","))
+  }
+  // full recompute
+  ctrl.setup()
+  for s in specs(None) { out.push("again g_" + s.0 + "=" + @debug.to_string(ctrl.get_global_value("g_" + s.0))) }
+  out
+}
+
+///|
+async test "zz records handed to callbacks" {
+  let _ = rcl_on_both("zz_rec", async fn(driver) {
+    let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let clean = zz_run(a, false)
+    a.close()
+    let dirty = zz_run(driver, true)
+    for i, c in clean {
+      println("ZZ " + (if c == dirty[i] { "same " } else { "DIFF " }) + c + (if c == dirty[i] { "" } else { " | " + dirty[i] }))
+    }
+    ""
+  })
+}
+
+///|
+fn zz_prop(name : String, t : @core.ScalarType) -> @core.Property {
+  match t {
+    Int => @core.Property::int(name, nullable=true)
+    Float => @core.Property::float(name, nullable=true)
+    _ => @core.Property::boolean(name, nullable=true)
+  }
+}
+
+///|
+priv struct ZzHook {
+  at : String
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn before_commit(self, _tx, evs) {
+  if self.at == "before_commit" { for ev in evs { zz_tamper_ev(true, ev) } }
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn after_commit(_self, _id, _evs) { () }
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn on_async_scheduled(self, _c, _i, _t, _h, payload) {
+  if self.at == "scheduled" && payload is Object(m) && m.get("args") is Some(Object(a)) { a["v"] = Json::string("tampered") }
+}
+
+///|
+impl @runtime.RuntimeHook for ZzHook with fn after_propagation_before_finalize(self, _ctx, evs) {
+  if self.at == "after_propagation" { for ev in evs { zz_tamper_ev(true, ev) } }
+  []
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn should_skip_setup_init(_self, _i, _t) { false }
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_sync_output_produced(_self, _tx, _i, _t, _h) { () }
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_async_scheduled(self, _tx, _i, _t, _h, payload) {
+  if self.at == "async_scheduled" && payload is Object(m) && m.get("args") is Some(Object(a)) { a["v"] = Json::string("tampered") }
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZzHook with fn on_mutations_propagated(self, _tx, evs) {
+  if self.at == "propagated" { for ev in evs { zz_tamper_ev(true, ev) } }
+}
+
+///|
+async test "zz events handed to hooks" {
+  for at in ["none", "before_commit", "after_propagation", "propagated", "scheduled", "async_scheduled"] {
+    let got = rcl_on_both("zz_hook", async fn(driver) {
+      let config = @core.AsyncConfig::new()
+      let schema = rcl_schema(AsyncDelivered, false, config)
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+      let engine = @async_computations.AsyncComputationEngine::new()
+      engine.register(@async_computations.AsyncComputationDef::new("w", @runtime.ComputationTarget::Entity("Out"), data_dep_sources=["Src"], config~, skip_setup_init=Some(true),
+        compute=fn(_c, _h) { Async(args=Json::object(Map([("v", Json::string("given"))])), freshness_key=Some("one")) },
+        async_return=fn(_c, _r, _a) { NoOp }))
+      ctrl.register_hook(ZzHook::{ at, })
+      ctrl.register_async_hook(ZzHook::{ at, })
+      engine.attach(ctrl)
+      let outbox = @async_computations.OutboxEngine::new(schema)
+      outbox.attach(ctrl)
+      ctrl.setup()
+      let rec = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("id", rcl_text("s1")), ("peer", rcl_text("p"))]))
+      "outbox=" + outbox.list_entries(driver).map(e => e.payload.stringify()).join(" ") + " args=" + engine.list_tasks(driver, "w").map(t => t.args.stringify()).join(" ") + " returned=" + @debug.to_string(rec.get("peer"))
+    })
+    println("ZZHOOK " + at + ": " + got)
+  }
+}
+
+///|
+async test "zz dispatch payload" {
+  for change in ["none", "condition", "caller"] {
+    let got = rcl_on_both("zz_disp", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zz", entities=[@core.Entity::new("Pay", properties=[@core.Property::int("amount")])],
+        interactions=[@core.Interaction::public(name="PayIt", action=@core.Action::new("PayIt", kind=Custom("PayIt")),
+          conditions=Some(@core.Conditions::single(@core.Condition::new("small", handler_name=Some("small")))),
+          persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None))])])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      let payload : Map[String, @driver.SqlValue] = Map([("amount", Int(1L))])
+      ctrl.register_condition("small", fn(c) {
+        let ok = c.interaction_ctx.payload.get("amount") is Some(Int(n)) && n <= 10L
+        if change == "condition" {
+          let p = c.interaction_ctx.payload
+          later.change = Some(() => { p["amount"] = Int(1000L); p["extra"] = Int(1L) })
+        } else if change == "caller" {
+          later.change = Some(() => { payload["amount"] = Int(1000L); payload["extra"] = Int(1L) })
+        }
+        ok
+      })
+      ctrl.register_action("PayIt", async fn(w, c) {
+        let _ = w.find_records("Pay")
+        let _ = w.create_fact("Pay", Map([("amount", c.payload.get("amount").unwrap_or(Null))]))
+      })
+      ctrl.setup()
+      later.change = None
+      let _ = ctrl.dispatch("PayIt", @runtime.InteractionContext::new(user_id=Some("u"), payload~))
+      let fired = later.change is None
+      let ev = inner.query("SELECT * FROM \"_InteractionEvent_\"", [])[0]
+      "fired=\{fired} pay=" + ctrl.find_records("Pay").map(r => @debug.to_string(r.get("amount"))).join(",") + " audit=" + @debug.to_string(ev.get("payload_json"))
+    })
+    println("ZZDISP " + change + ": " + got)
+  }
+}

@@ -1,0 +1,37 @@
+# property check (final form) on the trial with one derivation reverted to the written column order, native -- assertion (2) must fail
+## V-name: resolve_task_table_name joins properties as written
+RC48-PROPERTY generated 20010 register refused 0 admitted 3477 refused 16533 distinct keys 5070 distinct targets 5070 key failures 0 failures 1223
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name>]) _AsyncTask_Acct_note_name / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <name>]) _AsyncTask_Acct_name_note_name / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<c> <b> <a> <a>]) _AsyncTask_Acct_c_b_a_a / _AsyncTask_Acct_a_b_c Acct.[a,b,c] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<c> <b> <a>]) _AsyncTask_Acct_c_b_a / _AsyncTask_Acct_a_b_c Acct.[a,b,c] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <note>]) _AsyncTask_Acct_name_note_note / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<a> <b> <c> <c>]) _AsyncTask_Acct_a_b_c_c / _AsyncTask_Acct_a_b_c Acct.[a,b,c] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <name>]) _AsyncTask_Acct_name_note_name / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nc>]) _AsyncTask_Acct_nc_nbx_nc / _AsyncTask_Acct_nc_nbx Acct.[nbx,nc] / Acct.[nbx,nc]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nbx>]) _AsyncTask_Acct_nc_nbx_nbx / _AsyncTask_Acct_nc_nbx Acct.[nbx,nc] / Acct.[nbx,nc]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name>]) _AsyncTask_Acct_note_name / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name> <note>]) _AsyncTask_Acct_note_name_note / _AsyncTask_Acct_name_note Acct.[name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nc>]) _AsyncTask_Acct_nc_nbx_nc / _AsyncTask_Acct_nc_nbx Acct.[nbx,nc] / Acct.[nbx,nc]
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:88 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `1223 != 0`
+diff:
+-1223 +0
+Total tests: 1, passed: 0, failed: 1.
+## V-fresh: the ByComputationGlobal freshness key joins properties as written
+RC48-PROPERTY generated 20010 register refused 0 admitted 3477 refused 16533 distinct keys 5070 distinct targets 5070 key failures 0 failures 1223
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[note,name] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <name>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[name,note,name] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<c> <b> <a> <a>]) _AsyncTask_Acct_a_b_c / _AsyncTask_Acct_a_b_c Acct.[c,b,a,a] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<c> <b> <a>]) _AsyncTask_Acct_a_b_c / _AsyncTask_Acct_a_b_c Acct.[c,b,a] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <note>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[name,note,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<a> <b> <c> <c>]) _AsyncTask_Acct_a_b_c / _AsyncTask_Acct_a_b_c Acct.[a,b,c,c] / Acct.[a,b,c]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<name> <note> <name>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[name,note,name] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nc>]) _AsyncTask_Acct_nbx_nc / _AsyncTask_Acct_nbx_nc Acct.[nc,nbx,nc] / Acct.[nc,nbx]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nbx>]) _AsyncTask_Acct_nbx_nc / _AsyncTask_Acct_nbx_nc Acct.[nc,nbx,nbx] / Acct.[nc,nbx]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[note,name] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<note> <name> <note>]) _AsyncTask_Acct_name_note / _AsyncTask_Acct_name_note Acct.[note,name,note] / Acct.[name,note]
+RC48-PROPERTY FAIL admitted, derived quantities differ: Properties(<Acct>, [<nc> <nbx> <nc>]) _AsyncTask_Acct_nbx_nc / _AsyncTask_Acct_nbx_nc Acct.[nc,nbx,nc] / Acct.[nc,nbx]
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:88 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `1223 != 0`
+diff:
+-1223 +0
+Total tests: 1, passed: 0, failed: 1.

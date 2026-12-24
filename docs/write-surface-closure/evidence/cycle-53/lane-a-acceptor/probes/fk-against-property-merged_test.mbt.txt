@@ -1,0 +1,285 @@
+// Acceptor probe (cycle 53, lane A): the foreign key of a computed relation and a
+// declared property of the same name on the same table.
+
+///|
+fn a5m_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn a5m_custom(
+  id : String,
+  target : @core.BindingTarget,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=id, event_deps=[
+        @core.EventDepSpec::new(
+          id + "_on_trig",
+          "Trig",
+          mutation_type=@core.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+/// `shape`: "view" (relation on a view of Base), "merged" (on the merged entity,
+/// property on the input), "view_n1" (1:n with its foreign key on the view).
+/// `p_owner`: who owns `Base.p`.
+fn a5m_schema(
+  shape : String,
+  p_owner : String,
+) -> @core.Schema raise @core.SchemaError {
+  let base_props = [
+    @core.Property::string("kind", nullable=true),
+    @core.Property::int("fence", nullable=true),
+  ]
+  let entities : Array[@core.Entity] = [
+    @core.Entity::new("Trig", properties=[
+      @core.Property::string("mode"),
+      @core.Property::string("host"),
+      @core.Property::string("peer"),
+    ]),
+    @core.Entity::new("Peer", properties=[
+      @core.Property::string("label", nullable=true),
+    ]),
+    @core.Entity::new("Base", properties=base_props),
+  ]
+  let end = if shape == "merged" {
+    entities.push(
+      @core.Entity::new("Other", properties=[
+        @core.Property::string("p", nullable=true),
+        @core.Property::string("kind", nullable=true),
+      ]),
+    )
+    entities.push(
+      @core.Entity::merged("Both", input_entities=["Base", "Other"], common_properties=[
+        @core.Property::string("p", nullable=true),
+        @core.Property::string("kind", nullable=true),
+      ]),
+    )
+    "Both"
+  } else {
+    entities.push(
+      @core.Entity::filtered(
+        "V",
+        base_entity="Base",
+        match_exp=@core.BoolExp::atom(
+          "kind",
+          @core.MatchOp::Eq(Json::string("a")),
+        ),
+        properties=[@core.Property::string("p", nullable=true)],
+      ),
+    )
+    "V"
+  }
+  let bindings = if p_owner == "computation, plain relation" {
+    []
+  } else {
+    [a5m_custom("links", @core.BindingTarget::Relation("Lk"))]
+  }
+  let processes : Array[@core.ExternalProcessSpec] = []
+  match p_owner {
+    "computation" | "computation, plain relation" =>
+      bindings.push(
+        a5m_custom(
+          "p_owner",
+          @core.BindingTarget::Property(record=end, property="p"),
+        ),
+      )
+    "process" =>
+      processes.push(
+        @core.ExternalProcessSpec::new(
+          name="proc",
+          host_entity=end,
+          attempt_fence_property="fence",
+          outbox_topic="proc",
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="p",
+              expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+            ),
+          ],
+        ),
+      )
+    _ => ()
+  }
+  let link = if shape == "view_n1" {
+    @core.Relation::new(
+      name=Some("Lk"),
+      source="Peer",
+      source_property="hosts",
+      target=end,
+      target_property="p",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+  } else {
+    @core.Relation::new(
+      name=Some("Lk"),
+      source=end,
+      source_property="p",
+      target="Peer",
+      target_property="hosts",
+      cardinality=@core.Cardinality::ManyToOne,
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53",
+      entities~,
+      relations=[link],
+      computation_bindings=bindings,
+      external_processes=processes,
+    ),
+  ])
+}
+
+///|
+async fn a5m_run(
+  driver : &@driver.DatabaseDriver,
+  shape : String,
+  p_owner : String,
+) -> String raise Error {
+  let schema = a5m_schema(shape, p_owner) catch {
+    err => return "COMPILE REFUSED " + @debug.to_string(err)
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  let get = fn(event : @storage.RecordMutationEvent, name : String) {
+    event.record
+    .bind(r => r.get(name))
+    .bind(@driver.SqlValue::as_text)
+    .unwrap_or("")
+  }
+  cbs.register_custom_handlers(
+    "links",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(
+        ctx,
+        event,
+        _hid,
+        _cur,
+      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        if get(event, "mode") == "link" {
+          let (s, t) = if shape == "view_n1" {
+            (get(event, "peer"), get(event, "host"))
+          } else {
+            (get(event, "host"), get(event, "peer"))
+          }
+          let _ = ctx.create_owned_relation("Lk", s, t, [])
+        }
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "p_owner",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      resolve_target_ids=Some(async fn(
+        _ctx,
+        event,
+      ) -> Array[String] raise @runtime.RuntimeError {
+        [get(event, "host")]
+      }),
+      apply_event=Some(async fn(
+        _ctx,
+        event,
+        _hid,
+        _cur,
+      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        if get(event, "mode") == "value" {
+          @runtime.ComputationOutput::Value(a5m_text("derived"))
+        } else {
+          @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let base = tw
+    .create_fact("Base", Map([("kind", a5m_text("a"))]))
+    .id()
+    .unwrap_or("")
+  let peer = tw.create_fact("Peer", Map([])).id().unwrap_or("")
+  let lines : Array[String] = []
+  for mode in ["value", "link"] {
+    let outcome = try {
+      if mode == "link" && p_owner == "computation, plain relation" {
+        let (s, t) = if shape == "view_n1" { (peer, base) } else { (base, peer) }
+        let _ = tw.create_relation("Lk", s, t)
+      }
+      let _ = tw.create_fact(
+        "Trig",
+        Map([
+          ("mode", a5m_text(mode)),
+          ("host", a5m_text(base)),
+          ("peer", a5m_text(peer)),
+        ]),
+      )
+      "written"
+    } catch {
+      err => "FAILED " + @debug.to_string(err)
+    }
+    let row = ctrl.find_records("Base")[0]
+    let p = match row.get("p") {
+      Some(Text(s)) => if s == peer { "<the peer's id>" } else { s }
+      Some(Null) | None => "-"
+      Some(v) => @debug.to_string(v)
+    }
+    lines.push(mode + ": " + outcome + " p=" + p)
+  }
+  lines.join(" | ")
+}
+
+///|
+async test "a53 a declaration never writes the column of another, both on the merged entity" {
+  let wrong : Array[String] = []
+  for shape in ["merged"] {
+    for p_owner in ["none", "computation", "process", "computation, plain relation"] {
+      let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let a = a5m_run(sqlite, shape, p_owner) catch {
+        err => "ERR " + @debug.to_string(err)
+      }
+      sqlite.close()
+      let b = @driver.with_isolated_pg_db("a53fk", async fn(pg) {
+        let db : &@driver.DatabaseDriver = pg
+        a5m_run(db, shape, p_owner) catch {
+          err => "ERR " + @debug.to_string(err)
+        }
+      })
+      println("A53M " + shape + "/" + p_owner + " sqlite  : " + a)
+      // Refused when the schema is compiled, or the write of the link leaves
+      // the column of the property as it was.
+      for got in [("sqlite", a), ("postgres", b)] {
+        let steps = got.1.split(" | ").map(s => s.to_string()).to_array()
+        let column = fn(step : String) {
+          step.split(" p=").map(s => s.to_string()).to_array().last().unwrap_or("")
+        }
+        if !got.1.has_prefix("COMPILE REFUSED") &&
+          (steps.length() != 2 || column(steps[0]) != column(steps[1])) {
+          wrong.push(got.0 + " " + shape + "/" + p_owner)
+        }
+      }
+      println("A53M " + shape + "/" + p_owner + " postgres: " + b)
+    }
+  }
+  assert_eq(wrong, [])
+}

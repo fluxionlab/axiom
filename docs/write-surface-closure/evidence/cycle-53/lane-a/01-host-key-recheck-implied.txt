@@ -1,0 +1,16 @@
+# The re-check of host key columns at run time, made to abort, over the whole native suite
+diff --git a/src/runtime/write_authorization.mbt b/src/runtime/write_authorization.mbt
+index d80ed0d..757fde7 100644
+--- a/src/runtime/write_authorization.mbt
++++ b/src/runtime/write_authorization.mbt
+@@ -328,7 +328,7 @@ pub fn authorize_computation_write(
+           }
+         }
+         if relation_owned_by_other || owned_by_other(entity, column) {
+-          refuse(entity, column)
++          abort("IMPLIED CHECK REFUSED " + entity + "." + column)
+         }
+       }
+     }
+
+Total tests: 1115, passed: 1115, failed: 0.

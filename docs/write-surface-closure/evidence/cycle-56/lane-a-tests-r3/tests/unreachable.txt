@@ -1,0 +1,63 @@
+at e9aba631 SQLite only
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:22, 6 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:22, 0 s)
+NOT AS EXPECTED SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:22, 0 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:24, 2 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:24, 0 s)
+NOT AS EXPECTED SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:24, 0 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:30, 6 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:30, 0 s)
+NOT AS EXPECTED SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:30, 0 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:32, 2 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:32, 0 s)
+NOT AS EXPECTED SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:32, 0 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:38, 6 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:38, 0 s)
+NOT AS EXPECTED SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:38, 0 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:40, 2 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:40, 0 s)
+NOT AS EXPECTED SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:40, 0 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:46, 6 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:46, 0 s)
+NOT AS EXPECTED SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:46, 0 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:47, 2 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:48, 0 s)
+NOT AS EXPECTED SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:48, 0 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:54, 6 s)
+does not count, run again SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:54, 0 s)
+NOT AS EXPECTED SQLite | unreachable | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:54, 0 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:55, 1 s)
+does not count, run again SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:55, 0 s)
+NOT AS EXPECTED SQLite | unreachable | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (10:54:56, 0 s)
+10 not as expected
+exit 1

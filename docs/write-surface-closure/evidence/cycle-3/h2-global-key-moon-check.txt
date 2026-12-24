@@ -1,0 +1,9 @@
+$ moon check --deny-warn --target native   (with atomic_write_unowned_global_key_downstream_probe_test.mbt copied into src/)
+Finished. moon: ran 1 task, now up to date
+exit code: 0
+$ moon check --deny-warn --target js   (with atomic_write_unowned_global_key_downstream_probe_test.mbt copied into src/)
+Finished. moon: ran 1 task, now up to date
+exit code: 0
+$ moon fmt --check   (with atomic_write_unowned_global_key_downstream_probe_test.mbt copied into src/)
+Finished. moon: ran 345 tasks, now up to date
+exit code: 0

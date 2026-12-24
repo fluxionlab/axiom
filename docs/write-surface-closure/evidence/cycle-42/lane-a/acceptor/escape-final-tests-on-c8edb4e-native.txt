@@ -1,0 +1,21 @@
+escape-proof: package src/async_computations, target native, pre-fix ref c8edb4e (c8edb4e)
+escape-proof: overlaid 22 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:102 ("async definition with a self-chosen target fails setup and writes nothing through its context") failed: src/async_computations/async_declared_target_test.mbt:104:3-104:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:108 ("async definition with a self-chosen target fails setup and writes nothing through SyncEntityRecords") failed: src/async_computations/async_declared_target_test.mbt:110:3-110:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:137 ("an engine that was never attached cannot apply a task result under a self-chosen target") failed: src/async_computations/async_declared_target_test.mbt:165:3-165:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:172 ("the engine keeps its own copy of a definition's target") failed: src/async_computations/async_declared_target_test.mbt:237:3-237:69@fluxionlab/axiom FAILED: `("setup ok", ["properties:Acct.[name,note]"]) != ("setup ok", ["properties:Acct.[name]"])`
+diff:
+(
+  "setup ok",
+  -["properties:Acct.[name,note]"] +["properties:Acct.[name]"],
+)
+Total tests: 67, passed: 63, failed: 4.
+ESCAPE-PROOF: red [test-failure]

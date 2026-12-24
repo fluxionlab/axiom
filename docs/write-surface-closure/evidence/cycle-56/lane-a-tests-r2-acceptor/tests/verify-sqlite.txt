@@ -1,0 +1,71 @@
+at 81823702 SQLite only
+as expected SQLite | none | native | business_transaction_running_read_test.mbt: Total tests: 5, passed: 5, failed: 0.  (7 s)
+as expected SQLite | none | js | business_transaction_running_read_test.mbt: Total tests: 5, passed: 5, failed: 0.  (2 s)
+as expected SQLite | none | native | business_transaction_running_dispatch_test.mbt: Total tests: 5, passed: 5, failed: 0.  (9 s)
+as expected SQLite | none | js | business_transaction_running_dispatch_test.mbt: Total tests: 5, passed: 5, failed: 0.  (4 s)
+as expected SQLite | none | native | kernel_map_changed_by_the_application_test.mbt: Total tests: 4, passed: 4, failed: 0.  (15 s)
+as expected SQLite | none | js | kernel_map_changed_by_the_application_test.mbt: Total tests: 5, passed: 5, failed: 0.  (5 s)
+as expected SQLite | arrives-unseen | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (9 s)
+as expected SQLite | arrives-unseen | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (5 s)
+as expected SQLite | arrives-unseen | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:419:9-435:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)`  (9 s)
+as expected SQLite | arrives-unseen | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:419:9-435:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)`  (5 s)
+as expected SQLite | arrives-unseen | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (9 s)
+as expected SQLite | arrives-unseen | js | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (5 s)
+as expected SQLite | arrives-unseen | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:522:7-537:8@fluxionlab/axiom FAILED: `(  (10 s)
+as expected SQLite | arrives-unseen | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:522:7-537:8@fluxionlab/axiom FAILED: `(  (5 s)
+as expected SQLite | arrives-unseen | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `(  (9 s)
+as expected SQLite | arrives-unseen | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `(  (5 s)
+as expected SQLite | arrives-late | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (9 s)
+as expected SQLite | arrives-late | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (5 s)
+as expected SQLite | arrives-late | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:422:9-438:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)`  (10 s)
+as expected SQLite | arrives-late | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:422:9-438:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)`  (5 s)
+as expected SQLite | arrives-late | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (9 s)
+as expected SQLite | arrives-late | js | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed  (5 s)
+as expected SQLite | arrives-late | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:525:7-540:8@fluxionlab/axiom FAILED: `(  (11 s)
+as expected SQLite | arrives-late | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:525:7-540:8@fluxionlab/axiom FAILED: `(  (6 s)
+as expected SQLite | arrives-late | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:590:7-593:8@fluxionlab/axiom FAILED: `(  (10 s)
+as expected SQLite | arrives-late | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:590:7-593:8@fluxionlab/axiom FAILED: `(  (6 s)
+as expected SQLite | H1 | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `(  (7 s)
+as expected SQLite | H1 | js | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `(  (2 s)
+as expected SQLite | A9 | native | business_transaction_running_read_test.mbt: Total tests: 5, passed: 4, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "c  (6 s)
+as expected SQLite | A9 | js | business_transaction_running_read_test.mbt: Total tests: 5, passed: 4, failed: 1.
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "c  (2 s)
+as expected SQLite | R4 | native | business_transaction_running_read_test.mbt: Total tests: 5, passed: 3, failed: 2.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:522:7-537:8@fluxionlab/axiom FAILED: `(
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "c  (6 s)
+as expected SQLite | R4 | js | business_transaction_running_read_test.mbt: Total tests: 5, passed: 3, failed: 2.
+      ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:522:7-537:8@fluxionlab/axiom FAILED: `(
+      ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:587:7-590:8@fluxionlab/axiom FAILED: `("SQLite", "find_records", true, "handed out", "committed") != ("SQLite", "find_records", true, "closed", "c  (2 s)
+as expected SQLite | Z16 | native | business_transaction_running_dispatch_test.mbt: Total tests: 5, passed: 4, failed: 1.
+      ("running dispatch: left behind by a cancelled savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test.mbt:491:13-499:14@fluxionlab/axiom FAILED: `(false, "cancelled", "committed", 1) != (fals  (9 s)
+as expected SQLite | Z16 | js | business_transaction_running_dispatch_test.mbt: Total tests: 5, passed: 4, failed: 1.
+      ("running dispatch: left behind by a cancelled savepoint while it waits for the next attempt") failed: src/runtime/business_transaction_running_dispatch_test.mbt:491:13-499:14@fluxionlab/axiom FAILED: `(false, "cancelled", "committed", 1) != (fals  (4 s)
+as expected SQLite | B1 | js | kernel_map_changed_by_the_application_test.mbt | the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema: Total tests: 1, passed: 0, failed: 1.
+      ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed: src/kernel_map_changed_by_the_application_test.mbt:968:3-970:5@fluxionlab/axiom FAILED: `[  (5 s)
+as expected SQLite | B7 | js | kernel_map_changed_by_the_application_test.mbt | the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema: Total tests: 1, passed: 0, failed: 1.
+      ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed: src/kernel_map_changed_by_the_application_test.mbt:968:3-970:5@fluxionlab/axiom FAILED: `[  (5 s)
+everything as expected
+exit 0

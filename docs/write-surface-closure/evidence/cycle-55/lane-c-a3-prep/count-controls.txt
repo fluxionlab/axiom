@@ -1,0 +1,16 @@
+M4 4219524; unedited: 354 (former command: 353)
+  counted by the former command only: OV-003 OV-010 OV-017 TR-122 TR-123
+  counted by the corrected one only:  HX-058 HX-085 HX-086 TR-100 TR-101 TR-111
+ok	353 (-1, expected -1)	HX-003: open -> absent; other rows moved: 0	a row leaves the population (HX-003)	former command: fails: KeyError: 'HX-003'
+ok	353 (-1, expected -1)	HX-140: open -> absent; other rows moved: 0	a row leaves population-additions.md (HX-140)	former command: 352
+ok	353 (-1, expected -1)	HX-082: open -> later; other rows moved: 0	a row is given another step (HX-082, M-04 末 -> M-06 末)	former command: 353
+ok	355 (+1, expected +1)	HX-900: absent -> open; other rows moved: 0	a row is added (HX-900)	former command: 354
+ok	355 (+1, expected +1)	TR-004: carried -> premise; other rows moved: 0	a carried row is given the step M-04 末 (TR-004)	former command: 353
+ok	353 (-1, expected -1)	HX-205: open -> closing; other rows moved: 0	a row is put into a closing class, its symbol takes a capability (HX-205)	former command: 353
+ok	354 (+0, expected +0)	TR-043: open -> unknown; other rows moved: 0	a row is put into a closing class, its symbol does not take one (TR-043)	former command: 353
+ok	353 (-1, expected -1)	TR-043: open -> done; other rows moved: 0	a row of population.md is adjudicated on M4 (TR-043)	former command: 352
+ok	354 (+0, expected +0)	TR-043: open -> unknown; other rows moved: 0	a row is adjudicated on another commit, not compared with M4 yet (TR-043)	former command: 353
+cases 9, wrong 0
+
+# carry_segments.py on the population of the checkout and, as before, on that of 5e219b3 (target 4219524)
+same output

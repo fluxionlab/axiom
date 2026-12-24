@@ -1,0 +1,3 @@
+[ Text("__axiom_avg__:my-own-id:__global__"), Text("{\"sum\":4.5,\"count\":4}"), ] [Text("gself"), Null]
+[Float(1.125)]
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,34 @@
+///|
+/// Appended to src/kernel_map_changed_by_the_application_test.mbt: the conditions are those of the schema itself, as
+/// `ctrl.schema` before the setup and `ctx.schema()` in a computation give them. Printed, not asserted.
+fn zz_conditions_of(schema : @core.Schema) -> KmcConditions {
+  let find = (name : String) => schema.entities.iter().find_first(e => e.name == name).unwrap()
+  let user = find("User")
+  let keeps = schema.relations.iter().find_first(r => r.name == "Keeps").unwrap()
+  guard! find("Granted").filtered.unwrap().match_exp is Exists(join_pairs~, ..)
+  let out : KmcConditions = { pairs: join_pairs, checks: [], values: [] }
+  for c in [..user.check_constraints, ..keeps.check_constraints] { out.add_check(c.expr) }
+  for c in [..user.constraints, ..keeps.constraints] { out.add_where(c.where_clause) }
+  for c in user.indexes { out.add_where(c.where_clause) }
+  out
+}
+
+///|
+async test "zz the schema itself is changed" {
+  // Does the change reach the mapping the kernel has?
+  for change in kmc_condition_changes {
+    let schema = kmc_conditions_schema()
+    let storage = @storage.ERStorage::new(schema, Sqlite)
+    let before = @debug.to_string(storage.table_map(@kernel.Cap::mint()))
+    (change.1)(zz_conditions_of(schema))
+    let after = @debug.to_string(storage.table_map(@kernel.Cap::mint()))
+    let anew = @debug.to_string(@storage.EntityToTableMap::from_schema(schema))
+    println("ZZ mapping | \{change.0} | the kernel's: \{if before == after { "as it was" } else { "CHANGED" }} | one made anew: \{if before == anew { "as it was" } else { "changed" }}")
+  }
+  let (seen, declared) = kmc_conditions_on_both("zz_schema", zz_conditions_of)
+  let (seen, declared) = (seen.split("\n").to_array(), declared.split("\n").to_array())
+  for i = 0; i < seen.length(); i = i + 3 {
+    let same = seen[i + 1] == declared[i + 1] && seen[i + 2] == declared[i + 2]
+    println("ZZ rows | \{seen[i]} | \{if same { "as declared" } else { "DIFFERENT: \{seen[i + 1]} | \{seen[i + 2]}" }}")
+  }
+}

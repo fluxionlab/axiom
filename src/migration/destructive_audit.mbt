@@ -86,9 +86,18 @@ pub(all) struct CascadeDeletionScopeResult {
 }
 
 ///|
+/// Whether the target has `_isDeleted_`, alone or among other columns: a value
+/// the computation gives there ends the existence of the row it is on. The one
+/// definition of which computations on a row delete rows.
+fn ComputationManifest::decides_existence(self : ComputationManifest) -> Bool {
+  self.target_property == Some(@core.hard_deletion_property_name) ||
+  self.target_properties.contains(@core.hard_deletion_property_name)
+}
+
+///|
 /// Returns the pre-existing target record name whose actual `Delete` mutations produced
 /// by `comp` MUST be audited regardless of `item.rebuild_output`.
-/// Applies to `entity`/`relation` outputs and `_isDeleted_` properties on records that
+/// Applies to `entity`/`relation` outputs and targets with `_isDeleted_` on records that
 /// already existed in `previous_manifest` (excluding `ScopedSequence`).
 fn get_auditable_deletion_record_name(
   comp : ComputationManifest,
@@ -98,10 +107,8 @@ fn get_auditable_deletion_record_name(
     return None
   }
   let candidate : String? = if comp.target_kind == "entity" ||
-    comp.target_kind == "relation" {
-    Some(comp.target_record)
-  } else if comp.target_kind == "property" &&
-    comp.target_property == Some(@core.hard_deletion_property_name) {
+    comp.target_kind == "relation" ||
+    comp.decides_existence() {
     Some(comp.target_record)
   } else {
     None
@@ -122,7 +129,7 @@ fn get_auditable_deletion_record_name(
 /// A rebuild item requires upfront destructive-scope surfacing even on 0 deletions if and only if:
 /// 1. `item.rebuild_output == true` (`state-only` and `unchanged` do not surface superfluous
 ///    0-row approval prompts when they delete nothing);
-/// 2. Its output can delete records (`entity`/`relation` output or `_isDeleted_` property);
+/// 2. Its output can delete records (`entity`/`relation` output or a target with `_isDeleted_`);
 /// 3. The deletable record type already existed in `previous_manifest` (records created in
 ///    the same migration have zero pre-existing rows and never require destructive approval).
 fn get_destructive_scope_record_name(
@@ -143,7 +150,7 @@ fn created_row_key(record_name : String, record_id : String) -> String {
 
 ///|
 /// Records computation output deletions from `events` into `audit`, covering EVERY
-/// computation targeting a pre-existing `entity`/`relation` or `_isDeleted_` property
+/// computation targeting a pre-existing `entity`/`relation` or a target with `_isDeleted_`
 /// regardless of `item.rebuild_output`, while excluding filtered-view
 /// exits, incidental link cleanups, and ephemeral rows created earlier in the same migration.
 fn collect_audited_deletions(
@@ -164,8 +171,12 @@ fn collect_audited_deletions(
   // Check if `record_name` is an InlineForeignKey relation (where unlinking emits an
   // Update event clearing `fk_property` to NULL on `host_entity`).
   let inline_fk_info : (String, String)? = match
-    storage.table_map.get_relation(
-      storage.table_map.resolve_base_relation_name(record_name),
+    storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation(
+      storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_relation_name(record_name),
     ) {
     Some(rm) =>
       match rm.layout {
@@ -450,7 +461,7 @@ async fn simulate_cascade_deletion_scope_inner(
   dropped_tables~ : Map[String, Bool] = Map([]),
   propagate_faults~ : Bool = false,
 ) -> Array[DestructiveScopeEntry]? raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let sim_diff = match approved_diff {
     Some(d) => d
     None =>
@@ -494,6 +505,7 @@ async fn simulate_cascade_deletion_scope_inner(
   })
   try {
     let _ : Unit = @driver.with_transaction(
+      @kernel.Cap::mint(),
       driver,
       isolation=@driver.IsolationLevel::Serializable,
       async fn(tx) -> Unit {
@@ -501,13 +513,13 @@ async fn simulate_cascade_deletion_scope_inner(
         let tx_now_ms = controller.now_ms()
         let pre_catalog = introspect_database_catalog_in_tx(tx)
         apply_pre_recompute_ddl_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           schema_plan,
           pre_catalog,
         )
         apply_table_evolutions_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           previous_manifest,
           schema_plan,
@@ -598,8 +610,7 @@ async fn simulate_cascade_deletion_scope_inner(
   // approval existence gate and review visibility.
   for item in rebuild_plan {
     match comp_by_id.get(item.computation_id) {
-      Some(c) if c.target_kind == "property" &&
-        c.target_property == Some(@core.hard_deletion_property_name) =>
+      Some(c) if c.decides_existence() =>
         match get_destructive_scope_record_name(c, item, previous_manifest) {
           Some(rec_name) => {
             let k = audit_scope_key(c.data_context, Some(rec_name))
@@ -664,8 +675,7 @@ async fn get_destructive_deletion_scope(
             let live_ids = query_live_record_ids(
               driver, previous_manifest, rec_name,
             )
-            if c.target_kind == "property" &&
-              c.target_property == Some(@core.hard_deletion_property_name) {
+            if c.decides_existence() {
               out.push({
                 data_context: c.data_context,
                 record_name: Some(rec_name),
@@ -769,7 +779,7 @@ async fn get_cascade_aware_deletion_scope(
     Some(entries) => { entries, exact: true, }
     None => {
       let fallback = get_destructive_deletion_scope(
-        controller.driver(),
+        controller.driver(@kernel.Cap::mint()),
         previous_manifest,
         next_manifest,
         rebuild_plan,

@@ -1,0 +1,143 @@
+f2 A=Aaaaaaaaaa_Bbbbbbbbbb_Cccccccccc_Dddddddddd_Eeeeeeeeee_Ffffffffff_Gggg (70 chars) physical(A)=Aaaaaaaaaa_Bbbbbbbbbb_Cccccccccc_Dddddddddd_Eeeeee_2d077388558c
+f4 attach+setup (task branch has no name check): ok
+f4 index: sqlite_autoindex__AsyncTask_Shadow_tag_1 :: 
+f4 index: idx__AsyncTask_Shadow_tag_freshness_id :: CREATE INDEX "idx__AsyncTask_Shadow_tag_freshness_id" ON "_AsyncTask_Shadow_tag" ("freshness_key", "id" DESC)
+f4 index: idx__AsyncTask_Shadow_tag_status_fk :: CREATE INDEX "idx__AsyncTask_Shadow_tag_status_fk" ON "_AsyncTask_Shadow_tag" ("status", "freshness_key")
+f4 index: idx__AsyncTask_Shadow_tag_host_status :: CREATE INDEX "idx__AsyncTask_Shadow_tag_host_status" ON "_AsyncTask_Shadow_tag" ("host_record_id", "status")
+=== f2 entities A(70 chars) + B=physical(A) [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  create A: ok {id=rec_1 label=from-A}
+  create B: ok {id=rec_2 label=from-B}
+  find A: ok {id=rec_1 label=from-A} {id=rec_2 label=from-B}
+  find B: ok {id=rec_1 label=from-A} {id=rec_2 label=from-B}
+  delete_fact(B, label=from-B): ok {id=rec_2 label=from-B}
+  find A after: ok {id=rec_1 label=from-A}
+  tables: table:Aaaaaaaaaa_Bbbbbbbbbb_Cccccccccc_Dddddddddd_Eeeeee_2d077388558c,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+=== f2 entities A(70 chars) + B=physical(A) [postgres]
+  compile: ok
+  Controller.setup: ok 
+  create A: ok {id=rec_1 label=from-A}
+  create B: ok {id=rec_2 label=from-B}
+  find A: ok {id=rec_1 label=from-A} {id=rec_2 label=from-B}
+  find B: ok {id=rec_1 label=from-A} {id=rec_2 label=from-B}
+  delete_fact(B, label=from-B): ok {id=rec_2 label=from-B}
+  find A after: ok {id=rec_1 label=from-A}
+  tables: r:Aaaaaaaaaa_Bbbbbbbbbb_Cccccccccc_Dddddddddd_Eeeeee_2d077388558c,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+=== f3 entity '_MigrationLock_' + migrate [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="table _MigrationLock_ has no column named lock_key",
+  ),
+)
+  cols(_MigrationLock_): id,label
+  raw(_MigrationLock_): {id=rec_1 label=mine}
+  tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_MigrationManifest_,table:_RealDictionary_
+=== f3 entity '_MigrationLock_' + migrate [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ok invalidated_async_task_count=0 dropped= decisions=0
+  cols(_MigrationLock_): id,label
+  raw(_MigrationLock_): {id=rec_1 label=mine}
+  tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationLock_,r:_MigrationManifest_,r:_MigrationOpLog_,r:_MigrationRunState_,r:_RealDictionary_,S:_axiom_id_seq
+=== f1 e1c: v2 entity T(label) only [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such column: t0.label",
+    ),
+  ),
+)
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(UnknownProperty(entity="_AsyncTask_Shadow_tag", property="status"))
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== f1 e1c: v2 entity T(label) only [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column t0.label does not exist",
+    ),
+  ),
+)
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(UnknownProperty(entity="_AsyncTask_Shadow_tag", property="status"))
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== f3 entity '_MigrationRunState_' + migrate [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ERR ManifestCorrupted(message="_MigrationRunState_ row missing target_model_hash")
+  cols(_MigrationRunState_): id,label
+  raw(_MigrationRunState_): {id=rec_1 label=mine}
+  tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_MigrationManifest_,table:_MigrationRunState_,table:_RealDictionary_
+=== f3 entity '_MigrationRunState_' + migrate [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"target_model_hash\" does not exist",
+  ),
+)
+  cols(_MigrationRunState_): id,label
+  raw(_MigrationRunState_): {id=rec_1 label=mine}
+  tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_MigrationRunState_,r:_RealDictionary_,S:_axiom_id_seq
+=== f3 entity '_MigrationOpLog_' + migrate [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="table _MigrationOpLog_ has no column named migration_id",
+  ),
+)
+  cols(_MigrationOpLog_): id,label
+  raw(_MigrationOpLog_): {id=rec_1 label=mine}
+  tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_MigrationManifest_,table:_MigrationOpLog_,table:_MigrationRunState_,table:_RealDictionary_
+=== f3 entity '_MigrationOpLog_' + migrate [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed entity row: ok {id=rec_1 label=mine}
+  compile: ok
+  v2 migrate (Plain.note added): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"migration_id\" does not exist",
+  ),
+)
+  cols(_MigrationOpLog_): id,label
+  raw(_MigrationOpLog_): {id=rec_1 label=mine}
+  tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_MigrationOpLog_,r:_MigrationRunState_,r:_RealDictionary_,S:_axiom_id_seq
+Total tests: 4, passed: 4, failed: 0.

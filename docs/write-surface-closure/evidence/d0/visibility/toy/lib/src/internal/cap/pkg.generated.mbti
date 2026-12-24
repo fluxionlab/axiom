@@ -1,0 +1,16 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "exp/lib/internal/cap"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Kernel {
+  // private fields
+}
+pub fn Kernel::mint() -> Self
+
+// Type aliases
+
+// Traits

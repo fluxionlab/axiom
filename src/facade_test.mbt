@@ -529,28 +529,34 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   assert_true(@axiom.load_migration_manifest(sqlite) is Some(_))
 
   // 5. Exercise Entity.identity idempotency, Lookup, KeyedProjection, Min/Max/LatestBy, and reserve_sequence_range
-  let item = ctrl_v1.create_fact(
-    "CatalogItem",
-    Map([
-      ("sku", @axiom.SqlValue::Text("SKU-1")),
-      ("title", @axiom.SqlValue::Text("Pro Workstation")),
-    ]),
-  )
+  let item = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("sku", @axiom.SqlValue::Text("SKU-1")),
+        ("title", @axiom.SqlValue::Text("Pro Workstation")),
+      ]),
+    )
   let item_id = item.id().unwrap()
-  let cust1 = ctrl_v1.create_fact(
-    "Customer",
-    Map([
-      ("code", @axiom.SqlValue::Text("ACME")),
-      ("featured_item_id", @axiom.SqlValue::Text(item_id)),
-    ]),
-  )
-  let cust1_dup = ctrl_v1.create_fact(
-    "Customer",
-    Map([
-      ("code", @axiom.SqlValue::Text("ACME")),
-      ("featured_item_id", @axiom.SqlValue::Text(item_id)),
-    ]),
-  )
+  let cust1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Customer",
+      Map([
+        ("code", @axiom.SqlValue::Text("ACME")),
+        ("featured_item_id", @axiom.SqlValue::Text(item_id)),
+      ]),
+    )
+  let cust1_dup = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Customer",
+      Map([
+        ("code", @axiom.SqlValue::Text("ACME")),
+        ("featured_item_id", @axiom.SqlValue::Text(item_id)),
+      ]),
+    )
   assert_eq(cust1.id(), cust1_dup.id())
   let cust_id = cust1.id().unwrap()
   let seq_key = @axiom.encode_scoped_sequence_key(
@@ -654,14 +660,16 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   let filter_match = @axiom.bool_exp_to_match_exp(
     @axiom.BoolExp::atom("amount", @axiom.MatchOp::Gte(Json::number(200.0))),
   )
-  let sorted_orders = ctrl_v1.storage.find(
-    sqlite,
-    "Order",
-    match_exp=filter_match,
-    modifier=Some(
-      @axiom.Modifier::new(order_by=[@axiom.OrderBy::desc("amount")]),
-    ),
-  )
+  let sorted_orders = ctrl_v1
+    .storage(@kernel.Cap::mint())
+    .find(
+      sqlite,
+      "Order",
+      match_exp=filter_match,
+      modifier=Some(
+        @axiom.Modifier::new(order_by=[@axiom.OrderBy::desc("amount")]),
+      ),
+    )
   assert_eq(sorted_orders.length(), 2)
   assert_eq(
     sorted_orders[0].get("order_no"),
@@ -689,10 +697,12 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   assert_eq(order2_after.get("status"), Some(@axiom.SqlValue::Text("approved")))
 
   // 6. Exercise RecordStateMachine + ExternalProcess + Outbox + ScheduledTrigger end-to-end
-  let approval_rec = ctrl_v1.create_fact(
-    "ApprovalCase",
-    Map([("case_code", @axiom.SqlValue::Text("CASE-1"))]),
-  )
+  let approval_rec = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ApprovalCase",
+      Map([("case_code", @axiom.SqlValue::Text("CASE-1"))]),
+    )
   let case_id = approval_rec.id().unwrap()
   let _ = ctrl_v1.dispatch(
     "submitReview",
@@ -892,7 +902,9 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   // Verify StorageError catchable via @axiom
   let mut saw_storage_err = false
   try {
-    let _ = ctrl_v2.storage.find(sqlite, "NonExistentEntity")
+    let _ = ctrl_v2
+      .storage(@kernel.Cap::mint())
+      .find(sqlite, "NonExistentEntity")
   } catch {
     @axiom.StorageError::UnknownEntity("NonExistentEntity") =>
       saw_storage_err = true
@@ -1123,6 +1135,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   let _qopts = @axiom.GetQueryOptions::new()
   let _ckind : @axiom.ConcurrencyConflictKind = @axiom.ConcurrencyConflictKind::StateCasMismatch
   let _treq = @axiom.TimerScheduleRequest::new(
+    computation_id="c",
     trigger_key="k",
     record_name="Account",
     record_id="a1",
@@ -1140,14 +1153,16 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   let pii_spy : FacadePiiSpyHook = { calls: 0, }
   ctrl.register_pii_erasure_hook(pii_spy)
   ctrl.setup()
-  let _ = ctrl.create_fact(
-    "Account",
-    Map([
-      ("owner_id", @axiom.SqlValue::Text("u1")),
-      ("balance", @axiom.SqlValue::Int(100L)),
-      ("secret_token", @axiom.SqlValue::Text("TOP_SECRET")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("owner_id", @axiom.SqlValue::Text("u1")),
+        ("balance", @axiom.SqlValue::Int(100L)),
+        ("secret_token", @axiom.SqlValue::Text("TOP_SECRET")),
+      ]),
+    )
   let get_res = ctrl.dispatch(
     "list_accounts",
     @axiom.InteractionContext::new(),
@@ -1171,14 +1186,8 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
     before_snapshots=[_snap],
     external_blobs=[],
   )
-  let erased = @axiom.with_transaction(
-    drv,
-    isolation=@axiom.IsolationLevel::ReadCommitted,
-    async fn(tx) {
-      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
-    },
-  )
-  assert_eq(erased, 1)
+  let erased = ctrl.erase_subject("User", "u1", @axiom.PiiErasureMode::Erase)
+  assert_eq(erased.hook_rows_erased, 1)
   assert_eq(pii_spy.calls, 1)
   @axiom.close_driver(drv)
 }
@@ -1267,40 +1276,51 @@ async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and 
     blob_store=Some(blob_store),
   )
   ctrl.setup()
-  let rec = ctrl.create_fact(
-    "FacadeWallet",
-    Map([
-      ("owner_id", @axiom.SqlValue::Text("u_facade")),
-      (
-        "balance",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.000000")),
-      ),
-      (
-        "reserved",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("9.500000")),
-      ),
-    ]),
-  )
+  let rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacadeWallet",
+      Map([
+        ("owner_id", @axiom.SqlValue::Text("u_facade")),
+        (
+          "balance",
+          @axiom.SqlValue::Decimal(
+            @axiom.DecimalValue::from_string("10.000000"),
+          ),
+        ),
+        (
+          "reserved",
+          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("9.500000")),
+        ),
+      ]),
+    )
   let wid = rec.id().unwrap()
   let cas_events : Array[@axiom.RecordMutationEvent] = []
-  let cas_out : @axiom.CasUpdateOutcome = ctrl.storage.compare_and_set_record(
-    primary,
-    "FacadeWallet",
-    wid,
-    Map([
-      (
-        "balance",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("12.500000")),
+  let cas_out : @axiom.CasUpdateOutcome = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_record(
+      @kernel.Cap::mint(),
+      primary,
+      "FacadeWallet",
+      wid,
+      Map([
+        (
+          "balance",
+          @axiom.SqlValue::Decimal(
+            @axiom.DecimalValue::from_string("12.500000"),
+          ),
+        ),
+      ]),
+      cas_events,
+      expected_state=Some(
+        (
+          "balance",
+          @axiom.SqlValue::Decimal(
+            @axiom.DecimalValue::from_string("10.000000"),
+          ),
+        ),
       ),
-    ]),
-    cas_events,
-    expected_state=Some(
-      (
-        "balance",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.000000")),
-      ),
-    ),
-  )
+    )
   assert_true(cas_out is @axiom.CasUpdateOutcome::Applied(_))
 
   let page : @axiom.PageResult = ctrl.find_page(
@@ -1364,10 +1384,9 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
   assert_true(plain_rt.triggers is None)
   assert_true(plain_rt.external_processes is None)
   plain_rt.setup()
-  let created = plain_rt.create_fact(
-    "PlainItem",
-    Map([("label", @axiom.SqlValue::Text("hello"))]),
-  )
+  let created = plain_rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("PlainItem", Map([("label", @axiom.SqlValue::Text("hello"))]))
   assert_eq(plain_rt.count("PlainItem"), 1L)
   assert_eq(
     plain_rt
@@ -1476,14 +1495,18 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
   rt.controller.register_action("StartManagedJob", fn(_wctx, _ictx) { () })
   rt.setup()
 
-  let j1 = rt.create_fact(
-    "ManagedJob",
-    Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
-  )
-  let j2 = rt.create_fact(
-    "ManagedJob",
-    Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
-  )
+  let j1 = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ManagedJob",
+      Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
+    )
+  let j2 = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ManagedJob",
+      Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
+    )
   let _ = rt.dispatch(
     "StartManagedJob",
     @axiom.InteractionContext::new(
@@ -1772,6 +1795,15 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
       "lockAndBatch",
       kind=@axiom.ActionKind::Custom("lockAndBatch"),
     ),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "code",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
   )
   let outbox_spec = @axiom.OutboxSpec::new(
     name="ob_fac_v21_item",
@@ -1833,7 +1865,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     ignore_unsupported_index_methods=false,
   )
   st_with_blob.setup(st_drv, ignore_unsupported_index_methods=true)
-  let managed_idx_skip = st_with_blob.table_map
+  let managed_idx_skip = @axiom.EntityToTableMap::from_schema(schema)
     .managed_indexes()
     .iter()
     .find_first(fn(m) { m.index_name == "idx_fac_v21_emb_skip" })
@@ -1848,6 +1880,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   )
   let evs_direct : Array[@axiom.RecordMutationEvent] = []
   let direct_created = st_with_blob.create_batch(
+    @kernel.Cap::mint(),
     st_drv,
     "FacadeV21Item",
     [
@@ -1859,12 +1892,14 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     evs_direct,
   )
   assert_eq(direct_created.length(), 1)
-  let ensured_pair = @axiom.with_transaction(
+  let ensured_pair = @driver.with_transaction(
+    @kernel.Cap::mint(),
     st_drv,
     isolation=@axiom.IsolationLevel::ReadCommitted,
     async fn(tx) {
       let evs_tx : Array[@axiom.RecordMutationEvent] = []
       let _ = st_with_blob.create_batch_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "FacadeV21Item",
         [
@@ -1876,6 +1911,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
         evs_tx,
       )
       st_with_blob.ensure_record_by_key_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "FacadeV21Item",
         ["code"],
@@ -1890,9 +1926,9 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   assert_false(ensured_pair.1)
   @axiom.close_driver(st_drv)
 
-  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true), ManagedRuntime::create_facts_batch,
-  //    MigrationEngine::new(ignore_unsupported_index_methods=true), StorageTransactionScope::create_facts_batch,
-  //    ActionWriteContext & BusinessTransactionScope locking / with_savepoint / batch,
+  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true),
+  //    MigrationEngine::new(ignore_unsupported_index_methods=true),
+  //    ActionWriteContext locking / batch, BusinessTransactionScope locking / with_savepoint / dispatch,
   //    OutboxEngine::fail_outbox(secret_values~), and PiiErasureHook::on_erase_subject_with_context
   let drv = @axiom.SqliteDriver::open_memory()
   let blob_store = @axiom.InMemoryBlobStore::new()
@@ -1912,46 +1948,38 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   let drv2 = @axiom.SqliteDriver::open_memory()
   let rt2 = @axiom.new_managed_controller(schema, drv2)
   rt2.setup(ignore_unsupported_index_methods=true)
-  let rt2_rows = rt2.create_facts_batch("FacadeV21Item", [
-    Map([
-      ("code", @axiom.SqlValue::Text("RT2-1")),
-      ("owner_id", @axiom.SqlValue::Text("u-rt2")),
-    ]),
-  ])
+  let rt2_rows = rt2.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("FacadeV21Item", [
+      Map([
+        ("code", @axiom.SqlValue::Text("RT2-1")),
+        ("owner_id", @axiom.SqlValue::Text("u-rt2")),
+      ]),
+    ])
   assert_eq(rt2_rows.length(), 1)
   rt2.close()
 
-  let u1 = rt.create_fact(
-    "FacadeV21User",
-    Map([("code", @axiom.SqlValue::Text("U1"))]),
-  )
+  let u1 = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("FacadeV21User", Map([("code", @axiom.SqlValue::Text("U1"))]))
   let u1_id = u1.id().unwrap()
-  let seeded = rt.create_facts_batch("FacadeV21Item", [
-    Map([
-      ("code", @axiom.SqlValue::Text("IT-1")),
-      ("owner_id", @axiom.SqlValue::Text(u1_id)),
-      ("secret_gov_id", @axiom.SqlValue::Text("GOV-SECRET-9988")),
-      (
-        "pii_blob",
-        @axiom.SqlValue::Text("external-pii-payload-exceeding-inline-limit"),
-      ),
-    ]),
-  ])
-  let it1_id = seeded[0].id().unwrap()
-
-  // StorageTransactionScope::create_facts_batch
-  let _ = rt.controller.run_in_storage_transaction(async fn(st_scope) {
-    let created = st_scope.create_facts_batch("FacadeV21Item", [
+  let seeded = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("FacadeV21Item", [
       Map([
-        ("code", @axiom.SqlValue::Text("IT-ST")),
+        ("code", @axiom.SqlValue::Text("IT-1")),
         ("owner_id", @axiom.SqlValue::Text(u1_id)),
+        ("secret_gov_id", @axiom.SqlValue::Text("GOV-SECRET-9988")),
+        (
+          "pii_blob",
+          @axiom.SqlValue::Text("external-pii-payload-exceeding-inline-limit"),
+        ),
       ]),
     ])
-    assert_eq(created.length(), 1)
-  })
+  let it1_id = seeded[0].id().unwrap()
 
   // ActionWriteContext: find_one(for_update=true), find_records(lock_mode=...), lock_records, create_facts_batch
-  rt.controller.register_action("lockAndBatch", async fn(wctx, _ictx) {
+  rt.controller.register_action("lockAndBatch", async fn(wctx, ictx) {
     let found_one = wctx.find_one(
       "FacadeV21Item",
       @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(it1_id)),
@@ -1974,14 +2002,19 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     assert_eq(locked.length(), 2)
     let _ = wctx.create_facts_batch("FacadeV21Item", [
       Map([
-        ("code", @axiom.SqlValue::Text("IT-ACT")),
+        ("code", ictx.payload.get("code").unwrap()),
         ("owner_id", @axiom.SqlValue::Text(u1_id)),
       ]),
     ])
   })
-  let _ = rt.dispatch("lockAndBatch", @axiom.InteractionContext::new())
+  let _ = rt.dispatch(
+    "lockAndBatch",
+    @axiom.InteractionContext::new(
+      payload=Map([("code", @axiom.SqlValue::Text("IT-ACT"))]),
+    ),
+  )
 
-  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, create_facts_batch
+  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, dispatch
   let bt_out = rt.controller.run_in_business_transaction(
     @axiom.BusinessTransactionOptions::new(name="bt_facade_v21"),
     async fn(bt) {
@@ -2006,12 +2039,16 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
       )
       assert_eq(locked.length(), 2)
       bt.with_savepoint(async fn(sp) {
-        let rows = sp.create_facts_batch("FacadeV21Item", [
-          Map([
-            ("code", @axiom.SqlValue::Text("IT-BT")),
-            ("owner_id", @axiom.SqlValue::Text(u1_id)),
-          ]),
-        ])
+        let res = sp.dispatch(
+          "lockAndBatch",
+          @axiom.InteractionContext::new(
+            payload=Map([("code", @axiom.SqlValue::Text("IT-BT"))]),
+          ),
+        )
+        let rows = res.mutations.filter(fn(ev) {
+          ev.record_name == "FacadeV21Item" &&
+          ev.kind == @axiom.MutationEventKind::Create
+        })
         rows.length()
       })
     },
@@ -2401,7 +2438,9 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
   rt.controller.register_action("FacadeOverrideStep", fn(_w, _i) { () })
   rt.controller.register_action("FacadeSnapshotStep", fn(_w, _i) { () })
 
-  let created = rt.create_fact("FacadeCasDoc", {})
+  let created = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("FacadeCasDoc", {})
   let doc_id = created.id().unwrap()
   assert_eq(created.get("status"), Some(@axiom.SqlValue::Text("draft")))
   assert_eq(created.get("version"), Some(@axiom.SqlValue::Int(0L)))

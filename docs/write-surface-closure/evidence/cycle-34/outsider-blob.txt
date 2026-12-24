@@ -1,0 +1,63 @@
+# bash docs/write-surface-closure/evidence/cycle-28/lane-a/04-outsider.sh 9043118 native, then js (contract 1 A (3): D-16 / D-17 blob-store attacks and the read-only entry)
+# rev 9043118, target native
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-native/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+exit 0
+# rev 9043118, target js
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ $S/c28a-outsider/ws-9043118-js/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+exit 0

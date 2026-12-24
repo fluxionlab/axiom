@@ -595,14 +595,16 @@ async fn run_c1_a4_core_scenario(
   // --- Global Every(vacuous), Every(not_empty), Any, 3VL NULL & Callback trace matrix ---
 
   // Create i1 (score=60, true for >10, true for !=10, true for cb>=50, false for vip_)
-  let i1 = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("a")),
-      ("score", @driver.SqlValue::Int(60L)),
-      ("note", @driver.SqlValue::Text("n1")),
-    ]),
-  )
+  let i1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("a")),
+        ("score", @driver.SqlValue::Int(60L)),
+        ("note", @driver.SqlValue::Text("n1")),
+      ]),
+    )
   let i1_id = i1.id().unwrap()
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
@@ -638,13 +640,15 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Create i2 (score=80, true) -> all three stay Incremental (full=0)
-  let i2 = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("b")),
-      ("score", @driver.SqlValue::Int(80L)),
-    ]),
-  )
+  let i2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("b")),
+        ("score", @driver.SqlValue::Int(80L)),
+      ]),
+    )
   let i2_id = i2.id().unwrap()
   assert_bool_sql(
     controller.get_global_value("g_every_nonempty"),
@@ -662,11 +666,13 @@ async fn run_c1_a4_core_scenario(
   let skip_before_vac = tr_ev_vac.skip_count()
   let skip_before_ne = tr_ev_ne.skip_count()
   let skip_before_any = tr_any.skip_count()
-  let _ = controller.update_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
-    Map([("note", @driver.SqlValue::Text("updated_note"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
+      Map([("note", @driver.SqlValue::Text("updated_note"))]),
+    )
   assert_eq(tr_ev_vac.skip_count(), skip_before_vac + 1)
   assert_eq(tr_ev_ne.skip_count(), skip_before_ne + 1)
   assert_eq(tr_any.skip_count(), skip_before_any + 1)
@@ -675,11 +681,13 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Same-truth update (score: 60 -> 70, still >10) -> Skip (zero delta)!
-  let _ = controller.update_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
-    Map([("score", @driver.SqlValue::Int(70L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
+      Map([("score", @driver.SqlValue::Int(70L))]),
+    )
   assert_eq(tr_ev_vac.skip_count(), skip_before_vac + 2)
   assert_eq(tr_ev_ne.skip_count(), skip_before_ne + 2)
   assert_eq(tr_any.skip_count(), skip_before_any + 2)
@@ -687,11 +695,13 @@ async fn run_c1_a4_core_scenario(
 
   // Update i2: score 80 -> 5 (true -> false):
   // All three update persisted dual counters in O(1) Incremental (full stays 0)!
-  let _ = controller.update_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
-    Map([("score", @driver.SqlValue::Int(5L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
+      Map([("score", @driver.SqlValue::Int(5L))]),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
     false,
@@ -716,13 +726,15 @@ async fn run_c1_a4_core_scenario(
 
   // Create i3 (score=90, true) while g_every_nonempty last==false (with i2=5 STILL false!):
   // Dual counters distinguish empty vs has-false in O(1) Incremental (full stays 0)!
-  let i3 = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("vip_three")),
-      ("score", @driver.SqlValue::Int(90L)),
-    ]),
-  )
+  let i3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("vip_three")),
+        ("score", @driver.SqlValue::Int(90L)),
+      ]),
+    )
   let i3_id = i3.id().unwrap()
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
@@ -746,13 +758,15 @@ async fn run_c1_a4_core_scenario(
 
   // Create i4 with score = NULL -> 3VL NULL > 10 is false, Not(NULL == 10) is false!
   // All three update persisted dual counters in O(1) Incremental (full=0)!
-  let i4 = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("null_score")),
-      ("score", @driver.SqlValue::Null),
-    ]),
-  )
+  let i4 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("null_score")),
+        ("score", @driver.SqlValue::Null),
+      ]),
+    )
   let i4_id = i4.id().unwrap()
   assert_bool_sql(
     controller.get_global_value("g_every_not_eq10"),
@@ -773,10 +787,12 @@ async fn run_c1_a4_core_scenario(
 
   // Delete i4 (false member for both >10 and Not(==10)):
   // O(1) dual counters restore g_every_not_eq10 to true while g_every_vacuous stays false (full=0)!
-  let _ = controller.delete_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i4_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i4_id)),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_not_eq10"),
     true,
@@ -792,10 +808,12 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Delete i3 (true member while i2=5 is still false) -> O(1) Incremental (full=0)!
-  let _ = controller.delete_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i3_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i3_id)),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
     false,
@@ -817,11 +835,13 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Update i2: 5 -> 55 (false -> true) -> O(1) Incremental restores Every to true (full=0)!
-  let _ = controller.update_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
-    Map([("score", @driver.SqlValue::Int(55L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
+      Map([("score", @driver.SqlValue::Int(55L))]),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
     true,
@@ -838,14 +858,18 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Delete i2 and i1 to empty collection -> O(1) dual counters handle empty boundary (full=0)!
-  let _ = controller.delete_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
-  )
-  let _ = controller.delete_fact(
-    "BoolItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
     true,
@@ -866,13 +890,15 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_any.full_recompute_count(), 0)
 
   // Re-insert one good item and verify transactional rollback does NOT corrupt Global Every/Any
-  let _ = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("good_item")),
-      ("score", @driver.SqlValue::Int(75L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("good_item")),
+        ("score", @driver.SqlValue::Int(75L)),
+      ]),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_vacuous"),
     true,
@@ -917,14 +943,12 @@ async fn run_c1_a4_core_scenario(
   )
 
   // --- Property InlineFkChild (1:n) with FK Rebind + Attach + Detach ---
-  let team1 = controller.create_fact(
-    "BoolTeam",
-    Map([("name", @driver.SqlValue::Text("Alpha"))]),
-  )
-  let team2 = controller.create_fact(
-    "BoolTeam",
-    Map([("name", @driver.SqlValue::Text("Beta"))]),
-  )
+  let team1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BoolTeam", Map([("name", @driver.SqlValue::Text("Alpha"))]))
+  let team2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BoolTeam", Map([("name", @driver.SqlValue::Text("Beta"))]))
   let t1_id = team1.id().unwrap()
   let t2_id = team2.id().unwrap()
 
@@ -942,28 +966,32 @@ async fn run_c1_a4_core_scenario(
   tracer.reset_all()
 
   // Create done task on team1 -> all three run O(1) Incremental (full=0)
-  let tk1 = controller.create_fact(
-    "BoolTask",
-    Map([
-      ("title", @driver.SqlValue::Text("tk1")),
-      ("status", @driver.SqlValue::Text("done")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
+  let tk1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolTask",
+      Map([
+        ("title", @driver.SqlValue::Text("tk1")),
+        ("status", @driver.SqlValue::Text("done")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
   let tk1_id = tk1.id().unwrap()
   assert_eq(tr_team_ev_vac.full_recompute_count(), 0)
   assert_eq(tr_team_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_team_any.full_recompute_count(), 0)
 
   // Create todo task on team1 -> all three run O(1) Incremental (full=0)
-  let tk2 = controller.create_fact(
-    "BoolTask",
-    Map([
-      ("title", @driver.SqlValue::Text("tk2")),
-      ("status", @driver.SqlValue::Text("todo")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
+  let tk2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolTask",
+      Map([
+        ("title", @driver.SqlValue::Text("tk2")),
+        ("status", @driver.SqlValue::Text("todo")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
   let tk2_id = tk2.id().unwrap()
   let r_t1_1 = controller
     .find_one(
@@ -980,11 +1008,13 @@ async fn run_c1_a4_core_scenario(
 
   // FK Rebind 1: Move FALSE task (tk2) from team1 -> team2:
   // O(1) dual counters update both hosts incrementally with ZERO FullRecompute!
-  let _ = controller.update_fact(
-    "BoolTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk2_id)),
-    Map([("team", @driver.SqlValue::Text(t2_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk2_id)),
+      Map([("team", @driver.SqlValue::Text(t2_id))]),
+    )
   let r_t1_2 = controller
     .find_one(
       "BoolTeam",
@@ -1017,11 +1047,13 @@ async fn run_c1_a4_core_scenario(
 
   // FK Rebind 2: Move TRUE task (tk1) from team1 -> team2:
   // O(1) dual counters update both hosts incrementally with ZERO FullRecompute!
-  let _ = controller.update_fact(
-    "BoolTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk1_id)),
-    Map([("team", @driver.SqlValue::Text(t2_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk1_id)),
+      Map([("team", @driver.SqlValue::Text(t2_id))]),
+    )
   let r_t1_3 = controller
     .find_one(
       "BoolTeam",
@@ -1057,19 +1089,23 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_team_any.full_recompute_count(), 0)
 
   // Unattached task created with NULL fk -> attached to empty team1 (None -> Some(t1_id))
-  let tk3 = controller.create_fact(
-    "BoolTask",
-    Map([
-      ("title", @driver.SqlValue::Text("tk3_orphan")),
-      ("status", @driver.SqlValue::Text("done")),
-    ]),
-  )
+  let tk3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolTask",
+      Map([
+        ("title", @driver.SqlValue::Text("tk3_orphan")),
+        ("status", @driver.SqlValue::Text("done")),
+      ]),
+    )
   let tk3_id = tk3.id().unwrap()
-  let _ = controller.update_fact(
-    "BoolTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk3_id)),
-    Map([("team", @driver.SqlValue::Text(t1_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk3_id)),
+      Map([("team", @driver.SqlValue::Text(t1_id))]),
+    )
   let r_t1_4 = controller
     .find_one(
       "BoolTeam",
@@ -1080,27 +1116,30 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(r_t1_4.get("any_done"), true, "t1 after attach any")
 
   // --- Property InlineFkHost (n:1) + Relation-hosted Property ---
-  let b_ok = controller.create_fact(
-    "BoolBadge",
-    Map([
-      ("code", @driver.SqlValue::Text("GOLD")),
-      ("verified", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let b_bad = controller.create_fact(
-    "BoolBadge",
-    Map([
-      ("code", @driver.SqlValue::Text("TEMP")),
-      ("verified", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let b_ok = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolBadge",
+      Map([
+        ("code", @driver.SqlValue::Text("GOLD")),
+        ("verified", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let b_bad = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolBadge",
+      Map([
+        ("code", @driver.SqlValue::Text("TEMP")),
+        ("verified", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let b_ok_id = b_ok.id().unwrap()
   let b_bad_id = b_bad.id().unwrap()
 
-  let mem = controller.create_fact(
-    "BoolMember",
-    Map([("name", @driver.SqlValue::Text("Mina"))]),
-  )
+  let mem = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BoolMember", Map([("name", @driver.SqlValue::Text("Mina"))]))
   let mem_id = mem.id().unwrap()
   let m0 = controller
     .find_one(
@@ -1113,11 +1152,13 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(m0.get("any_badge_ok"), false, "mem null fk any")
 
   // Point member -> b_bad (verified=false)
-  let _ = controller.update_fact(
-    "BoolMember",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mem_id)),
-    Map([("badge", @driver.SqlValue::Text(b_bad_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolMember",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mem_id)),
+      Map([("badge", @driver.SqlValue::Text(b_bad_id))]),
+    )
   let m1 = controller
     .find_one(
       "BoolMember",
@@ -1129,11 +1170,13 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(m1.get("any_badge_ok"), false, "mem->bad any")
 
   // Flip b_bad verified: false -> true (target update)
-  let _ = controller.update_fact(
-    "BoolBadge",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_bad_id)),
-    Map([("verified", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolBadge",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_bad_id)),
+      Map([("verified", @driver.SqlValue::Bool(true))]),
+    )
   let m2 = controller
     .find_one(
       "BoolMember",
@@ -1145,11 +1188,13 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(m2.get("any_badge_ok"), true, "bad->true any")
 
   // Flip b_bad verified: true -> false (short-circuit for Every, FullRecompute for Any)
-  let _ = controller.update_fact(
-    "BoolBadge",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_bad_id)),
-    Map([("verified", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolBadge",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_bad_id)),
+      Map([("verified", @driver.SqlValue::Bool(false))]),
+    )
   let m3 = controller
     .find_one(
       "BoolMember",
@@ -1161,11 +1206,13 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(m3.get("any_badge_ok"), false, "bad->false any")
 
   // Switch member -> b_ok (verified=true)
-  let _ = controller.update_fact(
-    "BoolMember",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mem_id)),
-    Map([("badge", @driver.SqlValue::Text(b_ok_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolMember",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mem_id)),
+      Map([("badge", @driver.SqlValue::Text(b_ok_id))]),
+    )
   let m4 = controller
     .find_one(
       "BoolMember",
@@ -1177,7 +1224,9 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(m4.get("any_badge_ok"), true, "mem->ok any")
 
   // Relation-hosted Property on BoolAuditLink
-  let _ = controller.create_relation("BoolAuditLink", t1_id, mem_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("BoolAuditLink", t1_id, mem_id)
   let l0 = controller.find_relations(
     "BoolAuditLink",
     source_id=Some(t1_id),
@@ -1190,13 +1239,15 @@ async fn run_c1_a4_core_scenario(
     "relation-hosted all_items_high initially true",
   )
   // Add a low-score BoolItem -> relation-hosted property flips to false
-  let _ = controller.create_fact(
-    "BoolItem",
-    Map([
-      ("label", @driver.SqlValue::Text("low")),
-      ("score", @driver.SqlValue::Int(2L)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolItem",
+      Map([
+        ("label", @driver.SqlValue::Text("low")),
+        ("score", @driver.SqlValue::Int(2L)),
+      ]),
+    )
   let l1 = controller.find_relations(
     "BoolAuditLink",
     source_id=Some(t1_id),
@@ -1224,10 +1275,17 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("note", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolItem", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolItem",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BoolBadge") {
     let _ = raw_storage.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BoolBadge",
       Map([
@@ -1240,6 +1298,7 @@ async fn run_c1_a4_core_scenario(
   }
   for row in controller.find_records("BoolTeam") {
     let _ = raw_storage.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BoolTeam",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -1256,7 +1315,13 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("team", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolTask", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolTask",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BoolMember") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -1267,7 +1332,13 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("badge", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolMember", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolMember",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BoolAuditLink") {
     let sid = match row.get("source_id") {
@@ -1279,7 +1350,12 @@ async fn run_c1_a4_core_scenario(
       _ => ""
     }
     let _ = raw_storage.create_relation(
-      fresh_driver, "BoolAuditLink", sid, tid, mut_sink,
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolAuditLink",
+      sid,
+      tid,
+      mut_sink,
     )
   }
 
@@ -1820,25 +1896,29 @@ async fn run_c1_a4_advanced_scenario(
   let tr_nested_every = tracer.get("BA_Project.every_doc_cat_active").unwrap()
 
   // 1. JoinTableLink: pure link, mixed link+target, reverse source.*, nested target.cat.active, FilteredRelation
-  let cat1 = controller.create_fact(
-    "BA_Category",
-    Map([
-      ("name", @driver.SqlValue::Text("Eng")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let cat1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Category",
+      Map([
+        ("name", @driver.SqlValue::Text("Eng")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let cat1_id = cat1.id().unwrap()
 
-  let d1 = controller.create_fact(
-    "BA_Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("Spec")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("ready", @driver.SqlValue::Bool(false)),
-      ("cat", @driver.SqlValue::Text(cat1_id)),
-    ]),
-  )
+  let d1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("Spec")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("ready", @driver.SqlValue::Bool(false)),
+        ("cat", @driver.SqlValue::Text(cat1_id)),
+      ]),
+    )
   let d1_id = d1.id().unwrap()
 
   // Global FilteredEntity Every(vacuous): d1 is active & ready=false -> false
@@ -1848,31 +1928,36 @@ async fn run_c1_a4_advanced_scenario(
     "active doc not ready",
   )
 
-  let ow1 = controller.create_fact(
-    "BA_RevOwner",
-    Map([("name", @driver.SqlValue::Text("Alpha"))]),
-  )
+  let ow1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_RevOwner",
+      Map([("name", @driver.SqlValue::Text("Alpha"))]),
+    )
   let ow1_id = ow1.id().unwrap()
-  let _ = controller.create_relation("BA_OwnerDoc", ow1_id, d1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("BA_OwnerDoc", ow1_id, d1_id)
 
-  let p1 = controller.create_fact(
-    "BA_Project",
-    Map([("name", @driver.SqlValue::Text("Alpha"))]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BA_Project", Map([("name", @driver.SqlValue::Text("Alpha"))]))
   let p1_id = p1.id().unwrap()
 
   tracer.reset_all()
 
   // Link p1 -> d1 with approved=true (d1.ready=false, cat1.active=true)
-  let pd1 = controller.create_relation(
-    "BA_ProjectDoc",
-    p1_id,
-    d1_id,
-    properties=Map([
-      ("approved", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let pd1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "BA_ProjectDoc",
+      p1_id,
+      d1_id,
+      properties=Map([
+        ("approved", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
   let pd1_id = pd1.id().unwrap()
   let p1_r1 = controller
     .find_one(
@@ -1913,11 +1998,13 @@ async fn run_c1_a4_advanced_scenario(
 
   // Unrelated link note update -> Skip!
   let skip_before = tr_link_every.skip_count()
-  let _ = controller.update_relation(
-    "BA_ProjectDoc",
-    pd1_id,
-    Map([("note", @driver.SqlValue::Text("edited"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "BA_ProjectDoc",
+      pd1_id,
+      Map([("note", @driver.SqlValue::Text("edited"))]),
+    )
   assert_eq(tr_link_every.skip_count(), skip_before + 1)
 
   // Flip d1.ready: false -> true (target update!):
@@ -1925,11 +2012,13 @@ async fn run_c1_a4_advanced_scenario(
   // - every_approved_link_ready (FilteredRelation) restores true via FullRecomputeFallback!
   // - g_every_active_doc_ready restores true!
   let mixed_full_before = tr_mixed_any.full_recompute_count()
-  let _ = controller.update_fact(
-    "BA_Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
-    Map([("ready", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+      Map([("ready", @driver.SqlValue::Bool(true))]),
+    )
   let p1_r2 = controller
     .find_one(
       "BA_Project",
@@ -1952,11 +2041,13 @@ async fn run_c1_a4_advanced_scenario(
 
   // Flip cat1.active: true -> false (nested relation dependency!) -> every_doc_cat_active flips false!
   let nested_full_before = tr_nested_every.full_recompute_count()
-  let _ = controller.update_fact(
-    "BA_Category",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cat1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Category",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cat1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let p1_r3 = controller
     .find_one(
       "BA_Project",
@@ -1975,11 +2066,13 @@ async fn run_c1_a4_advanced_scenario(
   // - any_approved_ready flips to false via FullRecomputeFallback!
   // - every_approved_link_ready (FilteredRelation) becomes empty -> false!
   let link_full_before = tr_link_every.full_recompute_count()
-  let _ = controller.update_relation(
-    "BA_ProjectDoc",
-    pd1_id,
-    Map([("approved", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "BA_ProjectDoc",
+      pd1_id,
+      Map([("approved", @driver.SqlValue::Bool(false))]),
+    )
   let p1_r4 = controller
     .find_one(
       "BA_Project",
@@ -2015,12 +2108,14 @@ async fn run_c1_a4_advanced_scenario(
 
   // 2. Colliding `status` field on BA_ActiveReview (link) vs BA_ActiveDoc (FilteredEntity target)
   // Link has status="ok", Doc d1 has status="draft" (active=true).
-  let _ = controller.create_relation(
-    "BA_ActiveReview",
-    p1_id,
-    d1_id,
-    properties=Map([("status", @driver.SqlValue::Text("ok"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "BA_ActiveReview",
+      p1_id,
+      d1_id,
+      properties=Map([("status", @driver.SqlValue::Text("ok"))]),
+    )
   let p1_c1 = controller
     .find_one(
       "BA_Project",
@@ -2040,11 +2135,13 @@ async fn run_c1_a4_advanced_scenario(
     "relation-priority doc status=draft",
   )
   // Update d1.status -> "published": any_active_doc_status_pub becomes true, link status still "ok" -> true!
-  let _ = controller.update_fact(
-    "BA_Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
-    Map([("status", @driver.SqlValue::Text("published"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+      Map([("status", @driver.SqlValue::Text("published"))]),
+    )
   let p1_c2 = controller
     .find_one(
       "BA_Project",
@@ -2062,11 +2159,13 @@ async fn run_c1_a4_advanced_scenario(
     "relation-priority doc status->published",
   )
   // Now make d1 inactive (leaves BA_ActiveDoc view!): BOTH must become false!
-  let _ = controller.update_fact(
-    "BA_Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let p1_c3 = controller
     .find_one(
       "BA_Project",
@@ -2084,11 +2183,13 @@ async fn run_c1_a4_advanced_scenario(
     "relation-priority doc left view -> any false",
   )
   // Re-activate d1 (re-enters BA_ActiveDoc view!): BOTH restore true!
-  let _ = controller.update_fact(
-    "BA_Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   let p1_c4 = controller
     .find_one(
       "BA_Project",
@@ -2107,24 +2208,30 @@ async fn run_c1_a4_advanced_scenario(
   )
 
   // 3. Symmetric self-relation (including self-loop!)
-  let n1 = controller.create_fact(
-    "BA_Peer",
-    Map([
-      ("name", @driver.SqlValue::Text("N1")),
-      ("trusted", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let n2 = controller.create_fact(
-    "BA_Peer",
-    Map([
-      ("name", @driver.SqlValue::Text("N2")),
-      ("trusted", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let n1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Peer",
+      Map([
+        ("name", @driver.SqlValue::Text("N1")),
+        ("trusted", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let n2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Peer",
+      Map([
+        ("name", @driver.SqlValue::Text("N2")),
+        ("trusted", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let n1_id = n1.id().unwrap()
   let n2_id = n2.id().unwrap()
   // Self-loop n1 <-> n1 (n1 is trusted=true)
-  let _ = controller.create_relation("BA_PeerLink", n1_id, n1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("BA_PeerLink", n1_id, n1_id)
   let n1_s1 = controller
     .find_one(
       "BA_Peer",
@@ -2134,7 +2241,9 @@ async fn run_c1_a4_advanced_scenario(
   assert_bool_sql(n1_s1.get("every_peer_trusted"), true, "self-loop trusted")
   assert_bool_sql(n1_s1.get("any_peer_trusted"), true, "self-loop any trusted")
   // Link n1 <-> n2 (n2 is untrusted): n1.every -> false, n2.every -> true (n1 is trusted!)
-  let _ = controller.create_relation("BA_PeerLink", n1_id, n2_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("BA_PeerLink", n1_id, n2_id)
   let n1_s2 = controller
     .find_one(
       "BA_Peer",
@@ -2164,11 +2273,13 @@ async fn run_c1_a4_advanced_scenario(
   )
   assert_bool_sql(n2_s2.get("any_peer_trusted"), true, "n2 any trusted")
   // Flip n2.trusted: false -> true => n1.every restores true!
-  let _ = controller.update_fact(
-    "BA_Peer",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n2_id)),
-    Map([("trusted", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_Peer",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n2_id)),
+      Map([("trusted", @driver.SqlValue::Bool(true))]),
+    )
   let n1_s3 = controller
     .find_one(
       "BA_Peer",
@@ -2192,10 +2303,9 @@ async fn run_c1_a4_advanced_scenario(
     false,
     "merged empty any",
   )
-  let _ = controller.create_fact(
-    "BA_SrcA",
-    Map([("ok", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BA_SrcA", Map([("ok", @driver.SqlValue::Bool(true))]))
   assert_bool_sql(
     controller.get_global_value("g_every_merged_ok"),
     true,
@@ -2206,10 +2316,9 @@ async fn run_c1_a4_advanced_scenario(
     true,
     "merged +A(T) any",
   )
-  let sb1 = controller.create_fact(
-    "BA_SrcB",
-    Map([("ok", @driver.SqlValue::Bool(false))]),
-  )
+  let sb1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BA_SrcB", Map([("ok", @driver.SqlValue::Bool(false))]))
   let sb1_id = sb1.id().unwrap()
   assert_bool_sql(
     controller.get_global_value("g_every_merged_ok"),
@@ -2221,11 +2330,13 @@ async fn run_c1_a4_advanced_scenario(
     true,
     "merged +B(F) any",
   )
-  let _ = controller.update_fact(
-    "BA_SrcB",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sb1_id)),
-    Map([("ok", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BA_SrcB",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sb1_id)),
+      Map([("ok", @driver.SqlValue::Bool(true))]),
+    )
   assert_bool_sql(
     controller.get_global_value("g_every_merged_ok"),
     true,
@@ -2238,38 +2349,43 @@ async fn run_c1_a4_advanced_scenario(
     false,
     "no vip yet",
   )
-  let c1 = controller.create_fact(
-    "BA_Cust",
-    Map([("name", @driver.SqlValue::Text("C1"))]),
-  )
+  let c1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BA_Cust", Map([("name", @driver.SqlValue::Text("C1"))]))
   let c1_id = c1.id().unwrap()
-  let o1 = controller.create_fact(
-    "BA_Order",
-    Map([
-      ("code", @driver.SqlValue::Text("O1")),
-      ("cust", @driver.SqlValue::Text(c1_id)),
-    ]),
-  )
+  let o1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Order",
+      Map([
+        ("code", @driver.SqlValue::Text("O1")),
+        ("cust", @driver.SqlValue::Text(c1_id)),
+      ]),
+    )
   let o1_id = o1.id().unwrap()
-  let _ = controller.create_fact(
-    "BA_Line",
-    Map([
-      ("amount", @driver.SqlValue::Float(60.0)),
-      ("order", @driver.SqlValue::Text(o1_id)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Line",
+      Map([
+        ("amount", @driver.SqlValue::Float(60.0)),
+        ("order", @driver.SqlValue::Text(o1_id)),
+      ]),
+    )
   assert_bool_sql(
     controller.get_global_value("g_any_vip_cust"),
     false,
     "O1=60 < 100",
   )
-  let l2 = controller.create_fact(
-    "BA_Line",
-    Map([
-      ("amount", @driver.SqlValue::Float(50.0)),
-      ("order", @driver.SqlValue::Text(o1_id)),
-    ]),
-  )
+  let l2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BA_Line",
+      Map([
+        ("amount", @driver.SqlValue::Float(50.0)),
+        ("order", @driver.SqlValue::Text(o1_id)),
+      ]),
+    )
   let l2_id = l2.id().unwrap()
   // O1.total = 110 >= 100 => C1.all_big_orders = true => g_any_vip_cust = true!
   let c1_r1 = controller
@@ -2290,10 +2406,12 @@ async fn run_c1_a4_advanced_scenario(
   )
 
   // Drop l2 -> O1.total = 60 < 100 => C1.all_big_orders = false => g_any_vip_cust = false!
-  let _ = controller.delete_fact(
-    "BA_Line",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(l2_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BA_Line",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(l2_id)),
+    )
   let c1_r2 = controller
     .find_one(
       "BA_Cust",
@@ -2317,6 +2435,7 @@ async fn run_c1_a4_advanced_scenario(
   let mut_sink : Array[@storage.RecordMutationEvent] = []
   for row in controller.find_records("BA_Category") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Category",
       Map([
@@ -2329,6 +2448,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_RevOwner") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_RevOwner",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2347,10 +2467,11 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("cat", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Doc", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "BA_Doc", f, mut_sink)
   }
   for row in controller.find_records("BA_Project") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Project",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2359,6 +2480,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_Peer") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Peer",
       Map([
@@ -2371,6 +2493,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_SrcA") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_SrcA",
       Map([("id", row.get("id").unwrap()), ("ok", row.get("ok").unwrap())]),
@@ -2379,6 +2502,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_SrcB") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_SrcB",
       Map([("id", row.get("id").unwrap()), ("ok", row.get("ok").unwrap())]),
@@ -2387,6 +2511,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_Cust") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Cust",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2402,7 +2527,13 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("cust", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Order", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_Order",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BA_Line") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -2413,7 +2544,13 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("order", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Line", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_Line",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BA_OwnerDoc") {
     let sid = match row.get("source_id") {
@@ -2424,7 +2561,14 @@ async fn run_c1_a4_advanced_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "BA_OwnerDoc", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_OwnerDoc",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BA_ProjectDoc") {
     let sid = match row.get("source_id") {
@@ -2436,6 +2580,7 @@ async fn run_c1_a4_advanced_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_ProjectDoc",
       sid,
@@ -2454,6 +2599,7 @@ async fn run_c1_a4_advanced_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_ActiveReview",
       sid,
@@ -2471,7 +2617,14 @@ async fn run_c1_a4_advanced_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "BA_PeerLink", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_PeerLink",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
 
   let oracle = @runtime.Controller::new(schema, fresh_driver)
@@ -3043,28 +3196,34 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   let tr_any_active = tracer.get("D4Proj.any_active_high").unwrap()
 
   // --- Setup Case 1 & Case 3 & Case 5: p1 <-> t1 (score=10, active=true, enabled=true) ---
-  let p1 = controller.create_fact(
-    "D4Proj",
-    Map([
-      ("name", @driver.SqlValue::Text("P1")),
-      ("enabled", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Proj",
+      Map([
+        ("name", @driver.SqlValue::Text("P1")),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
-  let t1 = controller.create_fact(
-    "D4Tag",
-    Map([
-      ("label", @driver.SqlValue::Text("T1")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("T1")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let t1_id = t1.id().unwrap()
-  let l1 = controller.create_relation(
-    "D4ProjTag",
-    p1_id,
-    t1_id,
-    properties=Map([("score", @driver.SqlValue::Int(10L))]),
-  )
+  let l1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D4ProjTag",
+      p1_id,
+      t1_id,
+      properties=Map([("score", @driver.SqlValue::Int(10L))]),
+    )
   let l1_id = l1.id().unwrap()
 
   let p1_init = controller
@@ -3232,20 +3391,24 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
 
   // --- Case 3B: Multi-edge host (p1 linked to 2 tags t1 & t1b): single-tx dual update on 1st edge ---
   // While 2nd edge remains (10, true), Any stays true and Every flips false; dropping 2nd edge flips Any false!
-  let t1b = controller.create_fact(
-    "D4Tag",
-    Map([
-      ("label", @driver.SqlValue::Text("T1B")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let t1b = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("T1B")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let t1b_id = t1b.id().unwrap()
-  let l1b = controller.create_relation(
-    "D4ProjTag",
-    p1_id,
-    t1b_id,
-    properties=Map([("score", @driver.SqlValue::Int(10L))]),
-  )
+  let l1b = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D4ProjTag",
+      p1_id,
+      t1b_id,
+      properties=Map([("score", @driver.SqlValue::Int(10L))]),
+    )
   let l1b_id = l1b.id().unwrap()
   let _ = controller.dispatch(
     "dual_link_then_target",
@@ -3368,28 +3531,34 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   )
 
   // --- Case 4: FilteredEntity view exit/re-entry + link update in single tx (BOTH mutation orders!) ---
-  let p2 = controller.create_fact(
-    "D4Proj",
-    Map([
-      ("name", @driver.SqlValue::Text("P2_View")),
-      ("enabled", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Proj",
+      Map([
+        ("name", @driver.SqlValue::Text("P2_View")),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let p2_id = p2.id().unwrap()
-  let t2 = controller.create_fact(
-    "D4Tag",
-    Map([
-      ("label", @driver.SqlValue::Text("T2_View")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let t2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("T2_View")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let t2_id = t2.id().unwrap()
-  let al1 = controller.create_relation(
-    "D4ActiveProjTag",
-    p2_id,
-    t2_id,
-    properties=Map([("score", @driver.SqlValue::Int(10L))]),
-  )
+  let al1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D4ActiveProjTag",
+      p2_id,
+      t2_id,
+      properties=Map([("score", @driver.SqlValue::Int(10L))]),
+    )
   let al1_id = al1.id().unwrap()
   let p2_init = controller
     .find_one(
@@ -3519,25 +3688,28 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   )
 
   // --- Case 5: Reverse TargetToSource dual update (link.score + source D4RevProj.enabled) ---
-  let rp1 = controller.create_fact(
-    "D4RevProj",
-    Map([
-      ("name", @driver.SqlValue::Text("RP1")),
-      ("enabled", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let rp1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4RevProj",
+      Map([
+        ("name", @driver.SqlValue::Text("RP1")),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let rp1_id = rp1.id().unwrap()
-  let rt1 = controller.create_fact(
-    "D4RevTag",
-    Map([("label", @driver.SqlValue::Text("RT1"))]),
-  )
+  let rt1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D4RevTag", Map([("label", @driver.SqlValue::Text("RT1"))]))
   let rt1_id = rt1.id().unwrap()
-  let rl1 = controller.create_relation(
-    "D4RevProjTag",
-    rp1_id,
-    rt1_id,
-    properties=Map([("score", @driver.SqlValue::Int(10L))]),
-  )
+  let rl1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D4RevProjTag",
+      rp1_id,
+      rt1_id,
+      properties=Map([("score", @driver.SqlValue::Int(10L))]),
+    )
   let rl1_id = rl1.id().unwrap()
 
   let t1_before_rev = controller
@@ -3614,28 +3786,34 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   )
 
   // --- Case 6: Symmetric JoinTableLink dual update (link.weight + peer.online) ---
-  let n1 = controller.create_fact(
-    "D4Node",
-    Map([
-      ("name", @driver.SqlValue::Text("N1")),
-      ("online", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let n2 = controller.create_fact(
-    "D4Node",
-    Map([
-      ("name", @driver.SqlValue::Text("N2")),
-      ("online", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let n1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Node",
+      Map([
+        ("name", @driver.SqlValue::Text("N1")),
+        ("online", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let n2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D4Node",
+      Map([
+        ("name", @driver.SqlValue::Text("N2")),
+        ("online", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let n1_id = n1.id().unwrap()
   let n2_id = n2.id().unwrap()
-  let nl1 = controller.create_relation(
-    "D4NodeLink",
-    n1_id,
-    n2_id,
-    properties=Map([("weight", @driver.SqlValue::Int(10L))]),
-  )
+  let nl1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D4NodeLink",
+      n1_id,
+      n2_id,
+      properties=Map([("weight", @driver.SqlValue::Int(10L))]),
+    )
   let nl1_id = nl1.id().unwrap()
 
   let _ = controller.dispatch(
@@ -3700,6 +3878,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   let mut_sink : Array[@storage.RecordMutationEvent] = []
   for row in controller.find_records("D4Proj") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Proj",
       Map([
@@ -3727,6 +3906,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     // Insert active=true first so FilteredEntity relation D4ActiveProjTag links can be replayed,
     // then flip inactive tags back to active=false before running oracle.setup().
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Tag",
       Map([
@@ -3739,6 +3919,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4RevProj") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevProj",
       Map([
@@ -3751,6 +3932,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4RevTag") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevTag",
       Map([("id", row.get("id").unwrap()), ("label", row.get("label").unwrap())]),
@@ -3759,6 +3941,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4Node") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Node",
       Map([
@@ -3779,6 +3962,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4ProjTag",
       sid,
@@ -3797,6 +3981,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevProjTag",
       sid,
@@ -3815,6 +4000,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4ActiveProjTag",
       sid,
@@ -3825,6 +4011,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for tid in inactive_tag_ids {
     let _ = raw.update(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Tag",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
@@ -3842,6 +4029,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4NodeLink",
       sid,
@@ -4118,38 +4306,44 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   let tr_ev_vac = tracer.get("D6Emp.mgr_every_vac").unwrap()
   let tr_ev_ne = tracer.get("D6Emp.mgr_every_ne").unwrap()
 
-  let ceo = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("CEO")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("level", @driver.SqlValue::Int(10L)),
-      ("bonus", @driver.SqlValue::Float(100.0)),
-    ]),
-  )
+  let ceo = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("CEO")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("level", @driver.SqlValue::Int(10L)),
+        ("bonus", @driver.SqlValue::Float(100.0)),
+      ]),
+    )
   let ceo_id = ceo.id().unwrap()
 
-  let boss = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Boss")),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("level", @driver.SqlValue::Int(5L)),
-      ("bonus", @driver.SqlValue::Float(50.0)),
-    ]),
-  )
+  let boss = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Boss")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("level", @driver.SqlValue::Int(5L)),
+        ("bonus", @driver.SqlValue::Float(50.0)),
+      ]),
+    )
   let boss_id = boss.id().unwrap()
 
-  let emp1 = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Emp1")),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("level", @driver.SqlValue::Int(2L)),
-      ("bonus", @driver.SqlValue::Float(20.0)),
-      ("manager", @driver.SqlValue::Text(boss_id)),
-    ]),
-  )
+  let emp1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Emp1")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("level", @driver.SqlValue::Int(2L)),
+        ("bonus", @driver.SqlValue::Float(20.0)),
+        ("manager", @driver.SqlValue::Text(boss_id)),
+      ]),
+    )
   let emp1_id = emp1.id().unwrap()
 
   // Initial check: emp1 -> boss(active=false)
@@ -4194,11 +4388,13 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
 
   // --- Case A: boss.active: false -> true (without changing boss.manager!) ---
   tracer.reset_all()
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   let e1_a = controller
     .find_one(
       "D6Emp",
@@ -4254,11 +4450,13 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   let ev_ne_full_before = tr_ev_ne.full_recompute_count()
   let any_full_before = tr_any.full_recompute_count()
   let any_inc_before = tr_any.incremental_count()
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let e1_a2 = controller
     .find_one(
       "D6Emp",
@@ -4284,19 +4482,23 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
 
   // Unrelated field update on boss (name only) -> Skip!
   let any_skip_before = tr_any.skip_count()
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("name", @driver.SqlValue::Text("BossV2"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("name", @driver.SqlValue::Text("BossV2"))]),
+    )
   assert_true(tr_any.skip_count() > any_skip_before)
 
   // --- Case E: Unfiltered self-ref InlineFkHost: updating boss.manager=ceo MUST NOT corrupt emp1.mgr_cnt_unfiltered! ---
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("manager", @driver.SqlValue::Text(ceo_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("manager", @driver.SqlValue::Text(ceo_id))]),
+    )
   let e1_e = controller
     .find_one(
       "D6Emp",
@@ -4319,21 +4521,25 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(b_e.get("mgr_any"), true, "boss->ceo(active) mgr_any true")
 
   // --- Case B: jr.manager: null -> ceo (ceo.active=true, jr.active=false) ---
-  let jr = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Jr")),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("level", @driver.SqlValue::Int(1L)),
-      ("bonus", @driver.SqlValue::Float(10.0)),
-    ]),
-  )
+  let jr = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Jr")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("level", @driver.SqlValue::Int(1L)),
+        ("bonus", @driver.SqlValue::Float(10.0)),
+      ]),
+    )
   let jr_id = jr.id().unwrap()
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr_id)),
-    Map([("manager", @driver.SqlValue::Text(ceo_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr_id)),
+      Map([("manager", @driver.SqlValue::Text(ceo_id))]),
+    )
   let jr_b = controller
     .find_one(
       "D6Emp",
@@ -4358,31 +4564,37 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   )
 
   // --- Case C: jr2.manager: null -> inact (inact.active=false, jr2.active=true) ---
-  let inact = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Inact")),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("level", @driver.SqlValue::Int(4L)),
-      ("bonus", @driver.SqlValue::Float(40.0)),
-    ]),
-  )
+  let inact = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Inact")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("level", @driver.SqlValue::Int(4L)),
+        ("bonus", @driver.SqlValue::Float(40.0)),
+      ]),
+    )
   let inact_id = inact.id().unwrap()
-  let jr2 = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Jr2")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("level", @driver.SqlValue::Int(1L)),
-      ("bonus", @driver.SqlValue::Float(10.0)),
-    ]),
-  )
+  let jr2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Jr2")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("level", @driver.SqlValue::Int(1L)),
+        ("bonus", @driver.SqlValue::Float(10.0)),
+      ]),
+    )
   let jr2_id = jr2.id().unwrap()
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr2_id)),
-    Map([("manager", @driver.SqlValue::Text(inact_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr2_id)),
+      Map([("manager", @driver.SqlValue::Text(inact_id))]),
+    )
   let jr2_c = controller
     .find_one(
       "D6Emp",
@@ -4407,23 +4619,27 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   )
 
   // --- Case D: Self-loop solo.manager = solo + active flips + unbind + simultaneous bind+activate ---
-  let solo = controller.create_fact(
-    "D6Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Solo")),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("level", @driver.SqlValue::Int(7L)),
-      ("bonus", @driver.SqlValue::Float(70.0)),
-    ]),
-  )
+  let solo = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Solo")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("level", @driver.SqlValue::Int(7L)),
+        ("bonus", @driver.SqlValue::Float(70.0)),
+      ]),
+    )
   let solo_id = solo.id().unwrap()
 
   // D1: Bind self-loop while inactive
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
-    Map([("manager", @driver.SqlValue::Text(solo_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+      Map([("manager", @driver.SqlValue::Text(solo_id))]),
+    )
   let s_d1 = controller
     .find_one(
       "D6Emp",
@@ -4439,11 +4655,13 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(s_d1.get("mgr_any"), false, "Case D1 mgr_any")
 
   // D2: Flip solo.active: false -> true
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   let s_d2 = controller
     .find_one(
       "D6Emp",
@@ -4467,11 +4685,13 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   )
 
   // D3: Flip solo.active: true -> false
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let s_d3 = controller
     .find_one(
       "D6Emp",
@@ -4487,11 +4707,13 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(s_d3.get("mgr_any"), false, "Case D3 mgr_any")
 
   // D4: Unbind solo.manager = Null -> empty collection (vac=true, ne=false, any=false)
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
-    Map([("manager", @driver.SqlValue::Null)]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+      Map([("manager", @driver.SqlValue::Null)]),
+    )
   let s_d4 = controller
     .find_one(
       "D6Emp",
@@ -4504,14 +4726,16 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_eq(s_d4.get("mgr_cnt_unfiltered"), Some(@driver.SqlValue::Int(0L)))
 
   // D5: Simultaneous manager=solo AND active=true in a single update_fact
-  let _ = controller.update_fact(
-    "D6Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
-    Map([
-      ("manager", @driver.SqlValue::Text(solo_id)),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+      Map([
+        ("manager", @driver.SqlValue::Text(solo_id)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let s_d5 = controller
     .find_one(
       "D6Emp",
@@ -4540,6 +4764,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   // Insert all rows first without self-FK, then update self-FKs cleanly
   for row in rows {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D6Emp",
       Map([
@@ -4560,6 +4785,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
           _ => ""
         }
         let _ = raw.update(
+          @kernel.Cap::mint(),
           fresh_driver,
           "D6Emp",
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -4800,14 +5026,16 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   controller.setup()
 
   // Step 1: Insert score = NULL -> NULL IN (10, NULL) is UNKNOWN, NOT(UNKNOWN) is UNKNOWN!
-  let r_null = controller.create_fact(
-    "D6InItem",
-    Map([
-      ("score", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Float(100.0)),
-      ("weight", @driver.SqlValue::Float(2.0)),
-    ]),
-  )
+  let r_null = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6InItem",
+      Map([
+        ("score", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Float(100.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+      ]),
+    )
   let r_null_id = r_null.id().unwrap()
   assert_eq(
     controller.get_global_value("cnt_in_null"),
@@ -4843,14 +5071,16 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
 
   // Step 2: Insert score = 20 -> 20 IN (10, NULL) is UNKNOWN, NOT(20 IN (10, NULL)) is UNKNOWN!
   // Meanwhile 20 NOT IN (10) (without NULL in list) IS TRUE!
-  let r_20 = controller.create_fact(
-    "D6InItem",
-    Map([
-      ("score", @driver.SqlValue::Int(20L)),
-      ("amount", @driver.SqlValue::Float(50.0)),
-      ("weight", @driver.SqlValue::Float(3.0)),
-    ]),
-  )
+  let r_20 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6InItem",
+      Map([
+        ("score", @driver.SqlValue::Int(20L)),
+        ("amount", @driver.SqlValue::Float(50.0)),
+        ("weight", @driver.SqlValue::Float(3.0)),
+      ]),
+    )
   let r_20_id = r_20.id().unwrap()
   assert_eq(
     controller.get_global_value("cnt_in_null"),
@@ -4884,14 +5114,16 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   )
 
   // Step 3: Insert score = 10 -> 10 IN (10, NULL) IS TRUE!
-  let _ = controller.create_fact(
-    "D6InItem",
-    Map([
-      ("score", @driver.SqlValue::Int(10L)),
-      ("amount", @driver.SqlValue::Float(30.0)),
-      ("weight", @driver.SqlValue::Float(4.0)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6InItem",
+      Map([
+        ("score", @driver.SqlValue::Int(10L)),
+        ("amount", @driver.SqlValue::Float(30.0)),
+        ("weight", @driver.SqlValue::Float(4.0)),
+      ]),
+    )
   assert_eq(
     controller.get_global_value("cnt_in_null"),
     Some(@driver.SqlValue::Int(1L)),
@@ -4924,15 +5156,19 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   )
 
   // Step 4: Update score=20 -> 10 and delete score=NULL -> Every(in_10_null) MUST restore true!
-  let _ = controller.update_fact(
-    "D6InItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_20_id)),
-    Map([("score", @driver.SqlValue::Int(10L))]),
-  )
-  let _ = controller.delete_fact(
-    "D6InItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_null_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D6InItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_20_id)),
+      Map([("score", @driver.SqlValue::Int(10L))]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "D6InItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_null_id)),
+    )
   assert_eq(
     controller.get_global_value("cnt_in_null"),
     Some(@driver.SqlValue::Int(2L)),
@@ -4952,22 +5188,26 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   )
 
   // Re-insert NULL & 20 so the final DB snapshot exercises ALL 3 values (Null, 10, 20) in oracle parity!
-  let _ = controller.create_fact(
-    "D6InItem",
-    Map([
-      ("score", @driver.SqlValue::Null),
-      ("amount", @driver.SqlValue::Float(100.0)),
-      ("weight", @driver.SqlValue::Float(2.0)),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "D6InItem",
-    Map([
-      ("score", @driver.SqlValue::Int(20L)),
-      ("amount", @driver.SqlValue::Float(50.0)),
-      ("weight", @driver.SqlValue::Float(3.0)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6InItem",
+      Map([
+        ("score", @driver.SqlValue::Null),
+        ("amount", @driver.SqlValue::Float(100.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D6InItem",
+      Map([
+        ("score", @driver.SqlValue::Int(20L)),
+        ("amount", @driver.SqlValue::Float(50.0)),
+        ("weight", @driver.SqlValue::Float(3.0)),
+      ]),
+    )
 
   // --- Fresh-DB SQL full-recompute oracle parity across ALL 12 globals ---
   let raw = @storage.ERStorage::new(schema, fresh_driver.dialect())
@@ -4983,7 +5223,13 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
       Some(v) => f.set("score", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "D6InItem", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D6InItem",
+      f,
+      mut_sink,
+    )
   }
   let oracle = @runtime.Controller::new(schema, fresh_driver)
   @computations.register_builtin_computations_on_controller(oracle)
@@ -5674,6 +5920,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 
   // --- Seed entities covering %, _, \ literal escape, case sensitivity, Null tier/FK ---
   let org_vip = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Org",
       Map([
@@ -5684,6 +5931,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let org_ban = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Org",
       Map([
@@ -5696,6 +5944,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 
   // v_match matches: NotIn(["blocked"]), Contains("vip_100%\\"), StartsWith("eu_"), EndsWith("_hq")
   let v_match = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Vendor",
       Map([
@@ -5707,6 +5956,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
   // v_upper fails case-sensitive Contains("vip_100%\\"), StartsWith("eu_"), EndsWith("_hq")
   let v_upper = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Vendor",
       Map([
@@ -5718,6 +5968,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
   // v_wild probes LIKE wildcard escaping: '_' and '%' must NOT match 'X' or 'ZZ'
   let v_wild = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Vendor",
       Map([
@@ -5729,6 +5980,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
   // v_null has NULL tier & NULL name (3VL Unknown)
   let v_null = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Vendor",
       Map([("name", @driver.SqlValue::Null), ("tier", @driver.SqlValue::Null)]),
@@ -5737,6 +5989,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
 
   let a1 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Account",
       Map([
@@ -5748,6 +6001,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let a2 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Account",
       Map([
@@ -5759,10 +6013,12 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let c1 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("D7Customer", Map([("name", @driver.SqlValue::Text("acme"))]))
     .id()
     .unwrap()
   let c2 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Customer",
       Map([("name", @driver.SqlValue::Text("blocked_cust"))]),
@@ -5771,6 +6027,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
 
   let o1 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Order",
       Map([
@@ -5786,6 +6043,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let o2 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Order",
       Map([
@@ -5801,6 +6059,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let o3 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Order",
       Map([
@@ -5816,6 +6075,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let o4 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Order",
       Map([
@@ -5833,6 +6093,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 
   // Projects & Tags (JoinTableLink)
   let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Tag",
       Map([
@@ -5845,6 +6106,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let t2 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Tag",
       Map([
@@ -5857,6 +6119,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let t3 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "D7Tag",
       Map([
@@ -5869,17 +6132,27 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .id()
     .unwrap()
   let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("D7Project", Map([("title", @driver.SqlValue::Text("P1"))]))
     .id()
     .unwrap()
   let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("D7Project", Map([("title", @driver.SqlValue::Text("P2"))]))
     .id()
     .unwrap()
-  let _ = controller.create_relation("D7ProjTag", p1, t1)
-  let _ = controller.create_relation("D7ProjTag", p1, t3)
-  let _ = controller.create_relation("D7ProjTag", p2, t1)
-  let _ = controller.create_relation("D7ProjTag", p2, t2)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D7ProjTag", p1, t1)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D7ProjTag", p1, t3)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D7ProjTag", p2, t1)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D7ProjTag", p2, t2)
 
   // --- Phase 1 assertions: exact values + direct ERStorage::find SQL reconciliation ---
   // Unbound (Global) on D7Order:
@@ -6056,14 +6329,16 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 
   // --- Phase 2 mutations: nested target updates, local field updates, FK rebinds, delete ---
   // 1) Update v_wild: unblock & make its name match "eu_vip_100%\\_hq"
-  let _ = controller.update_fact(
-    "D7Vendor",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v_wild)),
-    Map([
-      ("tier", @driver.SqlValue::Text("gold")),
-      ("name", @driver.SqlValue::Text("eu_vip_100%\\_hq")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Vendor",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v_wild)),
+      Map([
+        ("tier", @driver.SqlValue::Text("gold")),
+        ("name", @driver.SqlValue::Text("eu_vip_100%\\_hq")),
+      ]),
+    )
   assert_eq(
     controller.get_global_value("g_cnt_nested_not_in"),
     Some(@driver.SqlValue::Int(3L)),
@@ -6090,19 +6365,23 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
   assert_eq(p2_r2.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(true))) // both t1, t2 have non-null tier != "blocked"
 
   // 2) Update local note on o1 (drops "urgent") and update org_ban (InlineFkHost nested dep)
-  let _ = controller.update_fact(
-    "D7Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
-    Map([("note", @driver.SqlValue::Text("normal!ok"))]),
-  )
-  let _ = controller.update_fact(
-    "D7Org",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org_ban)),
-    Map([
-      ("tier", @driver.SqlValue::Text("silver")),
-      ("label", @driver.SqlValue::Text("HQ_vip_100%\\_pro")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
+      Map([("note", @driver.SqlValue::Text("normal!ok"))]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Org",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org_ban)),
+      Map([
+        ("tier", @driver.SqlValue::Text("silver")),
+        ("label", @driver.SqlValue::Text("HQ_vip_100%\\_pro")),
+      ]),
+    )
   let c1_r2 = controller
     .find_one(
       "D7Customer",
@@ -6123,11 +6402,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
   assert_eq(o3_r2.get("h_sum_org_ew_mixed"), Some(@driver.SqlValue::Float(0.0)))
 
   // 3) Rebind t3.vendor -> v_null (still Null tier) then -> v_match; delete o4; rebind o2.vendor -> v_match
-  let _ = controller.update_fact(
-    "D7Tag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
-    Map([("vendor", @driver.SqlValue::Text(v_null))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
+      Map([("vendor", @driver.SqlValue::Text(v_null))]),
+    )
   let p1_r3 = controller
     .find_one(
       "D7Project",
@@ -6136,11 +6417,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
   // v_null.tier is NULL -> Not(NULL = 'blocked') is STILL Unknown -> false!
   assert_eq(p1_r3.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(false)))
-  let _ = controller.update_fact(
-    "D7Tag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
-    Map([("vendor", @driver.SqlValue::Text(v_match))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
+      Map([("vendor", @driver.SqlValue::Text(v_match))]),
+    )
   let p1_r4 = controller
     .find_one(
       "D7Project",
@@ -6149,15 +6432,19 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     .unwrap()
   assert_eq(p1_r4.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(true)))
   assert_eq(p1_r4.get("p_cnt_nested_not_in"), Some(@driver.SqlValue::Int(2L)))
-  let _ = controller.update_fact(
-    "D7Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2)),
-    Map([("vendor", @driver.SqlValue::Text(v_match))]),
-  )
-  let _ = controller.delete_fact(
-    "D7Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o4)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2)),
+      Map([("vendor", @driver.SqlValue::Text(v_match))]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o4)),
+    )
 
   // --- Phase 3: Reconcile against BOTH ERStorage::find SQL AND fresh-DB full-recompute oracle ---
   assert_eq(
@@ -6254,7 +6541,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
       ("label", row.get("label").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Org", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "D7Org", f, mut_sink)
   }
   for row in controller.find_records("D7Vendor") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6262,7 +6549,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
       ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Vendor", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Vendor",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Account") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6271,14 +6564,26 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("credit", row.get("credit").unwrap()),
       ("org", row.get("org").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Account", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Account",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Customer") {
     let f : Map[String, @driver.SqlValue] = Map([
       ("id", row.get("id").unwrap()),
       ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Customer", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Customer",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Order") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6291,7 +6596,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("customer", row.get("customer").unwrap_or(@driver.SqlValue::Null)),
       ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Order", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Order",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Tag") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6301,14 +6612,20 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("weight", row.get("weight").unwrap()),
       ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Tag", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "D7Tag", f, mut_sink)
   }
   for row in controller.find_records("D7Project") {
     let f : Map[String, @driver.SqlValue] = Map([
       ("id", row.get("id").unwrap()),
       ("title", row.get("title").unwrap()),
     ])
-    let _ = raw.create(fresh_driver, "D7Project", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Project",
+      f,
+      mut_sink,
+    )
   }
   for rel in controller.find_relations("D7ProjTag") {
     let sid = match rel.get("source_id") {
@@ -6319,7 +6636,14 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "D7ProjTag", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7ProjTag",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
 
   let oracle = @runtime.Controller::new(schema, fresh_driver)

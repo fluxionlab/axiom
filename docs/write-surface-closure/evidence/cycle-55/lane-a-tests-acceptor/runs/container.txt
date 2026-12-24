@@ -1,0 +1,4 @@
+# the container of the tests
+ListenOverflows 0
+ListenDrops 0
+max_connections 200

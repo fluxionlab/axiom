@@ -1,0 +1,19 @@
+HX-232 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-023 (A3)
+HX-233 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-018 (A3)
+HX-234 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-020 (A3)
+HX-235 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-021 (A3)
+HX-236 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-007 (A3)
+HX-237 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-008 (A3)
+HX-238 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-014 (A3)
+HX-239 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-022 (A3)
+HX-240 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-014 (A3)
+HX-241 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-066 (not adjudicated on this lane)
+HX-242 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-067 (not adjudicated on this lane)
+HX-243 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-068 (not adjudicated on this lane)
+HX-244 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-069 (not adjudicated on this lane)
+HX-245 write declarations no ; binding of the owner no ; P2 no ; appendix F no ; sends to HX-070 (not adjudicated on this lane)
+# 14 in scope: lends the context it is given: HX-232 HX-233 HX-234 HX-235 HX-236 HX-237 HX-238 HX-239 HX-240 HX-241 HX-242 HX-243 HX-244 HX-245
+# 2 takes no context; the lending layer it reaches does not run: HX-246 HX-247
+# 34 reads only; hands on nothing that writes: HX-248 HX-249 HX-250 HX-251 HX-252 HX-253 HX-254 HX-255 HX-256 HX-257 HX-258 HX-259 HX-260 HX-261 HX-262 HX-263 HX-264 HX-265 HX-266 HX-267 HX-268 HX-269 HX-270 HX-271 HX-272 HX-273 HX-274 HX-275 HX-276 HX-277 HX-278 HX-279 HX-280 HX-281
+# 1 hands on a PostCommitContext, neither a computation context nor a transaction; its three writes are TR-142, TR-143, TR-144, named in the row: HX-282
+# 3 registers an engine as a RuntimeHook, no ComputationHandle; what the hooks write is of the rows of the hooks: HX-283 HX-284 HX-285

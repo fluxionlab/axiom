@@ -1,0 +1,391 @@
+// Probe: `atomic_increment` / `atomic_compare_and_set` on `Controller` and on
+// `BusinessTransactionScope`, aimed at a fact column that no declaration owns
+// and that a downstream computation reads.
+// Write-surface closure task, candidate H-2 ("atomic writes emit no mutation
+// event"), the eight record-field cells
+// {Controller, BusinessTransactionScope} x {atomic_increment,
+// atomic_compare_and_set} x {RecordField read downstream} x {SQLite, PostgreSQL}.
+//
+// Minimal schema (no application code):
+// - entity `NdItem` with `code` and `hits` (int, default 0, no declared writer,
+//   so a caller may write it);
+// - global `nd_hits_total`, declared as the `Summation` of `NdItem.hits` (the
+//   downstream computation that reads the column);
+// - interactions `CreateItem` (handler inserts an `NdItem`) and `SetHits`
+//   (handler runs `update_fact` on `hits` of the row named in the payload).
+//   Rows enter only through interaction dispatch.
+//
+// Contract asserted (target assertion): after the atomic write commits, the
+// declared `nd_hits_total` equals the sum of `hits` recomputed from the stored
+// rows. Under the one-way flow Interaction -> Event -> Computation -> Data every
+// committed change of a base fact drives the computations that read it.
+//
+// The same predicate is the positive control: after a handler's `update_fact`
+// writes the same column of the same row in its own committed dispatch, the
+// declared total moves and equals the recomputed sum. So the target assertion
+// can hold on this schema, and a failure is not a fixture error.
+//
+// Observation conditions for the transaction holder: the atomic write is the
+// only write to that row inside its business transaction, and the result is
+// read after commit.
+//
+// Fixture checks, asserted before the target assertion: the control holds; the
+// atomic write is accepted (compare-and-set returns `true`); the stored value of
+// the column changed.
+
+///|
+priv enum NdHolder {
+  Ctrl
+  Scope
+}
+
+///|
+priv enum NdOp {
+  Increment
+  CompareAndSet
+}
+
+///|
+fn nd_holder_name(h : NdHolder) -> String {
+  match h {
+    Ctrl => "Controller"
+    Scope => "BusinessTransactionScope"
+  }
+}
+
+///|
+fn nd_op_name(op : NdOp) -> String {
+  match op {
+    Increment => "atomic_increment"
+    CompareAndSet => "atomic_compare_and_set"
+  }
+}
+
+///|
+fn nd_schema() -> @axiom.Schema raise {
+  let item = @axiom.Entity::new("NdItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::int(
+      "hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let total = @axiom.RealDictionary::new(
+    "nd_hits_total",
+    @axiom.ScalarType::Int,
+    computation=Some(
+      @axiom.ComputationSpec::Summation(
+        @axiom.SummationSpec::new(record_name="NdItem", value_field="hits"),
+      ),
+    ),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new("nd_mod", entities=[item], dictionaries=[total], interactions=[
+      @axiom.Interaction::public(
+        name="CreateItem",
+        action=@axiom.Action::new(
+          "CreateItem",
+          kind=@axiom.ActionKind::Custom("CreateItem"),
+        ),
+      ),
+      @axiom.Interaction::public(
+        name="SetHits",
+        action=@axiom.Action::new(
+          "SetHits",
+          kind=@axiom.ActionKind::Custom("SetHits"),
+        ),
+      ),
+    ]),
+  ])
+}
+
+///|
+/// Builds the controller and seeds two rows (`a`, `b`) through interaction
+/// dispatch. Returns the controller and the id of row `a`.
+async fn nd_setup(
+  driver : &@axiom.DatabaseDriver,
+) -> (@axiom.Controller, String) {
+  let schema = nd_schema()
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  ctrl.register_action("CreateItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "NdItem",
+      Map([("code", ictx.payload.get("code").unwrap())]),
+    )
+  })
+  ctrl.register_action("SetHits", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "NdItem",
+      @axiom.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
+      Map([("hits", ictx.payload.get("hits").unwrap())]),
+    )
+  })
+  ctrl.setup()
+  for code in ["a", "b"] {
+    let res = ctrl.dispatch(
+      "CreateItem",
+      @axiom.InteractionContext::new(
+        payload=Map([("code", @axiom.SqlValue::Text(code))]),
+      ),
+    )
+    assert_eq(res.error is None, true)
+  }
+  let id = ctrl
+    .find_one("NdItem", @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("a")))
+    .unwrap()
+    .id()
+    .unwrap()
+  (ctrl, id)
+}
+
+///|
+priv struct NdState {
+  declared : @axiom.SqlValue?
+  recomputed : Int64
+}
+
+///|
+async fn nd_state(ctrl : @axiom.Controller) -> NdState {
+  let mut sum = 0L
+  for r in ctrl.find_records("NdItem") {
+    match r.get("hits") {
+      Some(@axiom.SqlValue::Int(n)) => sum = sum + n
+      _ => ()
+    }
+  }
+  { declared: ctrl.get_global_value("nd_hits_total"), recomputed: sum, }
+}
+
+///|
+fn nd_consistent(s : NdState) -> Bool {
+  match s.declared {
+    Some(@axiom.SqlValue::Int(n)) => n == s.recomputed
+    Some(@axiom.SqlValue::Float(f)) => f == s.recomputed.to_double()
+    _ => false
+  }
+}
+
+///|
+fn nd_render(s : NdState) -> String {
+  "declared nd_hits_total=" +
+  @debug.to_string(s.declared) +
+  ", sum recomputed from stored rows=" +
+  s.recomputed.to_string()
+}
+
+///|
+async fn nd_read_hits(
+  ctrl : @axiom.Controller,
+  id : String,
+) -> @axiom.SqlValue? {
+  ctrl
+  .find_one("NdItem", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)))
+  .unwrap()
+  .get("hits")
+}
+
+///|
+/// Runs one atomic write on `NdItem.hits` of row `id` through the given holder:
+/// increment by 5, or compare-and-set from 3 to 7. Returns an outcome label:
+/// `accepted, returned ...`, `rejected: ...`, or `transaction failed: ...`.
+async fn nd_invoke(
+  ctrl : @axiom.Controller,
+  holder : NdHolder,
+  op : NdOp,
+  id : String,
+) -> String {
+  let target = @axiom.AtomicTarget::RecordField(
+    entity="NdItem",
+    record_id=id,
+    property="hits",
+  )
+  match holder {
+    Ctrl =>
+      try {
+        match op {
+          Increment =>
+            "accepted, returned " +
+            @debug.to_string(
+              ctrl.atomic_increment(target, @axiom.SqlValue::Int(5L)),
+            )
+          CompareAndSet =>
+            "accepted, returned " +
+            @debug.to_string(
+              ctrl.atomic_compare_and_set(
+                target,
+                @axiom.SqlValue::Int(3L),
+                @axiom.SqlValue::Int(7L),
+              ),
+            )
+        }
+      } catch {
+        err => "rejected: " + @debug.to_string(err)
+      }
+    Scope =>
+      try {
+        let r = ctrl.run_in_business_transaction(
+          @axiom.BusinessTransactionOptions::new(),
+          async fn(scope) {
+            // The atomic write is the only write to this row in the transaction.
+            match op {
+              Increment =>
+                "accepted, returned " +
+                @debug.to_string(
+                  scope.atomic_increment(target, @axiom.SqlValue::Int(5L)),
+                )
+              CompareAndSet =>
+                "accepted, returned " +
+                @debug.to_string(
+                  scope.atomic_compare_and_set(
+                    target,
+                    @axiom.SqlValue::Int(3L),
+                    @axiom.SqlValue::Int(7L),
+                  ),
+                )
+            }
+          },
+        )
+        r.value +
+        "; business transaction committed with " +
+        r.dispatch_results.length().to_string() +
+        " dispatch results"
+      } catch {
+        err => "transaction failed: " + @debug.to_string(err)
+      }
+  }
+}
+
+///|
+async fn nd_run_cell(
+  driver : &@axiom.DatabaseDriver,
+  holder : NdHolder,
+  op : NdOp,
+) -> Array[String] {
+  let dialect = match driver.dialect() {
+    @axiom.Dialect::Sqlite => "SQLite"
+    @axiom.Dialect::Postgres => "PostgreSQL"
+  }
+  let cell = "[" +
+    nd_holder_name(holder) +
+    ", " +
+    nd_op_name(op) +
+    ", RecordField read by a Summation, " +
+    dialect +
+    "] "
+  let (ctrl, id) = nd_setup(driver)
+  // Positive control: a handler's update_fact on the same row and column, in
+  // its own committed dispatch, moves the downstream total.
+  let s0 = nd_state(ctrl)
+  let control = ctrl.dispatch(
+    "SetHits",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text(id)),
+        ("hits", @axiom.SqlValue::Int(3L)),
+      ]),
+    ),
+  )
+  let s1 = nd_state(ctrl)
+  println(
+    cell +
+    "control handler update_fact hits=3 on row a: dispatch error=" +
+    @debug.to_string(control.error) +
+    "; " +
+    nd_render(s0) +
+    " -> " +
+    nd_render(s1),
+  )
+  // Probe: the atomic write on the same row and column.
+  let before = nd_read_hits(ctrl, id)
+  let outcome = nd_invoke(ctrl, holder, op, id)
+  let after = nd_read_hits(ctrl, id)
+  let s2 = nd_state(ctrl)
+  println(
+    cell +
+    "probe atomic write on row a: " +
+    outcome +
+    "; stored hits " +
+    @debug.to_string(before) +
+    " -> " +
+    @debug.to_string(after) +
+    "; after commit " +
+    nd_render(s2),
+  )
+  // Fixture checks: the control must hold, or the probe is not a conclusion.
+  assert_eq(control.error is None, true)
+  assert_eq(s1.declared != s0.declared, true)
+  assert_eq(nd_consistent(s1), true)
+  assert_eq(outcome.has_prefix("accepted"), true)
+  assert_eq(outcome.has_prefix("accepted, returned false"), false)
+  assert_eq(before != after, true)
+  // Target assertion, made by the caller after the driver is released.
+  let violations : Array[String] = []
+  if !nd_consistent(s2) {
+    violations.push(
+      "downstream Summation not updated after the committed atomic write: " +
+      nd_render(s2),
+    )
+  }
+  violations
+}
+
+///|
+async fn nd_sqlite(holder : NdHolder, op : NdOp) -> Unit {
+  let driver : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  let violations = nd_run_cell(driver, holder, op)
+  driver.close()
+  assert_eq(violations, [])
+}
+
+///|
+async fn nd_postgres(suite : String, holder : NdHolder, op : NdOp) -> Unit {
+  @driver.with_isolated_pg_db(suite, max_connections=6, async fn(pg) {
+    let driver : &@axiom.DatabaseDriver = pg
+    let violations = nd_run_cell(driver, holder, op)
+    assert_eq(violations, [])
+  })
+}
+
+///|
+async test "Controller atomic_increment on a fact column read downstream updates the downstream computation (SQLite)" {
+  nd_sqlite(NdHolder::Ctrl, NdOp::Increment)
+}
+
+///|
+async test "Controller atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)" {
+  nd_postgres("nd_ctrl_inc", NdHolder::Ctrl, NdOp::Increment)
+}
+
+///|
+async test "Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)" {
+  nd_sqlite(NdHolder::Ctrl, NdOp::CompareAndSet)
+}
+
+///|
+async test "Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)" {
+  nd_postgres("nd_ctrl_cas", NdHolder::Ctrl, NdOp::CompareAndSet)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on a fact column read downstream updates the downstream computation (SQLite)" {
+  nd_sqlite(NdHolder::Scope, NdOp::Increment)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)" {
+  nd_postgres("nd_scope_inc", NdHolder::Scope, NdOp::Increment)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)" {
+  nd_sqlite(NdHolder::Scope, NdOp::CompareAndSet)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)" {
+  nd_postgres("nd_scope_cas", NdHolder::Scope, NdOp::CompareAndSet)
+}

@@ -1,0 +1,27 @@
+### --mutate-class2
+DIFFERS README.mbt.md: 39 hunk(s), outside listed ranges: 0
+DIFFERS src/async_computations/async_concurrency_and_retry_test.mbt: 1 hunk(s), outside listed ranges: 0
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: 10 hunk(s), outside listed ranges: 0
+DIFFERS src/pg_retention_and_atomic_test.mbt: 7 hunk(s), outside listed ranges: 0
+identical: 137; differ: 4; new: 4; hunks outside listed class-2 ranges: 0
+differing files without any class-2 unit: 0
+DIFFERS-FROM-REVERSED-aefaae5 README.mbt.md
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/async_concurrency_and_retry_test.mbt
+files whose reversed text differs from the reversed text at aefaae5: 2 of 145
+| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | NO | NO |
+| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | NO | yes |
+exit 0
+### --mutate-class1
+DIFFERS README.mbt.md: 39 hunk(s), outside listed ranges: 0
+  hunk src/async_computations/async_concurrency_and_retry_test.mbt baseline 1022-1022 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/async_computations/async_concurrency_and_retry_test.mbt: 1 hunk(s), outside listed ranges: 1
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: 10 hunk(s), outside listed ranges: 0
+DIFFERS src/pg_retention_and_atomic_test.mbt: 7 hunk(s), outside listed ranges: 0
+identical: 137; differ: 4; new: 4; hunks outside listed class-2 ranges: 1
+differing files without any class-2 unit: 0
+DIFFERS-FROM-REVERSED-aefaae5 README.mbt.md
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/async_concurrency_and_retry_test.mbt
+files whose reversed text differs from the reversed text at aefaae5: 2 of 145
+| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | yes | yes |
+| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | NO | yes |
+exit 0

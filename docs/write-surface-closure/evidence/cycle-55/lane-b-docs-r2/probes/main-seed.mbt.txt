@@ -1,0 +1,10 @@
+///|
+async test "made by the older version" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "old.db")
+  let (rt, _, engine) = runtime([], db) catch { e => { println(@debug.to_string(e)); return } }
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  before(rt, engine, db)
+  for l in lines(db, "SELECT \"key\",\"value_type\",\"value_int\",\"value_float\",\"value_text\" FROM \"_RealDictionary_\" ORDER BY \"key\"") { println(l) }
+  for l in lines(db, "SELECT \"trigger_key\",\"spec_name\",\"record_id\",\"due_at_ms\" FROM \"_ScheduledTrigger_\" ORDER BY \"trigger_key\"") { println(l) }
+  rt.close()
+}

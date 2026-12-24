@@ -1,0 +1,11 @@
+BROAD 231 {('由声明驱动的框架写', 'U1'): 6, ('由声明驱动的框架写', 'U6'): 103, ('范围外并已登记', 'U6'): 4, ('内核跨包管道', 'U4'): 3, ('加闸', 'U2'): 13, ('范围外并已登记', 'U5'): 47, ('由声明驱动的框架写', 'U5'): 2, ('由声明驱动的框架写', 'U3'): 46, ('补行', 'B(5)'): 7}
+  late reasons {'P1': 67, 'P1-excluded': 26, 'gated': 13, 'ctx': 48, 'P1-handed': 97, 'P1-excl-handed': 15, 'D11': 47, 'OV': 18, 'closure-ctx': 1, 'prem': 1} any late 201
+  left 30 TR-007 TR-011 TR-015 TR-025 TR-027 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-040 TR-041 TR-042 TR-092 TR-094 TR-095 TR-097 TR-122 TR-123 AD-001 AD-003 AD-006 AD-007 HX-144 HX-147 HX-148 HX-149
+STRICT 173 {('由声明驱动的框架写', 'U6'): 64, ('范围外并已登记', 'U6'): 4, ('内核跨包管道', 'U4'): 3, ('加闸', 'U2'): 6, ('范围外并已登记', 'U5'): 47, ('由声明驱动的框架写', 'U5'): 1, ('由声明驱动的框架写', 'U1'): 4, ('由声明驱动的框架写', 'U3'): 38, ('补行', 'B(5)'): 6}
+  late reasons {'P1-excluded': 9, 'P1': 20, 'gated': 6, 'ctx': 48, 'P1-handed': 91, 'P1-excl-handed': 12, 'D11': 41, 'OV': 18, 'closure-ctx': 1, 'prem': 1} any late 147
+  left 26 TR-007 TR-015 TR-025 TR-027 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-040 TR-041 TR-042 TR-092 TR-094 TR-095 TR-097 TR-122 TR-123 AD-001 HX-144 HX-147 HX-148 HX-149
+A broad-late 34 strict-late 34
+AB broad-late 34 strict-late 34
+ABC broad-late 30 strict-late 26
+AB not ABC strict, no late: ['TR-011', 'AD-002', 'AD-003', 'AD-004', 'AD-006', 'AD-007', 'AD-010', 'HX-143']
+late over all rows: {'P1': 105, 'P1-excluded': 36, 'gated': 16, 'L2': 13, 'prem': 8, 'ctx': 48, 'P1-handed': 100, 'P1-excl-handed': 16, 'D11': 65, 'OV': 18, 'closure-ctx': 1} 259 non-gated 243

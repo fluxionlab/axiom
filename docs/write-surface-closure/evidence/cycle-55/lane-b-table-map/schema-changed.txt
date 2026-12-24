@@ -1,0 +1,88 @@
+== d389abb9 native
+ZZ mapping | nothing | the kernel's: as it was | one made anew: as it was
+ZZ mapping | by which a view joins | the kernel's: CHANGED | one made anew: changed
+ZZ mapping | what the checks read | the kernel's: CHANGED | one made anew: changed
+ZZ mapping | for which values the unique ones hold | the kernel's: CHANGED | one made anew: changed
+ZZ rows | SQLite, nothing, before the setup: true | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: true | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | PostgreSQL, by which a view joins, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | SQLite, what the checks read, before the setup: true | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | PostgreSQL, what the checks read, before the setup: true | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: made, a y: made, another y: made, level 7: made, level 7: made, level 1: made, level 1: refused, level -1: refused | Seen: text=c1
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: made, a y: made, another y: made, level 7: made, level 7: made, level 1: made, level 1: refused, level -1: refused | Seen: text=c1
+ZZ rows | SQLite, nothing, before the setup: false | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: false | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: false | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | PostgreSQL, by which a view joins, before the setup: false | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | SQLite, what the checks read, before the setup: false | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | PostgreSQL, what the checks read, before the setup: false | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: false | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: false | as declared
+Total tests: 1, passed: 1, failed: 0.
+== d389abb9 js
+ZZ mapping | nothing | the kernel's: as it was | one made anew: as it was
+ZZ mapping | by which a view joins | the kernel's: CHANGED | one made anew: changed
+ZZ mapping | what the checks read | the kernel's: CHANGED | one made anew: changed
+ZZ mapping | for which values the unique ones hold | the kernel's: CHANGED | one made anew: changed
+ZZ rows | SQLite, nothing, before the setup: true | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: true | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | PostgreSQL, by which a view joins, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | SQLite, what the checks read, before the setup: true | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | PostgreSQL, what the checks read, before the setup: true | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: made, a y: made, another y: made, level 7: made, level 7: made, level 1: made, level 1: refused, level -1: refused | Seen: text=c1
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: true | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: made, a y: made, another y: made, level 7: made, level 7: made, level 1: made, level 1: refused, level -1: refused | Seen: text=c1
+ZZ rows | SQLite, nothing, before the setup: false | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: false | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: false | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | PostgreSQL, by which a view joins, before the setup: false | DIFFERENT: turn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused | Seen: text=c2
+ZZ rows | SQLite, what the checks read, before the setup: false | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | PostgreSQL, what the checks read, before the setup: false | DIFFERENT: turn: made, grant: made, c1: refused, c2: refused, age below 0: refused, an x: refused, another x: refused, a y: refused, another y: refused, level 7: refused, level 7: refused, level 1: refused, level 1: refused, level -1: refused | Seen: 
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: false | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: false | as declared
+Total tests: 1, passed: 1, failed: 0.
+== fc38b513 native
+ZZ mapping | nothing | the kernel's: as it was | one made anew: as it was
+ZZ mapping | by which a view joins | the kernel's: as it was | one made anew: changed
+ZZ mapping | what the checks read | the kernel's: as it was | one made anew: changed
+ZZ mapping | for which values the unique ones hold | the kernel's: as it was | one made anew: changed
+ZZ rows | SQLite, nothing, before the setup: true | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: true | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: true | as declared
+ZZ rows | PostgreSQL, by which a view joins, before the setup: true | as declared
+ZZ rows | SQLite, what the checks read, before the setup: true | as declared
+ZZ rows | PostgreSQL, what the checks read, before the setup: true | as declared
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: true | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: true | as declared
+ZZ rows | SQLite, nothing, before the setup: false | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: false | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: false | as declared
+ZZ rows | PostgreSQL, by which a view joins, before the setup: false | as declared
+ZZ rows | SQLite, what the checks read, before the setup: false | as declared
+ZZ rows | PostgreSQL, what the checks read, before the setup: false | as declared
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: false | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: false | as declared
+Total tests: 1, passed: 1, failed: 0.
+== fc38b513 js
+ZZ mapping | nothing | the kernel's: as it was | one made anew: as it was
+ZZ mapping | by which a view joins | the kernel's: as it was | one made anew: changed
+ZZ mapping | what the checks read | the kernel's: as it was | one made anew: changed
+ZZ mapping | for which values the unique ones hold | the kernel's: as it was | one made anew: changed
+ZZ rows | SQLite, nothing, before the setup: true | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: true | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: true | as declared
+ZZ rows | PostgreSQL, by which a view joins, before the setup: true | as declared
+ZZ rows | SQLite, what the checks read, before the setup: true | as declared
+ZZ rows | PostgreSQL, what the checks read, before the setup: true | as declared
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: true | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: true | as declared
+ZZ rows | SQLite, nothing, before the setup: false | as declared
+ZZ rows | PostgreSQL, nothing, before the setup: false | as declared
+ZZ rows | SQLite, by which a view joins, before the setup: false | as declared
+ZZ rows | PostgreSQL, by which a view joins, before the setup: false | as declared
+ZZ rows | SQLite, what the checks read, before the setup: false | as declared
+ZZ rows | PostgreSQL, what the checks read, before the setup: false | as declared
+ZZ rows | SQLite, for which values the unique ones hold, before the setup: false | as declared
+ZZ rows | PostgreSQL, for which values the unique ones hold, before the setup: false | as declared
+Total tests: 1, passed: 1, failed: 0.

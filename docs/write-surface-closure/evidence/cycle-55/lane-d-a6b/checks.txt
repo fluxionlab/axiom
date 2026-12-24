@@ -1,0 +1,153 @@
+other line changed:   - 已归类 278 行（第 5 节校准 6 行，第 6 节按组 272 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 138 行**。
+other line changed:   - 已归类 287 行（第 5 节校准 6 行，第 6 节按组 281 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 129 行**。
+other line changed:   - 本项关闭（处置：加闸）：TR-124、TR-125、TR-126、TR-140、TR-141（5 行）
+other line changed:   - 由声明驱动的框架写：HX-114、HX-115、OV-005、TR-093（4 行）
+other line changed: - **M-04 第 (8) 步 A6b：迁移引擎、异步输出变体与 D-04 点名的五行 · A6b 组**（9 行，4 个判断）：共用条件见 `evidence/cycle-55/lane-d-a6b/`（逐行语义裁定，位置取自 b6663a91）；组外反例：无：都不改源码。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 189，暂定 122，不适用 1，合计 416。裁定步：不再裁定 257，M-04 末 156，M-06 末 3，合计 416。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 193，暂定 118，不适用 1，合计 416。裁定步：不再裁定 266，M-04 末 147，M-06 末 3，合计 416。
+other line changed: 本节合计 272 行；本文件当前未归类 138 行。
+other line changed: 本节合计 281 行；本文件当前未归类 129 行。
+TR-093	b6663a9	src/migration/migrate.mbt:389	MigrationEngine::migrate	pub async fn MigrationEngine::migrate(
+TR-093	b6663a9	src/migration/migrate.mbt:434	MigrationEngine::migrate	}
+TR-093	b6663a9	src/migration/migrate.mbt:449	MigrationEngine::migrate_with_lock	async fn MigrationEngine::migrate_with_lock(
+TR-093	b6663a9	src/migration/migrate.mbt:605	MigrationEngine::migrate_with_lock	let validated = self.validate_approved_diff(
+TR-093	b6663a9	src/migration/migrate.mbt:626	MigrationEngine::migrate_with_lock	if options.dry_run {
+TR-093	b6663a9	src/migration/lock.mbt:3	migration_lock_table_name	pub let migration_lock_table_name : String = "_MigrationLock_"
+TR-093	b6663a9	src/migration/run_state.mbt:3	migration_run_state_table_name	let migration_run_state_table_name : String = "_MigrationRunState_"
+TR-093	b6663a9	src/migration/run_state.mbt:7	migration_op_log_table_name	let migration_op_log_table_name : String = "_MigrationOpLog_"
+TR-093	b6663a9	src/migration/manifest.mbt:4398	save_migration_manifest_in_tx	let _ = tx.execute(sql, [
+TR-093	b6663a9	src/migration/diff.mbt:1631	plan_migration_schema	fn plan_migration_schema(
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1295	apply_pre_recompute_ddl_with_op_log	let _ = driver.execute(sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1570	apply_pre_recompute_ddl_with_op_log	let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1597	apply_pre_recompute_ddl_with_op_log	for pair in collect_schema_async_task_targets(storage.schema) {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1616	apply_pre_recompute_ddl_with_op_log	if schema_needs_outbox_table(storage.schema) {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1624	apply_pre_recompute_ddl_with_op_log	if schema_needs_scheduled_trigger_table(storage.schema) {
+TR-093	b6663a9	src/migration/column_promotion.mbt:1417	execute_sqlite_table_evolution_with_op_log	let _ = tx.execute(copy_sql, []) catch {
+TR-093	b6663a9	src/migration/column_promotion.mbt:1527	apply_postgres_table_evolution_in_tx	let _ = tx.execute(drop_sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1678	apply_pre_recompute_constraint_cleanup_in_tx	let _ = tx.execute(sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1776	ensure_entity_identity_indexes_in_tx	let _ = tx.execute(create_sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1896	reconcile_post_recompute_constraints_in_tx	let _ = tx.execute(drop_sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:2087	reconcile_post_recompute_managed_indexes_in_tx	let _ = tx.execute(drop_sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1845	assert_and_drop_empty_fact_tables_in_tx	let _ = tx.execute(drop_sql, []) catch {
+TR-093	b6663a9	src/migration/diff_validation.mbt:1080	validate_approved_diff_pure	can_review_empty_fact_record_removal(
+TR-093	b6663a9	src/migration/diff.mbt:2014	plan_migration_schema	fact_property_backfills.push({
+TR-093	b6663a9	src/migration/recompute_executor.mbt:204	apply_fact_backfill_row_in_tx	let _ = storage.update_relation_by_id_in_tx(
+TR-093	b6663a9	src/migration/recompute_executor.mbt:215	apply_fact_backfill_row_in_tx	let _ = storage.update_in_tx(
+TR-093	b6663a9	src/migration/set_backfill.mbt:1006	try_backfill_fact_property_set_sql_in_tx	let _ = tx.execute(sql, params) catch {
+TR-093	b6663a9	src/migration/computation_writes.mbt:11	rebuilt_computation_owner	return @runtime.ComputationOwner::of_binding(binding)
+TR-093	b6663a9	src/migration/recompute_executor.mbt:4653	seed_scoped_sequences_in_tx	(s, @runtime.ComputationOwner::of_binding(binding))
+TR-093	b6663a9	src/migration/computation_writes.mbt:34	authorize_rebuild_write	@runtime.authorize_computation_write(
+TR-093	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+TR-093	b6663a9	src/migration/computation_writes.mbt:82	write_computation_columns_in_tx	let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
+TR-093	b6663a9	src/migration/computation_writes.mbt:87	write_computation_columns_in_tx	let _ = storage.delete_relation_in_tx(
+TR-093	b6663a9	src/migration/computation_writes.mbt:105	write_computation_columns_in_tx	let _ = storage.update_relation_by_id_in_tx(
+TR-093	b6663a9	src/migration/computation_writes.mbt:111	write_computation_columns_in_tx	let _ = storage.update_in_tx(cap, tx, record, by_id, changed, emitted_out) catch {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:2612	write_migration_scalar_value_in_tx	let change = storage.change_global_value_in_tx(
+TR-093	b6663a9	src/migration/computation_writes.mbt:129	delete_computation_rows_in_tx	let _ = storage.delete_in_tx(
+TR-093	b6663a9	src/migration/computation_writes.mbt:153	delete_computation_rows_in_tx	let _ = storage.delete_relation_in_tx(
+TR-093	b6663a9	src/migration/computation_succession.mbt:328	delete_rows_of_replaced_computation_in_tx	let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
+TR-093	b6663a9	src/migration/computation_succession.mbt:341	delete_rows_of_replaced_computation_in_tx	let _ = storage.delete_relation_in_tx(
+TR-093	b6663a9	src/migration/set_backfill.mbt:1969	try_recompute_lookup_set_sql_in_tx	let _ = tx.execute(sql, params) catch {
+TR-093	b6663a9	src/migration/set_backfill.mbt:2749	try_recompute_abelian_agg_set_sql_in_tx	let _ = tx.execute(sql, params) catch {
+TR-093	b6663a9	src/migration/set_backfill.mbt:3034	try_recompute_extremum_set_sql_in_tx	let _ = tx.execute(sql, params) catch {
+TR-093	b6663a9	src/migration/computation_succession.mbt:126	clear_computation_state_in_tx	storage.clear_internal_state_in_tx(
+TR-093	b6663a9	src/migration/state_machine_migration.mbt:38	write_persisted_sm_state_in_tx	storage.set_global_value_in_tx(
+TR-093	b6663a9	src/migration/recompute_executor.mbt:4801	seed_scoped_sequences_in_tx	storage.set_global_value_in_tx(
+TR-093	b6663a9	src/migration/set_backfill.mbt:2705	try_recompute_abelian_agg_set_sql_in_tx	let _ = tx.execute(dict_sql, dict_params) catch {
+TR-093	b6663a9	src/migration/computation_succession.mbt:109	clear_waiting_timers_in_tx	let _ = tx.execute(sql, [Text(id)]) catch {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:1657	invalidate_async_task_table_by_name_in_tx	let res = tx.execute(sql, []) catch {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:4077	run_migration_recomputations_in_tx	controller.rebuild_context(
+TR-093	b6663a9	src/migration/keyset_batch.mbt:1582	run_batched_short_tx_phase2	let comp_ctx = controller.rebuild_context(
+TR-093	b6663a9	src/migration/keyset_batch.mbt:1678	run_batched_short_tx_phase2	let comp_ctx = controller.rebuild_context(
+TR-093	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-093	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
+TR-093	b6663a9	src/runtime/protocol.mbt:624	ComputationContext::schedule_timer	hook.on_schedule_timer(tx, lent, request)
+TR-093	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+TR-093	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+TR-093	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+TR-093	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+TR-093	b6663a9	src/migration/column_promotion.mbt:1392	execute_sqlite_table_evolution_with_op_log	let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
+TR-093	b6663a9	src/migration/migrate.mbt:398	MigrationEngine::migrate	approved_diff: options.approved_diff.map(d => d.handed_over()),
+TR-093	b6663a9	src/migration/migrate.mbt:399	MigrationEngine::migrate	handlers: {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:149	resolve_default_backfill_value	match handlers.default_generators.get(gen_name) {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:3676	run_migration_recomputations_in_tx	let handler_fn = match handlers.async_completion.get(handler_ref) {
+TR-093	b6663a9	src/migration/recompute_executor.mbt:3775	run_migration_recomputations_in_tx	let handler_fn = match handlers.event_rebuild.get(handler_ref) {
+TR-093	b6663a9	src/migration/keyset_batch.mbt:997	run_batched_short_tx_phase2	let handler_fn = match handlers.async_completion.get(handler_ref) {
+TR-093	b6663a9	src/migration/keyset_batch.mbt:1200	run_batched_short_tx_phase2	let handler_fn = match handlers.event_rebuild.get(handler_ref) {
+TR-093	b6663a9	src/migration/state_machine_migration.mbt:60	resolve_remapped_sm_output_value	match handlers.state_values.get(fn_name) {
+TR-124	b6663a9	src/runtime/pkg.generated.mbti:434	Controller::propagate_mutations_in_tx	pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.Transaction
+TR-125	b6663a9	src/runtime/pkg.generated.mbti:435	Controller::propagate_mutations_with_phase1_in_tx	pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver
+TR-126	b6663a9	src/runtime/pkg.generated.mbti:430	Controller::notify_before_commit_in_tx	pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.Transactio
+TR-140	b6663a9	src/runtime/pkg.generated.mbti:402	Controller::claim_idempotency_in_tx	pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionCo
+TR-141	b6663a9	src/runtime/pkg.generated.mbti:419	Controller::finish_idempotency_in_tx	pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionC
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1304	MigrationEngine::as_setup_hook	pub fn MigrationEngine::as_setup_hook(
+HX-114	b6663a9	src/migration/pkg.generated.mbti:539	MigrationEngine::as_setup_hook	pub fn MigrationEngine::as_setup_hook(Self, options? : SetupMigrationOptions) -> Migration
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1295	MigrationSetupHook	pub struct MigrationSetupHook {
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1300	MigrationSetupHook	priv mut last_mode : SetupManifestMode?
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1332	before_setup	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1318	MigrationSetupHook::last_error	pub fn MigrationSetupHook::last_error(
+HX-114	b6663a9	src/migration/setup_acceptance.mbt:1325	MigrationSetupHook::last_mode	pub fn MigrationSetupHook::last_mode(
+HX-115	b6663a9	src/migration/setup_acceptance.mbt:1036	MigrationEngine::new	pub fn MigrationEngine::new(
+HX-115	b6663a9	src/migration/pkg.generated.mbti:544	MigrationEngine::new	pub fn MigrationEngine::new(function_versions? : Map[String, String], ignore_unsupported_i
+HX-115	b6663a9	src/migration/setup_acceptance.mbt:1031	MigrationEngine	priv function_versions : Map[String, String]
+HX-115	b6663a9	src/migration/setup_acceptance.mbt:1032	MigrationEngine	priv ignore_unsupported_index_methods : Bool
+HX-115	b6663a9	src/migration/setup_acceptance.mbt:1049	MigrationEngine::build_manifest	pub fn MigrationEngine::build_manifest(
+OV-005	b6663a9	src/runtime/protocol.mbt:108	ComputationOutput	AsyncScheduled(Json)
+OV-005	b6663a9	src/runtime/pkg.generated.mbti:280	ComputationOutput	AsyncScheduled(@json.Json)
+OV-005	b6663a9	src/runtime/scheduler.mbt:1560	apply_computation_output	ComputationOutput::AsyncScheduled(payload) => {
+OV-005	b6663a9	src/runtime/scheduler.mbt:1561	apply_computation_output	tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+OV-005	b6663a9	src/runtime/scheduler.mbt:1531	tell_async_scheduled	lent,
+OV-005	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+OV-005	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+OV-005	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
+OV-005	b6663a9	src/runtime/scheduler.mbt:1563	apply_computation_output	notify_async_scheduled(
+OV-005	b6663a9	src/runtime/async_hook.mbt:75	notify_async_scheduled	ahook.on_async_scheduled(
+OV-005	b6663a9	src/migration/recompute_executor.mbt:2689	apply_migration_computation_output_in_tx	@runtime.ComputationOutput::AsyncScheduled(_) =>
+OV-005	b6663a9	src/runtime/scheduler.mbt:2217	Scheduler::propagate_with_async_hooks	IncrementalPlan::Async(payload) => {
+OV-005	b6663a9	src/runtime/scheduler.mbt:2220	Scheduler::propagate_with_async_hooks	tell_async_scheduled(
+OV-005	b6663a9	src/runtime/protocol.mbt:2196	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{
+OV-005	b6663a9	src/runtime/protocol.mbt:2212	ComputationRegistry::resolve_schema_handles	out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+OV-005	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+OV-005	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+HX-200	b6663a9	src/core/pkg.generated.mbti:258	ComputationBinding::computation_id	pub fn ComputationBinding::computation_id(Self) -> String
+HX-200	b6663a9	src/core/open_schema.mbt:123	ComputationBinding::computation_id	pub fn ComputationBinding::computation_id(self : ComputationBinding) -> String {
+HX-200	b6663a9	src/core/open_schema.mbt:129	ComputationBinding::computation_id	}
+HX-201	b6663a9	src/runtime/pkg.generated.mbti:30	is_hard_deletion_truthy	pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
+HX-201	b6663a9	src/runtime/scheduler.mbt:1329	is_hard_deletion_truthy	pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+HX-201	b6663a9	src/runtime/scheduler.mbt:1335	is_hard_deletion_truthy	}
+HX-202	b6663a9	src/runtime/pkg.generated.mbti:78	RuntimeError	InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ :
+HX-202	b6663a9	src/runtime/errors.mbt:129	RuntimeError	InsufficientIsolation(
+HX-204	b6663a9	src/runtime/controller.mbt:1103	ActionWriteContext::schedule_erase_subject	pub fn ActionWriteContext::schedule_erase_subject(
+HX-204	b6663a9	src/runtime/controller.mbt:1112	ActionWriteContext::schedule_erase_subject	}
+HX-204	b6663a9	src/runtime/controller.mbt:1111	ActionWriteContext::schedule_erase_subject	self.scheduled_erasures.push({ subject_kind, subject_id, mode, })
+HX-204	b6663a9	src/runtime/controller.mbt:474	ActionWriteContext	priv loan : Loan
+HX-204	b6663a9	src/runtime/controller.mbt:489	ActionWriteContext	priv deferred_trigger_due_at_ms : Array[Int64]
+HX-204	b6663a9	src/runtime/controller.mbt:3642	Controller::execute_dispatch_attempt_in_tx_inner	let write_ctx : ActionWriteContext = {
+HX-204	b6663a9	src/runtime/controller.mbt:3661	Controller::execute_dispatch_attempt_in_tx_inner	action_fn(write_ctx, ctx) catch {
+HX-204	b6663a9	src/runtime/controller.mbt:3748	Controller::execute_dispatch_attempt_in_tx_inner	for req in scheduled_erasures {
+HX-204	b6663a9	src/runtime/controller.mbt:3753	Controller::execute_dispatch_attempt_in_tx_inner	self.erase_subject_in_tx(
+HX-204	b6663a9	src/runtime/compliance.mbt:1319	Controller::erase_subject_in_tx	async fn Controller::erase_subject_in_tx(
+HX-204	b6663a9	src/runtime/pkg.generated.mbti:109	ActionWriteContext::schedule_erase_subject	pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) ->
+HX-204	b6663a9	src/runtime/controller.mbt:1103	ActionWriteContext::schedule_erase_subject	pub fn ActionWriteContext::schedule_erase_subject(
+HX-204	b6663a9	src/runtime/controller.mbt:1112	ActionWriteContext::schedule_erase_subject	}
+HX-206	b6663a9	src/async_computations/ddl.mbt:165	other_event_names	fn other_event_names(
+HX-206	b6663a9	src/async_computations/pkg.generated.mbti:37	task_table_event_name_collision	pub fn task_table_event_name_collision(@kernel.Cap, @core.Schema, String) -> String?
+HX-206	b6663a9	src/async_computations/ddl.mbt:197	task_table_event_name_collision	pub fn task_table_event_name_collision(
+HX-206	b6663a9	src/async_computations/ddl.mbt:205	task_table_event_name_collision	}
+HX-198	b6663a9	src/runtime/protocol.mbt:2300	on_registered	impl RuntimeHook with fn on_registered(_self, _schema) {
+HX-198	b6663a9	src/async_computations/outbox.mbt:1971	on_registered	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+HX-198	b6663a9	src/async_computations/external_process.mbt:1063	on_registered	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+HX-198	b6663a9	src/async_computations/scheduled_trigger.mbt:954	on_registered	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+HX-198	b6663a9	src/async_computations/engine_schema.mbt:100	EngineSchema::registered_at	fn EngineSchema::registered_at(
+HX-198	b6663a9	src/runtime/pkg.generated.mbti:929	RuntimeHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-198	b6663a9	src/runtime/protocol.mbt:2266	RuntimeHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-198	b6663a9	src/runtime/protocol.mbt:2300	on_registered	impl RuntimeHook with fn on_registered(_self, _schema) {
+HX-198	b6663a9	src/runtime/protocol.mbt:2302	on_registered	}
+HX-199	b6663a9	src/runtime/protocol.mbt:2414	on_registered	impl PiiErasureHook with fn on_registered(_self, _schema) {
+HX-199	b6663a9	src/async_computations/outbox.mbt:2408	on_registered	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+HX-199	b6663a9	src/async_computations/engine_schema.mbt:100	EngineSchema::registered_at	fn EngineSchema::registered_at(
+HX-199	b6663a9	src/runtime/pkg.generated.mbti:912	PiiErasureHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-199	b6663a9	src/runtime/protocol.mbt:2396	PiiErasureHook	fn on_registered(Self, @core.Schema) -> Unit = _
+HX-199	b6663a9	src/runtime/protocol.mbt:2414	on_registered	impl PiiErasureHook with fn on_registered(_self, _schema) {
+HX-199	b6663a9	src/runtime/protocol.mbt:2416	on_registered	}
+rows 16 positions 143 errors 0

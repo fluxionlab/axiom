@@ -1,0 +1,214 @@
+// Probe: what an application passes to a public function and changes right before the n-th statement of the call, for every n.
+// ZG lines; nothing is asserted.
+
+///|
+priv struct ZgAt {
+  mut n : Int32
+  mut at : Int32
+  mut change : () -> Unit
+}
+
+///|
+fn ZgAt::step(self : ZgAt) -> Unit {
+  self.n += 1
+  if self.n == self.at { (self.change)() }
+}
+
+///|
+priv struct ZgTx { inner : &@driver.TransactionConn; when : ZgAt }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn tx_id(self) { self.inner.tx_id() }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn query(self, sql, params) { self.when.step(); self.inner.query(sql, params) }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn execute(self, sql, params) { self.when.step(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn savepoint(self, name) { self.inner.savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn release_savepoint(self, name) { self.inner.release_savepoint(name) }
+
+///|
+impl @driver.TransactionConn for ZgTx with fn rollback_to_savepoint(self, name) { self.inner.rollback_to_savepoint(name) }
+
+///|
+priv struct ZgDriver { inner : &@driver.DatabaseDriver; when : ZgAt }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn capabilities(self) { self.inner.capabilities() }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn query(self, sql, params) { self.when.step(); self.inner.query(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn execute(self, sql, params) { self.when.step(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn begin_transaction(self, isolation) {
+  self.when.step()
+  let tx : ZgTx = { inner: self.inner.begin_transaction(isolation), when: self.when }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn commit(self, tx) { self.when.step(); self.inner.commit(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn rollback(self, tx) { self.inner.rollback(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn close(self) { self.inner.close() }
+
+///|
+impl @driver.DatabaseDriver for ZgDriver with fn try_acquire_advisory_lock(self, key) { self.inner.try_acquire_advisory_lock(key) }
+
+///|
+async fn zg_every(name : String, run : async (ZgAt, &@driver.DatabaseDriver, Bool) -> String raise Error) -> Unit raise Error {
+  let one = async fn(at : Int32) -> (String, Int32) raise Error {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let when : ZgAt = { n: 0, at, change: () => () }
+    let driver : ZgDriver = { inner: db, when }
+    let got = run(when, driver, at > 0) catch { e => { let s = @debug.to_string(e); "ERR " + s.unsafe_substring(start=0, end=if s.length() > 110 { 110 } else { s.length() }).replace_all(old="\n", new=" ") } }
+    db.close()
+    (got, when.n)
+  }
+  let (plain, total) = one(-1)
+  println("ZG \{name} unchanged: \{plain}")
+  let mut last = ""
+  let mut from = 1
+  for at in 1..<=total {
+    let (got, _) = one(at)
+    if got != last {
+      if last != "" { println("ZG \{name} at \{from}..\{at - 1} of \{total}: \{last}") }
+      last = got
+      from = at
+    }
+  }
+  println("ZG \{name} at \{from}..\{total} of \{total}: \{last}")
+}
+
+///|
+fn zg_seq_spec() -> @core.ScopedSequenceSpec {
+  @core.ScopedSequenceSpec::new(name="no", scope=[ScalarScope(name="shop", scalar_type=String, path="shop")],
+    initialize_from=Some(@core.ScopedSequenceInitializer::new(record_name="Old", value_path="no", scope_paths=[("shop", "shop")])))
+}
+
+///|
+async test "zz sequence" {
+  for via in ["controller", "handle"] {
+    for how in ["none", "scope", "paths"] {
+      zg_every("sequence via \{via}, \{how}", async fn(when, driver, _on) {
+        let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+        let schema = @core.Schema::compile([@core.SchemaModule::new("zg", entities=[
+          @core.Entity::new("Old", properties=[text("shop"), @core.Property::int("no", nullable=true)]),
+          @core.Entity::new("New", properties=[text("shop"), @core.Property::int("no", nullable=true, computation=Some(ScopedSequence(zg_seq_spec())))])])])
+        let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+        ctrl.setup()
+        let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Old", Map([("shop", rcl_text("a")), ("no", Int(41L))]))
+        let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Old", Map([("shop", rcl_text("b")), ("no", Int(7L))]))
+        let spec = zg_seq_spec()
+        let key = @computations.encode_scoped_sequence_key(spec, Map([("shop", rcl_text("a"))]))
+        when.n = 0
+        when.change = () => match how {
+          "scope" => spec.scope.clear()
+          "paths" => spec.initialize_from.unwrap().scope_paths.clear()
+          _ => ()
+        }
+        let r = if via == "controller" { @computations.reserve_sequence_range(ctrl, spec, key, 1) } else {
+          @computations.ScopedSequenceHandle::new("x", Property(entity="New", property="no"), spec, schema=Some(schema)).reserve_sequence_range(@storage.ERStorage::new(schema, Sqlite), driver, key, 1)
+        }
+        let at = when.at
+        when.at = -1
+        ignore(at)
+        "numbers " + @debug.to_string(r.values()).replace_all(old="\n", new="")
+      })
+    }
+  }
+}
+
+///|
+async test "zz topics" {
+  for how in ["none", "topics"] {
+    zg_every("claim, \{how}", async fn(when, driver, _on) {
+      let ob = fn(t : String) { @core.OutboxSpec::new(name=t, topic=t, source_record="Src", payload_fields=["peer"], mutation_types=[Create]) }
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zg", entities=[@core.Entity::new("Src", properties=[@core.Property::string("peer")])], outboxes=[ob("a"), ob("b")])])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      let engine = @async_computations.OutboxEngine::new(schema)
+      engine.attach(ctrl)
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("peer", rcl_text("p"))]))
+      let topics = ["a"]
+      when.n = 0
+      when.change = () => if how == "topics" { topics[0] = "b" }
+      let got = engine.claim_outbox_batch(driver, "w", topics=Some(topics))
+      when.at = -1
+      "claimed " + got.map(e => e.topic).join(",")
+    })
+  }
+}
+
+///|
+async test "zz secrets" {
+  for how in ["none", "secrets"] {
+    zg_every("fail_outbox, \{how}", async fn(when, driver, _on) {
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zg", entities=[@core.Entity::new("Src", properties=[@core.Property::string("peer")])], outboxes=[@core.OutboxSpec::new(name="a", topic="a", source_record="Src", payload_fields=["peer"], mutation_types=[Create])])])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      let engine = @async_computations.OutboxEngine::new(schema)
+      engine.attach(ctrl)
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("peer", rcl_text("p"))]))
+      let id = engine.claim_outbox_batch(driver, "w")[0].id
+      let secrets = ["TOKEN-1"]
+      when.n = 0
+      when.change = () => if how == "secrets" { secrets.clear() }
+      let _ = engine.fail_outbox(driver, id, "w", "refused TOKEN-1", secret_values=secrets)
+      when.at = -1
+      "last_error " + engine.find_entry(driver, id).unwrap().last_error.unwrap_or("-")
+    })
+  }
+}
+
+///|
+/// Every place in the database that holds a text, by table and column.
+async fn zg_where(db : &@driver.DatabaseDriver, text : String) -> String raise Error {
+  let found : Array[String] = []
+  for t in db.query("SELECT name FROM sqlite_master WHERE type = 'table'", []) {
+    let name = t.get("name").bind(@driver.SqlValue::as_text).unwrap_or("")
+    for row in db.query("SELECT * FROM \"" + name + "\"", []) {
+      for i, c in row.columns { if @debug.to_string(row.values[i]).contains(text) { found.push(name + "." + c) } }
+    }
+  }
+  if found.is_empty() { "nowhere" } else { found.join(",") }
+}
+
+///|
+/// The secret item of a payload, given another value while the interaction runs; a handler repeats it in what it returns.
+async test "zz secret payload" {
+  for how in ["none", "payload"] {
+    zg_every("dispatch with a secret, \{how}", async fn(when, driver, _on) {
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zg", entities=[@core.Entity::new("Src", properties=[@core.Property::string("peer")])], interactions=[
+        @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None),
+          payload=Some(@core.Payload::new([@core.PayloadItem::new("token", Scalar(String), sensitivity=Secret), @core.PayloadItem::new("key", Scalar(String))])), idempotency=Some(@core.IdempotencySpec::new("key")))])])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      ctrl.register_action("Act", async fn(w, _c) { let _ = w.create_fact("Src", Map([("peer", rcl_text("p"))])) })
+      ctrl.register_after_dispatch("Act", c => Map([("echo", Json::string("sent " + c.interaction_ctx.payload.get("token").bind(@driver.SqlValue::as_text).unwrap_or("-")))]))
+      ctrl.setup()
+      let payload = Map([("token", rcl_text("TOKEN-1")), ("key", rcl_text("k"))])
+      when.n = 0
+      when.change = () => if how == "payload" { payload["token"] = rcl_text("TOKEN-2") }
+      let r = ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u"), payload~))
+      when.at = -1
+      "returned " + Json::object(r.after_dispatch_context).stringify() + " TOKEN-1 stored " + zg_where(driver, "TOKEN-1") + " TOKEN-2 stored " + zg_where(driver, "TOKEN-2")
+    })
+  }
+}

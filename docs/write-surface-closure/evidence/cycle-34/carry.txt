@@ -1,0 +1,64 @@
+# Carry comparison at M-03 end (design contract 1 C 「里程碑末的重裁」: M-03 在最后一个提交上运行比对命令，基准取各行最后一次裁定的提交).
+# target 9043118 = the step commit (src/ that of 49bba66). evidence/cycle-29/run.sh d8989bb not rerun: it rewrites the locked files of
+# evidence/cycle-29/ and its inputs are unchanged.
+
+## 1. Gate line 「沿用名单在 src/ 未变的提交上等于 35 行」 (scratch directory $S)
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop d8989bb:docs/write-surface-closure/population.md --base 0a81e35 --target 9043118 --work $S/cg/work --out $S/cg/out > /dev/null
+[exit 0]
+$ sed -n 7p $S/cg/out/summary.txt
+rows 416: 沿用 35, 重裁 381
+$ diff <(grep -E "^沿用: " $S/cg/out/summary.txt) <(grep -E "^沿用: " docs/write-surface-closure/evidence/cycle-29/11-trial-da991a5.txt) && echo carry-list-identical-to-11-trial
+carry-list-identical-to-11-trial
+[exit 0]
+
+## 2. M-03 end run: population of the step commit, each row based on the commit of its last adjudication
+# --bases file: evidence/cycle-34/bases.tsv, one line per row whose basis carries an adjudication marker
+# 「裁定：第 <n> 圈，位置取自 <commit>」 (the last marker wins) or the cycle 30 marker on 7a7b9b8; step written as 「M-03 末」 (the step at which these
+# rows were adjudicated). Derived from population.md of the step commit:
+$ awk -F"	" "{print \$2}" docs/write-surface-closure/evidence/cycle-34/bases.tsv | sort | uniq -c
+  13 2997531
+   5 7a7b9b8
+  24 de04ad1
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 9043118:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 9043118 --work $S/cb/work --out $S/cb/out > /dev/null
+[exit 0]
+$ sed -n 13,14p $S/cb/out/summary.txt
+target: 9043118; default base: 0a81e35; --bases entries: 42; normalisation: full; bare-line reading: all
+rows 416: 沿用 57, 重裁 359
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 9043118:docs/write-surface-closure/population.md --base 0a81e35 --target 9043118 --work $S/cn/work --out $S/cn/out > /dev/null   # the same without --bases
+[exit 0]
+$ sed -n 6,7p $S/cn/out/summary.txt
+target: 9043118; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 58, 重裁 358
+# Locked rows with a non-closing disposition judged 重裁 (contract 1 C 「里程碑末的重裁」 second item), each put in (a) adjudicated at
+# this step, (b) last adjudicated on a commit with the same src/, (c) appendix H step later than M-03 末, or (r) remainder:
+$ python3 -B docs/write-surface-closure/evidence/cycle-34/carry_remainder.py $S/cb/out/rows.tsv 9043118 "run cb"
+# run cb: locked rows with disposition 不关闭 / 保留 / 不适用 judged 重裁: 37
+# commits named by a last marker, src/ and README.mbt.md equal to the target: de04ad1=True
+(a) adjudicated at this step: 12: HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-124 SN-007
+(b) last adjudicated on a commit with the same src/: 6: TR-114@de04ad1 TR-116@de04ad1 TR-117@de04ad1 TR-118@de04ad1 TR-119@de04ad1 TR-131@de04ad1
+(c) appendix H step later than M-03 末: 19: TR-150:M-04 末 TR-151:M-04 末 TR-152:M-04 末 TR-153:M-04 末 TR-154:M-04 末 TR-155:M-04 末 TR-156:M-04 末 TR-157:M-04 末 TR-159:M-04 末 TR-160:M-04 末 TR-161:M-04 末 TR-162:M-04 末 HX-001:M-04 末 HX-058:M-06 末 HX-078:M-04 末 HX-080:M-04 末 HX-081:M-04 末 HX-085:M-06 末 HX-086:M-06 末
+(r) REMAINDER (to re-adjudicate now): 0: 
+[exit 0]
+$ python3 -B docs/write-surface-closure/evidence/cycle-34/carry_remainder.py $S/cn/out/rows.tsv 9043118 "run cn"
+# run cn: locked rows with disposition 不关闭 / 保留 / 不适用 judged 重裁: 36
+# commits named by a last marker, src/ and README.mbt.md equal to the target: de04ad1=True
+(a) adjudicated at this step: 13: HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-057 HX-124 SN-007
+(b) last adjudicated on a commit with the same src/: 4: TR-001@de04ad1 TR-112@de04ad1 TR-128@de04ad1 TR-131@de04ad1
+(c) appendix H step later than M-03 末: 19: TR-150:M-04 末 TR-151:M-04 末 TR-152:M-04 末 TR-153:M-04 末 TR-154:M-04 末 TR-155:M-04 末 TR-156:M-04 末 TR-157:M-04 末 TR-159:M-04 末 TR-160:M-04 末 TR-161:M-04 末 TR-162:M-04 末 HX-001:M-04 末 HX-058:M-06 末 HX-078:M-04 末 HX-080:M-04 末 HX-081:M-04 末 HX-085:M-06 末 HX-086:M-06 末
+(r) REMAINDER (to re-adjudicate now): 0: 
+[exit 0]
+# Why the two runs differ on (a)/(b): with --bases, the text before a marker and the 位置 column (0a81e35 positions) are read
+# on the row's base, so rows re-adjudicated in place come out 重裁 with `unresolved-*` reasons; without --bases they are read on
+# 0a81e35 and come out 重裁 by the M-03 code changes. Remainder (r) is 0 in both runs.
+# The set of closed-class rows judged 重裁 is the same in both runs:
+$ for r in cn cb; do awk -F"	" 'NR>1 && $2=="重裁" && ($5=="删除"||$5=="改为私有"||$5=="加闸"){print $1}' $S/$r/out/rows.tsv | sort | md5; done
+3dfa924f697b9178d7f7074fa77038be
+3dfa924f697b9178d7f7074fa77038be
+$ awk -F"	" 'NR>1 && $2=="重裁" && ($5=="删除"||$5=="改为私有"||$5=="加闸"){print $1}' $S/cb/out/rows.tsv | sort | paste -sd" " -
+HX-043 HX-053 HX-054 HX-055 HX-118 HX-125 HX-126 SC-010 SC-026 SC-031 SC-037 SC-038 SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044 TR-124 TR-125 TR-126 TR-140 TR-141 TR-147 TR-158 TR-165 TR-166 TR-167 TR-168
+
+## 3. B (2)(3) on those rows, and B (3a) on the four rows with disposition 保留 (evidence/cycle-34/b23.py; output b23.txt)
+$ python3 -B docs/write-surface-closure/evidence/cycle-34/b23.py $S/cb/out/rows.tsv > docs/write-surface-closure/evidence/cycle-34/b23.txt
+[exit 0]
+M-03 rows checked 54 of 54 ; failures 0
+B (3a) rows 4 ; failures 0

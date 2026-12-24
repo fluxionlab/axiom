@@ -1,0 +1,5 @@
+moonrun '--test-args=binding_target_key_test.mbt:0-3' ./_build/wasm-gc/debug/test/core/core.blackbox_test.wasm --
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:4 ("binding target key: a target made of identifiers has the plain key, which is its binding's default id") ok
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:34 ("binding target key: a repeated column does not change the key") ok
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:45 ("binding target key: targets whose names contain the key's separators have keys of their own") ok
+Total tests: 3, passed: 3, failed: 0.

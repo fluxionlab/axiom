@@ -1,0 +1,434 @@
+TR-093	migrate.mbt:389	declarations reached 502
+	catalog.mbt:549-789	introspect_catalog_with_query
+		text :634 CREATE UNIQUE INDEX
+		text :743 CREATE UNIQUE INDEX
+	column_promotion.mbt:891-1225	compile_sqlite_shadow_rebuild_plan
+		text :1008 CREATE TABLE 
+		text :1013 INSERT INTO 
+		text :1036 CREATE UNIQUE INDEX IF NOT EXISTS 
+		text :1056 CREATE INDEX IF NOT EXISTS 
+		text :1134 CREATE TABLE 
+		text :1139 INSERT INTO 
+		text :1172 CREATE UNIQUE INDEX
+		text :1174 CREATE INDEX
+		text :1177 CREATE UNIQUE INDEX
+		text :1179 CREATE INDEX
+	column_promotion.mbt:1355-1455	execute_sqlite_table_evolution_with_op_log
+		statement :1392 let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catc
+		statement :1397 let _ = driver.execute("PRAGMA foreign_keys = ON", [])
+		statement :1411 let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) ca
+		statement :1414 let _ = tx.execute(create_shadow_sql, []) catch {
+		statement :1417 let _ = tx.execute(copy_sql, []) catch {
+		statement :1420 let _ = tx.execute("DROP TABLE " + qtable, []) catch {
+		statement :1423 let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " 
+		statement :1427 let _ = tx.execute(idx_sql, []) catch {
+		statement :1451 let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch
+		transaction :1406 let _ : Unit = @driver.with_transaction(
+		capability :1406 with_transaction
+		text :1411 DROP TABLE IF EXISTS 
+		text :1420 DROP TABLE 
+		text :1423 ALTER TABLE 
+	column_promotion.mbt:1459-1640	apply_postgres_table_evolution_in_tx
+		statement :1527 let _ = tx.execute(drop_sql, []) catch {
+		statement :1547 let _ = tx.execute(sql, []) catch {
+		statement :1572 let _ = tx.execute(sql, []) catch {
+		statement :1584 let _ = tx.execute(sql, []) catch {
+		statement :1593 let _ = tx.execute(sql, []) catch {
+		statement :1633 let _ = tx.execute(add_sql, []) catch {
+		text :1523 ALTER TABLE 
+		text :1540 ALTER TABLE 
+		text :1562 ALTER TABLE 
+		text :1579 ALTER TABLE 
+		text :1588 ALTER TABLE 
+		text :1632 ALTER TABLE 
+	column_promotion.mbt:1644-1679	execute_postgres_table_evolution_with_op_log
+		transaction :1659 let _ : Unit = @driver.with_transaction(
+		capability :1659 with_transaction
+	column_promotion.mbt:1729-1805	apply_table_evolutions_in_tx
+		statement :1781 let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) ca
+		statement :1784 let _ = tx.execute(create_shadow_sql, []) catch {
+		statement :1787 let _ = tx.execute(copy_sql, []) catch {
+		statement :1790 let _ = tx.execute("DROP TABLE " + qtable, []) catch {
+		statement :1793 let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " 
+		statement :1797 let _ = tx.execute(idx_sql, []) catch {
+		text :1781 DROP TABLE IF EXISTS 
+		text :1790 DROP TABLE 
+		text :1793 ALTER TABLE 
+	computation_succession.mbt:58-84	clear_leavings_of_earlier_targets_in_tx
+		capability :65 storage
+	computation_succession.mbt:91-114	clear_waiting_timers_in_tx
+		statement :109 let _ = tx.execute(sql, [Text(id)]) catch {
+		text :107 DELETE FROM \{column(table)} WHERE \{column(
+	computation_succession.mbt:117-135	clear_computation_state_in_tx
+		capability :126 clear_internal_state_in_tx
+	computation_succession.mbt:227-256	require_account_of_replaced_rows
+		capability :235 storage
+		capability :244 driver
+		capability :249 storage
+	computation_succession.mbt:310-350	delete_rows_of_replaced_computation_in_tx
+		capability :328 delete_in_tx
+		capability :341 delete_relation_in_tx
+	computation_writes.mbt:29-45	authorize_rebuild_write
+		capability :34 authorize_computation_write
+	computation_writes.mbt:52-116	write_computation_columns_in_tx
+		capability :82 delete_in_tx
+		capability :87 delete_relation_in_tx
+		capability :105 update_relation_by_id_in_tx
+		capability :111 update_in_tx
+	computation_writes.mbt:120-168	delete_computation_rows_in_tx
+		capability :129 delete_in_tx
+		capability :153 delete_relation_in_tx
+	ddl_executor.mbt:133-194	compile_migration_create_entity_table_sql
+		text :188 CREATE TABLE IF NOT EXISTS 
+	ddl_executor.mbt:229-305	compile_migration_new_entity_pre_indexes_with_keys
+		text :261 CREATE UNIQUE INDEX IF NOT EXISTS 
+		text :281 CREATE INDEX IF NOT EXISTS 
+	ddl_executor.mbt:320-470	compile_migration_join_table_sql
+		text :397 CREATE TABLE IF NOT EXISTS 
+		text :425 CREATE UNIQUE INDEX
+		text :427 CREATE INDEX
+		text :430 CREATE UNIQUE INDEX
+		text :432 CREATE INDEX
+	ddl_executor.mbt:736-829	require_distinct_async_task_tables
+		capability :755 task_table_event_name_collision
+	ddl_executor.mbt:910-1020	compile_migration_async_task_table_ddl
+		text :937 CREATE TABLE IF NOT EXISTS 
+		text :963 CREATE INDEX IF NOT EXISTS 
+		text :983 CREATE INDEX IF NOT EXISTS 
+		text :1005 CREATE INDEX IF NOT EXISTS 
+	ddl_executor.mbt:1030-1263	apply_pre_recompute_ddl_with_exec
+		text :1148 ALTER TABLE 
+		text :1171 CREATE INDEX IF NOT EXISTS 
+		text :1194 CREATE UNIQUE INDEX IF NOT EXISTS 
+		text :1215 CREATE TABLE IF NOT EXISTS 
+		text :1227 CREATE SEQUENCE IF NOT EXISTS 
+	ddl_executor.mbt:1269-1641	apply_pre_recompute_ddl_with_op_log
+		statement :1295 let _ = driver.execute(sql, []) catch {
+		text :1496 ALTER TABLE 
+		text :1523 CREATE INDEX IF NOT EXISTS 
+		text :1545 CREATE UNIQUE INDEX IF NOT EXISTS 
+		text :1570 CREATE TABLE IF NOT EXISTS 
+		text :1586 CREATE SEQUENCE IF NOT EXISTS 
+	ddl_executor.mbt:1645-1659	apply_pre_recompute_ddl_in_tx
+		statement :1654 let _ = tx.execute(sql, []) catch {
+	ddl_executor.mbt:1665-1719	apply_pre_recompute_constraint_cleanup_in_tx
+		statement :1678 let _ = tx.execute(sql, []) catch {
+		statement :1693 let _ = tx.execute(sql, []) catch {
+		text :1676 DROP INDEX IF EXISTS 
+		text :1689 ALTER TABLE 
+	ddl_executor.mbt:1725-1750	ensure_entity_identity_index_for_entity_in_tx
+		statement :1744 let _ = tx.execute(create_sql, []) catch {
+	ddl_executor.mbt:1756-1785	ensure_entity_identity_indexes_in_tx
+		statement :1776 let _ = tx.execute(create_sql, []) catch {
+	ddl_executor.mbt:1789-1855	assert_and_drop_empty_fact_tables_in_tx
+		statement :1845 let _ = tx.execute(drop_sql, []) catch {
+		text :1844 DROP TABLE IF EXISTS 
+	ddl_executor.mbt:1863-2042	reconcile_post_recompute_constraints_in_tx
+		statement :1896 let _ = tx.execute(drop_sql, []) catch {
+		statement :1906 let _ = tx.execute(create_sql, []) catch {
+		statement :1918 let _ = tx.execute(create_sql, []) catch {
+		statement :1938 let _ = tx.execute(drop_sql, []) catch {
+		statement :1952 let _ = tx.execute(add_sql, []) catch {
+		statement :1994 let _ = tx.execute(add_sql, []) catch {
+		text :1894 DROP INDEX IF EXISTS 
+		text :1934 ALTER TABLE 
+		text :1948 ALTER TABLE 
+		text :1990 ALTER TABLE 
+	ddl_executor.mbt:2047-2149	reconcile_post_recompute_managed_indexes_in_tx
+		statement :2087 let _ = tx.execute(drop_sql, []) catch {
+		statement :2095 let _ = tx.execute(create_sql, []) catch {
+		statement :2105 let _ = tx.execute(create_sql, []) catch {
+		statement :2121 let _ = tx.execute(drop_sql, []) catch {
+		text :2085 DROP INDEX IF EXISTS 
+		text :2119 DROP INDEX IF EXISTS 
+	destructive_audit.mbt:448-643	simulate_cascade_deletion_scope_inner
+		statement :487 let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catc
+		statement :494 let _ = driver.execute("PRAGMA foreign_keys = ON", [])
+		statement :564 let _ = driver.execute("PRAGMA foreign_keys = ON", [])
+		statement :581 let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch
+		transaction :503 let _ : Unit = @driver.with_transaction(
+		capability :460 driver
+		capability :503 with_transaction
+		capability :512 storage
+		capability :518 storage
+		controller :509 now_ms
+	destructive_audit.mbt:709-787	get_cascade_aware_deletion_scope
+		capability :778 driver
+	diff.mbt:4074-4375	enrich_diff_with_live_db
+		capability :4083 driver
+	diff_validation.mbt:1593-1747	MigrationEngine::validate_approved_diff
+		capability :1600 driver
+		capability :1613 storage
+		capability :1693 storage
+	keyset_batch.mbt:466-480	with_migration_tx
+		transaction :472 @driver.with_transaction(@kernel.Cap::mint(), driver, isolat
+		capability :472 with_transaction
+	keyset_batch.mbt:495-1831	run_batched_short_tx_phase2
+		capability :548 storage
+		capability :563 storage
+		capability :590 storage
+		capability :668 storage
+		capability :1011 storage
+		capability :1035 storage
+		capability :1149 storage
+		capability :1229 storage
+		capability :1241 storage
+		capability :1340 storage
+		capability :1345 storage
+		capability :1360 storage
+		capability :1458 storage
+		capability :1475 storage
+		capability :1511 storage
+		capability :1577 storage
+		capability :1582 rebuild_context
+		capability :1594 storage
+		capability :1622 storage
+		capability :1640 storage
+		capability :1671 storage
+		capability :1678 rebuild_context
+		capability :1695 storage
+		controller :536 now_ms
+		controller :591 now_ms
+		controller :615 now_ms
+		controller :656 now_ms
+		controller :748 now_ms
+		controller :816 now_ms
+		controller :858 now_ms
+		controller :958 now_ms
+		controller :1016 now_ms
+		controller :1123 now_ms
+		controller :1234 now_ms
+		controller :1353 now_ms
+		controller :1449 now_ms
+		controller :1503 now_ms
+		controller :1570 now_ms
+		controller :1582 rebuild_context
+		controller :1585 now_ms
+		controller :1631 now_ms
+		controller :1678 rebuild_context
+		controller :1681 now_ms
+		controller :1755 now_ms
+		controller :1784 now_ms
+		handler :997 async_completion
+		handler :1200 event_rebuild
+	lock.mbt:30-57	compile_migration_lock_table_ddl
+		text :35 CREATE TABLE IF NOT EXISTS 
+	lock.mbt:201-386	acquire_migration_lock
+		statement :276 let _ = driver.execute(compile_migration_lock_table_ddl(dial
+		statement :332 let res = driver.execute(upsert_sql, [
+		text :286 INSERT INTO 
+	lock.mbt:391-452	MigrationLockGuard::heartbeat
+		statement :431 let res = driver.execute(sql, [
+		text :413 UPDATE 
+	lock.mbt:457-496	MigrationLockGuard::release
+		statement :483 let _ = driver.execute(sql, [
+		text :472 DELETE FROM 
+	manifest.mbt:4273-4294	compile_manifest_table_ddl
+		text :4278 CREATE TABLE IF NOT EXISTS 
+	manifest.mbt:4308-4314	ensure_migration_manifest_table_in_tx
+		statement :4312 let _ = tx.execute(ddl, []) catch { err => raise MigrationEr
+	manifest.mbt:4316-4364	compile_manifest_upsert_sql
+		text :4323 INSERT INTO 
+	manifest.mbt:4390-4408	save_migration_manifest_in_tx
+		statement :4398 let _ = tx.execute(sql, [
+	migrate.mbt:389-435	MigrationEngine::migrate
+		capability :419 driver
+		controller :422 now_ms
+	migrate.mbt:449-1070	MigrationEngine::migrate_with_lock
+		transaction :778 let dropped = @driver.with_transaction(
+		transaction :849 @driver.with_transaction(
+		capability :455 driver
+		capability :622 storage
+		capability :692 storage
+		capability :778 with_transaction
+		capability :787 storage
+		capability :791 storage
+		capability :849 with_transaction
+		capability :889 storage
+		capability :950 storage
+		capability :954 storage
+		controller :540 reset_scheduler
+		controller :542 now_ms
+		controller :578 initialize_scheduler_only
+		controller :618 dialect
+		controller :645 reset_scheduler
+		controller :653 now_ms
+		controller :668 now_ms
+		controller :681 now_ms
+		controller :703 now_ms
+		controller :718 now_ms
+		controller :777 now_ms
+		controller :855 now_ms
+		controller :1015 now_ms
+		controller :1050 initialize_scheduler_only
+	recompute_executor.mbt:120-172	resolve_default_backfill_value
+		handler :149 default_generators
+	recompute_executor.mbt:175-230	apply_fact_backfill_row_in_tx
+		capability :188 storage
+		capability :204 update_relation_by_id_in_tx
+		capability :215 update_in_tx
+	recompute_executor.mbt:235-301	backfill_new_fact_property_defaults_in_tx
+		capability :244 storage
+		controller :246 now_ms
+	recompute_executor.mbt:679-731	build_old_filtered_eval_storage
+		capability :727 storage
+		capability :728 storage
+		controller :726 dialect
+	recompute_executor.mbt:735-1097	recompute_filtered_memberships_in_tx
+		capability :788 storage
+		capability :827 storage
+		capability :897 storage
+		capability :987 storage
+		capability :1011 storage
+		capability :1033 storage
+	recompute_executor.mbt:1640-1662	invalidate_async_task_table_by_name_in_tx
+		statement :1657 let res = tx.execute(sql, []) catch {
+		text :1652 DELETE FROM 
+	recompute_executor.mbt:1970-2110	validate_takeover_preserve_checks_before_phase1
+		capability :1983 driver
+		capability :2016 storage
+		capability :2030 storage
+		capability :2056 storage
+		capability :2068 storage
+	recompute_executor.mbt:2121-2413	validate_and_sync_takeover_preserve_existing_in_tx
+		capability :2149 storage
+		capability :2167 storage
+		capability :2232 storage
+		capability :2238 storage
+		capability :2255 storage
+		capability :2303 storage
+		capability :2309 storage
+		capability :2399 storage
+		capability :2407 storage
+	recompute_executor.mbt:2600-2641	write_migration_scalar_value_in_tx
+		capability :2612 change_global_value_in_tx
+	recompute_executor.mbt:2647-2724	apply_migration_computation_output_in_tx
+		capability :2658 take_recorded_events
+	recompute_executor.mbt:2901-3070	prepare_recompute_plan_metadata
+		capability :2976 storage
+		capability :2987 storage
+		capability :3003 storage
+		capability :3014 storage
+		capability :3018 storage
+		capability :3033 storage
+		capability :3037 storage
+		controller :2908 resolved_handles
+		controller :2911 build_source_map
+	recompute_executor.mbt:3072-3122	apply_async_property_row_in_tx
+		capability :3100 storage
+		capability :3111 storage
+	recompute_executor.mbt:3124-3240	apply_event_rebuild_property_row_in_tx
+		capability :3155 storage
+		capability :3180 storage
+		capability :3203 storage
+		capability :3229 storage
+	recompute_executor.mbt:3242-3395	apply_event_rebuild_properties_row_in_tx
+		capability :3385 storage
+	recompute_executor.mbt:3411-4168	run_migration_recomputations_in_tx
+		capability :3434 storage
+		capability :3437 storage
+		capability :3470 storage
+		capability :3485 storage
+		capability :3690 storage
+		capability :3696 storage
+		capability :3737 storage
+		capability :3804 storage
+		capability :3810 storage
+		capability :3873 storage
+		capability :3878 storage
+		capability :3887 storage
+		capability :3942 storage
+		capability :3959 storage
+		capability :3974 storage
+		capability :4022 storage
+		capability :4033 storage
+		capability :4043 storage
+		capability :4051 storage
+		capability :4058 storage
+		capability :4069 new
+		capability :4071 storage
+		capability :4077 rebuild_context
+		capability :4094 storage
+		capability :4113 storage
+		capability :4119 storage
+		capability :4139 storage
+		controller :4077 rebuild_context
+		handler :3676 async_completion
+		handler :3775 event_rebuild
+	recompute_executor.mbt:4592-4818	seed_scoped_sequences_in_tx
+		capability :4598 storage
+		capability :4801 set_global_value_in_tx
+	run_state.mbt:233-260	compile_run_state_table_ddl
+		text :238 CREATE TABLE IF NOT EXISTS 
+	run_state.mbt:262-283	compile_op_log_table_ddl
+		text :267 CREATE TABLE IF NOT EXISTS 
+	run_state.mbt:295-318	ensure_migration_control_tables
+		statement :299 let _ = driver.execute(compile_run_state_table_ddl(d), []) c
+		statement :310 let _ = driver.execute(alter_sql, []) catch {
+		statement :314 let _ = driver.execute(compile_op_log_table_ddl(d), []) catc
+		text :305 ALTER TABLE 
+	run_state.mbt:577-598	compile_op_log_insert_sql
+		text :578 INSERT INTO 
+	run_state.mbt:635-650	mark_migration_op_complete
+		statement :642 let _ = driver.execute(sql, [
+	run_state.mbt:653-668	mark_migration_op_complete_in_tx
+		statement :660 let _ = tx.execute(sql, [
+	run_state.mbt:726-856	begin_or_resume_migration_run
+		statement :780 let _ = driver.execute(sql, [
+		statement :833 let _ = driver.execute(sql, [
+		text :760 UPDATE 
+		text :802 INSERT INTO 
+	run_state.mbt:858-880	compile_update_phase_sql
+		text :859 UPDATE 
+	run_state.mbt:883-922	update_migration_run_phase
+		statement :913 let _ = driver.execute(compile_update_phase_sql(d), [
+	run_state.mbt:925-964	update_migration_run_phase_in_tx
+		statement :955 let _ = tx.execute(compile_update_phase_sql(d), [
+	run_state.mbt:968-1001	update_migration_run_checkpoint_in_tx
+		statement :993 let _ = tx.execute(sql, [
+		text :979 UPDATE 
+	run_state.mbt:1006-1081	finish_migration_run
+		statement :1038 let _ = driver.execute(sql, [
+		statement :1070 let _ = driver.execute(sql, [
+		text :1016 UPDATE 
+		text :1052 UPDATE 
+	set_backfill.mbt:847-1012	try_backfill_fact_property_set_sql_in_tx
+		statement :1006 let _ = tx.execute(sql, params) catch {
+		capability :854 storage
+		text :998 UPDATE 
+	set_backfill.mbt:1760-1975	try_recompute_lookup_set_sql_in_tx
+		statement :1969 let _ = tx.execute(sql, params) catch {
+		capability :1772 storage
+		capability :1962 storage
+		text :1956 UPDATE 
+	set_backfill.mbt:2013-2755	try_recompute_abelian_agg_set_sql_in_tx
+		statement :2705 let _ = tx.execute(dict_sql, dict_params) catch {
+		statement :2749 let _ = tx.execute(sql, params) catch {
+		capability :2031 storage
+		capability :2683 storage
+		capability :2698 clear_internal_state_in_tx
+		text :2628 INSERT INTO 
+		text :2738 UPDATE 
+	set_backfill.mbt:2768-3040	try_recompute_extremum_set_sql_in_tx
+		statement :3034 let _ = tx.execute(sql, params) catch {
+		capability :2786 storage
+		capability :3030 storage
+		text :3022 UPDATE 
+	state_machine_migration.mbt:29-47	write_persisted_sm_state_in_tx
+		capability :38 set_global_value_in_tx
+	state_machine_migration.mbt:49-73	resolve_remapped_sm_output_value
+		handler :60 state_values
+	state_machine_migration.mbt:87-245	apply_state_graph_mapping_in_tx
+		capability :98 storage
+	state_machine_migration.mbt:251-361	assert_persisted_states_legal_in_tx
+		capability :259 storage
+	state_machine_migration.mbt:383-475	apply_rsm_state_graph_mapping_in_tx
+		capability :398 storage
+	state_machine_migration.mbt:481-596	assert_rsm_persisted_states_legal_in_tx
+		capability :494 storage
+before_setup	setup_acceptance.mbt:1332	declarations reached 173
+	catalog.mbt:549-789	introspect_catalog_with_query
+		text :634 CREATE UNIQUE INDEX
+		text :743 CREATE UNIQUE INDEX
+build_manifest	setup_acceptance.mbt:1049	declarations reached 65
+# b6663a91: declarations of the package 612

@@ -1,0 +1,3 @@
+escape-proof.sh --target native src/storage 24fd530 'regressions (abstract JoinTable*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

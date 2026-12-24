@@ -1,0 +1,17 @@
+## C. owner sites ((iii)-4)
+3292a25:src/computations/scoped_sequence.mbt:2353:        active_owner=Some(owner),
+3292a25:src/computations/scoped_sequence.mbt:2415:        active_owner=Some(owner),
+3292a25:src/migration/recompute_executor.mbt:4093:        active_owner=Some(handle_owner),
+3292a25:src/runtime/controller.mbt:1633:      active_owner=Some(owner),
+3292a25:src/runtime/protocol.mbt:169:  priv active_owner : ComputationOwner?
+3292a25:src/runtime/protocol.mbt:198:  active_owner~ : ComputationOwner? = None,
+3292a25:src/runtime/protocol.mbt:206:    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+3292a25:src/runtime/protocol.mbt:232:    active_owner: None,
+3292a25:src/runtime/protocol.mbt:257:    active_owner: None,
+3292a25:src/runtime/protocol.mbt:270:fn ComputationContext::with_owner_scope(
+3292a25:src/runtime/protocol.mbt:276:    active_owner: owner.map(fn(o) { o.owned_copy() }),
+3292a25:src/runtime/scheduler.mbt:1702:    let handle_ctx = ctx.with_owner_scope(
+3292a25:src/runtime/scheduler.mbt:1937:      let t_ctx = ctx.with_owner_scope(
+3292a25:src/runtime/scheduler.mbt:2062:      let handle_ctx = ctx.with_owner_scope(
+count: 14
+### C1. where the async engine scopes a context's owner

@@ -443,18 +443,20 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
 
   // 1. DerivedFieldGuard blocks direct fact writes to ExternalProcess non-state `ep_note` and ScheduledTrigger `due_hits`
   let ep_note_blocked = try {
-    let _ = ctrl.create_fact(
-      "ParityAccount",
-      Map([
-        ("id", @axiom.SqlValue::Text("bad_ep_write")),
-        ("code", @axiom.SqlValue::Text("bad1")),
-        ("tier", @axiom.SqlValue::Text("std")),
-        ("denom_i", @axiom.SqlValue::Int(0L)),
-        ("denom_f", @axiom.SqlValue::Float(0.0)),
-        ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
-        ("ep_note", @axiom.SqlValue::Text("forged")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ParityAccount",
+        Map([
+          ("id", @axiom.SqlValue::Text("bad_ep_write")),
+          ("code", @axiom.SqlValue::Text("bad1")),
+          ("tier", @axiom.SqlValue::Text("std")),
+          ("denom_i", @axiom.SqlValue::Int(0L)),
+          ("denom_f", @axiom.SqlValue::Float(0.0)),
+          ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
+          ("ep_note", @axiom.SqlValue::Text("forged")),
+        ]),
+      )
     false
   } catch {
     @axiom.RuntimeError::DerivedFieldWriteForbidden(
@@ -466,18 +468,20 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
   assert_true(ep_note_blocked)
 
   let due_hits_blocked = try {
-    let _ = ctrl.create_fact(
-      "ParityAccount",
-      Map([
-        ("id", @axiom.SqlValue::Text("bad_st_write")),
-        ("code", @axiom.SqlValue::Text("bad2")),
-        ("tier", @axiom.SqlValue::Text("std")),
-        ("denom_i", @axiom.SqlValue::Int(0L)),
-        ("denom_f", @axiom.SqlValue::Float(0.0)),
-        ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
-        ("due_hits", @axiom.SqlValue::Int(99L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ParityAccount",
+        Map([
+          ("id", @axiom.SqlValue::Text("bad_st_write")),
+          ("code", @axiom.SqlValue::Text("bad2")),
+          ("tier", @axiom.SqlValue::Text("std")),
+          ("denom_i", @axiom.SqlValue::Int(0L)),
+          ("denom_f", @axiom.SqlValue::Float(0.0)),
+          ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
+          ("due_hits", @axiom.SqlValue::Int(99L)),
+        ]),
+      )
     false
   } catch {
     @axiom.RuntimeError::DerivedFieldWriteForbidden(
@@ -489,28 +493,32 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
   assert_true(due_hits_blocked)
 
   // 2. Create two valid accounts: VIP (can go negative down to -50) and standard (must stay >= 0)
-  let _ = ctrl.create_fact(
-    "ParityAccount",
-    Map([
-      ("id", @axiom.SqlValue::Text("pa_vip")),
-      ("code", @axiom.SqlValue::Text("vip-1")),
-      ("tier", @axiom.SqlValue::Text("vip")),
-      ("denom_i", @axiom.SqlValue::Int(0L)),
-      ("denom_f", @axiom.SqlValue::Float(0.0)),
-      ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "ParityAccount",
-    Map([
-      ("id", @axiom.SqlValue::Text("pa_zero")),
-      ("code", @axiom.SqlValue::Text("zero-1")),
-      ("tier", @axiom.SqlValue::Text("std")),
-      ("denom_i", @axiom.SqlValue::Int(0L)),
-      ("denom_f", @axiom.SqlValue::Float(0.0)),
-      ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ParityAccount",
+      Map([
+        ("id", @axiom.SqlValue::Text("pa_vip")),
+        ("code", @axiom.SqlValue::Text("vip-1")),
+        ("tier", @axiom.SqlValue::Text("vip")),
+        ("denom_i", @axiom.SqlValue::Int(0L)),
+        ("denom_f", @axiom.SqlValue::Float(0.0)),
+        ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ParityAccount",
+      Map([
+        ("id", @axiom.SqlValue::Text("pa_zero")),
+        ("code", @axiom.SqlValue::Text("zero-1")),
+        ("tier", @axiom.SqlValue::Text("std")),
+        ("denom_i", @axiom.SqlValue::Int(0L)),
+        ("denom_f", @axiom.SqlValue::Float(0.0)),
+        ("denom_d", @axiom.SqlValue::Decimal(v2_pr_dec("0.00"))),
+      ]),
+    )
 
   // 3. Sync RecordStateMachine: all 5 Div/Mod by zero interactions MUST fail fast with ComputationFailed
   for
@@ -816,21 +824,25 @@ async fn run_target_lookup_key_rsm_suite(
   ctrl.register_action("ReserveByWorkspace", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "OrgLedgerSummary",
-    Map([
-      ("id", @axiom.SqlValue::Text("org_1")),
-      ("org_code", @axiom.SqlValue::Text("acme")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "WorkspaceWallet",
-    Map([
-      ("id", @axiom.SqlValue::Text("wal_internal_pk_999")),
-      ("org_code", @axiom.SqlValue::Text("acme")),
-      ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "OrgLedgerSummary",
+      Map([
+        ("id", @axiom.SqlValue::Text("org_1")),
+        ("org_code", @axiom.SqlValue::Text("acme")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WorkspaceWallet",
+      Map([
+        ("id", @axiom.SqlValue::Text("wal_internal_pk_999")),
+        ("org_code", @axiom.SqlValue::Text("acme")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
+      ]),
+    )
 
   // Target solely via natural key `workspace_id = "ws_alpha"` (never passing PK `wal_internal_pk_999`)
   let _ = ctrl.dispatch(
@@ -1049,64 +1061,76 @@ async fn run_relation_rsm_sql_where_cas_suite(
   ctrl.register_action("PromoteMembership", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
-  let u = ctrl.create_fact(
-    "CasUser",
-    Map([("name", @axiom.SqlValue::Text("Ada"))]),
-  )
-  let t = ctrl.create_fact(
-    "CasTeam",
-    Map([("name", @axiom.SqlValue::Text("Core"))]),
-  )
-  let link = ctrl.create_relation(
-    "TeamMembership",
-    u.id().unwrap(),
-    t.id().unwrap(),
-    properties=Map([("invite_code", @axiom.SqlValue::Text("inv-100"))]),
-  )
+  let u = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("CasUser", Map([("name", @axiom.SqlValue::Text("Ada"))]))
+  let t = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("CasTeam", Map([("name", @axiom.SqlValue::Text("Core"))]))
+  let link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "TeamMembership",
+      u.id().unwrap(),
+      t.id().unwrap(),
+      properties=Map([("invite_code", @axiom.SqlValue::Text("inv-100"))]),
+    )
   let lid = link.id().unwrap()
 
   // 1. Direct ERStorage::compare_and_set_relation mismatch classification (StateMismatch, VersionMismatch, FenceMismatch, NotFound)
   let cas_evs : Array[@axiom.RecordMutationEvent] = []
-  let st_mis = ctrl.storage.compare_and_set_relation(
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("approved"))),
-  )
+  let st_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("approved"))),
+    )
   assert_true(st_mis is @axiom.CasUpdateOutcome::StateMismatch(..))
 
-  let ver_mis = ctrl.storage.compare_and_set_relation(
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
-    expected_version=Some(("version", @axiom.SqlValue::Int(99L))),
-  )
+  let ver_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
+      expected_version=Some(("version", @axiom.SqlValue::Int(99L))),
+    )
   assert_true(ver_mis is @axiom.CasUpdateOutcome::VersionMismatch(..))
 
-  let fnc_mis = ctrl.storage.compare_and_set_relation(
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
-    expected_version=Some(("version", @axiom.SqlValue::Int(0L))),
-    expected_fence=Some(("fence", @axiom.SqlValue::Int(77L))),
-  )
+  let fnc_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
+      expected_version=Some(("version", @axiom.SqlValue::Int(0L))),
+      expected_fence=Some(("fence", @axiom.SqlValue::Int(77L))),
+    )
   assert_true(fnc_mis is @axiom.CasUpdateOutcome::FenceMismatch(..))
 
-  let not_found = ctrl.storage.compare_and_set_relation(
-    driver,
-    "TeamMembership",
-    "missing-link-id",
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-  )
+  let not_found = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      "missing-link-id",
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+    )
   assert_eq(not_found, @axiom.CasUpdateOutcome::NotFound)
 
   // 2. FenceLost and VersionConflict via Controller::dispatch on Relation RSM
@@ -1144,7 +1168,8 @@ async fn run_relation_rsm_sql_where_cas_suite(
       ]),
     ),
   )
-  let after_app = ctrl.storage
+  let after_app = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "TeamMembership", lid)
     .unwrap()
   assert_eq(after_app.get("status"), Some(@axiom.SqlValue::Text("approved")))
@@ -1174,16 +1199,17 @@ async fn run_relation_rsm_sql_where_cas_suite(
 
   // 4. Real PostgreSQL 8-way concurrent Relation RSM CAS race: exact 1 winner, 7 StateCasMismatch
   if run_pg_concurrency {
-    let u2 = ctrl.create_fact(
-      "CasUser",
-      Map([("name", @axiom.SqlValue::Text("Grace"))]),
-    )
-    let race_link = ctrl.create_relation(
-      "TeamMembership",
-      u2.id().unwrap(),
-      t.id().unwrap(),
-      properties=Map([("invite_code", @axiom.SqlValue::Text("inv-race-8"))]),
-    )
+    let u2 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("CasUser", Map([("name", @axiom.SqlValue::Text("Grace"))]))
+    let race_link = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "TeamMembership",
+        u2.id().unwrap(),
+        t.id().unwrap(),
+        properties=Map([("invite_code", @axiom.SqlValue::Text("inv-race-8"))]),
+      )
     let rlid = race_link.id().unwrap()
     let winners : Ref[Int32] = { val: 0, }
     let conflicts : Ref[Int32] = { val: 0, }
@@ -1220,7 +1246,8 @@ async fn run_relation_rsm_sql_where_cas_suite(
     })
     assert_eq(winners.val, 1)
     assert_eq(conflicts.val, 7)
-    let final_race = ctrl.storage
+    let final_race = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(driver, "TeamMembership", rlid)
       .unwrap()
     assert_eq(final_race.get("status"), Some(@axiom.SqlValue::Text("approved")))
@@ -1431,7 +1458,7 @@ async fn run_computation_context_encapsulation_negative_suite(
             @axiom.ComputationOutput::Skip
           }
           "forbid_non_internal_dict" => {
-            ctx.set_internal_state(
+            ctx.set_owned_global_value(
               "user_namespace_key",
               @axiom.SqlValue::Text("tampered"),
             )
@@ -1439,7 +1466,11 @@ async fn run_computation_context_encapsulation_negative_suite(
           }
           "forbid_fence_escalation" => {
             let _ = ctx.advance_external_process_fence(
-              "encap_ep", hid, 42L, emitted,
+              @kernel.Cap::mint(),
+              "encap_ep",
+              hid,
+              42L,
+              emitted,
             )
             @axiom.ComputationOutput::Skip
           }
@@ -1472,7 +1503,7 @@ async fn run_computation_context_encapsulation_negative_suite(
             ]),
             emitted,
           )
-          return @axiom.ComputationOutput::Mutations(emitted)
+          return @axiom.ComputationOutput::Mutations
         }
         let _ = ctx.create_owned_entity(
           "EncapOwnedMirror",
@@ -1482,7 +1513,7 @@ async fn run_computation_context_encapsulation_negative_suite(
           ]),
           emitted,
         )
-        @axiom.ComputationOutput::Mutations(emitted)
+        @axiom.ComputationOutput::Mutations
       }),
     ),
   )
@@ -1494,20 +1525,21 @@ async fn run_computation_context_encapsulation_negative_suite(
   )
   ctrl.setup()
 
-  let seed_tgt = ctrl.create_fact(
-    "EncapTarget",
-    Map([
-      ("code", @axiom.SqlValue::Text("seed")),
-      ("note", @axiom.SqlValue::Text("original")),
-    ]),
-  )
+  let seed_tgt = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "EncapTarget",
+      Map([
+        ("code", @axiom.SqlValue::Text("seed")),
+        ("note", @axiom.SqlValue::Text("original")),
+      ]),
+    )
   seed_target_id.val = seed_tgt.id().unwrap()
 
   // Legitimate execution succeeds: Property Custom returns Value, Entity Custom writes EncapOwnedMirror
-  let ok_host = ctrl.create_fact(
-    "EncapHost",
-    Map([("mode", @axiom.SqlValue::Text("ok"))]),
-  )
+  let ok_host = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("EncapHost", Map([("mode", @axiom.SqlValue::Text("ok"))]))
   let ok_reloaded = ctrl
     .find_one(
       "EncapHost",
@@ -1530,10 +1562,9 @@ async fn run_computation_context_encapsulation_negative_suite(
   for mode in forbidden_modes {
     let mut caught = false
     try {
-      let _ = ctrl.create_fact(
-        "EncapHost",
-        Map([("mode", @axiom.SqlValue::Text(mode))]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("EncapHost", Map([("mode", @axiom.SqlValue::Text(mode))]))
     } catch {
       @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => caught = true
       other =>

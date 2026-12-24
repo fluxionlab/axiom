@@ -92,7 +92,13 @@ async fn build_fresh_oracle_controller(
           None => ()
         }
       }
-      let _ = fresh_storage.create(fresh_drv, ename, fields, evs)
+      let _ = fresh_storage.create(
+        @kernel.Cap::mint(),
+        fresh_drv,
+        ename,
+        fields,
+        evs,
+      )
     }
   }
   for rpair in join_relations {
@@ -115,6 +121,7 @@ async fn build_fresh_oracle_controller(
         }
       }
       let _ = fresh_storage.create_relation(
+        @kernel.Cap::mint(),
         fresh_drv,
         rname,
         sid,
@@ -276,6 +283,7 @@ async fn replay_raw_ops_to_oracle(
     match op {
       RawFactOp::CreateEntity(ent, fields) => {
         let _ = fresh_storage.create(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           clone_field_map(fields),
@@ -284,6 +292,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::UpdateEntity(ent, rid, patch) => {
         let _ = fresh_storage.update(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -293,6 +302,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::DeleteEntity(ent, rid) => {
         let _ = fresh_storage.delete(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -301,6 +311,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::CreateRel(rel, main_lid, sid, tid, props) => {
         let rec = fresh_storage.create_relation(
+          @kernel.Cap::mint(),
           fresh_drv,
           rel,
           sid,
@@ -318,6 +329,7 @@ async fn replay_raw_ops_to_oracle(
       RawFactOp::UpdateRel(rel, lid, patch) => {
         let mapped_lid = rel_id_map.get(rel + ":" + lid).unwrap_or(lid)
         let _ = fresh_storage.update_relation_by_id(
+          @kernel.Cap::mint(),
           fresh_drv,
           rel,
           mapped_lid,
@@ -326,7 +338,14 @@ async fn replay_raw_ops_to_oracle(
         )
       }
       RawFactOp::DeleteRel(rel, sid, tid) => {
-        let _ = fresh_storage.delete_relation(fresh_drv, rel, sid, tid, evs)
+        let _ = fresh_storage.delete_relation(
+          @kernel.Cap::mint(),
+          fresh_drv,
+          rel,
+          sid,
+          tid,
+          evs,
+        )
       }
     }
   }
@@ -711,7 +730,9 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     ent : String,
     fields : Map[String, @driver.SqlValue],
   ) -> String raise Error {
-    let rec = ctrl.create_fact(ent, clone_field_map(fields))
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(ent, clone_field_map(fields))
     let id = rec.id().unwrap()
     let rec_fields = clone_field_map(fields)
     rec_fields.set("id", @driver.SqlValue::Text(id))
@@ -723,11 +744,13 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     id : String,
     patch : Map[String, @driver.SqlValue],
   ) -> Unit raise Error {
-    let _ = ctrl.update_fact(
-      ent,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-      clone_field_map(patch),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        ent,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+        clone_field_map(patch),
+      )
     raw_ops.push(RawFactOp::UpdateEntity(ent, id, clone_field_map(patch)))
   }
   let create_rel = async fn(
@@ -735,7 +758,9 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     sid : String,
     tid : String,
   ) -> Unit raise Error {
-    let _ = ctrl.create_relation(rel, sid, tid)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(rel, sid, tid)
     raw_ops.push(RawFactOp::CreateRel(rel, "", sid, tid, Map([])))
   }
 
@@ -1960,6 +1985,19 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     name="DiffAbortTx",
     action=@core.Action::new("diff_abort_tx"),
   )
+  // One write each; op 14 of the sweep dispatches all three in one business transaction.
+  let set_link_weight = @core.Interaction::new(
+    name="DiffSetLinkWeight",
+    action=@core.Action::new("diff_set_link_weight"),
+  )
+  let set_tag_price = @core.Interaction::new(
+    name="DiffSetTagPrice",
+    action=@core.Action::new("diff_set_tag_price"),
+  )
+  let set_cust_active = @core.Interaction::new(
+    name="DiffSetCustActive",
+    action=@core.Action::new("diff_set_cust_active"),
+  )
 
   @core.Schema::new(
     entities=[
@@ -1968,7 +2006,9 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     ],
     relations~,
     dictionaries=dicts,
-    interactions=[abort_interaction],
+    interactions=[
+      abort_interaction, set_link_weight, set_tag_price, set_cust_active,
+    ],
   )
 }
 
@@ -2006,6 +2046,27 @@ async fn run_m01_agg_diff_oracle_seed(
     raise @runtime.RuntimeError::ActionFailed(
       interaction="DiffAbortTx",
       message="intentional rollback check",
+    )
+  })
+  ctrl.register_action("DiffSetLinkWeight", async fn(wctx, ictx) {
+    let _ = wctx.update_relation(
+      "DiffOrderTag",
+      ictx.payload.get("id").unwrap().as_text().unwrap(),
+      Map([("weight", ictx.payload.get("value").unwrap())]),
+    )
+  })
+  ctrl.register_action("DiffSetTagPrice", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "DiffTag",
+      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
+      Map([("price", ictx.payload.get("value").unwrap())]),
+    )
+  })
+  ctrl.register_action("DiffSetCustActive", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "DiffCust",
+      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
+      Map([("active", ictx.payload.get("value").unwrap())]),
     )
   })
   ctrl.setup()
@@ -2183,7 +2244,9 @@ async fn run_m01_agg_diff_oracle_seed(
     ent : String,
     fields : Map[String, @driver.SqlValue],
   ) -> String raise Error {
-    let rec = ctrl.create_fact(ent, clone_field_map(fields))
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(ent, clone_field_map(fields))
     let id = rec.id().unwrap()
     let rf = clone_field_map(fields)
     rf.set("id", @driver.SqlValue::Text(id))
@@ -2195,18 +2258,19 @@ async fn run_m01_agg_diff_oracle_seed(
     id : String,
     patch : Map[String, @driver.SqlValue],
   ) -> Unit raise Error {
-    let _ = ctrl.update_fact(
-      ent,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-      clone_field_map(patch),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        ent,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+        clone_field_map(patch),
+      )
     raw_ops.push(RawFactOp::UpdateEntity(ent, id, clone_field_map(patch)))
   }
   let do_delete = async fn(ent : String, id : String) -> Unit raise Error {
-    let _ = ctrl.delete_fact(
-      ent,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact(ent, @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)))
     raw_ops.push(RawFactOp::DeleteEntity(ent, id))
   }
   let do_create_rel = async fn(
@@ -2215,12 +2279,9 @@ async fn run_m01_agg_diff_oracle_seed(
     tid : String,
     props : Map[String, @driver.SqlValue],
   ) -> String raise Error {
-    let rec = ctrl.create_relation(
-      rel,
-      sid,
-      tid,
-      properties=clone_field_map(props),
-    )
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(rel, sid, tid, properties=clone_field_map(props))
     let lid = rec.id().unwrap_or("")
     raw_ops.push(
       RawFactOp::CreateRel(rel, lid, sid, tid, clone_field_map(props)),
@@ -2232,7 +2293,9 @@ async fn run_m01_agg_diff_oracle_seed(
     lid : String,
     patch : Map[String, @driver.SqlValue],
   ) -> Unit raise Error {
-    let _ = ctrl.update_relation(rel, lid, clone_field_map(patch))
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(rel, lid, clone_field_map(patch))
     raw_ops.push(RawFactOp::UpdateRel(rel, lid, clone_field_map(patch)))
   }
   let do_delete_rel = async fn(
@@ -2240,7 +2303,9 @@ async fn run_m01_agg_diff_oracle_seed(
     sid : String,
     tid : String,
   ) -> Unit raise Error {
-    let _ = ctrl.delete_relation(rel, sid, tid)
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_relation(rel, sid, tid)
     raw_ops.push(RawFactOp::DeleteRel(rel, sid, tid))
   }
 
@@ -2781,21 +2846,22 @@ async fn run_m01_agg_diff_oracle_seed(
       let _ = ctrl.run_in_business_transaction(
         @runtime.BusinessTransactionOptions::default(),
         async fn(bt) {
-          let _ = bt.update_relation(
-            "DiffOrderTag",
-            lid,
-            Map([("weight", new_w)]),
-          )
-          let _ = bt.update_fact(
-            "DiffTag",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-            Map([("price", new_p)]),
-          )
-          let _ = bt.update_fact(
-            "DiffCust",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
-            Map([("active", @driver.SqlValue::Bool(next_act))]),
-          )
+          for
+            w in [
+              ("DiffSetLinkWeight", lid, new_w),
+              ("DiffSetTagPrice", tid, new_p),
+              ("DiffSetCustActive", cid, @driver.SqlValue::Bool(next_act)),
+            ] {
+            let _ = bt.dispatch(
+              w.0,
+              @runtime.InteractionContext::new(
+                payload=Map([
+                  ("id", @driver.SqlValue::Text(w.1)),
+                  ("value", w.2),
+                ]),
+              ),
+            )
+          }
         },
       )
       cust_active.set(cid, next_act)
@@ -3175,10 +3241,12 @@ async fn run_c10_n04_2_local_json_scenario(
   }
 
   let p1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("JParent", Map([("name", @driver.SqlValue::Text("P1"))]))
     .id()
     .unwrap()
   let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "JTag",
       Map([("meta", @driver.SqlValue::Text("{\"tag\":\"std\"}"))]),
@@ -3186,6 +3254,7 @@ async fn run_c10_n04_2_local_json_scenario(
     .id()
     .unwrap()
   let i1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "JItem",
       Map([
@@ -3202,12 +3271,14 @@ async fn run_c10_n04_2_local_json_scenario(
     )
     .id()
     .unwrap()
-  let link = ctrl.create_relation(
-    "JParentTag",
-    p1,
-    t1,
-    properties=Map([("link_meta", @driver.SqlValue::Text("{\"flag\":false}"))]),
-  )
+  let link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "JParentTag",
+      p1,
+      t1,
+      properties=Map([("link_meta", @driver.SqlValue::Text("{\"flag\":false}"))]),
+    )
   let lid = link.id().unwrap()
   check_oracle("json_step1_init")
   assert_sql_val_eq(
@@ -3221,16 +3292,18 @@ async fn run_c10_n04_2_local_json_scenario(
   let inc_before = tr_g_cnt.incremental_count()
   let full_before = tr_g_cnt.full_recompute_count()
 
-  let _ = ctrl.update_fact(
-    "JItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
-    Map([
-      (
-        "meta",
-        @driver.SqlValue::Text("{\"tag\":\"vip\",\"nested\":{\"score\":20}}"),
-      ),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "JItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
+      Map([
+        (
+          "meta",
+          @driver.SqlValue::Text("{\"tag\":\"vip\",\"nested\":{\"score\":20}}"),
+        ),
+      ]),
+    )
   check_oracle("json_step2_update_item_meta_match")
   assert_sql_val_eq(
     ctrl.get_global_value("g_cnt_json"),
@@ -3247,34 +3320,42 @@ async fn run_c10_n04_2_local_json_scenario(
 
   // Unrelated field update must still Skip
   let inc_mid = tr_g_cnt.incremental_count()
-  let _ = ctrl.update_fact(
-    "JItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
-    Map([("note", @driver.SqlValue::Text("n2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "JItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
+      Map([("note", @driver.SqlValue::Text("n2"))]),
+    )
   if tr_g_cnt.incremental_count() != inc_mid {
     fail("unrelated column update should Skip local JSON aggregate")
   }
 
   // Update JTag.meta (InlineFkHost + JoinTableLink target JSON) and JParentTag.link_meta
-  let _ = ctrl.update_fact(
-    "JTag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1)),
-    Map([("meta", @driver.SqlValue::Text("{\"tag\":\"vip\"}"))]),
-  )
-  let _ = ctrl.update_relation(
-    "JParentTag",
-    lid,
-    Map([("link_meta", @driver.SqlValue::Text("{\"flag\":true}"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "JTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1)),
+      Map([("meta", @driver.SqlValue::Text("{\"tag\":\"vip\"}"))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "JParentTag",
+      lid,
+      Map([("link_meta", @driver.SqlValue::Text("{\"flag\":true}"))]),
+    )
   check_oracle("json_step3_update_tag_and_link_meta")
 
   // Update JItem.meta back to Null (3VL)
-  let _ = ctrl.update_fact(
-    "JItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
-    Map([("meta", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "JItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1)),
+      Map([("meta", @driver.SqlValue::Null)]),
+    )
   check_oracle("json_step4_update_meta_null")
 }
 
@@ -3687,15 +3768,16 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     )
   }
 
-  let _ = ctrl.create_fact(
-    "URSummary",
-    Map([("name", @driver.SqlValue::Text("Main"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("URSummary", Map([("name", @driver.SqlValue::Text("Main"))]))
   let v1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("URVendor", Map([("tier", @driver.SqlValue::Text("prime"))]))
     .id()
     .unwrap()
   let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "URCust",
       Map([
@@ -3707,6 +3789,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     .id()
     .unwrap()
   let c2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "URCust",
       Map([
@@ -3718,6 +3801,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     .id()
     .unwrap()
   let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "URTag",
       Map([
@@ -3737,6 +3821,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
   let inline_full0 = tr_inline.full_recompute_count()
 
   let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "UROrder",
       Map([
@@ -3767,27 +3852,33 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
   let m_inc0 = tr_merged.incremental_count()
   let m_full0 = tr_merged.full_recompute_count()
 
-  let l_ot = ctrl.create_relation(
-    "UROrderTag",
-    o1,
-    t1,
-    properties=Map([
-      ("weight", @driver.SqlValue::Float(3.0)),
-      ("kind", @driver.SqlValue::Text("hot")),
-    ]),
-  )
-  let _ = ctrl.create_relation(
-    "URCustLikesTag",
-    c1,
-    t1,
-    properties=Map([("score", @driver.SqlValue::Float(5.0))]),
-  )
-  let _ = ctrl.create_relation(
-    "URCustSavesTag",
-    c2,
-    t1,
-    properties=Map([("score", @driver.SqlValue::Float(7.0))]),
-  )
+  let l_ot = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "UROrderTag",
+      o1,
+      t1,
+      properties=Map([
+        ("weight", @driver.SqlValue::Float(3.0)),
+        ("kind", @driver.SqlValue::Text("hot")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "URCustLikesTag",
+      c1,
+      t1,
+      properties=Map([("score", @driver.SqlValue::Float(5.0))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "URCustSavesTag",
+      c2,
+      t1,
+      properties=Map([("score", @driver.SqlValue::Float(7.0))]),
+    )
   check_oracle("ur_step2_create_join_and_merged_links")
   assert_sql_val_eq(
     ctrl.get_global_value("g_jt_target_cnt"),
@@ -3809,55 +3900,73 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
   }
 
   // Step 3: Mutate endpoints & nested vendor & FilteredEntity membership & link properties
-  let _ = ctrl.update_fact(
-    "URVendor",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1)),
-    Map([("tier", @driver.SqlValue::Text("std"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URVendor",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1)),
+      Map([("tier", @driver.SqlValue::Text("std"))]),
+    )
   check_oracle("ur_step3a_update_nested_vendor")
-  let _ = ctrl.update_fact(
-    "URCust",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1)),
-    Map([
-      ("active", @driver.SqlValue::Bool(false)),
-      ("credit", @driver.SqlValue::Float(150.0)),
-      ("label", @driver.SqlValue::Text("silver")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URCust",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1)),
+      Map([
+        ("active", @driver.SqlValue::Bool(false)),
+        ("credit", @driver.SqlValue::Float(150.0)),
+        ("label", @driver.SqlValue::Text("silver")),
+      ]),
+    )
   check_oracle("ur_step3b_update_cust_view_and_fields")
-  let _ = ctrl.update_fact(
-    "URTag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1)),
-    Map([
-      ("label", @driver.SqlValue::Text("std")),
-      ("price", @driver.SqlValue::Float(25.0)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1)),
+      Map([
+        ("label", @driver.SqlValue::Text("std")),
+        ("price", @driver.SqlValue::Float(25.0)),
+      ]),
+    )
   check_oracle("ur_step3c_update_tag_fields")
 
   // Step 4: Exercise relation write APIs (`delete_relation` / `create_relation`) on InlineForeignKey
   // and `update_relation` on JoinTable!
-  let _ = ctrl.delete_relation("UROrderCust", o1, c1)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("UROrderCust", o1, c1)
   check_oracle("ur_step4a_delete_inline_rel")
-  let _ = ctrl.create_relation("UROrderCust", o1, c2)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UROrderCust", o1, c2)
   check_oracle("ur_step4b_create_inline_rel")
-  let _ = ctrl.update_fact(
-    "UROrder",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
-    Map([("status", @driver.SqlValue::Text("draft"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "UROrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
+      Map([("status", @driver.SqlValue::Text("draft"))]),
+    )
   check_oracle("ur_step4c_filtered_inline_rel_exit")
-  let _ = ctrl.update_relation(
-    "UROrderTag",
-    l_ot.id().unwrap(),
-    Map([("weight", @driver.SqlValue::Float(1.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "UROrderTag",
+      l_ot.id().unwrap(),
+      Map([("weight", @driver.SqlValue::Float(1.0))]),
+    )
   check_oracle("ur_step4d_filtered_jt_rel_exit")
-  let _ = ctrl.delete_relation("URCustLikesTag", c1, t1)
-  let _ = ctrl.delete_fact(
-    "UROrder",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("URCustLikesTag", c1, t1)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "UROrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
+    )
   check_oracle("ur_step4e_delete_order_and_merged_link")
 }
 

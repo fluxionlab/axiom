@@ -1,0 +1,34 @@
+## accform
+iter 1: 78 errors, rewrote 78
+iter 2: 331 errors, rewrote 161
+iter 3: 1 errors, rewrote 0
+Error: [4037]
+      ╭─[ <wt>/src/computations/scoped_sequence.mbt:2401:36 ]
+      │
+ 2401 │         storage=controller.storage(@kernel.Cap::mint()),
+      │                                    ─────┬─────  
+      │                                         ╰─────── Cannot use `@kernel`: package kernel is not imported.
+──────╯
+Failed with 0 warnings, 1 errors.
+Error: failed when checking project
+
+iter 4: 290 errors, rewrote 210
+iter 5: 0 errors; 449 sites rewritten
+moon.pkg edits: [('<wt>/src/computations/scoped_sequence.mbt', '      │                                         ╰─────── Cannot use `@kernel`: package kernel is not imported.'), ('<wt>/src/computations/scoped_sequence.mbt', 'Failed with 0 warnings, 1 errors.'), ('src/computations/moon.pkg', 'kernel moved to main import')]
+check --deny-warn after fmt: OK
+## gate_wtx
+iter 1: 161 errors, patched 36, unmatched 125
+iter 2: 87 errors, patched 26, unmatched 61
+iter 3: 142 errors, patched 43, unmatched 99
+iter 4: 54 errors, patched 11, unmatched 43
+iter 5: 22 errors, patched 7, unmatched 15
+iter 6: 0 errors; 123 call sites patched
+moon.pkg edits: ['src/driver/moon.pkg: kernel added to main import']
+check --deny-warn --target native: OK
+check --deny-warn --target js: OK
+## gate_driver
+iter 1: 8 errors, patched 8
+iter 2: 18 errors, patched 18
+iter 3: 1 errors, patched 1
+iter 5: 0 errors; 27 sites
+moon.pkg edits: ['<wt>/src/moon.pkg: kernel in main import']

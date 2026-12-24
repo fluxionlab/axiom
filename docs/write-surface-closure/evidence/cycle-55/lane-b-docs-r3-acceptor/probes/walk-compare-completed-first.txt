@@ -1,0 +1,42 @@
+===== up lines 124 123
+  only upgraded:   R Bill: desk=east id=b1 no=12
+  only upgraded:   R Bill: desk=east id=b2 no=13
+  only upgraded:   R Bill: desk=east id=b3 no=14
+  only upgraded:   R Bill: desk=east id=b4 no=15
+  only upgraded:   R Loan: desk=east fine=9 fk_reader_id=r2 id=l4 no=14 ticket=502
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=14 value_text=- value_type=int
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=15 value_text=- value_type=int
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","west"]] value_bytes=- value_float=- value_int=10 value_text=- value_type=int
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_freshness_id CREATE INDEX "idx__AsyncTask_Reader_zone_bay_freshness_id" ON "_AsyncTask_Reader_bay_zone" ("freshness_key", "id" DESC)
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_host_status CREATE INDEX "idx__AsyncTask_Reader_zone_bay_host_status" ON "_AsyncTask_Reader_bay_zone" ("host_record_id", "status")
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_status_fk CREATE INDEX "idx__AsyncTask_Reader_zone_bay_status_fk" ON "_AsyncTask_Reader_bay_zone" ("status", "freshness_key")
+  only new     :   R Bill: desk=east id=b1 no=10
+  only new     :   R Bill: desk=east id=b2 no=11
+  only new     :   R Bill: desk=east id=b3 no=12
+  only new     :   R Bill: desk=east id=b4 no=13
+  only new     :   R Loan: desk=east fine=9 fk_reader_id=r2 id=l4 no=12 ticket=502
+  only new     :   R _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=12 value_text=- value_type=int
+  only new     :   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=13 value_text=- value_type=int
+  only new     :   S index idx__AsyncTask_Reader_bay_zone_freshness_id CREATE INDEX "idx__AsyncTask_Reader_bay_zone_freshness_id" ON "_AsyncTask_Reader_bay_zone" ("freshness_key", "id" DESC)
+  only new     :   S index idx__AsyncTask_Reader_bay_zone_host_status CREATE INDEX "idx__AsyncTask_Reader_bay_zone_host_status" ON "_AsyncTask_Reader_bay_zone" ("host_record_id", "status")
+  only new     :   S index idx__AsyncTask_Reader_bay_zone_status_fk CREATE INDEX "idx__AsyncTask_Reader_bay_zone_status_fk" ON "_AsyncTask_Reader_bay_zone" ("status", "freshness_key")
+===== full lines 133 130
+  only upgraded:   R Bill: desk=east id=b1 no=12
+  only upgraded:   R Bill: desk=east id=b2 no=13
+  only upgraded:   R Bill: desk=east id=b3 no=14
+  only upgraded:   R Bill: desk=east id=b4 no=15
+  only upgraded:   R Loan: desk=east fine=9 fk_reader_id=r2 id=l4 no=14 ticket=502
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=14 value_text=- value_type=int
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=15 value_text=- value_type=int
+  only upgraded:   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","west"]] value_bytes=- value_float=- value_int=10 value_text=- value_type=int
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_freshness_id CREATE INDEX "idx__AsyncTask_Reader_zone_bay_freshness_id" ON "_AsyncTask_Reader_bay_zone" ("freshness_key", "id" DESC)
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_host_status CREATE INDEX "idx__AsyncTask_Reader_zone_bay_host_status" ON "_AsyncTask_Reader_bay_zone" ("host_record_id", "status")
+  only upgraded:   S index idx__AsyncTask_Reader_zone_bay_status_fk CREATE INDEX "idx__AsyncTask_Reader_zone_bay_status_fk" ON "_AsyncTask_Reader_bay_zone" ("status", "freshness_key")
+  only new     :   R Bill: desk=east id=b1 no=10
+  only new     :   R Bill: desk=east id=b2 no=11
+  only new     :   R Bill: desk=east id=b3 no=12
+  only new     :   R Bill: desk=east id=b4 no=13
+  only new     :   R Loan: desk=east fine=9 fk_reader_id=r2 id=l4 no=12 ticket=502
+  only new     :   R _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=12 value_text=- value_type=int
+  only new     :   R _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=13 value_text=- value_type=int
+  only new     :   S index idx__AsyncTask_Reader_bay_zone_host_status CREATE INDEX "idx__AsyncTask_Reader_bay_zone_host_status" ON "_AsyncTask_Reader_bay_zone" ("host_record_id", "status")

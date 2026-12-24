@@ -536,48 +536,58 @@ async fn verify_f3_filtered_views_reactive_cascade(
   ctrl.setup()
 
   // 2. Seed physical entities: Department -> Team -> Users & Task
-  let _ = ctrl.create_fact(
-    "Department",
-    Map([
-      ("id", @driver.SqlValue::Text("d1")),
-      ("name", @driver.SqlValue::Text("Core")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Team",
-    Map([
-      ("id", @driver.SqlValue::Text("t1")),
-      ("name", @driver.SqlValue::Text("Engine")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("department", @driver.SqlValue::Text("d1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("level", @driver.SqlValue::Int(4L)),
-      ("team", @driver.SqlValue::Text("t1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u2")),
-      ("name", @driver.SqlValue::Text("Bob")),
-      ("level", @driver.SqlValue::Int(2L)),
-      ("team", @driver.SqlValue::Text("t1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Task",
-    Map([
-      ("id", @driver.SqlValue::Text("tk1")),
-      ("title", @driver.SqlValue::Text("Ship Views")),
-      ("priority", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Department",
+      Map([
+        ("id", @driver.SqlValue::Text("d1")),
+        ("name", @driver.SqlValue::Text("Core")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("name", @driver.SqlValue::Text("Engine")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("department", @driver.SqlValue::Text("d1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("level", @driver.SqlValue::Int(4L)),
+        ("team", @driver.SqlValue::Text("t1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u2")),
+        ("name", @driver.SqlValue::Text("Bob")),
+        ("level", @driver.SqlValue::Int(2L)),
+        ("team", @driver.SqlValue::Text("t1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("id", @driver.SqlValue::Text("tk1")),
+        ("title", @driver.SqlValue::Text("Ship Views")),
+        ("priority", @driver.SqlValue::Int(1L)),
+      ]),
+    )
 
   // Initially status = "pending" and tier = "standard" -> all view counts are 0
   assert_eq(
@@ -683,21 +693,25 @@ async fn verify_f3_filtered_views_reactive_cascade(
   )
 
   // Toggle Team.active (true -> false): ActiveTeamMembersRel (InlineForeignKey FilteredRelation) drops to 0!
-  let _ = ctrl.update_fact(
-    "Team",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Team",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     ctrl.get_global_value("active_team_members_rel_count"),
     Some(@driver.SqlValue::Int(0L)),
   )
   // Restore Team.active = true
-  let _ = ctrl.update_fact(
-    "Team",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Team",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     ctrl.get_global_value("active_team_members_rel_count"),
     Some(@driver.SqlValue::Int(2L)),
@@ -732,16 +746,18 @@ async fn verify_f3_filtered_views_reactive_cascade(
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation, BusinessTransactionScope::update_relation
-  let link1 = ctrl.create_relation(
-    "Assignments",
-    "u1",
-    "tk1",
-    properties=Map([
-      ("role", @driver.SqlValue::Text("member")),
-      ("isActive", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation on its own and in a business transaction
+  let link1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Assignments",
+      "u1",
+      "tk1",
+      properties=Map([
+        ("role", @driver.SqlValue::Text("member")),
+        ("isActive", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let link1_id = link1.id().unwrap()
   assert_eq(
     ctrl.get_global_value("active_assignment_count"),
@@ -761,11 +777,13 @@ async fn verify_f3_filtered_views_reactive_cascade(
   )
 
   // 5a. Controller::update_relation: role member -> lead triggers LeadActiveAssignments entry!
-  let _ = ctrl.update_relation(
-    "Assignments",
-    link1_id,
-    Map([("role", @driver.SqlValue::Text("lead"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "Assignments",
+      link1_id,
+      Map([("role", @driver.SqlValue::Text("lead"))]),
+    )
   assert_eq(
     ctrl.get_global_value("active_assignment_count"),
     Some(@driver.SqlValue::Int(1L)),
@@ -803,14 +821,18 @@ async fn verify_f3_filtered_views_reactive_cascade(
     Some(@driver.SqlValue::Int(0L)),
   )
 
-  // 5c. BusinessTransactionScope::update_relation inside run_in_business_transaction: isActive false -> true
+  // 5c. ActionWriteContext::update_relation inside run_in_business_transaction: isActive false -> true
   let bt_res = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="reactivate_assignment"),
     async fn(scope) {
-      let _ = scope.update_relation(
-        "Assignments",
-        link1_id,
-        Map([("isActive", @driver.SqlValue::Bool(true))]),
+      let _ = scope.dispatch(
+        "toggle_assignment_active",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("link_id", @driver.SqlValue::Text(link1_id)),
+            ("is_active", @driver.SqlValue::Bool(true)),
+          ]),
+        ),
       )
       true
     },
@@ -834,11 +856,13 @@ async fn verify_f3_filtered_views_reactive_cascade(
   )
 
   // Endpoint entity mutation: lower u1.level (4 -> 1) -> LeadActiveAssignments drops 1 -> 0 while ActiveAssignments stays 1
-  let _ = ctrl.update_fact(
-    "User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
-    Map([("level", @driver.SqlValue::Int(1L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
+      Map([("level", @driver.SqlValue::Int(1L))]),
+    )
   assert_eq(
     ctrl.get_global_value("active_assignment_count"),
     Some(@driver.SqlValue::Int(1L)),
@@ -851,11 +875,13 @@ async fn verify_f3_filtered_views_reactive_cascade(
   // 6. DerivedFieldGuard fail-fast on direct FilteredEntity / FilteredRelation / derived relation property writes
   let mut guard_filtered_rel_upd = false
   try {
-    let _ = ctrl.update_relation(
-      "ActiveAssignments",
-      link1_id,
-      Map([("role", @driver.SqlValue::Text("owner"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(
+        "ActiveAssignments",
+        link1_id,
+        Map([("role", @driver.SqlValue::Text("owner"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(..) =>
       guard_filtered_rel_upd = true
@@ -865,11 +891,13 @@ async fn verify_f3_filtered_views_reactive_cascade(
 
   let mut guard_derived_rel_prop = false
   try {
-    let _ = ctrl.update_relation(
-      "Assignments",
-      link1_id,
-      Map([("computed_note", @driver.SqlValue::Text("tampered"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(
+        "Assignments",
+        link1_id,
+        Map([("computed_note", @driver.SqlValue::Text("tampered"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Assignments",
@@ -881,14 +909,16 @@ async fn verify_f3_filtered_views_reactive_cascade(
 
   let mut guard_filtered_ent_create = false
   try {
-    let _ = ctrl.create_fact(
-      "ApprovedUsers",
-      Map([
-        ("id", @driver.SqlValue::Text("u_bad")),
-        ("name", @driver.SqlValue::Text("Bad")),
-        ("level", @driver.SqlValue::Int(5L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ApprovedUsers",
+        Map([
+          ("id", @driver.SqlValue::Text("u_bad")),
+          ("name", @driver.SqlValue::Text("Bad")),
+          ("level", @driver.SqlValue::Int(5L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(..) =>
       guard_filtered_ent_create = true
@@ -1170,55 +1200,69 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
 
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "Department",
-    Map([
-      ("id", @driver.SqlValue::Text("d1")),
-      ("name", @driver.SqlValue::Text("Eng")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Department",
-    Map([
-      ("id", @driver.SqlValue::Text("d2")),
-      ("name", @driver.SqlValue::Text("Ops")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Badge",
-    Map([
-      ("id", @driver.SqlValue::Text("b1")),
-      ("code", @driver.SqlValue::Text("GOLD")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Project",
-    Map([
-      ("id", @driver.SqlValue::Text("p1")),
-      ("title", @driver.SqlValue::Text("LowPri")),
-      ("priority", @driver.SqlValue::Int(1L)),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Project",
-    Map([
-      ("id", @driver.SqlValue::Text("p2")),
-      ("title", @driver.SqlValue::Text("HighPri")),
-      ("priority", @driver.SqlValue::Int(3L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Department",
+      Map([
+        ("id", @driver.SqlValue::Text("d1")),
+        ("name", @driver.SqlValue::Text("Eng")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Department",
+      Map([
+        ("id", @driver.SqlValue::Text("d2")),
+        ("name", @driver.SqlValue::Text("Ops")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Badge",
+      Map([
+        ("id", @driver.SqlValue::Text("b1")),
+        ("code", @driver.SqlValue::Text("GOLD")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("title", @driver.SqlValue::Text("LowPri")),
+        ("priority", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("id", @driver.SqlValue::Text("p2")),
+        ("title", @driver.SqlValue::Text("HighPri")),
+        ("priority", @driver.SqlValue::Int(3L)),
+      ]),
+    )
 
   // Create u1 already linked to INACTIVE d1 (n:1) and b1 (1:1), then link to INACTIVE p1 (n:n)
-  let _ = ctrl.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("dept", @driver.SqlValue::Text("d1")),
-      ("badge", @driver.SqlValue::Text("b1")),
-    ]),
-  )
-  let _ = ctrl.create_relation("UserProjRel", "u1", "p1")
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("dept", @driver.SqlValue::Text("d1")),
+        ("badge", @driver.SqlValue::Text("b1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserProjRel", "u1", "p1")
 
   let assert_u1_counts = async fn(
     exp_dept : Int64,
@@ -1283,7 +1327,9 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
   assert_u1_counts(1L, 1L, 1L, 0L)
 
   // Link u1 <-> inactive p2 (priority=3) => counts stay (1, 1, 1, 0)
-  let _ = ctrl.create_relation("UserProjRel", "u1", "p2")
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserProjRel", "u1", "p2")
   assert_u1_counts(1L, 1L, 1L, 0L)
 
   // Activate p2 -> both JoinTableLink counts converge (1 -> 2, 0 -> 1) in a single transaction
@@ -1297,11 +1343,13 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
   assert_u1_counts(1L, 1L, 2L, 1L)
 
   // Rebind u1.dept: d1 (active) -> d2 (inactive) => active_dept_count drops 1 -> 0
-  let _ = ctrl.update_fact(
-    "User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
-    Map([("dept", @driver.SqlValue::Text("d2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
+      Map([("dept", @driver.SqlValue::Text("d2"))]),
+    )
   assert_u1_counts(0L, 1L, 2L, 1L)
 
   // Deactivate b1 => active_badge_count drops 1 -> 0
@@ -1325,7 +1373,9 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
   assert_u1_counts(0L, 0L, 1L, 0L)
 
   // Unlink u1 <-> p1 => active_proj_count drops 1 -> 0
-  let _ = ctrl.delete_relation("UserProjRel", "u1", "p1")
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("UserProjRel", "u1", "p1")
   assert_u1_counts(0L, 0L, 0L, 0L)
 }
 

@@ -1,0 +1,235 @@
+checks: require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+== group base
+entries 226 reached 332 guarded-stops 12 unguarded write declarations 13 excluded 4
+GUARDED	src/runtime/protocol.mbt:1010	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:950	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:977	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+REPORT	src/async_computations/engine.mbt:461	invalidate_unapplied_in_tx
+REPORT	src/async_computations/engine.mbt:506	insert_pending_task_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx
+REPORT	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:867	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1512	apply_computation_output
+EXCLUDED	src/migration/fault_injector.mbt:490	impl @driver.TransactionConn for FaultInjectingTxConn :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:550	impl @driver.DatabaseDriver for FaultInjectingDriver :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:565	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+== group async
+ENTRY	src/async_computations/engine.mbt:994	AsyncComputationEngine::handle_async_return	node
+entries 1 reached 288 guarded-stops 12 unguarded write declarations 13 excluded 9
+GUARDED	src/runtime/protocol.mbt:1010	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:950	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:977	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+REPORT	src/async_computations/engine.mbt:461	invalidate_unapplied_in_tx
+REPORT	src/async_computations/engine.mbt:506	insert_pending_task_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx
+REPORT	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:867	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1512	apply_computation_output
+EXCLUDED	src/async_computations/engine.mbt:639	detach_host_tasks_on_delete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/engine.mbt:947	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/external_process.mbt:908	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/outbox.mbt:1790	insert_outbox_entry_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/scheduled_trigger.mbt:568	refresh_pending_trigger_payload_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:490	impl @driver.TransactionConn for FaultInjectingTxConn :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:550	impl @driver.DatabaseDriver for FaultInjectingDriver :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:565	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+== group migration
+ENTRY	src/migration/keyset_batch.mbt:495	run_batched_short_tx_phase2	node
+ENTRY	src/migration/recompute_executor.mbt:3598	run_migration_recomputations_in_tx	node
+entries 2 reached 166 guarded-stops 9 unguarded write declarations 17 excluded 14
+GUARDED	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	require_property_owner
+REPORT	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx
+REPORT	src/migration/recompute_executor.mbt:1745	clear_computation_internal_cache_in_tx
+REPORT	src/migration/recompute_executor.mbt:2626	write_migration_scalar_value_in_tx
+REPORT	src/migration/recompute_executor.mbt:2788	apply_migration_computation_output_in_tx
+REPORT	src/migration/recompute_executor.mbt:3410	apply_event_rebuild_properties_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:3598	run_migration_recomputations_in_tx
+REPORT	src/migration/recompute_executor.mbt:4802	seed_scoped_sequences_in_tx
+REPORT	src/migration/set_backfill.mbt:1760	try_recompute_lookup_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2004	try_recompute_abelian_agg_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2719	try_recompute_extremum_set_sql_in_tx
+REPORT	src/migration/state_machine_migration.mbt:420	apply_rsm_state_graph_mapping_in_tx
+REPORT	src/migration/state_machine_migration.mbt:44	write_persisted_sm_state_in_tx
+REPORT	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state
+EXCLUDED	src/migration/ddl_executor.mbt:1638	apply_pre_recompute_constraint_cleanup_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/ddl_executor.mbt:1698	ensure_entity_identity_index_for_entity_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/ddl_executor.mbt:1729	ensure_entity_identity_indexes_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:490	impl @driver.TransactionConn for FaultInjectingTxConn :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:550	impl @driver.DatabaseDriver for FaultInjectingDriver :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:565	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/lock.mbt:391	MigrationLockGuard::heartbeat	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/recompute_executor.mbt:1636	invalidate_async_task_table_by_name_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/recompute_executor.mbt:174	apply_fact_backfill_row_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:653	mark_migration_op_complete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:925	update_migration_run_phase_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:968	update_migration_run_checkpoint_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx	evidence/cycle-45/lane-b/facts.md section 3
+== group fence
+ENTRY	src/async_computations/external_process.mbt:1057	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	node
+entries 1 reached 2 guarded-stops 0 unguarded write declarations 1 excluded 0
+REPORT	src/runtime/protocol.mbt:1042	ComputationContext::advance_external_process_fence
+== group app
+ENTRY	src/runtime/protocol.mbt:1042	ComputationContext::advance_external_process_fence	node
+ENTRY	src/runtime/protocol.mbt:1101	ComputationContext::aggregate	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state	node
+ENTRY	src/runtime/protocol.mbt:950	ComputationContext::atomic_delta_owned	node
+ENTRY	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state	node
+ENTRY	src/runtime/protocol.mbt:977	ComputationContext::compare_and_set_owned	node
+ENTRY	src/runtime/protocol.mbt:1010	ComputationContext::compare_and_set_relation_owned	node
+ENTRY	src/runtime/protocol.mbt:1089	ComputationContext::count	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	node
+ENTRY	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	node
+ENTRY	src/runtime/protocol.mbt:386	ComputationContext::dialect	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:867	ComputationContext::ensure_group_host_by_key	node
+ENTRY	src/runtime/protocol.mbt:494	ComputationContext::find_first_relation_by_fields_for_update	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:439	ComputationContext::find_one	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:1113	ComputationContext::find_page	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:425	ComputationContext::find_records	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:481	ComputationContext::find_relation_by_id	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:463	ComputationContext::find_relations	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:414	ComputationContext::get_global_value	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state	node
+ENTRY	src/runtime/protocol.mbt:145	ComputationContext::new	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:375	ComputationContext::schedule_timer	node
+ENTRY	src/runtime/protocol.mbt:400	ComputationContext::schema	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state	node
+ENTRY	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	node
+ENTRY	src/runtime/protocol.mbt:406	ComputationContext::table_map	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:277	ComputationContext::take_recorded_events	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:394	ComputationContext::tx_id	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	node
+ENTRY	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	node
+ENTRY	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	node
+entries 34 reached 49 guarded-stops 12 unguarded write declarations 9 excluded 2
+GUARDED	src/runtime/protocol.mbt:1010	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:950	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:977	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+REPORT	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx
+REPORT	src/runtime/protocol.mbt:1042	ComputationContext::advance_external_process_fence
+REPORT	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:867	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+EXCLUDED	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:565	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+== union of the groups base,async,migration,fence,app
+entries 264 reached 400 guarded-stops 12 unguarded write declarations 25 excluded 19
+GUARDED	src/runtime/protocol.mbt:1010	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:678	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:692	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:714	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:741	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:765	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:788	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:814	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:839	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:909	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:950	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:977	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+REPORT	src/async_computations/engine.mbt:461	invalidate_unapplied_in_tx
+REPORT	src/async_computations/engine.mbt:506	insert_pending_task_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:376	upsert_scheduled_trigger_in_tx
+REPORT	src/async_computations/scheduled_trigger.mbt:524	cancel_scheduled_trigger_by_key_in_tx
+REPORT	src/migration/recompute_executor.mbt:1745	clear_computation_internal_cache_in_tx
+REPORT	src/migration/recompute_executor.mbt:2626	write_migration_scalar_value_in_tx
+REPORT	src/migration/recompute_executor.mbt:2788	apply_migration_computation_output_in_tx
+REPORT	src/migration/recompute_executor.mbt:3410	apply_event_rebuild_properties_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:3598	run_migration_recomputations_in_tx
+REPORT	src/migration/recompute_executor.mbt:4802	seed_scoped_sequences_in_tx
+REPORT	src/migration/set_backfill.mbt:1760	try_recompute_lookup_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2004	try_recompute_abelian_agg_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2719	try_recompute_extremum_set_sql_in_tx
+REPORT	src/migration/state_machine_migration.mbt:420	apply_rsm_state_graph_mapping_in_tx
+REPORT	src/migration/state_machine_migration.mbt:44	write_persisted_sm_state_in_tx
+REPORT	src/runtime/protocol.mbt:1042	ComputationContext::advance_external_process_fence
+REPORT	src/runtime/protocol.mbt:610	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:623	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:637	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:659	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:867	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1512	apply_computation_output
+EXCLUDED	src/async_computations/engine.mbt:639	detach_host_tasks_on_delete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/engine.mbt:947	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/external_process.mbt:908	cancel_pending_external_process_timeouts_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/outbox.mbt:1790	insert_outbox_entry_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/async_computations/scheduled_trigger.mbt:568	refresh_pending_trigger_payload_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/ddl_executor.mbt:1638	apply_pre_recompute_constraint_cleanup_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/ddl_executor.mbt:1698	ensure_entity_identity_index_for_entity_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/ddl_executor.mbt:1729	ensure_entity_identity_indexes_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:490	impl @driver.TransactionConn for FaultInjectingTxConn :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:550	impl @driver.DatabaseDriver for FaultInjectingDriver :: query	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/fault_injector.mbt:565	impl @driver.DatabaseDriver for FaultInjectingDriver :: execute	evidence/cycle-45/lane-b/facts.md section 3
+EXCLUDED	src/migration/lock.mbt:391	MigrationLockGuard::heartbeat	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/recompute_executor.mbt:1636	invalidate_async_task_table_by_name_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/recompute_executor.mbt:174	apply_fact_backfill_row_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:653	mark_migration_op_complete_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:925	update_migration_run_phase_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/run_state.mbt:968	update_migration_run_checkpoint_in_tx	evidence/cycle-44/lane-b/facts.md section 3
+EXCLUDED	src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx	evidence/cycle-45/lane-b/facts.md section 3
+== exclusion table docs/write-surface-closure/evidence/cycle-45/lane-b/p1t/exclusion.tsv (19 rows)

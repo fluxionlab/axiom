@@ -985,14 +985,18 @@ async fn run_v2_rsm_fuzz_seed(
   ctrl.setup()
 
   // Seed 2 tenants
-  let _ = ctrl.create_fact(
-    "FuzzTenantSummary",
-    Map([("tenant", @driver.SqlValue::Text("T1"))]),
-  )
-  let _ = ctrl.create_fact(
-    "FuzzTenantSummary",
-    Map([("tenant", @driver.SqlValue::Text("T2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FuzzTenantSummary",
+      Map([("tenant", @driver.SqlValue::Text("T1"))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FuzzTenantSummary",
+      Map([("tenant", @driver.SqlValue::Text("T2"))]),
+    )
 
   // Seed 3 strict orders & 2 lenient orders (passing ONLY non-derived fact columns!)
   let strict_ids : Array[String] = []
@@ -1000,13 +1004,15 @@ async fn run_v2_rsm_fuzz_seed(
   for i = 0; i < 3; i = i + 1 {
     let t = if i % 2 == 0 { "T1" } else { "T2" }
     let init_bal = rsm_fuzz_dec("50.0000")
-    let rec = ctrl.create_fact(
-      "FuzzOrderStrict",
-      Map([
-        ("tenant", @driver.SqlValue::Text(t)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FuzzOrderStrict",
+        Map([
+          ("tenant", @driver.SqlValue::Text(t)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     let id = rec.id().unwrap()
     strict_ids.push(id)
     strict_refs.set(id, {
@@ -1029,13 +1035,15 @@ async fn run_v2_rsm_fuzz_seed(
   for i = 0; i < 2; i = i + 1 {
     let t = if i == 0 { "T1" } else { "T2" }
     let init_bal = rsm_fuzz_dec("50.0000")
-    let rec = ctrl.create_fact(
-      "FuzzOrderLenient",
-      Map([
-        ("tenant", @driver.SqlValue::Text(t)),
-        ("fence", @driver.SqlValue::Int(1L)),
-      ]),
-    )
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FuzzOrderLenient",
+        Map([
+          ("tenant", @driver.SqlValue::Text(t)),
+          ("fence", @driver.SqlValue::Int(1L)),
+        ]),
+      )
     let id = rec.id().unwrap()
     lenient_ids.push(id)
     lenient_refs.set(id, {
@@ -1114,11 +1122,13 @@ async fn run_v2_rsm_fuzz_seed(
       let oid = rng.pick(ids)
       let ro = refs.get(oid).unwrap()
       let next_fence = ro.fence + 1L
-      let _ = ctrl.update_fact(
-        ename,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-        Map([("fence", @driver.SqlValue::Int(next_fence))]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          ename,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+          Map([("fence", @driver.SqlValue::Int(next_fence))]),
+        )
       ro.fence = next_fence
       op_desc = "bump_fence(" +
         ename +

@@ -1,0 +1,53 @@
+# tree: clone of the task branch at 1ad923a + evidence/d0/slice-gated-constructor/slice.diff + evidence/d0/slice-gated-write-methods/slice.diff + evidence/d2/owner-pinning/slice3-4.diff (git apply, all clean; scratch commit c3f9839)
+# outside module outsider/app in a moon.work with the clone; sources: direct = evidence/d0/review-d0 attack_test.mbt; factory = evidence/d1/owner-binding/01-before-fix.txt; shift = evidence/d1/review-d1 toctou_test.mbt; grow = evidence/d2/owner-pinning/02 grow_test.mbt plus the second step (push onto the array target() hands out); widen = evidence/d2/owner-pinning/03 widen_test.mbt
+# A. the five attacks on the slice as committed
+## moon -C outsider test --target native -p outsider/app/direct
+Error: [4080]
+    │                         ╰─────────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+Error: [4014]
+## moon -C outsider test --target native -p outsider/app/factory
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/shift
+setup error: DerivedFieldWriteForbidden(entity="Acct", field="*")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name]
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/widen
+check failed: Unsupported("computation handle for binding 'declared_on_name' reports target 'properties:Acct.[name,note]' but the schema declares 'properties:Acct.[name]'")
+binding target inside the compiled schema after the application grows its own array: [name,note]
+Total tests: 1, passed: 1, failed: 0.
+# B. discrimination: undo one copy or the wrapper at a time (src/runtime/protocol.mbt in the clone), rerun the attack that should catch it, restore
+### m1 factory receives the declared value itself (line 1278: target.owned_copy() -> declared)
+## moon -C outsider test --target native -p outsider/app/widen
+check passed; owner kept by the kernel: properties:Acct.[name,note]
+binding target inside the compiled schema after the application grows its own array: [name,note]
+Total tests: 1, passed: 1, failed: 0.
+### m2 wrapper target() returns the pinned value itself (line 1313)
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name,note]
+Total tests: 1, passed: 1, failed: 0.
+### m3 pin the reported value without copying it (line 1284)
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name,note]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name,note]
+Total tests: 1, passed: 1, failed: 0.
+### m4 check, then return the unwrapped handle
+## moon -C outsider test --target native -p outsider/app/shift
+setup ok
+Acct rows (plain fact entity, no declaration) after setup: 1
+Total tests: 1, passed: 1, failed: 0.
+### m5 with_owner_scope keeps the caller's value (line 215); moon test --target native ./src/runtime/owner_scope_probe_wbtest.mbt
+FAILED: `"properties:Acct.[name,note]" != "properties:Acct.[name]"`
+Total tests: 1, passed: 0, failed: 1.
+### restored
+Total tests: 1, passed: 1, failed: 0.
+clone status after restore: ''

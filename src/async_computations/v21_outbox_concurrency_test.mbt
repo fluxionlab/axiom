@@ -127,22 +127,26 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
 
     ctrl.setup()
     // Verify attached OutboxEngine keeps OutboxConcJob on non-blind update path (requires old_record)
-    let _ = ctrl.create_fact(
-      "OutboxConcJob",
-      Map([
-        ("id", @driver.SqlValue::Text("j_claim")),
-        ("status", @driver.SqlValue::Text("pending")),
-        ("owner", @driver.SqlValue::Text("none")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "OutboxConcJob",
-      Map([
-        ("id", @driver.SqlValue::Text("j_del")),
-        ("status", @driver.SqlValue::Text("pending")),
-        ("owner", @driver.SqlValue::Text("none")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "OutboxConcJob",
+        Map([
+          ("id", @driver.SqlValue::Text("j_claim")),
+          ("status", @driver.SqlValue::Text("pending")),
+          ("owner", @driver.SqlValue::Text("none")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "OutboxConcJob",
+        Map([
+          ("id", @driver.SqlValue::Text("j_del")),
+          ("status", @driver.SqlValue::Text("pending")),
+          ("owner", @driver.SqlValue::Text("none")),
+        ]),
+      )
 
     // 1. Two concurrent PG READ COMMITTED workers race to claim j_claim -> strictly 1 wins, 1 outbox entry
     let rc_opts = @runtime.DispatchOptions::new(
@@ -189,7 +193,8 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
       w2.wait()
     })
     assert_eq(claimed_by, ["worker_A"])
-    let final_claim = ctrl.storage
+    let final_claim = ctrl
+      .storage(@kernel.Cap::mint())
       .find_one(
         pg_drv,
         "OutboxConcJob",
@@ -244,11 +249,13 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
     })
     assert_eq(claimed_by, ["worker_C"])
     assert_eq(deleted_counts, [0])
-    let survived = ctrl.storage.find_one(
-      pg_drv,
-      "OutboxConcJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_del")),
-    )
+    let survived = ctrl
+      .storage(@kernel.Cap::mint())
+      .find_one(
+        pg_drv,
+        "OutboxConcJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_del")),
+      )
     assert_true(survived is Some(_))
     assert_eq(
       survived.unwrap().get("owner"),

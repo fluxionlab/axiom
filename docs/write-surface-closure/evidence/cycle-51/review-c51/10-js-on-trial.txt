@@ -1,0 +1,185 @@
+## global (js, trial)
+V sqlite sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, same Value: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V sqlite sync set twice the same, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite sync set, Mutations: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async compute: set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async resolved: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V sqlite async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V postgres sync Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, same Value: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+V postgres sync set twice the same, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres sync set, Mutations: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async compute: set, Skip: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async resolved: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: set, NoOp: g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: Value only (control): g1=Some(Int(5)) g2=Some(Int(50)) g1 events Some(Int(5))
+V postgres async delivered: set, other Value: g1=Some(Int(6)) g2=Some(Int(60)) g1 events Some(Int(5)),Some(Int(6))
+Total tests: 1, passed: 1, failed: 0.
+## outputs (js, trial)
+O sqlite Transform data track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite Transform event track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite KeyedProjection, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite async, applied at once, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O sqlite async, delivered, entity: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Out'",   ), ) | rows 0
+O sqlite Transform data track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite Transform event track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite KeyedProjection, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite async, applied at once, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O sqlite async, delivered, relation: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Lk'",   ), ) | rows 0
+O postgres Transform data track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres Transform event track, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres KeyedProjection, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres async, applied at once, entity: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Out'", ) | rows 0
+O postgres async, delivered, entity: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Out'",   ), ) | rows 0
+O postgres Transform data track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres Transform event track, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres KeyedProjection, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres async, applied at once, relation: ComputationFailed(   computation="w",   message="output attempted to write unowned property 'tagged' on 'Lk'", ) | rows 0
+O postgres async, delivered, relation: Runtime(   ComputationFailed(     computation="w",     message="output attempted to write unowned property 'tagged' on 'Lk'",   ), ) | rows 0
+Total tests: 1, passed: 1, failed: 0.
+## invalidate (js, trial)
+I sqlite Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I Global target, scope of one row: tasks 1, result Runtime(   ComputationFailed(     computation="up",     message="its tasks do not belong to rows; only AsyncInvalidationScope::All applies",   ), ), left 1
+I postgres Property target (control): tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I sqlite Properties target: tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+I postgres Properties target: tasks a:pending,b:pending ; after a is computed synchronously: b:pending ; rows Some(Int(7))/Some(Null),Some(Null)/Some(Null) sum=Some(Float(7))
+Total tests: 2, passed: 2, failed: 0.
+## predicates (js, trial)
+P sqlite: callbacks ran 36 / 36 times; others saw the same: true; lines 15; mentions of tampering false
+P postgres: callbacks ran 36 / 36 times; others saw the same: true; lines 15; mentions of tampering false
+Total tests: 1, passed: 1, failed: 0.
+## owners (js, trial)
+sqlite c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite g1 merged Both.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g1r input first: compile REFUSED DuplicateDerivedOwner(
+sqlite g2 nested merged Top.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g3 view Va.p=max, base Base.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g4 overlapping views Va.p=max, Va2.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g5 disjoint views Va.p=max, Vb.p=min, row a: compile REFUSED DuplicateDerivedOwner(
+sqlite g5 disjoint views, row b: compile REFUSED DuplicateDerivedOwner(
+sqlite c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+sqlite c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+move compile REFUSED DuplicateDerivedOwner(
+postgres c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres g1 merged Both.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g1r input first: compile REFUSED DuplicateDerivedOwner(
+postgres g2 nested merged Top.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g3 view Va.p=max, base Base.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g4 overlapping views Va.p=max, Va2.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g5 disjoint views Va.p=max, Vb.p=min, row a: compile REFUSED DuplicateDerivedOwner(
+postgres g5 disjoint views, row b: compile REFUSED DuplicateDerivedOwner(
+postgres c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+postgres c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+Total tests: 2, passed: 2, failed: 0.
+## manual (js, trial)
+M sqlite create plain: accepted | ((Text("a")), (Int(1)), (Float(1)))
+M sqlite create n=41: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite create f=NaN: REFUSED ComputationFailed(   computation="sf",   message="ScopedSequence property Out.f manual value must be a finite number", ) | ((Text("a")), (Int(1)), (Float(1))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite create n=1 (already allocated): accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite update a n=900: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite update a n=null: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite update a f=NaN: REFUSED DerivedFieldWriteForbidden(entity="Out", field="f") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite upsert a n=901: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite upsert a f=NaN: REFUSED DerivedFieldWriteForbidden(entity="Out", field="f") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite upsert a without n: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M sqlite upsert new e n=50: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2))) ((Text("e")), (Int(50)), (Float(4)))
+M sqlite upsert e n=50 again: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2))) ((Text("e")), (Int(50)), (Float(4)))
+MT sqlite created: Out ((Text("auto")), (Int(1))) ((Text("given")), (Int(41))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+MT sqlite given: note only: accepted | Out ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+MT sqlite auto: note only: accepted | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+MT sqlite given: num 41 -> 42: REFUSED ComputationFailed(   computation="te",   message="output attempted to write unowned property 'n' on 'Out'", ) | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+MT sqlite auto: num none -> 7: REFUSED ComputationFailed(   computation="te",   message="output attempted to write unowned property 'n' on 'Out'", ) | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+M postgres create plain: accepted | ((Text("a")), (Int(1)), (Float(1)))
+M postgres create n=41: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres create f=NaN: REFUSED ComputationFailed(   computation="sf",   message="ScopedSequence property Out.f manual value must be a finite number", ) | ((Text("a")), (Int(1)), (Float(1))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres create n=1 (already allocated): accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+MT postgres created: Out ((Text("auto")), (Int(1))) ((Text("given")), (Int(41))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+M postgres update a n=900: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres update a n=null: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres update a f=NaN: REFUSED DerivedFieldWriteForbidden(entity="Out", field="f") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres upsert a n=901: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+MT postgres given: note only: accepted | Out ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+M postgres upsert a f=NaN: REFUSED DerivedFieldWriteForbidden(entity="Out", field="f") | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+M postgres upsert a without n: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2)))
+MT postgres auto: note only: accepted | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+M postgres upsert new e n=50: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2))) ((Text("e")), (Int(50)), (Float(4)))
+MT postgres given: num 41 -> 42: REFUSED ComputationFailed(   computation="te",   message="output attempted to write unowned property 'n' on 'Out'", ) | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+M postgres upsert e n=50 again: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2))) ((Text("e")), (Int(50)), (Float(4)))
+MT postgres auto: num none -> 7: REFUSED ComputationFailed(   computation="te",   message="output attempted to write unowned property 'n' on 'Out'", ) | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML sqlite given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite given: num 41 -> 42: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite auto: num none -> 7: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML postgres given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres given: num 41 -> 42: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres auto: num none -> 7: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+Total tests: 2, passed: 2, failed: 0.
+## keys (js, trial)
+K KP Entity, own column: compiles; every write allowed
+K KP Entity, inline fk of a relation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.peer' is not one this computation may write", )
+K KP Entity, relation property without column here: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Peer.outs' is not one this computation may write", )
+K KP Entity, column of another computation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.tagged' is not one this computation may write", )
+K KP Entity, fence of a process: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.fence' is not one this computation may write", )
+K KP Entity, sequence with manual values: compiles; every write allowed
+K KP Entity, sequence without manual values: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.no' is not one this computation may write", )
+K KP Relation, own column: compiles; every write allowed
+K KP Relation, endpoint: compiles; every write allowed
+K KP Relation, column of another computation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'R2.w' is not one this computation may write", )
+K host key, own column: compiles; every write allowed
+K host key, inline fk of a plain relation: compiles; every write allowed
+K host key, inline fk of a computed relation: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.peer' is not one this computation may write", )
+K host key, column of another computation: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.tagged' is not one this computation may write", )
+K host key, fence of a process: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.fence' is not one this computation may write", )
+K host key, sequence with manual values: compiles; every write allowed
+Total tests: 1, passed: 1, failed: 0.
+## w (js, trial)
+W sqlite set 1, Skip: events Some(Int(1))
+W sqlite set 1, Value 1: events Some(Int(1))
+W postgres set 1, Skip: events Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
+## by id, view and merged keys, migration owner (js, trial)
+MR sqlite create: accepted | (Some(Int(1)), Some(Null))
+MR sqlite by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR sqlite by id n=900: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR sqlite by id n=null: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR postgres create: accepted | (Some(Int(1)), Some(Null))
+MR postgres by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR postgres by id n=900: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR postgres by id n=null: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+Total tests: 3, passed: 3, failed: 0.
+X KP on base, relation on base: compile REFUSED InvalidComputation( owner="kp", detail="column 'Out.peer' is not one this computation may write", )
+X KP on view, relation on base: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on view, relation on view: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on base, relation on view: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="Out", ref_kind="Property", ref_name="Out.peer", )
+X host on view, plain relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on base: compile REFUSED InvalidComputation( owner="cnt", detail="column 'Out.peer' is not one this computation may write", )
+X host on view, computed relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on view, computed relation on view: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on view: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="Out.n", ref_kind="Property", ref_name="Out.peer", )
+X KP on input, relation on input: compile REFUSED InvalidComputation( owner="kp", detail="column 'In1.peer' is not one this computation may write", )
+X KP on input, relation on merged: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="In1", ref_kind="Property", ref_name="In1.peer", )
+X KP on merged, relation on input: compile REFUSED DuplicateDerivedOwner( target="entity:Both", first_owner="merged_entity:Both", second_owner="binding(m):kp", )
+X host on input, plain relation on input: compiles; every write allowed
+X host on input, computed relation on input: compile REFUSED InvalidComputation( owner="cnt", detail="column 'In1.peer' is not one this computation may write", )
+X host on input, computed relation on merged: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="In1.n", ref_kind="Property", ref_name="In1.peer", )
+X host on merged, computed relation on input: compile REFUSED InvalidComputation( owner="Both.n", detail="auto_create_host target 'Both' must be a concrete non-derived Entity", )
+Total tests: 1, passed: 1, failed: 0.
+Y sqlite Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime( ComputationFailed( computation="w", message="output attempted to write unowned property 'tagged' on 'Out'", ), ) | (Some(Text("c1")), Some(Null))
+Y postgres Transform: (Some(Text("c1")), Some(Null)) -> raised Runtime( ComputationFailed( computation="w", message="output attempted to write unowned property 'tagged' on 'Out'", ), ) | (Some(Text("c1")), Some(Null))
+Y sqlite KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y postgres KeyedProjection: (Some(Text("c1")), Some(Null)) -> raised UnrebuildableComputation( data_context="entity:Out", computation_id="w", reason="entity/relation computed output 'entity:Out' requires a data-based Transform or an approved event-rebuild-handler", ) | (Some(Text("c1")), Some(Null))
+Y sqlite RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Y postgres RecordPatch of a Property target: (Some(Null), Some(Null)) -> accepted | (Some(Text("c2")), Some(Text("forged")))
+Total tests: 1, passed: 1, failed: 0.

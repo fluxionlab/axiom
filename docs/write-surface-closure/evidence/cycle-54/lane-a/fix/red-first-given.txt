@@ -1,0 +1,97 @@
+# bash scripts/escape-proof.sh --target <target> <pkg> 39cf46a <filter>, with the test files of the commit 0145ea2 (the outcome of an external process: of a71651b); lines of the run cut at 400 characters
+native src columns?and?rows?an?action*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:176 ("columns and rows an action adds after handing them over are not written") failed: src/given_values_changed_later_test.mbt:270:3-270:50@fluxionlab/axiom FAILED: `"create_fact: sqlite: a/- b/- given/- | a/- b/-; postgres: a/- b/- later/later | a/- b/-\ncreate_facts_batch: sqlite: a/- b/- given/- | a/- b/-; postgres: a/- b/- later/late
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src a?condition?an?action*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:371 ("a condition an action changes after handing it over finds what it found as given") failed: src/given_values_changed_later_test.mbt:406:3-406:50@fluxionlab/axiom FAILED: `"update_fact, In: a/- b/- | a/- b/-\nupdate_fact, NotIn: a/- b/- | a/- b/-\nupdate_fact, And, left: a/- b/- | a/- b/-\nupdate_fact, And, right: a/- b/- | a/- b/-\nu
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src a?condition?a?computation*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:412 ("a condition a computation changes after handing it over finds what it found as given") failed: src/given_values_changed_later_test.mbt:463:3-463:57@fluxionlab/axiom FAILED: `"a/-/- b/-/-\na/-/- b/-/-" != "b/-/- a/found/-\nb/-/-"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src an?outcome?of?an?external*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:591 ("an outcome of an external process changed after it was handed over is settled as given") failed: src/given_values_changed_later_test.mbt:606:3-606:50@fluxionlab/axiom FAILED: `"worker true, completed true: sqlite: later/later/[{\"later\":\"later\",\"v\":{\"w\":\"later\"}},\"later\"], told later true; postgres: later/later/[{\"v\":{\
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src what?an?after_dispatch*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:610 ("what an after_dispatch handler hands over is not changed by the next one") failed: src/given_values_changed_later_test.mbt:660:3-663:4@fluxionlab/axiom FAILED: `"List: {\"object\":{\"v\":\"later\"},\"array\":[\"given\",\"later\"]}\nAct: {\"object\":{\"v\":\"later\"},\"array\":[\"given\",\"later\"]} kept {\"object\":{\"v\":\"later\"}
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src a?sequence?changed*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:683 ("a sequence changed after it was compared with the declared one numbers as declared") failed: src/given_values_changed_later_test.mbt:750:3-750:41@fluxionlab/axiom FAILED: `"1\n1" != "42\n42"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src a?secret?taken*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:754 ("a secret taken from the list after a failure was reported is not stored") failed: src/given_values_changed_later_test.mbt:775:3-775:51@fluxionlab/axiom FAILED: `"reported true, secret true" != "reported true, secret false"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src/migration a?diff?changed*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:503 ("a diff changed while it is validated is validated as it was given") failed: src/migration/given_values_changed_later_wbtest.mbt:517:16-517:43@fluxionlab/axiom FAILED: InvalidApprovedDiff(message="Migration approved_diff diff_hash mismatch (expected 1620cf06b2e9dc4f84a78442520ad788d685cc8a16e1fde56babc45c84e2610c, got 002
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src/migration a?migration?records*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:529 ("a migration records the hash of the diff that was approved") failed: src/migration/given_values_changed_later_wbtest.mbt:569:3-569:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: returned false, kept false, approved/approved/approved/approved approved/approved/approved/approved\nPostgres, batch None: returned false, ke
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src/migration a?deletion?added?to?the?approved?ones?while*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:574 ("a deletion added to the approved ones while the migration starts is refused") failed: src/migration/given_values_changed_later_wbtest.mbt:613:3-613:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, left a\nPostgres, batch None: migrated, left a\nSqlite, batch Some(1): migrated, left a\nPostgres, batch Some(1): 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src/migration a?migration?runs*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:640 ("a migration runs the handlers it was given") failed: src/migration/given_values_changed_later_wbtest.mbt:675:3-675:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: later/later/later/later later/later/later/later\nPostgres, batch None: later/later/later/later later/later/later/later\nSqlite, batch Some(1): later/later/la
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+native src/migration a?manifest?changed*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:680 ("a manifest changed while it is saved is stored with the content of its hash") failed: src/migration/given_values_changed_later_wbtest.mbt:691:5-693:7@fluxionlab/axiom FAILED: `[] != ["t1", "told", "answer", "Row.phase"]`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src columns?and?rows?an?action*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:176 ("columns and rows an action adds after handing them over are not written") failed: src/given_values_changed_later_test.mbt:270:3-270:50@fluxionlab/axiom FAILED: `"create_fact: sqlite: a/- b/- given/- | a/- b/-; postgres: a/- b/- later/later | a/- b/-\ncreate_facts_batch: sqlite: a/- b/- given/- | a/- b/-; postgres: a/- b/- later/late
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src a?condition?an?action*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:371 ("a condition an action changes after handing it over finds what it found as given") failed: src/given_values_changed_later_test.mbt:406:3-406:50@fluxionlab/axiom FAILED: `"update_fact, In: a/- b/- | a/- b/-\nupdate_fact, NotIn: a/- b/- | a/- b/-\nupdate_fact, And, left: a/- b/- | a/- b/-\nupdate_fact, And, right: a/- b/- | a/- b/-\nu
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src a?condition?a?computation*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:412 ("a condition a computation changes after handing it over finds what it found as given") failed: src/given_values_changed_later_test.mbt:463:3-463:57@fluxionlab/axiom FAILED: `"a/-/- b/-/-\na/-/- b/-/-" != "b/-/- a/found/-\nb/-/-"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src an?outcome?of?an?external*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:591 ("an outcome of an external process changed after it was handed over is settled as given") failed: src/given_values_changed_later_test.mbt:606:3-606:50@fluxionlab/axiom FAILED: `"worker true, completed true: sqlite: later/later/[{\"later\":\"later\",\"v\":{\"w\":\"later\"}},\"later\"], told later true; postgres: later/later/[{\"v\":{\
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src what?an?after_dispatch*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:610 ("what an after_dispatch handler hands over is not changed by the next one") failed: src/given_values_changed_later_test.mbt:660:3-663:4@fluxionlab/axiom FAILED: `"List: {\"object\":{\"v\":\"later\"},\"array\":[\"given\",\"later\"]}\nAct: {\"object\":{\"v\":\"later\"},\"array\":[\"given\",\"later\"]} kept {\"object\":{\"v\":\"later\"}
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src a?sequence?changed*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:683 ("a sequence changed after it was compared with the declared one numbers as declared") failed: src/given_values_changed_later_test.mbt:750:3-750:41@fluxionlab/axiom FAILED: `"1\n1" != "42\n42"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src a?secret?taken*
+[fluxionlab/axiom] test given_values_changed_later_test.mbt:754 ("a secret taken from the list after a failure was reported is not stored") failed: src/given_values_changed_later_test.mbt:775:3-775:51@fluxionlab/axiom FAILED: `"reported true, secret true" != "reported true, secret false"`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src/migration a?diff?changed*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:503 ("a diff changed while it is validated is validated as it was given") failed: src/migration/given_values_changed_later_wbtest.mbt:517:16-517:43@fluxionlab/axiom FAILED: InvalidApprovedDiff(message="Migration approved_diff diff_hash mismatch (expected 1620cf06b2e9dc4f84a78442520ad788d685cc8a16e1fde56babc45c84e2610c, got 002
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src/migration a?migration?records*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:529 ("a migration records the hash of the diff that was approved") failed: src/migration/given_values_changed_later_wbtest.mbt:569:3-569:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: returned false, kept false, approved/approved/approved/approved approved/approved/approved/approved\nPostgres, batch None: returned false, ke
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src/migration a?deletion?added?to?the?approved?ones?while*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:574 ("a deletion added to the approved ones while the migration starts is refused") failed: src/migration/given_values_changed_later_wbtest.mbt:613:3-613:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: migrated, left a\nPostgres, batch None: migrated, left a\nSqlite, batch Some(1): migrated, left a\nPostgres, batch Some(1): 
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src/migration a?migration?runs*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:640 ("a migration runs the handlers it was given") failed: src/migration/given_values_changed_later_wbtest.mbt:675:3-675:34@fluxionlab/axiom FAILED: `"Sqlite, batch None: later/later/later/later later/later/later/later\nPostgres, batch None: later/later/later/later later/later/later/later\nSqlite, batch Some(1): later/later/la
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+js src/migration a?manifest?changed*
+[fluxionlab/axiom] test migration/given_values_changed_later_wbtest.mbt:680 ("a manifest changed while it is saved is stored with the content of its hash") failed: src/migration/given_values_changed_later_wbtest.mbt:691:5-693:7@fluxionlab/axiom FAILED: `[] != ["t1", "told", "answer", "Row.phase"]`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

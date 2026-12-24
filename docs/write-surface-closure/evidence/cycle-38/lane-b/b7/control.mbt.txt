@@ -1,0 +1,45 @@
+
+///|
+/// B (7) control: a public function without a capability parameter that mints and forwards the caller's entity and
+/// values to a gated symbol. The trace-up command must report it.
+pub async fn ERStorage::b7_control_forward(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Record raise StorageError {
+  self.create(@kernel.Cap::mint(), driver, entity, values, [])
+}
+
+///|
+/// B (7) control: the same through a private helper. The command must climb to `b7_control_via_helper`.
+async fn b7_control_private_helper(
+  storage : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Record raise StorageError {
+  storage.create(@kernel.Cap::mint(), driver, entity, values, [])
+}
+
+///|
+pub async fn ERStorage::b7_control_via_helper(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Record raise StorageError {
+  b7_control_private_helper(self, driver, entity, values)
+}
+
+///|
+/// B (7) control: a function with a capability parameter. The climb stops here; the command must not report it.
+pub async fn ERStorage::b7_control_gated(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Record raise StorageError {
+  self.create(@kernel.Cap::mint(), driver, entity, values, [])
+}

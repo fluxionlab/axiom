@@ -1,0 +1,8 @@
+## HEAD 3099f02 + 05-reverse.py only (cycle-25 rule)
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+identical: 58; differ: 2; new: 1
+## the two M-01 files: trial tree after the three ordered rules vs HEAD after 05-reverse.py
+byte-identical src/pg_retention_and_atomic_test.mbt
+byte-identical src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt

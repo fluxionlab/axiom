@@ -1,0 +1,85 @@
+# outsider-own.py (own attacks on the 12 symbols; first run from a scratch copy named acc_outsider.py, which differed only by an unused constant and the usage line). Rerun of the committed copy on 6d24f13 native after the edit: output identical. Workspace dirs under the acceptor scratch subdirectory.
+
+######## out-step-native-attack
+# rev 6d24f13, target native
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [5]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle]) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError,
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [5]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle], @fluxionlab/axiom/core.Schema) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxion
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [7]
+    | This function has type async (@fluxionlab/axiom/runtime.Scheduler, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.ERStorage, &@fluxionlab/axiom/driver.TransactionConn, Int64, Array[@
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [7]
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [7]
+    | This function has type async (@fluxionlab/axiom/runtime.Scheduler, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.ERStorage, &@fluxionlab/axiom/driver.TransactionConn, Int64, Array[&
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [7]
+    | This function has type async (@fluxionlab/axiom/runtime.Scheduler, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.ERStorage, &@fluxionlab/axiom/driver.TransactionConn, Int64, Array[&
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4080'] lines [4]
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [5]
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [5]
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [5]
+    | This function has type async (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, Array[@fluxionlab/axiom/storage.RecordMutationEven
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [5]
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+    codes ['4014', '4018', '4080'] lines [5]
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 13/13 as expected
+
+######## out-step-native-control
+# rev 6d24f13, target native
+=== sched-new-own-handle [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-new_with_schema [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 12/12 as expected
+
+######## out-base-native-attack
+# rev 777da16, target native
+=== sched-new-own-handle (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== sched-new_with_schema (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== sched-initialize_all (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=0 errors attacker=0 elsewhere=0 -> FAIL
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 1/13 as expected
+
+######## out-step-js-attack
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 13/13 as expected

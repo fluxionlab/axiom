@@ -1,0 +1,45 @@
+// Probes of the lane B worker: a transaction the application ends by a statement of its own, and
+// two statements at once on one transaction. In src/driver of a clone.
+
+///|
+async fn yy_try(f : async () -> Unit) -> String {
+  try {
+    f()
+    "ok"
+  } catch {
+    err => "error " + err.to_string()
+  }
+}
+
+///|
+async fn yy_probe(db : &@driver.DatabaseDriver, on : String) -> Unit {
+  let _ = db.execute("CREATE TABLE yy (id INTEGER PRIMARY KEY)", [])
+  let tx = db.begin_transaction(ReadCommitted)
+  let _ = tx.execute("INSERT INTO yy VALUES (1)", [])
+  let ended = yy_try(async fn() { let _ = tx.execute("ROLLBACK", []) })
+  let commit = yy_try(async fn() { db.commit(tx) })
+  println("YY1 \{on}: the application's own ROLLBACK \{ended}; commit \{commit}; rows \{db.query("SELECT id FROM yy", []).length()}")
+}
+
+///|
+async test "yy1: the application ends the transaction by a statement of its own" {
+  yy_probe(@driver.SqliteDriver::open_memory(), "SQLite")
+  @driver.with_isolated_pg_db("yy1", async fn(pg) { yy_probe(pg, "PostgreSQL") })
+}
+
+///|
+async test "yy2: two statements at once on one transaction (PostgreSQL)" {
+  @driver.with_isolated_pg_db("yy2", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    let tx = db.begin_transaction(ReadCommitted)
+    let got : Array[String] = []
+    @async.with_task_group(fn(group) {
+      for _ in 0..<2 {
+        group.spawn_bg(async fn() {
+          got.push(yy_try(async fn() { let _ = tx.query("SELECT pg_sleep(0.05)", []) }))
+        })
+      }
+    })
+    println("YY2 PostgreSQL: \{got.join("; ")}; commit \{yy_try(async fn() { db.commit(tx) })}")
+  })
+}

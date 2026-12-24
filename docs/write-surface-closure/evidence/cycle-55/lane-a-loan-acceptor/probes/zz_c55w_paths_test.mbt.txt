@@ -1,0 +1,772 @@
+// Acceptance probe, cycle 55 lane A, group 1: every path that asks a computation, one place at a
+// time. (A) the context kept from the callback is used at the end of the transaction and after it;
+// (B) an operation is still running when the callback returns.
+
+///|
+priv struct ZwKeep {
+  db : CckDriver
+  kept : Array[(String, @runtime.ComputationContext, Ref[Bool])]
+  got : Map[String, Array[String]]
+  mut leave : (String, @async.TaskGroup)?
+  mut left : Bool
+  mut on : Bool
+  /// What the computation does with an error of `schedule_timer`, and whether it does several
+  /// things at a time.
+  mode : String
+  /// The changes of `Watch.seen` the hook after the propagation was told of.
+  told : Array[String]
+}
+
+///|
+async fn zw_use(place : String, ctx : @runtime.ComputationContext) -> String noraise {
+  let says = []
+  let uses : Array[(String, async () -> Unit)] = [
+    ("read", async fn() { let _ = ctx.find_records("Watch") }),
+    (
+      "write",
+      async fn() {
+        ctx.update_owned_property("Watch", "w", "seen", akc_text("leak"), [])
+      },
+    ),
+    (
+      "timer",
+      async fn() { ctx.schedule_timer(host_id=Some("w"), due_at_ms=77L) },
+    ),
+  ]
+  for u in uses {
+    let r = try {
+      (u.1)()
+      "USED"
+    } catch {
+      @runtime.RuntimeError::Driver(
+        @driver.DriverError::TransactionCapability(m),
+      ) => if m.contains("is closed: the ") { "closed" } else { m }
+      e => @debug.to_string(e)
+    }
+    if r != "closed" {
+      says.push("\{place}/\{u.0}: \{r}")
+    }
+  }
+  if says.is_empty() { "closed" } else { says.join("; ") }
+}
+
+///|
+async fn ZwKeep::use_kept(self : ZwKeep, at : String) -> Unit noraise {
+  for k in self.kept.copy() {
+    if k.2.val {
+      let r = zw_use(k.0, k.1)
+      let list = self.got.get(k.0).unwrap_or([])
+      if !list.contains("\{at} \{r}") {
+        list.push("\{at} \{r}")
+      }
+      self.got[k.0] = list
+    }
+  }
+}
+
+///|
+async fn ZwKeep::given(
+  self : ZwKeep,
+  place : String,
+  ctx : @runtime.ComputationContext,
+) -> Unit raise @runtime.RuntimeError {
+  guard self.on else { return }
+  if self.leave is Some((at, group)) {
+    if at == place && !self.left {
+      self.left = true
+      self.db.slow.armed = true
+      self.db.slow.waiting = false
+      group.spawn_bg(async fn() {
+        (async fn() raise {
+          if place == "compute" || self.mode != "" {
+            ctx.update_owned_property("Watch", "w", "seen", akc_text("late"), [])
+          } else {
+            let _ = ctx.find_one("Watch", Eq("name", akc_text("late")))
+          }
+        })() catch { _ => () }
+      })
+      while !self.db.slow.waiting {
+        @async.sleep(2) catch { _ => break }
+      }
+      // How the hook ends that has left an operation running.
+      if self.mode.has_suffix("hook fails") {
+        raise @runtime.RuntimeError::Unsupported("the hook fails")
+      }
+      if self.mode.has_suffix("hook cancelled") {
+        @async.sleep(5_000) catch {
+          _ => raise @runtime.RuntimeError::Unsupported("the hook is cancelled")
+        }
+      }
+    }
+  } else {
+    let ended = Ref(false)
+    self.kept.push((place, ctx, ended))
+    defer {
+      ended.val = true
+    }
+    let _ = ctx.find_records("Watch")
+  }
+}
+
+///|
+priv struct ZwHandle {
+  id_ : String
+  target_ : @runtime.ComputationTarget
+  keep : ZwKeep
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn id(self) { self.id_ }
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn target(self) { self.target_ }
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn kind(_self) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn data_dep_sources(_self) {
+  ["Job", "LaterTasks", "Evt", @runtime.clock_tick_event_record_name]
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn event_dep_sources(_self) { [] }
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn plan_incremental(_self, _e) {
+  Incremental([], false)
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  _e,
+) {
+  self.keep.given("resolve", ctx)
+  ["w"]
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn compute_full(self, ctx, _h) {
+  self.keep.given("full", ctx)
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn compute_incremental(
+  self,
+  ctx,
+  event,
+  _h,
+  _l,
+) {
+  self.keep.given("compute", ctx)
+  match self.keep.mode {
+    "" => ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+    "together" => {
+      let counts = []
+      @async.with_task_group(async fn(group) {
+        for i in 0..<4 {
+          group.spawn_bg(async fn() {
+            ctx.update_owned_property("Watch", "w", "seen", akc_text("t\{i}"), [])
+            counts.push(ctx.count("Watch"))
+          })
+        }
+        group.spawn_bg(async fn() {
+          ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+        })
+      }) catch {
+        e => raise @runtime.RuntimeError::Unsupported(e.to_string())
+      }
+      self.keep.told.push("together \{counts.length()}")
+    }
+    mode => {
+      (async fn() raise {
+        if mode.has_suffix("hook cancelled") {
+          let done = @async.with_timeout_opt(60, async fn() {
+            ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+          })
+          if done is None {
+            self.keep.told.push("caught")
+          }
+        } else {
+          ctx.schedule_timer(host_id=Some("w"), due_at_ms=5_000L)
+        }
+      })() catch {
+        _ => self.keep.told.push("caught")
+      }
+      if mode.has_prefix("caught, waits") {
+        @async.sleep(250) catch {
+          _ => ()
+        }
+      }
+      return Skip
+    }
+  }
+  Value(akc_text("saw " + event.record_name))
+}
+
+///|
+impl @runtime.ComputationHandle for ZwHandle with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _h,
+  _c,
+) {
+  Skip
+}
+
+///|
+priv struct ZwHook {
+  keep : ZwKeep
+}
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn after_propagation_before_finalize(
+  self,
+  ctx,
+  events,
+) {
+  if self.keep.mode != "" {
+    for e in events {
+      if e.record_name == "Watch" {
+        self.keep.told.push(
+          "told \{css_event_text(e, "seen")}",
+        )
+      }
+    }
+  }
+  self.keep.given("phase1", ctx)
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn after_commit(_self, _id, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn on_async_scheduled(
+  self,
+  ctx,
+  _id,
+  _t,
+  _h,
+  _p,
+) {
+  self.keep.given("scheduled", ctx)
+}
+
+///|
+impl @runtime.RuntimeHook for ZwHook with fn on_schedule_timer(
+  self,
+  _tx,
+  ctx,
+  _r,
+) {
+  self.keep.given("timer", ctx)
+}
+
+///|
+fn zw_schema(cap : Bool) -> @core.Schema raise @core.SchemaError {
+  let text = (n : String) => @core.Property::string(n, nullable=true)
+  let ttl = @core.RetentionTtl::new(
+    timestamp_property="created_ms",
+    max_age_ms=1_000L,
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zw",
+      entities=[
+        @core.Entity::new(
+          "Job",
+          properties=[
+            text("status"),
+            text("ended"),
+            text("expired"),
+            text("mark"),
+            text("note"),
+            @core.Property::string(
+              "mail",
+              nullable=true,
+              sensitivity=Pii(subject_kind="Watch", subject_key_path="note"),
+            ),
+            @core.Property::int("due_at", nullable=true),
+            @core.Property::int("created_ms", nullable=true),
+            @core.Property::int(
+              "attempt_fence",
+              default_value=Some(
+                @core.DefaultValueSpec::Literal(Json::number(0.0)),
+              ),
+            ),
+          ],
+          retention=Some(
+            if cap {
+              Cap(
+                partition_by=[],
+                retain_latest=1,
+                order_by=["created_ms"],
+                ttl=None,
+              )
+            } else {
+              Ttl(partition_by=[], ttl~)
+            },
+          ),
+        ),
+        @core.Entity::new("Evt", properties=[text("record_id"), text("kind")]),
+        @core.Entity::new("Src", properties=[text("name")]),
+        @core.Entity::new("Watch", properties=[
+          text("name"),
+          text("seen"),
+          text("later"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Expire",
+          action=@core.Action::new("Expire", kind=Create),
+        ),
+      ],
+      event_sources=[@core.EventSource::new("Es", "Evt")],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="patch",
+          host_entity="Job",
+          due_at_property="due_at",
+          match_exp=Some(
+            @core.BoolExp::atom("status", Eq(Json::string("patch"))),
+          ),
+          on_due_patches=[
+            @core.FieldPatchSpec::new(
+              property="expired",
+              expr=Literal(Json::string("expired")),
+            ),
+          ],
+        ),
+        @core.ScheduledTriggerSpec::new(
+          name="inter",
+          host_entity="Job",
+          due_at_property="due_at",
+          match_exp=Some(
+            @core.BoolExp::atom("status", Eq(Json::string("inter"))),
+          ),
+          target_interaction=Some("Expire"),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="ep",
+          host_entity="Job",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.t",
+          trigger_match=Some(
+            @core.BoolExp::atom("status", Eq(Json::string("running"))),
+          ),
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="ended",
+              expr=Literal(Json::string("completed")),
+            ),
+          ],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("seen"),
+          target=Property(record="Watch", property="seen"),
+          spec=Custom(@core.CustomComputationSpec::new(name="seen")),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("later"),
+          target=Property(record="Watch", property="later"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="later",
+              async_config=Some(
+                @core.AsyncConfig::new(task_record_name="LaterTasks"),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+let zw_paths : Array[String] = [
+  "dispatch", "event source", "settle", "due patch", "due interaction", "due tick",
+  "cleanup", "retention ttl", "retention cap", "erase", "recompute", "propagate",
+]
+
+///|
+/// The places a path is known to reach.
+fn zw_places(path : String) -> Array[String] {
+  match path {
+    "recompute" => ["resolve", "compute", "timer"]
+    "cleanup" | "retention ttl" | "retention cap" | "propagate" =>
+      ["resolve", "compute", "timer"]
+    _ => ["resolve", "compute", "timer", "phase1"]
+  }
+}
+
+///|
+async fn zw_state(
+  db : &@driver.DatabaseDriver,
+  ctrl : @runtime.Controller,
+) -> String {
+  let jobs = ctrl
+    .find_records("Job")
+    .map(r => {
+      let f = (n : String) => @debug.to_string(r.get(n).unwrap_or(Null))
+      "\{r.id().unwrap()} \{f("status")} \{f("ended")} \{f("expired")} \{f("mark")} \{f("mail")}"
+    })
+  jobs.sort()
+  let evts = ctrl.find_records("Evt").length()
+  let seen = ctrl.find_records("Watch").map(r => @debug.to_string(r.get("seen")))
+  let tasks = db.query("SELECT 1 FROM \"LaterTasks\"", []).length()
+  let timers = db
+    .query(
+      "SELECT \"trigger_key\", \"due_at_ms\" FROM \"_ScheduledTrigger_\" WHERE \"status\" = 'pending' AND \"trigger_key\" LIKE '%seen%'",
+      [],
+    )
+    .map(r => @debug.to_string(r.get("due_at_ms")))
+  "jobs \{jobs}; evts \{evts}; seen \{seen}; tasks \{tasks}; own timers \{timers}"
+}
+
+///|
+async fn zw_run(
+  inner : &@driver.DatabaseDriver,
+  path : String,
+  leave : String?,
+  mode? : String = "",
+  business? : @runtime.BusinessTransactionOnDispatchError,
+  told? : Array[String] = [],
+) -> (String, String, String, Map[String, Array[String]], Bool) {
+  let db = CckDriver::new(inner)
+  let keep : ZwKeep = {
+    db,
+    kept: [],
+    got: Map([]),
+    leave: None,
+    left: false,
+    on: false,
+    mode,
+    told,
+  }
+  let schema = zw_schema(path == "retention cap")
+  let clock = @runtime.ManualClock::new(initial_ms=100L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    clock~,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_binding_factory("seen", (id, target, _b) => ZwHandle::{
+    id_: id,
+    target_: target,
+    keep,
+  })
+  let triggers = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
+  triggers.attach(ctrl)
+  @async_computations.ExternalProcessEngine::new(schema, clock~).attach(ctrl)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "later",
+      Property(entity="Watch", property="later"),
+      data_dep_sources=["Src"],
+      config=@core.AsyncConfig::new(task_record_name="LaterTasks"),
+      skip_setup_init=Some(true),
+      resolve_target_ids=Some((_c, _e) => ["w"]),
+      compute=async fn(_c, _h) { Async(args=Json::null(), freshness_key=None) },
+      async_return=async fn(_c, _r, _a) { Value(akc_text("r")) },
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.register_hook(ZwHook::{ keep, })
+  ctrl.register_action("Expire", async fn(w, _i) {
+    let _ = w.update_fact(
+      "Job",
+      Eq("id", akc_text("j")),
+      Map([("mark", akc_text("by interaction"))]),
+    )
+  })
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact(
+    "Watch",
+    Map([("id", akc_text("w")), ("name", akc_text("w"))]),
+  )
+  let job = async fn(id : String, status : String, due : @driver.SqlValue) {
+    let _ = writer.create_fact(
+      "Job",
+      Map([
+        ("id", akc_text(id)),
+        ("status", akc_text(status)),
+        ("note", akc_text("s")),
+        ("mail", akc_text("m")),
+        ("due_at", due),
+        ("created_ms", css_int(if id == "j" { 100L } else { 200L })),
+      ]),
+    )
+  }
+  let status = match path {
+    "due patch" => "patch"
+    "due interaction" => "inter"
+    _ => "idle"
+  }
+  job("j", status, if path.has_prefix("due") { css_int(1_000L) } else { Null })
+  if path == "retention cap" {
+    job("k", "idle", Null)
+  }
+  if path == "settle" {
+    let _ = writer.update_fact(
+      "Job",
+      Eq("id", akc_text("j")),
+      Map([("status", akc_text("running"))]),
+    )
+  }
+  if path == "cleanup" {
+    let _ = writer.create_fact("Src", Map([("name", akc_text("s"))]))
+    for t in engine.list_tasks(db, "later") {
+      let _ = engine.complete_task_as_worker(db, "later", t.id, Json::null())
+      let _ = engine.handle_async_return(ctrl, "later", t.id)
+    }
+  }
+  clock.set(
+    match path {
+      "due tick" => 5_000L
+      "due patch" | "due interaction" => 1_000L
+      "retention ttl" => 9_000L
+      _ => 200L
+    },
+  )
+  let before = zw_state(inner, ctrl)
+  let ran : async () -> String = async fn() {
+    match path {
+      "dispatch" => {
+        let none = @runtime.InteractionContext::new()
+        if business is Some(b) {
+          let _ = ctrl.run_in_business_transaction(akc_options(b), async fn(bt) {
+            let _ = bt.dispatch("Expire", none) catch {
+              e => {
+                told.push("the dispatch failed")
+                if b is Abort {
+                  raise e
+                }
+                return
+              }
+            }
+            told.push("the dispatch ended")
+          })
+        } else {
+          let _ = ctrl.dispatch("Expire", none)
+        }
+        "done"
+      }
+      "event source" => {
+        let _ = ctrl.dispatch_event_source(
+          "Es",
+          @runtime.InteractionContext::new(
+            payload=Map([("record_id", akc_text("x")), ("kind", akc_text("k"))]),
+          ),
+        )
+        "done"
+      }
+      "settle" => {
+        let row = ctrl.find_one("Job", Eq("id", akc_text("j"))).unwrap()
+        guard row.get("attempt_fence") is Some(Int(fence))
+        let out = @async_computations.settle_external_process(
+          ctrl,
+          "ep",
+          "j",
+          fence,
+          Completed(Map([])),
+        )
+        if out is Applied(..) { "done" } else { @debug.to_string(out) }
+      }
+      "due patch" | "due interaction" | "due tick" => {
+        let out = triggers.drain_due_triggers(ctrl)
+        out
+        .map(o => {
+          match o {
+            Fired(..) => "done"
+            Rescheduled(..) => "rescheduled"
+            FailedRetry(error~, ..) =>
+              if error.contains("still running") || error.contains("running") {
+                "refused, to be tried again"
+              } else {
+                error
+              }
+            other => @debug.to_string(other)
+          }
+        })
+        .join(",")
+      }
+      "cleanup" => {
+        let r = engine.cleanup_async_tasks(ctrl)
+        "done \{r.map(x => x.removed)}"
+      }
+      "retention ttl" | "retention cap" => {
+        let r = ctrl.maintain_entity_retention()
+        "done \{r.removed}"
+      }
+      "erase" => {
+        let _ = ctrl.erase_subject("Watch", "s", Erase)
+        "done"
+      }
+      "recompute" => {
+        let _ = ctrl.recompute_time_dependent()
+        "done"
+      }
+      _ => {
+        let tx = (db : &@driver.DatabaseDriver).begin_transaction(ReadCommitted)
+        try {
+          ctrl.propagate_mutations_in_tx(@kernel.Cap::mint(), tx, [
+            @storage.RecordMutationEvent::new(
+              kind=Create,
+              record_name="Evt",
+              record_id="e",
+              record=None,
+              old_record=None,
+              changed_keys=[],
+            ),
+          ])
+          (db : &@driver.DatabaseDriver).commit(tx)
+          "done"
+        } catch {
+          e => {
+            (db : &@driver.DatabaseDriver).rollback(tx)
+            raise e
+          }
+        }
+      }
+    }
+  }
+  let outcome = Ref("")
+  @async.with_task_group(async fn(group) {
+    if leave is Some(place) {
+      keep.leave = Some((place, group))
+    }
+    keep.on = true
+    db.at_end = () => keep.use_kept("at end")
+    outcome.val = ran() catch {
+      e => {
+        let text = @debug.to_string(e)
+        if text.contains("running") { "refused" } else { text }
+      }
+    }
+    keep.on = false
+    keep.use_kept("after")
+    @async.sleep(220)
+  })
+  (outcome.val, before, zw_state(inner, ctrl), keep.got, keep.left)
+}
+
+///|
+async test "c55w probe: a kept context is closed on every path" {
+  let out = []
+  for path in zw_paths {
+    akc_on_both("zwa", async fn(inner, on) {
+      let (outcome, before, after, got, _) = zw_run(inner, path, None)
+      let bad = got
+        .iter()
+        .filter(p => p.1 != ["at end closed", "after closed"])
+        .map(p => p.0 + "=" + @debug.to_string(p.1))
+        .collect()
+      let places = got.keys().collect()
+      places.sort()
+      println(
+        "KEPT \{on} | \{path} | \{outcome} | places \{places.join(",")} | bad \{bad.join(" ")} | changed \{before != after} leak \{after.contains("leak")} 77 \{after.contains("77")} | \{after}",
+      )
+      if !bad.is_empty() || after.contains("leak") || after.contains("Int(77)") {
+        out.push("\{on} \{path}")
+      }
+    })
+  }
+  assert_eq(out, [])
+}
+
+///|
+async test "c55w probe: an operation left running, on every path" {
+  let out = []
+  for path in zw_paths {
+    for place in zw_places(path) {
+      akc_on_both("zwb", async fn(inner, on) {
+        let (outcome, before, after, _, left) = zw_run(inner, path, Some(place))
+        println(
+          "LEFT \{on} | \{path} @ \{place} | reached \{left} | \{outcome} | unchanged \{before == after}",
+        )
+        // The trigger that failed is put off to be tried again, which is what `drain` does.
+        let after = if path == "due tick" {
+          after.replace(old="Int(6000)", new="Int(5000)")
+        } else {
+          after
+        }
+        if !left || !outcome.contains("refused") || before != after {
+          out.push("\{on} \{path} \{place}: \{outcome}\n  \{before}\n  \{after}")
+        }
+      })
+    }
+  }
+  assert_eq(out.join("\n"), "")
+}
+
+///|
+async test "c55w caught: a computation that catches the error, and one that does several things at a time" {
+  let modes : Array[(String, @runtime.BusinessTransactionOnDispatchError?)] = []
+  for m in [
+    "caught, waits", "caught, waits; hook fails", "caught, waits; hook cancelled",
+    "caught, returns", "caught, returns; hook fails", "caught, returns; hook cancelled",
+    "together",
+  ] {
+    modes.push((m, None))
+    modes.push((m, Some(Abort)))
+    modes.push((m, Some(Continue)))
+  }
+  let bad = []
+  for case in modes {
+    let (mode, business) = case
+    akc_on_both("zwc", async fn(inner, on) {
+      // Two statements at a time on one connection: the driver of PostgreSQL refuses that, with
+      // and without the change (the same on 3a845e7a).
+      if mode == "together" && on == "PostgreSQL" {
+        return
+      }
+      let told = []
+      let (outcome, before, after, _, left) = zw_run(
+        inner,
+        "dispatch",
+        if mode == "together" { None } else { Some("timer") },
+        mode~,
+        business?,
+        told~,
+      )
+      let how = match business {
+        None => "alone"
+        Some(Abort) => "business, abort"
+        _ => "business, continue"
+      }
+      println(
+        "CAUGHT \{on} | \{mode} | \{how} | left \{left} | \{outcome} | \{told.join(", ")} | unchanged \{before == after} | \{after}",
+      )
+      let ok = match mode {
+        [.. "caught, returns", ..] => outcome != "done" && before == after
+        [.. "caught, waits", ..] =>
+          outcome == "done" && after.contains("late") && told.contains("told late")
+        _ => outcome == "done" && told.contains("together 4")
+      }
+      if !ok {
+        bad.push("\{on} \{mode} \{how}: \{outcome}")
+      }
+    })
+  }
+  assert_eq(bad, [])
+}

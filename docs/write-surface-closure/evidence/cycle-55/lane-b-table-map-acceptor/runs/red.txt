@@ -1,0 +1,35 @@
+product code of d1d86c78 against ee694b70: 0 files; of 6e7fb49e against 7991870b: 0 files
+== d1d86c78 native kernel_map_changed_by_the_application_test: Total tests: 3, passed: 0, failed: 3.
+     ("the mapping a computation has: changed, the column of a relation stays refused") failed: src/kernel_map_changed_by_the_application_test.mbt:296:3-296:62@fluxionlab/axiom
+     ("the mapping a computation has: changed, the kernel writes and propagates as it is declared") failed: src/kernel_map_changed_by_the_application_test.mbt:261:3-261:50@fluxionlab/axiom
+     ("the mapping the hook of a cleanup has: changed, the kernel writes as it is declared") failed: src/kernel_map_changed_by_the_application_test.mbt:388:3-388:64@fluxionlab/axiom
+== d1d86c78 native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed: src/kernel_graph_changed_by_the_application_test.mbt:73:3-73:50@fluxionlab/axiom
+== d1d86c78 native write_takes_effect_whole_test: Total tests: 22, passed: 20, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed: src/write_takes_effect_whole_test.mbt:2095:3-2095:48@fluxionlab/axiom
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed: src/write_takes_effect_whole_test.mbt:1952:3-1952:62@fluxionlab/axiom
+== d1d86c78 js kernel_map_changed_by_the_application_test: Total tests: 3, passed: 0, failed: 3.
+     ("the mapping a computation has: changed, the column of a relation stays refused") failed: src/kernel_map_changed_by_the_application_test.mbt:296:3-296:62@fluxionlab/axiom
+     ("the mapping a computation has: changed, the kernel writes and propagates as it is declared") failed: src/kernel_map_changed_by_the_application_test.mbt:261:3-261:50@fluxionlab/axiom
+     ("the mapping the hook of a cleanup has: changed, the kernel writes as it is declared") failed: src/kernel_map_changed_by_the_application_test.mbt:388:3-388:64@fluxionlab/axiom
+== d1d86c78 js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed: src/kernel_graph_changed_by_the_application_test.mbt:73:3-73:50@fluxionlab/axiom
+== d1d86c78 js write_takes_effect_whole_test: Total tests: 22, passed: 20, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed: src/write_takes_effect_whole_test.mbt:2095:3-2095:48@fluxionlab/axiom
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed: src/write_takes_effect_whole_test.mbt:1952:3-1952:62@fluxionlab/axiom
+== 6e7fb49e native kernel_map_changed_by_the_application_test: Total tests: 3, passed: 3, failed: 0.
+== 6e7fb49e native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== 6e7fb49e native write_takes_effect_whole_test: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed: src/write_takes_effect_whole_test.mbt:1889:9-1903:10@fluxionlab/axiom
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed: src/write_takes_effect_whole_test.mbt:2062:3-2062:48@fluxionlab/axiom
+== 6e7fb49e js kernel_map_changed_by_the_application_test: Total tests: 3, passed: 3, failed: 0.
+== 6e7fb49e js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== 6e7fb49e js write_takes_effect_whole_test: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed: src/write_takes_effect_whole_test.mbt:1889:9-1903:10@fluxionlab/axiom
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed: src/write_takes_effect_whole_test.mbt:2062:3-2062:48@fluxionlab/axiom
+== 87702f60 native kernel_map_changed_by_the_application_test: Total tests: 3, passed: 3, failed: 0.
+== 87702f60 native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== 87702f60 native write_takes_effect_whole_test: Total tests: 24, passed: 24, failed: 0.
+== 87702f60 js kernel_map_changed_by_the_application_test: Total tests: 3, passed: 3, failed: 0.
+== 87702f60 js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== 87702f60 js write_takes_effect_whole_test: Total tests: 24, passed: 24, failed: 0.

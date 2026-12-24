@@ -1,0 +1,170 @@
+///|
+fn stock_own(c : @axiom.Controller, with_ : Array[String], own : Own, _ : @axiom.Schema, _ : @axiom.ComputationCallbacks) -> Unit raise {
+  if with_.contains("own") { c.register_custom_computation_factory("own", (_, _, _) => own) }
+}
+
+///|
+/// Step 4 for the small database: what `with_` does not declare is no longer declared.
+async fn small4(db : &@axiom.DatabaseDriver, with_ : Array[String]) -> Unit raise {
+  let ids : Map[String, String] = Map([])
+  for x in ["max", "cnt", "seq"] { if with_.contains(x) { ids["my-" + x] = x } }
+  let first = rewrite_keys(db, small(with_), ids, Map([]), timers=false)
+  let decided : Map[String, String?] = Map([])
+  for u in first {
+    decided[u.0] = match u.0.strip_prefix("__axiom_own:") { Some(h) if with_.contains("own") => Some(@storage.internal_state_key("own", Application(name="own:" + h.to_owned()))); _ => None }
+  }
+  let left = rewrite_keys(db, small(with_), ids, decided, timers=false)
+  if !left.is_empty() { println("  !! left") }
+}
+
+///|
+async test "s baseline kinds" {
+  for x in ["own", "cnt", "max", "seq"] {
+    println("\n######## \{x}: declared with the upgrade")
+    let db = open_copy("small", "kind_\{x}")
+    small4(db, [x])
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L))
+    let _ = baseline(a)
+    start(a)
+    item(a, "i4", "p", 11L)
+    items(db)
+    db.close()
+  }
+}
+
+///|
+/// The same, `Controller::setup` first.
+async test "s setup first" {
+  for x in ["max", "seq", "own"] {
+    println("\n######## \{x}: setup() before the baseline")
+    let db = open_copy("small", "setup-\{x}")
+    small4(db, [x])
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L))
+    a.rt.setup()
+    let _ = baseline(a)
+    start(a)
+    item(a, "i4", "p", 11L)
+    items(db)
+    db.close()
+  }
+}
+
+///|
+/// No timer table in the older database; after the upgrade the application sets a timer.
+async test "s timers" {
+  for how in ["baseline only", "baseline and migration", "new database", "baseline and the table by hand"] {
+    println("\n######## timers: " + how)
+    let with_ = if how == "baseline and migration" { ["own", "+col"] } else { ["own"] }
+    let clock = @runtime.ManualClock::new(initial_ms=6000L)
+    let db = if how == "new database" { db_new("timers-new") } else { let d = open_copy("small", "timers-\{how.length()}"); small4(d, with_); d }
+    if how == "new database" { let _ = @migration.MigrationEngine::new().setup(stock(with_, db, clock).rt.controller, options=@migration.SetupMigrationOptions::install()) } else { let _ = baseline(stock(["own"], db, clock)) }
+    if how == "baseline and migration" { migrate(stock(with_, db, clock)) }
+    if how == "baseline and the table by hand" { for sql in @axiom.compile_scheduled_trigger_ddl(@storage.SchemaDialect::from_dialect(db.dialect())) { let _ = db.execute(sql, []) } }
+    let a = stock(with_, db, clock, timed=true)
+    start(a)
+    item(a, "i4", "p", 11L)
+    call(a.rt, "Touch", [("id", Text("i4")), ("name", Text("t"))])
+    items(db)
+    db.close()
+  }
+}
+
+///|
+/// What the baseline refuses and what it takes without a word.
+async test "s baseline limits" {
+  for x in ["+col", "+entity", "+nullable", "+type", "all2"] {
+    println("\n######## in the baseline: " + x)
+    let db = open_copy("small", "limit-\{x}")
+    small4(db, [])
+    let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"value_int\" = 77 WHERE \"key\" = 'all'", [])
+    let before = shape(db)
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L))
+    let _ = baseline(a)
+    println("  tables changed: " + (before != shape(db)).to_string())
+    start(a)
+    println("  all: " + db.query("SELECT \"value_int\" AS n FROM \"_RealDictionary_\" WHERE \"key\" = 'all'", []).map(r => show(r.get("n").unwrap())).join(""))
+    db.close()
+  }
+}
+
+///|
+/// Which rows a migration lists for deletion, and whether the list can be approved as it is.
+async test "s destructive" {
+  for c in [
+    ("cards alone, same rows", ["cards2"], ["front", "back"], "none"),
+    ("cards alone, half the rows", ["cards2"], ["front"], "none"),
+    ("cards and stage, handler named otherwise", ["cards2", "stage2"], ["front", "back"], "h"),
+    ("cards and stage, handler named by data_context", ["cards2", "stage2"], ["front", "back"], "ctx"),
+    ("cards and stage, by data_context, half the rows", ["cards2", "stage2"], ["front"], "ctx"),
+    ("cards and stage, by data_context, only when migrating", ["cards2", "stage2"], ["front", "back"], "late"),
+  ] {
+    let (title, with_, faces, name) = c
+    println("\n######## " + title)
+    let db = open_copy("small", "destr-\{title.length()}")
+    small4(db, [])
+    let clock = @runtime.ManualClock::new(initial_ms=6000L)
+    let _ = baseline(stock([], db, clock))
+    let me = @migration.MigrationEngine::new()
+    let ctl = stock(with_, db, clock, faces~).rt.controller
+    let made = (k : String) => @migration.MigrationHandlers::new(event_rebuild=Map([(k, async fn(_) raise @migration.MigrationError { None })]))
+    let look = me.generate_migration_diff(ctl)
+    let ctx = look.required_decisions.filter_map(r => match r { EventRebuildHandler(data_context~, ..) => Some(data_context); _ => None })
+    println("  data_context: " + ctx.join(","))
+    let handlers = match name { "h" => made("h"); "ctx" | "late" => made(ctx[0]); _ => @migration.MigrationHandlers::new() }
+    let diff = if name == "late" { look } else { me.generate_migration_diff(ctl, handlers~) }
+    let ds : Array[@migration.MigrationDecision] = []
+    for r in diff.required_decisions {
+      println("  asks: " + flat(@debug.to_string(r)))
+      match r {
+        Computation(id~, data_context~, reason~, ..) => ds.push(Computation(id~, data_context~, decision=Changed, reason~))
+        DestructiveScope(data_context~, record_name~, ids~, reason~) => ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~))
+        EventRebuildHandler(data_context~, reason~) => ds.push(EventRebuildHandler(data_context~, handler_ref=if name == "h" { "h" } else { data_context }, reason~))
+        _ => println("  !! not answered")
+      }
+    }
+    try { let approved = @migration.approve_migration_diff(diff, ds); let _ = me.migrate(ctl, options=@migration.MigrationOptions::new(approved_diff=Some(approved), handlers~)); println("  migrated as listed") } catch { e => println("  !! " + flat(@debug.to_string(e))) }
+    println("  cards: " + db.query("SELECT \"id\" FROM \"Card\"", []).length().to_string())
+    db.close()
+  }
+}
+
+///|
+/// The very lines of 1.5, and what they still refuse.
+async test "p lines" {
+  for x in ["max", "seq", "cnt", "own", "+col", "+entity", "+type", "all2"] {
+    println("\n######## the lines of the notes: " + x)
+    let db = open_copy("small", "p-\{x}")
+    small4(db, [x])
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L), timed=true)
+    println("  " + (try { from_notes_baseline(small([x]), db, a.rt.controller); "baseline made" } catch { e => "!! " + flat(@debug.to_string(e)) }))
+    start(a)
+    if !x.has_prefix("+") {
+      item(a, "i4", "p", 11L)
+      call(a.rt, "Touch", [("id", Text("i4")), ("name", Text("t"))])
+      items(db)
+    }
+    db.close()
+  }
+}
+
+///|
+/// The sequence of ids where it is behind the rows, and where there is none.
+async test "q ids" {
+  for how in ["behind", "missing", "ahead"] {
+    println("\n######## sequence " + how)
+    let db = open_copy("small", "ids-" + how)
+    small4(db, [])
+    let _ = db.execute(match how { "behind" => "SELECT setval('\"_axiom_id_seq\"', 1, false)"; "missing" => "DROP SEQUENCE \"_axiom_id_seq\""; _ => "SELECT setval('\"_axiom_id_seq\"', 500, true)" }, [])
+    let a = stock([], db, @runtime.ManualClock::new(initial_ms=6000L))
+    from_notes_baseline(small([]), db, a.rt.controller)
+    let (old_ids, at) = ids(db)
+    println("  the last id \{old_ids[old_ids.length() - 1]}; sequence " + at)
+    from_notes_baseline(small([]), db, a.rt.controller)
+    println("  again: sequence " + ids(db).1)
+    start(a)
+    item(a, "i4", "p", 11L)
+    let (all, at) = ids(db)
+    println("  now " + all.map(n => n.to_string()).join(" ") + "; sequence " + at)
+    db.close()
+  }
+}

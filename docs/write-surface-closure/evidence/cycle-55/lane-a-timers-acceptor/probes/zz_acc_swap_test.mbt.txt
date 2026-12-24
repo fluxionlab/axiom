@@ -1,0 +1,68 @@
+// Two computations change places: both targets were computed before, so no
+// takeover is asked for and the operator may keep what is there.
+
+///|
+async test "zs two that change places" {
+  let on = ctm_column
+  let keep : Array[(String, @migration.ComputationDecisionKind)] = [
+    ("state-only", StateOnly), ("unchanged", Unchanged), ("changed", Changed),
+  ]
+  for d in keep {
+    for batch in zz_batches {
+      css_on_both("zz_w", async fn(driver) {
+        let name = "W timed, \{d.0}"
+        let v1 = zz_install(
+          driver,
+          zz_schema([zz_binding(Some("t"), on("Host", "a")), zz_binding(Some("u"), on("Host", "b"))]),
+        )
+        ct_command(v1, "t", "r1")
+        ct_command(v1, "u", "r1")
+        let before = ctm_waiting(driver)
+        let received = []
+        let outcome = css_outcome(async fn() raise Error {
+          let (v2, engine) = zz_controller(
+            driver,
+            zz_schema([zz_binding(Some("t"), on("Host", "b")), zz_binding(Some("u"), on("Host", "a"))]),
+            received,
+          )
+          ctm_migrate(v2, batch, decided=d.1)
+          let after = ctm_waiting(driver)
+          let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+          received.sort()
+          zz_say(name, batch, driver, "\{before} -> \{after}, received \{received}")
+        })
+        if outcome != "accepted" { zz_say(name, batch, driver, outcome) }
+      })
+      css_on_both("zz_w", async fn(driver) {
+        let name = "W RealTime, \{d.0}"
+        let v1 = zz_install(
+          driver,
+          zz_schema([zz_rt("t", on("Host", "n")), zz_rt("u", on("Host", "m"))]),
+        )
+        let before = ctm_waiting(driver)
+        ignore(v1)
+        let outcome = css_outcome(async fn() raise Error {
+          let (v2, engine) = zz_controller(
+            driver,
+            zz_schema([zz_rt("t", on("Host", "m")), zz_rt("u", on("Host", "n"))]),
+            [],
+          )
+          let row = async fn() -> String raise Error {
+            let r = v2.find_records("Host")[0]
+            "n \{Debug::to_repr(r.get("n"))} m \{Debug::to_repr(r.get("m"))}"
+          }
+          ctm_migrate(v2, batch, decided=d.1)
+          let after = ctm_waiting(driver)
+          let one = row()
+          let _ = engine.drain_due_triggers(v2, now_ms=Some(5_000L))
+          let two = row()
+          let _ = v2.test_writer(@test_support.TestCap::mint()).update_fact(
+            "Host", Eq("id", css_text("r1")), Map([("due", css_int(9_000L))]),
+          )
+          zz_say(name, batch, driver, "\{before} -> \{after}, \{one}, at 5000 \{two}, after a write of the row \{ctm_waiting(driver)}")
+        })
+        if outcome != "accepted" { zz_say(name, batch, driver, outcome) }
+      })
+    }
+  }
+}

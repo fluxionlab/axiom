@@ -1,0 +1,6 @@
+11:Total tests: 82, passed: 82, failed: 0.
+266369:Total tests: 843, passed: 843, failed: 0.
+266396:Total tests: 810, passed: 810, failed: 0.
+266397:==> All axiom CI gates passed.
+266398:bash scripts/ci.sh  352.86s user 81.63s system 237% cpu 3:03.18 total
+266399:exit=0

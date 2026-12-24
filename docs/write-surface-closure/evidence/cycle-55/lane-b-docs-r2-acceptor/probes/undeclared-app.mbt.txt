@@ -1,0 +1,148 @@
+///|
+/// Computations the older version knew only as registered handles, and the schema did not name.
+/// `which`: those the schema names now.
+fn uschema(which : Array[String]) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let ix = (name : String) => @axiom.Interaction::public(
+    name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+    payload=Some(@axiom.Payload::new([@axiom.PayloadItem::new("id", text)])),
+  )
+  let b = (id : String, target : @axiom.BindingTarget, spec : @axiom.ComputationSpec) => @axiom.ComputationBinding::new(id=Some(id), target~, spec~)
+  let all = [
+    ("phase", b("phase", Property(record="Item", property="phase"), StateMachine(usm()))),
+    ("tally", b("tally", Global("tally"), Custom(@core.CustomComputationSpec::new(name="tally")))),
+    ("note", b("note", Entity("Note"), Custom(@core.CustomComputationSpec::new(name="note")))),
+    ("geo", b("geo", Property(record="Item", property="geo"), Custom(@core.CustomComputationSpec::new(name="geo", async_config=Some(@core.AsyncConfig::new()))))),
+    ("pair", b("pair", Properties(record="Item", properties=["pa", "pb"]), Custom(@core.CustomComputationSpec::new(name="pair", async_config=Some(@core.AsyncConfig::new()))))),
+  ]
+  @axiom.Schema::compile([@axiom.SchemaModule::new("u",
+    entities=[
+      @axiom.Entity::new("Item", properties=[
+        @axiom.Property::string("name"),
+        @axiom.Property::string("phase", nullable=true),
+        @axiom.Property::string("geo", nullable=true),
+        @axiom.Property::string("pa", nullable=true),
+        @axiom.Property::string("pb", nullable=true),
+      ]),
+      @axiom.Entity::new("Note", properties=[@axiom.Property::string("of")]),
+    ],
+    dictionaries=[@axiom.RealDictionary::new("tally", Int)],
+    interactions=["AddItem", "SetItem", "Step"].map(ix),
+    computation_bindings=all.filter(p => which.contains(p.0)).map(p => p.1),
+  )])
+}
+
+///|
+fn usm() -> @core.StateMachineSpec raise {
+  let step = (current : String, next : String) => @core.StateTransferSpec::new(
+    current~, next~, trigger_record=@axiom.interaction_event_entity_name, target_id_path="payload.id",
+    trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Step")))),
+  )
+  @core.StateMachineSpec::new(states=["one", "two", "three"].map(s => @core.StateNodeSpec::new(s)), initial_state="one", transfers=[step("one", "two"), step("two", "three")])
+}
+
+///|
+/// Counts the items ever made, in state of its own.
+priv struct Tally { reported : String }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn id(self) { self.reported }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn target(_) { Global("tally") }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn kind(_) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn data_dep_sources(_) { ["Item"] }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn event_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn plan_incremental(_, e) { if e.kind == @core.MutationEventKind::Create { Incremental([], false) } else { Skip("no") } }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn resolve_target_ids(_, _, _) { ["__global__"] }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn compute_full(_, _, _) { Skip }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn compute_incremental(_, ctx, _, _, _) { Value(ubump(ctx, "tally")) }
+
+///|
+impl @runtime.ComputationHandle for Tally with fn apply_event(_, _, _, _, _) { Skip }
+
+///|
+/// Makes one note for each item.
+priv struct Notes { reported : String }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn id(self) { self.reported }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn target(_) { Entity("Note") }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn kind(_) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn data_dep_sources(_) { ["Item"] }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn event_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn plan_incremental(_, e) { if e.kind == @core.MutationEventKind::Create { Incremental([], false) } else { Skip("no") } }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn resolve_target_ids(_, _, _) { ["__global__"] }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn compute_full(_, _, _) { Skip }
+
+///|
+impl @runtime.ComputationHandle for Notes with fn compute_incremental(_, ctx, e, _, _) {
+  let out : Array[@axiom.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity("Note", Map([("of", Text(e.record_id))]), out)
+  done(out)
+}
+
+///|
+impl @runtime.ComputationHandle for Notes with fn apply_event(_, _, _, _, _) { Skip }
+
+///|
+fn uapp(which : Array[String], db : &@axiom.DatabaseDriver) -> (@axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let rt = @axiom.new_managed_controller(uschema(which), db)
+  let engine = @axiom.AsyncComputationEngine::new()
+  let onto = Some(async fn(_ : @axiom.ComputationContext, e : @axiom.RecordMutationEvent) { if e.record_name == "Item" { [e.record_id] } else { [] } })
+  for d in [("geo", @runtime.ComputationTarget::Property(entity="Item", property="geo")), ("pair", Properties(record="Item", properties=["pa", "pb"]))] {
+    if udefined(which, d.0) {
+      engine.register(@async_computations.AsyncComputationDef::new(
+        d.0, d.1, skip_setup_init=Some(true), data_dep_sources=["Item"], watched_properties=Map([("Item", ["name"])]), resolve_target_ids=onto,
+        compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+        async_return=async fn(rc, _, _) { if d.0 == "geo" { Value(Text("geo done")) } else { put_columns(rc, "Item", Map([("pa", Text("A")), ("pb", Text("B"))])) } },
+      ))
+    }
+  }
+  engine.attach(rt.controller)
+  uregister(which, rt.controller)
+  rt.controller.register_action("AddItem", async fn(w, i) { let _ = w.create_fact("Item", Map([("id", i.payload.get("id").unwrap()), ("name", Text("n"))])) })
+  rt.controller.register_action("SetItem", async fn(w, i) { let _ = w.update_fact("Item", Eq("id", i.payload.get("id").unwrap()), Map([("name", Text("changed"))])) })
+  (rt, engine)
+}
+
+///|
+async fn ushow(db : &@axiom.DatabaseDriver, title : String) -> Unit raise {
+  println("## " + title)
+  let q = async fn(sql : String) raise { for l in rows(db, sql) { println("  " + l) } }
+  q("SELECT * FROM \"Item\" ORDER BY \"id\"")
+  q("SELECT \"of\" FROM \"Note\" ORDER BY 1")
+  q("SELECT \"key\",\"value_int\" AS i,\"value_text\" AS t FROM \"_RealDictionary_\" ORDER BY 1")
+  for r in db.query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '\\_AsyncTask%' ESCAPE '\\' ORDER BY 1", []) {
+    let t = show(r.get("name").unwrap())
+    q("SELECT '" + t + "' AS tasks,\"id\",\"status\",\"freshness_key\" FROM \"" + t + "\"")
+  }
+}

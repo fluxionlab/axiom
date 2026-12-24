@@ -1,0 +1,6 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/runtime/runtime.blackbox_test.js computation_declared_target_pinning_test.mbt:0-4
+[fluxionlab/axiom] test runtime/computation_declared_target_pinning_test.mbt:25 ("computation declared target: a factory-built handle is kept with the declared columns") ok
+[fluxionlab/axiom] test runtime/computation_declared_target_pinning_test.mbt:37 ("computation declared target: a handle offered as declared is kept with the declared columns") ok
+[fluxionlab/axiom] test runtime/computation_declared_target_pinning_test.mbt:97 ("computation declared target: a state machine that reports other columns is kept with each of them once") ok
+[fluxionlab/axiom] test runtime/computation_declared_target_pinning_test.mbt:104 ("computation declared target: a state machine that reports a column it does not own, or another record, is refused") ok
+Total tests: 4, passed: 4, failed: 0.

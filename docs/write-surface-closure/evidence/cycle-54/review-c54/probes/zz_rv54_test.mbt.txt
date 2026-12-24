@@ -1,0 +1,322 @@
+// Probes of the run-time review c54. Put in src/; uses rcl_on_both, rcl_text and rcl_callbacks of returned_output_changed_later_test.mbt.
+// Prints RV lines; nothing is asserted.
+
+///|
+priv struct RvLater {
+  mut left : Int
+  mut change : (() -> Unit)?
+}
+
+///|
+fn RvLater::fire(self : RvLater) -> Unit {
+  if self.change is Some(change) {
+    if self.left == 0 {
+      self.change = None
+      change()
+    } else {
+      self.left = self.left - 1
+    }
+  }
+}
+
+///|
+priv struct RvTx {
+  inner : &@driver.TransactionConn
+  later : RvLater
+}
+
+///|
+impl @driver.TransactionConn for RvTx with fn tx_id(self) { self.inner.tx_id() }
+
+///|
+impl @driver.TransactionConn for RvTx with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.TransactionConn for RvTx with fn query(self, sql, params) { self.later.fire(); self.inner.query(sql, params) }
+
+///|
+impl @driver.TransactionConn for RvTx with fn execute(self, sql, params) { self.later.fire(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.TransactionConn for RvTx with fn savepoint(self, name) { self.inner.savepoint(name) }
+
+///|
+impl @driver.TransactionConn for RvTx with fn release_savepoint(self, name) { self.inner.release_savepoint(name) }
+
+///|
+impl @driver.TransactionConn for RvTx with fn rollback_to_savepoint(self, name) { self.inner.rollback_to_savepoint(name) }
+
+///|
+priv struct RvDriver {
+  inner : &@driver.DatabaseDriver
+  later : RvLater
+}
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn capabilities(self) { self.inner.capabilities() }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn query(self, sql, params) { self.later.fire(); self.inner.query(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn execute(self, sql, params) { self.later.fire(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn begin_transaction(self, isolation) {
+  self.later.fire()
+  let tx : RvTx = { inner: self.inner.begin_transaction(isolation), later: self.later }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn commit(self, tx) { self.inner.commit(tx) }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn rollback(self, tx) { self.inner.rollback(tx) }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn close(self) { self.inner.close() }
+
+///|
+impl @driver.DatabaseDriver for RvDriver with fn try_acquire_advisory_lock(self, key) { self.inner.try_acquire_advisory_lock(key) }
+
+///|
+fn rv_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new("rv",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("vault"), @core.Property::string("note", nullable=true)]),
+        @core.Entity::new("Vault", properties=[@core.Property::string("code"), @core.Property::string("token", sensitivity=@core.FieldSensitivity::Secret)]),
+        @core.Entity::new("Lock", properties=[@core.Property::string("code"), @core.Property::string("pin", sensitivity=@core.FieldSensitivity::Secret)]),
+        @core.Entity::new("Plain", properties=[@core.Property::string("code"), @core.Property::string("token"), @core.Property::string("pin")]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("Hv"), source="Host", source_property="vaults", target="Vault", target_property="hosts", cardinality=ManyToMany),
+        @core.Relation::new(name=Some("Hp"), source="Host", source_property="plains", target="Plain", target_property="hosts", cardinality=ManyToMany),
+        @core.Relation::new(name=Some("Vl"), source="Vault", source_property="locks", target="Lock", target_property="vaults", cardinality=ManyToMany),
+        @core.Relation::new(name=Some("Vp"), source="Vault", source_property="plains", target="Plain", target_property="vaults", cardinality=ManyToMany),
+      ],
+      side_effects=[@core.RecordMutationSideEffect::new(name="rv_se", record_name="Host", handler_name="rv_se", mutation_types=[@core.MutationEventKind::Create])],
+      interactions=[
+        @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), conditions=Some(@core.Conditions::single(@core.Condition::new("rv_cond", handler_name=Some("rv_cond")))), idempotency=Some(@core.IdempotencySpec::new("key")), persistence=TransactionalAudit(capture_result_ids=false, retention_ttl_ms=None)),
+      ],
+    ),
+  ])
+}
+
+///|
+fn rv_lookup(target : String, fields? : Array[String] = ["*"]) -> @storage.EquiJoinLookupSpec {
+  @storage.EquiJoinLookupSpec::new(alias_name="v", target_entity=target, join_pairs=[@core.KeyEquiJoinPair::new(host_property="vault", source_property="id")], fields~)
+}
+
+///|
+async fn rv_seed(ctrl : @runtime.Controller) -> Unit raise Error {
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for i in ["1", "2"] {
+    let _ = tw.create_fact("Host", Map([("id", rcl_text("h" + i)), ("vault", rcl_text("v" + i))]))
+    let _ = tw.create_fact("Vault", Map([("id", rcl_text("v" + i)), ("code", rcl_text("c" + i)), ("token", rcl_text("TOKEN-" + i))]))
+    let _ = tw.create_fact("Lock", Map([("id", rcl_text("l" + i)), ("code", rcl_text("k" + i)), ("pin", rcl_text("PIN-" + i))]))
+    let _ = tw.create_fact("Plain", Map([("id", rcl_text("p" + i)), ("code", rcl_text("q" + i)), ("token", rcl_text("open")), ("pin", rcl_text("open"))]))
+    let _ = tw.create_relation("Hv", "h" + i, "v" + i)
+    let _ = tw.create_relation("Hp", "h" + i, "p" + i)
+    let _ = tw.create_relation("Vl", "v" + i, "l" + i)
+    let _ = tw.create_relation("Vp", "v" + i, "p" + i)
+  }
+}
+
+///|
+fn rv_token(rows : Array[@storage.Record]) -> String {
+  if rows.length() == 0 { return "no host" }
+  match rows[0].relations.get("v") {
+    Some(One(Some(rr))) => rr.fields.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-") + "/" + rr.fields.get("token").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+    _ => "no row"
+  }
+}
+
+///|
+/// hydrate_lookups through each of its ten public ways in.
+async test "rv hydrate" {
+  for place in ["Controller", "ManagedRuntime", "ConditionCheckContext", "ActionWriteContext", "AfterDispatchContext", "TransactionalAuditContext", "PostCommitContext", "SideEffectContext", "BusinessTransactionScope", "StorageTransactionScope"] {
+    for how in ["as given", "cleared", "replaced", "fields changed inside"] {
+      let got = rcl_on_both("rv_h", async fn(inner) {
+        let later : RvLater = { left: 0, change: None }
+        let driver : RvDriver = { inner, later }
+        let schema = rv_schema()
+        let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+        ctrl.setup()
+        rv_seed(ctrl)
+        let read : Ref[String] = { val: "not reached" }
+        let lookups = [rv_lookup("Vault", fields=["code", "token"])]
+        let hosts = ctrl.find_records("Host")
+        let arm = fn() {
+          match how {
+            "cleared" => later.change = Some(() => lookups.clear())
+            "replaced" => later.change = Some(() => lookups[0] = rv_lookup("Plain"))
+            "fields changed inside" => later.change = Some(() => { lookups[0].fields.clear(); lookups[0].join_pairs[0] = @core.KeyEquiJoinPair::new(host_property="note", source_property="id") })
+            _ => ()
+          }
+        }
+        ctrl.register_condition("rv_cond", async fn(c) { if place == "ConditionCheckContext" { arm(); read.val = rv_token(c.hydrate_lookups(hosts, lookups)) } ; true })
+        ctrl.register_action("Act", async fn(w, _c) {
+          let _ = w.create_fact("Host", Map([("id", rcl_text("h9")), ("vault", rcl_text("v1"))]))
+          if place == "ActionWriteContext" { arm(); read.val = rv_token(w.hydrate_lookups(hosts, lookups)) }
+        })
+        ctrl.register_after_dispatch("Act", async fn(c) { if place == "AfterDispatchContext" { arm(); read.val = rv_token(c.hydrate_lookups(hosts, lookups)) } ; Map([]) })
+        ctrl.register_transactional_audit_callback(async fn(c) { if place == "TransactionalAuditContext" { arm(); read.val = rv_token(c.hydrate_lookups(hosts, lookups)) } })
+        ctrl.register_post_commit("Act", async fn(c) { if place == "PostCommitContext" { arm(); read.val = rv_token(c.hydrate_lookups(hosts, lookups)) } ; None })
+        ctrl.register_side_effect_handler("rv_se", async fn(c, _e) { if place == "SideEffectContext" { arm(); read.val = rv_token(c.hydrate_lookups(hosts, lookups)) } ; None })
+        match place {
+          "Controller" => { arm(); read.val = rv_token(ctrl.hydrate_lookups(hosts, lookups)) }
+          "ManagedRuntime" => { let managed = @axiom.new_managed_controller(schema, driver); arm(); read.val = rv_token(managed.hydrate_lookups(hosts, lookups)) }
+          "BusinessTransactionScope" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { arm(); read.val = rv_token(s.hydrate_lookups(hosts, lookups)) }))
+          "StorageTransactionScope" => ignore(ctrl.run_in_storage_transaction(async fn(s) { arm(); read.val = rv_token(s.hydrate_lookups(hosts, lookups)) }))
+          _ => ignore(ctrl.dispatch("Act", @runtime.InteractionContext::new(payload=Map([("key", rcl_text("k"))]))))
+        }
+        (if later.change is None { "" } else { "NOT CHANGED " }) + read.val
+      })
+      println("RV hydrate | \{place} | \{how} | " + got)
+    }
+  }
+}
+
+///|
+/// Every other read method of an action, which returns secrets as they are and notes them for later redaction. The application changes
+/// one part of what it handed over before the k-th statement of the read, for every k; then an after_dispatch handler returns all that was
+/// read. Leaks are cells where the idempotency record holds a secret in clear.
+async test "rv reads" {
+  let reads = ["find_records", "find_one", "find_page offset", "find_page keyset", "find_page beyond", "lock_records"]
+  let changes = ["none", "root fields push", "root fields clear", "relation replaced", "relation pushed", "relations cleared", "relation fields", "sub node replaced", "sub node fields", "child added", "children cleared", "condition", "order"]
+  for read_by in reads {
+    let got = rcl_on_both("rv_r", async fn(inner) {
+      let mut cells = 0
+      let mut differ = 0
+      let mut refused = 0
+      let mut statements = 0
+      let leaks : Array[String] = []
+      let later : RvLater = { left: 0, change: None }
+      let driver : RvDriver = { inner, later }
+      let schema = rv_schema()
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+      ctrl.setup()
+      rv_seed(ctrl)
+      ctrl.register_condition("rv_cond", fn(_c) { true })
+      ctrl.register_side_effect_handler("rv_se", fn(_c, _e) { None })
+      let step : Ref[(String, Int)] = { val: ("none", 0) }
+      let read : Ref[String] = { val: "" }
+      let armed : Ref[Bool] = { val: false }
+      ctrl.register_action("Act", async fn(w, _c) {
+        let (how, at) = step.val
+        let fields = ["note", "vault"]
+        let sub = [@storage.NestedRelationQueryNode::new("locks", fields=["code", "pin"]), @storage.NestedRelationQueryNode::new("plains", fields=["code"])]
+        let kids : Array[Int] = [0]
+        let of_vault = ["code", "token"]
+        let rels = [
+          @storage.RelationQuery::{ ..@storage.RelationQuery::new("vaults", fields=of_vault), sub_nodes: sub, child_indices: kids },
+          @storage.RelationQuery::new("plains", fields=["code", "token"]),
+        ]
+        let ids = [rcl_text("h1"), rcl_text("h2")]
+        let order = [@storage.OrderBy::asc("vault")]
+        let query = @storage.AttributeQuery::Tree(fields~, relations=rels)
+        let targets = [@runtime.LockRecordTarget::{ entity_name: "Vault", record_id: "v1" }, @runtime.LockRecordTarget::{ entity_name: "Lock", record_id: "l1" }]
+        let change = fn() {
+          match how {
+            "root fields push" => fields.push("id")
+            "root fields clear" => fields.clear()
+            "relation replaced" => { rels[0] = rels[1]; rels[1] = @storage.RelationQuery::new("vaults") ; targets[0] = @runtime.LockRecordTarget::{ entity_name: "Plain", record_id: "p1" } }
+            "relation pushed" => { rels.push(@storage.RelationQuery::new("vaults")); targets.push(@runtime.LockRecordTarget::{ entity_name: "Lock", record_id: "l2" }) }
+            "relations cleared" => { rels.clear(); targets.clear() }
+            "relation fields" => { of_vault.clear(); of_vault.push("*") }
+            "sub node replaced" => { sub[0] = sub[1] ; sub[1] = @storage.NestedRelationQueryNode::new("locks") }
+            "sub node fields" => { sub[0].fields.clear(); sub[0].fields.push("pin") }
+            "child added" => kids.push(1)
+            "children cleared" => kids.clear()
+            "condition" => ids[0] = rcl_text("h2")
+            "order" => order[0] = @storage.OrderBy::desc("vault")
+            _ => ()
+          }
+        }
+        later.left = at
+        later.change = Some(change)
+        let page = async fn(p : @storage.PageRequest) { @debug.to_string(w.find_page("Host", match_exp=In("id", ids), query~, order_by=order, page=p, include_total=true).items) }
+        read.val = try {
+          match read_by {
+            "find_records" => @debug.to_string(w.find_records("Host", match_exp=In("id", ids), query~))
+            "find_one" => @debug.to_string(w.find_one("Host", In("id", ids), query~))
+            "find_page offset" => page(Offset(limit=2, offset=0))
+            "find_page beyond" => page(Offset(limit=2, offset=1))
+            "find_page keyset" => page(Keyset(limit=1, cursor=None))
+            _ => @debug.to_string(w.lock_records(targets))
+          }
+        } catch { e => "ERR " + @debug.to_string(e) }
+        armed.val = later.change is Some(_)
+        later.change = None
+      })
+      ctrl.register_after_dispatch("Act", _c => Map([("echo", Json::string(read.val))]))
+      let mut key = 0
+      let mut plain = ""
+      for how in changes {
+        for at = 0; at < 40; at = at + 1 {
+          step.val = (how, at)
+          key = key + 1
+          let k = "k" + key.to_string()
+          let _ = ctrl.dispatch("Act", @runtime.InteractionContext::new(payload=Map([("key", rcl_text(k))])))
+          if how == "none" && at == 0 { plain = read.val }
+          if armed.val { break }
+          if how == "none" { statements = at + 1 }
+          cells = cells + 1
+          if read.val.has_prefix("ERR") { refused = refused + 1 } else if read.val != plain { differ = differ + 1 }
+          let kept = inner.query("SELECT \"context_json\" FROM \"" + @storage.dispatch_idempotency_table_name + "\"", []).map(r => r.get("context_json").bind(@driver.SqlValue::as_text).unwrap_or("-")).join(" ")
+          if kept.contains("TOKEN-") || kept.contains("PIN-") { leaks.push(how + "@" + at.to_string()) }
+        }
+      }
+      "statements \{statements}, cells \{cells}, read something else \{differ}, refused \{refused}, read a secret \{plain.contains("TOKEN-1") && plain.contains("PIN-1")}, leaks " + (if leaks.is_empty() { "none" } else { leaks.join(" ") })
+    })
+    println("RV reads | \{read_by} | " + got)
+  }
+}
+
+///|
+/// The order of a Get query is replaced by the distance to a secret vector before the k-th statement of the dispatch, for every k.
+async test "rv get" {
+  for persistence in [@core.EventPersistence::Auto, @core.EventPersistence::TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None)] {
+    for scan in [false, true] {
+      for policy in [false, true] {
+        let got = @driver.with_isolated_pg_db("rv_g", async fn(pg) {
+          let inner : &@driver.DatabaseDriver = pg
+          let _ = inner.execute("CREATE EXTENSION IF NOT EXISTS vector", [])
+          let later : RvLater = { left: 0, change: None }
+          let driver : RvDriver = { inner, later }
+          let vec3 = @core.CustomPropertyTypeDesc::new("rv_vec3", sqlite_type="TEXT", postgres_type="vector(3)")
+          let data = if policy { @core.Data::new("Doc", policy=Some(@core.DataPolicy::new(attribute_query=["id", "open"]))) } else { @core.Data::new("Doc") }
+          let schema = @core.Schema::new(
+            entities=[@core.Entity::new("Doc", properties=[@core.Property::custom("open", vec3, nullable=true), @core.Property::custom("hidden", vec3, nullable=true, sensitivity=@core.FieldSensitivity::Secret)])],
+            interactions=[@core.Interaction::new(name="List", action=@core.Action::new("List", kind=Get), data=Some(data), visibility=Public, persistence~)],
+            custom_property_types=[vec3])
+          let ctrl = @runtime.Controller::new(schema, driver)
+          ctrl.setup()
+          let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Doc", Map([("id", rcl_text("d")), ("open", rcl_text("[1,0,0]")), ("hidden", rcl_text("[0,1,0]"))]))
+          let out : Array[String] = []
+          for at = 0; at < 40; at = at + 1 {
+            let order = [@storage.OrderBy::distance("open", [1.0, 0.0, 0.0])]
+            later.left = at
+            later.change = Some(() => order[0] = @storage.OrderBy::distance("hidden", [1.0, 0.0, 0.0]))
+            let r = try {
+              let res = ctrl.dispatch("List", @runtime.InteractionContext::new(user_id=Some("u")), options=@runtime.DispatchOptions::new(
+                query=Some(@runtime.GetQueryOptions::new(modifier=Some(@storage.Modifier::new(order_by=order)), include_distance_as=Some("dist"), iterative_scan=if scan { Some(RelaxedOrder) } else { None }))))
+              res.data.map(r => (match r.get("dist") { Some(Float(f)) => if f == 0.0 { "open" } else { "HIDDEN" } ; _ => "no distance" })).join(" ")
+            } catch { e => { let s = @debug.to_string(e); if s.contains("AdmissionDenied") { "refused" } else { "ERR " + s } } }
+            let done = later.change is Some(_)
+            later.change = None
+            if done { break }
+            out.push(r)
+          }
+          out.join(", ")
+        })
+        println("RV get | persistence \{@debug.to_string(persistence)} | iterative scan \{scan} | policy \{policy} | " + got)
+      }
+    }
+  }
+}

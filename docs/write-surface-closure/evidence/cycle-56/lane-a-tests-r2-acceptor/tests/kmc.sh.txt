@@ -1,0 +1,16 @@
+# the mapping file with a second SQLite in the place of PostgreSQL: as handed over, and as it was before the rework (edd5485e)
+cd /private/tmp/claude-501/s/189661908435/scratchpad/c56b-acceptor/t
+F=src/kernel_map_changed_by_the_application_test.mbt
+for at in a4d2a16e edd5485e; do
+ for v in none M1-In-outer-only M3-Coalesce-outer-only; do
+  git checkout -q -- src; git show $at:$F > $F
+  python3 -I - <<'P'
+f='src/kernel_map_changed_by_the_application_test.mbt'; t=open(f).read()
+o='  @driver.with_isolated_pg_db(prefix, async fn(pg) { body(pg, "PostgreSQL") })\n'; assert t.count(o)==1
+open(f,'w').write(t.replace(o,'  let second = @driver.SqliteDriver::open_memory()\n  body(second, "PostgreSQL")\n  @driver.DatabaseDriver::close(second)\n'))
+P
+  [ $v = none ] || python3 -I ../own.py $v
+  for t in native js; do echo "== the test at $at, $v, $t: $(perl -e 'alarm 300; exec @ARGV' moon test --target $t $F 2>&1 | grep -aE '^Total|failed: |rror:' | cut -c1-230)"; done
+ done
+done
+git checkout -q -- src

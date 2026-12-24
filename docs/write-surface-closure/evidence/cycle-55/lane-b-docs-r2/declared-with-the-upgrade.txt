@@ -1,0 +1,25 @@
+## changed
+left: 0
+  required: Computation( id="pp", data_context="properties:Box:zz,note", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  required: Computation( id="declared", data_context="global:gself", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+  required: AsyncCompletionHandler( data_context="properties:Box:zz,note", reason="async computation needs an external migration completion handler", )
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+gself [Float(1.0999999999999999)]
+## unchanged
+left: 0
+  required: Computation( id="pp", data_context="properties:Box:zz,note", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  required: Computation( id="declared", data_context="global:gself", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+  required: AsyncCompletionHandler( data_context="properties:Box:zz,note", reason="async computation needs an external migration completion handler", )
+  refused: InvalidApprovedDiff(message="New computation 'declared' (global:gself) requires an approved 'changed' computation decision")
+## state-only
+left: 0
+  required: Computation( id="pp", data_context="properties:Box:zz,note", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  required: Computation( id="declared", data_context="global:gself", recommended_decision=Changed, reason="new computation requires approved rebuild", )
+  required: AsyncCompletionHandler( data_context="properties:Box:zz,note", reason="async computation needs an external migration completion handler", )
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+gself [Float(1.0999999999999999)]
+Total tests: 1, passed: 1, failed: 0.

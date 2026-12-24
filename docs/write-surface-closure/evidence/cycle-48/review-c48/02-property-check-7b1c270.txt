@@ -1,0 +1,75 @@
+# property check (final form, after the advisor), src/async_computations, on 7b1c270 (no trial change) -- expected red
+## native
+RC48-PROPERTY generated 20010 register refused 0 admitted 3642 refused 16368 distinct keys 4895 distinct targets 5070 key failures 4291 failures 170
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a> <b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:88 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `170 != 0`
+diff:
+-170 +0
+Total tests: 1, passed: 0, failed: 1.
+## js
+RC48-PROPERTY generated 20010 register refused 0 admitted 3642 refused 16368 distinct keys 4895 distinct targets 5070 key failures 4291 failures 170
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a> <b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note> <name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:88 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:341:3-341:34@fluxionlab/axiom FAILED: `170 != 0`
+diff:
+-170 +0
+Total tests: 1, passed: 0, failed: 1.
+
+# first form (before the advisor: pin_refusal only, names recomputed, no mutation cases), on 7b1c270
+## native
+RC48-PROPERTY generated 20010 admitted 62 refused 19948 distinct keys 8485 distinct targets 8603 key failures 345 failures 50
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a> <b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:80 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:270:3-270:34@fluxionlab/axiom FAILED: `50 != 0`
+diff:
+-50 +0
+Total tests: 1, passed: 0, failed: 1.
+## js
+RC48-PROPERTY generated 20010 admitted 62 refused 19948 distinct keys 8485 distinct targets 8603 key failures 345 failures 50
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b> <c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a> <b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<name,note>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<a,b,c>])
+RC48-PROPERTY FAIL admitted without a structurally equal binding: Properties(<Acct>, [<nbx,nc>])
+[fluxionlab/axiom] test async_computations/rc48_pin_identity_property_wbtest.mbt:80 ("rc48 trial: admitted definitions name the binding's target, task table and freshness key") failed: src/async_computations/rc48_pin_identity_property_wbtest.mbt:270:3-270:34@fluxionlab/axiom FAILED: `50 != 0`
+diff:
+-50 +0
+Total tests: 1, passed: 0, failed: 1.

@@ -1,0 +1,104 @@
+# acc45_probes_test.mbt on src/ of 374a350
+P3 sqlite via_attach=true Tk [attach (no definitions)] accepted
+P3 sqlite via_attach=true Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 sqlite via_attach=true Tk [late register] accepted
+P3 sqlite via_attach=true Tk [delete host] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P3 sqlite via_attach=true Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P8 sqlite [attach B] accepted
+P8 sqlite [attach A] accepted
+P8 sqlite [B before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P8 sqlite [late register] accepted
+P8 sqlite [delete host in B] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P8 sqlite [B after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P8 sqlite [delete host in A] raised: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+P8 sqlite [A after] task rows in A's Tk: 1
+P10 sqlite [v1 setup(install)] accepted
+P10 sqlite [before] Tk rows: ["done", "pending", "success"]
+P10 sqlite [generate_migration_diff] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10 sqlite [migrate] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10 sqlite [after] Tk rows: ["done", "pending", "success"]
+P3 postgres via_attach=true Tk [attach (no definitions)] accepted
+P3 postgres via_attach=true Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3 postgres via_attach=true Tk [late register] accepted
+P3 postgres via_attach=true Tk [delete host] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P3 postgres via_attach=true Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P10 postgres [v1 setup(install)] accepted
+P10 postgres [before] Tk rows: ["done", "pending", "success"]
+P10 postgres [generate_migration_diff] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10 postgres [migrate] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10 postgres [after] Tk rows: ["done", "pending", "success"]
+P8 postgres [attach B] accepted
+P8 postgres [attach A] accepted
+P8 postgres [B before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P8 postgres [late register] accepted
+P8 postgres [delete host in B] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P8 postgres [B after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P8 postgres [delete host in A] raised: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+P8 postgres [A after] task rows in A's Tk: 1
+P3-control sqlite default [attach (no definitions)] accepted
+P3-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P3-control sqlite default [late register] accepted
+P3-control sqlite default [delete host] raised: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+P3-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6 sqlite Tk [first controller setup] accepted
+P6 sqlite Tk [attach (no definitions)] accepted
+P6 sqlite Tk [register between attach and setup] accepted
+P6 sqlite Tk [setup_with_mode(Attach)] accepted
+P6 sqlite Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6 sqlite Tk [delete host] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P6 sqlite Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P10b sqlite (binding removed) [v1 setup(install)] accepted
+P10b sqlite (binding removed) [before] Tk rows: ["done", "pending", "success"]
+P10b sqlite (binding removed) [generate_migration_diff] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10b sqlite (binding removed) [migrate] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10b sqlite (binding removed) [after] Tk rows: ["done", "pending", "success"]
+P10b postgres (binding removed) [v1 setup(install)] accepted
+P10b postgres (binding removed) [before] Tk rows: ["done", "pending", "success"]
+P10b postgres (binding removed) [generate_migration_diff] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10b postgres (binding removed) [migrate] raised: Runtime(Unsupported("async task table 'Tk' of computation 'entity:Shd' recorded in the previous _MigrationManifest_ is also the physical name of the table of en...
+P10b postgres (binding removed) [after] Tk rows: ["done", "pending", "success"]
+P6 postgres Tk [first controller setup] accepted
+P6 postgres Tk [attach (no definitions)] accepted
+P6 postgres Tk [register between attach and setup] accepted
+P6 postgres Tk [setup_with_mode(Attach)] accepted
+P6 postgres Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6 postgres Tk [delete host] raised: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+P6 postgres Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6-control sqlite default [first controller setup] accepted
+P6-control sqlite default [attach (no definitions)] accepted
+P6-control sqlite default [register between attach and setup] accepted
+P6-control sqlite default [setup_with_mode(Attach)] accepted
+P6-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P6-control sqlite default [delete host] raised: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+P6-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 sqlite Tk [attach (no definitions)] accepted
+P7 sqlite Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 sqlite Tk [late register id=hst_count] accepted
+P7 sqlite Tk [create Hst] raised: Unsupported("async task table 'Tk' of computation 'hst_count' is also the physical name of the table of entity 'Tk'")
+P7 sqlite Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P9 sqlite [(a) attach B] accepted
+P9 sqlite [(a) late register Global Tk] accepted
+P9 sqlite [(a) list_tasks on B] raised: InvalidConfiguration("async task table 'Tk' of computation 'lateg' is also the physical name of the table of entity 'Tk'")
+P9 sqlite [(a) complete_task_as_worker on B] raised: InvalidConfiguration("async task table 'Tk' of computation 'lateg' is also the physical name of the table of entity 'Tk'")
+P9 sqlite [(a) B after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P9 sqlite [(b) attach A] accepted
+P9 sqlite [(b) late register Global Tk] accepted
+P9 sqlite (b) B Tk ids: [
+  "Some(Text(\"rec_1\"))",
+  "Some(Text(\"rec_2\"))",
+  "Some(Text(\"rec_3\"))",
+]
+P9 sqlite [(b) complete_task_as_worker on unbound B, id 1] raised: InvalidConfiguration("asynchronous computation 'lateg' is not used: the schema declares no asynchronous computation binding on its target 'global:lateg'")
+P9 sqlite [(b) B after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 postgres Tk [attach (no definitions)] accepted
+P7 postgres Tk [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7 postgres Tk [late register id=hst_count] accepted
+P7 postgres Tk [create Hst] raised: Unsupported("async task table 'Tk' of computation 'hst_count' is also the physical name of the table of entity 'Tk'")
+P7 postgres Tk [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7-control sqlite default [attach (no definitions)] accepted
+P7-control sqlite default [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+P7-control sqlite default [late register id=hst_count] accepted
+P7-control sqlite default [create Hst] raised: Unsupported("asynchronous computation 'hst_count' is not used: the schema declares no asynchronous computation binding on its target 'global:hst_count'")
+P7-control sqlite default [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+Total tests: 3, passed: 3, failed: 0.
+exit=0

@@ -1,0 +1,45 @@
+# keys that only look like the older format; an older timer that is leased (probes/acc52-in-existing-files.diff), bc2eda5
+## native
+Total tests: 4, passed: 4, failed: 0.
+Total tests: 12, passed: 12, failed: 0.
+## js
+Total tests: 4, passed: 4, failed: 0.
+Total tests: 12, passed: 12, failed: 0.
+## variants (native)
+T3:
+[fluxionlab/axiom] test computation_timer_test.mbt:532 ("a timer under the older key format stops the next one on its row, and is never fired") failed: src/computation_timer_test.mbt:591:7-591:78@fluxionlab/axiom FAILED: `("set", false) != ("set", true)`
+diff:
+("set", -false +true)
+Total tests: 4, passed: 3, failed: 1.
+F1:
+[fluxionlab/axiom] test storage/internal_state_key_test.mbt:770 ("acc52 keys that only look like the older format") failed: src/storage/internal_state_key_test.mbt:780:9-783:10@fluxionlab/axiom FAILED
+Total tests: 12, passed: 11, failed: 1.
+
+# an older row that comes after the storage has looked (the third block of the diff), bc2eda5: native and js, 13 of 13 pass
+## variants of mutations/m52a.json on src/storage/internal_state_key_test.mbt (native); the 12 blocks of the step alone catch only the last
+m52a G3  a write goes through beside an older row: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a G4  a write kept out is not reported: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a G5  a lock leaves a row beside an older one: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a G11.1 an increment leaves a row beside an older one: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a G11.2 an increment leaves a row beside an older one: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a G6  an increment kept out is reported as another failure: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of JoinItem is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of ProjectionKey is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of ProjectionSource is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of TransformSource is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of TransformIndex is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of SequenceCounter is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of RealTime is not known: line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 12, failed;
+m52a O  the older key of Sum is not known: line 612 ("a storage looks once for rows under the older key format, on its first access to state") failed;line 792 ("acc52 an older row that comes after the first look stops its own state") failed;Total tests: 13, passed: 11, failed;
+
+# clearing after the storage has looked (the fourth block of the diff), bc2eda5
+native: Total tests: 14, passed: 14, failed: 0.
+js: Total tests: 14, passed: 14, failed: 0.
+with m52a C3, native: [fluxionlab/axiom] test storage/internal_state_key_test.mbt:828 ("acc52 after the first look a clearing refuses older ro Total tests: 14, passed: 13, failed: 1. 
+with m52a C4, native: [fluxionlab/axiom] test storage/internal_state_key_test.mbt:828 ("acc52 after the first look a clearing refuses older ro Total tests: 14, passed: 13, failed: 1. 
+
+# a synchronous value with a second definition of the target registered after setup (N-102 (2)), bc2eda5
+native: Total tests: 17, passed: 17, failed: 0.
+js: Total tests: 17, passed: 17, failed: 0.
+without require_one_task_keeper in notify_sync_output_produced (src/runtime/async_hook.mbt), native: [fluxionlab/axiom] test async_task_table_pin_test.mbt:792 ("acc52 a synchronous value stops as well when a second definition of its target came after setup") failed: src/async_task_table_pin_test.mbt:801:3-801:42@fluxionlab/axiom FAILED: `[
+Total tests: 17, passed: 16, failed: 1.

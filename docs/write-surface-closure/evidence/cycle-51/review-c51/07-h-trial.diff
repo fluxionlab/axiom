@@ -1,0 +1,28 @@
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index 34dbf23..fd4345d 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -469,7 +469,8 @@ async fn invalidate_unapplied_in_tx(
+   match (scope, entry.def.target) {
+     (
+       AsyncInvalidationScope::PropertyHost(host_id),
+-      @runtime.ComputationTarget::Property(..),
++      @runtime.ComputationTarget::Property(..)
++      | @runtime.ComputationTarget::Properties(..),
+     ) => {
+       if host_id.length() == 0 {
+         return 0L
+@@ -488,7 +489,12 @@ async fn invalidate_unapplied_in_tx(
+       }
+       res.rows_affected
+     }
+-    _ => {
++    (AsyncInvalidationScope::PropertyHost(_), _) =>
++      raise @runtime.RuntimeError::ComputationFailed(
++        computation=entry.def.id,
++        message="its tasks do not belong to rows; only AsyncInvalidationScope::All applies",
++      )
++    (AsyncInvalidationScope::All, _) => {
+       let sql = "DELETE FROM " +
+         qtable +
+         " WHERE " +

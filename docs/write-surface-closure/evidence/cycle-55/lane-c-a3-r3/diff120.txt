@@ -1,0 +1,130 @@
+# rows that changed since 17fc0742: 120; with another difference, other kinds than p2-kinds.txt or other rows than host-rows.txt: 0
+# 70 P2
+# 10 P2+B
+# 10 P2+A+B
+# 8 只
+# 7 four+只
+# 7 four
+# 6 P2+A
+# 1 P2+B+C
+# 1 P2+A+B+C
+TR-020	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-021	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-043	P2	-
+TR-044	P2+B	-
+TR-045	P2	-
+TR-046	P2	-
+TR-047	P2+B	-
+TR-048	P2	-
+TR-049	P2	-
+TR-050	P2+B	-
+TR-051	P2	-
+TR-052	P2	-
+TR-053	P2+B	-
+TR-055	P2	-
+TR-056	P2	-
+TR-057	P2+B	-
+TR-058	P2	-
+TR-059	P2	-
+TR-060	P2+B	-
+TR-061	P2	-
+TR-062	P2	-
+TR-063	P2+B	-
+TR-064	P2	-
+TR-065	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-066	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-067	P2+B+C	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`
+TR-068	P2	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`
+TR-069	P2	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`GlobalValue`、`Timer`
+TR-070	P2	-
+TR-073	P2	-
+TR-074	P2+B	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`、`Timer`
+TR-075	P2	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`、`Timer`
+TR-076	P2	-
+TR-077	P2+B	-
+TR-078	P2	-
+TR-079	P2	-
+TR-080	P2	-
+TR-081	P2+B	-
+TR-082	P2	-
+TR-083	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-084	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+TR-085	P2	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+HX-003	P2	-
+HX-004	P2	-
+HX-006	P2	-
+HX-007	P2	-
+HX-008	P2	-
+HX-009	P2	-
+HX-010	P2	-
+HX-011	P2	-
+HX-012	P2	-
+HX-013	P2	-
+HX-014	P2	-
+HX-015	P2	-
+HX-016	P2	-
+HX-017	P2	-
+HX-018	P2	-
+HX-019	P2	-
+HX-020	P2	-
+HX-021	P2	-
+HX-022	P2	-
+HX-023	P2	-
+HX-024	P2	-
+HX-025	P2	-
+HX-026	P2	-
+HX-027	P2	-
+HX-028	P2	-
+HX-029	P2	-
+HX-030	P2	-
+HX-031	P2	-
+HX-032	P2	-
+HX-033	P2	-
+HX-034	P2	-
+HX-035	P2	-
+HX-036	P2	-
+HX-037	P2	-
+HX-038	P2	-
+HX-039	P2	-
+HX-040	P2	-
+HX-041	P2	-
+HX-093	P2+A	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+HX-098	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-099	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-100	P2+A+B	调度器写输出时另问的 `GlobalValue`
+HX-101	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-102	P2+A	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+HX-103	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-104	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-105	P2+A+B	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-106	P2+A+B+C	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`
+HX-107	P2+A	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`GlobalValue`、`Timer`
+HX-108	P2+A	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`GlobalValue`、`Timer`
+HX-109	P2+A	调度器写输出时另问的 `RecordColumns`、`GlobalValue`
+HX-110	P2+A+B	借给回调的上下文另能写的 `EntityRows`、`RelationLinks`、`RecordColumns`、`GlobalValue`、`Timer`
+HX-111	P2+A+B	调度器写输出时另问的 `GlobalValue`
+HX-112	P2+A	借给回调的上下文另能写的 `RecordColumns`、`GlobalValue`、`Timer`
+HX-113	P2+A+B	调度器写输出时另问的 `GlobalValue`
+HX-150	P2	-
+HX-232	four+只	-
+HX-233	four+只	-
+HX-234	four+只	-
+HX-235	four+只	-
+HX-236	four+只	-
+HX-237	four+只	-
+HX-238	four+只	-
+HX-239	four	-
+HX-240	four	-
+HX-241	four	-
+HX-242	four	-
+HX-243	four	-
+HX-244	four	-
+HX-245	four	-
+HX-248	只	-
+HX-249	只	-
+HX-250	只	-
+HX-251	只	-
+HX-252	只	-
+HX-253	只	-
+HX-254	只	-
+HX-255	只	-

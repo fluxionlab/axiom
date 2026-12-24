@@ -1,0 +1,44 @@
+   1     │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method delete_relation.
+   1     │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method update_relation.
+   1     │                      ╰────────── Type @fluxionlab/axiom.ManagedRuntime has no method create_facts_batch.
+   1     │                  ╰─────── Type @fluxionlab/axiom.ManagedRuntime has no method create_fact.
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:10:15 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:11:15 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:12:13 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:13:13 ]
+   1    │                        ╰────────── Type @fluxionlab/axiom/runtime.Controller has no method create_facts_batch.
+   1    │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method create_relation.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method create_fact.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method delete_fact.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method update_fact.
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:2:5 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:2:81 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:5:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:6:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:7:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:8:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:9:15 ]
+   9 Error: [4015]
+[native exit ]
+   1     │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method delete_relation.
+   1     │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method update_relation.
+   1     │                      ╰────────── Type @fluxionlab/axiom.ManagedRuntime has no method create_facts_batch.
+   1     │                  ╰─────── Type @fluxionlab/axiom.ManagedRuntime has no method create_fact.
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:10:15 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:11:15 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:12:13 ]
+   1     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:13:13 ]
+   1    │                        ╰────────── Type @fluxionlab/axiom/runtime.Controller has no method create_facts_batch.
+   1    │                      ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method create_relation.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method create_fact.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method delete_fact.
+   1    │                    ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method update_fact.
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:2:5 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:2:81 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:5:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:6:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:7:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:8:15 ]
+   1    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c40a-acceptor/ots-native/outsider/src/x/main.mbt:9:15 ]
+   9 Error: [4015]
+[js exit ]

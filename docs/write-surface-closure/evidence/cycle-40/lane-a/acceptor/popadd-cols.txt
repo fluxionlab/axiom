@@ -1,0 +1,9 @@
+rows 13 13 same ids True
+HX-132 changed columns [4] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。设计 D-07
+HX-133 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。契约 1 B 
+HX-134 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13
+HX-135 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13
+HX-136 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13
+HX-137 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13
+HX-138 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13
+HX-139 changed columns [4, 5, 7] | col6 old/new: 测试支撑例外 / 测试支撑例外 | col7 starts 处置：例外（P-5 (b)）。同 HX-13

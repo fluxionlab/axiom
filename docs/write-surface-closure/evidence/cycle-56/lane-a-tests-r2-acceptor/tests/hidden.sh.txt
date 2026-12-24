@@ -1,0 +1,15 @@
+# a connection that cannot be had when the transaction begins, on SQLite: what `moon test` prints of it, and what verify.py would say where the block is expected to be red
+cd /private/tmp/claude-501/s/189661908435/scratchpad/c56b-acceptor/t
+git checkout -q -- src; git checkout -q a4d2a16e
+python3 -I - <<'P'
+f='src/runtime/business_transaction_running_read_test.mbt'; t=open(f).read()
+o='    inner: self.inner.begin_transaction(isolation),\n'; assert t.count(o)==1 and t.count('let ctrl = read_controller(db, gate)\n')==6
+t=t.replace('  let tx : ReadGateTx = {\n','  if self.gate.fail {\n    raise @driver.DriverError::ConnectionFailed("connect ETIMEDOUT 127.0.0.1:55439")\n  }\n  let tx : ReadGateTx = {\n')
+import re
+t=re.sub(r'( +)let ctrl = read_controller\(db, gate\)\n',lambda m:m.group(0)+m.group(1)+'gate.fail = true\n',t); open(f,'w').write(t)
+f='src/runtime/business_transaction_scope_kept_test.mbt'; t=open(f).read()
+o='  @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PostgreSQL") })\n'; assert t.count(o)==1; open(f,'w').write(t.replace(o,''))
+P
+for t in native js; do for i in 0 1 2 3 4; do perl -e 'alarm 200; exec @ARGV' moon test --target $t src/runtime/business_transaction_running_read_test.mbt --index $i > hidden.out 2>&1
+ echo "== $t block $i: $(grep ^Total hidden.out) ConnectionFailed in the output: $(grep -c ConnectionFailed hidden.out)"; grep ' failed: ' hidden.out | cut -c1-300; done; done
+rm -f hidden.out; git checkout -q -- src

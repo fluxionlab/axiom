@@ -522,13 +522,15 @@ async fn run_c2_r1_retention_contract_on_driver(
   // Part 1: Fail-fast rejection on active protocol states and empty statuses
   // (must fail BEFORE starting any DB transaction or deleting any row)
   // =========================================================================
-  let r1 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("t1")),
-      ("custom_fk", @driver.SqlValue::Text("")),
-    ]),
-  )
+  let r1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("t1")),
+        ("custom_fk", @driver.SqlValue::Text("")),
+      ]),
+    )
   let r1_id = r1.id().unwrap()
   let t_r1_list = engine.list_tasks(driver, "prop:RetItem.summary")
   assert_eq(t_r1_list.length(), 1)
@@ -611,18 +613,22 @@ async fn run_c2_r1_retention_contract_on_driver(
   // live pending/success preservation & post-cleanup delivery
   // =========================================================================
   // Create r2 (will become skipped via orphan), r3 (remains pending), r4 (remains success)
-  let r2 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("t2")),
-      ("custom_fk", @driver.SqlValue::Text("")),
-    ]),
-  )
+  let r2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("t2")),
+        ("custom_fk", @driver.SqlValue::Text("")),
+      ]),
+    )
   let r2_id = r2.id().unwrap()
-  let _ = controller.delete_fact(
-    "RetItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "RetItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
+    )
   let tasks_after_r2_del = engine.list_tasks(driver, "prop:RetItem.summary")
   assert_eq(tasks_after_r2_del.length(), 2)
   let t_r2_id = tasks_after_r2_del[1].id
@@ -633,21 +639,25 @@ async fn run_c2_r1_retention_contract_on_driver(
     ),
   )
 
-  let r3 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("t3")),
-      ("custom_fk", @driver.SqlValue::Text("")),
-    ]),
-  )
+  let r3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("t3")),
+        ("custom_fk", @driver.SqlValue::Text("")),
+      ]),
+    )
   let r3_id = r3.id().unwrap()
-  let r4 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("t4")),
-      ("custom_fk", @driver.SqlValue::Text("")),
-    ]),
-  )
+  let r4 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("t4")),
+        ("custom_fk", @driver.SqlValue::Text("")),
+      ]),
+    )
   let r4_id = r4.id().unwrap()
   let tasks_part2 = engine.list_tasks(driver, "prop:RetItem.summary")
   assert_eq(tasks_part2.length(), 4)
@@ -760,30 +770,36 @@ async fn run_c2_r1_retention_contract_on_driver(
   // H1 gets T1 (id smaller, pending, STILL linked to H1!).
   // H2 gets T2 (id larger, success -> applied, linked to H2).
   // Cleanup MUST skip `shared_part` because T1 is still pending!
-  let h1 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("h1_v1")),
-      ("custom_fk", @driver.SqlValue::Text("shared_part")),
-    ]),
-  )
+  let h1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("h1_v1")),
+        ("custom_fk", @driver.SqlValue::Text("shared_part")),
+      ]),
+    )
   let h1_id = h1.id().unwrap()
-  let h2 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("h2_v2")),
-      ("custom_fk", @driver.SqlValue::Text("shared_part")),
-    ]),
-  )
+  let h2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("h2_v2")),
+        ("custom_fk", @driver.SqlValue::Text("shared_part")),
+      ]),
+    )
   let h2_id = h2.id().unwrap()
   // Also create an independent clean partition `clean_part` that SHOULD be removed
-  let h3 = controller.create_fact(
-    "RetItem",
-    Map([
-      ("title", @driver.SqlValue::Text("h3_clean")),
-      ("custom_fk", @driver.SqlValue::Text("clean_part")),
-    ]),
-  )
+  let h3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetItem",
+      Map([
+        ("title", @driver.SqlValue::Text("h3_clean")),
+        ("custom_fk", @driver.SqlValue::Text("clean_part")),
+      ]),
+    )
   let _ = h3
 
   let p3_tasks = engine.list_tasks(driver, "prop:RetItem.summary")
@@ -876,37 +892,39 @@ async fn run_c2_r1_retention_contract_on_driver(
   // Part 4: Relation-Property, Global, Entity & Relation scopes — partition
   // skip protection (including older `success` + newer `applied`) & full cleanup
   // =========================================================================
-  let peer1 = controller.create_fact(
-    "RetPeer",
-    Map([("label", @driver.SqlValue::Text("p1"))]),
-  )
+  let peer1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("RetPeer", Map([("label", @driver.SqlValue::Text("p1"))]))
   let peer1_id = peer1.id().unwrap()
-  let peer2 = controller.create_fact(
-    "RetPeer",
-    Map([("label", @driver.SqlValue::Text("p2"))]),
-  )
+  let peer2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("RetPeer", Map([("label", @driver.SqlValue::Text("p2"))]))
   let peer2_id = peer2.id().unwrap()
 
   // Relation-Property scope (shared custom freshnessKey across two edges)
-  let e1 = controller.create_relation(
-    "RetEdge",
-    h1_id,
-    peer1_id,
-    properties=Map([
-      ("note", @driver.SqlValue::Text("n1")),
-      ("edge_fk", @driver.SqlValue::Text("shared_edge_fk")),
-    ]),
-  )
+  let e1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RetEdge",
+      h1_id,
+      peer1_id,
+      properties=Map([
+        ("note", @driver.SqlValue::Text("n1")),
+        ("edge_fk", @driver.SqlValue::Text("shared_edge_fk")),
+      ]),
+    )
   let e1_id = e1.id().unwrap()
-  let e2 = controller.create_relation(
-    "RetEdge",
-    h2_id,
-    peer2_id,
-    properties=Map([
-      ("note", @driver.SqlValue::Text("n2")),
-      ("edge_fk", @driver.SqlValue::Text("shared_edge_fk")),
-    ]),
-  )
+  let e2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RetEdge",
+      h2_id,
+      peer2_id,
+      properties=Map([
+        ("note", @driver.SqlValue::Text("n2")),
+        ("edge_fk", @driver.SqlValue::Text("shared_edge_fk")),
+      ]),
+    )
   let e2_id = e2.id().unwrap()
   let edge_tasks = engine.list_tasks(driver, "relprop:RetEdge.edge_tag")
   assert_eq(edge_tasks.length(), 2)
@@ -933,20 +951,24 @@ async fn run_c2_r1_retention_contract_on_driver(
   // Global, Entity, and Relation scopes (2 seeds -> older task + newer task in same partition)
   link_source_id.val = h1_id
   link_target_id.val = peer1_id
-  let _ = controller.create_fact(
-    "RetSeed",
-    Map([
-      ("tag", @driver.SqlValue::Text("s1")),
-      ("fk", @driver.SqlValue::Text("glob_part")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "RetSeed",
-    Map([
-      ("tag", @driver.SqlValue::Text("s2")),
-      ("fk", @driver.SqlValue::Text("glob_part")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetSeed",
+      Map([
+        ("tag", @driver.SqlValue::Text("s1")),
+        ("fk", @driver.SqlValue::Text("glob_part")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RetSeed",
+      Map([
+        ("tag", @driver.SqlValue::Text("s2")),
+        ("fk", @driver.SqlValue::Text("glob_part")),
+      ]),
+    )
 
   let g_tasks = engine.list_tasks(driver, "global:ret_global_summary")
   let ent_tasks = engine.list_tasks(driver, "entity:RetDerivedRow")
@@ -1102,10 +1124,12 @@ async fn run_c2_r1_retention_contract_on_driver(
   assert_eq(engine.list_tasks(driver, "relation:RetDerivedLink").length(), 0)
 
   // Verify derived data across all 4 scopes survived cleanup completely intact!
-  let e1_after = controller.storage
+  let e1_after = controller
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RetEdge", e1_id)
     .unwrap()
-  let e2_after = controller.storage
+  let e2_after = controller
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RetEdge", e2_id)
     .unwrap()
   assert_eq(e1_after.get("edge_tag"), Some(@driver.SqlValue::Null))
@@ -1192,14 +1216,12 @@ async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, a
     race_engine.attach(race_ctrl)
     race_ctrl.setup()
 
-    let _ = race_ctrl.create_fact(
-      "RaceSeed",
-      Map([("v", @driver.SqlValue::Text("a"))]),
-    )
-    let _ = race_ctrl.create_fact(
-      "RaceSeed",
-      Map([("v", @driver.SqlValue::Text("b"))]),
-    )
+    let _ = race_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("RaceSeed", Map([("v", @driver.SqlValue::Text("a"))]))
+    let _ = race_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("RaceSeed", Map([("v", @driver.SqlValue::Text("b"))]))
     let rtasks = race_engine.list_tasks(driver, "global:race_glob")
     assert_eq(rtasks.length(), 2)
     let old_id = rtasks[0].id
@@ -1431,20 +1453,24 @@ async fn run_c2_r2_isolation_contract_on_driver(
   let observer = CleanupTaskLinkObserverHandle::new(
     "downstream:clean_link_observer", "clean_link_observer", tbl1,
   )
-  controller.register_computation(observer)
+  controller.register_computation(@kernel.Cap::mint(), observer)
 
   engine.attach(controller)
   controller.setup()
 
   let populate_all_three_tables = async fn(tag : String) -> Unit {
-    let _ = controller.create_fact(
-      "CleanItem",
-      Map([("title", @driver.SqlValue::Text("item_" + tag))]),
-    )
-    let _ = controller.create_fact(
-      "CleanSeed",
-      Map([("tag", @driver.SqlValue::Text("seed_" + tag))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "CleanItem",
+        Map([("title", @driver.SqlValue::Text("item_" + tag))]),
+      )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "CleanSeed",
+        Map([("tag", @driver.SqlValue::Text("seed_" + tag))]),
+      )
     for
       comp_id in [
         "prop:CleanItem.summary", "global:clean_glob", "entity:CleanDerived",
@@ -1489,6 +1515,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
           // Write a canary inside attempt 1 tx to prove attempt 1 is truly rolled back
           let canary_events : Array[@storage.RecordMutationEvent] = []
           let _ = hctx.storage.create_in_tx(
+            @kernel.Cap::mint(),
             hctx.tx,
             "CleanCanary",
             Map([("marker", @driver.SqlValue::Text("attempt1_must_rollback"))]),

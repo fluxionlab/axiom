@@ -1,0 +1,13 @@
+=== X0-read-with-handle (expect compiles): moon check exit=0
+    | Finished. moon: ran 39 tasks, now up to date
+=== X1-write-without-cap (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |  3 │   ignore(s.create(d, "Item", {}, []))
+    | Error: [4014]
+    |  3 │   ignore(s.create(d, "Item", {}, []))
+    | Error: [4018]
+    |  3 │   ignore(s.create(d, "Item", {}, []))
+    | Error: [4014]
+    |  3 │   ignore(s.create(d, "Item", {}, []))
+=== X2-import-kernel (expect rejected: internal package): moon check exit=255
+    |        Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/attack@0.1.0 due to internal visibility rules

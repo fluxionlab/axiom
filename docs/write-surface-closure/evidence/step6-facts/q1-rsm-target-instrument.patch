@@ -1,0 +1,14 @@
+diff --git a/src/computations/record_state_machine.mbt b/src/computations/record_state_machine.mbt
+index 6483af6..a19d273 100644
+--- a/src/computations/record_state_machine.mbt
++++ b/src/computations/record_state_machine.mbt
+@@ -71,6 +71,9 @@ pub fn RecordStateMachineHandle::from_table_map(
+   callbacks : ComputationCallbacks?,
+ ) -> RecordStateMachineHandle raise @runtime.RuntimeError {
+   let (host_record, allowed_properties) = rsm_extract_target_info(id, target)
++  if !allowed_properties.contains(spec.state_property) {
++    println("S6RSM_TARGET_LACKS_STATE id=" + id + " host=" + host_record + " state=" + spec.state_property + " target=" + allowed_properties.join(","))
++  }
+   let allowed_set : Map[String, Bool] = Map([])
+   for p in allowed_properties {
+     allowed_set.set(p, true)

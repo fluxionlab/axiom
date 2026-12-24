@@ -1,0 +1,17 @@
+35b9571
+native src/hook_target_changed_test.mbt Total tests: 2, passed: 2, failed: 0.
+native src/hook_events_changed_test.mbt Total tests: 4, passed: 4, failed: 0.
+native src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+native src/computation_batch_notification_test.mbt Total tests: 1, passed: 1, failed: 0.
+native src/async_task_table_target_identity_test.mbt Total tests: 8, passed: 8, failed: 0.
+native src/runtime/async_hook_test.mbt Total tests: 1, passed: 1, failed: 0.
+native src/runtime/v2_properties_and_routing_test.mbt Total tests: 9, passed: 9, failed: 0.
+native src/async_computations/async_concurrency_and_retry_test.mbt Total tests: 2, passed: 2, failed: 0.
+js src/hook_target_changed_test.mbt Total tests: 2, passed: 2, failed: 0.
+js src/hook_events_changed_test.mbt Total tests: 4, passed: 4, failed: 0.
+js src/returned_output_changed_later_test.mbt Total tests: 9, passed: 9, failed: 0.
+js src/computation_batch_notification_test.mbt Total tests: 1, passed: 1, failed: 0.
+js src/async_task_table_target_identity_test.mbt Total tests: 8, passed: 8, failed: 0.
+js src/runtime/async_hook_test.mbt Total tests: 1, passed: 1, failed: 0.
+js src/runtime/v2_properties_and_routing_test.mbt Total tests: 9, passed: 9, failed: 0.
+js src/async_computations/async_concurrency_and_retry_test.mbt Total tests: 2, passed: 2, failed: 0.

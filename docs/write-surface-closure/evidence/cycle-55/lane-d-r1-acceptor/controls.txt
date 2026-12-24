@@ -1,0 +1,42 @@
+## G1 new classified.py, without the input of this step: must be the population of the start
+population.md: differs from WORKTREE
+violations 0
+(0 differing lines against 21e7066f)
+## G2 a text for SC-010 and TR-036, by the old and by the new classified.py: must be equal, and change those two rows only
+population.md: differs from WORKTREE
+violations 0
+> | TR-036 > | SC-010 (4 differing lines against 21e7066f)
+population.md: differs from WORKTREE
+violations 0
+old and new classified.py: identical
+## G3 a function for TR-036: changes that row only
+population.md: differs from WORKTREE
+violations 0
+> | TR-036 (2 differing lines against fdca4de9)
+## G4 a function for a row that is not adjudicated (HX-077), and for a row that does not exist
+    assert by_id[rid]['cls'] != '未归类', rid
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: HX-077
+    assert by_id[rid]['cls'] != '未归类', rid
+           ~~~~~^^^^^
+KeyError: 'SC-999'
+## G5 an old sentence of this step that is not in the basis: must fail
+    assert basis.count(old) == 1, (rid, old)
+           ^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('SC-011', '在那里它仅用来派生定了属主的上下文，两处都经 `with_owner_scope`（`:1903`、`:2026`），本身不交给计算，也不交给钩子。')
+## G6 a function that gives nothing
+    return s.replace('|', '\\|')
+           ^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'replace'
+## G7 a second file that adjudicates again a row another file has already: SC-007 (c55-r1.py) and TR-071 (c55-a1.py)
+AssertionError at `assert not (set(AGAIN) & set(_b['AGAIN'])) …`, both times: nothing is generated
+## G8 a text for TR-115 (locked in calibration.py), new classified.py
+violations 0
+> | TR-115 |
+old classified.py, without the input of this step, against the new one without it
+violations 0
+violations 0
+identical
+a function for TR-115
+violations 0
+> | TR-115 |

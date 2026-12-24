@@ -1,0 +1,29 @@
+fn zc(driver : &@driver.DatabaseDriver, computed : Bool, other : Bool) -> @runtime.Controller raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let fl = fn(n : String) { @core.Property::float(n, nullable=true) }
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zc", entities=[
+    @core.Entity::new("Src", properties=[fl("v")]),
+    @core.Entity::new("In1", properties=[text("name"), fl("a")]),
+    @core.Entity::new("In2", properties=[text("name"), fl("a")]),
+    @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[text("name")]),
+  ], computation_bindings=if computed { [@core.ComputationBinding::new(id=Some("cnt"), target=Property(record="In2", property="a"), spec=crp_own())] } else { [] })])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers("own", @computations.CustomComputationHandlers::new(compute_full=Some(fn(_c, _h, _d) { @runtime.ComputationOutput::Skip })))
+  let _ = other
+  @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+}
+async test "zz" {
+  for other in [false, true] {
+  iskm_on_both("zc", async fn(d) {
+  let engine = MigrationEngine::new()
+  let c1 = zc(d, false, other)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  if other { let _ = tw.create_fact("In1", Map([("a", Float(1.0))])) }
+  let _ = tw.create_fact("In2", Map([("a", Float(2.0))]))
+  let c2 = zc(d, true, other)
+  let out = crp_migrate(engine, c2).replace_all(old="\n", new=" ")
+  println("ZC other=\{other} -> \{out} In1.a=" + c2.find_records("In1").map(r => @debug.to_string(r.get("a"))).join(",") + " In2.a=" + c2.find_records("In2").map(r => @debug.to_string(r.get("a"))).join(","))
+  })
+  }
+}

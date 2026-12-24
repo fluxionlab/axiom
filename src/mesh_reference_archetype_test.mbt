@@ -2212,10 +2212,12 @@ async fn run_mesh_loops_1_and_2(
     "v2 final master",
   )
   // Remove temporary creation-time check node so ws_beta baseline counts remain clean
-  let _ = ctrl.delete_fact(
-    "DriveNode",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_b_v2")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_b_v2")),
+    )
 
   // 1c. Multi-source `(project_id, drive_node_id)` `KeyedProjection` material index:
   //     verify multiplicity > 0 prevents spurious delete and keeps derived PK id stable,
@@ -2371,11 +2373,13 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(ctrl.find_records("ProjectMaterialIndex").length(), 1)
 
   // Natural-key migration on surviving clip_other: (proj_1, node_a_l3) -> (proj_1, node_a_l2)
-  let _ = ctrl.update_fact(
-    "TimelineClip",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("clip_other")),
-    Map([("drive_node_id", @axiom.SqlValue::Text("node_a_l2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "TimelineClip",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("clip_other")),
+      Map([("drive_node_id", @axiom.SqlValue::Text("node_a_l2"))]),
+    )
   assert_true(
     ctrl.find_one(
       "ProjectMaterialIndex",
@@ -2444,14 +2448,16 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(mesh_sql_int(ws_a2.get("last_active_at")), 9000L)
 
   // In-place update on node_a_peak (+200 bytes -> 950, timestamp 9000 -> 9500)
-  let _ = ctrl.update_fact(
-    "DriveNode",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_peak")),
-    Map([
-      ("size_bytes", @axiom.SqlValue::Int(950L)),
-      ("updated_at", @axiom.SqlValue::Int(9500L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_peak")),
+      Map([
+        ("size_bytes", @axiom.SqlValue::Int(950L)),
+        ("updated_at", @axiom.SqlValue::Int(9500L)),
+      ]),
+    )
   let ws_a2_upd = ctrl
     .find_one(
       "Workspace",
@@ -2462,11 +2468,13 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(mesh_sql_int(ws_a2_upd.get("last_active_at")), 9500L)
 
   // Cross-workspace migration: move node_b_l1 (size=500, updated_at=3500) from ws_alpha -> ws_beta
-  let _ = ctrl.update_fact(
-    "DriveNode",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_b_l1")),
-    Map([("workspace_id", @axiom.SqlValue::Text("ws_beta"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_b_l1")),
+      Map([("workspace_id", @axiom.SqlValue::Text("ws_beta"))]),
+    )
   let ws_a3 = ctrl
     .find_one(
       "Workspace",
@@ -2484,10 +2492,12 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(mesh_sql_int(ws_b3.get("last_active_at")), 3500L)
 
   // Delete node_a_peak (current LatestBy winner at 9500L, size=950) -> runner-up fallback to 6000L & sum=3100L
-  let _ = ctrl.delete_fact(
-    "DriveNode",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_peak")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_peak")),
+    )
   let ws_a4 = ctrl
     .find_one(
       "Workspace",
@@ -2683,7 +2693,11 @@ async fn run_mesh_loops_1_and_2(
 
   // Physical SQL `CHECK (...)` DDL defense-in-depth verification:
   // Bypass storage pre-check via raw SQL UPDATE and assert DriverError::CheckViolation directly from DB!
-  let bal_mapping = ctrl.storage.table_map.get_entity("CreditBalance").unwrap()
+  let bal_mapping = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("CreditBalance")
+    .unwrap()
   let avail_col = bal_mapping.column_by_property.get("available").unwrap()
   let dialect = drv.dialect()
   let raw_sql = "UPDATE " +
@@ -2719,11 +2733,13 @@ async fn run_mesh_loops_1_and_2(
   // Verify DerivedFieldGuard rejects direct fact write to derived CreditBalance.reserved
   let mut saw_derived_guard = false
   try {
-    let _ = ctrl.update_fact(
-      "CreditBalance",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_alpha")),
-      Map([("reserved", mesh_dec_sql("-0.0001"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "CreditBalance",
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_alpha")),
+        Map([("reserved", mesh_dec_sql("-0.0001"))]),
+      )
   } catch {
     @axiom.RuntimeError::DerivedFieldWriteForbidden(
       entity="CreditBalance",
@@ -2767,14 +2783,16 @@ async fn run_mesh_loops_1_and_2(
   )
 
   // 2b. RecordStateMachine multi-column atomic transitions & sequential CAS classification
-  let rsm_rec = ctrl.create_fact(
-    "CreditReservation",
-    Map([
-      ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
-      ("job_ref", @axiom.SqlValue::Text("job_rsm_seq")),
-      ("fence", @axiom.SqlValue::Int(1L)),
-    ]),
-  )
+  let rsm_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CreditReservation",
+      Map([
+        ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
+        ("job_ref", @axiom.SqlValue::Text("job_rsm_seq")),
+        ("fence", @axiom.SqlValue::Int(1L)),
+      ]),
+    )
   let rid = rsm_rec.id().unwrap()
   let rsm_init = ctrl
     .find_one(
@@ -3020,11 +3038,13 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
           while !tx1_lock_acquired {
             @async.sleep(5)
           }
-          let _ = ctrl_b.update_fact(
-            "DriveNode",
-            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_root_b")),
-            Map([("lock_touches", @axiom.SqlValue::Int(77L))]),
-          )
+          let _ = ctrl_b
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "DriveNode",
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_root_b")),
+              Map([("lock_touches", @axiom.SqlValue::Int(77L))]),
+            )
           timeline.push("sibling_updated_unblocked")
           sibling_done = true
         })
@@ -3032,18 +3052,22 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
           while !tx1_lock_acquired {
             @async.sleep(5)
           }
-          let leaf_touches : Int64 = @axiom.with_transaction(drv_b, async fn(
-            tx,
-          ) {
-            let row = ctrl_b.storage.find_one_in_tx(
-              tx,
-              "DriveNode",
-              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_l5")),
-              lock_mode=Some(@axiom.RowLockMode::ForUpdate),
-            )
-            timeline.push("tx2_acquired_leaf")
-            mesh_sql_int(row.unwrap().get("lock_touches"))
-          })
+          let leaf_touches : Int64 = @driver.with_transaction(
+            @kernel.Cap::mint(),
+            drv_b,
+            async fn(tx) {
+              let row = ctrl_b
+                .storage(@kernel.Cap::mint())
+                .find_one_in_tx(
+                  tx,
+                  "DriveNode",
+                  @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_l5")),
+                  lock_mode=Some(@axiom.RowLockMode::ForUpdate),
+                )
+              timeline.push("tx2_acquired_leaf")
+              mesh_sql_int(row.unwrap().get("lock_touches"))
+            },
+          )
           assert_eq(leaf_touches, 42L)
         })
         t1.wait()
@@ -3071,14 +3095,19 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
       //    4a. 6 rounds of `pending -> reserved` StateCasMismatch race (strictly 1 winner, 1 loser, 0 torn rows)
       for round = 1; round <= 6; round = round + 1 {
         let r = round
-        let rec = ctrl_a.create_fact(
-          "CreditReservation",
-          Map([
-            ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
-            ("job_ref", @axiom.SqlValue::Text("pg_race_state_" + r.to_string())),
-            ("fence", @axiom.SqlValue::Int(1L)),
-          ]),
-        )
+        let rec = ctrl_a
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "CreditReservation",
+            Map([
+              ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
+              (
+                "job_ref",
+                @axiom.SqlValue::Text("pg_race_state_" + r.to_string()),
+              ),
+              ("fence", @axiom.SqlValue::Int(1L)),
+            ]),
+          )
         let rid = rec.id().unwrap()
         let winners : Array[String] = []
         let conflict_kinds : Array[@axiom.ConcurrencyConflictKind] = []
@@ -3162,14 +3191,16 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
       }
 
       //    4b. 6 rounds of `reserved -> reserved` VersionConflict race (strictly 1 winner, 1 VersionConflict, 0 torn rows)
-      let ver_rec = ctrl_a.create_fact(
-        "CreditReservation",
-        Map([
-          ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
-          ("job_ref", @axiom.SqlValue::Text("pg_race_ver")),
-          ("fence", @axiom.SqlValue::Int(1L)),
-        ]),
-      )
+      let ver_rec = ctrl_a
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "CreditReservation",
+          Map([
+            ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
+            ("job_ref", @axiom.SqlValue::Text("pg_race_ver")),
+            ("fence", @axiom.SqlValue::Int(1L)),
+          ]),
+        )
       let vrid = ver_rec.id().unwrap()
       let _ = ctrl_a.dispatch(
         "ClaimReservation",
@@ -4026,7 +4057,11 @@ async fn run_mesh_loops_3_and_4(
     msg=label + ": oversized payload must offload 1 blob into ExternalBlobStore",
   )
   // Verify raw SQL column stores compact ExternalBlobDescriptor marker, not the 1024-byte body
-  let snap_tbl = ctrl.storage.table_map.get_entity("CanvasSnapshot").unwrap()
+  let snap_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("CanvasSnapshot")
+    .unwrap()
   let blob_col = snap_tbl.column_by_property.get("payload_blob").unwrap()
   let d = base_drv.dialect()
   let raw_blob_rows = base_drv.query(
@@ -4889,7 +4924,11 @@ async fn run_mesh_v1_to_v2_migration(
 
   // Verify Pass 5 synthesized TimelineClip(project_id) index physically exists in DB catalog!
   let catalog = @axiom.introspect_database_catalog(drv)
-  let clip_tbl = ctrl_v2.storage.table_map.get_entity("TimelineClip").unwrap()
+  let clip_tbl = ctrl_v2
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .get_entity("TimelineClip")
+    .unwrap()
   let cat_clip_tbl = catalog.tables.get(clip_tbl.table_name).unwrap()
   let mut found_inferred_idx = false
   cat_clip_tbl.indexes.each(fn(_iname, cidx) {

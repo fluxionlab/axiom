@@ -1,0 +1,32 @@
+///|
+async test "PROBE an account whose text is NULL" {
+  for target in crp_records {
+    for stored in [@driver.SqlValue::Null, Text("[1]")] {
+      iskm_on_both("crp_probe", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let controller = fn(id : String) raise Error {
+          crp_controller(
+            driver,
+            [crp_bind(id, target, crp_rows_of_src())],
+            rows=crp_row(target, false, false),
+          )
+        }
+        let c1 = controller("t")
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        iskm_store_row(
+          driver,
+          @storage.internal_state_key("t", TransformSource(source_id="s1")),
+          "value_text",
+          stored,
+        )
+        let before = crp_contents(driver, c1, target)
+        let outcome = crp_migrate(engine, controller("u"))
+        let short = if outcome.contains("kept no account") { "refused: kept no account" } else { outcome }
+        println(
+          "PROBE \{@debug.to_string(driver.dialect())} \{@debug.to_string(target)} stored=\{@debug.to_string(stored)} before=\{before.join(",")} -> \{short} after=\{crp_contents(driver, c1, target).join(",")}",
+        )
+      })
+    }
+  }
+}

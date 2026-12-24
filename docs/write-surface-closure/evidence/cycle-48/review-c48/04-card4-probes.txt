@@ -1,0 +1,112 @@
+# cycle-48 acceptor's card-4 probes (acceptor/acc48_comma_probe_test.mbt.txt, acc48_comma_migration_probe_wbtest.mbt.txt), native, both databases
+## root probe on 7b1c270 (rerun by the review)
+ACC48-COMMA sqlite {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: accepted",
+    "create host: accepted",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA pg {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: accepted",
+    "create host: accepted",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA engine table _AsyncTask_Acct_name,note rows ["pending/h1"] declared table rows ["no table"]
+Total tests: 1, passed: 1, failed: 0.
+## root probe on 7b1c270 + trial (the probe raises after setup is refused; that is the probe's own assumption that setup succeeds)
+ACC48-COMMA sqlite {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: not declared",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA pg {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: not declared",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+[fluxionlab/axiom] test acc48_comma_probe_test.mbt:7 ("acc48 probe comma: a definition whose single column is written name,note") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+Total tests: 1, passed: 0, failed: 1.
+## migration probe, review form (04-*.mbt.txt: the probe's own INSERTs into the engine's table caught), on 7b1c270 + trial
+RC48M defined=["name,note"]
+  sqlite declared=accepted built=["_AsyncTask_Acct_name_note"] engine=refused: Unsupported("asynchronous computation 'pp_async' is not used: the schema declares no asynchronous computation binding on its target 'properties:Acct.[name\\,note]'") engine_table=_AsyncTask_Acct_name,note insert=engine table does not exist migration=accepted engine_table_rows=["no table"]
+  pg     declared=accepted built=["_AsyncTask_Acct_name_note"] engine=refused: Unsupported("asynchronous computation 'pp_async' is not used: the schema declares no asynchronous computation binding on its target 'properties:Acct.[name\\,note]'") engine_table=_AsyncTask_Acct_name,note insert=engine table does not exist migration=accepted engine_table_rows=["no table"]
+RC48M defined=["name", "note"]
+  sqlite declared=accepted built=["_AsyncTask_Acct_name_note"] engine=accepted engine_table=_AsyncTask_Acct_name_note insert=inserted migration=accepted engine_table_rows=[]
+  pg     declared=accepted built=["_AsyncTask_Acct_name_note"] engine=accepted engine_table=_AsyncTask_Acct_name_note insert=inserted migration=accepted engine_table_rows=[]
+RC48M defined=["a,b", "c"]
+  sqlite declared=accepted built=["_AsyncTask_Acct_name_note"] engine=refused: Unsupported("asynchronous computation 'pp_async' is not used: the schema declares no asynchronous computation binding on its target 'properties:Acct.[a\\,b,c]'") engine_table=_AsyncTask_Acct_a,b_c insert=engine table does not exist migration=accepted engine_table_rows=["no table"]
+  pg     declared=accepted built=["_AsyncTask_Acct_name_note"] engine=refused: Unsupported("asynchronous computation 'pp_async' is not used: the schema declares no asynchronous computation binding on its target 'properties:Acct.[a\\,b,c]'") engine_table=_AsyncTask_Acct_a,b_c insert=engine table does not exist migration=accepted engine_table_rows=["no table"]
+Total tests: 1, passed: 1, failed: 0.
+## migration probe on 7b1c270 (rerun by the review, acceptor's form)
+ACC48-COMMA-MIG defined=["name,note"]
+  sqlite {
+  declared: "accepted",
+  built: ["_AsyncTask_Acct_name_note"],
+  recorded: "_AsyncTask_Acct_name_note",
+  engine: "accepted",
+  engine_table: "_AsyncTask_Acct_name,note",
+  migration: "accepted",
+  pp_tasks: ["pending", "success"],
+  shadow_tasks: ["pending", "success"],
+}
+  pg {
+  declared: "accepted",
+  built: ["_AsyncTask_Acct_name_note"],
+  recorded: "_AsyncTask_Acct_name_note",
+  engine: "accepted",
+  engine_table: "_AsyncTask_Acct_name,note",
+  migration: "accepted",
+  pp_tasks: ["pending", "success"],
+  shadow_tasks: ["pending", "success"],
+}
+ACC48-COMMA-MIG defined=["name", "note"]
+  sqlite {
+  declared: "accepted",
+  built: ["_AsyncTask_Acct_name_note"],
+  recorded: "_AsyncTask_Acct_name_note",
+  engine: "accepted",
+  engine_table: "_AsyncTask_Acct_name_note",
+  migration: "accepted",
+  pp_tasks: [],
+  shadow_tasks: ["pending", "success"],
+}
+  pg {
+  declared: "accepted",
+  built: ["_AsyncTask_Acct_name_note"],
+  recorded: "_AsyncTask_Acct_name_note",
+  engine: "accepted",
+  engine_table: "_AsyncTask_Acct_name_note",
+  migration: "accepted",
+  pp_tasks: [],
+  shadow_tasks: ["pending", "success"],
+}
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,108 @@
+# rev 85caee0
+non-internal .mbti files: 9
+added lines: 103
+## added lines that are not pub lines (printed for inspection)
+
+
+
+  "fluxionlab/axiom/internal/kernel",
+
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/test_support",
+
+
+type TestWriter
+  "fluxionlab/axiom/internal/kernel",
+#derive(@debug.Debug)
+  NotFound(uri~ : String)
+  Store(StorageError)
+}
+
+## added pub lines: 87
+table_name_key HX-147
+task_table_collision HX-144
+AsyncComputationEngine::attach HX-145
+canonical_target_properties HX-148
+with_transaction HX-043
+ExternalBlobReadError HX-128
+schema_declares_async_computation_on HX-142
+ComputationContext::new HX-052
+ComputationContext::set_internal_state TR-147
+ComputationRegistry::register_declared_handle HX-141
+ComputationRegistry::register_handle SC-026
+ComputationTarget::owned_copy HX-143
+Controller::blob_store HX-116
+Controller::claim_idempotency_in_tx TR-140
+Controller::driver HX-054
+Controller::finish_idempotency_in_tx TR-141
+Controller::notify_before_commit_in_tx TR-126
+Controller::propagate_mutations_in_tx TR-124
+Controller::propagate_mutations_with_phase1_in_tx TR-125
+Controller::read_external_blob HX-130
+Controller::read_replica_driver HX-055
+Controller::register_computation SC-031
+Controller::register_declared_computation HX-140
+Controller::run_in_retryable_framework_transaction HX-059
+Controller::storage HX-127
+Controller::test_writer HX-132
+Scheduler::initialize_all TR-166
+Scheduler::initialize_all_with_async_hooks TR-165
+Scheduler::new SC-037
+Scheduler::new_with_schema SC-038
+Scheduler::propagate TR-168
+Scheduler::propagate_with_async_hooks TR-167
+TestWriter::create_fact HX-133
+TestWriter::create_facts_batch HX-134
+TestWriter::create_relation HX-137
+TestWriter::delete_fact HX-136
+TestWriter::delete_relation HX-139
+TestWriter::update_fact HX-135
+TestWriter::update_relation HX-138
+ExternalBlobReadError HX-128
+ERStorage::atomic_compare_and_set SW-001
+ERStorage::atomic_compare_and_set_global SW-002
+ERStorage::atomic_compare_and_set_global_in_tx SW-003
+ERStorage::atomic_compare_and_set_in_tx SW-004
+ERStorage::atomic_delta SW-005
+ERStorage::atomic_delta_in_tx SW-006
+ERStorage::atomic_increment SW-007
+ERStorage::atomic_increment_global SW-008
+ERStorage::atomic_increment_global_in_tx SW-009
+ERStorage::atomic_increment_in_tx SW-010
+ERStorage::blob_store HX-118
+ERStorage::claim_dispatch_idempotency_in_tx SW-011
+ERStorage::compare_and_set_record SW-012
+ERStorage::compare_and_set_record_in_tx SW-013
+ERStorage::compare_and_set_relation SW-014
+ERStorage::compare_and_set_relation_in_tx SW-015
+ERStorage::create SW-016
+ERStorage::create_batch SW-017
+ERStorage::create_batch_in_tx SW-018
+ERStorage::create_in_tx SW-019
+ERStorage::create_relation SW-020
+ERStorage::create_relation_in_tx SW-021
+ERStorage::create_with_relations SW-022
+ERStorage::create_with_relations_in_tx SW-023
+ERStorage::delete SW-024
+ERStorage::delete_beyond_cap_window_in_tx SW-025
+ERStorage::delete_dispatch_idempotency_entries_in_tx SW-026
+ERStorage::delete_in_tx SW-027
+ERStorage::delete_relation SW-028
+ERStorage::delete_relation_in_tx SW-029
+ERStorage::ensure_blob_store HX-119
+ERStorage::ensure_record_by_key_in_tx SW-030
+ERStorage::finish_dispatch_idempotency_in_tx SW-031
+ERStorage::lock_global_key_in_tx SW-032
+ERStorage::read_external_blob HX-129
+ERStorage::set_global_value SW-033
+ERStorage::set_global_value_in_tx SW-034
+ERStorage::update SW-035
+ERStorage::update_in_tx SW-036
+ERStorage::update_relation SW-037
+ERStorage::update_relation_by_id SW-038
+ERStorage::update_relation_by_id_in_tx SW-039
+ERStorage::update_relation_in_tx SW-040
+ERStorage::update_with_relations SW-041
+ERStorage::update_with_relations_in_tx SW-042
+ERStorage::upsert_by_key SW-043
+ERStorage::upsert_by_key_in_tx SW-044

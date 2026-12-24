@@ -1,0 +1,62 @@
+# B (7) trace: c8edb4e (before) vs 1b09462 (step commit); line numbers stripped
+## summary diff
+1,2c1,2
+< raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 359
+< mint-site table rows: 359
+---
+> raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 358
+> mint-site table rows: 358
+5c5
+< enclosing declaration public (pub or trait-impl method) without one: 78
+---
+> enclosing declaration public (pub or trait-impl method) without one: 77
+7,10c7,9
+< ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 770}
+< distinct public functions reached: 106
+< of them a row of neither population.md nor population-additions.md (same package and name): 3
+<   not-a-row	AsyncComputationEngine::attach	src/async_computations/engine.mbt	mint sites 1	-
+---
+> ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 769}
+> distinct public functions reached: 105
+> of them a row of neither population.md nor population-additions.md (same package and name): 2
+15,16c14,15
+< lines 426
+< call argument @kernel.Cap::mint(): 359
+---
+> lines 425
+> call argument @kernel.Cap::mint(): 358
+## mint-site table diff (numeric columns dropped)
+2d1
+< 	src/async_computations/engine.mbt	AsyncComputationEngine::attach	pub	fn	no
+## reached public functions diff (names)
+11,14c11,13
+< AsyncComputationEngine::attach	src/async_computations/engine.mbt:75
+< AsyncComputationEngine::cleanup_async_tasks	src/async_computations/engine.mbt:1243
+< AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:631
+< AsyncComputationEngine::invalidate_unapplied_tasks	src/async_computations/engine.mbt:570
+---
+> AsyncComputationEngine::cleanup_async_tasks	src/async_computations/engine.mbt:1265
+> AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:637
+> AsyncComputationEngine::invalidate_unapplied_tasks	src/async_computations/engine.mbt:573
+40,42c39,41
+< Controller::build_source_map	src/runtime/controller.mbt:1848
+< Controller::dispatch	src/runtime/controller.mbt:3867
+< Controller::dispatch_event_source	src/runtime/controller.mbt:4219
+---
+> Controller::build_source_map	src/runtime/controller.mbt:1861
+> Controller::dispatch	src/runtime/controller.mbt:3880
+> Controller::dispatch_event_source	src/runtime/controller.mbt:4232
+44c43
+< Controller::initialize_scheduler_only	src/runtime/controller.mbt:1517
+---
+> Controller::initialize_scheduler_only	src/runtime/controller.mbt:1530
+46c45
+< Controller::recompute_time_dependent	src/runtime/controller.mbt:1768
+---
+> Controller::recompute_time_dependent	src/runtime/controller.mbt:1781
+49,50c48,49
+< Controller::setup	src/runtime/controller.mbt:2151
+< Controller::setup_with_mode	src/runtime/controller.mbt:2096
+---
+> Controller::setup	src/runtime/controller.mbt:2164
+> Controller::setup_with_mode	src/runtime/controller.mbt:2109

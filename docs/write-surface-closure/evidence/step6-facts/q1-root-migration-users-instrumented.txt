@@ -1,0 +1,10 @@
+== src/full_stack_parity_e2e_test.mbt
+Total tests: 2, passed: 2, failed: 0.
+== src/facade_test.mbt
+Total tests: 9, passed: 9, failed: 0.
+== src/mesh_reference_archetype_test.mbt
+Total tests: 4, passed: 4, failed: 0.
+== src/perceus_stress_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== src/now_ms_migration_rebuild_test.mbt
+Total tests: 2, passed: 2, failed: 0.

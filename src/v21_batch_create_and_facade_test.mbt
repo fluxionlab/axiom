@@ -1,8 +1,8 @@
 ///|
 /// Full-stack end-to-end tests and performance benchmarks (SQLite + real PostgreSQL)
-/// for single-transaction `create_facts_batch` across `Controller`, `ActionWriteContext`,
-/// and `BusinessTransactionScope` (with IVM convergence, `OutboxSpec`,
-/// `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback truncation,
+/// for single-transaction `create_facts_batch` of `ActionWriteContext`, dispatched alone
+/// and inside a business transaction, and of the test writer (with IVM convergence,
+/// `OutboxSpec`, `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback,
 /// error rollback), plus root `@axiom` facade verification for index degradation switches.
 
 ///|
@@ -101,11 +101,16 @@ async fn run_batch_create_full_stack(
     action=@axiom.Action::new("ImportTasks"),
     visibility=@axiom.InteractionVisibility::Public,
   )
+  let batch_row_inter = @axiom.Interaction::new(
+    name="ImportTaskRow",
+    action=@axiom.Action::new("ImportTaskRow"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
   let schema = @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "batch_mod",
       entities=[bucket, task],
-      interactions=[batch_inter],
+      interactions=[batch_inter, batch_row_inter],
       computation_bindings=[b_cnt, b_sum],
       outboxes=[ob],
       external_processes=[ep],
@@ -138,37 +143,46 @@ async fn run_batch_create_full_stack(
     ]
     let _ = ctx.create_facts_batch("BatchTask", batch)
   })
+  ctrl.register_action("ImportTaskRow", async fn(ctx, ictx) {
+    let _ = ctx.create_facts_batch("BatchTask", [ictx.payload])
+  })
   ctrl.setup()
 
-  let _ = ctrl.create_facts_batch("BatchBucket", [
-    Map([
-      ("id", @axiom.SqlValue::Text("b1")),
-      ("code", @axiom.SqlValue::Text("b1")),
-    ]),
-    Map([
-      ("id", @axiom.SqlValue::Text("b2")),
-      ("code", @axiom.SqlValue::Text("b2")),
-    ]),
-  ])
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchBucket", [
+      Map([
+        ("id", @axiom.SqlValue::Text("b1")),
+        ("code", @axiom.SqlValue::Text("b1")),
+      ]),
+      Map([
+        ("id", @axiom.SqlValue::Text("b2")),
+        ("code", @axiom.SqlValue::Text("b2")),
+      ]),
+    ])
 
   // 1. Empty batch safe no-op
-  let empty = ctrl.create_facts_batch("BatchTask", [])
+  let empty = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchTask", [])
   assert_eq(empty.length(), 0)
 
-  // 2. Controller::create_facts_batch triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
-  let created1 = ctrl.create_facts_batch("BatchTask", [
-    Map([
-      ("bucket_code", @axiom.SqlValue::Text("b1")),
-      ("amount", @axiom.SqlValue::Int(15L)),
-      ("state", @axiom.SqlValue::Text("queued")),
-      ("due_at", @axiom.SqlValue::Int(1_002_000L)),
-    ]),
-    Map([
-      ("bucket_code", @axiom.SqlValue::Text("b1")),
-      ("amount", @axiom.SqlValue::Int(25L)),
-      ("state", @axiom.SqlValue::Text("idle")),
-    ]),
-  ])
+  // 2. create_facts_batch of the test writer triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
+  let created1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchTask", [
+      Map([
+        ("bucket_code", @axiom.SqlValue::Text("b1")),
+        ("amount", @axiom.SqlValue::Int(15L)),
+        ("state", @axiom.SqlValue::Text("queued")),
+        ("due_at", @axiom.SqlValue::Int(1_002_000L)),
+      ]),
+      Map([
+        ("bucket_code", @axiom.SqlValue::Text("b1")),
+        ("amount", @axiom.SqlValue::Int(25L)),
+        ("state", @axiom.SqlValue::Text("idle")),
+      ]),
+    ])
   assert_eq(created1.length(), 2)
   let b1_after1 = ctrl
     .find_one(
@@ -217,30 +231,36 @@ async fn run_batch_create_full_stack(
   assert_eq(b2_after2.get("item_cnt"), Some(@axiom.SqlValue::Int(1L)))
   assert_eq(b2_after2.get("amount_sum"), Some(@axiom.SqlValue::Int(20L)))
 
-  // 4. BusinessTransactionScope::create_facts_batch + SAVEPOINT rollback truncation
+  // 4. The same batch write dispatched inside a business transaction + SAVEPOINT rollback
   let _ = ctrl.run_in_business_transaction(
     @axiom.BusinessTransactionOptions::new(name="bt_batch_" + label),
     async fn(bt) {
-      let _ = bt.create_facts_batch("BatchTask", [
-        Map([
-          ("bucket_code", @axiom.SqlValue::Text("b2")),
-          ("amount", @axiom.SqlValue::Int(30L)),
-          ("state", @axiom.SqlValue::Text("queued")),
-          ("due_at", @axiom.SqlValue::Int(1_009_000L)),
-        ]),
-      ])
+      let _ = bt.dispatch(
+        "ImportTaskRow",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            ("bucket_code", @axiom.SqlValue::Text("b2")),
+            ("amount", @axiom.SqlValue::Int(30L)),
+            ("state", @axiom.SqlValue::Text("queued")),
+            ("due_at", @axiom.SqlValue::Int(1_009_000L)),
+          ]),
+        ),
+      )
       // Rolled-back savepoint batch must leak zero rows, zero IVM delta, and zero Outbox/Trigger entries
       let mut sp_failed = false
       try {
         let _ : Unit = bt.with_savepoint(async fn(sp_bt) {
-          let _ = sp_bt.create_facts_batch("BatchTask", [
-            Map([
-              ("bucket_code", @axiom.SqlValue::Text("b2")),
-              ("amount", @axiom.SqlValue::Int(999L)),
-              ("state", @axiom.SqlValue::Text("queued")),
-              ("due_at", @axiom.SqlValue::Int(1_001_000L)),
-            ]),
-          ])
+          let _ = sp_bt.dispatch(
+            "ImportTaskRow",
+            @axiom.InteractionContext::new(
+              payload=Map([
+                ("bucket_code", @axiom.SqlValue::Text("b2")),
+                ("amount", @axiom.SqlValue::Int(999L)),
+                ("state", @axiom.SqlValue::Text("queued")),
+                ("due_at", @axiom.SqlValue::Int(1_001_000L)),
+              ]),
+            ),
+          )
           raise @axiom.RuntimeError::Unsupported(
             "deliberate savepoint rollback",
           )
@@ -278,18 +298,20 @@ async fn run_batch_create_full_stack(
   // 5. Batch CheckConstraint failure rolls back entire batch (zero partial rows / zero extra Outbox)
   let mut got_chk_err = false
   try {
-    let _ = ctrl.create_facts_batch("BatchTask", [
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("b1")),
-        ("amount", @axiom.SqlValue::Int(5L)),
-        ("state", @axiom.SqlValue::Text("idle")),
-      ]),
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("b1")),
-        ("amount", @axiom.SqlValue::Int(-1L)),
-        ("state", @axiom.SqlValue::Text("idle")),
-      ]),
-    ])
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_facts_batch("BatchTask", [
+        Map([
+          ("bucket_code", @axiom.SqlValue::Text("b1")),
+          ("amount", @axiom.SqlValue::Int(5L)),
+          ("state", @axiom.SqlValue::Text("idle")),
+        ]),
+        Map([
+          ("bucket_code", @axiom.SqlValue::Text("b1")),
+          ("amount", @axiom.SqlValue::Int(-1L)),
+          ("state", @axiom.SqlValue::Text("idle")),
+        ]),
+      ])
   } catch {
     @axiom.RuntimeError::Storage(
       @axiom.StorageError::CheckConstraintViolation(..),
@@ -345,33 +367,81 @@ async fn run_batch_260_benchmark(
       source_property="bucket_code",
     ),
   ])
+  // Batch import: one interaction whose handler writes the rows staged in
+  // `staged_rows` into the entity named by the payload with a single
+  // `ActionWriteContext::create_facts_batch`; single-row create: one
+  // interaction whose handler writes its payload as one `PerfRow`.
+  let import_rows = @axiom.Interaction::new(
+    name="ImportPerfRows",
+    action=@axiom.Action::new("ImportPerfRows"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
+  let create_row = @axiom.Interaction::new(
+    name="CreatePerfRow",
+    action=@axiom.Action::new("CreatePerfRow"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
   let schema = @axiom.Schema::compile([
-    @axiom.SchemaModule::new("perf_batch_mod", entities=[bucket, row_ent], computation_bindings=[
-      @axiom.ComputationBinding::new(
-        target=@axiom.BindingTarget::Property(
-          record="PerfBucket",
-          property="cnt",
+    @axiom.SchemaModule::new(
+      "perf_batch_mod",
+      entities=[bucket, row_ent],
+      interactions=[import_rows, create_row],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          target=@axiom.BindingTarget::Property(
+            record="PerfBucket",
+            property="cnt",
+          ),
+          join_key=Some(jk),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name="PerfRow"),
+          ),
         ),
-        join_key=Some(jk),
-        spec=@axiom.ComputationSpec::Count(
-          @axiom.CountSpec::new(record_name="PerfRow"),
+        @axiom.ComputationBinding::new(
+          target=@axiom.BindingTarget::Property(
+            record="PerfBucket",
+            property="total",
+          ),
+          join_key=Some(jk),
+          spec=@axiom.ComputationSpec::Summation(
+            @axiom.SummationSpec::new(
+              record_name="PerfRow",
+              value_field="amount",
+            ),
+          ),
         ),
-      ),
-      @axiom.ComputationBinding::new(
-        target=@axiom.BindingTarget::Property(
-          record="PerfBucket",
-          property="total",
-        ),
-        join_key=Some(jk),
-        spec=@axiom.ComputationSpec::Summation(
-          @axiom.SummationSpec::new(record_name="PerfRow", value_field="amount"),
-        ),
-      ),
-    ]),
+      ],
+    ),
   ])
   let managed = @axiom.new_managed_controller(schema, drv)
   let ctrl = managed.controller
+  let staged_rows : Ref[Array[Map[String, @axiom.SqlValue]]] = Ref([])
+  let imported : Ref[Array[@axiom.Record]] = Ref([])
+  ctrl.register_action("ImportPerfRows", async fn(wctx, ictx) {
+    let entity_name = match ictx.payload.get("entity") {
+      Some(@axiom.SqlValue::Text(name)) => name
+      _ => abort("ImportPerfRows expects a text `entity` payload item")
+    }
+    imported.val = wctx.create_facts_batch(entity_name, staged_rows.val)
+  })
+  ctrl.register_action("CreatePerfRow", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("PerfRow", ictx.payload)
+  })
   ctrl.setup()
+  let import_into = async fn(
+    entity_name : String,
+    rows : Array[Map[String, @axiom.SqlValue]],
+  ) -> Array[@axiom.Record] {
+    staged_rows.val = rows
+    imported.val = []
+    let _ = ctrl.dispatch(
+      "ImportPerfRows",
+      @axiom.InteractionContext::new(
+        payload=Map([("entity", @axiom.SqlValue::Text(entity_name))]),
+      ),
+    )
+    imported.val
+  }
 
   let bucket_rows : Array[Map[String, @axiom.SqlValue]] = []
   for b = 0; b < 5; b = b + 1 {
@@ -383,7 +453,7 @@ async fn run_batch_260_benchmark(
       ]),
     )
   }
-  let _ = ctrl.create_facts_batch("PerfBucket", bucket_rows)
+  let _ = import_into("PerfBucket", bucket_rows)
 
   let n = 260
   let batch_input : Array[Map[String, @axiom.SqlValue]] = []
@@ -397,10 +467,10 @@ async fn run_batch_260_benchmark(
     )
   }
   // Warm up scheduler & statement caches once before timing
-  let _ = ctrl.create_facts_batch("PerfRow", [])
+  let _ = import_into("PerfRow", [])
 
   let t0 = @driver.current_time_ms()
-  let inserted = ctrl.create_facts_batch("PerfRow", batch_input)
+  let inserted = import_into("PerfRow", batch_input)
   let batch_ms = @driver.current_time_ms() - t0
   assert_eq(inserted.length(), n)
 
@@ -433,16 +503,18 @@ async fn run_batch_260_benchmark(
   // Sum 1..260 = 260 * 261 / 2 = 33930
   assert_eq(sum_tot, 33930L)
 
-  // Compare against 260 separate single-row create_fact calls
+  // Compare against 260 separate single-row create_fact interactions
   let t1 = @driver.current_time_ms()
   for i = 0; i < n; i = i + 1 {
-    let _ = ctrl.create_fact(
-      "PerfRow",
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
-        ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
-        ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
-      ]),
+    let _ = ctrl.dispatch(
+      "CreatePerfRow",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
+          ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
+          ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
+        ]),
+      ),
     )
   }
   let single_ms = @driver.current_time_ms() - t1
@@ -524,11 +596,16 @@ async test "top-level @axiom facade re-exports unsupported index method degradat
     config=@axiom.ControllerConfig::new(ignore_unsupported_index_methods=true),
   )
   managed.controller.setup()
-  let recs = managed.controller.create_facts_batch("FacadeDoc", [
-    Map([("title", @axiom.SqlValue::Text("hello"))]),
-  ])
+  let recs = managed.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("FacadeDoc", [
+      Map([("title", @axiom.SqlValue::Text("hello"))]),
+    ])
   assert_eq(recs.length(), 1)
-  let mi = managed.controller.storage.table_map.managed_indexes()[0]
+  let mi = managed.controller
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .managed_indexes()[0]
   assert_true(
     @axiom.should_skip_managed_index(@axiom.Dialect::Sqlite, mi, true),
   )

@@ -1,0 +1,31 @@
+map x itself: objects 417, containers 149, shared objects 417, shared containers 149
+map x schema: objects 417, containers 149, shared objects 36, shared containers 6
+  .views.head.next.next.next.value.resolved_match_exp._1._1.buf  =  .entities.buf.2.filtered.match_exp._1._1.buf  [{"host_property":"code","source_property":"who"}]
+  .relations.head.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .relations.buf.0.check_constraints.buf.0.expr._1._0.buf  [{"_0":"level"},{"_0":"0"}]
+  .relations.head.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .relations.buf.0.constraints.buf.0.where_clause._0.op._0.buf  [{"_0":1}]
+  .entities.head.next.value.indexes.buf.0.where_clause._0.op._0.buf  =  .entities.buf.0.indexes.buf.0.where_clause._0.op._0.buf  [{"_0":"y"}]
+  .entities.head.next.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .entities.buf.0.check_constraints.buf.0.expr._1._0.buf  [{"_0":"age"},{"_0":"0"}]
+  .entities.head.next.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .entities.buf.0.constraints.buf.0.where_clause._0.op._0.buf  [{"_0":"x"}]
+map x from_schema: objects 417, containers 149, shared objects 40, shared containers 6
+  .views.head.next.next.next.value.resolved_match_exp._1._1.buf  =  .views.head.next.next.next.value.resolved_match_exp._1._1.buf  [{"host_property":"code","source_property":"who"}]
+  .relations.head.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .relations.head.value.managed_constraints.buf.1.check_expr._1._0.buf  [{"_0":"level"},{"_0":"0"}]
+  .relations.head.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .relations.head.value.managed_constraints.buf.0.where_clause._0.op._0.buf  [{"_0":1}]
+  .entities.head.next.value.indexes.buf.0.where_clause._0.op._0.buf  =  .entities.head.next.value.indexes.buf.0.where_clause._0.op._0.buf  [{"_0":"y"}]
+  .entities.head.next.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .entities.head.next.value.managed_constraints.buf.1.check_expr._1._0.buf  [{"_0":"age"},{"_0":"0"}]
+  .entities.head.next.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .entities.head.next.value.managed_constraints.buf.0.where_clause._0.op._0.buf  [{"_0":"x"}]
+map x property_types: objects 417, containers 149, shared objects 0, shared containers 0
+map x creation order: objects 417, containers 149, shared objects 0, shared containers 0
+map x graph: objects 417, containers 149, shared objects 0, shared containers 0
+map x handles: objects 417, containers 149, shared objects 40, shared containers 6
+  .views.head.next.next.next.value.resolved_match_exp._1._1.buf  =  .buf.0.self.inner.self.table_map.views.head.next.next.next.value.resolved_match_exp._1._1.buf  [{"host_property":"code","source_property":"who"}]
+  .relations.head.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .buf.0.self.inner.self.table_map.relations.head.value.managed_constraints.buf.1.check_expr._1._0.buf  [{"_0":"level"},{"_0":"0"}]
+  .relations.head.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .buf.0.self.inner.self.table_map.relations.head.value.managed_constraints.buf.0.where_clause._0.op._0.buf  [{"_0":1}]
+  .entities.head.next.value.indexes.buf.0.where_clause._0.op._0.buf  =  .buf.0.self.inner.self.table_map.entities.head.next.value.indexes.buf.0.where_clause._0.op._0.buf  [{"_0":"y"}]
+  .entities.head.next.value.managed_constraints.buf.1.check_expr._1._0.buf  =  .buf.0.self.inner.self.table_map.entities.head.next.value.managed_constraints.buf.1.check_expr._1._0.buf  [{"_0":"age"},{"_0":"0"}]
+  .entities.head.next.value.managed_constraints.buf.0.where_clause._0.op._0.buf  =  .buf.0.self.inner.self.table_map.entities.head.next.value.managed_constraints.buf.0.where_clause._0.op._0.buf  [{"_0":"x"}]
+graph x kernel's: objects 75, containers 42, shared objects 1, shared containers 0
+graph x handles: objects 75, containers 42, shared objects 1, shared containers 0
+graph x another: objects 75, containers 42, shared objects 1, shared containers 0
+graph x schema: objects 75, containers 42, shared objects 0, shared containers 0
+routed x kernel: objects 2, containers 1, shared objects 0, shared containers 0
+Total tests: 1, passed: 1, failed: 0.

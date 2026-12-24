@@ -1,0 +1,84 @@
+# Out-of-module check of the four removed methods (one-off workspace: clean checkout of 8f49655 + module outsider/app)
+## outsider/src/attack/attack_test.mbt
+///|
+async test "outside module calls the four removed atomic write methods" {
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::int("hits", nullable=true),
+  ])
+  let schema = @core.Schema::new(entities=[item])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  let target = @storage.AtomicTarget::GlobalKey("k")
+  let _ = ctrl.atomic_increment(target, @driver.SqlValue::Int(1L))
+  let _ = ctrl.atomic_compare_and_set(
+    target,
+    @driver.SqlValue::Int(1L),
+    @driver.SqlValue::Int(2L),
+  )
+  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="outside"),
+    async fn(bt) {
+      let _ = bt.atomic_increment(target, @driver.SqlValue::Int(1L))
+      let _ = bt.atomic_compare_and_set(
+        target,
+        @driver.SqlValue::Int(2L),
+        @driver.SqlValue::Int(3L),
+      )
+    },
+  )
+}
+## outsider/src/control/control_test.mbt
+///|
+async test "outside module writes only through Controller::dispatch" {
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::int("hits", nullable=true),
+  ])
+  let create_item = @core.Interaction::new(
+    name="CreateItem",
+    action=@core.Action::new("create_item", kind=@core.ActionKind::Create),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let schema = @core.Schema::new(entities=[item], interactions=[create_item])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.register_action("CreateItem", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact("Item", Map([("hits", @driver.SqlValue::Int(1L))]))
+  })
+  ctrl.setup()
+  let res = ctrl.dispatch("CreateItem", @runtime.InteractionContext::new())
+  assert_true(res.error is None)
+  assert_eq(ctrl.count("Item"), 1L)
+}
+
+## moon -C outsider check --target native
+Error: [4015]
+    ╭─[ outsider/src/attack/attack_test.mbt:12:16 ]
+    │                        ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+    ╭─[ outsider/src/attack/attack_test.mbt:13:16 ]
+    │                           ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+    ╭─[ outsider/src/attack/attack_test.mbt:20:5 ]
+    │       ╰──── Warning (unused_async): This `async` annotation is useless.
+Error: [4015]
+    ╭─[ outsider/src/attack/attack_test.mbt:21:18 ]
+    │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+    ╭─[ outsider/src/attack/attack_test.mbt:22:18 ]
+    │                             ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Warning: [0029]
+   ╭─[ outsider/src/control/moon.pkg:4:3 ]
+   │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/storage'
+Failed with 2 warnings, 4 errors.
+Error: failed when checking project
+exit=1
+
+## control alone (attack package removed): moon -C outsider test --target native
+(moon -C outsider test runs every member of the workspace: the axiom native suite plus the control test)
+Total tests: 841, passed: 841, failed: 0.
+exit=0
+
+Reading: 4 x [4015], one per removed method, all at the attacker's call sites (lines 12, 13, 21, 22); the [0067] is the closure whose only async calls were the removed methods; the [0029] is the control package's unused storage import. Control: 841 = 840 axiom native tests + 1 outside test that writes only through Controller::dispatch, all passed.

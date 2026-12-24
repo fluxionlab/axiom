@@ -1,0 +1,92 @@
+# hooks54.mbt.txt copied to src/zz_hooks54_test.mbt in a clone of 0e555f9; moon test --target native src/zz_hooks54_test.mbt (SQLite)
+HK == note without the token
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo","state":null} {"code":"c2","note":"memo"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo","state":null} {"code":"c1b","note":"memo"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo","state":null} {"code":"c1","note":"memo"}
+RAW   trigger payload: {"code":"c2","note":"memo"} {"code":"c1b","note":"memo"}
+HK unchanged: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values Propagated, before statement 0,1,2,3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo","state":null} {"code":"c2","note":"memo"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo","state":null} {"code":"c1b","note":"memo"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo","state":null} {"code":"c1","note":"memo"}
+RAW   trigger payload: {"code":"c2","note":"memo"} {"code":"c1b","note":"memo"}
+HK values BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 0,1,2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo","state":null} {"code":"c2","note":"memo"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo","state":null} {"code":"c1b","note":"memo"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo","state":null} {"code":"c1","note":"memo"}
+RAW   trigger payload: {"code":"c2","note":"memo"} {"code":"c1b","note":"memo"}
+HK values AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 4/4
+HK events Propagated, before statement 0 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 4/4
+HK events Propagated, before statement 1,2 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 2/4
+HK events Propagated, before statement 3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"swapped","due_at":9000,"id":"v2","note":"memo"} {"code":"swapped","note":"memo"} {"code":"swapped","due_at":9000,"id":"v1","note":"memo"} {"code":"swapped","note":"memo"}
+RAW   outbox old record: none none {"code":"swapped","due_at":9000,"id":"v1","note":"memo"} {"code":"swapped","note":"memo"}
+RAW   trigger payload: {"code":"swapped","note":"memo"} {"code":"swapped","note":"memo"}
+HK events BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 4/4
+HK events BeforeEngines, before statement 0,1 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 2/4
+HK events BeforeEngines, before statement 2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo","state":null} {"code":"c2","note":"memo"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo","state":null} {"code":"c1b","note":"memo"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo","state":null} {"code":"c1","note":"memo"}
+RAW   trigger payload: {"code":"c2","note":"memo"} {"code":"c1b","note":"memo"}
+HK events AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK == note holds the token too
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo [REDACTED]","state":null} {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1b","note":"memo [REDACTED]"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1","note":"memo [REDACTED]"}
+RAW   trigger payload: {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","note":"memo [REDACTED]"}
+HK unchanged: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values Propagated, at once: outbox payload 1, outbox old record 0, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency 0, column token in none, swapped 0/4
+HK values Propagated, before statement 0,1,2,3 after it: outbox payload 1, outbox old record 0, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values Propagated, before statement 4,5 after it: outbox payload -, outbox old record -, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values Propagated, before statement 6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo TOKEN-1","state":null} {"code":"c2","note":"memo TOKEN-1"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo TOKEN-1","state":null} {"code":"c1b","note":"memo TOKEN-1"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo TOKEN-0","state":null} {"code":"c1","note":"memo TOKEN-0"}
+RAW   trigger payload: {"code":"c2","note":"memo TOKEN-1"} {"code":"c1b","note":"memo TOKEN-1"}
+HK values BeforeEngines, at once: outbox payload 1, outbox old record 0, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 0,1,2 after it: outbox payload 1, outbox old record 0, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 3,4 after it: outbox payload -, outbox old record -, trigger payload 1, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo [REDACTED]","state":null} {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1b","note":"memo [REDACTED]"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1","note":"memo [REDACTED]"}
+RAW   trigger payload: {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","note":"memo [REDACTED]"}
+HK values AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 4/4
+HK events Propagated, before statement 0 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 4/4
+HK events Propagated, before statement 1,2 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 2/4
+HK events Propagated, before statement 3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"swapped","due_at":9000,"id":"v2","note":"memo [REDACTED]"} {"code":"swapped","note":"memo [REDACTED]"} {"code":"swapped","due_at":9000,"id":"v1","note":"memo [REDACTED]"} {"code":"swapped","note":"memo [REDACTED]"}
+RAW   outbox old record: none none {"code":"swapped","due_at":9000,"id":"v1","note":"memo [REDACTED]"} {"code":"swapped","note":"memo [REDACTED]"}
+RAW   trigger payload: {"code":"swapped","note":"memo [REDACTED]"} {"code":"swapped","note":"memo [REDACTED]"}
+HK events BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 4/4
+HK events BeforeEngines, before statement 0,1 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 2/4
+HK events BeforeEngines, before statement 2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 0/4
+RAW   outbox payload: {"code":"c2","due_at":5000,"id":"v2","note":"memo [REDACTED]","state":null} {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","due_at":6000,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1b","note":"memo [REDACTED]"}
+RAW   outbox old record: none none {"code":"c1","due_at":null,"id":"v1","note":"memo [REDACTED]","state":null} {"code":"c1","note":"memo [REDACTED]"}
+RAW   trigger payload: {"code":"c2","note":"memo [REDACTED]"} {"code":"c1b","note":"memo [REDACTED]"}
+HK events AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 3, post_commit 3, result 3, idempotency -, column token in none, swapped 0/4
+Total tests: 1, passed: 1, failed: 0.
+# the same on 286972c, the fix
+HK == note without the token
+HK unchanged: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values Propagated, before statement 0,1,2,3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 0,1,2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK values AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events Propagated, before statement 0,1,2,3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events BeforeEngines, before statement 0,1,2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK events AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit -, post_commit -, result -, idempotency -, column token in none, swapped 0/4
+HK == note holds the token too
+HK unchanged: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values Propagated, before statement 0,1,2,3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values BeforeEngines, before statement 0,1,2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK values AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events Propagated, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events Propagated, before statement 0,1,2,3,4,5,6 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events BeforeEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events BeforeEngines, before statement 0,1,2,3,4,5 after it: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+HK events AfterEngines, at once: outbox payload -, outbox old record -, trigger payload -, after_commit 01, post_commit 01, result 01, idempotency -, column token in none, swapped 0/4
+Total tests: 1, passed: 1, failed: 0.

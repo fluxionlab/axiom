@@ -448,43 +448,54 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   @computations.register_builtin_computations_on_controller(c1)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
-  let t_pending = c1.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("stays-pending"))]),
-  )
-  let t_approved = c1.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("was-approved"))]),
-  )
+  let t_pending = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([("title", @driver.SqlValue::Text("stays-pending"))]),
+    )
+  let t_approved = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([("title", @driver.SqlValue::Text("was-approved"))]),
+    )
   let t_pending_id = t_pending.id().unwrap_or("")
   let t_approved_id = t_approved.id().unwrap_or("")
-  let rev1 = c1.create_fact(
-    "Reviewer",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
+  let rev1 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Reviewer", Map([("name", @driver.SqlValue::Text("Bob"))]))
   let rev1_id = rev1.id().unwrap_or("")
-  let link1 = c1.create_relation("TicketReview", t_approved_id, rev1_id)
+  let link1 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TicketReview", t_approved_id, rev1_id)
   let link1_id = link1.id().unwrap_or("")
 
   // Advance t_approved -> approved, global -> approved, link1 -> in_review
-  let _ = c1.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
-      ("action", @driver.SqlValue::Text("approve")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "GlobalSignal",
-    Map([("action", @driver.SqlValue::Text("advance"))]),
-  )
-  let _ = c1.create_fact(
-    "ReviewSignal",
-    Map([
-      ("link_id", @driver.SqlValue::Text(link1_id)),
-      ("action", @driver.SqlValue::Text("start")),
-    ]),
-  )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
+        ("action", @driver.SqlValue::Text("approve")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GlobalSignal",
+      Map([("action", @driver.SqlValue::Text("advance"))]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ReviewSignal",
+      Map([
+        ("link_id", @driver.SqlValue::Text(link1_id)),
+        ("action", @driver.SqlValue::Text("start")),
+      ]),
+    )
   assert_eq(
     read_sm_persisted_state(c1, "Ticket.status", Some(t_pending_id)),
     Some("pending"),
@@ -593,31 +604,39 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // Post-migration transitions must work from remapped states!
-  let _ = c2.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
-      ("action", @driver.SqlValue::Text("archive")),
-    ]),
-  )
-  let _ = c2.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(t_pending_id)),
-      ("action", @driver.SqlValue::Text("approve")),
-    ]),
-  )
-  let _ = c2.create_fact(
-    "GlobalSignal",
-    Map([("action", @driver.SqlValue::Text("retreat"))]),
-  )
-  let _ = c2.create_fact(
-    "ReviewSignal",
-    Map([
-      ("link_id", @driver.SqlValue::Text(link1_id)),
-      ("action", @driver.SqlValue::Text("finish")),
-    ]),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
+        ("action", @driver.SqlValue::Text("archive")),
+      ]),
+    )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(t_pending_id)),
+        ("action", @driver.SqlValue::Text("approve")),
+      ]),
+    )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GlobalSignal",
+      Map([("action", @driver.SqlValue::Text("retreat"))]),
+    )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ReviewSignal",
+      Map([
+        ("link_id", @driver.SqlValue::Text(link1_id)),
+        ("action", @driver.SqlValue::Text("finish")),
+      ]),
+    )
   assert_eq(
     read_sm_persisted_state(c2, "Ticket.status", Some(t_approved_id)),
     Some("archived"),
@@ -655,10 +674,12 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   //    while keeping untouched legal state (`accepted`) intact!
   //    Also verify StateOnly + mapping (NO EventRebuildHandler required!).
   // =========================================================================
-  let t_fresh_pending = c2.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("fresh-pending"))]),
-  )
+  let t_fresh_pending = c2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([("title", @driver.SqlValue::Text("fresh-pending"))]),
+    )
   let t_fresh_pending_id = t_fresh_pending.id().unwrap_or("")
   // Now: t_fresh_pending = "pending", t_pending = "accepted", t_approved = "archived", global = "archived"
   let s3 = build_sm_schema(
@@ -746,17 +767,21 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some(@driver.SqlValue::Text("queued")),
   )
   // Post-migration dispatch from None-fallback state ("queued" -> "accepted") works!
-  let _ = c3.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
-      ("action", @driver.SqlValue::Text("approve")),
-    ]),
-  )
-  let _ = c3.create_fact(
-    "GlobalSignal",
-    Map([("action", @driver.SqlValue::Text("advance"))]),
-  )
+  let _ = c3
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(t_approved_id)),
+        ("action", @driver.SqlValue::Text("approve")),
+      ]),
+    )
+  let _ = c3
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GlobalSignal",
+      Map([("action", @driver.SqlValue::Text("advance"))]),
+    )
   assert_eq(
     read_sm_persisted_state(c3, "Ticket.status", Some(t_approved_id)),
     Some("accepted"),
@@ -804,22 +829,28 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     callbacks=Some(cbs_cv1),
   )
   let _ = engine.setup(c_cv1, options=SetupMigrationOptions::install())
-  let cv_t = c_cv1.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("cv-ticket"))]),
-  )
+  let cv_t = c_cv1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([("title", @driver.SqlValue::Text("cv-ticket"))]),
+    )
   let cv_t_id = cv_t.id().unwrap_or("")
-  let _ = c_cv1.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(cv_t_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
-  let _ = c_cv1.create_fact(
-    "GlobalSignal",
-    Map([("action", @driver.SqlValue::Text("submit"))]),
-  )
+  let _ = c_cv1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(cv_t_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
+  let _ = c_cv1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GlobalSignal",
+      Map([("action", @driver.SqlValue::Text("submit"))]),
+    )
   assert_eq(
     c_cv1
     .find_one(
@@ -915,13 +946,15 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some(@driver.SqlValue::Text("CODE:vetting")),
   )
   // Post-migration transition vetting -> done computes "CODE:done"!
-  let _ = c_cv2.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(cv_t_id)),
-      ("action", @driver.SqlValue::Text("complete")),
-    ]),
-  )
+  let _ = c_cv2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(cv_t_id)),
+        ("action", @driver.SqlValue::Text("complete")),
+      ]),
+    )
   assert_eq(
     c_cv2
     .find_one(
@@ -940,18 +973,22 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   //    (c) state-only on Global with corrupted state -> fail-fast + rollback
   //    (d) after repairing corrupted state -> migration succeeds!
   // =========================================================================
-  let valid_t = c_cv2.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("valid-ticket"))]),
-  )
+  let valid_t = c_cv2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([("title", @driver.SqlValue::Text("valid-ticket"))]),
+    )
   let valid_t_id = valid_t.id().unwrap_or("")
-  let _ = c_cv2.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(valid_t_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
+  let _ = c_cv2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(valid_t_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
   // Corrupt `cv_t`'s persisted state to an out-of-graph state `"corrupt_ghost"`
   write_corrupt_sm_persisted_state(
     driver,
@@ -1238,25 +1275,28 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let twin_ctrl = @runtime.Controller::new(s2, twin_drv, clock~)
   @computations.register_builtin_computations_on_controller(twin_ctrl)
   let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
-  let twin_t1 = twin_ctrl.create_fact(
-    "Ticket",
-    Map([("title", @driver.SqlValue::Text("twin-1"))]),
-  )
+  let twin_t1 = twin_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Ticket", Map([("title", @driver.SqlValue::Text("twin-1"))]))
   let twin_t1_id = twin_t1.id().unwrap_or("")
-  let _ = twin_ctrl.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(twin_t1_id)),
-      ("action", @driver.SqlValue::Text("approve")),
-    ]),
-  )
-  let _ = twin_ctrl.create_fact(
-    "TicketSignal",
-    Map([
-      ("ticket_id", @driver.SqlValue::Text(twin_t1_id)),
-      ("action", @driver.SqlValue::Text("archive")),
-    ]),
-  )
+  let _ = twin_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(twin_t1_id)),
+        ("action", @driver.SqlValue::Text("approve")),
+      ]),
+    )
+  let _ = twin_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TicketSignal",
+      Map([
+        ("ticket_id", @driver.SqlValue::Text(twin_t1_id)),
+        ("action", @driver.SqlValue::Text("archive")),
+      ]),
+    )
   assert_eq(
     read_sm_persisted_state(twin_ctrl, "Ticket.status", Some(twin_t1_id)),
     Some("archived"),
@@ -1402,23 +1442,23 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_card_cbs()),
   )
   let _ = engine.setup(c_task1, options=SetupMigrationOptions::install())
-  let t1 = c_task1.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("alpha"))]),
-  )
+  let t1 = c_task1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("alpha"))]))
   let t1_id = t1.id().unwrap_or("")
-  let t2 = c_task1.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("beta"))]),
-  )
+  let t2 = c_task1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("beta"))]))
   let t2_id = t2.id().unwrap_or("")
-  let _ = c_task1.create_fact(
-    "TaskSignal",
-    Map([
-      ("task_id", @driver.SqlValue::Text(t1_id)),
-      ("action", @driver.SqlValue::Text("approve")),
-    ]),
-  )
+  let _ = c_task1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TaskSignal",
+      Map([
+        ("task_id", @driver.SqlValue::Text(t1_id)),
+        ("action", @driver.SqlValue::Text("approve")),
+      ]),
+    )
   assert_eq(
     c_task1.get_global_value("pendingCount"),
     Some(@driver.SqlValue::Int(0L)),
@@ -1586,13 +1626,15 @@ async fn run_c2_e3_def_c7_02_regressions(
   assert_eq(c_task2.find_records("TaskCard").length(), 0)
 
   // Post-migration transition pending -> archived MUST converge pendingCount to 0 (NOT -1!)
-  let _ = c_task2.create_fact(
-    "TaskSignal",
-    Map([
-      ("task_id", @driver.SqlValue::Text(t1_id)),
-      ("action", @driver.SqlValue::Text("archive")),
-    ]),
-  )
+  let _ = c_task2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TaskSignal",
+      Map([
+        ("task_id", @driver.SqlValue::Text(t1_id)),
+        ("action", @driver.SqlValue::Text("archive")),
+      ]),
+    )
   assert_eq(
     c_task2
     .find_one(
@@ -1616,17 +1658,18 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_card_cbs()),
   )
   let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
-  let tt1 = twin_c.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("alpha"))]),
-  )
-  let _ = twin_c.create_fact(
-    "TaskSignal",
-    Map([
-      ("task_id", @driver.SqlValue::Text(tt1.id().unwrap_or(""))),
-      ("action", @driver.SqlValue::Text("archive")),
-    ]),
-  )
+  let tt1 = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("alpha"))]))
+  let _ = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TaskSignal",
+      Map([
+        ("task_id", @driver.SqlValue::Text(tt1.id().unwrap_or(""))),
+        ("action", @driver.SqlValue::Text("archive")),
+      ]),
+    )
   assert_eq(
     twin_c.get_global_value("pendingCount"),
     c_task2.get_global_value("pendingCount"),
@@ -1745,33 +1788,35 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_del_job_cbs()),
   )
   let _ = engine.setup(c_del1, options=SetupMigrationOptions::install())
-  let j1 = c_del1.create_fact(
-    "DelJob",
-    Map([("name", @driver.SqlValue::Text("bad-job"))]),
-  )
+  let j1 = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DelJob", Map([("name", @driver.SqlValue::Text("bad-job"))]))
   let j1_id = j1.id().unwrap_or("")
-  let j2 = c_del1.create_fact(
-    "DelJob",
-    Map([("name", @driver.SqlValue::Text("good-job"))]),
-  )
+  let j2 = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DelJob", Map([("name", @driver.SqlValue::Text("good-job"))]))
   let j2_id = j2.id().unwrap_or("")
-  let sb1 = c_del1.create_fact(
-    "DelSub",
-    Map([("label", @driver.SqlValue::Text("sub-1"))]),
-  )
-  let sb2 = c_del1.create_fact(
-    "DelSub",
-    Map([("label", @driver.SqlValue::Text("sub-2"))]),
-  )
-  let _ = c_del1.create_relation("DelJobSub", j1_id, sb1.id().unwrap_or(""))
-  let _ = c_del1.create_relation("DelJobSub", j2_id, sb2.id().unwrap_or(""))
-  let _ = c_del1.create_fact(
-    "DelSignal",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j1_id)),
-      ("action", @driver.SqlValue::Text("flag")),
-    ]),
-  )
+  let sb1 = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DelSub", Map([("label", @driver.SqlValue::Text("sub-1"))]))
+  let sb2 = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DelSub", Map([("label", @driver.SqlValue::Text("sub-2"))]))
+  let _ = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("DelJobSub", j1_id, sb1.id().unwrap_or(""))
+  let _ = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("DelJobSub", j2_id, sb2.id().unwrap_or(""))
+  let _ = c_del1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DelSignal",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j1_id)),
+        ("action", @driver.SqlValue::Text("flag")),
+      ]),
+    )
   assert_eq(c_del1.find_records("DelJob").length(), 2)
   assert_eq(
     c_del1.get_global_value("delSubCount"),
@@ -2043,26 +2088,28 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_banner_cbs()),
   )
   let _ = engine.setup(c_rg1, options=SetupMigrationOptions::install())
-  let m1 = c_rg1.create_fact(
-    "Member",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let tm1 = c_rg1.create_fact(
-    "Team",
-    Map([("name", @driver.SqlValue::Text("Core"))]),
-  )
-  let link1 = c_rg1.create_relation(
-    "Membership",
-    m1.id().unwrap_or(""),
-    tm1.id().unwrap_or(""),
-  )
-  let _ = c_rg1.create_fact(
-    "MemSignal",
-    Map([
-      ("link_id", @driver.SqlValue::Text(link1.id().unwrap_or(""))),
-      ("action", @driver.SqlValue::Text("promote_old")),
-    ]),
-  )
+  let m1 = c_rg1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Member", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let tm1 = c_rg1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("name", @driver.SqlValue::Text("Core"))]))
+  let link1 = c_rg1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      m1.id().unwrap_or(""),
+      tm1.id().unwrap_or(""),
+    )
+  let _ = c_rg1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MemSignal",
+      Map([
+        ("link_id", @driver.SqlValue::Text(link1.id().unwrap_or(""))),
+        ("action", @driver.SqlValue::Text("promote_old")),
+      ]),
+    )
   assert_eq(
     c_rg1.get_global_value("leadCount"),
     Some(@driver.SqlValue::Int(0L)),
@@ -2293,27 +2340,33 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     callbacks=Some(cbs_ch_v1),
   )
   let _ = engine_ch_v1.setup(c_ch1, options=SetupMigrationOptions::install())
-  let _ = c_ch1.create_fact(
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("O1")),
-      ("amount", @driver.SqlValue::Int(100L)),
-    ]),
-  )
-  let _ = c_ch1.create_fact(
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("O2")),
-      ("amount", @driver.SqlValue::Int(60L)),
-    ]),
-  )
-  let _ = c_ch1.create_fact(
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("O3")),
-      ("amount", @driver.SqlValue::Int(20L)),
-    ]),
-  )
+  let _ = c_ch1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("O1")),
+        ("amount", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+  let _ = c_ch1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("O2")),
+        ("amount", @driver.SqlValue::Int(60L)),
+      ]),
+    )
+  let _ = c_ch1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("O3")),
+        ("amount", @driver.SqlValue::Int(20L)),
+      ]),
+    )
   assert_eq(c_ch1.find_records("Bonus").length(), 3)
   assert_eq(c_ch1.find_records("VipReward").length(), 2)
   assert_eq(
@@ -2476,13 +2529,15 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let _ = engine_ch_v2.setup(twin_ch, options=SetupMigrationOptions::install())
   for pair in [("O1", 100L), ("O2", 60L), ("O3", 20L)] {
-    let _ = twin_ch.create_fact(
-      "Order",
-      Map([
-        ("code", @driver.SqlValue::Text(pair.0)),
-        ("amount", @driver.SqlValue::Int(pair.1)),
-      ]),
-    )
+    let _ = twin_ch
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Order",
+        Map([
+          ("code", @driver.SqlValue::Text(pair.0)),
+          ("amount", @driver.SqlValue::Int(pair.1)),
+        ]),
+      )
   }
   let mig_bonus_pairs = c_ch2
     .find_records("Bonus")
@@ -2574,57 +2629,66 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   @computations.register_builtin_computations_on_controller(c_r1)
   let _ = engine.setup(c_r1, options=SetupMigrationOptions::install())
 
-  let p_arch = c_r1.create_fact(
-    "Project",
-    Map([
-      ("name", @driver.SqlValue::Text("Old")),
-      ("state", @driver.SqlValue::Text("archived")),
-    ]),
-  )
-  let p_live = c_r1.create_fact(
-    "Project",
-    Map([
-      ("name", @driver.SqlValue::Text("Active")),
-      ("state", @driver.SqlValue::Text("active")),
-    ]),
-  )
+  let p_arch = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("name", @driver.SqlValue::Text("Old")),
+        ("state", @driver.SqlValue::Text("archived")),
+      ]),
+    )
+  let p_live = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Project",
+      Map([
+        ("name", @driver.SqlValue::Text("Active")),
+        ("state", @driver.SqlValue::Text("active")),
+      ]),
+    )
   let p_arch_id = p_arch.id().unwrap_or("")
   let p_live_id = p_live.id().unwrap_or("")
-  let t1 = c_r1.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("T1"))]),
-  )
-  let t2 = c_r1.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("T2"))]),
-  )
-  let t3 = c_r1.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("T3"))]),
-  )
-  let _ = c_r1.create_relation("ProjectTask", p_arch_id, t1.id().unwrap_or(""))
-  let _ = c_r1.create_relation("ProjectTask", p_arch_id, t2.id().unwrap_or(""))
-  let _ = c_r1.create_relation("ProjectTask", p_live_id, t3.id().unwrap_or(""))
-  let m1 = c_r1.create_fact(
-    "Member",
-    Map([("handle", @driver.SqlValue::Text("alice"))]),
-  )
-  let m2 = c_r1.create_fact(
-    "Member",
-    Map([("handle", @driver.SqlValue::Text("bob"))]),
-  )
-  let link_exp = c_r1.create_relation(
-    "Membership",
-    p_live_id,
-    m1.id().unwrap_or(""),
-    properties=Map([("expired", @driver.SqlValue::Bool(true))]),
-  )
-  let link_act = c_r1.create_relation(
-    "Membership",
-    p_live_id,
-    m2.id().unwrap_or(""),
-    properties=Map([("expired", @driver.SqlValue::Bool(false))]),
-  )
+  let t1 = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("T1"))]))
+  let t2 = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("T2"))]))
+  let t3 = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Task", Map([("title", @driver.SqlValue::Text("T3"))]))
+  let _ = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ProjectTask", p_arch_id, t1.id().unwrap_or(""))
+  let _ = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ProjectTask", p_arch_id, t2.id().unwrap_or(""))
+  let _ = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ProjectTask", p_live_id, t3.id().unwrap_or(""))
+  let m1 = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Member", Map([("handle", @driver.SqlValue::Text("alice"))]))
+  let m2 = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Member", Map([("handle", @driver.SqlValue::Text("bob"))]))
+  let link_exp = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      p_live_id,
+      m1.id().unwrap_or(""),
+      properties=Map([("expired", @driver.SqlValue::Bool(true))]),
+    )
+  let link_act = c_r1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      p_live_id,
+      m2.id().unwrap_or(""),
+      properties=Map([("expired", @driver.SqlValue::Bool(false))]),
+    )
   let link_exp_id = link_exp.id().unwrap_or("")
   let link_act_id = link_act.id().unwrap_or("")
   assert_eq(c_r1.get_global_value("taskCount"), Some(@driver.SqlValue::Int(3L)))
@@ -2777,10 +2841,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   @computations.register_builtin_computations_on_controller(c_m1)
   let _ = engine.setup(c_m1, options=SetupMigrationOptions::install())
   for lbl in ["keep-1", "gone-1", "keep-2", "gone-2"] {
-    let _ = c_m1.create_fact(
-      "MirrorSrc",
-      Map([("label", @driver.SqlValue::Text(lbl))]),
-    )
+    let _ = c_m1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("MirrorSrc", Map([("label", @driver.SqlValue::Text(lbl))]))
   }
 
   // (3a) Brand-new Mirror entity populated by Transform + hard-deleted by _isDeleted_
@@ -2868,14 +2931,18 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   mirror_labels.sort()
   assert_eq(mirror_labels, ["keep-1", "keep-2"])
   // Post-migration live write: gone-3 mirrored and hard-deleted immediately; keep-3 retained!
-  let _ = c_m2.create_fact(
-    "MirrorSrc",
-    Map([("label", @driver.SqlValue::Text("gone-3"))]),
-  )
-  let _ = c_m2.create_fact(
-    "MirrorSrc",
-    Map([("label", @driver.SqlValue::Text("keep-3"))]),
-  )
+  let _ = c_m2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MirrorSrc",
+      Map([("label", @driver.SqlValue::Text("gone-3"))]),
+    )
+  let _ = c_m2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MirrorSrc",
+      Map([("label", @driver.SqlValue::Text("keep-3"))]),
+    )
   let mirror_labels_after = c_m2
     .find_records("Mirror")
     .map(fn(r) { r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("") })
@@ -3004,14 +3071,18 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   @computations.register_builtin_computations_on_controller(c_g1)
   let _ = engine.setup(c_g1, options=SetupMigrationOptions::install())
-  let ga = c_g1.create_fact(
-    "GuardHost",
-    Map([("name", @driver.SqlValue::Text("stored-a"))]),
-  )
-  let gb = c_g1.create_fact(
-    "GuardHost",
-    Map([("name", @driver.SqlValue::Text("stored-b"))]),
-  )
+  let ga = c_g1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GuardHost",
+      Map([("name", @driver.SqlValue::Text("stored-a"))]),
+    )
+  let gb = c_g1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GuardHost",
+      Map([("name", @driver.SqlValue::Text("stored-b"))]),
+    )
   let ga_id = ga.id().unwrap_or("")
   let gb_id = gb.id().unwrap_or("")
   let g1_hash = load_migration_manifest(driver).unwrap().model_hash
@@ -3335,31 +3406,24 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   @computations.register_builtin_computations_on_controller(c_tk1)
   let _ = engine.setup(c_tk1, options=SetupMigrationOptions::install())
-  let s1 = c_tk1.create_fact(
-    "TkSrc",
-    Map([("code", @driver.SqlValue::Text("A"))]),
-  )
-  let s2 = c_tk1.create_fact(
-    "TkSrc",
-    Map([("code", @driver.SqlValue::Text("B"))]),
-  )
-  let tg1 = c_tk1.create_fact(
-    "TkTag",
-    Map([("tag", @driver.SqlValue::Text("primary"))]),
-  )
-  let old_sum1 = c_tk1.create_fact(
-    "TkSum",
-    Map([("label", @driver.SqlValue::Text("legacy-1"))]),
-  )
-  let old_sum2 = c_tk1.create_fact(
-    "TkSum",
-    Map([("label", @driver.SqlValue::Text("legacy-2"))]),
-  )
-  let old_link1 = c_tk1.create_relation(
-    "TkLink",
-    s1.id().unwrap_or(""),
-    tg1.id().unwrap_or(""),
-  )
+  let s1 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TkSrc", Map([("code", @driver.SqlValue::Text("A"))]))
+  let s2 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TkSrc", Map([("code", @driver.SqlValue::Text("B"))]))
+  let tg1 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TkTag", Map([("tag", @driver.SqlValue::Text("primary"))]))
+  let old_sum1 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TkSum", Map([("label", @driver.SqlValue::Text("legacy-1"))]))
+  let old_sum2 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TkSum", Map([("label", @driver.SqlValue::Text("legacy-2"))]))
+  let old_link1 = c_tk1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("TkLink", s1.id().unwrap_or(""), tg1.id().unwrap_or(""))
   let old_sum_ids = [old_sum1.id().unwrap_or(""), old_sum2.id().unwrap_or("")]
   old_sum_ids.sort()
   let old_link_id = old_link1.id().unwrap_or("")
@@ -3621,14 +3685,12 @@ async fn run_c2_e4_def_c7_01_regressions(
     callbacks=Some(make_rel_view_cbs()),
   )
   let _ = engine.setup(c_rv1, options=SetupMigrationOptions::install())
-  let _ = c_rv1.create_fact(
-    "RelSrc",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = c_rv1.create_fact(
-    "RelSrc",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let _ = c_rv1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("RelSrc", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let _ = c_rv1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("RelSrc", Map([("code", @driver.SqlValue::Text("drop"))]))
   let parents_rv1 = c_rv1.find_records("RelParent")
   assert_eq(parents_rv1.length(), 2)
   let mut drop_parent_id = ""
@@ -3638,11 +3700,12 @@ async fn run_c2_e4_def_c7_01_regressions(
     if code == "drop" {
       drop_parent_id = pid
     }
-    let ch = c_rv1.create_fact(
-      "RelChild",
-      Map([("active", @driver.SqlValue::Bool(true))]),
-    )
-    let _ = c_rv1.create_relation("RelParentChild", pid, ch.id().unwrap_or(""))
+    let ch = c_rv1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("RelChild", Map([("active", @driver.SqlValue::Bool(true))]))
+    let _ = c_rv1
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("RelParentChild", pid, ch.id().unwrap_or(""))
   }
   assert_eq(
     c_rv1.get_global_value("activeRelChildCount"),
@@ -3770,33 +3833,29 @@ async fn run_c2_e4_def_c7_01_regressions(
   )
   @computations.register_builtin_computations_on_controller(c_hd1)
   let _ = engine.setup(c_hd1, options=SetupMigrationOptions::install())
-  let hp_keep = c_hd1.create_fact(
-    "HdParent",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let hp_drop = c_hd1.create_fact(
-    "HdParent",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let hp_keep = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("HdParent", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let hp_drop = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("HdParent", Map([("code", @driver.SqlValue::Text("drop"))]))
   let hp_drop_id = hp_drop.id().unwrap_or("")
-  let hc1 = c_hd1.create_fact(
-    "HdChild",
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
-  let hc2 = c_hd1.create_fact(
-    "HdChild",
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
-  let _ = c_hd1.create_relation(
-    "HdParentChild",
-    hp_keep.id().unwrap_or(""),
-    hc1.id().unwrap_or(""),
-  )
-  let _ = c_hd1.create_relation(
-    "HdParentChild",
-    hp_drop_id,
-    hc2.id().unwrap_or(""),
-  )
+  let hc1 = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("HdChild", Map([("active", @driver.SqlValue::Bool(true))]))
+  let hc2 = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("HdChild", Map([("active", @driver.SqlValue::Bool(true))]))
+  let _ = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "HdParentChild",
+      hp_keep.id().unwrap_or(""),
+      hc1.id().unwrap_or(""),
+    )
+  let _ = c_hd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("HdParentChild", hp_drop_id, hc2.id().unwrap_or(""))
   assert_eq(
     c_hd1.get_global_value("activeHdChildCount"),
     Some(@driver.SqlValue::Int(2L)),
@@ -3978,14 +4037,12 @@ async fn run_c2_e4_def_c7_01_regressions(
     callbacks=Some(make_rev_chain_cbs()),
   )
   let _ = engine.setup(c_1d_v1, options=SetupMigrationOptions::install())
-  let _ = c_1d_v1.create_fact(
-    "Root1d",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = c_1d_v1.create_fact(
-    "Root1d",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let _ = c_1d_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Root1d", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let _ = c_1d_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Root1d", Map([("code", @driver.SqlValue::Text("drop"))]))
   let zparents_v1 = c_1d_v1.find_records("ZParent1d")
   assert_eq(zparents_v1.length(), 2)
   let mut drop_zp_id = ""
@@ -3995,15 +4052,12 @@ async fn run_c2_e4_def_c7_01_regressions(
     if code == "drop" {
       drop_zp_id = zpid
     }
-    let ch = c_1d_v1.create_fact(
-      "Child1d",
-      Map([("tag", @driver.SqlValue::Text(code))]),
-    )
-    let _ = c_1d_v1.create_relation(
-      "ZParentChild1d",
-      zpid,
-      ch.id().unwrap_or(""),
-    )
+    let ch = c_1d_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Child1d", Map([("tag", @driver.SqlValue::Text(code))]))
+    let _ = c_1d_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("ZParentChild1d", zpid, ch.id().unwrap_or(""))
   }
   let mirrors_v1 = c_1d_v1.find_records("AChildMirror1d")
   assert_eq(mirrors_v1.length(), 2)
@@ -4077,25 +4131,24 @@ async fn run_c2_e4_def_c7_01_regressions(
     callbacks=Some(make_rev_chain_cbs()),
   )
   let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
-  let _ = twin_c.create_fact(
-    "Root1d",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = twin_c.create_fact(
-    "Root1d",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let _ = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Root1d", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let _ = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Root1d", Map([("code", @driver.SqlValue::Text("drop"))]))
   let twin_zps = twin_c.find_records("ZParent1d")
   assert_eq(twin_zps.length(), 1)
-  let twin_ch = twin_c.create_fact(
-    "Child1d",
-    Map([("tag", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = twin_c.create_relation(
-    "ZParentChild1d",
-    twin_zps[0].id().unwrap_or(""),
-    twin_ch.id().unwrap_or(""),
-  )
+  let twin_ch = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Child1d", Map([("tag", @driver.SqlValue::Text("keep"))]))
+  let _ = twin_c
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "ZParentChild1d",
+      twin_zps[0].id().unwrap_or(""),
+      twin_ch.id().unwrap_or(""),
+    )
   assert_eq(
     twin_c.find_records("ZParent1d").length(),
     c_1d_v2.find_records("ZParent1d").length(),
@@ -4220,23 +4273,23 @@ async fn run_c2_e3_def_c8_01_regressions(
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d1, options=SetupMigrationOptions::install())
-  let doc1 = c_d1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("doc-1"))]),
-  )
+  let doc1 = c_d1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("doc-1"))]))
   let doc1_id = doc1.id().unwrap_or("")
-  let doc2 = c_d1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("doc-2"))]),
-  )
+  let doc2 = c_d1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("doc-2"))]))
   let doc2_id = doc2.id().unwrap_or("")
-  let _ = c_d1.create_fact(
-    "DocCmd",
-    Map([
-      ("doc_id", @driver.SqlValue::Text(doc1_id)),
-      ("action", @driver.SqlValue::Text("hold")),
-    ]),
-  )
+  let _ = c_d1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocCmd",
+      Map([
+        ("doc_id", @driver.SqlValue::Text(doc1_id)),
+        ("action", @driver.SqlValue::Text("hold")),
+      ]),
+    )
   assert_eq(c_d1.find_records("SmDoc").length(), 2)
   assert_eq(
     read_sm_persisted_state(
@@ -4333,23 +4386,23 @@ async fn run_c2_e3_def_c8_01_regressions(
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d2_v1, options=SetupMigrationOptions::install())
-  let d2_r1 = c_d2_v1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("d2-hold"))]),
-  )
+  let d2_r1 = c_d2_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("d2-hold"))]))
   let d2_r1_id = d2_r1.id().unwrap_or("")
-  let d2_r2 = c_d2_v1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("d2-active"))]),
-  )
+  let d2_r2 = c_d2_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("d2-active"))]))
   let d2_r2_id = d2_r2.id().unwrap_or("")
-  let _ = c_d2_v1.create_fact(
-    "DocCmd",
-    Map([
-      ("doc_id", @driver.SqlValue::Text(d2_r1_id)),
-      ("action", @driver.SqlValue::Text("hold")),
-    ]),
-  )
+  let _ = c_d2_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocCmd",
+      Map([
+        ("doc_id", @driver.SqlValue::Text(d2_r1_id)),
+        ("action", @driver.SqlValue::Text("hold")),
+      ]),
+    )
 
   let s_d2_v2 = build_probe_d_schema(false)
   let c_d2_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
@@ -4469,23 +4522,23 @@ async fn run_c2_e3_def_c8_01_regressions(
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d2b_v1, options=SetupMigrationOptions::install())
-  let b_r1 = c_d2b_v1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("b-hold"))]),
-  )
+  let b_r1 = c_d2b_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("b-hold"))]))
   let b_r1_id = b_r1.id().unwrap_or("")
-  let b_r2 = c_d2b_v1.create_fact(
-    "SmDoc",
-    Map([("title", @driver.SqlValue::Text("b-active"))]),
-  )
+  let b_r2 = c_d2b_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmDoc", Map([("title", @driver.SqlValue::Text("b-active"))]))
   let b_r2_id = b_r2.id().unwrap_or("")
-  let _ = c_d2b_v1.create_fact(
-    "DocCmd",
-    Map([
-      ("doc_id", @driver.SqlValue::Text(b_r1_id)),
-      ("action", @driver.SqlValue::Text("hold")),
-    ]),
-  )
+  let _ = c_d2b_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DocCmd",
+      Map([
+        ("doc_id", @driver.SqlValue::Text(b_r1_id)),
+        ("action", @driver.SqlValue::Text("hold")),
+      ]),
+    )
   let c_d2b_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
   @computations.register_builtin_computations_on_controller(
     c_d2b_v2,
@@ -4650,30 +4703,33 @@ async fn run_c2_e3_def_c8_01_regressions(
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_rd1, options=SetupMigrationOptions::install())
-  let tm = c_rd1.create_fact(
-    "SmTeam",
-    Map([("name", @driver.SqlValue::Text("core"))]),
-  )
+  let tm = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmTeam", Map([("name", @driver.SqlValue::Text("core"))]))
   let tm_id = tm.id().unwrap_or("")
-  let u1 = c_rd1.create_fact(
-    "SmUser",
-    Map([("name", @driver.SqlValue::Text("alice"))]),
-  )
-  let u2 = c_rd1.create_fact(
-    "SmUser",
-    Map([("name", @driver.SqlValue::Text("bob"))]),
-  )
-  let lnk1 = c_rd1.create_relation("SmTeamLink", tm_id, u1.id().unwrap_or(""))
+  let u1 = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmUser", Map([("name", @driver.SqlValue::Text("alice"))]))
+  let u2 = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmUser", Map([("name", @driver.SqlValue::Text("bob"))]))
+  let lnk1 = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SmTeamLink", tm_id, u1.id().unwrap_or(""))
   let lnk1_id = lnk1.id().unwrap_or("")
-  let lnk2 = c_rd1.create_relation("SmTeamLink", tm_id, u2.id().unwrap_or(""))
+  let lnk2 = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SmTeamLink", tm_id, u2.id().unwrap_or(""))
   let lnk2_id = lnk2.id().unwrap_or("")
-  let _ = c_rd1.create_fact(
-    "LinkCmd",
-    Map([
-      ("link_id", @driver.SqlValue::Text(lnk1_id)),
-      ("action", @driver.SqlValue::Text("suspend")),
-    ]),
-  )
+  let _ = c_rd1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LinkCmd",
+      Map([
+        ("link_id", @driver.SqlValue::Text(lnk1_id)),
+        ("action", @driver.SqlValue::Text("suspend")),
+      ]),
+    )
   assert_eq(c_rd1.find_relations("SmTeamLink").length(), 2)
   assert_eq(
     c_rd1
@@ -4894,15 +4950,13 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(c_e1, options=SetupMigrationOptions::install())
-  let own_keep = c_e1.create_fact(
-    "AOwner",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
+  let own_keep = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner", Map([("code", @driver.SqlValue::Text("keep"))]))
   let own_keep_id = own_keep.id().unwrap_or("")
-  let _ = c_e1.create_fact(
-    "AOwner",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let _ = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner", Map([("code", @driver.SqlValue::Text("drop"))]))
   let zps = c_e1.find_records("ZDerivedParent")
   assert_eq(zps.length(), 2)
   let mut zp_keep_id = ""
@@ -4914,34 +4968,24 @@ async fn run_c2_e4_def_c8_02_regressions(
       _ => ()
     }
   }
-  let ch1 = c_e1.create_fact(
-    "ChildE",
-    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
-  )
-  let ch2 = c_e1.create_fact(
-    "ChildE",
-    Map([("tag", @driver.SqlValue::Text("c-drop"))]),
-  )
-  let _ = c_e1.create_relation(
-    "AOwnerChildE",
-    own_keep_id,
-    ch1.id().unwrap_or(""),
-  )
-  let _ = c_e1.create_relation(
-    "AOwnerChildE",
-    own_keep_id,
-    ch2.id().unwrap_or(""),
-  )
-  let _ = c_e1.create_relation(
-    "ParentChildRel",
-    zp_keep_id,
-    ch1.id().unwrap_or(""),
-  )
-  let _ = c_e1.create_relation(
-    "ParentChildRel",
-    zp_drop_id,
-    ch2.id().unwrap_or(""),
-  )
+  let ch1 = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ChildE", Map([("tag", @driver.SqlValue::Text("c-keep"))]))
+  let ch2 = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ChildE", Map([("tag", @driver.SqlValue::Text("c-drop"))]))
+  let _ = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AOwnerChildE", own_keep_id, ch1.id().unwrap_or(""))
+  let _ = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AOwnerChildE", own_keep_id, ch2.id().unwrap_or(""))
+  let _ = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ParentChildRel", zp_keep_id, ch1.id().unwrap_or(""))
+  let _ = c_e1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ParentChildRel", zp_drop_id, ch2.id().unwrap_or(""))
   assert_eq(
     c_e1
     .find_one(
@@ -4986,30 +5030,31 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(twin_e, options=SetupMigrationOptions::install())
-  let t_own = twin_e.create_fact(
-    "AOwner",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = twin_e.create_fact(
-    "AOwner",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let t_own = twin_e
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let _ = twin_e
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner", Map([("code", @driver.SqlValue::Text("drop"))]))
   let t_zps = twin_e.find_records("ZDerivedParent")
   assert_eq(t_zps.length(), 1)
-  let t_ch = twin_e.create_fact(
-    "ChildE",
-    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
-  )
-  let _ = twin_e.create_relation(
-    "AOwnerChildE",
-    t_own.id().unwrap_or(""),
-    t_ch.id().unwrap_or(""),
-  )
-  let _ = twin_e.create_relation(
-    "ParentChildRel",
-    t_zps[0].id().unwrap_or(""),
-    t_ch.id().unwrap_or(""),
-  )
+  let t_ch = twin_e
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ChildE", Map([("tag", @driver.SqlValue::Text("c-keep"))]))
+  let _ = twin_e
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "AOwnerChildE",
+      t_own.id().unwrap_or(""),
+      t_ch.id().unwrap_or(""),
+    )
+  let _ = twin_e
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "ParentChildRel",
+      t_zps[0].id().unwrap_or(""),
+      t_ch.id().unwrap_or(""),
+    )
   assert_eq(
     twin_e
     .find_one(
@@ -5197,15 +5242,13 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(c_2h1, options=SetupMigrationOptions::install())
-  let o2_keep = c_2h1.create_fact(
-    "AOwner2",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
+  let o2_keep = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner2", Map([("code", @driver.SqlValue::Text("keep"))]))
   let o2_keep_id = o2_keep.id().unwrap_or("")
-  let _ = c_2h1.create_fact(
-    "AOwner2",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AOwner2", Map([("code", @driver.SqlValue::Text("drop"))]))
   let mut p2_keep_id = ""
   let mut p2_drop_id = ""
   for p in c_2h1.find_records("ZParent2") {
@@ -5215,90 +5258,96 @@ async fn run_c2_e4_def_c8_02_regressions(
       _ => ()
     }
   }
-  let m_keep = c_2h1.create_fact(
-    "MidNode2",
-    Map([("label", @driver.SqlValue::Text("m-keep"))]),
-  )
-  let m_drop = c_2h1.create_fact(
-    "MidNode2",
-    Map([("label", @driver.SqlValue::Text("m-drop"))]),
-  )
-  let _ = c_2h1.create_relation(
-    "ZParent2Mid",
-    p2_keep_id,
-    m_keep.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "ZParent2Mid",
-    p2_drop_id,
-    m_drop.id().unwrap_or(""),
-  )
+  let m_keep = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MidNode2", Map([("label", @driver.SqlValue::Text("m-keep"))]))
+  let m_drop = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MidNode2", Map([("label", @driver.SqlValue::Text("m-drop"))]))
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ZParent2Mid", p2_keep_id, m_keep.id().unwrap_or(""))
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ZParent2Mid", p2_drop_id, m_drop.id().unwrap_or(""))
   // g1 (under keep): silver -> legacy_vip (v2 remaps legacy_vip -> gold!)
   // g2 (under drop): silver -> gold (v2 2-hop reliance deletes g2!)
   // g3 (under drop): silver -> gold (v2 2-hop reliance deletes g3!)
-  let g1 = c_2h1.create_fact(
-    "GrandNode2",
-    Map([("label", @driver.SqlValue::Text("g-vip-keep"))]),
-  )
-  let g2 = c_2h1.create_fact(
-    "GrandNode2",
-    Map([("label", @driver.SqlValue::Text("g-gold-drop-1"))]),
-  )
-  let g3 = c_2h1.create_fact(
-    "GrandNode2",
-    Map([("label", @driver.SqlValue::Text("g-gold-drop-2"))]),
-  )
-  let _ = c_2h1.create_relation(
-    "Mid2Grand",
-    m_keep.id().unwrap_or(""),
-    g1.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "Mid2Grand",
-    m_drop.id().unwrap_or(""),
-    g2.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "Mid2Grand",
-    m_drop.id().unwrap_or(""),
-    g3.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "AOwner2Grand",
-    o2_keep_id,
-    g1.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "AOwner2Grand",
-    o2_keep_id,
-    g2.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_relation(
-    "AOwner2Grand",
-    o2_keep_id,
-    g3.id().unwrap_or(""),
-  )
-  let _ = c_2h1.create_fact(
-    "TierCmd",
-    Map([
-      ("grand_id", @driver.SqlValue::Text(g1.id().unwrap_or(""))),
-      ("action", @driver.SqlValue::Text("vip")),
-    ]),
-  )
-  let _ = c_2h1.create_fact(
-    "TierCmd",
-    Map([
-      ("grand_id", @driver.SqlValue::Text(g2.id().unwrap_or(""))),
-      ("action", @driver.SqlValue::Text("promote")),
-    ]),
-  )
-  let _ = c_2h1.create_fact(
-    "TierCmd",
-    Map([
-      ("grand_id", @driver.SqlValue::Text(g3.id().unwrap_or(""))),
-      ("action", @driver.SqlValue::Text("promote")),
-    ]),
-  )
+  let g1 = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GrandNode2",
+      Map([("label", @driver.SqlValue::Text("g-vip-keep"))]),
+    )
+  let g2 = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GrandNode2",
+      Map([("label", @driver.SqlValue::Text("g-gold-drop-1"))]),
+    )
+  let g3 = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GrandNode2",
+      Map([("label", @driver.SqlValue::Text("g-gold-drop-2"))]),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Mid2Grand",
+      m_keep.id().unwrap_or(""),
+      g1.id().unwrap_or(""),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Mid2Grand",
+      m_drop.id().unwrap_or(""),
+      g2.id().unwrap_or(""),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Mid2Grand",
+      m_drop.id().unwrap_or(""),
+      g3.id().unwrap_or(""),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AOwner2Grand", o2_keep_id, g1.id().unwrap_or(""))
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AOwner2Grand", o2_keep_id, g2.id().unwrap_or(""))
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AOwner2Grand", o2_keep_id, g3.id().unwrap_or(""))
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TierCmd",
+      Map([
+        ("grand_id", @driver.SqlValue::Text(g1.id().unwrap_or(""))),
+        ("action", @driver.SqlValue::Text("vip")),
+      ]),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TierCmd",
+      Map([
+        ("grand_id", @driver.SqlValue::Text(g2.id().unwrap_or(""))),
+        ("action", @driver.SqlValue::Text("promote")),
+      ]),
+    )
+  let _ = c_2h1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TierCmd",
+      Map([
+        ("grand_id", @driver.SqlValue::Text(g3.id().unwrap_or(""))),
+        ("action", @driver.SqlValue::Text("promote")),
+      ]),
+    )
   // Before v2: g1 is legacy_vip, g2 & g3 are gold => goldGrandCount=2, aGlobalGoldCount=2
   assert_eq(
     c_2h1
@@ -5494,10 +5543,9 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_wildcard_cbs()),
   )
   let _ = engine.setup(c_w1, options=SetupMigrationOptions::install())
-  let _ = c_w1.create_fact(
-    "WOwner",
-    Map([("points", @driver.SqlValue::Int(20L))]),
-  )
+  let _ = c_w1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("WOwner", Map([("points", @driver.SqlValue::Int(20L))]))
   let cards_w1 = c_w1.find_records("AWildcardCard")
   assert_eq(cards_w1.length(), 1)
   assert_eq(
@@ -5639,25 +5687,28 @@ async fn run_c2_e4_def_c10_01_regressions(
     callbacks=Some(make_v1a_cbs()),
   )
   let _ = engine.setup(c_v1a_1, options=SetupMigrationOptions::install())
-  let host_rec = c_v1a_1.create_fact(
-    "AA_Host",
-    Map([("label", @driver.SqlValue::Text("host-1"))]),
-  )
+  let host_rec = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AA_Host", Map([("label", @driver.SqlValue::Text("host-1"))]))
   let host_id = host_rec.id().unwrap_or("")
-  let _ = c_v1a_1.create_fact(
-    "ZMid",
-    Map([
-      ("label", @driver.SqlValue::Text("mid-keep")),
-      ("cnt", @driver.SqlValue::Int(10L)),
-    ]),
-  )
-  let _ = c_v1a_1.create_fact(
-    "ZMid",
-    Map([
-      ("label", @driver.SqlValue::Text("mid-drop")),
-      ("cnt", @driver.SqlValue::Int(20L)),
-    ]),
-  )
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZMid",
+      Map([
+        ("label", @driver.SqlValue::Text("mid-keep")),
+        ("cnt", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZMid",
+      Map([
+        ("label", @driver.SqlValue::Text("mid-drop")),
+        ("cnt", @driver.SqlValue::Int(20L)),
+      ]),
+    )
   let mut p_keep_id = ""
   let mut p_drop_id = ""
   for p in c_v1a_1.find_records("ZParent") {
@@ -5667,34 +5718,24 @@ async fn run_c2_e4_def_c10_01_regressions(
       _ => ()
     }
   }
-  let c1 = c_v1a_1.create_fact(
-    "ZChild",
-    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
-  )
-  let c2 = c_v1a_1.create_fact(
-    "ZChild",
-    Map([("tag", @driver.SqlValue::Text("c-drop"))]),
-  )
-  let _ = c_v1a_1.create_relation(
-    "AA_HostChild",
-    host_id,
-    c1.id().unwrap_or(""),
-  )
-  let _ = c_v1a_1.create_relation(
-    "AA_HostChild",
-    host_id,
-    c2.id().unwrap_or(""),
-  )
-  let _ = c_v1a_1.create_relation(
-    "ZParentChild",
-    p_keep_id,
-    c1.id().unwrap_or(""),
-  )
-  let _ = c_v1a_1.create_relation(
-    "ZParentChild",
-    p_drop_id,
-    c2.id().unwrap_or(""),
-  )
+  let c1 = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ZChild", Map([("tag", @driver.SqlValue::Text("c-keep"))]))
+  let c2 = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ZChild", Map([("tag", @driver.SqlValue::Text("c-drop"))]))
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AA_HostChild", host_id, c1.id().unwrap_or(""))
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AA_HostChild", host_id, c2.id().unwrap_or(""))
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ZParentChild", p_keep_id, c1.id().unwrap_or(""))
+  let _ = c_v1a_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ZParentChild", p_drop_id, c2.id().unwrap_or(""))
   assert_eq(
     c_v1a_1
     .find_one(
@@ -5742,40 +5783,46 @@ async fn run_c2_e4_def_c10_01_regressions(
     callbacks=Some(make_v1a_cbs()),
   )
   let _ = engine.setup(twin_v1a, options=SetupMigrationOptions::install())
-  let t_host = twin_v1a.create_fact(
-    "AA_Host",
-    Map([("label", @driver.SqlValue::Text("host-1"))]),
-  )
-  let _ = twin_v1a.create_fact(
-    "ZMid",
-    Map([
-      ("label", @driver.SqlValue::Text("mid-keep")),
-      ("cnt", @driver.SqlValue::Int(10L)),
-    ]),
-  )
-  let _ = twin_v1a.create_fact(
-    "ZMid",
-    Map([
-      ("label", @driver.SqlValue::Text("mid-drop")),
-      ("cnt", @driver.SqlValue::Int(20L)),
-    ]),
-  )
+  let t_host = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AA_Host", Map([("label", @driver.SqlValue::Text("host-1"))]))
+  let _ = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZMid",
+      Map([
+        ("label", @driver.SqlValue::Text("mid-keep")),
+        ("cnt", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+  let _ = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZMid",
+      Map([
+        ("label", @driver.SqlValue::Text("mid-drop")),
+        ("cnt", @driver.SqlValue::Int(20L)),
+      ]),
+    )
   let t_zps = twin_v1a.find_records("ZParent")
   assert_eq(t_zps.length(), 1)
-  let t_c1 = twin_v1a.create_fact(
-    "ZChild",
-    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
-  )
-  let _ = twin_v1a.create_relation(
-    "AA_HostChild",
-    t_host.id().unwrap_or(""),
-    t_c1.id().unwrap_or(""),
-  )
-  let _ = twin_v1a.create_relation(
-    "ZParentChild",
-    t_zps[0].id().unwrap_or(""),
-    t_c1.id().unwrap_or(""),
-  )
+  let t_c1 = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ZChild", Map([("tag", @driver.SqlValue::Text("c-keep"))]))
+  let _ = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "AA_HostChild",
+      t_host.id().unwrap_or(""),
+      t_c1.id().unwrap_or(""),
+    )
+  let _ = twin_v1a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "ZParentChild",
+      t_zps[0].id().unwrap_or(""),
+      t_c1.id().unwrap_or(""),
+    )
   assert_eq(
     twin_v1a
     .find_one(
@@ -5907,18 +5954,15 @@ async fn run_c2_e4_def_c10_01_regressions(
     callbacks=Some(make_v1b_cbs()),
   )
   let _ = engine.setup(c_v1b_1, options=SetupMigrationOptions::install())
-  let _ = c_v1b_1.create_fact(
-    "SeedA",
-    Map([("code", @driver.SqlValue::Text("keep"))]),
-  )
-  let _ = c_v1b_1.create_fact(
-    "SeedA",
-    Map([("code", @driver.SqlValue::Text("drop"))]),
-  )
-  let sb = c_v1b_1.create_fact(
-    "SideB",
-    Map([("title", @driver.SqlValue::Text("b-1"))]),
-  )
+  let _ = c_v1b_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SeedA", Map([("code", @driver.SqlValue::Text("keep"))]))
+  let _ = c_v1b_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SeedA", Map([("code", @driver.SqlValue::Text("drop"))]))
+  let sb = c_v1b_1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SideB", Map([("title", @driver.SqlValue::Text("b-1"))]))
   let sb_id = sb.id().unwrap_or("")
   assert_eq(c_v1b_1.find_records("SideA").length(), 2)
   assert_eq(
@@ -6142,26 +6186,28 @@ async fn run_c2_e4_def_c10_01_regressions(
     callbacks=Some(make_mr_cbs()),
   )
   let _ = engine.setup(c_mr1, options=SetupMigrationOptions::install())
-  let org_r = c_mr1.create_fact(
-    "MROrg",
-    Map([("name", @driver.SqlValue::Text("org1"))]),
-  )
-  let usr_r = c_mr1.create_fact(
-    "MRUser",
-    Map([("name", @driver.SqlValue::Text("u1"))]),
-  )
-  let _ = c_mr1.create_relation(
-    "RelA",
-    org_r.id().unwrap_or(""),
-    usr_r.id().unwrap_or(""),
-    properties=Map([("baseScore", @driver.SqlValue::Int(5L))]),
-  )
-  let rb = c_mr1.create_relation(
-    "RelB",
-    org_r.id().unwrap_or(""),
-    usr_r.id().unwrap_or(""),
-    properties=Map([("weight", @driver.SqlValue::Int(7L))]),
-  )
+  let org_r = c_mr1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MROrg", Map([("name", @driver.SqlValue::Text("org1"))]))
+  let usr_r = c_mr1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MRUser", Map([("name", @driver.SqlValue::Text("u1"))]))
+  let _ = c_mr1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RelA",
+      org_r.id().unwrap_or(""),
+      usr_r.id().unwrap_or(""),
+      properties=Map([("baseScore", @driver.SqlValue::Int(5L))]),
+    )
+  let rb = c_mr1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RelB",
+      org_r.id().unwrap_or(""),
+      usr_r.id().unwrap_or(""),
+      properties=Map([("weight", @driver.SqlValue::Int(7L))]),
+    )
   let rb_id = rb.id().unwrap_or("")
   // v1: RelA.weight=5, RelB.weight=7 => allLinksTotalWeight=12.0
   assert_eq(

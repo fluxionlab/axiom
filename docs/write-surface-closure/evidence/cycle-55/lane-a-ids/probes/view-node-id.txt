@@ -1,0 +1,42 @@
+== before (1a9fafa3)
+-- native
+apart Sqlite: isolation Serializable, error None, count Some(Int(1))
+apart Sqlite: isolation Serializable, error None, count Some(Int(2))
+apart Postgres: isolation Serializable, error None, count Some(Int(1))
+apart Postgres: isolation Serializable, error None, count Some(Int(2))
+entity:V Sqlite: isolation ReadCommitted, error None, count Some(Int(1))
+entity:V Sqlite: isolation ReadCommitted, error None, count Some(Int(2))
+entity:V Postgres: isolation ReadCommitted, error None, count Some(Int(1))
+entity:V Postgres: isolation ReadCommitted, error None, count Some(Int(2))
+Total tests: 1, passed: 1, failed: 0.
+-- js
+apart Sqlite: isolation Serializable, error None, count Some(Int(1))
+apart Sqlite: isolation Serializable, error None, count Some(Int(2))
+apart Postgres: isolation Serializable, error None, count Some(Int(1))
+apart Postgres: isolation Serializable, error None, count Some(Int(2))
+entity:V Sqlite: isolation ReadCommitted, error None, count Some(Int(1))
+entity:V Sqlite: isolation ReadCommitted, error None, count Some(Int(2))
+entity:V Postgres: isolation ReadCommitted, error None, count Some(Int(1))
+entity:V Postgres: isolation ReadCommitted, error None, count Some(Int(2))
+Total tests: 1, passed: 1, failed: 0.
+== after (85f3f9ee)
+-- native
+apart Sqlite: isolation Serializable, error None, count Some(Int(1))
+apart Sqlite: isolation Serializable, error None, count Some(Int(2))
+apart Postgres: isolation Serializable, error None, count Some(Int(1))
+apart Postgres: isolation Serializable, error None, count Some(Int(2))
+entity:V Sqlite: isolation Serializable, error None, count Some(Int(1))
+entity:V Sqlite: isolation Serializable, error None, count Some(Int(2))
+entity:V Postgres: isolation Serializable, error None, count Some(Int(1))
+entity:V Postgres: isolation Serializable, error None, count Some(Int(2))
+Total tests: 1, passed: 1, failed: 0.
+-- js
+apart Sqlite: isolation Serializable, error None, count Some(Int(1))
+apart Sqlite: isolation Serializable, error None, count Some(Int(2))
+apart Postgres: isolation Serializable, error None, count Some(Int(1))
+apart Postgres: isolation Serializable, error None, count Some(Int(2))
+entity:V Sqlite: isolation Serializable, error None, count Some(Int(1))
+entity:V Sqlite: isolation Serializable, error None, count Some(Int(2))
+entity:V Postgres: isolation Serializable, error None, count Some(Int(1))
+entity:V Postgres: isolation Serializable, error None, count Some(Int(2))
+Total tests: 1, passed: 1, failed: 0.

@@ -1,0 +1,107 @@
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/atomic_write_owned_target_holder_probe_test.mbt   (HEAD cb5137e, product code = e225a67)
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5))
+[Controller, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5)); OaItem rows=2
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7))
+[Controller, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7)); OaItem rows=2
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned Int(5); stored None -> Some(Int(5))
+[Controller, atomic_increment, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned Int(7); stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned true; stored None -> Some(Int(7))
+[Controller, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned true; stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5))
+[BusinessTransactionScope, atomic_increment, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned Int(5); stored Some(Int(0)) -> Some(Int(5)); OaItem rows=2
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control update_fact writing the owned column: forbidden (OaItem.due_hits)
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] control same call on the unowned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7))
+[BusinessTransactionScope, atomic_compare_and_set, RecordField owned by a scheduled-trigger patch, SQLite] probe on the owned target: accepted, returned true; stored Some(Int(0)) -> Some(Int(7)); OaItem rows=2
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned Int(5); stored None -> Some(Int(5))
+[BusinessTransactionScope, atomic_increment, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned Int(7); stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control declared count after two rows: Some(Int(2))
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] control same call on the unowned target: accepted, returned true; stored None -> Some(Int(7))
+[BusinessTransactionScope, atomic_compare_and_set, GlobalKey owned by a Count declaration, SQLite] probe on the owned target: accepted, returned true; stored Some(Int(2)) -> Some(Int(7)); OaItem rows=2
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:419 ("Controller atomic_increment on a declaration-owned record field is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(5)",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(5)",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:424 ("Controller atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:429 ("Controller atomic_increment on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:434 ("Controller atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:439 ("BusinessTransactionScope atomic_increment on a declaration-owned record field is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(5)",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(5)",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(5))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:444 ("BusinessTransactionScope atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(0)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:449 ("BusinessTransactionScope atomic_increment on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned Int(7)",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+[fluxionlab/axiom] test atomic_write_owned_target_holder_probe_test.mbt:454 ("BusinessTransactionScope atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard") failed: src/atomic_write_owned_target_holder_probe_test.mbt:415:3-415:28@fluxionlab/axiom FAILED: `[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+] != []`
+diff:
+-[
+  "atomic write on the owned target not rejected: accepted, returned true",
+  "stored value of the owned target changed: Some(Int(2)) -> Some(Int(7))",
+]
++[]
+Total tests: 8, passed: 0, failed: 8.
+exit=2

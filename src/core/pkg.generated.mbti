@@ -10,6 +10,8 @@ import {
 // Values
 pub fn canonical_json_stringify(@json.Json) -> String
 
+pub fn canonical_target_properties(Array[String]) -> Array[String]
+
 pub fn extract_constrained_interaction_names(BoolExp?) -> Array[String]?
 
 pub let hard_deletion_property_name : String
@@ -253,6 +255,7 @@ pub(all) struct ComputationBinding {
   module_name : String?
   auto_create_host : Bool
 }
+pub fn ComputationBinding::computation_id(Self) -> String
 pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?, auto_create_host? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -1192,6 +1195,7 @@ pub struct Schema {
   plan : CompiledSchemaPlan
   // private fields
 }
+pub fn Schema::accepts_manual_value(Self, String, String) -> Bool
 pub fn Schema::compile(Array[SchemaModule], options? : CompileOptions) -> Self raise SchemaError
 pub fn Schema::data_based_derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_entities(Self) -> Array[String]

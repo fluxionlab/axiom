@@ -1,7 +1,7 @@
 ///|
 /// Runtime `DerivedFieldGuard` controlled co-ownership tests for `ExternalProcessSpec`:
 /// verifies the full positive and negative access matrix across `Controller`,
-/// `BusinessTransactionScope`, `Public` interactions, and `Protected` interactions
+/// `Public` interactions (on their own and in a business transaction), and `Protected` interactions
 /// (with fence guard, `IsNull` fence guard, RSM version guard, stale guard 0-row CAS,
 /// unguarded/weak/disjunctive-bypass rejection, and exclusive column rejection)
 /// on both SQLite and real PostgreSQL.
@@ -548,13 +548,15 @@ async fn run_ep_coownership_guard_matrix(
   }
 
   let bare_create_res : Result[Unit, @runtime.RuntimeError] = try {
-    let _ = ctrl.create_fact(
-      "GuardJob",
-      Map([
-        ("title", @driver.SqlValue::Text("bare")),
-        ("result_url", @driver.SqlValue::Text("https://bare")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "GuardJob",
+        Map([
+          ("title", @driver.SqlValue::Text("bare")),
+          ("result_url", @driver.SqlValue::Text("https://bare")),
+        ]),
+      )
     Ok(())
   } catch {
     err => Err(err)
@@ -564,12 +566,14 @@ async fn run_ep_coownership_guard_matrix(
   )
 
   let bare_batch_res : Result[Unit, @runtime.RuntimeError] = try {
-    let _ = ctrl.create_facts_batch("GuardJob", [
-      Map([
-        ("title", @driver.SqlValue::Text("bare-b")),
-        ("review_note", @driver.SqlValue::Text("nope")),
-      ]),
-    ])
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_facts_batch("GuardJob", [
+        Map([
+          ("title", @driver.SqlValue::Text("bare-b")),
+          ("review_note", @driver.SqlValue::Text("nope")),
+        ]),
+      ])
     Ok(())
   } catch {
     err => Err(err)
@@ -579,14 +583,16 @@ async fn run_ep_coownership_guard_matrix(
   )
 
   let bare_upd_res : Result[Unit, @runtime.RuntimeError] = try {
-    let _ = ctrl.update_fact(
-      "GuardJob",
-      @storage.MatchExp::And(
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job-1")),
-        @storage.MatchExp::Eq("version", @driver.SqlValue::Int(0L)),
-      ),
-      Map([("result_url", @driver.SqlValue::Text("https://bare-upd"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "GuardJob",
+        @storage.MatchExp::And(
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job-1")),
+          @storage.MatchExp::Eq("version", @driver.SqlValue::Int(0L)),
+        ),
+        Map([("result_url", @driver.SqlValue::Text("https://bare-upd"))]),
+      )
     Ok(())
   } catch {
     err => Err(err)
@@ -595,18 +601,16 @@ async fn run_ep_coownership_guard_matrix(
     bare_upd_res, "result_url", "Controller::update_fact even with version predicate",
   )
 
-  // 5. Negative: BusinessTransactionScope bare writes MUST fail
+  // 5. Negative: a Public interaction in a business transaction MUST fail (even with guard predicate)
   let bt_upd_res : Result[Unit, @runtime.RuntimeError] = try {
     let _ = ctrl.run_in_business_transaction(
       @runtime.BusinessTransactionOptions::new(name="bt_coown_neg"),
       async fn(bt) {
-        let _ = bt.update_fact(
-          "GuardJob",
-          @storage.MatchExp::And(
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job-1")),
-            @storage.MatchExp::Eq("version", @driver.SqlValue::Int(0L)),
+        let _ = bt.dispatch(
+          "PubUpdateWithFence",
+          @runtime.InteractionContext::new(
+            payload=Map([("id", @driver.SqlValue::Text("job-1"))]),
           ),
-          Map([("result_url", @driver.SqlValue::Text("https://bt-upd"))]),
         )
       },
     )
@@ -615,7 +619,7 @@ async fn run_ep_coownership_guard_matrix(
     err => Err(err)
   }
   assert_derived_forbidden(
-    bt_upd_res, "result_url", "BusinessTransactionScope::update_fact",
+    bt_upd_res, "result_url", "Public interaction update_fact with guard, in a business transaction",
   )
 
   // 6. Negative: Public interactions MUST fail (even with guard predicate)
@@ -744,13 +748,15 @@ async fn run_ep_coownership_guard_matrix(
   )
 
   // 9. Host without RSM: only attempt_fence satisfies guard; non-guard column rejected
-  let _ = ctrl.create_fact(
-    "BareFenceJob",
-    Map([
-      ("id", @driver.SqlValue::Text("bare-1")),
-      ("label", @driver.SqlValue::Text("bare")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BareFenceJob",
+      Map([
+        ("id", @driver.SqlValue::Text("bare-1")),
+        ("label", @driver.SqlValue::Text("bare")),
+      ]),
+    )
   let bare_no_guard_res : Result[Unit, @runtime.RuntimeError] = try {
     let _ = ctrl.dispatch(
       "ProtUpdateBareJob",
@@ -1079,14 +1085,16 @@ async fn run_merged_ep_member_rsm_version_guard_case(
 
   let mut caught_bare = false
   try {
-    let _ = ctrl.update_fact(
-      "MergedGuardSubRsm",
-      @storage.MatchExp::And(
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ms-1")),
-        @storage.MatchExp::Eq("ver", @driver.SqlValue::Int(0L)),
-      ),
-      Map([("result_url", @driver.SqlValue::Text("https://bare"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "MergedGuardSubRsm",
+        @storage.MatchExp::And(
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ms-1")),
+          @storage.MatchExp::Eq("ver", @driver.SqlValue::Int(0L)),
+        ),
+        Map([("result_url", @driver.SqlValue::Text("https://bare"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(field="result_url", ..) =>
       caught_bare = true

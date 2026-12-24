@@ -1,0 +1,59 @@
+## 9: .lend
+  impl @runtime.ComputationHandle for CustomHandle :: apply_event	src/computations/custom.mbt:409	.lend 1
+  impl @runtime.ComputationHandle for CustomHandle :: plan_incremental	src/computations/custom.mbt:169	.lend 1
+  impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental	src/computations/real_dictionary.mbt:179	.lend 1
+  impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids	src/computations/state_machine.mbt:466	.lend 1
+  impl ComputationHandle for PinnedHandle :: apply_event	src/runtime/protocol.mbt:2094	.lend 1
+  impl ComputationHandle for PinnedHandle :: compute_batch_incremental	src/runtime/protocol.mbt:2082	.lend 1
+  impl ComputationHandle for PinnedHandle :: compute_full	src/runtime/protocol.mbt:2062	.lend 1
+  impl ComputationHandle for PinnedHandle :: compute_incremental	src/runtime/protocol.mbt:2069	.lend 1
+  impl ComputationHandle for PinnedHandle :: resolve_target_ids	src/runtime/protocol.mbt:2051	.lend 1
+## 3: .register_engine_hook
+  ExternalProcessEngine::attach	src/async_computations/external_process.mbt:490	.register_engine_hook 1
+  OutboxEngine::attach	src/async_computations/outbox.mbt:136	.register_engine_hook 1
+  ScheduledTriggerEngine::attach	src/async_computations/scheduled_trigger.mbt:216	.register_engine_hook 1
+## 35: .table_map
+  ActionWriteContext::find_one	src/runtime/controller.mbt:829	.table_map 1
+  ActionWriteContext::find_page	src/runtime/controller.mbt:948	.table_map 1
+  ActionWriteContext::find_records	src/runtime/controller.mbt:796	.table_map 1
+  ActionWriteContext::find_relations	src/runtime/controller.mbt:881	.table_map 1
+  ActionWriteContext::hydrate_lookups	src/runtime/controller.mbt:990	.table_map 1
+  ActionWriteContext::lock_records	src/runtime/controller.mbt:864	.table_map 3
+  AfterDispatchContext::hydrate_lookups	src/runtime/post_commit.mbt:198	.table_map 1
+  BusinessTransactionScope::find_one	src/runtime/business_transaction.mbt:921	.table_map 1
+  BusinessTransactionScope::find_page	src/runtime/business_transaction.mbt:1040	.table_map 1
+  BusinessTransactionScope::find_records	src/runtime/business_transaction.mbt:888	.table_map 1
+  BusinessTransactionScope::find_relations	src/runtime/business_transaction.mbt:973	.table_map 1
+  BusinessTransactionScope::hydrate_lookups	src/runtime/business_transaction.mbt:1082	.table_map 1
+  BusinessTransactionScope::lock_records	src/runtime/business_transaction.mbt:956	.table_map 3
+  ConditionCheckContext::find_one	src/runtime/controller.mbt:267	.table_map 1
+  ConditionCheckContext::find_page	src/runtime/controller.mbt:345	.table_map 1
+  ConditionCheckContext::find_records	src/runtime/controller.mbt:242	.table_map 1
+  ConditionCheckContext::find_relations	src/runtime/controller.mbt:294	.table_map 1
+  ConditionCheckContext::hydrate_lookups	src/runtime/controller.mbt:382	.table_map 1
+  Controller::effective_update_old_record_policy	src/runtime/controller.mbt:1535	.table_map 6
+  Controller::hydrate_lookups	src/runtime/controller.mbt:4940	.table_map 1
+  Controller::redact_mutation_events	src/runtime/compliance.mbt:312	.table_map 1
+  Controller::rerun_create_mutation_side_effects	src/runtime/post_commit.mbt:965	.table_map 1
+  Controller::rerun_post_commit	src/runtime/post_commit.mbt:889	.table_map 1
+  PostCommitContext::hydrate_lookups	src/runtime/post_commit.mbt:354	.table_map 1
+  SideEffectContext::hydrate_lookups	src/runtime/post_commit.mbt:566	.table_map 1
+  TransactionalAuditContext::hydrate_lookups	src/runtime/audit.mbt:109	.table_map 1
+  impl @runtime.ComputationHandle for LookupHandle :: compute_full	src/computations/lookup.mbt:1204	.table_map 3
+  impl @runtime.ComputationHandle for LookupHandle :: compute_incremental	src/computations/lookup.mbt:1217	.table_map 3
+  impl @runtime.ComputationHandle for LookupHandle :: resolve_target_ids	src/computations/lookup.mbt:1099	.table_map 2
+  impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids	src/computations/real_time.mbt:348	.table_map 2
+  impl @runtime.ComputationHandle for RecordStateMachineHandle :: compute_full	src/computations/record_state_machine.mbt:767	.table_map 1
+  impl @runtime.ComputationHandle for ScopedSequenceHandle :: apply_event	src/computations/scoped_sequence.mbt:2616	.table_map 6
+  impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_incremental	src/computations/scoped_sequence.mbt:2563	.table_map 1
+  impl @runtime.ComputationHandle for ScopedSequenceHandle :: resolve_target_ids	src/computations/scoped_sequence.mbt:2482	.table_map 1
+  impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup	src/migration/setup_acceptance.mbt:1334	.table_map 12
+## 7: .lend, .table_map
+  impl @runtime.ComputationHandle for CustomHandle :: compute_full	src/computations/custom.mbt:286	.lend 1, .table_map 7
+  impl @runtime.ComputationHandle for CustomHandle :: compute_incremental	src/computations/custom.mbt:353	.lend 1, .table_map 7
+  impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids	src/computations/custom.mbt:235	.lend 1, .table_map 3
+  impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full	src/computations/real_dictionary.mbt:225	.lend 1, .table_map 7
+  impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental	src/computations/real_dictionary.mbt:245	.lend 1, .table_map 7
+  impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids	src/computations/record_state_machine.mbt:676	.lend 1, .table_map 1
+  impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids	src/computations/transform.mbt:958	.lend 1, .table_map 3
+# functions 54 groups 4

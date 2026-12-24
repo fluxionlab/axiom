@@ -1,0 +1,85 @@
+// One-off probe: `auto_create_host` on an input of a merged entity, by a
+// property of its own, with no relation in the schema.
+
+///|
+async fn zz_run(driver : &@driver.DatabaseDriver, merged : Bool, unique : String) -> String raise Error {
+  let input = fn(name : String) {
+    @core.Entity::new(
+      name,
+      properties=[
+        @core.Property::string("code", nullable=true),
+        @core.Property::int("n", nullable=true),
+      ],
+      indexes=if unique == "index" {
+        [@core.IndexSpec::new("by_code_" + name, ["code"], unique=true)]
+      } else {
+        []
+      },
+      constraints=if unique == "constraint" {
+        [@core.UniqueConstraint::new("uq_code_" + name, ["code"])]
+      } else {
+        []
+      },
+    )
+  }
+  let entities = [
+    input("In1"),
+    input("In2"),
+    @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+  ]
+  if merged {
+    entities.push(@core.Entity::merged("Both", input_entities=["In1", "In2"]))
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zz", entities~, computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("count"),
+        target=@core.BindingTarget::Property(record="In1", property="n"),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="Src"),
+        ),
+        join_key=Some(
+          @core.JoinKeySpec::equi_join([
+            @core.KeyEquiJoinPair::new(
+              host_property="code",
+              source_property="code",
+            ),
+          ]),
+        ),
+        auto_create_host=true,
+      ),
+    ]),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for _ in 0..<2 {
+    let _ = tw.create_fact(
+      "Src",
+      Map([("code", @driver.SqlValue::Text("c"))]),
+    ) catch {
+      err => return "failed: " + @debug.to_string(err)
+    }
+  }
+  "written " + ctrl.find_records("In1").length().to_string()
+}
+
+///|
+async test "zz merged input host" {
+  for merged in [false, true] {
+    for unique in ["index", "constraint"] {
+      let label = "merged=" + merged.to_string() + " unique=" + unique
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      println("sqlite " + label + ": " + zz_run(db, merged, unique))
+      db.close()
+      let pg = @driver.with_isolated_pg_db("zz_host", async fn(pg) {
+        zz_run(pg, merged, unique)
+      })
+      println("postgres " + label + ": " + pg)
+    }
+  }
+}

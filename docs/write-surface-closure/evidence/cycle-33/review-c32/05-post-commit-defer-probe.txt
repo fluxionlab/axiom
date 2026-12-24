@@ -1,0 +1,28 @@
+# Probe (review c32): a clone of the task branch at b719730 (src/ = 49bba66) plus 05-post-commit-defer-probe_test.mbt.txt copied to src/. Not committed to src/.
+$ moon test --target native -p fluxionlab/axiom -F "review c32*"
+CONTROL (no post-commit handler): [
+  Fired(
+    trigger_id=1,
+    trigger_key="spec:p_timer:t1",
+    trigger_kind=Spec,
+    spec_name="p_timer",
+    host_entity="PTask",
+    record_id="t1",
+    generation_fence=0,
+    mutation_count=1,
+  ),
+]
+ATTACK (post-commit handler sets the reserved key): [
+  Rescheduled(
+    trigger_id=1,
+    trigger_key="spec:p_timer:t1",
+    trigger_kind=Spec,
+    spec_name="p_timer",
+    host_entity="PTask",
+    record_id="t1",
+    next_due_at_ms=9000,
+  ),
+]
+Total tests: 1, passed: 1, failed: 0.
+
+# Reading: the interaction PTick's own handler does not defer. Without a post-commit handler the drain fires the trigger (CONTROL: Fired). With a post-commit handler that only sets the reserved key in PostCommitContext.after_dispatch_context, the drain reschedules the _ScheduledTrigger_ row to 9000 (ATTACK: Rescheduled). The map handed to the post-commit handler is the same object returned in DispatchResult.after_dispatch_context (src/runtime/controller.mbt:4028, :4068, :4108), which src/async_computations/scheduled_trigger.mbt:3513 reads through extract_deferred_trigger_due_at_ms before rescheduling (reschedule_trigger_via_defer_signal). SQLite, native only.

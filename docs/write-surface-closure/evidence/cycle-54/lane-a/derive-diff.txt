@@ -1,0 +1,225 @@
+# The results of derive-m4.sh on 4219524 against those on a71651b (as committed in 4219524), M-04 step (7) run again at the start of batch A1; cycle 55.
+# Command: bash docs/write-surface-closure/evidence/cycle-54/lane-a/derive-diff.sh 4219524b a71651b 4219524   ; its output follows the list of causes.
+# (The comparison of a71651b with 39cf46a, which was here before, is in 4219524:docs/write-surface-closure/evidence/cycle-54/lane-a/derive-diff.txt.)
+
+What makes each difference that is left once positions are masked:
+- `8adf0d1`, `1c2326a` (M-06 steps (5) and (2)): the direct write methods of the business transaction scope and the storage transaction scope are gone, and with
+  them the second clock and Scheduler::propagate_with_insert_clock, whose body is propagate_with_async_hooks again.
+  p1.txt: reached 367 -> 366 and 406 -> 405 (propagate_with_insert_clock), the rows of the three tables stale_check reads (138 -> 129, 553 -> 552, 379 -> 368);
+  chain/: nine positions of business_transaction.mbt whose declaration is gone, the totals of what is handed out, one round less of the closure;
+  dispatch-log.txt: 13 call sites of trait methods less in src; closing-rows.txt: 11 deletions of D-06 now gone; b7: ten public functions less (functions.tsv),
+  business_transaction.mbt no longer mints, four mint sites less; climb-seeds.tsv: propagate_with_insert_clock.
+- `286972c` (hooks are given events of their own): sixteen loops that called before_commit are now calls of Controller::notify_before_commit_in_tx, which takes a
+  capability. b7: sixteen mint sites more, seven of them in TestWriter; climb-seeds.tsv: run_phase1_hooks_and_propagate_once mints now; dispatch-log.txt:
+  sixteen call sites less in src. b7/climb-edges.tsv differs, by function names, only in edges to the deleted methods, to run_in_business_transaction,
+  which reaches the scheduler through ensure_scheduler and run_phase1_hooks_and_propagate_once no longer, and to propagate_with_insert_clock.
+- `2725e66` (an engine works by its controller's schema): the attach functions of the three framework engines register `bound`: f15 lists, section A5.
+- tests added since: dispatch-log.txt, 40 implementations and 1 call site more outside src.
+- population/carry-segments.txt: ten locked rows more to adjudicate again. TR-112 and TR-164 cite declarations changed by `286972c`, TR-112 also
+  propagate_with_async_hooks (`8adf0d1`, `69ce3fb`); TR-130 cites dispatch_with_post_commit_depth (`31b49d1`); HX-042 and HX-044 to HX-049 cite
+  BusinessTransactionBoundaryCode (`1c2326a`).
+- b3/b3.txt: the same 108 rows in B3; ten rows more, the locked rows just named.
+- the seconds each command of the chain took.
+Not different: the declarations guarded and excluded, no unguarded write declaration, the text of every excluded declaration, the owner places of F-15, the gates.
+
+file	lines that differ	differ once masked
+p1/p1.txt	116	10
+p1/exclusion-carry.txt	12	0
+p1/dispatch-log.txt	2	2
+p1/chain/stale-check.txt	6	6
+p1/chain/log.txt	90	60
+closing-rows.txt	69	25
+gates/m04-initial.txt	0	0
+gates/ungated-storage-symbols.txt	2	0
+b7/summary.txt	18	18
+b7/run.txt	20	18
+b7/cap-forms.txt	4	4
+b7/functions.tsv	102	10
+b7/trace.tsv	818	332
+b7/climb-edges.tsv	276	60
+b7/mint-sites.tsv	248	30
+b7/climb-seeds.tsv	34	2
+b3/p2-run.txt	2	0
+b3/b3.txt	182	14
+population/carry-segments.txt	64	64
+f15/f15-lists-<M4>.txt	239	11
+
+# p1/p1.txt
+3,5c3,5
+< --at 0 sink-encl.tsv: <M4>	rows=138	resolve=138	stale=0 exit=0
+< --at 0 all-edges2.tsv: <M4>	rows=553	resolve=553	stale=0 exit=0
+< --at 2 all-edges2.tsv: <M4>	rows=379	resolve=379	stale=0 exit=0
+---
+> --at 0 sink-encl.tsv: <M4>	rows=129	resolve=129	stale=0 exit=0
+> --at 0 all-edges2.tsv: <M4>	rows=552	resolve=552	stale=0 exit=0
+> --at 2 all-edges2.tsv: <M4>	rows=368	resolve=368	stale=0 exit=0
+10c10
+< entries 266 reached 367 guarded-stops 22 unguarded write declarations 0 excluded 13
+---
+> entries 266 reached 366 guarded-stops 22 unguarded write declarations 0 excluded 13
+61c61
+< entries 268 reached 406 guarded-stops 32 unguarded write declarations 0 excluded 23
+---
+> entries 268 reached 405 guarded-stops 32 unguarded write declarations 0 excluded 23
+
+# p1/dispatch-log.txt
+4c4
+< sites 412 (src 198), impls 1123 (src 351), traits 10, methods 47
+---
+> sites 384 (src 169), impls 1163 (src 351), traits 10, methods 47
+
+# closing-rows.txt
+5,13c5,13
+< TR-102	BusinessTransactionScope::create_fact	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-103	BusinessTransactionScope::create_facts_batch	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-104	BusinessTransactionScope::update_fact	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-105	BusinessTransactionScope::delete_fact	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-106	BusinessTransactionScope::create_relation	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-107	BusinessTransactionScope::update_relation	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-108	BusinessTransactionScope::delete_relation	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-109	StorageTransactionScope::create_fact	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< TR-110	StorageTransactionScope::create_facts_batch	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+---
+> TR-102	BusinessTransactionScope::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+> TR-103	BusinessTransactionScope::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+> TR-104	BusinessTransactionScope::update_fact	删除	不再裁定	gone (D-06, not counted)	-
+> TR-105	BusinessTransactionScope::delete_fact	删除	不再裁定	gone (D-06, not counted)	-
+> TR-106	BusinessTransactionScope::create_relation	删除	不再裁定	gone (D-06, not counted)	-
+> TR-107	BusinessTransactionScope::update_relation	删除	不再裁定	gone (D-06, not counted)	-
+> TR-108	BusinessTransactionScope::delete_relation	删除	不再裁定	gone (D-06, not counted)	-
+> TR-109	StorageTransactionScope::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+> TR-110	StorageTransactionScope::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+38,39c38,39
+< HX-060	Controller::run_in_storage_transaction	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+< HX-061	StorageTransactionScope::run_in_business_transaction	删除	不再裁定	present (D-06, not counted)	src/runtime/pkg.generated.mbti:n
+---
+> HX-060	Controller::run_in_storage_transaction	删除	不再裁定	gone (D-06, not counted)	-
+> HX-061	StorageTransactionScope::run_in_business_transaction	删除	不再裁定	gone (D-06, not counted)	-
+95c95
+< # 删除 gone (D-06, not counted) 11
+---
+> # 删除 gone (D-06, not counted) 22
+97d96
+< # 删除 present (D-06, not counted) 11
+
+# b7/summary.txt
+1,2c1,2
+< raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
+< mint-site table rows: 368
+---
+> raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 380
+> mint-site table rows: 380
+4,8c4,8
+< enclosing declaration has a capability parameter: 47
+< enclosing declaration public (pub or trait-impl method) without one: 78
+< enclosing declaration private without one (climbed): 243 in 75 declarations
+< ends of the climb by kind (site, end pairs): {'cap-param': 102, 'public': 920}
+< distinct public functions reached: 114
+---
+> enclosing declaration has a capability parameter: 53
+> enclosing declaration public (pub or trait-impl method) without one: 81
+> enclosing declaration private without one (climbed): 246 in 75 declarations
+> ends of the climb by kind (site, end pairs): {'cap-param': 104, 'public': 656}
+> distinct public functions reached: 104
+12,13c12,13
+< lines 441
+< call argument @kernel.Cap::mint(): 365
+---
+> lines 453
+> call argument @kernel.Cap::mint(): 377
+
+# b7/functions.tsv
+57,60d56
+< BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:n	n	TR-104	TR-104
+< BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:n	n	TR-105	TR-105
+< BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:n	n	TR-107	TR-107
+< BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:n	n	TR-108	TR-108
+72d67
+< Controller::run_in_storage_transaction	src/runtime/business_transaction.mbt:n	n	HX-060	HX-060
+83,87d77
+< BusinessTransactionScope::create_fact	src/runtime/business_transaction.mbt:n	n	TR-102	TR-102
+< BusinessTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:n	n	TR-103	TR-103
+< BusinessTransactionScope::create_relation	src/runtime/business_transaction.mbt:n	n	TR-106	TR-106
+< StorageTransactionScope::create_fact	src/runtime/business_transaction.mbt:n	n	TR-109	TR-109
+< StorageTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:n	n	TR-110	TR-110
+
+# b7/climb-seeds.tsv
+57a58
+> src/runtime/controller.mbt	n	Controller::run_phase1_hooks_and_propagate_once
+72d72
+< src/runtime/scheduler.mbt	n	Scheduler::propagate_with_insert_clock
+
+# b3/b3.txt
+1c1
+< # condition (1): entries 268 reached 406 guarded-stops 32 unguarded write declarations 0 excluded 23 -> True
+---
+> # condition (1): entries 268 reached 405 guarded-stops 32 unguarded write declarations 0 excluded 23 -> True
+57a58,64
+> HX-042	none-reached	fn	src/driver/pg_common.mbt:n	-	-	-	-
+> HX-044	none-reached	fn	src/driver/pg_js.mbt:n,src/driver/pg_native.mbt:n	-	-	-	-
+> HX-045	none-reached	fn	src/driver/sqlite_js.mbt:n,src/driver/sqlite_native.mbt:n	-	-	-	-
+> HX-046	none-reached	fn	src/driver/sqlite_js.mbt:n,src/driver/sqlite_native.mbt:n	-	-	-	-
+> HX-047	no-declaration	no-declaration	0 methods	-	-	-	-
+> HX-048	no-declaration	no-declaration	0 methods	-	-	-	-
+> HX-049	no-declaration	no-declaration	0 methods	-	-	-	-
+324a332
+> TR-112	other-writes	fn	src/runtime/compliance.mbt:n	ComputationContext::advance_external_process_fence,ComputationContext::atomic_compare_and_set_internal_state,ComputationContext::atomic_delta_owne
+338a347
+> TR-130	other-writes	fn	src/runtime/controller.mbt:n	ComputationContext::advance_external_process_fence,ComputationContext::atomic_compare_and_set_internal_state,ComputationContext::atomic_delta_owne
+360c369,370
+< # {'none-reached': 84, 'other-writes': 69, 'B3': 108, 'no-declaration': 64, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 26}
+---
+> TR-164	other-writes	fn	src/runtime/retention.mbt:n	ComputationContext::atomic_compare_and_set_internal_state,ComputationContext::atomic_delta_owned,ComputationContext::atomic_increment_internal_stat
+> # {'none-reached': 88, 'other-writes': 72, 'B3': 108, 'no-declaration': 67, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 26}
+
+# population/carry-segments.txt, id and verdict
+5c5
+< TR-112	沿用
+---
+> TR-112	重裁
+17c17
+< TR-130	沿用
+---
+> TR-130	重裁
+23c23
+< TR-164	沿用
+---
+> TR-164	重裁
+25,31c25,31
+< HX-042	沿用
+< HX-044	沿用
+< HX-045	沿用
+< HX-046	沿用
+< HX-047	沿用
+< HX-048	沿用
+< HX-049	沿用
+---
+> HX-042	重裁
+> HX-044	重裁
+> HX-045	重裁
+> HX-046	重裁
+> HX-047	重裁
+> HX-048	重裁
+> HX-049	重裁
+
+# f15/f15-lists-<M4>.txt
+23c23
+<        controller.register_hook(self)
+---
+>        controller.register_hook(bound)
+25,26c25,26
+<        controller.register_hook(self)
+<        controller.register_pii_erasure_hook(self)
+---
+>        controller.register_hook(bound)
+>        controller.register_pii_erasure_hook(bound)
+28c28
+<        controller.register_hook(self)
+---
+>        controller.register_hook(bound)
+31c31
+< count: 368
+---
+> count: 380
+54d53
+< <M4>:src/runtime/business_transaction.mbt:n

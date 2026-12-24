@@ -1,0 +1,31 @@
+第 8 圈验收者的独立裁定（在读 population.md 中 HX-059、TR-151 的「归类」「依据」两栏之前写下）
+输入：无依据栏视图（gen_population.py --view，在 HEAD d0fae24 的干净克隆上生成，416 行文件，人口 374 行）与源码。
+注意：工作者提案段（验收记录末尾）里已有两行依据的摘要，验收者在写本文件前读过该摘要；本文件的枚举全部来自下列命令的原始输出。
+
+== HX-059 Controller::run_in_retryable_framework_transaction (src/runtime/pkg.generated.mbti:432) ==
+签名：pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+源码 src/runtime/controller.mbt:1500：在控制器自己的 driver 上开可重试事务（run_with_transaction_retry），把 &TransactionConn 交给调用方闭包 f。
+写什么完全由调用方闭包决定（可在 tx 上执行任意 SQL），没有任何 schema 声明约束写集。
+非测试调用点（命令：git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c）：
+   3 src/async_computations/engine.mbt
+   1 src/async_computations/external_process.mbt
+   9 src/async_computations/scheduled_trigger.mbt
+   1 src/computations/scoped_sequence.mbt
+  共 14 处、两个包。裸名检索（git grep -n run_in_retryable_framework_transaction，去掉上一条命中）只剩定义行 controller.mbt:1500，没有 `Controller::...(` 形式的调用。根门面 .mbti 不重导出。
+裁定：内核跨包管道（P-4 (b)），处置为本项关闭——按 D-04 加能力参数（模块之外不可调用）。
+
+== TR-151 ComputationContext::create_owned_entity (src/runtime/protocol.mbt:615) ==
+源码：先 require_entity_owner(entity_name)（protocol.mbt:453，只在 active_owner == Some(Entity(entity_name)) 时放行，其余含 None 一律抛 DerivedFieldWriteForbidden），再 insert_entity_row_in_tx。写集 = 当前属主声明的实体，取值来自调用方 → P-1 口径 (a) 下「由声明驱动的框架写」，前提是属主只能来自 schema 声明。
+定属主位置（命令：git grep -n -E 'active_owner|with_owner_scope' -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'，去掉 // 注释行）：
+  a. protocol.mbt:138/143/152 ComputationContext::new(active_owner~) —— 公开，调用方自带属主。本提交上前提不成立；D-04 加闸。
+  b. protocol.mbt:175、:197 with_full_old_record_entities / for_runtime_hook —— 私有，属主 None，require_* 失败关闭。
+  c. protocol.mbt:204/215 with_owner_scope —— 私有，只由 scheduler.mbt:1716、:1956、:2077 调用，属主 = handle.target()（自报、每次重读）。前提依赖 D-11 (ii)(iii) 钉住。
+  d. async_computations/engine.mbt:824 —— 属主 = entry.def.target（异步定义自带）。前提依赖 D-12。
+  e. migration/keyset_batch.mbt:1586、:1682，recompute_executor.mbt:4211 —— 属主 = handle.target()（handle 来自 Controller::resolved_handles → registry.resolve_schema_handles，即直接注册与工厂两类来源），无 handle 时取 computation_target_from_manifest（manifest 的目标）。前提依赖 D-11 对 handle 的钉住；manifest 一支取自 schema 派生的 manifest。
+向这些位置供 handle 或属主的公开路径：
+  - 直接注册 Controller::register_computation、ComputationRegistry::register_handle（D-11 (i) 加闸）；
+  - 工厂一路 build_handle_from_binding（D-11 (ii) 钉住）；
+  - 异步引擎 AsyncComputationDef::new / AsyncComputationEngine::register / attach（D-12）；
+  - 公开 Scheduler::new* 与其运行方法 initialize_all*、propagate*（D-04 加闸）；
+  - ComputationContext::new（D-04 加闸）。
+裁定：由声明驱动的框架写（保留，公开），带前提：上面 a、c、d、e 各位置及每条供给路径都已加闸或钉住（D-04、D-11、D-12）；本提交上前提不成立，M-07 须在最后提交上核对。

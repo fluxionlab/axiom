@@ -1,0 +1,149 @@
+// Cycle 46 lane A acceptor probe (migration package, white box). Prints what happened; asserts nothing.
+// v1 declares the asynchronous Properties computation on Acct [name, note] with the default task table name
+// (`_AsyncTask_Acct_name_note`). The engine's definition lists the same properties in the other order; the pin
+// admits it (same canonical target, equal config) and the engine creates and uses `_AsyncTask_Acct_note_name`.
+// v2 adds the entity `Acct_note` whose property `name` is an asynchronous Custom computation with the default
+// task table name, which is `_AsyncTask_Acct_note_name` as well. The migration v1 -> v2 is then run, and the
+// rows of `_AsyncTask_Acct_note_name` (the Properties computation's tasks) are shown before and after.
+
+///|
+fn acc46m_schema(v2 : Bool) -> @core.Schema raise Error {
+  let entities = [
+    @core.Entity::new("Acct", properties=[
+      @core.Property::string("name"),
+      @core.Property::string("note", nullable=true),
+      @core.Property::string("other", nullable=true),
+    ]),
+  ]
+  let bindings = [
+    @core.ComputationBinding::new(
+      id=Some("pp_async"),
+      target=@core.BindingTarget::Properties(record="Acct", properties=[
+        "name", "note",
+      ]),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(
+          name="pp_async",
+          async_config=Some(@core.AsyncConfig::new()),
+        ),
+      ),
+    ),
+  ]
+  if v2 {
+    entities.push(
+      @core.Entity::new("Acct_note", properties=[
+        @core.Property::string("label"),
+        @core.Property::string("name", nullable=true),
+      ]),
+    )
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("an_async"),
+        target=@core.BindingTarget::Property(record="Acct_note", property="name"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="an_async",
+            async_config=Some(@core.AsyncConfig::new()),
+          ),
+        ),
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("acc46m", entities~, computation_bindings=bindings),
+  ])
+}
+
+///|
+async fn acc46m_rows(driver : &@driver.DatabaseDriver, table : String) -> Array[String] {
+  let rows = driver
+    .query("SELECT \"status\" FROM " + driver.dialect().quote_identifier(table), [])
+    .map(fn(r) { r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?") }) catch {
+      e => return ["no table: " + @debug.to_string(e)]
+    }
+  rows.sort()
+  rows
+}
+
+///|
+async fn acc46m_run(label : String, driver : &@driver.DatabaseDriver, props~ : Array[String] = ["note", "name"]) -> Unit raise Error {
+  let engine_table = "_AsyncTask_Acct_" + props.join("_")
+  let v1 = acc46m_schema(false)
+  let ctrl1 = @runtime.Controller::new(v1, driver)
+  let _ = MigrationEngine::new().setup(ctrl1, options=SetupMigrationOptions::install())
+  let ctrl1b = @runtime.Controller::new(v1, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "pp_async",
+      @runtime.ComputationTarget::Properties(record="Acct", properties=props),
+      skip_setup_init=Some(true),
+      compute=fn(_ctx, _id) { @async_computations.AsyncComputeOutcome::Skip },
+      async_return=fn(_rc, _args, _result) {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  let s = try {
+    engine.attach(ctrl1b)
+    ctrl1b.setup()
+    "engine attach+setup accepted"
+  } catch {
+    e => "engine attach+setup raised " + @debug.to_string(e)
+  }
+  let d = driver.dialect()
+  for st in ["pending", "success"] {
+    try {
+      let _ = driver.execute(
+      "INSERT INTO " + d.quote_identifier(engine_table) +
+      " (\"status\", \"args\", \"result\", \"freshness_key\", \"host_record_id\") VALUES (" +
+      d.placeholder(1) + ", '{}', '\"r\"', 'f', 'h1')",
+      [@driver.SqlValue::Text(st)],
+    )
+    } catch {
+      e => println(label + " insert failed " + @debug.to_string(e))
+    }
+  }
+  println(label + ": " + s + "; engine lists " + engine.list_tasks(driver, "pp_async").length().to_string() + " tasks")
+  println(label + " [before migration] _AsyncTask_Acct_note_name: " + @debug.to_string(acc46m_rows(driver, "_AsyncTask_Acct_note_name")) +
+    "; _AsyncTask_Acct_name_note: " + @debug.to_string(acc46m_rows(driver, "_AsyncTask_Acct_name_note")))
+  let ctrl2 = @runtime.Controller::new(acc46m_schema(true), driver)
+  let me = MigrationEngine::new()
+  let outcome = try {
+    let diff = me.generate_migration_diff(ctrl2)
+    let approved = approve_migration_diff(diff, exec_test_build_decisions(diff))
+    let _ = me.migrate(
+      ctrl2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers=MigrationHandlers::new(
+          async_completion=Map([("default_async_handler", fn(_hctx) { None })]),
+        ),
+      ),
+    )
+    "migration accepted"
+  } catch {
+    e => "migration raised " + @debug.to_string(e)
+  }
+  println(label + ": " + outcome)
+  println(label + " [after migration] _AsyncTask_Acct_note_name: " + @debug.to_string(acc46m_rows(driver, "_AsyncTask_Acct_note_name")) +
+    "; _AsyncTask_Acct_name_note: " + @debug.to_string(acc46m_rows(driver, "_AsyncTask_Acct_name_note")))
+}
+
+///|
+async test "acc46 migration probe: Properties order" {
+  let s : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc46m_run("sqlite", s)
+  s.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc46m", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc46m_run("postgres", db)
+  })
+  let c : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc46m_run("control (definition in the declared order) sqlite", c, props=["name", "note"])
+  c.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc46mc", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc46m_run("control (definition in the declared order) postgres", db, props=["name", "note"])
+  })
+}

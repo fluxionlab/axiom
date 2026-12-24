@@ -135,7 +135,7 @@ let fallback_trigger_mutex_by_ns : Map[String, Bool] = Map([])
 /// Holds strictly unidirectional references to `Controller` and optional engines.
 pub struct ManagedWorker {
   priv controller : @runtime.Controller
-  priv outbox : OutboxEngine?
+  priv outbox : OutboxEngine
   priv triggers : ScheduledTriggerEngine?
   priv external_processes : ExternalProcessEngine?
   config : ManagedWorkerConfig
@@ -150,6 +150,9 @@ pub struct ManagedWorker {
 
 ///|
 /// Constructs a `ManagedWorker` referencing `controller` and optional managed engines.
+/// The engines must be of `controller`'s schema, attached to it or not: with one
+/// whose schema does not say the same, every poll raises
+/// `AsyncError::InvalidConfiguration` before anything is claimed.
 pub fn ManagedWorker::new(
   controller : @runtime.Controller,
   outbox~ : OutboxEngine? = None,
@@ -159,9 +162,11 @@ pub fn ManagedWorker::new(
 ) -> ManagedWorker {
   {
     controller,
-    outbox,
-    triggers,
-    external_processes,
+    outbox: outbox
+    .unwrap_or_else(() => OutboxEngine::new(controller.schema))
+    .bound_to(controller),
+    triggers: triggers.map(e => e.bound_to(controller)),
+    external_processes: external_processes.map(e => e.bound_to(controller)),
     config,
     outbox_handlers: Map([]),
     ep_handlers: Map([]),
@@ -328,6 +333,22 @@ pub fn ManagedWorker::registered_topics(self : ManagedWorker) -> Array[String] {
 }
 
 ///|
+/// Raises unless every engine is of the controller's schema. One that is not
+/// would scrub error texts by its own, and use up the attempts of triggers and
+/// entries whose commits are going to be refused.
+fn ManagedWorker::require_own_engines(
+  self : ManagedWorker,
+) -> Unit raise AsyncError {
+  let _ = self.outbox.schema.require()
+  if self.triggers is Some(engine) {
+    let _ = engine.schema.require()
+  }
+  if self.external_processes is Some(engine) {
+    let _ = engine.schema.require()
+  }
+}
+
+///|
 /// Reclaims expired leases and polls one batch across all registered topics using
 /// a single parameterized `WHERE ... "topic" IN (...)` SQL statement per step,
 /// dispatching raw outbox handlers and `ExternalProcess` handlers (with automatic
@@ -337,7 +358,7 @@ pub async fn ManagedWorker::poll_outbox_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
-  let _ = self.external_processes
+  self.require_own_engines()
   if self.config.worker_id.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker requires a non-empty worker_id",
@@ -350,11 +371,8 @@ pub async fn ManagedWorker::poll_outbox_once(
   if topics.is_empty() {
     return ManagedWorkerTickReport::empty()
   }
-  let outbox_eng = match self.outbox {
-    Some(eng) => eng
-    None => OutboxEngine::new(self.controller.schema)
-  }
-  let driver = self.controller.driver()
+  let outbox_eng = self.outbox
+  let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let reclaimed = outbox_eng.reclaim_expired_leases(
     driver,
@@ -522,12 +540,13 @@ pub async fn ManagedWorker::poll_triggers_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  self.require_own_engines()
   if self.config.worker_id.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
-  let driver = self.controller.driver()
+  let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let lock_key = self.config.resolved_trigger_lock_key()
 

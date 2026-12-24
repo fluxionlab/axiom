@@ -1,0 +1,60 @@
+# 648c0d3 native
+host row, no capability: exit 0, errors in attacker code [], elsewhere 0 []
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 0, errors in attacker code [], elsewhere 0 []
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: accepted; Out 2 Plain 1 Linked 0
+R create-linked: Storage( UniqueConstraintViolation( entity="Out", constraint="out_code", violation_code=None, message="UNIQUE constraint failed: Out.code", ), ); Out 2 Plain 1 Linked 0
+R update-plain: accepted; Out 2 Plain 2 Linked 0
+R upsert-linked: accepted; Out 2 Plain 2 Linked 1
+R own-column-of-other: Storage( UniqueConstraintViolation( entity="Out", constraint="out_code", violation_code=None, message="UNIQUE constraint failed: Out.code", ), ); Out 2 Plain 2 Linked 1
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 2 Plain 2 Linked 1
+Total tests: 1, passed: 1, failed: 0.
+
+# 648c0d3 js
+host row, no capability: exit 0, errors in attacker code [], elsewhere 0 []
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 0, errors in attacker code [], elsewhere 0 []
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: accepted; Out 2 Plain 1 Linked 0
+R create-linked: Storage( UniqueConstraintViolation( entity="Out", constraint="out_code", violation_code=None, message="UNIQUE constraint failed: Out.code", ), ); Out 2 Plain 1 Linked 0
+R update-plain: accepted; Out 2 Plain 2 Linked 0
+R upsert-linked: accepted; Out 2 Plain 2 Linked 1
+R own-column-of-other: Storage( UniqueConstraintViolation( entity="Out", constraint="out_code", violation_code=None, message="UNIQUE constraint failed: Out.code", ), ); Out 2 Plain 2 Linked 1
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 2 Plain 2 Linked 1
+Total tests: 1, passed: 1, failed: 0.
+
+# d60b266 native
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0 ['│                                     ╰──────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axio']
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0 ['│                                    ╰──────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom']
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
+Total tests: 1, passed: 1, failed: 0.
+
+# d60b266 js
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0 ['│                                     ╰──────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axio']
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0 ['│                                    ╰──────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom']
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
+Total tests: 1, passed: 1, failed: 0.
+

@@ -121,7 +121,8 @@ pub fn MergedEntitySpec::new(
 }
 
 ///|
-/// Immutable declarative entity model (fact entity, computed entity, filtered view, or merged union).
+/// Declarative entity model (fact entity, computed entity, filtered view, or merged union).
+/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Entity {
   name : String

@@ -761,7 +761,7 @@ async fn lock_entity_host_for_update_if_pg(
   }
   match (target_scope, host_id) {
     (@runtime.ComputationTarget::Property(entity~, ..), Some(rid)) => {
-      if ctx.table_map().is_relation_or_relation_view(entity) {
+      if ctx.table_map(@kernel.Cap::mint()).is_relation_or_relation_view(entity) {
         return HostLockOutcome::NotApplicable
       }
       let locked = ctx.find_one(
@@ -784,12 +784,12 @@ async fn lock_entity_host_for_update_if_pg(
 /// when an aggregate target has no `Entity` host row to lock (i.e. `Global` or `Relation` host).
 async fn lock_internal_state_for_update_if_pg(
   ctx : @runtime.ComputationContext,
-  state_key : String,
+  state_slot : @storage.InternalStateSlot,
 ) -> Unit raise @runtime.RuntimeError {
   if ctx.dialect() != @driver.Dialect::Postgres {
     return
   }
-  let _ = ctx.lock_internal_state(state_key)
+  let _ = ctx.lock_internal_state(state_slot)
 }
 
 ///|
@@ -816,7 +816,7 @@ async fn apply_sql_atomic_delta_in_tx(
   if updated.length() == 0 || events.length() == 0 {
     @runtime.ComputationOutput::Skip
   } else {
-    @runtime.ComputationOutput::Mutations(events)
+    @runtime.ComputationOutput::Mutations
   }
 }
 
@@ -837,8 +837,9 @@ fn canonical_sql_key_part(val : @driver.SqlValue) -> String {
 /// Coalesces a batch of pure `Create` events on a `KeyEquiJoin` or `InlineFkChild`
 /// entity-property additive integer aggregation (`Count` / exact-integer `Summation`)
 /// into a single SQL delta `UPDATE` per distinct affected host ID.
-/// Returns `None` whenever per-event processing is required (e.g., `auto_create_host`,
-/// non-Create mutations, callbacks, predicates, or non-entity targets).
+/// Returns `false`, having written nothing, whenever per-event processing is required
+/// (e.g., `auto_create_host`, non-Create mutations, callbacks, predicates, or non-entity
+/// targets), and `true` once the deltas are written.
 async fn try_coalesce_int_create_batch_delta(
   ctx : @runtime.ComputationContext,
   binding : AggRelationBinding,
@@ -849,18 +850,18 @@ async fn try_coalesce_int_create_batch_delta(
   skip_hosts : Map[String, Bool],
   extract_delta : (@storage.Record) -> Int64?,
   trace : ExecutionTrace,
-) -> Array[@storage.RecordMutationEvent]? raise @runtime.RuntimeError {
+) -> Bool raise @runtime.RuntimeError {
   if events.length() < 2 || has_callback || match_exp is Some(_) {
-    return None
+    return false
   }
   let (entity, property) = match target_scope {
     @runtime.ComputationTarget::Property(entity~, property~) =>
-      if ctx.table_map().get_entity(entity) is Some(_) {
+      if ctx.table_map(@kernel.Cap::mint()).get_entity(entity) is Some(_) {
         (entity, property)
       } else {
-        return None
+        return false
       }
-    _ => return None
+    _ => return false
   }
 
   let delta_by_host_id : Map[String, Int64] = Map([])
@@ -877,15 +878,15 @@ async fn try_coalesce_int_create_batch_delta(
       for ev in events {
         if ev.kind != @core.MutationEventKind::Create ||
           ev.record_name != child_entity {
-          return None
+          return false
         }
         let rec = match ev.record {
           Some(r) => r
-          None => return None
+          None => return false
         }
         let d = match extract_delta(rec) {
           Some(v) => v
-          None => return None
+          None => return false
         }
         match rec.get(fk_property) {
           Some(@driver.SqlValue::Text(hid)) if hid.length() > 0 =>
@@ -901,7 +902,7 @@ async fn try_coalesce_int_create_batch_delta(
       ..
     ) => {
       if auto_create_host || pairs.length() == 0 {
-        return None
+        return false
       }
       let delta_by_tuple : Map[String, Int64] = Map([])
       let tuple_vals_by_key : Map[String, Array[@driver.SqlValue]] = Map([])
@@ -909,15 +910,15 @@ async fn try_coalesce_int_create_batch_delta(
       for ev in events {
         if ev.kind != @core.MutationEventKind::Create ||
           ev.record_name != source_entity {
-          return None
+          return false
         }
         let rec = match ev.record {
           Some(r) => r
-          None => return None
+          None => return false
         }
         let d = match extract_delta(rec) {
           Some(v) => v
-          None => return None
+          None => return false
         }
         if d == 0L {
           continue
@@ -947,7 +948,7 @@ async fn try_coalesce_int_create_batch_delta(
         delta_by_tuple.set(tk, delta_by_tuple.get(tk).unwrap_or(0L) + d)
       }
       if tuple_keys_order.length() == 0 {
-        return Some([])
+        return true
       }
       if pairs.length() == 1 {
         let host_prop = pairs[0].host_property
@@ -1007,14 +1008,13 @@ async fn try_coalesce_int_create_batch_delta(
         }
       }
     }
-    _ => return None
+    _ => return false
   }
 
   let host_ids : Array[String] = []
   delta_by_host_id.each(fn(hid, d) { if d != 0L { host_ids.push(hid) } })
   host_ids.sort()
 
-  let emitted : Array[@storage.RecordMutationEvent] = []
   for hid in host_ids {
     let net_delta = delta_by_host_id.get(hid).unwrap_or(0L)
     if net_delta == 0L {
@@ -1028,16 +1028,11 @@ async fn try_coalesce_int_create_batch_delta(
         hid,
         @driver.SqlValue::Int(net_delta),
       ) {
-      @runtime.ComputationOutput::Mutations(muts) => {
-        trace.record_incremental()
-        for m in muts {
-          emitted.push(m)
-        }
-      }
+      @runtime.ComputationOutput::Mutations => trace.record_incremental()
       _ => trace.record_skip()
     }
   }
-  Some(emitted)
+  true
 }
 
 ///|
@@ -2068,7 +2063,9 @@ async fn find_all_host_ids(
   ctx : @runtime.ComputationContext,
   host_name : String,
 ) -> Array[String] raise @runtime.RuntimeError {
-  let rows = if ctx.table_map().is_relation_or_relation_view(host_name) {
+  let rows = if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host_name) {
     ctx.find_relations(host_name)
   } else {
     ctx.find_records(host_name, query=@storage.AttributeQuery::Fields(["id"]))
@@ -2244,7 +2241,7 @@ async fn resolve_agg_target_ids(
       }
       if event.record_name == source_entity {
         let host_is_rel = ctx
-          .table_map()
+          .table_map(@kernel.Cap::mint())
           .is_relation_or_relation_view(logical_host)
         let find_hosts_for_vals = async fn(
           vals : Array[@driver.SqlValue],
@@ -2269,6 +2266,7 @@ async fn resolve_agg_target_ids(
                       let fields : Map[String, @driver.SqlValue] = Map([])
                       fields.set("id", @driver.SqlValue::Text(hid))
                       let (ensured, _created) = ctx.ensure_group_host_by_key(
+                        @kernel.Cap::mint(),
                         logical_host,
                         ["id"],
                         fields,
@@ -2328,7 +2326,10 @@ async fn resolve_agg_target_ids(
                 fields.set(pairs[i].host_property, vals[i])
               }
               let (ensured, _created) = ctx.ensure_group_host_by_key(
-                logical_host, pair_host_cols, fields,
+                @kernel.Cap::mint(),
+                logical_host,
+                pair_host_cols,
+                fields,
               )
               match ensured.id() {
                 Some(rid) => push_unique_str(ids, rid)
@@ -2921,10 +2922,10 @@ async fn fetch_join_links_between(
 /// Persists a `SqlValue` into `_RealDictionary_` inside `ctx.tx` (no mutation events emitted).
 async fn set_internal_state_in_tx(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   val : @driver.SqlValue,
 ) -> Unit raise @runtime.RuntimeError {
-  ctx.set_internal_state(key, val)
+  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 }
 
 ///|
@@ -2952,7 +2953,7 @@ fn parse_sum_count_json(raw : String) -> (Double, Int64)? {
 
 ///|
 /// Unified transactional per-edge state persisted in `_RealDictionary_` under
-/// `__axiom_agg_item__:<handle_id>:<host_id>:<link_id>` for ALL cross-entity
+/// the `JoinItem` key of its host and link for ALL cross-entity
 /// `JoinTableLink` (`needs_target_record == true`) aggregation operators
 /// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
 /// Keeping `present`, `matched`, and `value` in a single authoritative state
@@ -2969,15 +2970,6 @@ priv struct AggJoinItemState {
 ///|
 fn absent_agg_join_item_state() -> AggJoinItemState {
   { present: false, matched: false, value: 0.0, decimal_value: None, }
-}
-
-///|
-fn bool_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_bool__:" + handle_id + ":" + host_key
 }
 
 ///|
@@ -3009,9 +3001,9 @@ fn parse_bool_counts_json(raw : String) -> (Int64, Int64)? {
 ///|
 async fn read_bool_counts_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (Int64, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_bool_counts_json(raw)
     _ => None
   }
@@ -3020,12 +3012,12 @@ async fn read_bool_counts_state(
 ///|
 async fn write_bool_counts_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   total_count : Int64,
   matched_count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_bool_counts_json(total_count, matched_count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -3111,9 +3103,9 @@ fn parse_decimal_sum_count_json(raw : String) -> (@core.DecimalValue, Int64)? {
 ///|
 async fn read_decimal_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (@core.DecimalValue, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_decimal_sum_count_json(raw)
     _ => None
   }
@@ -3122,32 +3114,21 @@ async fn read_decimal_sum_count_state(
 ///|
 async fn write_decimal_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   sum : @core.DecimalValue,
   count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_decimal_sum_count_json(sum, count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
-}
-
-///|
-fn agg_item_state_key(
-  handle_id : String,
-  host_id : String,
-  link_id : String,
-) -> String {
-  "__axiom_agg_item__:" + handle_id + ":" + host_id + ":" + link_id
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
 async fn read_agg_join_item_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String,
   link_id : String,
 ) -> AggJoinItemState? raise @runtime.RuntimeError {
-  let key = agg_item_state_key(handle_id, host_id, link_id)
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(JoinItem(host_id~, link_id~)) {
     Some(@driver.SqlValue::Text(raw)) => parse_agg_join_item_json(raw)
     _ => None
   }
@@ -3156,22 +3137,24 @@ async fn read_agg_join_item_state(
 ///|
 async fn write_agg_join_item_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String,
   link_id : String,
   state : AggJoinItemState,
 ) -> Unit raise @runtime.RuntimeError {
-  let key = agg_item_state_key(handle_id, host_id, link_id)
   let encoded = serialize_agg_join_item_json(state)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(
+    ctx,
+    JoinItem(host_id~, link_id~),
+    @driver.SqlValue::Text(encoded),
+  )
 }
 
 ///|
 async fn read_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (Double, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_sum_count_json(raw)
     _ => None
   }
@@ -3180,12 +3163,12 @@ async fn read_sum_count_state(
 ///|
 async fn write_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   sum : Double,
   count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_sum_count_json(sum, count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -3372,7 +3355,7 @@ async fn precompute_single_entity_atom(
   if ids.length() == 0 {
     return None
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   match classify_entity_dotted_path(tm, entity_name, inner_key) {
     EntityPathKind::DirectColumn | EntityPathKind::LocalJsonPath => None
     EntityPathKind::RelationScalar(hop_segs~, leaf_column~, has_to_many~) => {
@@ -4203,7 +4186,7 @@ priv struct AggFullSummary {
 /// operators (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
 /// For `JoinTableLink` with `needs_target_record == true`, persists exact per-edge
 /// `AggJoinItemState` (`present`, `matched`, `value`, `decimal_value`) into `_RealDictionary_`
-/// inside `ctx.tx` (`__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`).
+/// inside `ctx.tx` (`JoinItem` keys).
 async fn compute_agg_full_summary(
   handle_id : String,
   record_name : String,
@@ -4247,7 +4230,7 @@ async fn compute_agg_full_summary(
     entity_name : String,
     scope_match : @storage.MatchExp,
   ) -> AggFullSummary raise @runtime.RuntimeError {
-    let tm = ctx.table_map()
+    let tm = ctx.table_map(@kernel.Cap::mint())
     let eval_with_precomputed_atoms = async fn(
       all_rows : Array[@storage.Record],
       expr : @core.BoolExp,
@@ -4409,9 +4392,13 @@ async fn compute_agg_full_summary(
 
   match binding {
     AggRelationBinding::Unbound =>
-      if ctx.table_map().is_entity_or_entity_view(record_name) {
+      if ctx
+        .table_map(@kernel.Cap::mint())
+        .is_entity_or_entity_view(record_name) {
         eval_entity_rows(record_name, @storage.MatchExp::All)
-      } else if ctx.table_map().is_relation_or_relation_view(record_name) {
+      } else if ctx
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(record_name) {
         let wrapped = ctx
           .find_relations(record_name)
           .map(fn(l) { wrap_link_record_prefixes(l) })
@@ -4765,7 +4752,7 @@ async fn compute_agg_full_summary(
               }
               let lid = canonical_link_id(l, "")
               if lid.length() > 0 {
-                write_agg_join_item_state(ctx, handle_id, hid, lid, item_state)
+                write_agg_join_item_state(ctx, hid, lid, item_state)
               }
               if item_state.present {
                 total_count = total_count + 1L
@@ -4786,7 +4773,9 @@ async fn compute_agg_full_summary(
       match host_id {
         None => zero_summary
         Some(hid) =>
-          if !ctx.table_map().is_relation_or_relation_view(host_entity) &&
+          if !ctx
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(host_entity) &&
             pairs.length() == 1 &&
             pairs[0].host_property == "id" {
             let scope_match = @storage.MatchExp::Eq(
@@ -4796,7 +4785,7 @@ async fn compute_agg_full_summary(
             eval_entity_rows(source_entity, scope_match)
           } else {
             let host_rec_opt = if ctx
-              .table_map()
+              .table_map(@kernel.Cap::mint())
               .is_relation_or_relation_view(host_entity) {
               ctx.find_relation_by_id(host_entity, hid)
             } else {
@@ -4899,10 +4888,9 @@ priv enum AggIncrementalStep {
 /// `WeightedSummation`, `Average`, `Every`, `Any`). Never performs a table scan.
 /// For cross-entity `JoinTableLink` (`needs_target_record == true`), reads and
 /// updates transactional per-edge `AggJoinItemState` in `_RealDictionary_`
-/// (`__axiom_agg_item__`) so single-transaction multi-table mutations never suffer
+/// (`JoinItem` keys) so single-transaction multi-table mutations never suffer
 /// cross-table snapshot-stitching drift.
 async fn compute_agg_incremental_step(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5340,8 +5328,7 @@ async fn compute_agg_incremental_step(
             "missing link_id for cross-entity join incremental update",
           )
         }
-        let old_state = match
-          read_agg_join_item_state(ctx, handle_id, hid, link_id) {
+        let old_state = match read_agg_join_item_state(ctx, hid, link_id) {
           Some(prev) => prev
           None =>
             if event.kind == @core.MutationEventKind::Create {
@@ -5390,7 +5377,7 @@ async fn compute_agg_incremental_step(
           @core.MutationEventKind::Any =>
             return AggIncrementalStep::Fallback("generic mutation event")
         }
-        write_agg_join_item_state(ctx, handle_id, hid, link_id, new_state)
+        write_agg_join_item_state(ctx, hid, link_id, new_state)
         AggIncrementalStep::Transitions([(old_state, new_state)])
       } else if event.record_name == target_entity &&
         event.record_id.length() > 0 {
@@ -5426,8 +5413,7 @@ async fn compute_agg_incremental_step(
               "missing edge id during target incremental update",
             )
           }
-          let old_state = match
-            read_agg_join_item_state(ctx, handle_id, hid, lid) {
+          let old_state = match read_agg_join_item_state(ctx, hid, lid) {
             Some(prev) => prev
             None =>
               if event.kind == @core.MutationEventKind::Create {
@@ -5447,7 +5433,7 @@ async fn compute_agg_incremental_step(
             }
             None => absent
           }
-          write_agg_join_item_state(ctx, handle_id, hid, lid, new_state)
+          write_agg_join_item_state(ctx, hid, lid, new_state)
           transitions.push((old_state, new_state))
         }
         AggIncrementalStep::Transitions(transitions)
@@ -5465,7 +5451,7 @@ async fn compute_agg_incremental_step(
         return AggIncrementalStep::Transitions([])
       }
       let host_is_rel = ctx
-        .table_map()
+        .table_map(@kernel.Cap::mint())
         .is_relation_or_relation_view(host_entity)
       let host_rec_opt : @storage.Record? = if !host_is_rel &&
         pairs.length() == 1 &&
@@ -5559,7 +5545,6 @@ priv enum DecimalIncrementalDelta {
 /// Numeric projection of `compute_agg_incremental_step` shared across `Count`,
 /// `Summation`, `WeightedSummation`, and `Average`. Never performs a table scan.
 async fn compute_agg_delta(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5572,7 +5557,6 @@ async fn compute_agg_delta(
 ) -> NumericIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id,
       binding,
       match_exp,
       inline_host_needs_target,
@@ -5615,7 +5599,6 @@ async fn compute_agg_delta(
 /// Exact `Decimal` projection of `compute_agg_incremental_step` shared across
 /// `Summation`, `WeightedSummation`, and `Average` when targeting a `Decimal` column.
 async fn compute_agg_decimal_delta(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5628,7 +5611,6 @@ async fn compute_agg_decimal_delta(
 ) -> DecimalIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id,
       binding,
       match_exp,
       inline_host_needs_target,

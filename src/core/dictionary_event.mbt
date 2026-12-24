@@ -1,6 +1,7 @@
 ///|
-/// Immutable global key-value state dictionary declaration (`RealDictionary`).
+/// Global key-value state dictionary declaration (`RealDictionary`).
 /// Dictionary values use built-in logical scalar types stored in the framework dictionary table.
+/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct RealDictionary {
   name : String

@@ -1,0 +1,37 @@
+# Compiler-derived population (acceptor). Clean clone at b62855c; deleted only the four methods (product hunks of 0a81e35 applied, verified to be pure deletions of the four methods).
+## moon check --deny-warn --target native: exit 1; --target js: exit 1; error locations identical on both targets
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1026:19
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1054:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1241:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1276:22
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1289:22
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:919:18
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:927:23
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:949:18
+src/pg_retention_and_atomic_test.mbt:774:10
+src/pg_retention_and_atomic_test.mbt:786:10
+## warnings in native output: 0
+## enclosing top-level definitions (baseline lines)
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: 919,927,949,1026,1054 -> run_atomic_baseline_suite (647-1077); 1241,1276,1289 -> run_bt_with_savepoint_suite (1080-1421)
+src/pg_retention_and_atomic_test.mbt: 774,786 -> run_real_dict_interop_on_driver (717-807)
+## units: 3, equal to test-changes.md (W2-A, W2-B, W2-C)
+## git diff -U0 e225a67 HEAD hunk headers for the two modified files (all old ranges inside the three units)
++++ b/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+@@ -891,186 +890,0 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1233 +1047 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1241,8 +1054,0 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1251 +1057 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1275,9 +1081 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1289,8 +1086,0 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1323,2 +1113,2 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1386,2 +1176,2 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1394 +1183,0 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
+@@ -1402 +1190,0 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
++++ b/src/pg_retention_and_atomic_test.mbt
+@@ -731 +731,22 @@ async fn run_real_dict_interop_on_driver(
+@@ -733,0 +755,24 @@ async fn run_real_dict_interop_on_driver(
+@@ -772,8 +817,4 @@ async fn run_real_dict_interop_on_driver(
+@@ -780,0 +822,2 @@ async fn run_real_dict_interop_on_driver(
+@@ -785,8 +828,4 @@ async fn run_real_dict_interop_on_driver(
+@@ -794 +832,0 @@ async fn run_real_dict_interop_on_driver(
+@@ -795,0 +834,2 @@ async fn run_real_dict_interop_on_driver(

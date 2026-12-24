@@ -1,0 +1,6 @@
+escape-proof: package src/migration, target js, pre-fix ref 7b1c270 (7b1c270), filter 'async task table target identity*'
+escape-proof: overlaid 30 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green

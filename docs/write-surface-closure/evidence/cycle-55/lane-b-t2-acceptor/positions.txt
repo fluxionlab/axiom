@@ -1,0 +1,297 @@
+## HX-002
+  …pHookContext` 是 `pub(all) struct`（ ▸ pkg.generated.mbti:60 ▸ pub(all) struct AsyncCleanupHookContext {
+  ….generated.mbti:60`），本行是它的字段 `tx`（ ▸ pkg.generated.mbti:62 ▸ tx : &@driver.TransactionConn
+  …进去的是 `cleanup_async_tasks`（TR-014， ▸ engine.mbt:1687 ▸ pub async fn AsyncComputationEngine::cleanup_async_tasks(
+  …ngine.mbt:1687`）为每张任务表开的框架可重试事务：在  ▸ engine.mbt:1726 ▸ ) = controller.run_in_retryable_framework_transaction(
+  …1726` 开，经  ▸ engine.mbt:1730 ▸ cleanup_single_task_table_in_tx(
+  …`cleanup_single_task_table_in_tx`（ ▸ engine.mbt:1380 ▸ async fn cleanup_single_task_table_in_tx(
+  …1380`），在  ▸ engine.mbt:1576 ▸ tx,
+  …1576` 放进上下文，在  ▸ engine.mbt:1583 ▸ cb(hook_ctx) catch {
+## HX-042
+  …位置取自 3292a25。（M-03 第 (4) 步 B 批）本行  ▸ pkg.generated.mbti:21 ▸ pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (Pos
+  …/driver/pkg.generated.mbti:21`，方法  ▸ pg_common.mbt:484 ▸ pub async fn[T] with_isolated_pg_db(
+  …测试库的基址取自环境变量（`test_pg_base_url()`， ▸ pg_common.mbt:489 ▸ let base_url = test_pg_base_url()
+  …489`），库名带前缀 `axiom_test_`（ ▸ pg_common.mbt:492 ▸ let db_name = "axiom_test_" +
+  …492`）；新建这个空库（ ▸ pg_common.mbt:516 ▸ "CREATE DATABASE " + Dialect::Postgres.quote_identifier(db_name),
+  …tgresDriver::open` 在它上面开一个 driver（ ▸ pg_common.mbt:526 ▸ let db = PostgresDriver::open(db_url, max_connections~)
+  …526`）交给回调（ ▸ pg_common.mbt:532 ▸ let result = f(db)
+  …532`），结束后删库（ ▸ pg_common.mbt:536 ▸ drop_isolated_pg_db(base_url, wt_hash, db_name)
+  …其上运行，调用方得自己把它交给 `Controller::new`（ ▸ pkg.generated.mbti:425 ▸ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
+  …i:425`），那就是应用自带的 driver。根门面的同名重导出（ ▸ pkg.generated.mbti:216 ▸ pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (@dr
+## HX-044
+  … 第 (4) 步 B 批）本行按调用方给的 `url` 新开连接池（ ▸ pkg.generated.mbti:94 ▸ pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self rais
+  …/driver/pkg.generated.mbti:94`；定义  ▸ pg_native.mbt:537 ▸ pub async fn PostgresDriver::open(
+  …定义 `src/driver/pg_native.mbt:537`、 ▸ pg_js.mbt:666 ▸ pub async fn PostgresDriver::open(
+  …连到应用指定的库。应用把它交给 `Controller::new`（ ▸ pkg.generated.mbti:425 ▸ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
+## HX-045
+  …步 B 批）本行按调用方给的 `path` 打开 SQLite 库（ ▸ pkg.generated.mbti:130 ▸ pub fn SqliteDriver::open(String) -> Self raise DriverError
+  …driver/pkg.generated.mbti:130`；定义  ▸ sqlite_native.mbt:162 ▸ pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  …src/driver/sqlite_native.mbt:162`、 ▸ sqlite_js.mbt:307 ▸ pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  …到应用指定的文件。应用把它交给 `Controller::new`（ ▸ pkg.generated.mbti:425 ▸ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
+## HX-046
+  …方法体只调 HX-045 `SqliteDriver::open`（ ▸ pkg.generated.mbti:131 ▸ pub fn SqliteDriver::open_memory() -> Self raise DriverError
+  …driver/pkg.generated.mbti:131`；定义  ▸ sqlite_native.mbt:156 ▸ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+  …src/driver/sqlite_native.mbt:156`、 ▸ sqlite_js.mbt:301 ▸ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+  …着一个新的内存库。应用把它交给 `Controller::new`（ ▸ pkg.generated.mbti:425 ▸ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
+## HX-047
+  …pub(open)` trait `DatabaseDriver`（ ▸ traits.mbt:25 ▸ pub(open) trait DatabaseDriver {
+  …r`（`src/driver/traits.mbt:25`）的方法（ ▸ traits.mbt:30 ▸ async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise Drive
+  …30`； ▸ pkg.generated.mbti:148 ▸ async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise Drive
+  …调同一 trait 的 `query`、`execute`（同文件  ▸ pkg.generated.mbti:146 ▸ async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+  …146`、 ▸ pkg.generated.mbti:147 ▸ async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+## HX-048
+  …r`（`src/driver/traits.mbt:25`）的方法（ ▸ traits.mbt:35 ▸ async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+  …35`； ▸ pkg.generated.mbti:149 ▸ async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+  …er 本身；实现方已在 `query`、`execute`（同文件  ▸ pkg.generated.mbti:146 ▸ async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+  …147`）与 `begin_transaction`（ ▸ pkg.generated.mbti:148 ▸ async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise Drive
+## HX-049
+  …r`（`src/driver/traits.mbt:25`）的方法（ ▸ traits.mbt:36 ▸ async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+  …36`； ▸ pkg.generated.mbti:150 ▸ async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+## HX-050
+  …位置取自 3292a25。（M-03 第 (4) 步 B 批）本行  ▸ pkg.generated.mbti:359 ▸ pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver
+  …migration/pkg.generated.mbti:359`； ▸ fault_injector.mbt:473 ▸ pub fn FaultInjectingDriver::inner(
+  …migration/fault_injector.mbt:473`– ▸ fault_injector.mbt:477 ▸ }
+  …477` 返回私有字段 `inner`（ ▸ fault_injector.mbt:381 ▸ priv inner : &@driver.DatabaseDriver
+  …ctingDriver` 是含私有字段的 `pub struct`（ ▸ fault_injector.mbt:380 ▸ pub struct FaultInjectingDriver {
+  …380`– ▸ fault_injector.mbt:383 ▸ }
+  …383`），只经 HX-051 `wrap`（ ▸ fault_injector.mbt:394 ▸ pub fn FaultInjectingDriver::wrap(
+  …394` 起， ▸ fault_injector.mbt:405 ▸ inner,
+## HX-051
+  …位置取自 3292a25。（M-03 第 (4) 步 B 批）本行  ▸ pkg.generated.mbti:363 ▸ pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32
+  …migration/pkg.generated.mbti:363`； ▸ fault_injector.mbt:394 ▸ pub fn FaultInjectingDriver::wrap(
+  …t:394` 起用调用方给的 driver 与故障注入配置构造包装（ ▸ fault_injector.mbt:405 ▸ inner,
+  …返回 `Self`。包装的 `DatabaseDriver` 实现（ ▸ fault_injector.mbt:538 ▸ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn dialect(self) {
+  …538` 起，至  ▸ fault_injector.mbt:627 ▸ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {
+  …数；根门面重导出类型 `FaultInjectingDriver`（ ▸ facade.mbt:506 ▸ type FaultInjectingDriver,
+  …ctingDriver`（`src/facade.mbt:506`， ▸ pkg.generated.mbti:589 ▸ pub using @migration {type FaultInjectingDriver}
+## HX-056
+  … 裁定：第 55 圈，位置取自 3292a25。本行  ▸ pkg.generated.mbti:438 ▸ pub fn Controller::register_action(Self, String, async (ActionWriteContext, Inte
+  …c/runtime/pkg.generated.mbti:438`； ▸ controller.mbt:1322 ▸ pub fn Controller::register_action(
+  …`src/runtime/controller.mbt:1322`– ▸ controller.mbt:1337 ▸ }
+  …1337` 只按调用方给的交互名存处理器（ ▸ controller.mbt:1336 ▸ self.action_handlers.set(interaction_name, handler)
+  …`），名字对应的交互是 `ActionKind::Get` 时拒绝（ ▸ controller.mbt:1328 ▸ Some(inter) if inter.action.kind == @core.ActionKind::Get =>
+  …1328`– ▸ controller.mbt:1333 ▸ )
+  …ute_dispatch_attempt_in_tx_inner`（ ▸ controller.mbt:3441 ▸ async fn Controller::execute_dispatch_attempt_in_tx_inner(
+  …3441` 起）里被取出（ ▸ controller.mbt:3653 ▸ match self.action_handlers.get(interaction_name) {
+  …器不会被取到；在这里构造 `ActionWriteContext`（ ▸ controller.mbt:3657 ▸ let write_ctx : ActionWriteContext = {
+  …3657`，全仓唯一的构造点）交给它（ ▸ controller.mbt:3676 ▸ action_fn(write_ctx, ctx) catch {
+  …3676`）。派发的路有两条，执行处理器的私有函数各在  ▸ controller.mbt:4190 ▸ self.execute_dispatch_attempt_in_tx(
+  …me/controller.mbt:4190` 与业务事务作用域的  ▸ business_transaction.mbt:628 ▸ let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+  …8` 被调。`ActionWriteContext` 只有私有字段（ ▸ pkg.generated.mbti:82 ▸ pub struct ActionWriteContext {
+  … 的归类口径（关闭落地之后被交出的句柄还剩的写）归类。它的公开方法（ ▸ pkg.generated.mbti:85 ▸ pub async fn ActionWriteContext::aggregate(Self, String, @storage.AggregateReque
+  …85`– ▸ pkg.generated.mbti:108 ▸ pub async fn ActionWriteContext::update_relation(Self, String, String, Map[Strin
+  …-14 (i)）；`schedule_erase_subject`（ ▸ pkg.generated.mbti:106 ▸ pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasu
+  …131 依据）；`defer_scheduled_trigger`（ ▸ pkg.generated.mbti:93 ▸ pub fn ActionWriteContext::defer_scheduled_trigger(Self, Int64) -> Unit raise Ru
+  …8、TR-039）据以改期它正在排空的那一行；`dispatch`（ ▸ pkg.generated.mbti:96 ▸ pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> Dispatc
+## HX-057
+  … C 类「交出对象剩下的写分属两类以上」（复评 c32）裁定。本行（ ▸ pkg.generated.mbti:452 ▸ pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) 
+  …`）经回调参数交出 `PostCommitContext`；方法体  ▸ post_commit.mbt:601 ▸ pub fn Controller::register_post_commit(
+  …`src/runtime/post_commit.mbt:601`– ▸ post_commit.mbt:612 ▸ }
+  …外，写到这个类型的有 2 行，即本行的回调参数与根门面的类型重导出  ▸ pkg.generated.mbti:847 ▸ pub using @runtime {type PostCommitContext}
+  …trait 方法参数位置。(2) 公开方法与字段。12 个公开方法（ ▸ pkg.generated.mbti:661 ▸ pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateReques
+  …c/runtime/pkg.generated.mbti:661`– ▸ pkg.generated.mbti:672 ▸ pub fn PostCommitContext::now_ms(Self) -> Int64
+  …43、TR-144；其余 9 个不在人口里，也不到达汇点集：方法体（ ▸ post_commit.mbt:247 ▸ pub fn PostCommitContext::now_ms(self : PostCommitContext) -> Int64 {
+  …`src/runtime/post_commit.mbt:247`– ▸ post_commit.mbt:364 ▸ }
+  …cutor::Driver(…).hydrate_lookups`（ ▸ post_commit.mbt:359 ▸ ReadExecutor::Driver(self.driver).hydrate_lookups(
+  …359`）。`impl RecordReader`（ ▸ pkg.generated.mbti:673 ▸ pub impl RecordReader for PostCommitContext
+  …e/pkg.generated.mbti:673`）的 trait（ ▸ pkg.generated.mbti:912 ▸ pub(open) trait RecordReader {
+  …912` 起）只有读方法与 `now_ms`，实现（ ▸ record_reader.mbt:614 ▸ pub impl RecordReader for PostCommitContext with fn find_one(
+  …rc/runtime/record_reader.mbt:614`– ▸ record_reader.mbt:690 ▸ }
+  …字段交出后可被回调改动。回调收到上下文的途径有两条，构造点是同一个（ ▸ post_commit.mbt:687 ▸ let pc_ctx : PostCommitContext = {
+  …687`，在 `run_post_commit_handlers`（ ▸ post_commit.mbt:670 ▸ async fn Controller::run_post_commit_handlers(
+  …的 `Controller::rerun_post_commit`（ ▸ post_commit.mbt:889 ▸ pub async fn Controller::rerun_post_commit(
+  …889`，调用在  ▸ post_commit.mbt:937 ▸ self.run_post_commit_handlers(
+  …937`），它在回调之后只返回各回调的结果，不再读这三个对象（ ▸ post_commit.mbt:948 ▸ let phase : PostCommitPhase = {
+  …948`– ▸ post_commit.mbt:956 ▸ { effects: [], side_effect_results: results, post_commit_phase: phase, }
+  …）；事务提交之后的 `run_post_commit_phase`（ ▸ post_commit.mbt:837 ▸ async fn Controller::run_post_commit_phase(
+  …837`，调用在  ▸ post_commit.mbt:850 ▸ self.run_post_commit_handlers(
+  …850`），由交互派发（ ▸ controller.mbt:4276 ▸ let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+  …ntime/controller.mbt:4276`）、事件源派发（ ▸ controller.mbt:4783 ▸ let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+  …4783`）与业务事务（ ▸ business_transaction.mbt:1291 ▸ let (phase, se_results) = self.run_post_commit_phase(
+  …内核不据以写入。`mutations`：回调之后交给记录变更副作用（ ▸ post_commit.mbt:862 ▸ self.run_record_mutation_side_effects(
+  …依据）与各 `RuntimeHook::after_commit`（ ▸ post_commit.mbt:870 ▸ hook.after_commit(event_id, mutations) catch {
+  …870`），内核的三个实现都不读事件数组（ ▸ external_process.mbt:1602 ▸ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+  …ations/external_process.mbt:1602`、 ▸ outbox.mbt:2386 ▸ pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+  …ync_computations/outbox.mbt:2386`、 ▸ scheduled_trigger.mbt:1477 ▸ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+  …r.mbt:1477`，方法体为 `()`）；同一对象放进派发结果（ ▸ controller.mbt:4312 ▸ mutations: redacted_events,
+  …`src/runtime/controller.mbt:4312`、 ▸ controller.mbt:4819 ▸ mutations: redacted_events,
+  …4819`； ▸ business_transaction.mbt:1303 ▸ mutations: item.mutations,
+  …码只有调度器的到期排空（`DispatchResult` 的读方法  ▸ controller.mbt:88 ▸ pub fn DispatchResult::latest_record(
+  …法 `src/runtime/controller.mbt:88`、 ▸ controller.mbt:150 ▸ pub fn DispatchResult::final_records(
+  …150` 没有内核调用方）： ▸ scheduled_trigger.mbt:3593 ▸ let (mutated_due_opt, host_control_rearmed) = inspect_target_interaction_host_re
+  …tions/scheduled_trigger.mbt:3593`– ▸ scheduled_trigger.mbt:3594 ▸ res.mutations,
+  …mutations` 取宿主的新到期时间与是否改动了控制列。路 B（ ▸ scheduled_trigger.mbt:3627 ▸ match mutated_due_opt {
+  …3627`– ▸ scheduled_trigger.mbt:3628 ▸ Some(new_due) if new_due > effective_now => {
+  …firm_trigger_rescheduled_pending`（ ▸ scheduled_trigger.mbt:3387 ▸ async fn confirm_trigger_rescheduled_pending(
+  …3387` 起，只有一条 `SELECT`， ▸ scheduled_trigger.mbt:3394 ▸ let sql = "SELECT " +
+  …3394`、 ▸ scheduled_trigger.mbt:3408 ▸ let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+  …chedule_trigger_via_defer_signal`（ ▸ scheduled_trigger.mbt:3210 ▸ async fn reschedule_trigger_via_defer_signal(
+  …:3210` 起），在租约已不在自己手里时决定是否先读那一行的状态（ ▸ scheduled_trigger.mbt:3298 ▸ if host_control_rearmed {
+  …3298`）；另两处只取长度计数（ ▸ scheduled_trigger.mbt:3650 ▸ total_mutations = total_mutations + res.mutations.length()
+  …3650`、 ▸ scheduled_trigger.mbt:3676 ▸ total_mutations = total_mutations + res.mutations.length()
+  …fter_dispatch_context`：同一对象放进派发结果（ ▸ controller.mbt:4321 ▸ after_dispatch_context: redacted_after_ctx,
+  …`src/runtime/controller.mbt:4321`、 ▸ controller.mbt:4828 ▸ after_dispatch_context: redacted_after_ctx,
+  …4828`； ▸ business_transaction.mbt:1312 ▸ after_dispatch_context: item.after_dispatch_context,
+  …saction.mbt:1312`），排空的路 A 读其中的保留键（ ▸ controller.mbt:440 ▸ pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
+  …（`src/runtime/controller.mbt:440`– ▸ controller.mbt:441 ▸ match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+  …441`，调用点  ▸ scheduled_trigger.mbt:3601 ▸ match @runtime.extract_deferred_trigger_due_at_ms(res) {
+  …段 `driver`、`storage`、`controller`（ ▸ post_commit.mbt:234 ▸ priv driver : &@driver.DatabaseDriver
+  …`src/runtime/post_commit.mbt:234`– ▸ post_commit.mbt:236 ▸ priv controller : Controller
+## HX-063
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:880 ▸ async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, Computa
+  … trait 是 `AsyncTaskLifecycleHook`（ ▸ pkg.generated.mbti:877 ▸ pub(open) trait AsyncTaskLifecycleHook {
+  …877`）、`PiiErasureHook`（ ▸ pkg.generated.mbti:906 ▸ pub(open) trait PiiErasureHook {
+  …906`）与 `RuntimeHook`（ ▸ pkg.generated.mbti:923 ▸ pub(open) trait RuntimeHook {
+  …册钩子用不带能力参数的 `register_async_hook`（ ▸ pkg.generated.mbti:440 ▸ pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+  …440`）、`register_hook`（ ▸ pkg.generated.mbti:449 ▸ pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+  …449`）、`register_pii_erasure_hook`（ ▸ pkg.generated.mbti:450 ▸ pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+  …nel.Cap` 的 `register_engine_hook`（ ▸ pkg.generated.mbti:448 ▸ pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+  …448`），由内核自己的三个引擎用。内核的调用点是  ▸ async_hook.mbt:97 ▸ ahook.on_sync_output_produced(
+  …/async_hook.mbt:97`，目标是给这个钩子另做的一份（ ▸ async_hook.mbt:100 ▸ target.owned_copy(),
+## HX-064
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:881 ▸ async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationT
+  …448`），由内核自己的三个引擎用。内核的调用点是  ▸ async_hook.mbt:75 ▸ ahook.on_async_scheduled(
+  …ync_hook.mbt:75`，目标与载荷是给这个钩子另做的一份（ ▸ async_hook.mbt:78 ▸ target.owned_copy(),
+  …78`、 ▸ async_hook.mbt:80 ▸ detached_json(payload),
+## HX-065
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:882 ▸ async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.
+  …448`），由内核自己的三个引擎用。内核的调用点是  ▸ scheduler.mbt:2340 ▸ ahook.on_mutations_propagated(tx, detached_events(events))
+  …`，事件是给这个钩子另做的一份（`detached_events`， ▸ protocol.mbt:356 ▸ fn detached_events(
+## HX-071
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:908 ▸ async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiEra
+  …`），由内核自己的三个引擎用。内核经 HX-072 的缺省实现调它（ ▸ protocol.mbt:2474 ▸ self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+## HX-072
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:909 ▸ async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasur
+  …448`），由内核自己的三个引擎用。内核的调用点是  ▸ controller.mbt:1595 ▸ total = total + hook.on_erase_subject_with_context(tx, ctx)
+  …time/controller.mbt:1595`，在擦除的事务里（ ▸ compliance.mbt:2300 ▸ let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+## HX-075
+  …) 步 A 批）本行是 `pub(open)` trait 的方法， ▸ pkg.generated.mbti:927 ▸ async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMuta
+  …448`），由内核自己的三个引擎用。内核的调用点只有  ▸ controller.mbt:1881 ▸ hook.before_commit(tx, detached_events(events))
+  …ller::notify_before_commit_in_tx`（ ▸ controller.mbt:1874 ▸ pub async fn Controller::notify_before_commit_in_tx(
+  …里；事件是给这个钩子另做的一份（`detached_events`， ▸ protocol.mbt:356 ▸ fn detached_events(
+## HX-120
+  … 圈，位置取自 3292a25。（M-03 第 (4) 步首批校准） ▸ pkg.generated.mbti:487 ▸ pub fn InMemoryBlobStore::new() -> Self
+  …moryBlobStore::new() -> Self`，方法体  ▸ blob_store.mbt:379 ▸ pub fn InMemoryBlobStore::new() -> InMemoryBlobStore {
+  … `src/storage/blob_store.mbt:379`– ▸ blob_store.mbt:381 ▸ }
+  …81` 返回一个空的新存储（私有字段 `blobs`、`puts`， ▸ blob_store.mbt:373 ▸ pub struct InMemoryBlobStore {
+  …373`– ▸ blob_store.mbt:376 ▸ }
+  …何内核对象。交出的存储由调用者新建、由调用者持有，对它 `put`（ ▸ blob_store.mbt:402 ▸ pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, data) {
+  …402`）、`delete`（ ▸ blob_store.mbt:416 ▸ pub impl ExternalBlobStore for InMemoryBlobStore with fn delete(self, uri) {
+  …e~)`、`ERStorage::with_blob_store`（ ▸ pkg.generated.mbti:323 ▸ pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyT
+  …c/storage/pkg.generated.mbti:323`、 ▸ pkg.generated.mbti:339 ▸ pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobSt
+  …`）、`Controller::new(blob_store~)`（ ▸ pkg.generated.mbti:425 ▸ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
+  …_managed_controller(blob_store~)`（ ▸ pkg.generated.mbti:148 ▸ pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@
+  …d` 第 36 行，设计 D-16 (iv)）。内核自建的同类存储（ ▸ er_storage.mbt:42 ▸ Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+  …储（`src/storage/er_storage.mbt:42`、 ▸ blob_store.mbt:481 ▸ let s : &ExternalBlobStore = InMemoryBlobStore::new()
+  …16、HX-118、HX-119 都带 `@kernel.Cap`（ ▸ pkg.generated.mbti:396 ▸ pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  …c/runtime/pkg.generated.mbti:396`、 ▸ pkg.generated.mbti:273 ▸ pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+  …c/storage/pkg.generated.mbti:273`、 ▸ pkg.generated.mbti:298 ▸ pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+  …298`）。类型由根门面重导出（ ▸ pkg.generated.mbti:631 ▸ pub using @storage {type InMemoryBlobStore}
+## HX-124
+  …位置取自 3292a25。（M-03 第 (4) 步 B 批）本行  ▸ pkg.generated.mbti:463 ▸ pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Un
+  ….generated.mbti:463`，签名不带能力参数；方法体  ▸ controller.mbt:1245 ▸ pub fn Controller::set_read_replica_driver(
+  …`src/runtime/controller.mbt:1245`– ▸ controller.mbt:1250 ▸ }
+  …1250` 把私有字段 `read_replica_driver`（ ▸ controller.mbt:1163 ▸ priv mut read_replica_driver : &@driver.DatabaseDriver?
+  …1163`）换成调用方给的 driver 或 `None`（ ▸ controller.mbt:1249 ▸ self.read_replica_driver = driver
+  …）。按契约 1「改绑」看被换掉的句柄内核此后用来做什么。字段在构造（ ▸ controller.mbt:1221 ▸ read_replica_driver,
+  …1221`）、本方法与访问器 HX-055（ ▸ controller.mbt:1258 ▸ self.read_replica_driver
+  …1258`，带 `@kernel.Cap`， ▸ pkg.generated.mbti:434 ▸ pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDr
+  …kg.generated.mbti:434`）之外，非测试代码只在  ▸ controller.mbt:4113 ▸ match self.read_replica_driver {
+  …划为 `ExecutionMode::ReadOnlyQuery`（ ▸ controller.mbt:4111 ▸ Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+  …4111`）且 `route_to_read_replica`（ ▸ controller.mbt:4112 ▸ let target_driver : &@driver.DatabaseDriver = if plan.route_to_read_replica {
+  …4112`）时，方言与主 driver 相同（ ▸ controller.mbt:4115 ▸ if replica.dialect() != self.driver.dialect() {
+  …115`）就把它包成 `ReadExecutor::Driver`（ ▸ controller.mbt:4128 ▸ ReadExecutor::Driver(target_driver),
+  …r::execute_readonly_get_dispatch`（ ▸ controller.mbt:4127 ▸ let ro_res = self.execute_readonly_get_dispatch(
+  …4127`；定义  ▸ controller.mbt:3232 ▸ async fn Controller::execute_readonly_get_dispatch(
+  …` 起）。`ReadExecutor` 是 `priv enum`（ ▸ read_query.mbt:5 ▸ priv enum ReadExecutor {
+  …e(`、`.query(`。持有它的字段有三个，都是 `priv`： ▸ controller.mbt:192 ▸ priv reader : ReadExecutor
+  …：`src/runtime/controller.mbt:192`、 ▸ audit.mbt:32 ▸ priv reader : ReadExecutor
+  …t:192`、`src/runtime/audit.mbt:32`、 ▸ post_commit.mbt:87 ▸ priv reader : ReadExecutor
+## SN-007
+  …位置取自 3292a25。（M-03 第 (4) 步 B 批）本行  ▸ pkg.generated.mbti:327 ▸ pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_
+  …不带能力参数，设计 D-03 写明 `setup` 不加闸。方法体  ▸ er_storage.mbt:543 ▸ pub async fn ERStorage::setup(
+  … `src/storage/er_storage.mbt:543`– ▸ er_storage.mbt:634 ▸ }
+  …写任何记录行：按 `self.table_map` 的实体顺序建表（ ▸ er_storage.mbt:561 ▸ let _ = driver.execute(ddl, [])
+  …561`），补建延迟外键（ ▸ er_storage.mbt:571 ▸ let _ = driver.execute(fk_ddl, [])
+  …571`），建实体索引与约束（ ▸ er_storage.mbt:583 ▸ let _ = driver.execute(idx_ddl, [])
+  …583`），按 `relation_order` 建连接表（ ▸ er_storage.mbt:598 ▸ let _ = driver.execute(ddl, [])
+  …598`）；框架表 `_RealDictionary_`（ ▸ er_storage.mbt:606 ▸ setup_real_dictionary_table(driver)
+  …606`； ▸ global_state.mbt:37 ▸ let _ = driver.execute(sql, []) catch {
+  …mbt:37`）与 `_DispatchIdempotency_`（ ▸ er_storage.mbt:607 ▸ setup_dispatch_idempotency_table(driver)
+  …（`src/storage/er_storage.mbt:607`； ▸ idempotency.mbt:81 ▸ let _ = driver.execute(sql, []) catch {
+  …上 `CREATE SEQUENCE IF NOT EXISTS`（ ▸ er_storage.mbt:614 ▸ let _ = driver.execute(seq_ddl, [])
+  …orage.mbt:614`），再按已有记录的最大 id 推进序列（ ▸ er_storage.mbt:622 ▸ self.advance_pg_sequence_if_needed(
+  …622`；`setval`， ▸ er_storage.mbt:251 ▸ let sql = "SELECT CASE WHEN NOT is_called OR last_value < $1::bigint THEN setval
+  …251`）；SQLite 上只读出最大 id 同步内存计数（ ▸ er_storage.mbt:630 ▸ self.sync_next_id_with_query(async fn(sql, params) {
+  …e 包非测试源码的代码行里没有 `DROP`，`ALTER` 只在  ▸ sql_compiler.mbt:237 ▸ ") THEN ALTER TABLE " +
+  … 由 `ERStorage::new` 从 schema 编译而来（ ▸ er_storage.mbt:49 ▸ table_map: EntityToTableMap::from_schema(schema),
+  …/storage/er_storage.mbt:49`），字段私有（ ▸ er_storage.mbt:9 ▸ priv table_map : EntityToTableMap
+  …9`），取它的访问器 HX-207 带 `@kernel.Cap`（ ▸ er_storage.mbt:64 ▸ pub fn ERStorage::table_map(
+  …64`– ▸ er_storage.mbt:67 ▸ ) -> EntityToTableMap {
+  …e.ERStorage` 出现在下列位置：交到应用手里的是公开字段  ▸ pkg.generated.mbti:61 ▸ storage : @storage.ERStorage
+  …ed.mbti:61`（HX-001）与开放 trait 方法参数  ▸ pkg.generated.mbti:878 ▸ async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit rai
+  …c/runtime/pkg.generated.mbti:878`、 ▸ pkg.generated.mbti:925 ▸ async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit rai
+  …925`、 ▸ pkg.generated.mbti:936 ▸ async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseD
+  …936`、 ▸ pkg.generated.mbti:937 ▸ async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDr
+  …HX-078、HX-079）；带 `@kernel.Cap` 的是  ▸ pkg.generated.mbti:240 ▸ pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ :
+  …240`（HX-052）、 ▸ pkg.generated.mbti:467 ▸ pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  …467`（HX-127）、 ▸ pkg.generated.mbti:731 ▸ pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@
+  …731`（TR-166）、 ▸ pkg.generated.mbti:736 ▸ pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@drive
+  …736`（TR-168）；只作参数接收它的是  ▸ pkg.generated.mbti:222 ▸ pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStora
+## TR-101
+  …那些行，下面只按编号引用，不陈述它们的归类，也不作本行的前提。方法  ▸ business_transaction.mbt:469 ▸ pub async fn BusinessTransactionScope::dispatch(
+  …已作废或正被一次派发、一个保存点占用，或者事务里有读在运行，即报错（ ▸ business_transaction.mbt:484 ▸ self.occupy(Dispatch)
+  …484`；判在  ▸ business_transaction.mbt:210 ▸ if !self.state.active || self.state.aborted {
+  …210`、 ▸ business_transaction.mbt:219 ▸ if self.closed {
+  …219`、 ▸ business_transaction.mbt:228 ▸ match self.occupant {
+  …228` 与  ▸ business_transaction.mbt:258 ▸ if self.state.reading > 0 {
+  …ma 里查交互，查不到报 `UnknownInteraction`（ ▸ business_transaction.mbt:515 ▸ self.controller.schema.find_interaction(interaction_name) {
+  …515`– ▸ business_transaction.mbt:517 ▸ None => raise RuntimeError::UnknownInteraction(interaction_name)
+  …517`）；经内部可见性闸与载荷校验（ ▸ business_transaction.mbt:519 ▸ enforce_internal_visibility_gate(interaction, internal_credential)
+  …519`、 ▸ business_transaction.mbt:520 ▸ validate_payload(interaction, ctx)
+  …`）。`ReadOnlyQuery` 计划的交互在保存点里走只读路（ ▸ business_transaction.mbt:527 ▸ Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+  …527`、 ▸ business_transaction.mbt:535 ▸ let ro_res = self.controller.execute_readonly_get_dispatch(
+  …ontroller::dispatch` 在同一情形下会用的隔离级（ ▸ business_transaction.mbt:580 ▸ let required = self.controller.resolve_dispatch_isolation(
+  …580`； ▸ controller.mbt:3988 ▸ fn Controller::resolve_dispatch_isolation(
+  …务的不够就以 `InsufficientIsolation` 拒绝（ ▸ business_transaction.mbt:585 ▸ if !isolation_satisfies(self.isolation, required) {
+  …ime/business_transaction.mbt:585`、 ▸ business_transaction.mbt:586 ▸ raise RuntimeError::InsufficientIsolation(
+  …586`）。这一处在认领幂等键与开保存点（ ▸ business_transaction.mbt:614 ▸ self.tx.savepoint(sp_name) catch {
+  …::execute_dispatch_attempt_in_tx`（ ▸ business_transaction.mbt:628 ▸ let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+  …的是同一个私有函数，全仓只有这两个调用点（第 (7) 节：另一处是  ▸ controller.mbt:4190 ▸ self.execute_dispatch_attempt_in_tx(
+  …（第 (8) 节），只是落在外层事务里：(1) 幂等键的认领与结算（ ▸ controller.mbt:3520 ▸ let claim = self.storage.claim_dispatch_idempotency_in_tx(
+  …`src/runtime/controller.mbt:3520`、 ▸ controller.mbt:3917 ▸ let ok = self.storage.finish_dispatch_idempotency_in_tx(
+  …(2) 准入之后（条件不成立报 `AdmissionDenied`， ▸ controller.mbt:3596 ▸ raise RuntimeError::AdmissionDenied(
+  …3596`）在该交互声明的事件实体上插入一行事件（ ▸ controller.mbt:3627 ▸ let event_rec = insert_entity_row_in_tx(
+  …按 `ExternalBlobRef` 声明超限时先写入大对象存储（ ▸ controller.mbt:3610 ▸ let payload_json = self.serialize_interaction_payload_json(
+  …3610`；`store.put` 在  ▸ controller.mbt:3085 ▸ let desc = store.put(raw) catch {
+  …3085`、 ▸ controller.mbt:3097 ▸ let desc = store.put(b) catch {
+  …3097`、 ▸ controller.mbt:3109 ▸ let desc = store.put(raw) catch {
+  …3109`，汇点 S5；开了遥测时本方法也调它， ▸ business_transaction.mbt:549 ▸ let payload_json = self.controller.serialize_interaction_payload_json(
+  …ime/business_transaction.mbt:549`、 ▸ business_transaction.mbt:714 ▸ self.controller.serialize_interaction_payload_json(
+  …14`）；(3) 事件行的 `result_ids_json` 列（ ▸ controller.mbt:3835 ▸ let _ = self.storage.update_in_tx(
+  …bt:3835`；附录 F SW-036）；(4) 尾段的主体擦除（ ▸ controller.mbt:3717 ▸ match interaction.auto_erase_subject {
+  …3717` 起， ▸ controller.mbt:3767 ▸ self.erase_subject_in_tx(
+  …行做的写：处理器经 `ActionWriteContext` 的写（ ▸ controller.mbt:3676 ▸ action_fn(write_ctx, ctx) catch {
+  …3676`，TR-113 至 TR-121）；调度器传播（ ▸ controller.mbt:3689 ▸ sched.propagate_with_async_hooks(
+  …3689`，TR-167）；第一阶段钩子与其后的传播（ ▸ controller.mbt:3703 ▸ self.run_phase1_hooks_and_propagate_once(
+  …074）；`RuntimeHook::before_commit`（ ▸ controller.mbt:3946 ▸ self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+  … `defer_transactional_audit=true`， ▸ business_transaction.mbt:641 ▸ defer_transactional_audit=true,
+## TR-164
+  … D-04「所写对象与写集」）：所写对象是声明了留存策略的实体的行（ ▸ retention.mbt:464 ▸ for entity in self.schema.entities {
+  …dit_retention_ttl_ms` 的交互的事件行（同文件  ▸ retention.mbt:529 ▸ for ip in self.schema.plan().interaction_plans {
+  …::propagate_with_async_hooks`（同文件  ▸ retention.mbt:200 ▸ sched.propagate_with_async_hooks(
+  …200`、 ▸ retention.mbt:290 ▸ sched.propagate_with_async_hooks(
+  …290`、 ▸ retention.mbt:374 ▸ sched.propagate_with_async_hooks(
+  …::notify_before_commit_in_tx`（同文件  ▸ retention.mbt:208 ▸ self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+  …208`、 ▸ retention.mbt:298 ▸ self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+  …298`、 ▸ retention.mbt:382 ▸ self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+  …没有计算或副作用看这个实体的删除、也没有依赖它的视图时才走（同文件  ▸ retention.mbt:86 ▸ if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
+  …86`– ▸ retention.mbt:121 ▸ }
+  …` 的逐行一路与审计一路都调 `delete_in_tx`（同文件  ▸ retention.mbt:191 ▸ let deleted = self.storage.delete_in_tx(
+  …191`、 ▸ retention.mbt:281 ▸ let deleted = self.storage.delete_in_tx(
+  …281`、 ▸ retention.mbt:365 ▸ let deleted = self.storage.delete_in_tx(
+  …谁决定」中由声明决定的全部对象；`Cap` 的窗口直删一路（同文件  ▸ retention.mbt:244 ▸ self.storage.delete_beyond_cap_window_in_tx(
+  …在实体没有判别列、不做任何关系端点、没有指向它的外键时才走（同文件  ▸ retention.mbt:122 ▸ if mapping.has_discriminator || mapping.relation_endpoints.length() > 0 {
+  …122`– ▸ retention.mbt:143 ▸ !has_incoming_fk
+  …_names` 只能在 schema 已有的实体里收窄范围（同文件  ▸ retention.mbt:440 ▸ let filter_set : Map[String, Bool]? = match entity_names {
+positions 314 bad 0

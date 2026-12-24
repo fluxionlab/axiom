@@ -1,0 +1,224 @@
+// Acceptor's probe, cycle 55. Copy to src/zz_acc_timer_move_test.mbt and run it alone.
+// Version 1: `first` has the id `t` and leaves one timer that waits. Version 2:
+// `first` goes by another id or is gone, and `second` has the id `t`.
+
+///|
+/// `first` on ZzHost.a; `second` on `later`.
+fn zz_schema(
+  first : String?,
+  second : (String, @core.BindingTarget, @core.ComputationSpec)?,
+) -> @core.Schema raise @core.SchemaError {
+  let text = fn(name : String) { @core.Property::string(name, nullable=true) }
+  let bindings = []
+  if first is Some(id) {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some(id),
+        target=Property(record="ZzHost", property="a"),
+        spec=Custom(@core.CustomComputationSpec::new(name="first")),
+      ),
+    )
+  }
+  if second is Some((id, target, spec)) {
+    bindings.push(@core.ComputationBinding::new(id=Some(id), target~, spec~))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("ZzHost", properties=[
+          text("a"),
+          text("b"),
+          @core.Property::int("n", nullable=true),
+        ]),
+        @core.Entity::new("ZzOther", properties=[text("b")]),
+        @core.Entity::new("CtCmd", properties=[
+          @core.Property::string("mode"),
+          @core.Property::string("host"),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("zz_g", @core.ScalarType::String)],
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+fn zz_handle(
+  who : String,
+  target : @runtime.ComputationTarget,
+) -> CtHandle {
+  {
+    target,
+    other_ticks: Ref(0),
+    on_command: async fn(ctx, _mode, host) -> Unit raise @runtime.RuntimeError {
+      if who == "first" {
+        ctx.schedule_timer(
+          host_id=Some(host),
+          due_at_ms=1_000L,
+          payload_json=Some("{\"from\":\"first\"}"),
+        )
+      }
+    },
+    on_timer: fn(_ctx, timer, _current) {
+      @runtime.ComputationOutput::Value(
+        css_text(
+          who + " fired for " + timer.host_id.unwrap_or("-") + " under " +
+          timer.computation_id,
+        ),
+      )
+    },
+  }
+}
+
+///|
+async fn zz_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+) -> (@runtime.Controller, @axiom.ScheduledTriggerEngine) raise Error {
+  let clock = @runtime.ManualClock::new(initial_ms=100L)
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_realtime_value("zz_rt", fn(_ctx, now, _deps) { css_int(now) })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  for who in ["first", "second"] {
+    ctrl.register_custom_computation_binding_factory(who, fn(
+      _id,
+      target,
+      _binding,
+    ) {
+      zz_handle(who, target)
+    })
+  }
+  let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+  engine.attach(ctrl)
+  (ctrl, engine)
+}
+
+///|
+async fn zz_migrate(
+  migration : @migration.MigrationEngine,
+  ctrl : @runtime.Controller,
+  batch_size? : Int32,
+) -> String {
+  try {
+    let diff = migration.generate_migration_diff(ctrl)
+    let decisions : Array[@migration.MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        Computation(id~, data_context~, recommended_decision~, reason~) =>
+          decisions.push(
+            Computation(id~, data_context~, decision=recommended_decision, reason~),
+          )
+        ComputationTakeover(
+          data_context~,
+          computation_id~,
+          target_type~,
+          old_data_strategy~,
+          expected_existing_count~,
+          expected_host_count~,
+          destructive_scope_ref~,
+          reason~
+        ) =>
+          decisions.push(
+            ComputationTakeover(
+              data_context~,
+              computation_id~,
+              target_type~,
+              old_data_strategy~,
+              expected_existing_count~,
+              expected_host_count~,
+              destructive_scope_ref~,
+              reason~,
+            ),
+          )
+        DestructiveScope(data_context~, record_name~, ids~, reason~) =>
+          decisions.push(
+            DestructiveScope(data_context~, record_name~, ids~, reason~),
+          )
+        other => fail(@debug.to_string(other))
+      }
+    }
+    let _ = migration.migrate(
+      ctrl,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(@migration.approve_migration_diff(diff, decisions)),
+        batch_size~,
+      ),
+    )
+    "ok"
+  } catch {
+    e => @debug.to_string(e)
+  }
+}
+
+///|
+async fn zz_run(
+  driver : &@driver.DatabaseDriver,
+  first_later : String?,
+  second : (String, @core.BindingTarget, @core.ComputationSpec)?,
+  gap : Bool,
+) -> String raise Error {
+  let migration = @migration.MigrationEngine::new()
+  let (v1, _) = zz_controller(driver, zz_schema(Some("t"), None))
+  let _ = migration.setup(v1, options=@migration.SetupMigrationOptions::install())
+  let w = v1.test_writer(@test_support.TestCap::mint())
+  let host = w.create_fact("ZzHost", Map([]))
+  let other = w.create_fact("ZzOther", Map([]))
+  let _ = (host, other)
+  let hid = v1.find_records("ZzHost")[0].id().unwrap()
+  let oid = v1.find_records("ZzOther")[0].id().unwrap()
+  ct_command(v1, "set", hid)
+  if gap {
+    let (mid, _) = zz_controller(driver, zz_schema(None, None))
+    let r = zz_migrate(migration, mid)
+    if r != "ok" { return "gap: " + r }
+  }
+  let (v2, engine) = zz_controller(driver, zz_schema(first_later, second))
+  let r = zz_migrate(migration, v2)
+  if r != "ok" { return "migrate: " + r }
+  let show = async fn() raise Error {
+    let h = v2.find_records("ZzHost")[0]
+    let o = v2.find_records("ZzOther")[0]
+    "a=\{Debug::to_repr(h.get("a"))} b=\{Debug::to_repr(h.get("b"))} n=\{Debug::to_repr(h.get("n"))} other.b=\{Debug::to_repr(o.get("b"))} g=\{Debug::to_repr(v2.get_global_value("zz_g"))}"
+  }
+  let before = show()
+  let waiting = engine
+    .list_triggers(driver, status=Some(@axiom.ScheduledTriggerStatus::Pending))
+    .map(t => t.trigger_key + " " + t.host_entity + " due " + t.due_at_ms.to_string())
+  let out = ct_outcomes(engine.drain_due_triggers(v2, now_ms=Some(5_000L)))
+  let after = show()
+  "same row id in both records: \{hid == oid}\n    waiting after the migration: \{Debug::to_repr(waiting)}\n    before: \{before}\n    drain:  \{Debug::to_repr(out)}\n    after:  \{after}"
+}
+
+///|
+async test "zz probe: a timer left under an id that another computation has later" {
+  let second = @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="second"))
+  let rt = @core.ComputationSpec::RealTime(
+    @core.RealTimeSpec::new(callback_name="zz_rt"),
+  )
+  let cases : Array[(String, String?, (String, @core.BindingTarget, @core.ComputationSpec)?, Bool)] = [
+    ("control: first stays t, second is u on ZzHost.b", Some("t"), Some(("u", Property(record="ZzHost", property="b"), second)), false),
+    ("first is renamed, second is t on ZzHost.b", Some("t2"), Some(("t", Property(record="ZzHost", property="b"), second)), false),
+    ("first is gone, second is t on ZzHost.b", None, Some(("t", Property(record="ZzHost", property="b"), second)), false),
+    ("a version without either between", None, Some(("t", Property(record="ZzHost", property="b"), second)), true),
+    ("first is renamed, second is t on ZzOther.b", Some("t2"), Some(("t", Property(record="ZzOther", property="b"), second)), false),
+    ("first is renamed, second is t on the entry zz_g", Some("t2"), Some(("t", Global("zz_g"), second)), false),
+    ("first is renamed, second is a RealTime t on ZzHost.n", Some("t2"), Some(("t", Property(record="ZzHost", property="n"), rt)), false),
+    ("first is renamed, no second", Some("t2"), None, false),
+  ]
+  for c in cases {
+    let (name, later, sec, gap) = c
+    css_on_both("zz_move", async fn(driver) {
+      let backend = if driver.dialect() is Sqlite { "sqlite" } else { "pg" }
+      println("\{name} [\{backend}]\n    \{zz_run(driver, later, sec, gap)}")
+    })
+  }
+}

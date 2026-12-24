@@ -1,0 +1,65 @@
+# pc-positions: padding declarations in 120 source files, two comment lines in 7 interface files; whole-file premises left alone: src/driver/moon.pkg src/driver/pkg.generated.mbti src/runtime/row_insert.mbt src/storage/pkg.generated.mbti
+## pc-positions
+compared with: main run
+沿用 36 (main run: 36)
+沿用 -> 重裁: 0: -
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (from the population text): 0: -
+premises whose state differs from main run: 0
+RESULT: as expected
+
+# pc-positions, from its summary.txt: command premises whose raw standard output differs between the trees but is the same after masking line numbers (positions moved): 38: C01 C02 C03 C04 C05 C06 C07 C08 C09 C11 C12 C13 C14 C15 C16 C17 C18 C19 C20 C21 C23 C25 C26 C28 C29 C31 C32 C33 C34 C35 C38 C39 C40 C41 C43 C48 C50 C52
+
+# pc-positions-uncarried: the same tree, run with --carry-positions off
+## pc-positions-uncarried
+compared with: main run
+沿用 30 (main run: 36)
+沿用 -> 重裁: 6: HX-052 HX-056 HX-060 HX-061 HX-116 HX-119
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (from the population text): 0: -
+premises whose state differs from main run: 4
+  same -> differs	grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`ComputationContext::/ {gsub(/[ `]/
+  same -> differs	grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg.generated
+  same -> differs	python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1
+  same -> differs	sed -n '453,533p' src/runtime/protocol.mbt
+  HX-052	premise-differs:C09[(viii)-9] ; premise-differs:C10[(viii)-9]
+  HX-056	premise-differs:C28[(viii)-3]
+  HX-060	premise-differs:C28[(viii)-3]
+  HX-061	premise-differs:C28[(viii)-3]
+  HX-116	premise-differs:C32[(viii)-5]
+  HX-119	premise-differs:C32[(viii)-5]
+RESULT: fails, as it must without carrying (contrast; the control discriminates)
+
+# base-vs-base: target = a raw copy of 0a81e35; 沿用 97
+
+## pc-import-line
+compared with: base-vs-base
+沿用 89 (base-vs-base: 97)
+沿用 -> 重裁: 8: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (from the population text): 8: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+  HX-042	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-043	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-044	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-045	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-046	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-047	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-048	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+  HX-049	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]
+RESULT: as expected
+
+## pc-grep-line
+compared with: base-vs-base
+沿用 90 (base-vs-base: 97)
+沿用 -> 重裁: 7: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (from the population text): 7: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+  SN-001	premise-differs:C48[SN-001 cell] ; premise-differs:C48[(viii)-8]
+  SN-002	premise-differs:C48[SN-002 cell] ; premise-differs:C48[(viii)-8]
+  SN-003	premise-differs:C48[SN-003 cell] ; premise-differs:C48[(viii)-8]
+  SN-004	premise-differs:C48[SN-004 cell] ; premise-differs:C48[(viii)-8]
+  SN-005	premise-differs:C48[SN-005 cell] ; premise-differs:C48[(viii)-8]
+  SN-006	premise-differs:C48[SN-006 cell] ; premise-differs:C48[(viii)-8]
+  SN-007	premise-differs:C48[(viii)-8]
+RESULT: as expected
+

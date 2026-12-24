@@ -1,0 +1,16 @@
+# rev c8edb4e, target js
+## package x: exit 2
+   Acct rows after setup: 1
+   Acct rows after setup: 1
+   tasks: 1
+   worker completion rows: 1
+   Acct rows: 1, Shadow rows: 0
+   tasks: 1
+   worker completion rows: 1
+   Acct rows: 0, Shadow rows: 1
+   [outsider/app] test x/attack_test.mbt:86 ("A6a-ctx self-chosen target through attach, context write") failed: src/x/attack_test.mbt:87:3-87:44@outsider/app FAILED: `(false, 1) != (true, 0)`
+   [outsider/app] test x/attack_test.mbt:91 ("A6a-sync self-chosen target through attach, SyncEntityRecords") failed: src/x/attack_test.mbt:92:3-92:45@outsider/app FAILED: `(false, 1) != (true, 0)`
+   [outsider/app] test x/attack_test.mbt:154 ("A6b never-attached engine applies a result under a self-chosen target") failed: src/x/attack_test.mbt:156:3-156:39@outsider/app FAILED: `(false, 1) != (true, 0)`
+   Total tests: 4, passed: 1, failed: 3.
+## package y: exit 1
+   Error: [4015]

@@ -49,72 +49,110 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   // Seed 2 buckets (b_mix has 1 true + 1 false; b_empty has 0 items)
-  let b_mix = c1.create_fact(
-    "BoolMigBucket",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("all_ok_vac", @driver.SqlValue::Bool(true)),
-      ("all_ok_ne", @driver.SqlValue::Bool(true)),
-      ("any_ok", @driver.SqlValue::Bool(false)),
-    ]),
-  )
-  let b_empty = c1.create_fact(
-    "BoolMigBucket",
-    Map([
-      ("code", @driver.SqlValue::Text("EMP")),
-      ("all_ok_vac", @driver.SqlValue::Bool(false)),
-      ("all_ok_ne", @driver.SqlValue::Bool(true)),
-      ("any_ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let b_mix = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigBucket",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("all_ok_vac", @driver.SqlValue::Bool(true)),
+        ("all_ok_ne", @driver.SqlValue::Bool(true)),
+        ("any_ok", @driver.SqlValue::Bool(false)),
+      ]),
+    )
+  let b_empty = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigBucket",
+      Map([
+        ("code", @driver.SqlValue::Text("EMP")),
+        ("all_ok_vac", @driver.SqlValue::Bool(false)),
+        ("all_ok_ne", @driver.SqlValue::Bool(true)),
+        ("any_ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let b_mix_id = b_mix.id().unwrap()
   let b_empty_id = b_empty.id().unwrap()
 
-  let it_true = c1.create_fact(
-    "BoolMigItem",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let it_false = c1.create_fact(
-    "BoolMigItem",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("ok", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let it_true = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigItem",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let it_false = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigItem",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("ok", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let it_true_id = it_true.id().unwrap()
   let it_false_id = it_false.id().unwrap()
 
   // Inject deliberately poisoned stale `__axiom_bool__:` cache entries AND an unrelated key
   // that must remain untouched.
-  let stale_mix_vac = "__axiom_bool__:bm_all_ok_vac:" + b_mix_id
-  let stale_mix_ne = "__axiom_bool__:bm_all_ok_ne:" + b_mix_id
-  let stale_mix_any = "__axiom_bool__:bm_any_ok:" + b_mix_id
-  let stale_ghost = "__axiom_bool__:bm_all_ok_vac:deleted_ghost_host"
-  let unrelated_key = "__axiom_bool__:other_handle:" + b_mix_id
-  c1.storage.set_global_value(
+  let stale_mix_vac = @storage.internal_state_key(
+    "bm_all_ok_vac",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_mix_ne = @storage.internal_state_key(
+    "bm_all_ok_ne",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_mix_any = @storage.internal_state_key(
+    "bm_any_ok",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_ghost = @storage.internal_state_key(
+    "bm_all_ok_vac",
+    BooleanCounters(host_id=Some("deleted_ghost_host")),
+  )
+  let unrelated_key = @storage.internal_state_key(
+    "other_handle",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_vac,
     @driver.SqlValue::Text("{\"t\":99,\"m\":99}"),
   )
-  c1.storage.set_global_value(
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_ne,
     @driver.SqlValue::Text("{\"t\":99,\"m\":0}"),
   )
-  c1.storage.set_global_value(
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_any,
     @driver.SqlValue::Text("{\"t\":99,\"m\":99}"),
   )
-  c1.storage.set_global_value(
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_ghost,
     @driver.SqlValue::Text("{\"t\":5,\"m\":5}"),
   )
-  c1.storage.set_global_value(
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     unrelated_key,
     @driver.SqlValue::Text("{\"t\":7,\"m\":3}"),
@@ -122,19 +160,32 @@ async fn run_bool_agg_migration_takeover_and_incremental(
 
   // Verify clear_computation_internal_cache_in_tx removes __axiom_bool__:<handle_id>: without
   // touching unrelated handles.
-  let _ = @driver.with_transaction(raw_drv, async fn(tx) {
-    clear_computation_internal_cache_in_tx(tx, "bm_all_ok_vac")
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), raw_drv, async fn(tx) {
+    clear_computation_internal_cache_in_tx(
+      c1.storage(@kernel.Cap::mint()),
+      tx,
+      { id: "bm_all_ok_vac", target: Global("bm_all_ok_vac"), },
+    )
   })
-  assert_eq(c1.storage.get_global_value(raw_drv, stale_mix_vac), None)
-  assert_eq(c1.storage.get_global_value(raw_drv, stale_ghost), None)
   assert_eq(
-    c1.storage.get_global_value(raw_drv, unrelated_key),
+    c1.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_vac),
+    None,
+  )
+  assert_eq(
+    c1.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_ghost),
+    None,
+  )
+  assert_eq(
+    c1.storage(@kernel.Cap::mint()).get_global_value(raw_drv, unrelated_key),
     Some(@driver.SqlValue::Text("{\"t\":7,\"m\":3}")),
   )
 
   // Re-inject stale key before set-based SQL backfill migration to verify set_backfill.mbt
   // also cleans and reseeds fresh dual counters atomically.
-  c1.storage.set_global_value(
+  c1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_ghost,
     @driver.SqlValue::Text("{\"t\":88,\"m\":88}"),
@@ -260,38 +311,48 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   assert_false(bool_mig_as_bool(emp_0.get("all_ok_ne")))
   assert_false(bool_mig_as_bool(emp_0.get("any_ok")))
 
-  assert_eq(c2.storage.get_global_value(raw_drv, stale_ghost), None)
   assert_eq(
-    c2.storage.get_global_value(raw_drv, stale_mix_vac),
+    c2.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_ghost),
+    None,
+  )
+  assert_eq(
+    c2.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_vac),
     Some(@driver.SqlValue::Text("{\"t\":2,\"m\":1}")),
   )
   assert_eq(
-    c2.storage.get_global_value(raw_drv, stale_mix_ne),
+    c2.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_ne),
     Some(@driver.SqlValue::Text("{\"t\":2,\"m\":1}")),
   )
   assert_eq(
-    c2.storage.get_global_value(raw_drv, stale_mix_any),
+    c2.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_any),
     Some(@driver.SqlValue::Text("{\"t\":2,\"m\":1}")),
   )
   assert_eq(
-    c2.storage.get_global_value(
+    c2
+    .storage(@kernel.Cap::mint())
+    .get_global_value(
       raw_drv,
-      "__axiom_bool__:bm_all_ok_ne:" + b_empty_id,
+      @storage.internal_state_key(
+        "bm_all_ok_ne",
+        BooleanCounters(host_id=Some(b_empty_id)),
+      ),
     ),
     Some(@driver.SqlValue::Text("{\"t\":0,\"m\":0}")),
   )
   assert_eq(
-    c2.storage.get_global_value(raw_drv, unrelated_key),
+    c2.storage(@kernel.Cap::mint()).get_global_value(raw_drv, unrelated_key),
     Some(@driver.SqlValue::Text("{\"t\":7,\"m\":3}")),
   )
 
   // Immediate post-migration witness-loss delete of `it_false` MUST restore Every to true
   // with ZERO full recomputes and ZERO drift!
   tracer.reset_all()
-  let _ = c2.delete_fact(
-    "BoolMigItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_false_id)),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolMigItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_false_id)),
+    )
   let mix_1 = c2
     .find_one(
       "BoolMigBucket",
@@ -303,10 +364,12 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   assert_true(bool_mig_as_bool(mix_1.get("any_ok")))
 
   // Delete remaining `it_true` -> empties MIX (all_ok_ne=false, any_ok=false, all_ok_vac=true), still 0 full recomputes!
-  let _ = c2.delete_fact(
-    "BoolMigItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_true_id)),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolMigItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_true_id)),
+    )
   let mix_2 = c2
     .find_one(
       "BoolMigBucket",

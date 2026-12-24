@@ -1,0 +1,76 @@
+diff --git a/src/migration/keyset_batch.mbt b/src/migration/keyset_batch.mbt
+index a7e5c14..8825800 100644
+--- a/src/migration/keyset_batch.mbt
++++ b/src/migration/keyset_batch.mbt
+@@ -798,6 +798,11 @@ async fn run_batched_short_tx_phase2(
+         Some(h) => h.id()
+         None => default_handle_id_for_target(target)
+       }
++      if handle_opt is None {
++        println("S6Q1 NO_HANDLE keyset comp=" + item.computation_id + " ctx=" + item.data_context + " default_id=" + handle_id)
++      } else if handle_id != item.computation_id {
++        println("S6Q1 ID_DIFFERS keyset comp=" + item.computation_id + " handle_id=" + handle_id)
++      }
+       let schema_spec_opt = find_schema_computation_spec(
+         controller.schema,
+         target,
+diff --git a/src/migration/recompute_executor.mbt b/src/migration/recompute_executor.mbt
+index e907194..b4a02a4 100644
+--- a/src/migration/recompute_executor.mbt
++++ b/src/migration/recompute_executor.mbt
+@@ -2855,7 +2855,17 @@ async fn apply_migration_computation_output_in_tx(
+       for m in muts {
+         emitted_out.push(m)
+       }
+-    @runtime.ComputationOutput::RecordPatch(patch) =>
++    @runtime.ComputationOutput::RecordPatch(patch) => {
++      let s6_allowed : Array[String] = match target {
++        @runtime.ComputationTarget::Properties(properties~, ..) => properties
++        @runtime.ComputationTarget::Property(property~, ..) => [property]
++        _ => []
++      }
++      patch.each(fn(k, _v) {
++        if !s6_allowed.contains(k) {
++          println("S6Q1 PATCH_KEY_OUTSIDE_TARGET comp=" + comp_id + " target=" + target.source_key() + " key=" + k)
++        }
++      })
+       match (target, host_id) {
+         (
+           @runtime.ComputationTarget::Properties(record~, ..)
+@@ -2887,6 +2897,7 @@ async fn apply_migration_computation_output_in_tx(
+           }
+         _ => ()
+       }
++    }
+     @runtime.ComputationOutput::Value(new_val) =>
+       write_migration_scalar_value_in_tx(
+         storage, tx, target, host_id, new_val, emitted_out,
+@@ -3697,6 +3708,11 @@ async fn run_migration_recomputations_in_tx(
+       Some(h) => h.id()
+       None => default_handle_id_for_target(target)
+     }
++    if handle_opt is None {
++      println("S6Q1 NO_HANDLE exec comp=" + item.computation_id + " ctx=" + item.data_context + " default_id=" + handle_id)
++    } else if handle_id != item.computation_id {
++      println("S6Q1 ID_DIFFERS exec comp=" + item.computation_id + " handle_id=" + handle_id)
++    }
+     let schema_spec_opt = find_schema_computation_spec(
+       controller.schema,
+       target,
+diff --git a/src/migration/state_machine_migration.mbt b/src/migration/state_machine_migration.mbt
+index a6822bb..af9e297 100644
+--- a/src/migration/state_machine_migration.mbt
++++ b/src/migration/state_machine_migration.mbt
+@@ -442,6 +442,12 @@ async fn apply_rsm_state_graph_mapping_in_tx(
+     entity=host_record,
+     property=state_prop,
+   )
++  let s6_in_target = match target {
++    @runtime.ComputationTarget::Properties(properties~, ..) => properties.contains(state_prop)
++    @runtime.ComputationTarget::Property(property~, ..) => property == state_prop
++    _ => false
++  }
++  println("S6Q1 RSM_REMAP target=" + target.source_key() + " state_property=" + state_prop + " in_target=" + s6_in_target.to_string() + " align_output=" + align_output.to_string())
+   let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+   let mut remapped_count : Int32 = 0
+   let mut last_id : String? = None

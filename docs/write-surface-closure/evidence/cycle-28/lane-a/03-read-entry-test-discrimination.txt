@@ -1,0 +1,16 @@
+# Self-check of the two new read-entry tests (native) on a23bfa2 (working-tree src equals a23bfa2). Each mutant is applied to src/storage/blob_store.mbt, tests run, file restored.
+## M1: read entry returns the payload one byte short
+[fluxionlab/axiom] test storage/external_blob_read_test.mbt:175 ("ERStorage::read_external_blob reads kernel-offloaded payloads by descriptor with typed errors (SQLite + PostgreSQL)") failed: src/storage/external_blob_read_test.mbt:116:5-116:30@fluxionlab/axio
+Total tests: 1, passed: 0, failed: 1.
+[fluxionlab/axiom] test runtime/external_blob_read_test.mbt:151 ("Controller::read_external_blob reads kernel-offloaded payloads by descriptor (SQLite + PostgreSQL)") failed: src/runtime/external_blob_read_test.mbt:124:3-124:57@fluxionlab/axiom FAILED: `Some("
+Total tests: 1, passed: 0, failed: 1.
+## M2: read entry binds a store when none is bound
+[fluxionlab/axiom] test storage/external_blob_read_test.mbt:175 ("ERStorage::read_external_blob reads kernel-offloaded payloads by descriptor with typed errors (SQLite + PostgreSQL)") failed: src/storage/external_blob_read_test.mbt:155:3-155:63@fluxionlab/axio
+Total tests: 1, passed: 0, failed: 1.
+## M3: a store error is reported as NotFound
+[fluxionlab/axiom] test storage/external_blob_read_test.mbt:175 ("ERStorage::read_external_blob reads kernel-offloaded payloads by descriptor with typed errors (SQLite + PostgreSQL)") failed: src/storage/external_blob_read_test.mbt:165:7-165:41@fluxionlab/axio
+Total tests: 1, passed: 0, failed: 1.
+## restored: git diff a23bfa2 -- src is 0 lines
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+## the assertion lines named above (a23bfa2)

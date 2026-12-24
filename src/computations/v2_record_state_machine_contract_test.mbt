@@ -210,7 +210,9 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
     ctrl.register_action("finish_legacy", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let j1 = ctrl.create_fact("FactoryJob", Map([]))
+    let j1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("FactoryJob", Map([]))
     let jid = j1.id().unwrap()
     let j1_init = ctrl
       .find_one(
@@ -221,10 +223,12 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
     assert_eq(j1_init.get("status"), Some(@driver.SqlValue::Text("pending")))
     assert_eq(j1_init.get("version"), Some(@driver.SqlValue::Int(0L)))
 
-    let t1 = ctrl.create_fact(
-      "SinglePropTicket",
-      Map([("fence", @driver.SqlValue::Int(7L))]),
-    )
+    let t1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SinglePropTicket",
+        Map([("fence", @driver.SqlValue::Int(7L))]),
+      )
     let tid = t1.id().unwrap()
     let t1_init = ctrl
       .find_one(
@@ -235,7 +239,9 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
     assert_eq(t1_init.get("phase"), Some(@driver.SqlValue::Text("open")))
     assert_eq(t1_init.get("fence"), Some(@driver.SqlValue::Int(7L)))
 
-    let l1 = ctrl.create_fact("LegacyOrder", Map([]))
+    let l1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("LegacyOrder", Map([]))
     let lid = l1.id().unwrap()
     let l1_init = ctrl
       .find_one(
@@ -535,16 +541,18 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
     ctrl.register_action("settle_ledger", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let j = ctrl.create_fact(
-      "LedgerJob",
-      Map([
-        ("balance", rsm_dec_sql("100000000000.123456")),
-        ("fee_unit", rsm_dec_sql("0.000001")),
-        ("raw_delta", @driver.SqlValue::Int(-13L)),
-        ("base_tag", @driver.SqlValue::Text("gold")),
-        ("flag_a", @driver.SqlValue::Bool(true)),
-      ]),
-    )
+    let j = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LedgerJob",
+        Map([
+          ("balance", rsm_dec_sql("100000000000.123456")),
+          ("fee_unit", rsm_dec_sql("0.000001")),
+          ("raw_delta", @driver.SqlValue::Int(-13L)),
+          ("base_tag", @driver.SqlValue::Text("gold")),
+          ("flag_a", @driver.SqlValue::Bool(true)),
+        ]),
+      )
     let jid = j.id().unwrap()
 
     clock.advance(55L)
@@ -649,20 +657,24 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
     let ctrl2 = @runtime.Controller::new(schema2, drv)
     @computations.register_builtin_computations_on_controller(ctrl2)
     ctrl2.setup()
-    let dj = ctrl2.create_fact("DomJob", Map([]))
+    let dj = ctrl2
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("DomJob", Map([]))
     let djid = dj.id().unwrap()
-    let _ = ctrl2.create_fact(
-      "SettlementEvent",
-      Map([
-        ("job_id", @driver.SqlValue::Text(djid)),
-        (
-          "outcome",
-          @driver.SqlValue::Text(
-            "{\"media\":{\"url\":\"https://s3.test/f.png\"}}",
+    let _ = ctrl2
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SettlementEvent",
+        Map([
+          ("job_id", @driver.SqlValue::Text(djid)),
+          (
+            "outcome",
+            @driver.SqlValue::Text(
+              "{\"media\":{\"url\":\"https://s3.test/f.png\"}}",
+            ),
           ),
-        ),
-      ]),
-    )
+        ]),
+      )
     let dj_after = ctrl2
       .find_one(
         "DomJob",
@@ -842,27 +854,33 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
     ctrl.register_action("try_write_fence", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let j1 = ctrl.create_fact(
-      "GuardJob",
-      Map([
-        ("attempt_fence", @driver.SqlValue::Int(3L)),
-        ("unowned_secret", @driver.SqlValue::Text("orig")),
-      ]),
-    )
-    let j2 = ctrl.create_fact(
-      "GuardJob",
-      Map([
-        ("attempt_fence", @driver.SqlValue::Int(3L)),
-        ("unowned_secret", @driver.SqlValue::Text("orig2")),
-      ]),
-    )
-    let j3 = ctrl.create_fact(
-      "GuardJob",
-      Map([
-        ("attempt_fence", @driver.SqlValue::Int(5L)),
-        ("unowned_secret", @driver.SqlValue::Text("untouched")),
-      ]),
-    )
+    let j1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "GuardJob",
+        Map([
+          ("attempt_fence", @driver.SqlValue::Int(3L)),
+          ("unowned_secret", @driver.SqlValue::Text("orig")),
+        ]),
+      )
+    let j2 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "GuardJob",
+        Map([
+          ("attempt_fence", @driver.SqlValue::Int(3L)),
+          ("unowned_secret", @driver.SqlValue::Text("orig2")),
+        ]),
+      )
+    let j3 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "GuardJob",
+        Map([
+          ("attempt_fence", @driver.SqlValue::Int(5L)),
+          ("unowned_secret", @driver.SqlValue::Text("untouched")),
+        ]),
+      )
     let id1 = j1.id().unwrap()
     let id2 = j2.id().unwrap()
     let id3 = j3.id().unwrap()
@@ -1156,15 +1174,13 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
     ctrl.register_action("unrelated_ping", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let sj = ctrl.create_fact(
-      "StrictJob",
-      Map([("fence", @driver.SqlValue::Int(10L))]),
-    )
+    let sj = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("StrictJob", Map([("fence", @driver.SqlValue::Int(10L))]))
     let sjid = sj.id().unwrap()
-    let ij = ctrl.create_fact(
-      "StaleJob",
-      Map([("fence", @driver.SqlValue::Int(10L))]),
-    )
+    let ij = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("StaleJob", Map([("fence", @driver.SqlValue::Int(10L))]))
     let ijid = ij.id().unwrap()
 
     // 1. Unmatched interaction MUST Skip cleanly (no error even under FailWithConflict)
@@ -1200,7 +1216,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(state_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip (no error, state unchanged)
     let _ = ctrl.dispatch(
@@ -1249,7 +1268,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(ver_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip
     let _ = ctrl.dispatch(
@@ -1298,7 +1320,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(fence_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip
     let _ = ctrl.dispatch(
@@ -1488,23 +1513,30 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
     ctrl.register_action("complete_assignment", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let w = ctrl.create_fact(
-      "RelWorker",
-      Map([("name", @driver.SqlValue::Text("alice"))]),
-    )
-    let t = ctrl.create_fact(
-      "RelTask",
-      Map([("title", @driver.SqlValue::Text("render"))]),
-    )
-    let link = ctrl.create_relation(
-      "TaskAssignment",
-      w.id().unwrap(),
-      t.id().unwrap(),
-      properties=Map([("fence", @driver.SqlValue::Int(4L))]),
-    )
+    let w = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RelWorker",
+        Map([("name", @driver.SqlValue::Text("alice"))]),
+      )
+    let t = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RelTask",
+        Map([("title", @driver.SqlValue::Text("render"))]),
+      )
+    let link = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "TaskAssignment",
+        w.id().unwrap(),
+        t.id().unwrap(),
+        properties=Map([("fence", @driver.SqlValue::Int(4L))]),
+      )
     let lid = link.id().unwrap()
 
-    let init_link = ctrl.storage
+    let init_link = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv, "TaskAssignment", lid)
       .unwrap()
     assert_eq(init_link.get("status"), Some(@driver.SqlValue::Text("assigned")))
@@ -1589,7 +1621,8 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
         ]),
       ),
     )
-    let done_link = ctrl.storage
+    let done_link = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv, "TaskAssignment", lid)
       .unwrap()
     assert_eq(
@@ -1852,19 +1885,20 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
     ctrl.register_action("ping_health", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
-    let t = ctrl.create_fact(
-      "SpyTenant",
-      Map([("code", @driver.SqlValue::Text("T1"))]),
-    )
+    let t = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("SpyTenant", Map([("code", @driver.SqlValue::Text("T1"))]))
     let tid = t.id().unwrap()
-    let j = ctrl.create_fact(
-      "MediaJob",
-      Map([
-        ("tenant_code", @driver.SqlValue::Text("T1")),
-        ("note", @driver.SqlValue::Text("initial")),
-        ("attempt_fence", @driver.SqlValue::Int(2L)),
-      ]),
-    )
+    let j = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaJob",
+        Map([
+          ("tenant_code", @driver.SqlValue::Text("T1")),
+          ("note", @driver.SqlValue::Text("initial")),
+          ("attempt_fence", @driver.SqlValue::Int(2L)),
+        ]),
+      )
     let jid = j.id().unwrap()
 
     // Reset spy & observer before the 5-column atomic transition
@@ -1935,11 +1969,13 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
     assert_eq(spy.count_updates_on("MediaJob"), 0)
 
     spy.reset()
-    let _ = ctrl.update_fact(
-      "MediaJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
-      Map([("note", @driver.SqlValue::Text("edited-note"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "MediaJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
+        Map([("note", @driver.SqlValue::Text("edited-note"))]),
+      )
     assert_eq(rsm_trace.incremental_count(), 0)
     assert_eq(rsm_trace.skip_count(), 0)
     // Only the direct fact update ran; RSM issued 0 extra updates on MediaJob
@@ -2199,10 +2235,9 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     let ids : Array[String] = []
     let refs : Array[RefJobState] = []
     for i = 0; i < 3; i = i + 1 {
-      let rec = ctrl.create_fact(
-        "OracleJob",
-        Map([("fence", @driver.SqlValue::Int(1L))]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
       ids.push(rec.id().unwrap())
       refs.push({
         status: "pending",
@@ -2242,11 +2277,13 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
       let ref_st = refs[idx]
       if bump_fence {
         ref_st.fence = ref_st.fence + 1L
-        let _ = ctrl.update_fact(
-          "OracleJob",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
-          Map([("fence", @driver.SqlValue::Int(ref_st.fence))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OracleJob",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
+            Map([("fence", @driver.SqlValue::Int(ref_st.fence))]),
+          )
       }
       let exp_ver = ref_st.version + ver_off
       let exp_fence = ref_st.fence + fence_off
@@ -2308,10 +2345,9 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     // === 3-Fault Bad-Truth Injection Self-Check (must all go RED, then restored GREEN) ===
     // Fault 1: skipping version/fence CAS accepts a stale-version write -> BOTH outcome oracle
     //          AND DB-row reconciliation MUST reject the stale write (RED)!
-    let bad_cas_target = ctrl.create_fact(
-      "OracleJob",
-      Map([("fence", @driver.SqlValue::Int(1L))]),
-    )
+    let bad_cas_target = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
     let bad_cas_id = bad_cas_target.id().unwrap()
     let true_st : RefJobState = {
       status: "pending",
@@ -2351,18 +2387,21 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
       RefOutcome::Conflict(@runtime.ConcurrencyConflictKind::VersionConflict),
     )
     // Inject the bad stale write directly into DB and confirm oracle DB check rejects it (RED)
-    let _ = @driver.with_transaction(drv, async fn(tx) {
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl.storage.update_in_tx(
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_cas_id)),
-        Map([
-          ("status", @driver.SqlValue::Text("running")),
-          ("version", @driver.SqlValue::Int(1L)),
-        ]),
-        evs,
-      )
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_cas_id)),
+          Map([
+            ("status", @driver.SqlValue::Text("running")),
+            ("version", @driver.SqlValue::Int(1L)),
+          ]),
+          evs,
+        )
     })
     let corrupted_row = ctrl
       .find_one(
@@ -2374,22 +2413,24 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
 
     // Fault 2: splitting multi-column patch into 2 sequential UPDATEs -> spy detects 2 UPDATEs,
     //          2 events, AND intermediate Torn Row (`status == running` while `version == 0`)!
-    let torn_target = ctrl.create_fact(
-      "OracleJob",
-      Map([("fence", @driver.SqlValue::Int(1L))]),
-    )
+    let torn_target = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
     let torn_id = torn_target.id().unwrap()
     spy.reset()
     let torn_events : Array[@storage.RecordMutationEvent] = []
     let mut saw_torn_row = false
-    let _ = @driver.with_transaction(drv, async fn(tx) {
-      let _ = ctrl.storage.update_in_tx(
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
-        Map([("status", @driver.SqlValue::Text("running"))]),
-        torn_events,
-      )
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
+          Map([("status", @driver.SqlValue::Text("running"))]),
+          torn_events,
+        )
       match torn_events[0].record {
         Some(mid) =>
           if mid.get("status") == Some(@driver.SqlValue::Text("running")) &&
@@ -2398,13 +2439,16 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
           }
         None => ()
       }
-      let _ = ctrl.storage.update_in_tx(
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
-        Map([("version", @driver.SqlValue::Int(1L))]),
-        torn_events,
-      )
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
+          Map([("version", @driver.SqlValue::Int(1L))]),
+          torn_events,
+        )
     })
     // Bad-truth check: spy, single-event, and zero-Torn-Row invariants MUST reject (RED)!
     assert_true(saw_torn_row)
@@ -2576,48 +2620,58 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
     )
     ctrl.setup()
 
-    let t = ctrl.create_fact(
-      "PricingTier",
-      Map([("multiplier", rsm_dec_sql("1.250000"))]),
-    )
-    let inv = ctrl.create_fact(
-      "DomInvoice",
-      Map([
-        ("tier_id", @driver.SqlValue::Text(t.id().unwrap())),
-        ("base_amount", rsm_dec_sql("200.000000")),
-      ]),
-    )
+    let t = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PricingTier",
+        Map([("multiplier", rsm_dec_sql("1.250000"))]),
+      )
+    let inv = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "DomInvoice",
+        Map([
+          ("tier_id", @driver.SqlValue::Text(t.id().unwrap())),
+          ("base_amount", rsm_dec_sql("200.000000")),
+        ]),
+      )
     let inv_id = inv.id().unwrap()
-    let pay = ctrl.create_fact(
-      "DomPayment",
-      Map([
-        ("invoice_id", @driver.SqlValue::Text(inv_id)),
-        ("confirmed", @driver.SqlValue::Bool(false)),
-        ("memo", @driver.SqlValue::Text("m0")),
-      ]),
-    )
+    let pay = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "DomPayment",
+        Map([
+          ("invoice_id", @driver.SqlValue::Text(inv_id)),
+          ("confirmed", @driver.SqlValue::Bool(false)),
+          ("memo", @driver.SqlValue::Text("m0")),
+        ]),
+      )
     let pay_id = pay.id().unwrap()
 
     // 1. Unwatched column `memo` update -> 4D router prunes with 0 RSM executions & 0 DomInvoice SQL
     let rsm_trace = tracer.get("rsm_dom_invoice").unwrap()
     rsm_trace.reset()
     spy.reset()
-    let _ = ctrl.update_fact(
-      "DomPayment",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
-      Map([("memo", @driver.SqlValue::Text("m1"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "DomPayment",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
+        Map([("memo", @driver.SqlValue::Text("m1"))]),
+      )
     assert_eq(rsm_trace.incremental_count(), 0)
     assert_eq(rsm_trace.skip_count(), 0)
     assert_eq(spy.count_updates_on("DomInvoice"), 0)
 
     // 2. Watched column `confirmed` updated to `false` (trigger_match miss) -> unmatched trigger Skip (NO error!)
     spy.reset()
-    let _ = ctrl.update_fact(
-      "DomPayment",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
-      Map([("confirmed", @driver.SqlValue::Bool(false))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "DomPayment",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
+        Map([("confirmed", @driver.SqlValue::Bool(false))]),
+      )
     assert_eq(spy.count_updates_on("DomInvoice"), 0)
     assert_eq(
       ctrl
@@ -2633,11 +2687,13 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
     // 3. Watched column `confirmed` updated to `true` -> `open -> paid`,
     //    `final_amount = 200.000000 * 1.250000 = 250.000000` (reading upstream Lookup `tier_mult`!)
     spy.reset()
-    let _ = ctrl.update_fact(
-      "DomPayment",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
-      Map([("confirmed", @driver.SqlValue::Bool(true))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "DomPayment",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
+        Map([("confirmed", @driver.SqlValue::Bool(true))]),
+      )
     assert_eq(spy.count_updates_on("DomInvoice"), 1)
     let inv_paid = ctrl
       .find_one(
@@ -2651,10 +2707,12 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
 
     // 4. Delete DomPayment -> `old_record.invoice_id` triggers `paid -> voided`, `final_amount = 0.000000`
     spy.reset()
-    let _ = ctrl.delete_fact(
-      "DomPayment",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact(
+        "DomPayment",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pay_id)),
+      )
     assert_eq(spy.count_updates_on("DomInvoice"), 1)
     let inv_void = ctrl
       .find_one(

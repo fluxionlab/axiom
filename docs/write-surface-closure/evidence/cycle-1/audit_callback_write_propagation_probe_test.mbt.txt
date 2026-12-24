@@ -1,0 +1,247 @@
+// Probe: rows inserted by a transactional audit callback through
+// `TransactionalAuditContext::create_fact` / `create_facts_batch`.
+// Write-surface closure task, candidate H-4, cells
+// {create_fact, create_facts_batch} x {SQLite, PostgreSQL}.
+//
+// Minimal schema: an audited interaction `PlaceOrder` (persistence
+// `TransactionalAudit`) whose handler inserts a `TapOrder`; an entity
+// `TapAuditRow`; and a `Count` binding over `TapAuditRow` into the global
+// `tap_audit_row_count`. A registered audit callback inserts `TapAuditRow` rows.
+//
+// Contract asserted: a fact row committed by the transaction drives the
+// computations whose source is that entity (one-way flow Interaction -> Event ->
+// Computation -> Data), so after commit the declared count equals the number of
+// stored rows; and the dispatch result reports the committed mutations.
+//
+// Control: the same entity written by an interaction handler moves the count and
+// appears in `DispatchResult.mutations`.
+//
+// Data enters only through interaction dispatch and the audit callback under test;
+// no direct write entry is used.
+
+///|
+fn tap_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "tap_mod",
+      entities=[
+        @core.Entity::new("TapOrder", properties=[
+          @core.Property::string("code"),
+        ]),
+        @core.Entity::new("TapAuditRow", properties=[
+          @core.Property::string("note"),
+        ]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("tap_audit_row_count", @core.ScalarType::Int),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="PlaceOrder",
+          action=@core.Action::new("PlaceOrder", kind=@core.ActionKind::Create),
+          data=Some(@core.Data::new("TapOrder")),
+          persistence=@core.EventPersistence::TransactionalAudit(
+            capture_result_ids=false,
+            retention_ttl_ms=None,
+          ),
+        ),
+        @core.Interaction::public(
+          name="WriteAuditRowInHandler",
+          action=@core.Action::new(
+            "WriteAuditRowInHandler",
+            kind=@core.ActionKind::Create,
+          ),
+          data=Some(@core.Data::new("TapAuditRow")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("tap_audit_row_count"),
+          target=@core.BindingTarget::Global("tap_audit_row_count"),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="TapAuditRow"),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+priv enum TapCallbackWrite {
+  Single
+  Batch
+}
+
+///|
+async fn tap_controller(
+  drv : &@driver.DatabaseDriver,
+  write : TapCallbackWrite,
+) -> @runtime.Controller {
+  let schema = tap_schema()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_action("PlaceOrder", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "TapOrder",
+      Map([("code", @driver.SqlValue::Text("o-1"))]),
+    )
+  })
+  ctrl.register_action("WriteAuditRowInHandler", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "TapAuditRow",
+      Map([("note", @driver.SqlValue::Text("from-handler"))]),
+    )
+  })
+  ctrl.register_transactional_audit_callback(
+    async fn(actx) {
+      match write {
+        Single => {
+          let _ = actx.create_fact(
+            "TapAuditRow",
+            Map([("note", @driver.SqlValue::Text("from-audit-callback"))]),
+          )
+        }
+        Batch => {
+          let _ = actx.create_facts_batch("TapAuditRow", [
+            Map([("note", @driver.SqlValue::Text("from-audit-callback-1"))]),
+            Map([("note", @driver.SqlValue::Text("from-audit-callback-2"))]),
+          ])
+        }
+      }
+    },
+    name="tap_audit_writer",
+  )
+  ctrl.setup()
+  ctrl
+}
+
+///|
+fn tap_audit_row_events(res : @runtime.DispatchResult) -> Int32 {
+  res.mutations.filter(fn(ev) { ev.record_name == "TapAuditRow" }).length()
+}
+
+///|
+async fn tap_state(ctrl : @runtime.Controller) -> (Int64, Int64?) {
+  let rows = ctrl.count("TapAuditRow")
+  let declared = match ctrl.get_global_value("tap_audit_row_count") {
+    Some(@driver.SqlValue::Int(n)) => Some(n)
+    Some(_) | None => None
+  }
+  (rows, declared)
+}
+
+///|
+fn tap_render(
+  label : String,
+  state : (Int64, Int64?),
+  events : Int32,
+) -> String {
+  label +
+  ": rows=" +
+  state.0.to_string() +
+  ", tap_audit_row_count=" +
+  @debug.to_string(state.1) +
+  ", TapAuditRow events in DispatchResult.mutations=" +
+  events.to_string()
+}
+
+///|
+async fn tap_run(
+  drv : &@driver.DatabaseDriver,
+  write : TapCallbackWrite,
+) -> Unit {
+  let cell = (match write {
+      Single => "[create_fact, "
+      Batch => "[create_facts_batch, "
+    }) +
+    (match drv.dialect() {
+      @driver.Dialect::Sqlite => "SQLite] "
+      @driver.Dialect::Postgres => "PostgreSQL] "
+    })
+  let ctrl = tap_controller(drv, write)
+  // Control: a handler write of the same entity drives the count and is reported.
+  let control_res = ctrl.dispatch(
+    "WriteAuditRowInHandler",
+    @runtime.InteractionContext::new(),
+  )
+  let control_state = tap_state(ctrl)
+  let control_events = tap_audit_row_events(control_res)
+  println(
+    cell + tap_render("control handler write", control_state, control_events),
+  )
+  // Probe: the audit callback inserts rows of the same entity.
+  let probe_res = ctrl.dispatch(
+    "PlaceOrder",
+    @runtime.InteractionContext::new(),
+  )
+  let probe_state = tap_state(ctrl)
+  let probe_events = tap_audit_row_events(probe_res)
+  println(
+    cell + tap_render("probe audit callback write", probe_state, probe_events),
+  )
+  // Follow-up: one more handler write, to see whether the count catches up.
+  let after_res = ctrl.dispatch(
+    "WriteAuditRowInHandler",
+    @runtime.InteractionContext::new(),
+  )
+  let after_state = tap_state(ctrl)
+  println(
+    cell +
+    tap_render(
+      "after a later handler write",
+      after_state,
+      tap_audit_row_events(after_res),
+    ),
+  )
+  // Fixture checks: the control must hold, or the probe is not a conclusion.
+  assert_eq(control_state, (1L, Some(1L)))
+  assert_eq(control_events, 1)
+  let expected_new_rows = match write {
+    Single => 1
+    Batch => 2
+  }
+  assert_eq(probe_state.0, 1L + expected_new_rows.to_int64())
+  // Target assertions, collected so that one run shows every violation.
+  let violations : Array[String] = []
+  if probe_state.1 != Some(probe_state.0) {
+    violations.push("declared count does not match stored rows after commit")
+  }
+  if probe_events != expected_new_rows {
+    violations.push("DispatchResult.mutations omits the committed audit rows")
+  }
+  assert_eq(violations, [])
+}
+
+///|
+async test "rows inserted by a transactional audit callback drive dependent computations: create_fact (SQLite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  tap_run(drv, TapCallbackWrite::Single)
+  drv.close()
+}
+
+///|
+async test "rows inserted by a transactional audit callback drive dependent computations: create_fact (PostgreSQL)" {
+  @driver.with_isolated_pg_db("tap_single", max_connections=6, async fn(pg) {
+    let drv : &@driver.DatabaseDriver = pg
+    tap_run(drv, TapCallbackWrite::Single)
+  })
+}
+
+///|
+async test "rows inserted by a transactional audit callback drive dependent computations: create_facts_batch (SQLite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  tap_run(drv, TapCallbackWrite::Batch)
+  drv.close()
+}
+
+///|
+async test "rows inserted by a transactional audit callback drive dependent computations: create_facts_batch (PostgreSQL)" {
+  @driver.with_isolated_pg_db("tap_batch", max_connections=6, async fn(pg) {
+    let drv : &@driver.DatabaseDriver = pg
+    tap_run(drv, TapCallbackWrite::Batch)
+  })
+}

@@ -1,0 +1,263 @@
+// The acceptor's probes of the re-acceptance, cycle 54, lane A. Put in src/ next to returned_output_changed_later_test.mbt,
+// whose driver (RclDriver: a change made right before the next statement of a transaction) and rcl_on_both they use.
+// Each prints ZR lines; nothing is asserted.
+
+///|
+fn zr_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new("zr",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("vault"), @core.Property::string("note", nullable=true)]),
+        @core.Entity::new("Vault", properties=[@core.Property::string("code"), @core.Property::string("token", sensitivity=@core.FieldSensitivity::Secret)]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("Hv"), source="Host", source_property="vaults", target="Vault", target_property="hosts", cardinality=ManyToMany),
+      ],
+      interactions=[
+        @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), idempotency=Some(@core.IdempotencySpec::new("key"))),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zr_lookup(target : String) -> @storage.EquiJoinLookupSpec {
+  @storage.EquiJoinLookupSpec::new(alias_name="v", target_entity=target, join_pairs=[@core.KeyEquiJoinPair::new(host_property="vault", source_property="id")])
+}
+
+///|
+/// The secret an action or an after_dispatch handler reads with hydrate_lookups, and what is stored when the handler returns it.
+async test "zr lookups" {
+  for place in ["action", "after_dispatch"] {
+    for how in ["find", "hydrate", "hydrate cleared", "hydrate replaced", "hydrate pushed", "hydrate cleared at once", "hydrate replaced at once"] {
+      let got = rcl_on_both("zr_l", async fn(inner) {
+        let later : RclLater = { change: None }
+        let driver : RclDriver = { inner, later }
+        let schema = zr_schema()
+        let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+        ctrl.setup()
+        let tw = ctrl.test_writer(@test_support.TestCap::mint())
+        let _ = tw.create_fact("Vault", Map([("id", rcl_text("v1")), ("code", rcl_text("c1")), ("token", rcl_text("TOKEN-1"))]))
+        let _ = tw.create_fact("Host", Map([("id", rcl_text("h1")), ("vault", rcl_text("v1"))]))
+        let read : Ref[String] = { val: "-" }
+        let token = fn(rows : Array[@storage.Record]) -> String {
+          match rows[0].relations.get("v") {
+            Some(One(Some(rr))) => rr.fields.get("token").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+            _ => "no row"
+          }
+        }
+        let lookups = [zr_lookup("Vault")]
+        let arm = fn() {
+          match how {
+            "hydrate cleared at once" => lookups.clear()
+            "hydrate replaced at once" => lookups[0] = zr_lookup("Host")
+            "hydrate cleared" => later.change = Some(() => lookups.clear())
+            "hydrate replaced" => later.change = Some(() => lookups[0] = zr_lookup("Host"))
+            "hydrate pushed" => later.change = Some(() => lookups.push(zr_lookup("Host")))
+            _ => ()
+          }
+        }
+        ctrl.register_action("Act", async fn(w, _c) {
+          if place == "action" {
+            if how == "find" {
+              read.val = w.find_records("Vault")[0].get("token").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+            } else {
+              let hosts = w.find_records("Host")
+              arm()
+              read.val = token(w.hydrate_lookups(hosts, lookups))
+            }
+          }
+        })
+        ctrl.register_after_dispatch("Act", async fn(c) {
+          if place != "action" {
+            if how == "find" {
+              read.val = c.find_records("Vault")[0].get("token").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+            } else {
+              let hosts = c.find_records("Host")
+              arm()
+              read.val = token(c.hydrate_lookups(hosts, lookups))
+            }
+          }
+          Map([("echo", Json::string("read " + read.val))])
+        })
+        let out = ctrl.dispatch("Act", @runtime.InteractionContext::new(payload=Map([("key", rcl_text("k"))])))
+        let kept = inner.query("SELECT \"context_json\" FROM \"" + @storage.dispatch_idempotency_table_name + "\"", [])
+          .map(r => r.get("context_json").bind(@driver.SqlValue::as_text).unwrap_or("-")).join(" ")
+        (if later.change is None { "" } else { "NOT CHANGED " }) + "handler read " + read.val + ", returned " + Json::object(out.after_dispatch_context).stringify() + ", stored " + kep
+      })
+      println("ZR lookups | \{place} | \{how} | " + got)
+    }
+  }
+}
+
+///|
+/// Every place of a condition that holds an array, at any depth, for the two write methods of an action that take one.
+async test "zr conditions" {
+  for how in ["not in", "not(in)", "or(and)", "exists filter", "exists pairs", "not exists pairs", "relation", "link relation"] {
+    for changed in [false, true] {
+      for write in ["update", "delete"] {
+        let got = rcl_on_both("zr_c", async fn(inner) {
+          let later : RclLater = { change: None }
+          let driver : RclDriver = { inner, later }
+          let schema = za_schema()
+          let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+          @async_computations.OutboxEngine::new(schema).attach(ctrl)
+          ctrl.setup()
+          let tw = ctrl.test_writer(@test_support.TestCap::mint())
+          for p in ["a", "b"] {
+            let _ = tw.create_fact("Src", Map([("id", rcl_text(p)), ("peer", rcl_text(p))]))
+            let _ = tw.create_fact("Peer", Map([("id", rcl_text(p)), ("label", rcl_text(if p == "a" { "a" } else { "none" }))]))
+            let _ = tw.create_relation("Lk", p, p, properties=Map([("code", rcl_text(p))]))
+          }
+          let values = match how { "not in" | "not(in)" => [rcl_text("b")] ; _ => [rcl_text("a")] }
+          let pairs = [@core.KeyEquiJoinPair::new(host_property="peer", source_property="label")]
+          let cond : @storage.MatchExp = match how {
+            "not in" => NotIn("peer", values)
+            "not(in)" => Not(In("peer", values))
+            "or(and)" => Or(Eq("peer", rcl_text("zz")), And(All, In("peer", values)))
+            "exists filter" => Exists(target_entity="Peer", join_pairs=[@core.KeyEquiJoinPair::new(host_property="id", source_property="id")], filter=In("label", values))
+            "exists pairs" => Exists(target_entity="Peer", join_pairs=pairs, filter=All)
+            "not exists pairs" => Not(NotExists(target_entity="Peer", join_pairs=pairs, filter=All))
+            "relation" => RelationMatch("peers", In("label", values))
+            _ => RelationLinkMatch("peers", In("code", values), All)
+          }
+          ctrl.register_action("Act", async fn(w, _c) {
+            if changed {
+              later.change = Some(() => {
+                values[0] = rcl_text(match how { "not in" | "not(in)" => "a" ; "exists filter" | "relation" => "none" ; _ => "b" })
+                pairs[0] = @core.KeyEquiJoinPair::new(host_property="id", source_property="id")
+              })
+            }
+            if write == "update" { ignore(w.update_fact("Src", cond, Map([("peer", rcl_text("w"))]))) } else { ignore(w.delete_fact("Src", cond)) }
+          })
+          let refused = try { let _ = ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u"), payload=Map([("key", rcl_text("k"))]))); "" } catch { e => "ERR " + @debug.to_string(e) + " " }
+          (if later.change is None { "" } else { "NOT CHANGED " }) + refused + za_left(ctrl)
+        })
+        println("ZR condition | \{how} | \{write} | changed=\{changed} | " + got)
+      }
+    }
+  }
+}
+
+///|
+/// As RclDriver, and fires before every statement, and before a transaction begins, whichever comes first.
+priv struct ZrDriver {
+  inner : &@driver.DatabaseDriver
+  later : RclLater
+}
+
+///|
+fn ZrDriver::fire(self : ZrDriver) -> Unit {
+  if self.later.change is Some(change) { self.later.change = None; change() }
+}
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn dialect(self) { self.inner.dialect() }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn capabilities(self) { self.inner.capabilities() }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn query(self, sql, params) { self.fire(); self.inner.query(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn execute(self, sql, params) { self.fire(); self.inner.execute(sql, params) }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn begin_transaction(self, isolation) {
+  self.fire()
+  let tx : RclTx = { inner: self.inner.begin_transaction(isolation), later: self.later }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn commit(self, tx) { self.inner.commit(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn rollback(self, tx) { self.inner.rollback(tx) }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn close(self) { self.inner.close() }
+
+///|
+impl @driver.DatabaseDriver for ZrDriver with fn try_acquire_advisory_lock(self, key) { self.inner.try_acquire_advisory_lock(key) }
+
+///|
+async test "zr controller lookups" {
+  for how in ["none", "cleared"] {
+    let got = rcl_on_both("zr_k", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : ZrDriver = { inner, later }
+      let schema = zr_schema()
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let _ = tw.create_fact("Vault", Map([("id", rcl_text("v1")), ("code", rcl_text("c1")), ("token", rcl_text("TOKEN-1"))]))
+      let _ = tw.create_fact("Host", Map([("id", rcl_text("h1")), ("vault", rcl_text("v1"))]))
+      let hosts = ctrl.find_records("Host")
+      let lookups = [zr_lookup("Vault")]
+      if how != "none" { later.change = Some(() => lookups.clear()) }
+      match ctrl.hydrate_lookups(hosts, lookups)[0].relations.get("v") {
+        Some(One(Some(rr))) => "code " + rr.fields.get("code").bind(@driver.SqlValue::as_text).unwrap_or("-") + ", token " + rr.fields.get("token").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+        _ => "no row"
+      }
+    })
+    println("ZR controller lookups | \{how} | " + got)
+  }
+}
+
+///|
+/// The order of a Get query, changed before the transaction it asks for begins (PostgreSQL, iterative_scan).
+async test "zr query options" {
+  for how in ["public", "secret at once", "secret later"] {
+    let got = @driver.with_isolated_pg_db("zr_q", async fn(pg) {
+      let inner : &@driver.DatabaseDriver = pg
+      let _ = inner.execute("CREATE EXTENSION IF NOT EXISTS vector", [])
+      let later : RclLater = { change: None }
+      let driver : ZrDriver = { inner, later }
+      let vec3 = @core.CustomPropertyTypeDesc::new("zr_vec3", sqlite_type="TEXT", postgres_type="vector(3)")
+      let schema = @core.Schema::new(
+        entities=[@core.Entity::new("Doc", properties=[@core.Property::custom("open", vec3, nullable=true), @core.Property::custom("hidden", vec3, nullable=true, sensitivity=@core.FieldSensitivity::Secret)])],
+        interactions=[@core.Interaction::new(name="List", action=@core.Action::new("List", kind=Get), data=Some(@core.Data::new("Doc")), visibility=Public)],
+        custom_property_types=[vec3])
+      let ctrl = @runtime.Controller::new(schema, driver)
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Doc", Map([("id", rcl_text("d")), ("open", rcl_text("[1,0,0]")), ("hidden", rcl_text("[0,1,0]"))]))
+      let order = [@storage.OrderBy::distance(if how == "secret at once" { "hidden" } else { "open" }, [1.0, 0.0, 0.0])]
+      if how == "secret later" { later.change = Some(() => order[0] = @storage.OrderBy::distance("hidden", [1.0, 0.0, 0.0])) }
+      try {
+        let out = ctrl.dispatch("List", @runtime.InteractionContext::new(user_id=Some("u")), options=@runtime.DispatchOptions::new(
+          query=Some(@runtime.GetQueryOptions::new(modifier=Some(@storage.Modifier::new(order_by=order)), include_distance_as=Some("dist"), iterative_scan=Some(RelaxedOrder)))))
+        out.data.map(r => @debug.to_string(r.get("dist"))).join(" ")
+      } catch { e => { let s = @debug.to_string(e); if s.contains("AdmissionDenied") { "refused" } else { "ERR " + s } } }
+    })
+    println("ZR query options | \{how} | " + got)
+  }
+}
+
+///|
+/// A secret read as an aggregate by an action, without any later change. Not a matter of values handed over; for comparison.
+async test "zr aggregate" {
+  let got = rcl_on_both("zr_a", async fn(driver) {
+    let schema = zr_schema()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+    ctrl.setup()
+    let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Vault", Map([("id", rcl_text("v1")), ("code", rcl_text("c1")), ("token", rcl_text("TOKEN-1"))]))
+    let read : Ref[String] = { val: "-" }
+    ctrl.register_action("Act", async fn(w, _c) {
+      let rows = w.aggregate("Vault", @storage.AggregateRequest::new(metrics=[@storage.AggregateMetric::max("m", "token")]))
+      read.val = rows[0].metrics.get("m").bind(@driver.SqlValue::as_text).unwrap_or("absent")
+    })
+    ctrl.register_after_dispatch("Act", _c => Map([("echo", Json::string("read " + read.val))]))
+    let out = ctrl.dispatch("Act", @runtime.InteractionContext::new(payload=Map([("key", rcl_text("k"))]))) catch { e => return "ERR " + @debug.to_string(e) }
+    let kept = inner_kept(driver)
+    "handler read " + read.val + ", returned " + Json::object(out.after_dispatch_context).stringify() + ", stored " + kep
+  })
+  println("ZR aggregate | " + got)
+}
+
+///|
+async fn inner_kept(driver : &@driver.DatabaseDriver) -> String raise Error {
+  driver.query("SELECT \"context_json\" FROM \"" + @storage.dispatch_idempotency_table_name + "\"", [])
+  .map(r => r.get("context_json").bind(@driver.SqlValue::as_text).unwrap_or("-")).join(" ")
+}

@@ -1,0 +1,87 @@
+# contract 1 A (5), the item landed at M-04 step (1), on f1e0dd4: evidence/cycle-35/outsider-m04.py from a copy whose scratch workspace path is replaced by this role's scratch subdirectory (only edit, diff below), and evidence/cycle-35/acceptor/outsider-own.py as committed (its workspace is an argument: <S>/c35-own-*); each compared with the cycle-35 output on 6d24f13 after replacing commit ids and workspace paths
+29c29
+< W = f'<scratchpad>/c35-worker/outsider/ws-{rev}-{target}'
+---
+> W = f'<scratchpad>/c36-worker/c35-outsider/ws-{rev}-{target}'
+## outsider-m04.py f1e0dd4 native
+[exit 0]
+=== S1-self-built-Scheduler-runs-own-handle (expect: rejected in attacker code) moon check exit=1; errors in attacker file 13, elsewhere 0 -> OK
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 25, elsewhere 0 -> OK
+=== S2-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 18, elsewhere 0 -> OK
+=== S3-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 6 failures 0
+## outsider-m04.py f1e0dd4 js
+[exit 0]
+=== S1-self-built-Scheduler-runs-own-handle (expect: rejected in attacker code) moon check exit=1; errors in attacker file 13, elsewhere 0 -> OK
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 25, elsewhere 0 -> OK
+=== S2-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 18, elsewhere 0 -> OK
+=== S3-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 6 failures 0
+## outsider-own.py f1e0dd4 native MODE=attack
+[exit 0]
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+## outsider-own.py f1e0dd4 native MODE=control
+[exit 0]
+=== sched-new-own-handle [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-new_with_schema [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+## outsider-own.py f1e0dd4 js MODE=attack
+[exit 0]
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+## outsider-own.py f1e0dd4 js MODE=control
+[exit 0]
+=== sched-new-own-handle [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-new_with_schema [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx [panic-cap control] (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+
+## comparison with the cycle-35 outputs on 6d24f13 (commit ids and workspace paths replaced)
+- outsider-m04.py native, js: whole output equal to the 6d24f13 sections of evidence/cycle-35/outsider-m04.txt (6 cases each, 0 failures).
+- outsider-own.py native attack (13 cases) and native control (12 cases): equal to the out-step-native-attack / out-step-native-control sections of evidence/cycle-35/acceptor/01-outsider-own.txt (header, case and error-code lines).
+- outsider-own.py js attack: the case lines (13) equal the out-step-js-attack section; that section records only the case lines, so the header and error-code lines are not compared.
+- outsider-own.py js control: 12 cases, all OK; the cycle-35 file has no js control section to compare with.

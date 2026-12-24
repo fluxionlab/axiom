@@ -1,0 +1,25 @@
+escape-proof: package src/migration, target js, pre-fix ref 04e0447 (04e0447), filter 'async task table between: migrating to a task table name longer than 63 bytes*'
+escape-proof: overlaid 29 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test migration/async_task_table_between_migration_wbtest.mbt:234 ("async task table between: migrating to a task table name longer than 63 bytes whose first 63 bytes are an entity's table is refused on SQLite and PostgreSQL and the entity's rows stay") failed: src/migration/async_task_table_between_migration_wbtest.mbt:237:3-245:4@fluxionlab/axiom FAILED: `(
+  ("accepted", ["done", "pending", "success"]),
+  (
+    "other error: Storage(InvalidQuery(\"async task table identifier 'Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late' exceeds dialect max length 63 bytes\"))",
+    ["done", "pending", "success"],
+  ),
+) != (
+  ("rejected", ["done", "pending", "success"]),
+  ("rejected", ["done", "pending", "success"]),
+)`
+diff:
+(
+  (-"accepted" +"rejected", ["done", "pending", "success"]),
+  (
+    -"other error: Storage(InvalidQuery(\"async task table identifier 'Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late' exceeds dialect max length 63 bytes\"))"
+    +"rejected",
+    ["done", "pending", "success"],
+  ),
+)
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

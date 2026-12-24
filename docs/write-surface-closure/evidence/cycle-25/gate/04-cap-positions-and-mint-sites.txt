@@ -1,0 +1,115 @@
+# HEAD 254b1e4 (working tree)
+## every line mentioning kernel.Cap, by form
+total:      146
+parameter declarations '_cap : @kernel.Cap,' : 44
+call arguments '@kernel.Cap::mint()' : 102
+## lines that are neither (must be empty)
+## mint lines whose mint is not directly a call argument (must be empty): the mint must follow '(' or ',' or start the line, and be followed by ',' or ')'
+## more than one mint on one line
+## mint sites (file:line), non-test non-internal, by package
+   6 async_computations
+  19 migration
+  57 runtime
+  20 storage
+src/async_computations/external_process.mbt:1793
+src/async_computations/external_process.mbt:1872
+src/async_computations/scheduled_trigger.mbt:2909
+src/async_computations/scheduled_trigger.mbt:3858
+src/async_computations/scheduled_trigger.mbt:4428
+src/async_computations/scheduled_trigger.mbt:4508
+src/migration/recompute_executor.mbt:204
+src/migration/recompute_executor.mbt:215
+src/migration/recompute_executor.mbt:2632
+src/migration/recompute_executor.mbt:2682
+src/migration/recompute_executor.mbt:2707
+src/migration/recompute_executor.mbt:2729
+src/migration/recompute_executor.mbt:2755
+src/migration/recompute_executor.mbt:2800
+src/migration/recompute_executor.mbt:2811
+src/migration/recompute_executor.mbt:2859
+src/migration/recompute_executor.mbt:2870
+src/migration/recompute_executor.mbt:3534
+src/migration/recompute_executor.mbt:3545
+src/migration/recompute_executor.mbt:4195
+src/migration/recompute_executor.mbt:4227
+src/migration/recompute_executor.mbt:4966
+src/migration/state_machine_migration.mbt:53
+src/migration/state_machine_migration.mbt:491
+src/migration/state_machine_migration.mbt:502
+src/runtime/business_transaction.mbt:857
+src/runtime/business_transaction.mbt:924
+src/runtime/business_transaction.mbt:1062
+src/runtime/business_transaction.mbt:1123
+src/runtime/compliance.mbt:1838
+src/runtime/compliance.mbt:1889
+src/runtime/compliance.mbt:2045
+src/runtime/compliance.mbt:2099
+src/runtime/compliance.mbt:2238
+src/runtime/controller.mbt:602
+src/runtime/controller.mbt:630
+src/runtime/controller.mbt:695
+src/runtime/controller.mbt:715
+src/runtime/controller.mbt:928
+src/runtime/controller.mbt:961
+src/runtime/controller.mbt:3260
+src/runtime/controller.mbt:3606
+src/runtime/controller.mbt:3698
+src/runtime/controller.mbt:4334
+src/runtime/controller.mbt:4465
+src/runtime/controller.mbt:4796
+src/runtime/controller.mbt:4859
+src/runtime/controller.mbt:4973
+src/runtime/controller.mbt:5038
+src/runtime/idempotency.mbt:996
+src/runtime/idempotency.mbt:1061
+src/runtime/protocol.mbt:545
+src/runtime/protocol.mbt:559
+src/runtime/protocol.mbt:575
+src/runtime/protocol.mbt:595
+src/runtime/protocol.mbt:613
+src/runtime/protocol.mbt:651
+src/runtime/protocol.mbt:696
+src/runtime/protocol.mbt:742
+src/runtime/protocol.mbt:765
+src/runtime/protocol.mbt:837
+src/runtime/protocol.mbt:848
+src/runtime/protocol.mbt:873
+src/runtime/protocol.mbt:901
+src/runtime/protocol.mbt:931
+src/runtime/protocol.mbt:978
+src/runtime/retention.mbt:191
+src/runtime/retention.mbt:246
+src/runtime/retention.mbt:283
+src/runtime/retention.mbt:369
+src/runtime/row_insert.mbt:50
+src/runtime/row_insert.mbt:69
+src/runtime/row_insert.mbt:105
+src/runtime/row_insert.mbt:139
+src/runtime/row_insert.mbt:166
+src/runtime/scheduler.mbt:1358
+src/runtime/scheduler.mbt:1383
+src/runtime/scheduler.mbt:1458
+src/runtime/scheduler.mbt:1494
+src/runtime/scheduler.mbt:1580
+src/runtime/scheduler.mbt:1638
+src/runtime/scheduler.mbt:1664
+src/storage/atomic.mbt:429
+src/storage/atomic.mbt:694
+src/storage/atomic.mbt:717
+src/storage/atomic.mbt:734
+src/storage/atomic.mbt:754
+src/storage/atomic.mbt:776
+src/storage/concurrency_primitives.mbt:475
+src/storage/concurrency_primitives.mbt:771
+src/storage/concurrency_primitives.mbt:1490
+src/storage/concurrency_primitives.mbt:1949
+src/storage/er_storage.mbt:5197
+src/storage/er_storage.mbt:5227
+src/storage/er_storage.mbt:5259
+src/storage/er_storage.mbt:5291
+src/storage/er_storage.mbt:5322
+src/storage/er_storage.mbt:5354
+src/storage/relation_writes.mbt:705
+src/storage/relation_writes.mbt:803
+src/storage/relation_writes.mbt:1587
+src/storage/relation_writes.mbt:1881

@@ -1,0 +1,2 @@
+Finished. moon: ran 37 tasks, now up to date
+moon check exit=0

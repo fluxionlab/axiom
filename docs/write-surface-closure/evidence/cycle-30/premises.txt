@@ -1,0 +1,161 @@
+## commit
+$ git rev-parse --short HEAD; git diff --stat 7a7b9b8 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-7a7b9b8-done
+8ee52cf
+src-diff-vs-7a7b9b8-done
+[exit 0]
+
+## (1) the 44 rows of section 3.6: each symbol's .mbti line carries @kernel.Cap
+$ grep -E '^\| SW-0[0-9]{2} ' docs/write-surface-closure/population.md | cut -d'|' -f4 | tr -d ' `' | while read s; do l=$(grep -nE "^pub (async )?fn $s\(" src/storage/pkg.generated.mbti); case "$l" in *@kernel.Cap*) echo "gated $s";; *) echo "NOT-GATED $s :: $l";; esac; done | sort | uniq -c | awk '{print $2}' | sort | uniq -c
+  44 gated
+[exit 0]
+
+$ grep -E '^\| SW-0[0-9]{2} ' docs/write-surface-closure/population.md | wc -l
+      44
+[exit 0]
+
+## (2) blob-store accessors and rebinding
+$ grep -nE '^pub fn (ERStorage|Controller)::(blob_store|ensure_blob_store)\(' src/storage/pkg.generated.mbti src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti:252:pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275:pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/runtime/pkg.generated.mbti:364:pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+[exit 0]
+
+$ grep -c 'set_blob_store' src/pkg.generated.mbti src/*/pkg.generated.mbti | awk -F: '{s+=$2} END {print "set_blob_store occurrences in .mbti:", s}'
+set_blob_store occurrences in .mbti: 0
+[exit 0]
+
+$ grep -nE '^pub (async )?fn ERStorage::(new|read_external_blob|setup|with_blob_store)\(' src/storage/pkg.generated.mbti
+299:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+303:pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
+314:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+[exit 0]
+
+$ grep -nE '^pub (async )?fn ERStorage::' src/storage/pkg.generated.mbti | grep -v '@kernel.Cap' | sed -E 's/\(.*//' | awk -F'::' '{print $2}' | tr '\n' ' '; echo
+aggregate aggregate_in_tx compile_find_sql count count_in_tx entity_creation_order eval_local_match_exp_bool find find_beyond_cap_ids_in_tx find_dispatch_idempotency_candidates_in_tx find_first_relation_by_fields_in_tx find_in_tx find_one find_one_in_tx find_page find_page_in_tx find_relation_by_id find_relation_by_id_in_tx find_relations find_relations_in_tx get_global_value get_global_value_in_tx hydrate_equi_joins hydrate_equi_joins_in_tx load_dispatch_idempotency_in_tx new read_external_blob setup with_blob_store 
+[exit 0]
+
+$ grep -nE '^pub (async )?fn ' src/*/pkg.generated.mbti src/pkg.generated.mbti | grep '@storage.ERStorage' | grep -v '@kernel.Cap' | cut -c1-140
+src/computations/pkg.generated.mbti:222:pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.Databas
+src/runtime/pkg.generated.mbti:236:pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : I
+src/runtime/pkg.generated.mbti:705:pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&
+src/runtime/pkg.generated.mbti:706:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionCon
+src/runtime/pkg.generated.mbti:711:pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@stora
+src/runtime/pkg.generated.mbti:712:pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, In
+[exit 0]
+
+## (3) InMemoryBlobStore
+$ grep -nE 'InMemoryBlobStore' src/storage/pkg.generated.mbti src/pkg.generated.mbti
+src/storage/pkg.generated.mbti:457:pub struct InMemoryBlobStore {
+src/storage/pkg.generated.mbti:460:pub fn InMemoryBlobStore::contains(Self, String) -> Bool
+src/storage/pkg.generated.mbti:461:pub fn InMemoryBlobStore::len(Self) -> Int32
+src/storage/pkg.generated.mbti:462:pub fn InMemoryBlobStore::new() -> Self
+src/storage/pkg.generated.mbti:463:pub fn InMemoryBlobStore::put_count(Self) -> Int32
+src/storage/pkg.generated.mbti:464:pub impl ExternalBlobStore for InMemoryBlobStore
+src/pkg.generated.mbti:631:pub using @storage {type InMemoryBlobStore}
+[exit 0]
+
+$ grep -nE 'InMemoryBlobStore::new\(\)' src/storage/er_storage.mbt src/storage/blob_store.mbt
+src/storage/er_storage.mbt:39:        Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+src/storage/blob_store.mbt:379:pub fn InMemoryBlobStore::new() -> InMemoryBlobStore {
+src/storage/blob_store.mbt:481:      let s : &ExternalBlobStore = InMemoryBlobStore::new()
+[exit 0]
+
+$ grep -nE 'ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -v '@kernel.Cap' | cut -c1-160
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.Computation
+src/pkg.generated.mbti:1129:pub using @storage {trait ExternalBlobStore}
+src/runtime/pkg.generated.mbti:398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : Con
+src/storage/pkg.generated.mbti:299:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStor
+src/storage/pkg.generated.mbti:314:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?,
+src/storage/pkg.generated.mbti:464:pub impl ExternalBlobStore for InMemoryBlobStore
+src/storage/pkg.generated.mbti:889:pub(open) trait ExternalBlobStore {
+[exit 0]
+
+## (4) SetupAcceptanceHook
+$ sed -n '916,919p' src/runtime/pkg.generated.mbti
+pub(open) trait SetupAcceptanceHook {
+  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+}
+[exit 0]
+
+## (5) ActionWriteContext construction and the handler registry
+$ git grep -nE 'ActionWriteContext = \{' HEAD -- 'src/*.mbt'
+HEAD:src/runtime/controller.mbt:3422:        let write_ctx : ActionWriteContext = {
+[exit 0]
+
+$ sed -n '72,73p;79p;411p' src/runtime/pkg.generated.mbti
+pub struct ActionWriteContext {
+  // private fields
+pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+[exit 0]
+
+$ git grep -nE 'execute_dispatch_attempt_in_tx(_inner)?\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/business_transaction.mbt:413:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3172:async fn Controller::execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3190:  self.execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3209:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3971:        self.execute_dispatch_attempt_in_tx(
+[exit 0]
+
+$ sed -n '312,318p' src/runtime/business_transaction.mbt; sed -n '3875,3880p' src/runtime/controller.mbt
+    let interaction = match
+      self.controller.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    enforce_internal_visibility_gate(interaction, internal_credential)
+    validate_payload(interaction, ctx)
+    let interaction = match self.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    enforce_internal_visibility_gate(interaction, options.internal_credential)
+    validate_payload(interaction, ctx)
+[exit 0]
+
+## (6) PostCommitContext construction and dispatch
+$ git grep -nE 'PostCommitContext = \{' HEAD -- 'src/*.mbt'
+HEAD:src/runtime/post_commit.mbt:687:      let pc_ctx : PostCommitContext = {
+[exit 0]
+
+$ sed -n '626,627p;636p;423p' src/runtime/pkg.generated.mbti
+pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+pub struct PostCommitContext {
+  interaction_name : String
+pub async fn PostCommitContext::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+[exit 0]
+
+$ grep -nE 'dispatch_with_post_commit_depth\(' src/runtime/*.mbt | grep -v _test
+src/runtime/controller.mbt:3853:  self.dispatch_with_post_commit_depth(
+src/runtime/controller.mbt:3862:async fn Controller::dispatch_with_post_commit_depth(
+src/runtime/post_commit.mbt:388:  self.controller.dispatch_with_post_commit_depth(
+[exit 0]
+
+## (7) setup: handle sources the scheduler initializes
+$ sed -n '414p;420p;425p;437,438p' src/runtime/pkg.generated.mbti
+pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
+pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
+[exit 0]
+
+$ sed -n '1357,1360p' src/runtime/protocol.mbt
+  for h in self.handles {
+    out.push(h)
+    covered_targets.set(h.target().source_key(), true)
+  }
+[exit 0]
+
+$ grep -nE 'resolve_schema_handles\(' src/runtime/controller.mbt
+1499:  self.registry.resolve_schema_handles(self.schema, strict~)
+1805:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+1819:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+[exit 0]
+
+$ grep -nE '^pub (async )?fn ManagedRuntime::setup' src/pkg.generated.mbti
+247:pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
+[exit 0]
+

@@ -1,0 +1,19 @@
+== js src/computation_context_kept_test.mbt:3 release 1: Total tests: 8, passed: 6, failed: 2. watchdogs 3
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") fluxionlab/axiom/runtime.RuntimeError.Unsupported
+     ("kept computation context: an operation is running when the callback ends") src/computation_context_kept_test.mbt:1411:13-1414:14@fluxionlab/axiom FAILED: `(true, false, true) != (true, false, false)`
+== js src/computation_context_kept_test.mbt:3 release 2: Total tests: 8, passed: 7, failed: 1. watchdogs 1
+     ("kept computation context: closed for the callback of another computation it was handed on to") src/computation_context_kept_test.mbt:1641:5-1644:6@fluxionlab/axiom FAILED: `(
+== js src/computation_context_kept_test.mbt:3 release 3: Total tests: 8, passed: 7, failed: 1. watchdogs 1
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") src/computation_context_kept_test.mbt:1679:5-1682:6@fluxionlab/axiom FAILED: `(
+== js src/runtime/business_transaction_running_dispatch_test.mbt:1 release 1: Total tests: 4, passed: 3, failed: 1. watchdogs 1
+     ("running dispatch: left behind, it keeps the known secret values out of its error") src/runtime/business_transaction_running_dispatch_test.mbt:371:7-371:61@fluxionlab/axiom FAILED: `(true, true) != (true, false)`
+== js src/runtime/business_transaction_savepoint_scope_test.mbt:1 release 1: Total tests: 9, passed: 8, failed: 1. watchdogs 1
+     ("savepoint scope: a task its callback left behind") src/runtime/business_transaction_savepoint_scope_test.mbt:513:11-513:65@fluxionlab/axiom FAILED: `(true, true) != (true, false)`
+== js src/runtime/business_transaction_savepoint_scope_test.mbt:1 release 2: Total tests: 9, passed: 8, failed: 1. watchdogs 4
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") src/runtime/business_transaction_savepoint_scope_test.mbt:852:9-852:77@fluxionlab/axiom FAILED: `(true, true) != (tr
+== js src/runtime/business_transaction_scope_kept_test.mbt:3 release 1: Total tests: 5, passed: 4, failed: 1. watchdogs 1
+     ("kept scope: a task the body left behind") fluxionlab/axiom/runtime.RuntimeError.Unsupported
+== js src/runtime/business_transaction_scope_kept_test.mbt:3 release 2: Total tests: 5, passed: 4, failed: 1. watchdogs 1
+     ("kept scope: a task the body left behind") src/runtime/business_transaction_scope_kept_test.mbt:589:9-589:63@fluxionlab/axiom FAILED: `(true, true) != (true, false)`
+== js src/runtime/business_transaction_cancelled_test.mbt:3 release 1: Total tests: 5, passed: 4, failed: 1. watchdogs 1
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") fluxionlab/axiom/runtime.RuntimeError.Unsupported

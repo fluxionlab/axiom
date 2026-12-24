@@ -1,0 +1,77 @@
+# Cycle 30 acceptor checks (clean clone of 2e60d8c in the acceptor's scratch directory; S = scratch dir)
+
+## 1. Structure of the step
+$ git diff --name-only efaedaa^ efaedaa
+docs/write-surface-closure/retro.md
+docs/write-surface-closure/write-surface-closure-acceptance.md
+$ git diff -U0 efaedaa^ efaedaa -- docs/write-surface-closure/write-surface-closure-acceptance.md | grep "^@@"   # proposal section starts at line 207 on efaedaa^
+@@ -207 +207 @@
+@@ -209 +209,4 @@
+@@ -212,132 +215,87 @@
+$ git diff --name-only 2e60d8c^ 2e60d8c   # main agent dispatch record
+docs/write-surface-closure/retro.md
+$ git diff --stat 7a7b9b8 49bba66 -- src README.mbt.md   # empty = no product change
+[end]
+
+## 2. Generator reproduces population.md; view without the two columns (real outputs, rerun before the final commit)
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 49bba66 $S/v49
+population.md: identical to 49bba66
+violations 0
+[exit 0]
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 7a7b9b8 $S/v7a
+population.md: identical to 7a7b9b8
+violations 0
+[exit 0]
+$ cmp $S/v49/view.md $S/v7a/view.md && echo view-identical
+view-identical
+[exit 0]
+$ grep -c "| 归类 | 依据 |" $S/v49/view.md
+0
+[exit 1]
+$ grep -E "^(rows|by step|violations)" $S/v49/check.txt
+rows 416 appendix-H 416 locked 121 unlocked 295
+by step: {'不再裁定': 102, 'M-03 末': 30, 'M-04 末': 275, 'M-06 末': 9}
+violations 0
+
+## 3. Positions (worker's positions.py rerun on the clone; real output)
+$ python3 -B docs/write-surface-closure/evidence/cycle-30/positions.py > $S/pos.txt; diff $S/pos.txt docs/write-surface-closure/evidence/cycle-30/positions.txt && echo positions-identical; tail -1 $S/pos.txt
+[positions.py exit 0]
+positions-identical
+errors 0
+
+## 4. Carry gate (target 49bba66, same src as 7a7b9b8)
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop d8989bb:docs/write-surface-closure/population.md --base 0a81e35 --target 49bba66 --work $W/work --out $W/out
+python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop  --bas  15.46s user 10.19s system 219% cpu 11.673 total
+exit 0
+rows 416: 沿用 35, 重裁 381
+carry list identical to 11-trial-da991a5.txt
+
+## 5. Progress: appendix H rows with step M-03 末 on 49bba66 (TR-127 excluded per review c23)
+TR-004 TR-005 TR-112 TR-114 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 TR-127 TR-128 TR-129 TR-130 TR-131 TR-132 TR-143 TR-144 HX-001 HX-057 HX-062 HX-063 HX-064 HX-065 HX-071 HX-072 HX-073 HX-075 HX-079 HX-081 
+count: 30 - 1 (TR-127) = 29
+
+## 6. Directed sweep: population rows whose .mbti line (on 0a81e35) hands out ERStorage or a transaction, with their lock state and step on 49bba66
+HX-001 | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | M-03 末
+HX-002 | 范围外并已登记 | 不再裁定
+HX-043 | 本项关闭（处置：加闸） | 不再裁定
+HX-047 | 范围外并已登记 | 不再裁定
+HX-048 | 范围外并已登记 | 不再裁定
+HX-049 | 范围外并已登记 | 不再裁定
+HX-052 | 内核跨包管道 | 不再裁定
+HX-053 | 本项关闭（处置：改为私有） | 不再裁定
+HX-059 | 内核跨包管道 | 不再裁定
+HX-062 | 未锁定 | M-03 末
+HX-063 | 未锁定 | M-03 末
+HX-064 | 未锁定 | M-03 末
+HX-065 | 未锁定 | M-03 末
+HX-071 | 未锁定 | M-03 末
+HX-072 | 未锁定 | M-03 末
+HX-073 | 未锁定 | M-03 末
+HX-075 | 未锁定 | M-03 末
+HX-077 | 未锁定 | M-04 末
+HX-078 | 范围外并已登记 | M-04 末
+HX-079 | 未锁定 | M-03 末
+HX-080 | 本项关闭（处置：保留；前提：HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04，M-04） | M-04 末
+HX-081 | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | M-03 末
+HX-118 | 本项关闭（处置：加闸） | 不再裁定
+HX-119 | 本项关闭（处置：加闸） | 不再裁定

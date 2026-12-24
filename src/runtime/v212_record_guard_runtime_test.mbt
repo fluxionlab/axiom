@@ -571,57 +571,71 @@ async fn run_record_guard_runtime_suite(
 
   // Seed two documents owned by alice and bob via raw_driver
   let seed_evs : Array[@storage.RecordMutationEvent] = []
-  let d1 = ctrl.storage.create(
-    raw_driver,
-    "RgDoc",
-    Map([
-      ("owner_id", @driver.SqlValue::Text("alice")),
-      ("title", @driver.SqlValue::Text("Alice Draft")),
-      ("api_secret", @driver.SqlValue::Text("TOP_SECRET_ALICE_999")),
-    ]),
-    seed_evs,
-  )
+  let d1 = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RgDoc",
+      Map([
+        ("owner_id", @driver.SqlValue::Text("alice")),
+        ("title", @driver.SqlValue::Text("Alice Draft")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_ALICE_999")),
+      ]),
+      seed_evs,
+    )
   let d1_id = d1.id().unwrap()
-  let d2 = ctrl.storage.create(
-    raw_driver,
-    "RgDoc",
-    Map([
-      ("owner_id", @driver.SqlValue::Text("bob")),
-      ("title", @driver.SqlValue::Text("Bob Draft")),
-      ("api_secret", @driver.SqlValue::Text("TOP_SECRET_BOB_888")),
-    ]),
-    seed_evs,
-  )
+  let d2 = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RgDoc",
+      Map([
+        ("owner_id", @driver.SqlValue::Text("bob")),
+        ("title", @driver.SqlValue::Text("Bob Draft")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_BOB_888")),
+      ]),
+      seed_evs,
+    )
   let d2_id = d2.id().unwrap()
   // Seed a numeric-string ID record ("42") owned by alice to prove SqlValue::Int(42L)
   // is still strictly Fail-Closed rejected even when row "42" exists and is owned by caller.
-  let _ = ctrl.storage.create(
-    raw_driver,
-    "RgDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("42")),
-      ("owner_id", @driver.SqlValue::Text("alice")),
-      ("title", @driver.SqlValue::Text("Numeric String Id Doc")),
-      ("api_secret", @driver.SqlValue::Text("TOP_SECRET_42")),
-    ]),
-    seed_evs,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RgDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("42")),
+        ("owner_id", @driver.SqlValue::Text("alice")),
+        ("title", @driver.SqlValue::Text("Numeric String Id Doc")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_42")),
+      ]),
+      seed_evs,
+    )
   // Seed a row with NULL owner_id to prove NULL owner fails closed with 403
-  let d_null_owner = ctrl.storage.create(
-    raw_driver,
-    "RgDoc",
-    Map([
-      ("owner_id", @driver.SqlValue::Null),
-      ("title", @driver.SqlValue::Text("Unowned Doc")),
-      ("api_secret", @driver.SqlValue::Text("TOP_SECRET_NULL")),
-    ]),
-    seed_evs,
-  )
+  let d_null_owner = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RgDoc",
+      Map([
+        ("owner_id", @driver.SqlValue::Null),
+        ("title", @driver.SqlValue::Text("Unowned Doc")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_NULL")),
+      ]),
+      seed_evs,
+    )
   let d_null_owner_id = d_null_owner.id().unwrap()
 
   // === Suite B (part 1): Verify zero _InteractionEvent_ writes for TransactionalRead Get ===
   assert_eq(
-    ctrl.storage.count(raw_driver, @core.interaction_event_entity_name),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .count(raw_driver, @core.interaction_event_entity_name),
     0L,
   )
 
@@ -675,7 +689,9 @@ async fn run_record_guard_runtime_suite(
     Some(Json::string("ok")),
   )
   assert_eq(
-    ctrl.storage.count(raw_driver, @core.interaction_event_entity_name),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .count(raw_driver, @core.interaction_event_entity_name),
     0L,
   )
 
@@ -719,7 +735,9 @@ async fn run_record_guard_runtime_suite(
   assert_eq(get_pb_ok.mutations.length(), 0)
   assert_eq(get_pb_ok.data.length(), 4)
   assert_eq(
-    ctrl.storage.count(raw_driver, @core.interaction_event_entity_name),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .count(raw_driver, @core.interaction_event_entity_name),
     0L,
   )
 
@@ -795,7 +813,9 @@ async fn run_record_guard_runtime_suite(
   )
   assert_eq(drv.counter.tx_count, 0)
   assert_eq(
-    ctrl.storage.count(raw_driver, @core.interaction_event_entity_name),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .count(raw_driver, @core.interaction_event_entity_name),
     0L,
   )
 
@@ -825,7 +845,9 @@ async fn run_record_guard_runtime_suite(
   )
   assert_eq(bt_res.value, (4, 4))
   assert_eq(
-    ctrl.storage.count(raw_driver, @core.interaction_event_entity_name),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .count(raw_driver, @core.interaction_event_entity_name),
     0L,
   )
 
@@ -986,7 +1008,8 @@ async fn run_record_guard_runtime_suite(
     ),
   )
   assert_true(upd_ok.event_id.length() > 0)
-  let refreshed_d1 = ctrl.storage
+  let refreshed_d1 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       raw_driver,
       "RgDoc",

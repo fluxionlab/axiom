@@ -1,0 +1,293 @@
+changed 147, the same after the five replacements 76, different 71
+{'outside': 241, 'C2': 212, 'F': 15, 'declaration listed in M': 51, 'W2': 11, 'M6': 47}
+files with a difference outside the second class: 49
+== README.mbt.md: 3
+   16-16 in (head)
+   27-27 in (head)
+   1207-1207 in async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration" {
+== src/async_computations/async_concurrency_and_retry_test.mbt: 22
+   69-71 in fn async_err_to_string(err : @async_computations.AsyncError) -> String {
+   74-74 in fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
+   844-844 in fn build_c2_p2_retry_schema() -> @core.Schema raise @core.SchemaError {
+   932-935 in async fn run_c2_p2_retry_contract_on_driver(
+   1055-1055 in async fn run_c2_p2_retry_contract_on_driver(
+   1059-1059 in async fn run_c2_p2_retry_contract_on_driver(
+   1112-1114 in async fn run_c2_p2_retry_contract_on_driver(
+   1173-1176 in async fn run_c2_p2_retry_contract_on_driver(
+   1183-1186 in async fn run_c2_p2_retry_contract_on_driver(
+   1226-1228 in async fn run_c2_p2_retry_contract_on_driver(
+   1232-1234 in async fn run_c2_p2_retry_contract_on_driver(
+   1290-1290 in async fn run_c2_p2_retry_contract_on_driver(
+   1412-1415 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1429-1433 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1436-1439 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1441-1441 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1476-1476 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1481-1481 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1548-1548 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1562-1562 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1577-1579 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+   1583-1585 in async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+== src/async_computations/async_hygiene_compat_test.mbt: 3
+   737-737 in async fn run_c3_z3_coexistence_contract(
+   739-739 in async fn run_c3_z3_coexistence_contract(
+   741-741 in async fn run_c3_z3_coexistence_contract(
+== src/async_computations/async_lifecycle_test.mbt: 2
+   90-90 in async fn compute_prefix_full(
+   1364-1364 in async fn run_c1_s3_entity_and_relation_lifecycle(
+== src/async_computations/external_process_test.mbt: 2
+   487-487 in impl @runtime.ComputationHandle for RenderJobRsmHandle with fn apply_event(
+   2927-2927 in impl @runtime.ComputationHandle for DynRenderRsmHandle with fn apply_event(
+== src/async_computations/scheduled_trigger_test.mbt: 23
+   155-156 in fn sub_rt_next_key(rid : String) -> String {
+   161-161 in fn sub_rt_trigger_key(rid : String) -> String {
+   179-187 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   200-200 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   202-209 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   232-235 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   237-245 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   249-249 in async fn SubscriptionRealTimeHandle::evaluate_host(
+   317-317 in impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn resolve_target_ids(
+   356-356 in impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn compute_incremental(
+   560-560 in impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
+   594-594 in impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
+   1809-1809 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1833-1833 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1854-1854 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1898-1898 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1921-1921 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1946-1946 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   1957-1957 in async fn run_c02_05_realtime_dual_clock_paths_suite(
+   3341-3341 in async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+   3555-3558 in async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+   3626-3629 in async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+   3895-3898 in async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
+== src/async_computations/v21_managed_worker_and_multi_topic_test.mbt: 1
+   542-542 in async fn run_multi_topic_sql_interception_suite(
+== src/computations/numeric_agg_contract_test.mbt: 3
+   1861-1861 in async fn verify_q04_c1_a3_average_suite(
+   1998-1998 in async fn verify_q04_c1_a3_average_suite(
+   2029-2029 in async fn verify_q04_c1_a3_average_suite(
+== src/computations/realtime_dict_custom_contract_test.mbt: 20
+   271-271 in async fn verify_q04_c1_r1_realtime_suite(
+   277-277 in async fn verify_q04_c1_r1_realtime_suite(
+   313-313 in async fn verify_q04_c1_r1_realtime_suite(
+   317-317 in async fn verify_q04_c1_r1_realtime_suite(
+   321-321 in async fn verify_q04_c1_r1_realtime_suite(
+   326-326 in async fn verify_q04_c1_r1_realtime_suite(
+   358-358 in async fn verify_q04_c1_r1_realtime_suite(
+   374-374 in async fn verify_q04_c1_r1_realtime_suite(
+   397-397 in async fn verify_q04_c1_r1_realtime_suite(
+   401-401 in async fn verify_q04_c1_r1_realtime_suite(
+   406-406 in async fn verify_q04_c1_r1_realtime_suite(
+   421-421 in async fn verify_q04_c1_r1_realtime_suite(
+   435-435 in async fn verify_q04_c1_r1_realtime_suite(
+   479-479 in async fn verify_q04_c1_r1_realtime_suite(
+   485-485 in async fn verify_q04_c1_r1_realtime_suite(
+   488-488 in async fn verify_q04_c1_r1_realtime_suite(
+   500-500 in async fn verify_q04_c1_r1_realtime_suite(
+   504-504 in async fn verify_q04_c1_r1_realtime_suite(
+   970-970 in async fn verify_q04_c1_d1_dict_and_custom_suite(
+   997-997 in async fn verify_q04_c1_d1_dict_and_custom_suite(
+== src/computations/scoped_sequence_contract_test.mbt: 2
+   2973-2973 in async fn verify_d_c14_02_custom_use_last_value_clamp(
+   3006-3006 in async fn verify_d_c14_02_custom_use_last_value_clamp(
+== src/computations/scoped_sequence_host_boundary_test.mbt: 7
+   154-155 in async fn r1_assert_clean_seq_dict_keys(
+   158-158 in async fn r1_assert_clean_seq_dict_keys(
+   160-160 in async fn r1_assert_clean_seq_dict_keys(
+   162-162 in async fn r1_assert_clean_seq_dict_keys(
+   173-173 in async fn r1_assert_clean_seq_dict_keys(
+   174-174 in async fn r1_assert_clean_seq_dict_keys(
+   179-179 in async fn r1_assert_clean_seq_dict_keys(
+== src/computations/state_machine_contract_test.mbt: 16
+   834-834 in async fn verify_q04_c2_s1_state_machine_suite(
+   847-847 in async fn verify_q04_c2_s1_state_machine_suite(
+   1308-1308 in async fn verify_q04_c2_s1_state_machine_suite(
+   1681-1681 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1697-1697 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1747-1747 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1749-1749 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1751-1751 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1779-1779 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1781-1781 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1783-1783 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1811-1811 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1813-1813 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   1815-1815 in async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
+   2792-2792 in async fn verify_d_c14_01_relation_endpoint_trigger_match(
+   2804-2804 in async fn verify_d_c14_01_relation_endpoint_trigger_match(
+== src/computations/v21_mealy_rsm_and_atomic_init_test.mbt: 3
+   1964-1964 in async fn run_real_db_not_null_ddl_parity_case(
+   1968-1968 in async fn run_real_db_not_null_ddl_parity_case(
+   1972-1972 in async fn run_real_db_not_null_ddl_parity_case(
+== src/computations/v2_bool_agg_dual_counter_test.mbt: 2
+   665-665 in async fn run_bool_agg_witness_loss_probe(
+   820-821 in async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadCommitted updates via FOR UPDAT
+== src/computations/v2_keyed_projection_contract_test.mbt: 5
+   627-627 in async fn run_v2_kp_entity_spy_contract(
+   1293-1293 in async fn run_v2_kp_relation_deps_and_cascade_contract(
+   1406-1406 in async fn run_v2_kp_relation_deps_and_cascade_contract(
+   2647-2647 in async fn run_v2_kp_adversarial_edge_cases(
+   2688-2688 in async fn run_v2_kp_adversarial_edge_cases(
+== src/computations/v2_routing_and_realtime_perf_test.mbt: 1
+   127-127 in async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
+== src/computations/v2_sequence_range_and_realtime_timer_test.mbt: 30
+   95-95 in impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+   106-106 in impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+   444-444 in async fn verify_m032_scoped_sequence_range_suite(
+   446-446 in async fn verify_m032_scoped_sequence_range_suite(
+   506-509 in async fn verify_m032_scoped_sequence_range_suite(
+   513-530 in async fn verify_m032_scoped_sequence_range_suite(
+   629-629 in async fn verify_m032_scoped_sequence_range_suite(
+   765-765 in async fn verify_m032_scoped_sequence_range_suite(
+   825-832 in async fn verify_m032_scoped_sequence_range_suite(
+   834-839 in async fn verify_m032_scoped_sequence_range_suite(
+   841-841 in async fn verify_m032_scoped_sequence_range_suite(
+   845-893 in async fn verify_m032_scoped_sequence_range_suite(
+   944-950 in async fn verify_m032_scoped_sequence_range_suite(
+   953-953 in async fn verify_m032_scoped_sequence_range_suite(
+   1012-1012 in async fn verify_m032_scoped_sequence_range_suite(
+   1151-1151 in async fn verify_m032_realtime_schedule_timer_suite(
+   1300-1300 in async fn verify_m032_realtime_schedule_timer_suite(
+   1329-1332 in async fn verify_m032_realtime_schedule_timer_suite(
+   1351-1354 in async fn verify_m032_realtime_schedule_timer_suite(
+   1368-1371 in async fn verify_m032_realtime_schedule_timer_suite(
+   1410-1413 in async fn verify_m032_realtime_schedule_timer_suite(
+   1451-1454 in async fn verify_m032_realtime_schedule_timer_suite(
+   1468-1471 in async fn verify_m032_realtime_schedule_timer_suite(
+   1494-1497 in async fn verify_m032_realtime_schedule_timer_suite(
+   1524-1527 in async fn verify_m032_realtime_schedule_timer_suite(
+   1540-1543 in async fn verify_m032_realtime_schedule_timer_suite(
+   1556-1557 in async fn verify_m032_realtime_schedule_timer_suite(
+   1573-1573 in async fn verify_m032_realtime_schedule_timer_suite(
+   1577-1577 in async fn verify_m032_realtime_schedule_timer_suite(
+   1592-1595 in async fn verify_m032_realtime_schedule_timer_suite(
+== src/core/external_process_coownership_and_settle_match_test.mbt: 1
+   963-963 in test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership" {
+== src/event_folded_async_retention_test.mbt: 1
+   263-263 in fn efa_engine(
+== src/event_folded_erase_test.mbt: 4
+   405-405 in fn efe_harness(
+   414-414 in fn efe_harness(
+   421-421 in fn efe_harness(
+   809-809 in fn efe_engine() -> @async_computations.AsyncComputationEngine raise {
+== src/event_folded_retention_test.mbt: 3
+   178-178 in fn efr_controller(
+   187-187 in fn efr_controller(
+   196-196 in fn efr_controller(
+== src/facade_test.mbt: 3
+   1125-1125 in async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+   1173-1179 in async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+   1181-1181 in async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+== src/mesh_reference_archetype_test.mbt: 2
+   4029-4029 in async fn run_mesh_loops_3_and_4(
+   4892-4892 in async fn run_mesh_v1_to_v2_migration(
+== src/migration/execution_contract_wbtest.mbt: 2
+   2998-2998 in async fn run_e2_scoped_sequence_on_driver(
+   3370-3370 in async fn run_e2_like_wildcard_cache_isolation_on_driver(
+== src/migration/kill_resume_contract_wbtest.mbt: 4
+   930-930 in async fn k1_capture_snapshot(
+   951-951 in async fn k1_capture_snapshot(
+   969-969 in async fn k1_capture_snapshot(
+   1317-1317 in async fn k1_build_fresh_install_v2_twin_snapshot(
+== src/migration/migration_generative_fuzz_wbtest.mbt: 1
+   2778-2778 in async fn run_v2_modular_generative_fuzz_seed(
+== src/migration/v2_bool_agg_backfill_wbtest.mbt: 3
+   92-96 in async fn run_bool_agg_migration_takeover_and_incremental(
+   126-126 in async fn run_bool_agg_migration_takeover_and_incremental(
+   279-279 in async fn run_bool_agg_migration_takeover_and_incremental(
+== src/migration/v2_column_promotion_and_takeover_wbtest.mbt: 3
+   3679-3680 in async fn run_c02_05_takeover_preserve_existing_on_driver(
+   3847-3847 in async fn run_c02_05_takeover_preserve_existing_on_driver(
+   3890-3890 in async fn run_c02_05_takeover_preserve_existing_on_driver(
+== src/migration/v2_modular_migration_contract_wbtest.mbt: 14
+   1940-1944 in async fn run_c01_09_cache_cleanup_suite(
+   1946-1948 in async fn run_c01_09_cache_cleanup_suite(
+   1950-1951 in async fn run_c01_09_cache_cleanup_suite(
+   1958-1959 in async fn run_c01_09_cache_cleanup_suite(
+   1964-1964 in async fn run_c01_09_cache_cleanup_suite(
+   1968-1968 in async fn run_c01_09_cache_cleanup_suite(
+   1972-1972 in async fn run_c01_09_cache_cleanup_suite(
+   1976-1976 in async fn run_c01_09_cache_cleanup_suite(
+   1980-1980 in async fn run_c01_09_cache_cleanup_suite(
+   1986-1986 in async fn run_c01_09_cache_cleanup_suite(
+   1990-1990 in async fn run_c01_09_cache_cleanup_suite(
+   1994-1994 in async fn run_c01_09_cache_cleanup_suite(
+   1998-1998 in async fn run_c01_09_cache_cleanup_suite(
+   2002-2002 in async fn run_c01_09_cache_cleanup_suite(
+== src/now_ms_default_insert_paths_test.mbt: 1
+   1139-1139 in async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
+== src/runtime/pg_transaction_protocol_test.mbt: 3
+   567-567 in async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
+   569-569 in async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
+   637-637 in async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
+== src/runtime/runtime_test.mbt: 13
+   758-758 in impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+   759-759 in impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+   760-760 in impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+   1374-1374 in async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+   1376-1376 in async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+   1651-1654 in async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook li
+   1657-1657 in async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook li
+   1674-1682 in async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook li
+   1724-1732 in async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook li
+   2077-2077 in priv struct MockAuditLogEntityHandle {
+   2159-2159 in impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_incremental(
+   2383-2383 in priv struct MockAutoTagRelationHandle {
+   2468-2468 in impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_incremental(
+== src/runtime/setup_hook_and_hard_delete_test.mbt: 1
+   331-332 in async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly" {
+== src/runtime/v2_properties_and_routing_test.mbt: 1
+   1359-1359 in async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplica
+== src/runtime/v2_runtime_contracts_test.mbt: 4
+   485-492 in impl @runtime.ComputationHandle for V2JobFenceTrackerHandle with fn compute_incremental(
+   1819-1821 in async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, l
+   1850-1866 in async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, l
+   1868-1869 in async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, l
+== src/storage/driver_differential_fuzz_test.mbt: 3
+   978-978 in fn df_classify_storage_error(err : @storage.StorageError) -> String {
+   1047-1047 in fn df_describe_storage_error(err : @storage.StorageError) -> String {
+   3908-3908 in async fn run_df_fuzz_seed(
+== src/storage/merged_views_test.mbt: 2
+   128-132 in async fn verify_m1_merged_entity_suite(
+   1965-1966 in async fn verify_c5_storage_regressions_suite(
+== src/storage/pg_storage_test.mbt: 1
+   521-521 in async fn run_managed_constraints_suite(
+== src/storage/relation_matrix_test.mbt: 5
+   154-154 in async fn verify_complete_relation_matrix(
+   158-158 in async fn verify_complete_relation_matrix(
+   162-162 in async fn verify_complete_relation_matrix(
+   166-166 in async fn verify_complete_relation_matrix(
+   169-169 in async fn verify_complete_relation_matrix(
+== src/storage/storage_test.mbt: 5
+   91-91 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently" 
+   102-102 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently" 
+   106-106 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently" 
+   117-117 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently" 
+   122-122 in async test "ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently" 
+== src/storage/v21_cross_dialect_decode_and_batch_test.mbt: 2
+   602-602 in async test "unsupported index method graceful degradation on SQLite vs strict default negative control and PG 
+   653-653 in async test "unsupported index method graceful degradation on SQLite vs strict default negative control and PG 
+== src/storage/v21_decode_fallback_wbtest.mbt: 1
+   15-15 in test "decode_row_to_fields normalizes non-zero SQLite Bool ints and falls back to physical column names" {
+== src/storage/v21_exists_pushdown_test.mbt: 1
+   198-198 in async fn run_exists_pushdown_suite(
+== src/storage/v2_hierarchy_and_rich_query_test.mbt: 3
+   736-736 in async fn m22_run_large_pagination_suite(
+   738-738 in async fn m22_run_large_pagination_suite(
+   740-740 in async fn m22_run_large_pagination_suite(
+== src/storage/v2_idempotency_and_blob_test.mbt: 1
+   444-444 in async fn verify_external_blob_storage_contract(
+== src/storage/v2_pushdown_and_primitives_test.mbt: 3
+   751-753 in async fn run_c02_06_local_filtered_entity_suite(
+   911-912 in async fn run_c02_06_local_filtered_entity_suite(
+   962-962 in async fn run_c02_06_local_filtered_entity_suite(
+== src/storage/v2_storage_ddl_contracts_test.mbt: 3
+   365-365 in async fn run_c01_decimal_1000_ops_and_check_suite(
+   798-798 in async fn run_c01_decimal_1000_ops_and_check_suite(
+   1047-1047 in async test "Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation + short hash) & GIN/HNSW DDL on
+== src/storage/write_path_structural_fuzz_test.mbt: 1
+   1836-1836 in fn describe_wp_storage_error(err : @storage.StorageError) -> String {
+== src/v21_related_record_lock_test.mbt: 1
+   511-512 in async fn run_related_lock_functional_parity(

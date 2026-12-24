@@ -1,0 +1,66 @@
+# F-15 three lists, acceptor's own derivation on c8edb4e (commands from evidence/d3/01-03)
+## 1. Scheduler construction sites (non-test)
+c8edb4e:src/runtime/controller.mbt:1833:      let sched = Scheduler::new_with_schema(
+c8edb4e:src/runtime/pkg.generated.mbti:704:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+c8edb4e:src/runtime/pkg.generated.mbti:705:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+c8edb4e:src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+c8edb4e:src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(
+## 2. pushes into resolve_schema_handles result
+fatal: ambiguous argument 'c8edb4eotocol.mbt': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+## 3. non-test callers of gated registration (register_computation/register_handle)
+c8edb4e:src/async_computations/engine.mbt:84:    controller.register_computation(
+c8edb4e:src/runtime/controller.mbt:1250:  self.registry.register_handle(cap, handle)
+## 4. register_declared_(handle|computation) (non-test)
+## 5. registered_handles() readers (non-test)
+c8edb4e:src/runtime/controller.mbt:1372:  for h in self.registry.registered_handles() {
+c8edb4e:src/runtime/controller.mbt:1819:    _ => self.registry.registered_handles()
+c8edb4e:src/runtime/controller.mbt:3480:    self.registry.registered_handles().length() == 0
+c8edb4e:src/runtime/controller.mbt:4445:          self.registry.registered_handles().length() == 0
+## 6. mint sites (non-test, non-internal)
+     359
+## 7. owner sites
+c8edb4e:src/async_computations/engine.mbt:837:        active_owner=Some(entry.def.target),
+c8edb4e:src/migration/keyset_batch.mbt:1594:                active_owner=Some(target),
+c8edb4e:src/migration/keyset_batch.mbt:1691:                  active_owner=Some(target),
+c8edb4e:src/migration/recompute_executor.mbt:4281:      active_owner=Some(target),
+c8edb4e:src/runtime/protocol.mbt:144:  active_owner~ : ComputationTarget? = None,
+c8edb4e:src/runtime/protocol.mbt:207:fn ComputationContext::with_owner_scope(
+c8edb4e:src/runtime/scheduler.mbt:1736:    let handle_ctx = ctx.with_owner_scope(Some(target))
+c8edb4e:src/runtime/scheduler.mbt:1985:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+c8edb4e:src/runtime/scheduler.mbt:2106:      let handle_ctx = ctx.with_owner_scope(Some(target))
+## 7b. struct literal active_owner:
+c8edb4e:src/runtime/protocol.mbt:153:    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+c8edb4e:src/runtime/protocol.mbt:176:    active_owner: None,
+c8edb4e:src/runtime/protocol.mbt:198:    active_owner: None,
+c8edb4e:src/runtime/protocol.mbt:218:    active_owner: owner.map(fn(t) { t.owned_copy() }),
+## 8. non-internal .mbti lines with &ComputationHandle
+c8edb4e:src/computations/pkg.generated.mbti:13:pub fn build_computation_handle
+c8edb4e:src/computations/pkg.generated.mbti:15:pub fn build_computation_handle_from_binding
+c8edb4e:src/pkg.generated.mbti:24:pub fn build_computation_handle
+c8edb4e:src/pkg.generated.mbti:26:pub fn build_computation_handle_from_binding
+c8edb4e:src/pkg.generated.mbti:385:pub type ComputationBindingBuilder = 
+c8edb4e:src/pkg.generated.mbti:387:pub type ComputationBuilder = 
+c8edb4e:src/runtime/pkg.generated.mbti:278:pub fn ComputationRegistry::build_handle
+c8edb4e:src/runtime/pkg.generated.mbti:279:pub fn ComputationRegistry::build_handle_from_binding
+c8edb4e:src/runtime/pkg.generated.mbti:282:pub fn ComputationRegistry::register_binding_factory
+c8edb4e:src/runtime/pkg.generated.mbti:283:pub fn ComputationRegistry::register_custom_binding_factory
+c8edb4e:src/runtime/pkg.generated.mbti:284:pub fn ComputationRegistry::register_custom_factory
+c8edb4e:src/runtime/pkg.generated.mbti:285:pub fn ComputationRegistry::register_factory
+c8edb4e:src/runtime/pkg.generated.mbti:286:pub fn ComputationRegistry::register_handle
+c8edb4e:src/runtime/pkg.generated.mbti:287:pub fn ComputationRegistry::registered_handles
+c8edb4e:src/runtime/pkg.generated.mbti:288:pub fn ComputationRegistry::resolve_schema_handles
+c8edb4e:src/runtime/pkg.generated.mbti:311:pub fn ComputationSourceMap::build
+c8edb4e:src/runtime/pkg.generated.mbti:312:pub fn ComputationSourceMap::build_with_schema
+c8edb4e:src/runtime/pkg.generated.mbti:410:pub fn Controller::register_computation
+c8edb4e:src/runtime/pkg.generated.mbti:411:pub fn Controller::register_computation_binding_factory
+c8edb4e:src/runtime/pkg.generated.mbti:412:pub fn Controller::register_computation_factory
+c8edb4e:src/runtime/pkg.generated.mbti:414:pub fn Controller::register_custom_computation_binding_factory
+c8edb4e:src/runtime/pkg.generated.mbti:415:pub fn Controller::register_custom_computation_factory
+c8edb4e:src/runtime/pkg.generated.mbti:427:pub fn Controller::resolved_handles
+c8edb4e:src/runtime/pkg.generated.mbti:704:pub fn Scheduler::new
+c8edb4e:src/runtime/pkg.generated.mbti:705:pub fn Scheduler::new_with_schema
+c8edb4e:src/runtime/pkg.generated.mbti:860:pub type ComputationBindingBuilder = 
+c8edb4e:src/runtime/pkg.generated.mbti:862:pub type ComputationBuilder = 
+count:       27

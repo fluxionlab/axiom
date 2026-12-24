@@ -1,0 +1,32 @@
+== none native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== none js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 5, failed: 0.
+== B1-values-of-in-shallow native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B1-values-of-in-shallow js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 5, failed: 0.
+== B2-values-of-not-in native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B2-values-of-not-in js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== B3-under-not native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B3-under-not js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== B4-branches-of-if native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B4-branches-of-if js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== B5-inside-an-object native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B5-inside-an-object js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== B6-made-twice-the-same native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B6-made-twice-the-same js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== B7-coalesce-shallow native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B7-coalesce-shallow js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 5, failed: 0.
+== B8-value-of-ne native kernel_map_changed_by_the_application_test: Total tests: 4, passed: 4, failed: 0.
+== B8-value-of-ne js kernel_map_changed_by_the_application_test: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D3-checks native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D3-checks js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D8-arrays-and-objects-of-a-value native kernel_map_changed_by_the_application: Total tests: 4, passed: 4, failed: 0.
+== D8-arrays-and-objects-of-a-value js kernel_map_changed_by_the_application: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed

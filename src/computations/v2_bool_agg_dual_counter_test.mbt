@@ -290,104 +290,129 @@ async fn run_bool_agg_witness_loss_probe(
   ctrl.setup()
 
   // Seed hosts & multi-row source sets across all 4 bindings
-  let gi1 = ctrl.create_fact(
-    "BoolProbeItem",
-    Map([
-      ("ok", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let gi2 = ctrl.create_fact(
-    "BoolProbeItem",
-    Map([
-      ("ok", @driver.SqlValue::Bool(false)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let gi1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeItem",
+      Map([
+        ("ok", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let gi2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeItem",
+      Map([
+        ("ok", @driver.SqlValue::Bool(false)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let gi1_id = gi1.id().unwrap()
   let gi2_id = gi2.id().unwrap()
 
-  let tm1 = ctrl.create_fact(
-    "BoolProbeTeam",
-    Map([("name", @driver.SqlValue::Text("Team1"))]),
-  )
-  let tm2 = ctrl.create_fact(
-    "BoolProbeTeam",
-    Map([("name", @driver.SqlValue::Text("Team2"))]),
-  )
+  let tm1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeTeam",
+      Map([("name", @driver.SqlValue::Text("Team1"))]),
+    )
+  let tm2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeTeam",
+      Map([("name", @driver.SqlValue::Text("Team2"))]),
+    )
   let tm1_id = tm1.id().unwrap()
   let tm2_id = tm2.id().unwrap()
 
-  let tk1 = ctrl.create_fact(
-    "BoolProbeTask",
-    Map([
-      ("ok", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(true)),
-      ("team", @driver.SqlValue::Text(tm1_id)),
-    ]),
-  )
-  let tk2 = ctrl.create_fact(
-    "BoolProbeTask",
-    Map([
-      ("ok", @driver.SqlValue::Bool(false)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-      ("team", @driver.SqlValue::Text(tm1_id)),
-    ]),
-  )
+  let tk1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeTask",
+      Map([
+        ("ok", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(true)),
+        ("team", @driver.SqlValue::Text(tm1_id)),
+      ]),
+    )
+  let tk2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeTask",
+      Map([
+        ("ok", @driver.SqlValue::Bool(false)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+        ("team", @driver.SqlValue::Text(tm1_id)),
+      ]),
+    )
   let tk1_id = tk1.id().unwrap()
   let tk2_id = tk2.id().unwrap()
 
-  let tg1 = ctrl.create_fact(
-    "BoolProbeTag",
-    Map([("ready", @driver.SqlValue::Bool(true))]),
-  )
-  let tg2 = ctrl.create_fact(
-    "BoolProbeTag",
-    Map([("ready", @driver.SqlValue::Bool(false))]),
-  )
+  let tg1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BoolProbeTag", Map([("ready", @driver.SqlValue::Bool(true))]))
+  let tg2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeTag",
+      Map([("ready", @driver.SqlValue::Bool(false))]),
+    )
   let tg1_id = tg1.id().unwrap()
   let tg2_id = tg2.id().unwrap()
-  let lk1 = ctrl.create_relation(
-    "BoolProbeTeamTags",
-    tm1_id,
-    tg1_id,
-    properties=Map([("approved", @driver.SqlValue::Bool(true))]),
-  )
-  let lk2 = ctrl.create_relation(
-    "BoolProbeTeamTags",
-    tm1_id,
-    tg2_id,
-    properties=Map([("approved", @driver.SqlValue::Bool(false))]),
-  )
+  let lk1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "BoolProbeTeamTags",
+      tm1_id,
+      tg1_id,
+      properties=Map([("approved", @driver.SqlValue::Bool(true))]),
+    )
+  let lk2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "BoolProbeTeamTags",
+      tm1_id,
+      tg2_id,
+      properties=Map([("approved", @driver.SqlValue::Bool(false))]),
+    )
   let lk1_id = lk1.id().unwrap()
   let lk2_id = lk2.id().unwrap()
 
-  let g1 = ctrl.create_fact(
-    "BoolProbeGroup",
-    Map([("group_key", @driver.SqlValue::Text("G1"))]),
-  )
-  let g2 = ctrl.create_fact(
-    "BoolProbeGroup",
-    Map([("group_key", @driver.SqlValue::Text("G2"))]),
-  )
+  let g1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeGroup",
+      Map([("group_key", @driver.SqlValue::Text("G1"))]),
+    )
+  let g2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeGroup",
+      Map([("group_key", @driver.SqlValue::Text("G2"))]),
+    )
   let g1_id = g1.id().unwrap()
   let g2_id = g2.id().unwrap()
-  let e1 = ctrl.create_fact(
-    "BoolProbeEntry",
-    Map([
-      ("group_key", @driver.SqlValue::Text("G1")),
-      ("ok", @driver.SqlValue::Bool(true)),
-      ("flagged", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let e2 = ctrl.create_fact(
-    "BoolProbeEntry",
-    Map([
-      ("group_key", @driver.SqlValue::Text("G1")),
-      ("ok", @driver.SqlValue::Bool(false)),
-      ("flagged", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let e1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeEntry",
+      Map([
+        ("group_key", @driver.SqlValue::Text("G1")),
+        ("ok", @driver.SqlValue::Bool(true)),
+        ("flagged", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let e2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolProbeEntry",
+      Map([
+        ("group_key", @driver.SqlValue::Text("G1")),
+        ("ok", @driver.SqlValue::Bool(false)),
+        ("flagged", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let e1_id = e1.id().unwrap()
   let e2_id = e2.id().unwrap()
 
@@ -395,10 +420,12 @@ async fn run_bool_agg_witness_loss_probe(
 
   // --- 1. Global witness-loss delete (false -> restores Every) & true->false flip (clears Any) ---
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "BoolProbeItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi2_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolProbeItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi2_id)),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeItem"),
     0,
@@ -411,11 +438,13 @@ async fn run_bool_agg_witness_loss_probe(
   )
 
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi1_id)),
-    Map([("flagged", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi1_id)),
+      Map([("flagged", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeItem"),
     0,
@@ -445,10 +474,12 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Delete last true member -> Every(not_empty=true) becomes false, Every(vacuous) stays true (0 scans!)
   spy.reset()
-  let _ = ctrl.delete_fact(
-    "BoolProbeItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi1_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolProbeItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(gi1_id)),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeItem"),
     0,
@@ -459,11 +490,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // --- 2. InlineFkChild cross-group rebind (witness loss on team1 + attach on team2) ---
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk2_id)),
-    Map([("team", @driver.SqlValue::Text(tm2_id))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk2_id)),
+      Map([("team", @driver.SqlValue::Text(tm2_id))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeTask"),
     0,
@@ -496,11 +529,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Move last true/flagged task tk1 from tm1 -> tm2 (empties tm1, clears Any on tm1)
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk1_id)),
-    Map([("team", @driver.SqlValue::Text(tm2_id))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk1_id)),
+      Map([("team", @driver.SqlValue::Text(tm2_id))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeTask"),
     0,
@@ -526,7 +561,9 @@ async fn run_bool_agg_witness_loss_probe(
 
   // --- 3. JoinTableLink (pure-link Every & cross-entity Any) witness-loss ---
   spy.reset()
-  let _ = ctrl.delete_relation("BoolProbeTeamTags", tm1_id, tg2_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("BoolProbeTeamTags", tm1_id, tg2_id)
   let _ = lk2_id
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeTeamTags"),
@@ -544,11 +581,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Flip remaining approved link to false (clears Any & Every without scanning join table)
   spy.reset()
-  let _ = ctrl.update_relation(
-    "BoolProbeTeamTags",
-    lk1_id,
-    Map([("approved", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "BoolProbeTeamTags",
+      lk1_id,
+      Map([("approved", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeTeamTags"),
     0,
@@ -565,11 +604,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // --- 4. KeyEquiJoin cross-group moves (G1 -> G2, G1 -> NULL, NULL -> G2) & flips ---
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
-    Map([("group_key", @driver.SqlValue::Text("G2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
+      Map([("group_key", @driver.SqlValue::Text("G2"))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeEntry"),
     0,
@@ -596,11 +637,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Move last true/flagged entry e1 from G1 -> NULL (empties G1, clears Any on G1)
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
-    Map([("group_key", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
+      Map([("group_key", @driver.SqlValue::Null)]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeEntry"),
     0,
@@ -618,11 +661,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Flip e2.ok false -> true on G2 -> restores G2.all_ok_vac & all_ok_ne with 0 source scans!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
-    Map([("ok", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
+      Map([("ok", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeEntry"),
     0,
@@ -662,7 +707,10 @@ async fn run_bool_agg_witness_loss_probe(
     .dialect()
     .quote_identifier(@storage.real_dictionary_table_name)
   let qkey = drv.dialect().quote_identifier("key")
-  let seed_key = "__axiom_bool__:grp_all_ok_ne:" + g2_id
+  let seed_key = @storage.internal_state_key(
+    "grp_all_ok_ne",
+    BooleanCounters(host_id=Some(g2_id)),
+  )
   let _ = drv.execute(
     "DELETE FROM " +
     qdict +
@@ -673,11 +721,13 @@ async fn run_bool_agg_witness_loss_probe(
     [@driver.SqlValue::Text(seed_key)],
   )
   let tr_grp_ne = tracer.get("grp_all_ok_ne").unwrap()
-  let _ = ctrl.update_fact(
-    "BoolProbeEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
-    Map([("ok", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
+      Map([("ok", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     tr_grp_ne.full_recompute_count(),
     1,
@@ -693,11 +743,13 @@ async fn run_bool_agg_witness_loss_probe(
 
   // Subsequent flip back to true MUST now execute in O(1) with 0 source scans and 0 additional fallbacks!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "BoolProbeEntry",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
-    Map([("ok", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "BoolProbeEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e2_id)),
+      Map([("ok", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     spy.count_selects_after_write_on("BoolProbeEntry"),
     0,
@@ -786,10 +838,12 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     @computations.register_builtin_computations_on_controller(ctrl)
     ctrl.setup()
 
-    let g = ctrl.create_fact(
-      "ConcBoolGroup",
-      Map([("code", @driver.SqlValue::Text("K1"))]),
-    )
+    let g = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcBoolGroup",
+        Map([("code", @driver.SqlValue::Text("K1"))]),
+      )
     let gid = g.id().unwrap()
 
     // Concurrently insert 4 ok=true items and 2 ok=false items on the same host group
@@ -799,13 +853,15 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
       for i = 0; i < 6; i = i + 1 {
         let is_ok = i < 4
         let t = group.spawn(async fn() {
-          let rec = ctrl.create_fact(
-            "ConcBoolItem",
-            Map([
-              ("code", @driver.SqlValue::Text("K1")),
-              ("ok", @driver.SqlValue::Bool(is_ok)),
-            ]),
-          )
+          let rec = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "ConcBoolItem",
+              Map([
+                ("code", @driver.SqlValue::Text("K1")),
+                ("ok", @driver.SqlValue::Bool(is_ok)),
+              ]),
+            )
           rec.id().unwrap()
         })
         tasks.push(t)
@@ -817,14 +873,20 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     })
 
     // Exact persisted dual counters must equal total=6, matched=4 (zero lost updates!)
-    let key_all = "__axiom_bool__:conc_all_ok_ne:" + gid
-    let key_any = "__axiom_bool__:conc_any_ok:" + gid
+    let key_all = @storage.internal_state_key(
+      "conc_all_ok_ne",
+      BooleanCounters(host_id=Some(gid)),
+    )
+    let key_any = @storage.internal_state_key(
+      "conc_any_ok",
+      BooleanCounters(host_id=Some(gid)),
+    )
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_all),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_all),
       Some(@driver.SqlValue::Text("{\"t\":6,\"m\":4}")),
     )
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_any),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_any),
       Some(@driver.SqlValue::Text("{\"t\":6,\"m\":4}")),
     )
     let g_mid = ctrl
@@ -839,27 +901,31 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     // Concurrently delete the 2 ok=false items (indices 4 & 5) -> all_ok_ne MUST restore true!
     @async.with_task_group(async fn(group) {
       let t1 = group.spawn(async fn() {
-        let _ = ctrl.delete_fact(
-          "ConcBoolItem",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(created_ids[4])),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "ConcBoolItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(created_ids[4])),
+          )
       })
       let t2 = group.spawn(async fn() {
-        let _ = ctrl.delete_fact(
-          "ConcBoolItem",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(created_ids[5])),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "ConcBoolItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(created_ids[5])),
+          )
       })
       t1.wait()
       t2.wait()
     })
 
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_all),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_all),
       Some(@driver.SqlValue::Text("{\"t\":4,\"m\":4}")),
     )
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_any),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_any),
       Some(@driver.SqlValue::Text("{\"t\":4,\"m\":4}")),
     )
     let g_end = ctrl

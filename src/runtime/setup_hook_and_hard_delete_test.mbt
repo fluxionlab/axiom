@@ -265,6 +265,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   }
   ctrl1.register_setup_hook(proceed_hook)
   ctrl1.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemCount",
@@ -276,7 +277,10 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   ctrl1.setup_with_mode(@runtime.SetupMode::Install)
   assert_eq(proceed_hook.before_modes, [@runtime.SetupMode::Install])
   assert_eq(proceed_hook.after_modes, [@runtime.SetupMode::Install])
-  assert_eq(ctrl1.driver().dialect(), @driver.Dialect::Sqlite)
+  assert_eq(
+    ctrl1.driver(@kernel.Cap::mint()).dialect(),
+    @driver.Dialect::Sqlite,
+  )
   assert_eq(ctrl1.resolved_handles().length(), 1)
   assert_eq(
     ctrl1.get_global_value("itemCount"),
@@ -286,7 +290,9 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   // Insert one row so we can verify SkipInit / Attach does not wipe or re-init
   let f1 : Map[String, @driver.SqlValue] = Map([])
   f1.set("name", @driver.SqlValue::Text("alpha"))
-  let _ = ctrl1.create_fact("Item", f1)
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", f1)
   assert_eq(
     ctrl1.get_global_value("itemCount"),
     Some(@driver.SqlValue::Int(1L)),
@@ -301,6 +307,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   }
   ctrl2.register_setup_hook(skip_hook)
   ctrl2.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemCount",
@@ -328,8 +335,8 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
 
   // 4. reset_scheduler and initialize_scheduler_only
   ctrl2.reset_scheduler()
-  let sched = ctrl2.initialize_scheduler_only()
-  assert_eq(sched.source_map.node_count(), 1)
+  ignore(ctrl2.initialize_scheduler_only())
+  assert_eq(ctrl2.build_source_map().node_count(), 1)
   @driver.DatabaseDriver::close(driver)
 }
 
@@ -406,6 +413,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   let ctrl = @runtime.Controller::new(schema, driver)
   // Register downstream consumers FIRST (worst-case reverse registration order)
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:activeItemCount",
@@ -415,6 +423,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:workEntryCount",
@@ -424,6 +433,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:childDetailCount",
@@ -433,6 +443,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemTagCount",
@@ -443,6 +454,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   )
   // Register _isDeleted_ handles AFTER all downstream consumers
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "Item._isDeleted_",
@@ -452,6 +464,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : FlagHardDeleteHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "ItemTag._isDeleted_",
@@ -480,35 +493,44 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   let i1_fields : Map[String, @driver.SqlValue] = Map([])
   i1_fields.set("status", @driver.SqlValue::Text("active"))
   i1_fields.set("removeFlag", @driver.SqlValue::Bool(false))
-  let i1 = ctrl.create_fact("Item", i1_fields)
+  let i1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", i1_fields)
   let i1_id = i1.id().unwrap()
 
   let i2_fields : Map[String, @driver.SqlValue] = Map([])
   i2_fields.set("status", @driver.SqlValue::Text("active"))
   i2_fields.set("removeFlag", @driver.SqlValue::Bool(false))
-  let i2 = ctrl.create_fact("Item", i2_fields)
+  let i2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", i2_fields)
   let i2_id = i2.id().unwrap()
 
   let ex_fields : Map[String, @driver.SqlValue] = Map([])
   ex_fields.set("status", @driver.SqlValue::Text("active"))
-  let _ = ctrl.create_fact("ExtraItem", ex_fields)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ExtraItem", ex_fields)
 
   let d1_fields : Map[String, @driver.SqlValue] = Map([])
   d1_fields.set("label", @driver.SqlValue::Text("d1"))
-  let d1 = ctrl.create_fact("ChildDetail", d1_fields)
-  let _ = ctrl.create_relation("ItemDetail", i1_id, d1.id().unwrap())
+  let d1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ChildDetail", d1_fields)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ItemDetail", i1_id, d1.id().unwrap())
 
   let tag_fields : Map[String, @driver.SqlValue] = Map([])
   tag_fields.set("label", @driver.SqlValue::Text("urgent"))
-  let t1 = ctrl.create_fact("Tag", tag_fields)
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", tag_fields)
   let rel_props : Map[String, @driver.SqlValue] = Map([])
   rel_props.set("dropLink", @driver.SqlValue::Bool(false))
-  let link = ctrl.create_relation(
-    "ItemTag",
-    i2_id,
-    t1.id().unwrap(),
-    properties=rel_props,
-  )
+  let link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ItemTag", i2_id, t1.id().unwrap(), properties=rel_props)
   let link_id = link.id().unwrap()
 
   assert_eq(
@@ -531,7 +553,9 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   // Trigger relation _isDeleted_ -> hard-deletes ItemTag link and updates itemTagCount to 0
   let drop_patch : Map[String, @driver.SqlValue] = Map([])
   drop_patch.set("dropLink", @driver.SqlValue::Bool(true))
-  let _ = ctrl.update_relation("ItemTag", link_id, drop_patch)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("ItemTag", link_id, drop_patch)
   assert_eq(ctrl.find_relations("ItemTag").length(), 0)
   assert_eq(
     ctrl.get_global_value("itemTagCount"),
@@ -542,11 +566,13 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   // and propagates view exits to ActiveItem, WorkEntry, and ChildDetail counts!
   let del_patch : Map[String, @driver.SqlValue] = Map([])
   del_patch.set("removeFlag", @driver.SqlValue::Bool(true))
-  let _ = ctrl.update_fact(
-    "Item",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
-    del_patch,
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
+      del_patch,
+    )
   assert_eq(ctrl.find_records("Item").length(), 1)
   assert_eq(ctrl.find_records("ChildDetail").length(), 0)
   assert_eq(

@@ -215,6 +215,7 @@ async fn[T] run_with_transaction_retry(
     let mut attempt_tx_id : Int64? = None
     try {
       let value = @driver.with_transaction(
+        @kernel.Cap::mint(),
         driver,
         isolation=current_isolation,
         async fn(tx) {

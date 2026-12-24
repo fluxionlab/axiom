@@ -1,0 +1,242 @@
+axiom	ComputationTimer	added	5.4
+axiom	ExternalBlobReadError	added	9
+axiom	InternalStateSlot	added	5.3
+axiom	ManagedRuntime::create_fact	removed	2
+axiom	ManagedRuntime::create_facts_batch	removed	2
+axiom	StateMutationFn	changed	5.2
+axiom	StorageTransactionScope	removed	2
+axiom	with_transaction	removed	2
+async_computations	AsyncComputationEngine::attach	changed	6
+async_computations	AsyncComputeOutcome.SyncMutations	changed	5.2
+async_computations	AsyncReturnApplyResult.Mutations	changed	5.2
+async_computations	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine	removed	6
+async_computations	table_name_key	added	10
+async_computations	task_table_collision	added	10
+async_computations	task_table_event_name_collision	added, capability	不影响应用：新增，应用调用不到
+computations	ComputationCallbacks::register_state_mutation	changed	5.2
+computations	StateMutationFn	changed	5.2
+core	ComputationBinding::computation_id	added	10
+core	Schema::accepts_manual_value	added	10
+core	canonical_target_properties	added	10
+driver	with_transaction	capability added	2
+runtime	ActionWriteContext::schedule_erase_subject	changed	3
+runtime	AsyncTaskLifecycleHook.keeps_tasks_of	added	6
+runtime	BusinessTransactionBoundaryCode.DispatchInNonBtTransaction	removed	2
+runtime	BusinessTransactionBoundaryCode.NestedStorageTransaction	removed	2
+runtime	BusinessTransactionScope::atomic_compare_and_set	removed	2
+runtime	BusinessTransactionScope::atomic_increment	removed	2
+runtime	BusinessTransactionScope::create_fact	removed	2
+runtime	BusinessTransactionScope::create_facts_batch	removed	2
+runtime	BusinessTransactionScope::create_relation	removed	2
+runtime	BusinessTransactionScope::delete_fact	removed	2
+runtime	BusinessTransactionScope::delete_relation	removed	2
+runtime	BusinessTransactionScope::update_fact	removed	2
+runtime	BusinessTransactionScope::update_relation	removed	2
+runtime	ComputationContext::advance_external_process_fence	capability added	不影响应用：只有内核的引擎与内置计算调用
+runtime	ComputationContext::atomic_compare_and_set_internal_state	changed	5.3
+runtime	ComputationContext::atomic_increment_internal_state	changed	5.3
+runtime	ComputationContext::declared_sequence	added	10
+runtime	ComputationContext::ensure_group_host_by_key	capability added	不影响应用：只有内核的引擎与内置计算调用
+runtime	ComputationContext::get_internal_state	added	5.3
+runtime	ComputationContext::lend	added, capability	不影响应用：新增，应用调用不到
+runtime	ComputationContext::lock_internal_state	changed	5.3
+runtime	ComputationContext::new	capability added	5.1
+runtime	ComputationContext::own_timer	added	5.4
+runtime	ComputationContext::require_own_timer	added	5.4
+runtime	ComputationContext::schedule_timer	changed	5.4
+runtime	ComputationContext::set_internal_state	capability added	5.3
+runtime	ComputationContext::table_map	capability added	5.6
+runtime	ComputationContext::take_recorded_events	added, capability	不影响应用：新增，应用调用不到
+runtime	ComputationHandle.compute_batch_incremental	changed	5.2
+runtime	ComputationOutput.Mutations	changed	5.2
+runtime	ComputationOwner	added	10
+runtime	ComputationOwner.id	added	10
+runtime	ComputationOwner.target	added	10
+runtime	ComputationOwner::of_binding	added	10
+runtime	ComputationOwner::of_handle	added	10
+runtime	ComputationOwner::of_sequence	added	10
+runtime	ComputationRegistry::register_declared_handle	added	5.1
+runtime	ComputationRegistry::register_handle	capability added	5.1
+runtime	ComputationTarget::of_binding_target	added	10
+runtime	ComputationTarget::owned_copy	added	10
+runtime	ComputationTarget::record_name	added	10
+runtime	ComputationWriteRequest	added	10
+runtime	ComputationWriteRequest.EntityRows	added	10
+runtime	ComputationWriteRequest.GlobalValue	added	10
+runtime	ComputationWriteRequest.GroupHost	added	10
+runtime	ComputationWriteRequest.InternalState	added	10
+runtime	ComputationWriteRequest.ProcessFence	added	10
+runtime	ComputationWriteRequest.RecordColumns	added	10
+runtime	ComputationWriteRequest.RelationLinks	added	10
+runtime	ComputationWriteRequest.Timer	added	10
+runtime	Controller.storage	removed	6
+runtime	Controller::atomic_compare_and_set	removed	2
+runtime	Controller::atomic_increment	removed	2
+runtime	Controller::blob_store	capability added	9
+runtime	Controller::claim_idempotency_in_tx	capability added	5.1
+runtime	Controller::create_fact	removed	2
+runtime	Controller::create_facts_batch	removed	2
+runtime	Controller::create_relation	removed	2
+runtime	Controller::delete_fact	removed	2
+runtime	Controller::delete_relation	removed	2
+runtime	Controller::driver	capability added	6
+runtime	Controller::finish_idempotency_in_tx	capability added	5.1
+runtime	Controller::notify_before_commit_in_tx	capability added	5.1
+runtime	Controller::notify_pii_erasure_hooks_in_tx	removed	9
+runtime	Controller::notify_pii_erasure_hooks_with_context_in_tx	capability added	9
+runtime	Controller::propagate_mutations_in_tx	capability added	5.1
+runtime	Controller::propagate_mutations_with_phase1_in_tx	capability added	5.1
+runtime	Controller::read_external_blob	added	9
+runtime	Controller::read_replica_driver	capability added	6
+runtime	Controller::rebuild_context	added, capability	不影响应用：新增，应用调用不到
+runtime	Controller::register_computation	capability added	5.1
+runtime	Controller::register_declared_computation	added	5.1
+runtime	Controller::register_engine_hook	added, capability	不影响应用：新增，应用调用不到
+runtime	Controller::run_in_retryable_framework_transaction	capability added	5.1
+runtime	Controller::run_in_storage_transaction	removed	2
+runtime	Controller::set_blob_store	removed	9
+runtime	Controller::storage	added, capability	6
+runtime	Controller::test_writer	added, capability	2
+runtime	Controller::update_fact	removed	2
+runtime	Controller::update_relation	removed	2
+runtime	PiiErasureHook.on_registered	added	6
+runtime	RuntimeError.InsufficientIsolation	added	3
+runtime	RuntimeHook.on_registered	added	6
+runtime	Scheduler.source_map	removed	5.6
+runtime	Scheduler::initialize_all	capability added	5.1
+runtime	Scheduler::initialize_all_with_async_hooks	removed	5.1
+runtime	Scheduler::new	capability added	5.1
+runtime	Scheduler::new_with_schema	capability added	5.1
+runtime	Scheduler::propagate	capability added	5.1
+runtime	Scheduler::propagate_with_async_hooks	removed	5.1
+runtime	StorageTransactionScope	removed	2
+runtime	StorageTransactionScope.isolation	removed	2
+runtime	StorageTransactionScope::aggregate	removed	2
+runtime	StorageTransactionScope::count	removed	2
+runtime	StorageTransactionScope::create_fact	removed	2
+runtime	StorageTransactionScope::create_facts_batch	removed	2
+runtime	StorageTransactionScope::dispatch	removed	2
+runtime	StorageTransactionScope::find_one	removed	2
+runtime	StorageTransactionScope::find_page	removed	2
+runtime	StorageTransactionScope::find_records	removed	2
+runtime	StorageTransactionScope::hydrate_lookups	removed	2
+runtime	StorageTransactionScope::is_active	removed	2
+runtime	StorageTransactionScope::run_in_business_transaction	removed	2
+runtime	TestWriter	added	2
+runtime	TestWriter::create_fact	added	2
+runtime	TestWriter::create_facts_batch	added	2
+runtime	TestWriter::create_relation	added	2
+runtime	TestWriter::delete_fact	added	2
+runtime	TestWriter::delete_relation	added	2
+runtime	TestWriter::update_fact	added	2
+runtime	TestWriter::update_relation	added	2
+runtime	TimerScheduleRequest.computation_id	added	5.4
+runtime	TimerScheduleRequest::new	changed	5.4
+runtime	TransactionalAuditContext::create_fact	removed	2
+runtime	TransactionalAuditContext::create_facts_batch	removed	2
+runtime	authorize_computation_write	added, capability	不影响应用：新增，应用调用不到
+runtime	declared_async_computation	added	10
+runtime	is_hard_deletion_truthy	added	10
+runtime	output_write_error	added	10
+storage	ComputationTimer	added	5.4
+storage	ComputationTimer.computation_id	added	5.4
+storage	ComputationTimer.host_id	added	5.4
+storage	ComputationTimer.name	added	5.4
+storage	ComputationTimer::from_key	added	5.4
+storage	ComputationTimer::key	added	5.4
+storage	ERStorage.table_map	removed	5.6
+storage	ERStorage::atomic_compare_and_set	capability added	2
+storage	ERStorage::atomic_compare_and_set_global	capability added	2
+storage	ERStorage::atomic_compare_and_set_global_in_tx	capability added	2
+storage	ERStorage::atomic_compare_and_set_in_tx	capability added	2
+storage	ERStorage::atomic_delta	capability added	2
+storage	ERStorage::atomic_delta_in_tx	capability added	2
+storage	ERStorage::atomic_increment	capability added	2
+storage	ERStorage::atomic_increment_global	capability added	2
+storage	ERStorage::atomic_increment_global_in_tx	capability added	2
+storage	ERStorage::atomic_increment_in_tx	capability added	2
+storage	ERStorage::blob_store	capability added	9
+storage	ERStorage::change_global_value_in_tx	added, capability	不影响应用：新增，应用调用不到
+storage	ERStorage::claim_dispatch_idempotency_in_tx	capability added	2
+storage	ERStorage::clear_internal_state_in_tx	added, capability	不影响应用：新增，应用调用不到
+storage	ERStorage::compare_and_set_record	capability added	2
+storage	ERStorage::compare_and_set_record_in_tx	capability added	2
+storage	ERStorage::compare_and_set_relation	capability added	2
+storage	ERStorage::compare_and_set_relation_in_tx	capability added	2
+storage	ERStorage::create	capability added	2
+storage	ERStorage::create_batch	capability added	2
+storage	ERStorage::create_batch_in_tx	capability added	2
+storage	ERStorage::create_in_tx	capability added	2
+storage	ERStorage::create_relation	capability added	2
+storage	ERStorage::create_relation_in_tx	capability added	2
+storage	ERStorage::create_with_relations	capability added	2
+storage	ERStorage::create_with_relations_in_tx	capability added	2
+storage	ERStorage::delete	capability added	2
+storage	ERStorage::delete_beyond_cap_window_in_tx	capability added	2
+storage	ERStorage::delete_dispatch_idempotency_entries_in_tx	capability added	2
+storage	ERStorage::delete_in_tx	capability added	2
+storage	ERStorage::delete_relation	capability added	2
+storage	ERStorage::delete_relation_in_tx	capability added	2
+storage	ERStorage::ensure_blob_store	capability added	9
+storage	ERStorage::ensure_record_by_key_in_tx	capability added	2
+storage	ERStorage::finish_dispatch_idempotency_in_tx	capability added	2
+storage	ERStorage::lock_global_key_in_tx	capability added	2
+storage	ERStorage::match_foreign_key_hosts	added	10
+storage	ERStorage::read_external_blob	added	9
+storage	ERStorage::set_blob_store	removed	9
+storage	ERStorage::set_global_value	capability added	2
+storage	ERStorage::set_global_value_in_tx	capability added	2
+storage	ERStorage::table_map	added, capability	不影响应用：新增，应用调用不到
+storage	ERStorage::update	capability added	2
+storage	ERStorage::update_in_tx	capability added	2
+storage	ERStorage::update_relation	capability added	2
+storage	ERStorage::update_relation_by_id	capability added	2
+storage	ERStorage::update_relation_by_id_in_tx	capability added	2
+storage	ERStorage::update_relation_in_tx	capability added	2
+storage	ERStorage::update_with_relations	capability added	2
+storage	ERStorage::update_with_relations_in_tx	capability added	2
+storage	ERStorage::upsert_by_key	capability added	2
+storage	ERStorage::upsert_by_key_in_tx	capability added	2
+storage	ExternalBlobReadError	added	9
+storage	ExternalBlobReadError.NotFound	added	9
+storage	ExternalBlobReadError.Store	added	9
+storage	InternalStateFamily	added	10
+storage	InternalStateFamily.Application	added	10
+storage	InternalStateFamily.Average	added	10
+storage	InternalStateFamily.BooleanCounters	added	10
+storage	InternalStateFamily.Extremum	added	10
+storage	InternalStateFamily.JoinItem	added	10
+storage	InternalStateFamily.ProjectionKey	added	10
+storage	InternalStateFamily.ProjectionSource	added	10
+storage	InternalStateFamily.RealTime	added	10
+storage	InternalStateFamily.SequenceCounter	added	10
+storage	InternalStateFamily.StateMachine	added	10
+storage	InternalStateFamily.Sum	added	10
+storage	InternalStateFamily.TransformIndex	added	10
+storage	InternalStateFamily.TransformSource	added	10
+storage	InternalStateSlot	added	5.3
+storage	InternalStateSlot.Application	added	5.3
+storage	InternalStateSlot.Average	added	5.3
+storage	InternalStateSlot.BooleanCounters	added	5.3
+storage	InternalStateSlot.Extremum	added	5.3
+storage	InternalStateSlot.JoinItem	added	5.3
+storage	InternalStateSlot.ProjectionKey	added	5.3
+storage	InternalStateSlot.ProjectionSource	added	5.3
+storage	InternalStateSlot.RealTime	added	5.3
+storage	InternalStateSlot.SequenceCounter	added	5.3
+storage	InternalStateSlot.StateMachine	added	5.3
+storage	InternalStateSlot.Sum	added	5.3
+storage	InternalStateSlot.TransformIndex	added	5.3
+storage	InternalStateSlot.TransformSource	added	5.3
+storage	InternalStateSlot::family	added	5.3
+storage	RealTimePart	added	5.3
+storage	RealTimePart.Generation	added	5.3
+storage	RealTimePart.LastTime	added	5.3
+storage	RealTimePart.NextTime	added	5.3
+storage	StorageError.OlderInternalState	added	10
+storage	decode_internal_state_key	added	10
+storage	external_process_settlement_prefix	added	10
+storage	internal_state_key	added	1.1
+storage	internal_state_key_sql	added	10
+storage	internal_state_namespace	added	10
+storage	not_computation_timer_sql	added	10
