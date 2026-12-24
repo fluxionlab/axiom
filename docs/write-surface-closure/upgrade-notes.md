@@ -310,19 +310,28 @@ WHERE "freshness_key" = 'Order.[nb,name]';
 
 ### 1.5 补基线，再迁移
 
-**先补基线。** 用只为升级而改的 schema 建一个控制器，调一次：
+**先补基线。** 用只为升级而改的 schema（`schema`）建一个控制器（`controller`），`db` 是它用的 driver，依次调：
 
 ```moonbit
+// 建旧库里缺的索引与计时器表，已有的不动
+@storage.ERStorage::new(schema, db.dialect()).setup(db)
+for sql in @axiom.compile_scheduled_trigger_ddl(
+  @storage.SchemaDialect::from_dialect(db.dialect()),
+) {
+  let _ = db.execute(sql, [])
+}
 let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
 ```
 
-它把这份 schema 记成库现在的样子，不改表，也不重算。这份 schema 与旧版本的相比，只放这些改动：
+前面几句不能省。补上声明的极值、带条件的计数、序列等，可能多要一个索引，缺了，补基线报 `SchemaSuperset`（`missing-managed-index`）。旧库没有 `_ScheduledTrigger_` 表的，补基线与 `setup` 都不报错，以后应用设计时器时，那次派发才报没有这张表。
+
+最后一句把这份 schema 记成库现在的样子，不改列，也不重算。这份 schema 与旧版本的相比，只放这些改动：
 
 - 旧版本上没有声明的计算，补上声明；
 - 同名的序列改了名（第 7 节）；
 - 新版本不接受的声明，去掉了。
 
-**`version` 都不变，别的改动先不放。** 库里没有的表与列，它报 `SchemaSuperset`；换了的 `version` 它不报错，照样记下，那个计算以后就不会重算了。
+**`version` 都不变，别的改动先不放。** 库里没有的列与换了类型的列，它报 `SchemaSuperset`；换了的 `version` 它不报错，照样记下，那个计算以后就不会重算了。
 
 不补基线、直接迁移会丢东西：
 
@@ -360,7 +369,7 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 在 SQLite 上走过：用旧版本造库，照本节升级，再与新版本从头造的库做同样的操作，逐表比较行、派生值、状态与计时器，结果相同；只有第 1.6 节重算过的计算，状态要到下次有关的事件时才重建。
 
 - **状态与计时器**：第 1.3 节表里的每一种，宿主行与全局值两种目标，自报 id 的、应用自己取名的、id 里有冒号的。
-- **补上声明的计算**：目标是一列（应用自己的计数、状态机）、几列（自己的计数、异步）、全局值与实体（自己的计数），状态都不能由数据重算。只补基线的，与补基线之后再迁移的（改列的类型，加列、实体、计算与交互，换一个计数的 `version`），都走过。
+- **补上声明的计算**：目标是一列（应用自己的计数、状态机）、几列（自己的计数、异步）、全局值与实体（自己的计数），状态都不能由数据重算。只补基线的，与补基线之后再迁移的（改列的类型，加列、实体、计算与交互，换一个计数的 `version`），都走过。内置的只试了极值、带条件的计数与序列，先建索引再补基线。
 - **任务表**：两列的，字母序与非字母序都有，改名、补基线之后送达。三列的、写明了 `task_record_name` 的、`ByComputationGlobal` 的，试的是不补基线、迁移时选 `Unchanged`。
 - **重算**：第 1.6 节的各行。事件驱动的只试了状态机；由数据算的 `Custom` 只试了目标是列的。
 
