@@ -1,0 +1,24 @@
+## kp unchanged
+  setup: Some(Exact)
+  stage [Text("b1"), Text("two")] [Text("b2"), Text("one")] proj [Text("g"), Int(5)] [Text("h"), Int(4)]
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+  stage [Text("b1"), Text("three")] [Text("b2"), Text("two")] proj [Text("g"), Int(6)] [Text("h"), Int(4)]
+## kp state-only
+  setup: Some(Exact)
+  stage [Text("b1"), Text("two")] [Text("b2"), Text("one")] proj [Text("g"), Int(5)] [Text("h"), Int(4)]
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+  stage [Text("b1"), Text("three")] [Text("b2"), Text("two")] proj [Text("g"), Int(6)] [Text("h"), Int(4)]
+## Box.stage changed
+  handler: Some(Text("b1")) persisted Some("two")
+  handler: Some(Text("b2")) persisted Some("one")
+  setup: Some(Exact)
+  stage [Text("b1"), Text("two")] [Text("b2"), Text("one")] proj [Text("g"), Int(5)] [Text("h"), Int(4)]
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+  stage [Text("b1"), Text("three")] [Text("b2"), Text("two")] proj [Text("g"), Int(6)] [Text("h"), Int(4)]
+Total tests: 1, passed: 1, failed: 0.

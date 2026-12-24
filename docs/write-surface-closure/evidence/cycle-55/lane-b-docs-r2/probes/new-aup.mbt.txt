@@ -1,0 +1,97 @@
+///|
+async fn give(rc : @async_computations.AsyncReturnContext, columns : Array[String]) -> @async_computations.AsyncReturnApplyResult {
+  if rc.host_id is None {
+    println("  async_return called without a host")
+    return NoOp
+  }
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for c in columns { rc.comp_ctx.update_owned_property("Acct", rc.host_id.unwrap(), c, Text("done-" + c), events) }
+  Mutations
+}
+
+///|
+/// Starts through the migration engine; when it asks for a migration, runs it with `decision` for every computation asked about.
+async fn start(rt : @axiom.ManagedRuntime, decision : @migration.ComputationDecisionKind) -> Bool {
+  let m = @migration.MigrationEngine::new()
+  let first = (try { "ok " + @debug.to_string(m.setup(rt.controller).mode) } catch {
+    @migration.MigrationError::ManifestMismatch(..) => "ManifestMismatch"
+    e => @debug.to_string(e)
+  })
+  println("  setup: " + first)
+  if first != "ManifestMismatch" { return first.has_prefix("ok") }
+  let handlers = @migration.MigrationHandlers::new(async_completion=Map([("h", async fn(c) raise @migration.MigrationError {
+    println("  handler asked for " + @debug.to_string(c.record.bind(r => r.get("id"))))
+    None
+  })]))
+  try {
+    let diff = m.generate_migration_diff(rt.controller, handlers~)
+    let ds : Array[@migration.MigrationDecision] = []
+    for r in diff.required_decisions {
+      println("  asked: " + @debug.to_string(r).split("\n").map(s => s.trim().to_owned()).collect().join(" "))
+      match r {
+        Computation(id~, data_context~, ..) => {
+          ds.push(Computation(id~, data_context~, decision~, reason="r"))
+          if decision == Changed { ds.push(AsyncCompletionHandler(data_context~, handler_ref="h", reason="r")) }
+        }
+        AsyncCompletionHandler(..) => ()
+        _ => println("  NOT ANSWERED")
+      }
+    }
+    let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, ds)), handlers~))
+    println("  migrated with " + decision.as_str() + "; setup: " + @debug.to_string(m.setup(rt.controller).mode))
+    true
+  } catch {
+    e => { println("  migrate: " + @debug.to_string(e)); false }
+  }
+}
+
+///|
+async test "async tasks after the upgrade" {
+  for kind in kinds {
+    for way in ways {
+      if way.0.contains("only") && !kind.3 { continue }
+      let (rename, decision, plain) = way.1
+      println("\n## " + kind.0 + ", " + way.0)
+      let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "u-" + kind.0 + "-" + way.0 + ".db")
+      let (rt, e) = aruntime(kind, None, db)
+      let now = e.task_table_name("pp")
+      let before = if kind.2 != "" { kind.2 } else { "_AsyncTask_Acct_" + kind.1.join("_") }
+      if rename && now != before {
+        println("  renamed " + before + " -> " + now)
+        let _ = db.execute("ALTER TABLE \"" + before + "\" RENAME TO \"" + now + "\"", [])
+        if kind.3 && !way.0.contains("only") {
+          let r = db.execute("UPDATE \"" + now + "\" SET \"freshness_key\"=? WHERE \"freshness_key\"=?", [
+            Text("Acct.[" + @core.canonical_target_properties(kind.1).join(",") + "]"),
+            Text("Acct.[" + kind.1.join(",") + "]"),
+          ])
+          println("  freshness keys rewritten: " + r.rows_affected.to_string())
+        }
+      }
+      if plain {
+        rt.setup() catch { err => println("  rt.setup: " + @debug.to_string(err)) }
+      } else if !start(rt, decision) {
+        rt.close()
+        continue
+      }
+      adump(db, "ready")
+      work(rt, e, db, 2L, done=true, apply=true)
+      work(rt, e, db, 3L, done=false, apply=true)
+      add(rt, "a4")
+      adump(db, "end")
+      rt.close()
+    }
+  }
+}
+
+///|
+let ways : Array[(String, (Bool, @migration.ComputationDecisionKind, Bool))] = [
+  ("renamed-Unchanged", (true, Unchanged, false)),
+  ("renamed-StateOnly", (true, StateOnly, false)),
+  ("renamed-Changed", (true, Changed, false)),
+  ("kept-Unchanged", (false, Unchanged, false)),
+  ("kept-Changed", (false, Changed, false)),
+  ("renamed-plain", (true, Unchanged, true)),
+  ("renamed-only-Unchanged", (true, Unchanged, false)),
+  ("renamed-only-plain", (true, Unchanged, true)),
+  ("kept-plain", (false, Unchanged, true)),
+]

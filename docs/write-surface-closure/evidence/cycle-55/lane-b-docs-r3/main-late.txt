@@ -1,0 +1,36 @@
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+  compute_full called
+items
+  [ Text("i1"), Int(3), Int(2), Text("three"), Int(2), Int(2), Null, Null, Null, Null, Int(5000), ]
+  [ Text("i2"), Int(3), Int(1), Text("two"), Int(1), Int(1), Null, Null, Null, Null, Int(5000), ]
+notes
+  [Text("i1"), Int(1)]
+  [Text("i1"), Int(2)]
+  [Text("i2"), Int(3)]
+values and state
+  [Text("__axiom_hits_i1"), Int(2), Null, Null]
+  [Text("__axiom_hits_i2"), Int(1), Null, Null]
+  [Text("__axiom_notes"), Int(3), Null, Null]
+  [Text("__axiom_pair_i1"), Int(2), Null, Null]
+  [Text("__axiom_pair_i2"), Int(1), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i1:gen"), Int(1), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i1:last"), Int(5000), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i1:next"), Int(6000), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i2:gen"), Int(1), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i2:last"), Int(5000), Null, Null]
+  [Text("__axiom_rt__:Item.seen:i2:next"), Int(6000), Null, Null]
+  [Text("__axiom_sm__:my-phase:i1"), Null, Null, Text("three")]
+  [Text("__axiom_sm__:my-phase:i2"), Null, Null, Text("two")]
+  [Text("__axiom_tally"), Int(3), Null, Null]
+  [Text("tally"), Int(3), Null, Null]
+  [Text("total"), Int(99), Null, Null]
+timers
+  [Text("late:i1"), Text("pending"), Int(6200)]
+  [Text("late:i2"), Text("pending"), Int(6200)]
+  [Text("realtime:Item.seen:i1"), Text("pending"), Int(6000)]
+  [Text("realtime:Item.seen:i2"), Text("pending"), Int(6000)]
+Total tests: 1, passed: 1, failed: 0.

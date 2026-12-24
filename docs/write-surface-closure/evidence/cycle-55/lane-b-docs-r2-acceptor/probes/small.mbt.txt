@@ -1,0 +1,33 @@
+///|
+async test "last" {
+  for t in ["not renamed", "Unchanged", "StateOnly", "rebuilt table"] {
+    println("\n######## " + t)
+    let db = copy_of("last.db", "last-" + t.replace_all(old=" ", new="-") + ".db")
+    println("undecided " + @debug.to_string(rewrite_keys(db, lschema(), Map([]), Map([]), timers=false)))
+    if t != "not renamed" { let _ = db.execute("ALTER TABLE \"_AsyncTask_Item_name_code\" RENAME TO \"_AsyncTask_Item_code_name\"", []) }
+    if t == "rebuilt table" {
+      let _ = db.execute("ALTER TABLE \"Item\" ADD COLUMN \"byhand\" TEXT DEFAULT 'mine'", [])
+      lshow(db, "before")
+    }
+    let s = match t { "Unchanged" | "StateOnly" => lschema(v=Some("2")); "rebuilt table" => lschema(nullable=true); _ => lschema() }
+    let rt = lapp(s, db, "new ")
+    decide(rt, match t { "Unchanged" => { "proj": Unchanged }; "StateOnly" => { "proj": StateOnly }; _ => Map([]) })
+    call(rt, "SetItem", [("id", Text("i3")), ("g", Text("c"))])
+    call(rt, "DelItem", [("id", Text("i1")), ("g", Text("a"))])
+    call(rt, "AddItem", [("id", Text("i4")), ("g", Text("d"))])
+    lshow(db, "END")
+    rt.close()
+  }
+}
+
+///|
+async test "addr picks" {
+  for p in ([Changed, StateOnly] : Array[@migration.ComputationDecisionKind]) {
+    println("\n######## addr: " + p.as_str())
+    let db = copy_of("plain.db", "addr-" + p.as_str() + ".db")
+    db.close()
+    let _ = upgrade("addr-" + p.as_str() + ".db", schema(false), true, { "addr": p })
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + "addr-" + p.as_str() + ".db")
+    dump(db, "after", true)
+  }
+}

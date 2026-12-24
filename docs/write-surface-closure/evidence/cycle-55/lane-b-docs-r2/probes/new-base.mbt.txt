@@ -1,0 +1,19 @@
+///|
+async test "a database made without the migration engine, computed again" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "base.db")
+  let (r0, _, e0) = runtime([], db)
+  r0.setup()
+  before(r0, e0, db)
+  let _ = db.execute("UPDATE \"Box\" SET \"mean\"=99.0", [])
+  let m = @migration.MigrationEngine::new()
+  let _ = m.create_migration_baseline(r0.controller)
+  let (rt, _, _) = runtime(["Box.mean"], db)
+  let diff = m.generate_migration_diff(rt.controller)
+  let answers = diff.required_decisions.filter_map(q => match q {
+    Computation(id~, data_context~, ..) => Some(@migration.MigrationDecision::Computation(id~, data_context~, decision=Changed, reason="r"))
+    _ => None
+  })
+  let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers))))
+  println("asked " + diff.required_decisions.length().to_string() + ", stored " + lines(db, "SELECT \"mean\" FROM \"Box\"").join(" "))
+  r0.close()
+}

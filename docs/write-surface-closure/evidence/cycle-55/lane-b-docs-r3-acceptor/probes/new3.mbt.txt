@@ -1,0 +1,85 @@
+///|
+/// What the older database lacks: indexes of computations declared now, the timer table and its index.
+async fn complete(controller_schema : @axiom.Schema, db : &@axiom.DatabaseDriver) -> Unit raise {
+  let schema = controller_schema
+  @storage.ERStorage::new(schema, db.dialect()).setup(db)
+  for sql in @axiom.compile_scheduled_trigger_ddl(@storage.SchemaDialect::from_dialect(db.dialect())) {
+    let _ = db.execute(sql, [])
+  }
+}
+
+///|
+async test "t completed" {
+  for x in ["own", "cnt", "max", "seq", "all four"] {
+    println("\n######## \{x}: tables and indexes made up first")
+    let with_ = if x == "all four" { ["own", "cnt", "max", "seq"] } else { [x] }
+    let db = open_copy("small.db", "comp-\{x}.db")
+    small4(db, with_)
+    complete(small(with_), db)
+    complete(small(with_), db)
+    let a = stock(with_, db, @runtime.ManualClock::new(initial_ms=6000L), timed=true)
+    let _ = baseline(a)
+    start(a)
+    item(a, "i4", "p", 11L)
+    call(a.rt, "Touch", [("id", Text("i4")), ("name", Text("t"))])
+    items(db)
+    for r in db.query("SELECT \"trigger_key\" AS k FROM \"_ScheduledTrigger_\"", []) { println("  timer " + show(r.get("k").unwrap())) }
+  }
+}
+
+///|
+/// What a reader comes to who gives up the baseline.
+async test "t direct" {
+  for x in ["cnt", "max", "seq"] {
+    println("\n######## \{x}: migrated without a baseline")
+    let db = open_copy("small.db", "direct-\{x}.db")
+    small4(db, [x])
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L))
+    let me = @migration.MigrationEngine::new()
+    for how in [@migration.ComputationDecisionKind::StateOnly, Changed] {
+      let diff = me.generate_migration_diff(a.rt.controller)
+      let ds : Array[@migration.MigrationDecision] = []
+      for r in diff.required_decisions {
+        println("  asks: " + flat(@debug.to_string(r)))
+        match r {
+          Computation(id~, data_context~, reason~, ..) => ds.push(Computation(id~, data_context~, decision=how, reason~))
+          ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy~, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason~) =>
+            ds.push(ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy=if how is StateOnly { "takeover-preserve-existing" } else { old_data_strategy }, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason~))
+          _ => println("  !! not answered")
+        }
+      }
+      let ok = try { let approved = @migration.approve_migration_diff(diff, ds); let _ = me.migrate(a.rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(approved))); println("  migrated, " + how.as_str()); true } catch { e => { println("  !! " + how.as_str() + ": " + flat(@debug.to_string(e))); false } }
+      if ok { break }
+    }
+    start(a)
+    item(a, "i4", "p", 11L)
+    items(db)
+  }
+}
+
+///|
+/// The whole walk with the tables made up first.
+async test "t walk" {
+  for stage in ["up", "full"] {
+    println("\n######## " + stage)
+    let db = open_copy("old.db", "c-" + stage + ".db")
+    let clock = @runtime.ManualClock::new(initial_ms=5200L)
+    step4(db, schema(stage))
+    let _ = db.execute("ALTER TABLE \"_AsyncTask_Reader_zone_bay\" RENAME TO \"_AsyncTask_Reader_bay_zone\"", [])
+    complete(schema("up"), db)
+    if !baseline(app("up", db, clock)) { return }
+    if stage == "full" { migrate(app("full", db, clock)) }
+    let a = app(stage, db, clock)
+    start(a)
+    later(a, db, clock, stage == "full")
+    dump(db, "END upgraded")
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(base + "cnew-" + stage + ".db")
+    let clock = @runtime.ManualClock::new(initial_ms=5000L)
+    let a = app(stage, db, clock)
+    let _ = @migration.MigrationEngine::new().setup(a.rt.controller, options=@migration.SetupMigrationOptions::install())
+    a.rt.setup()
+    life(a, db, clock)
+    later(a, db, clock, stage == "full")
+    dump(db, "END new")
+  }
+}

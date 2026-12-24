@@ -1,0 +1,121 @@
+///|
+async fn bump(ctx : @runtime.ComputationContext, name : String, n : Int64) -> Int64 raise @runtime.RuntimeError {
+  match ctx.atomic_increment_internal_state(Application(name~), Int(n)) { Int(v) => v; _ => abort("not a count") }
+}
+
+///|
+async fn nag(ctx : @runtime.ComputationContext, h : String, due : Int64) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(host_id=Some(h), due_at_ms=due, name=Some("nag"))
+}
+
+///|
+fn own_nag(ctx : @runtime.ComputationContext, key : String) -> String? { ctx.own_timer(key).bind(t => t.host_id) }
+
+///|
+fn done(_ : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations }
+
+///|
+async fn put_columns(rc : @async_computations.AsyncReturnContext, rec : String, m : Map[String, @axiom.SqlValue]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for k, v in m { rc.comp_ctx.update_owned_property(rec, rc.host_id.unwrap(), k, v, events) }
+  Mutations
+}
+
+///|
+fn attach_own(c : @axiom.Controller, _ : @axiom.Schema, _ : @axiom.ComputationCallbacks) -> Unit raise {
+  for p in owns(n => n) { let (name, h) = p; c.register_custom_computation_factory(name, (_, _, _) => h) }
+}
+
+///|
+/// Step 4, and the copy of the counter section 7 asks for.
+async fn step4(db : &@axiom.DatabaseDriver, s : @axiom.Schema, timers? : Bool = true) -> Unit raise {
+  let ids : Map[String, String] = { "my-level": "level", "my-shelf": "shelf", "my-journal": "journal", "my-ticket": "ticket", "my-fines": "fines" }
+  let first = rewrite_keys(db, s, ids, Map([]), timers~)
+  let decided : Map[String, String?] = Map([])
+  for u in first {
+    let (old, keys) = u
+    println("  undecided: \{old} -> " + keys.length().to_string())
+    let name = old.strip_prefix("__axiom_").map(x => x.to_owned()).unwrap_or("")
+    let owner = name.split(":").collect()[0].to_owned()
+    decided[old] = match old.strip_prefix("nag/") {
+      Some(h) => Some(@storage.ComputationTimer::{ computation_id: "streak", name: Some("nag"), host_id: Some(h.to_owned()) }.key())
+      None => Some(@storage.internal_state_key(owner, Application(name~)))
+    }
+  }
+  println("  second: " + flat(@debug.to_string(rewrite_keys(db, s, ids, decided, timers~))))
+  println("  left: \{db.query(left_state, []).length()}" + (if timers { " + \{db.query(left_timers, []).length()}" } else { "" }))
+  for r in db.query("SELECT * FROM \"_RealDictionary_\"", []) {
+    let k = show(r.get("key").unwrap())
+    if @storage.decode_internal_state_key(k) is Some((owner, SequenceCounter(scope_json~))) && owner == "paper" {
+      let to = @storage.internal_state_key("bill", SequenceCounter(scope_json~))
+      let _ = db.execute("INSERT INTO \"_RealDictionary_\" SELECT ?, " + r.columns.filter(c => c != "key").map(c => "\"" + c + "\"").join(",") + " FROM \"_RealDictionary_\" WHERE \"key\" = ?", [Text(to), Text(k)])
+    }
+  }
+}
+
+///|
+async fn baseline(a : App) -> Bool raise {
+  try { let _ = @migration.MigrationEngine::new().create_migration_baseline(a.rt.controller); println("  baseline made"); true } catch { e => { println("  !! baseline: " + flat(@debug.to_string(e))); false } }
+}
+
+///|
+async fn migrate(a : App) -> Unit raise {
+  let me = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new()
+  let diff = me.generate_migration_diff(a.rt.controller, handlers~)
+  let ds : Array[@migration.MigrationDecision] = []
+  for r in diff.required_decisions {
+    println("  asks: " + flat(@debug.to_string(r)))
+    match r {
+      Computation(id~, data_context~, recommended_decision~, reason~) => ds.push(Computation(id~, data_context~, decision=recommended_decision, reason~))
+      DestructiveScope(data_context~, record_name~, ids~, reason~) => ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~))
+      _ => println("  !! not answered")
+    }
+  }
+  try {
+    let approved = @migration.approve_migration_diff(diff, ds)
+    let _ = me.migrate(a.rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(approved), handlers~))
+    println("  migrated")
+  } catch { e => println("  !! MIGRATION FAILED: " + flat(@debug.to_string(e))) }
+}
+
+///|
+async fn start(a : App) -> Unit raise {
+  println("  start: " + (try { flat(@debug.to_string(@migration.MigrationEngine::new().setup(a.rt.controller).mode)) } catch { e => "!! " + flat(@debug.to_string(e)) }))
+}
+
+///|
+async fn open_copy(from : String, to : String) -> &@axiom.DatabaseDriver raise {
+  let f : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(base + from)
+  let _ = f.execute("VACUUM INTO '" + base + to + "'", [])
+  @axiom.SqliteDriver::open(base + to)
+}
+
+///|
+async fn walk(stage : String) -> Unit raise {
+  println("\n######## " + stage)
+  let db = open_copy("old.db", "up-" + stage + ".db")
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  step4(db, schema(stage))
+  let _ = db.execute("ALTER TABLE \"_AsyncTask_Reader_zone_bay\" RENAME TO \"_AsyncTask_Reader_bay_zone\"", [])
+  if !baseline(app("up", db, clock)) { return }
+  if stage == "full" { migrate(app("full", db, clock)) }
+  let a = app(stage, db, clock)
+  start(a)
+  later(a, db, clock, stage == "full")
+  dump(db, "END upgraded")
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(base + "new-" + stage + ".db")
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let a = app(stage, db, clock)
+  let _ = @migration.MigrationEngine::new().setup(a.rt.controller, options=@migration.SetupMigrationOptions::install())
+  a.rt.setup()
+  life(a, db, clock)
+  later(a, db, clock, stage == "full")
+  dump(db, "END new")
+}
+
+///|
+async test "walk up" { walk("up") }
+
+///|
+async test "walk full" { walk("full") }

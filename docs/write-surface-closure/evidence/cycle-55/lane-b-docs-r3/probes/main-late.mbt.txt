@@ -1,0 +1,42 @@
+///|
+async fn count(ctx : @runtime.ComputationContext, name : String, by : Int64) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  ctx.atomic_increment_internal_state("__axiom_" + name, Int(by))
+}
+
+///|
+async fn set_timer(ctx : @runtime.ComputationContext, host : String) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(@runtime.TimerScheduleRequest::new(trigger_key="late:" + host, record_name="Item", record_id=host, due_at_ms=6200L))
+}
+
+///|
+fn is_mine(_ : @runtime.ComputationContext, ev : @axiom.RecordMutationEvent, host : String) -> Bool {
+  ev.record.unwrap().get("trigger_key") == Some(Text("late:" + host))
+}
+
+///|
+fn written(events : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations(events) }
+
+///|
+async fn send(rc : @async_computations.AsyncReturnContext, columns : Array[String]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for c in columns { rc.comp_ctx.update_owned_property("Item", rc.host_id.unwrap(), c, Text("sent"), events) }
+  Mutations(events)
+}
+
+///|
+/// Registered, and declared nowhere.
+fn lregister(c : @axiom.Controller) -> Unit raise {
+  for l in lates { c.register_computation(Late::{ id: "my-" + l.0, target: l.1 }) }
+  c.register_computation(@computations.StateMachineHandle::new("my-phase", Property(entity="Item", property="phase"), phases()))
+}
+
+///|
+async test "computations the schema does not name" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "late.db")
+  let (rt, _, engine) = lapp(lschema(declares=false, more=false), db)
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  early(rt, engine, db)
+  let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"value_int\"=99 WHERE \"key\"='total'", [])
+  for q in looks { println(q.0); for r in rows(db, q.1) { println("  " + r) } }
+  rt.close()
+}

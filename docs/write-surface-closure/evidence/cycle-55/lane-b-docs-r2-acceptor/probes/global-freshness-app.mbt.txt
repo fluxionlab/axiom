@@ -1,0 +1,39 @@
+///|
+/// One group of columns with one task for all rows, and two sequences: `second` is the name of the second one.
+fn gschema(second : String) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let ix = (name : String) => @axiom.Interaction::public(name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)), payload=Some(@axiom.Payload::new([@axiom.PayloadItem::new("id", text)])))
+  let no = (name : String) => @axiom.Property::new("no", @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), computation=Some(ScopedSequence(@axiom.ScopedSequenceSpec::new(name~, scope=[ScalarScope(name="g", scalar_type=@axiom.ScalarType::String, path="g")]))))
+  @axiom.Schema::compile([@axiom.SchemaModule::new("g",
+    entities=[
+      @axiom.Entity::new("Item", properties=[@axiom.Property::string("g"), @axiom.Property::string("nb", nullable=true), @axiom.Property::string("area", nullable=true), no("no")]),
+      @axiom.Entity::new("Other", properties=[@axiom.Property::string("g"), no(second)]),
+    ],
+    interactions=["AddItem", "AddOther"].map(ix),
+    computation_bindings=[@axiom.ComputationBinding::new(id=Some("pair"), target=Properties(record="Item", properties=["nb", "area"]), spec=Custom(@core.CustomComputationSpec::new(name="pair", async_config=Some(@core.AsyncConfig::new(freshness_strategy=ByComputationGlobal)))))],
+  )])
+}
+
+///|
+fn gapp(second : String, db : &@axiom.DatabaseDriver) -> (@axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let rt = @axiom.new_managed_controller(gschema(second), db)
+  let engine = @axiom.AsyncComputationEngine::new()
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "pair", Properties(record="Item", properties=["nb", "area"]), skip_setup_init=Some(true), data_dep_sources=["Item"], config=@core.AsyncConfig::new(freshness_strategy=ByComputationGlobal),
+    resolve_target_ids=Some(async fn(_, e) { if e.record_name == "Item" { [e.record_id] } else { [] } }),
+    compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { put_columns(rc, "Item", Map([("nb", Text("A")), ("area", Text("B"))])) },
+  ))
+  engine.attach(rt.controller)
+  for r in ["Item", "Other"] {
+    rt.controller.register_action("Add" + r, async fn(w, i) { let _ = w.create_fact(r, Map([("id", i.payload.get("id").unwrap()), ("g", Text("a"))])) })
+  }
+  (rt, engine)
+}
+
+///|
+async fn gshow(db : &@axiom.DatabaseDriver, table : String) -> Unit raise {
+  for sql in ["SELECT 'Item' AS t,\"id\",\"no\" FROM \"Item\" UNION ALL SELECT 'Other',\"id\",\"no\" FROM \"Other\"", "SELECT \"id\",\"status\",\"freshness_key\" FROM \"" + table + "\"", "SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\""] {
+    for l in rows(db, sql) { println("  " + l) }
+  }
+}

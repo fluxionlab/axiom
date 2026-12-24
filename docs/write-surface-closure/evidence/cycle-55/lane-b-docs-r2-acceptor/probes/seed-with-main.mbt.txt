@@ -1,0 +1,90 @@
+///|
+fn bump_key(h : String) -> String { "__axiom_visits:" + h }
+
+///|
+async fn bump(ctx : @runtime.ComputationContext, h : String, n : Int64) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  let old = match ctx.lock_internal_state(bump_key(h)) { Some(Int(o)) => o; _ => 0L }
+  ctx.set_internal_state(bump_key(h), Int(old + n))
+  Int(old + n)
+}
+
+///|
+async fn nag(ctx : @runtime.ComputationContext, h : String, due : Int64) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(@runtime.TimerScheduleRequest::new(trigger_key="nag:" + h, record_name="Dept", record_id=h, due_at_ms=due))
+}
+
+///|
+fn own_nag(_ : @runtime.ComputationContext, key : String) -> String? { key.strip_prefix("nag:").map(s => s.to_owned()) }
+
+///|
+fn add_visits(c : @axiom.Controller) -> Unit { c.register_computation(Visits::{ reported: "legacy-visits" }) }
+
+///|
+async fn put_columns(rc : @async_computations.AsyncReturnContext, rec : String, m : Map[String, @axiom.SqlValue]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for k, v in m { rc.comp_ctx.update_owned_property(rec, rc.host_id.unwrap(), k, v, events) }
+  Mutations(events)
+}
+
+///|
+async test "seed" {
+  for f in [("plain", "", true), ("colon", "x:", true), ("noengine", "", false)] {
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(path + f.0 + ".db")
+    let clock = @runtime.ManualClock::new(initial_ms=5000L)
+    let (rt, engine) = shop(schema(false), db, clock)
+    if f.2 {
+      let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    } else { rt.setup() }
+    life(rt, engine, db, clock, f.1)
+    if f.0 == "plain" { dump(db, f.0 + " under main", true) }
+    rt.close()
+  }
+}
+///|
+async fn ubump(ctx : @runtime.ComputationContext, name : String) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  let old = match ctx.lock_internal_state("__axiom_" + name) { Some(Int(o)) => o; _ => 0L }
+  ctx.set_internal_state("__axiom_" + name, Int(old + 1L))
+  Int(old + 1L)
+}
+
+///|
+fn done(e : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations(e) }
+
+///|
+fn udefined(_ : Array[String], _ : String) -> Bool { true }
+
+///|
+fn uregister(_ : Array[String], c : @axiom.Controller) -> Unit raise {
+  c.register_computation(@computations.StateMachineHandle::new("my-phase", Property(entity="Item", property="phase"), usm()))
+  c.register_computation(Tally::{ reported: "my-tally" })
+  c.register_computation(Notes::{ reported: "my-note" })
+}
+
+///|
+async test "useed" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(path + "und.db")
+  let (rt, _) = uapp([], db)
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  rt.setup()
+  for x in [("AddItem", "i1"), ("AddItem", "i2"), ("Step", "i1")] { one(rt, x.0, x.1) }
+  ushow(db, "und under main")
+  rt.close()
+}
+///|
+async test "gseed" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(path + "glob.db")
+  let (rt, _) = gapp("no", db)
+  rt.setup()
+  for x in [("AddItem", "i1"), ("AddOther", "o1"), ("AddItem", "i2"), ("AddOther", "o2")] { one(rt, x.0, x.1) }
+  gshow(db, "_AsyncTask_Item_nb_area")
+  rt.close()
+}
+///|
+async test "lseed" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(path + "last.db")
+  let rt = lapp(lschema(), db, "old ")
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  for x in [("i1", "a"), ("i2", "a"), ("i3", "b")] { call(rt, "AddItem", [("id", Text(x.0)), ("g", Text(x.1))]) }
+  lshow(db, "older")
+  rt.close()
+}

@@ -1,0 +1,16 @@
+///|
+async fn none() -> @async_computations.AsyncReturnApplyResult { Mutations([]) }
+
+///|
+async test "two sequences of one name" {
+  for engine in [true, false] {
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(sdir + "seq-\{engine}.db")
+    let (rt, _) = sapp(sschema(second="no"), db)
+    if engine { let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install()) } else { rt.setup() }
+    for a in [("A", "a1"), ("B", "b1"), ("A", "a2"), ("B", "b2")] { call(rt, "Add", a.0, a.1) }
+    call(rt, "Del", "B", "b2")
+    println(see(db, numbers))
+    println(see(db, "SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\""))
+    rt.close()
+  }
+}

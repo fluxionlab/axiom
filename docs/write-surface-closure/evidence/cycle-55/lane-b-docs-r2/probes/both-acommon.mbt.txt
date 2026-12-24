@@ -1,0 +1,91 @@
+///|
+/// Name of the database, declared columns, task table named by the application, one freshness key for all rows.
+let kinds : Array[(String, Array[String], String, Bool)] = [
+  ("name-nb", ["name", "nb"], "", false),
+  ("nb-name", ["nb", "name"], "", false),
+  ("name-code", ["name", "code"], "", false),
+  ("zz-a-bbb", ["zz", "a", "bbb"], "", false),
+  ("named-nb-name", ["nb", "name"], "PpTasks", false),
+  ("global-nb-name", ["nb", "name"], "", true),
+]
+
+///|
+fn aruntime(
+  kind : (String, Array[String], String, Bool),
+  version : String?,
+  db : &@axiom.DatabaseDriver,
+) -> (@axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let columns = kind.1
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let config = @core.AsyncConfig::new(
+    task_record_name=kind.2,
+    freshness_strategy=if kind.3 { ByComputationGlobal } else { ByRecordAndComputation },
+  )
+  let s = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "a",
+      entities=[
+        @axiom.Entity::new("Acct", properties=[
+          @axiom.Property::string("key"),
+          ..columns.map(c => @axiom.Property::string(c, nullable=true)),
+        ]),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="AddAcct",
+          action=@axiom.Action::new("AddAcct", kind=@axiom.ActionKind::Custom("AddAcct")),
+          payload=Some(@axiom.Payload::new([@axiom.PayloadItem::new("id", text), @axiom.PayloadItem::new("key", text)])),
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("pp"),
+          target=Properties(record="Acct", properties=columns),
+          version~,
+          spec=Custom(@core.CustomComputationSpec::new(name="pp", async_config=Some(config))),
+        ),
+      ],
+    ),
+  ])
+  let rt = @axiom.new_managed_controller(s, db, clock=@runtime.ManualClock::new(initial_ms=5000L))
+  let engine = @axiom.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "pp",
+      Properties(record="Acct", properties=columns),
+      config~,
+      skip_setup_init=Some(true),
+      resolve_target_ids=Some(async fn(_, e) { if e.record_name == "Acct" && e.kind == Create { [e.record_id] } else { [] } }),
+      data_dep_sources=["Acct"],
+      compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+      async_return=async fn(rc, _, _) { give(rc, columns) },
+    ),
+  )
+  engine.attach(rt.controller)
+  rt.controller.register_action("AddAcct", async fn(w, i) { let _ = w.create_fact("Acct", i.payload) })
+  (rt, engine)
+}
+
+///|
+async fn add(rt : @axiom.ManagedRuntime, id : String) -> Unit {
+  call(rt, "AddAcct", [("id", Text(id)), ("key", Text("k"))])
+}
+
+///|
+async fn work(rt : @axiom.ManagedRuntime, e : @axiom.AsyncComputationEngine, db : &@axiom.DatabaseDriver, id : Int64, done~ : Bool, apply~ : Bool) -> Unit {
+  let out = (try {
+    if !done { let _ = e.complete_task_as_worker(db, "pp", id, Json::null()) }
+    if apply { @debug.to_string(e.handle_async_return(rt.controller, "pp", id)) } else { "worker done" }
+  } catch { err => @debug.to_string(err).replace_all(old="\n", new=" ") })
+  println("  task " + id.to_string() + ": " + out)
+}
+
+///|
+async fn adump(db : &@axiom.DatabaseDriver, title : String) -> Unit raise {
+  println("  -- " + title)
+  for n in db.query("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE '\\_AsyncTask%' ESCAPE '\\' OR name='PpTasks')", []) {
+    let t = n.get("name").bind(@axiom.SqlValue::as_text).unwrap()
+    println("  " + t + ": " + lines(db, "SELECT \"id\",\"status\",\"freshness_key\" FROM \"" + t + "\"").join(" "))
+  }
+  println("  Acct: " + lines(db, "SELECT * FROM \"Acct\" ORDER BY \"id\"").join(" "))
+}

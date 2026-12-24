@@ -1,0 +1,235 @@
+///|
+async fn count(ctx : @runtime.ComputationContext, name : String, by : Int64) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  ctx.atomic_increment_internal_state(Application(name~), Int(by))
+}
+
+///|
+async fn set_timer(ctx : @runtime.ComputationContext, host : String) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(host_id=Some(host), due_at_ms=6200L, name=Some("late"))
+}
+
+///|
+fn is_mine(ctx : @runtime.ComputationContext, ev : @axiom.RecordMutationEvent, _host : String) -> Bool {
+  ev.record.unwrap().get("trigger_key") is Some(Text(key)) && ctx.own_timer(key) is Some({ name: Some("late"), .. })
+}
+
+///|
+fn written(_ : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations }
+
+///|
+async fn send(rc : @async_computations.AsyncReturnContext, columns : Array[String]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for c in columns { rc.comp_ctx.update_owned_property("Item", rc.host_id.unwrap(), c, Text("sent"), events) }
+  Mutations
+}
+
+///|
+fn lregister(c : @axiom.Controller) -> Unit raise {
+  for l in lates { c.register_custom_computation_factory(l.0, (id, target, _) => Late::{ id, target }) }
+}
+
+///|
+/// Steps 4 and 5 of the order: the keys and the table of tasks.
+async fn opened(file : String) -> &@axiom.DatabaseDriver raise {
+  let from : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "late.db")
+  let _ = from.execute("VACUUM INTO '" + dir + file + ".db'", [])
+  from.close()
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + file + ".db")
+  let app = (id : String, name : String) => Some(@storage.internal_state_key(id, Application(name~)))
+  let timer = (host : String) => Some(@storage.ComputationTimer::{ computation_id: "hits", name: Some("late"), host_id: Some(host) }.key())
+  let left = rewrite_keys(db, lschema(declares=true, more=false), { "my-phase": "phase" }, {
+    "__axiom_hits_i1": app("hits", "hits_i1"),
+    "__axiom_hits_i2": app("hits", "hits_i2"),
+    "__axiom_pair_i1": app("pair", "pair_i1"),
+    "__axiom_pair_i2": app("pair", "pair_i2"),
+    "__axiom_tally": app("tally", "tally"),
+    "__axiom_notes": app("notes", "notes"),
+    "late:i1": timer("i1"),
+    "late:i2": timer("i2"),
+  })
+  guard left.is_empty() else { fail("left " + flat(left)) }
+  let _ = db.execute("ALTER TABLE \"_AsyncTask_Item_zz_note\" RENAME TO \"_AsyncTask_Item_note_zz\"", [])
+  db
+}
+
+///|
+async fn setup(rt : @axiom.ManagedRuntime) -> String {
+  try { flat(@migration.MigrationEngine::new().setup(rt.controller).mode) } catch {
+    @migration.MigrationError::ManifestMismatch(..) => "ManifestMismatch"
+    e => flat(e)
+  }
+}
+
+///|
+async fn baseline(s : @axiom.Schema, db : &@axiom.DatabaseDriver) -> Bool raise {
+  println("  asked: " + asked(@axiom.Controller::new(s, db)))
+  let _ = @migration.MigrationEngine::new().create_migration_baseline(@axiom.Controller::new(s, db)) catch {
+    e => { println("  baseline refused: " + flat(e)); return false }
+  }
+  println("  baseline made")
+  true
+}
+
+///|
+async fn asked(c : @axiom.Controller) -> String raise {
+  @migration.MigrationEngine::new().generate_migration_diff(c).required_decisions.map(q => match q {
+    Computation(id~, ..) => "computation " + id
+    ComputationTakeover(computation_id~, ..) => "takeover " + computation_id
+    AsyncCompletionHandler(data_context~, ..) => "completion " + data_context
+    EventRebuildHandler(data_context~, ..) => "rebuild " + data_context
+    DestructiveScope(data_context~, ids~, ..) => "delete \{ids.length()} of " + data_context
+    q => flat(q)
+  }).join("; ")
+}
+
+///|
+/// Answers `how` for the computations in `like`, `Changed` for the others.
+async fn moved(rt : @axiom.ManagedRuntime, how : @migration.ComputationDecisionKind, like : Array[String]) -> Bool {
+  moved_by(rt.controller, how, like)
+}
+
+///|
+async fn moved_by(c : @axiom.Controller, how : @migration.ComputationDecisionKind, like : Array[String], keep? : Bool = false) -> Bool {
+  let m = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(event_rebuild=Map([("h", async fn(_) raise @migration.MigrationError { None })]), async_completion=Map([("h", async fn(_) raise @migration.MigrationError { None })]))
+  try {
+    println("  asked: " + asked(c))
+    let diff = m.generate_migration_diff(c, handlers~)
+    let answers : Array[@migration.MigrationDecision] = []
+    for q in diff.required_decisions {
+      match q {
+        Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=if like.contains(id) { how } else if id == "kept" { Unchanged } else { Changed }, reason="r"))
+        ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy~, expected_existing_count~, expected_host_count~, destructive_scope_ref~, ..) =>
+          answers.push(ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy=if keep { "takeover-preserve-existing" } else { old_data_strategy }, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason="r"))
+        EventRebuildHandler(data_context~, ..) => if how == Changed { answers.push(EventRebuildHandler(data_context~, handler_ref="h", reason="r")) }
+        AsyncCompletionHandler(data_context~, ..) => if how == Changed && like.contains("sent") && data_context.contains("zz") { answers.push(AsyncCompletionHandler(data_context~, handler_ref="h", reason="r")) }
+        DestructiveScope(data_context~, record_name~, ids~, ..) => if !data_context.contains("Item") { answers.push(DestructiveScope(data_context~, record_name~, ids~, reason="r")) }
+        _ => ()
+      }
+    }
+    let _ = m.migrate(c, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)), handlers~))
+    println("  migrated; setup: " + flat(m.setup(c).mode))
+    true
+  } catch { e => { println("  refused: " + flat(e)); false } }
+}
+
+///|
+async fn against_new(db : &@axiom.DatabaseDriver, s : @axiom.Schema, float~ : Bool, fresh : String) -> Unit raise {
+  let (rt, clock, engine) = lapp(s, db, float~)
+  println("  setup: " + setup(rt))
+  let other : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + fresh + ".db")
+  let (rn, cn, en) = lapp(s, other, float~)
+  let _ = @migration.MigrationEngine::new().setup(rn.controller, options=@migration.SetupMigrationOptions::install())
+  early(rn, en, other)
+  for when in ["at the start", "after more"] {
+    if when == "after more" { println("  upgraded"); later(rt, engine, db, clock); println("  new"); later(rn, en, other, cn) }
+    for q in looks {
+      let (a, b) = (rows(db, q.1), rows(other, q.1))
+      println("  \{when}, \{q.0}: \{a.length()} rows, " + (if a == b { "same" } else { "DIFFERENT" }))
+      for r in a { if !b.contains(r) { println("    upgraded " + r) } }
+      for r in b { if !a.contains(r) { println("    new      " + r) } }
+    }
+  }
+  for q in looks { println(q.0); for r in rows(db, q.1) { println("  " + r) } }
+  rt.close(); rn.close()
+}
+
+///|
+async test "A only the declarations: a baseline" {
+  println("\n## A only the declarations: a baseline")
+  let db = opened("A")
+  let s = lschema(declares=true, more=false)
+  let _ = baseline(s, db)
+  // `total` was spoilt by hand, and this way does not put it right
+  let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"value_int\"=2 WHERE \"key\"='total'", [])
+  against_new(db, s, float=false, "A-new")
+}
+
+///|
+async test "B other changes too: a baseline of the declarations, then a migration" {
+  println("\n## B other changes too: a baseline of the declarations, then a migration")
+  let db = opened("B")
+  let _ = baseline(lschema(declares=true, more=false), db)
+  let s = lschema(declares=true, more=true)
+  let (rt, _, _) = lapp(s, db, float=true)
+  println("  setup: " + setup(rt))
+  let _ = moved(rt, Changed, [])
+  against_new(db, s, float=true, "B-new")
+}
+
+///|
+async test "C the baseline is given all changes at once" {
+  println("\n## C the baseline is given all changes at once")
+  let _ = baseline(lschema(declares=true, more=true), opened("C"))
+  println("\n## C a new version is among them")
+  let db = opened("C2")
+  let s = lschema(declares=true, more=false, bump=["total"])
+  let _ = baseline(s, db)
+  println("  setup: " + setup(lapp(s, db).0) + ", total " + rows(db, "SELECT \"value_int\" FROM \"_RealDictionary_\" WHERE \"key\"='total'").join(" "))
+}
+
+///|
+async test "D the other changes first, by a migration, then the baseline" {
+  println("\n## D the other changes first, by a migration, then the baseline")
+  let db = opened("D")
+  let (rt, _, _) = lapp(lschema(declares=false, more=true), db, float=true, sent=false)
+  let _ = moved(rt, Unchanged, ["kept"])
+  let s = lschema(declares=true, more=true)
+  let _ = baseline(s, db)
+  against_new(db, s, float=true, "D-new")
+}
+
+///|
+/// One computation at a time is declared, and nothing else is changed.
+async test "E no baseline: a migration" {
+  for id in ["hits", "phase", "pair", "tally", "notes", "sent"] {
+    for ask in [(@migration.ComputationDecisionKind::StateOnly, false), (StateOnly, true), (Changed, false)] {
+      let (how, keep) = ask
+      println("\n## E no baseline, \{id}: " + how.as_str() + (if keep { ", existing values kept" } else { ", as listed" }))
+      let db = opened("E-\{id}-" + how.as_str() + keep.to_string())
+      let c = @axiom.Controller::new(lschema(declares=true, more=false, only=x => x == id || x == "kept"), db)
+      for l in lates { if l.0 == id { c.register_custom_computation_factory(id, (id, target, _) => Late::{ id, target }) } }
+      let before = own(db, id)
+      let done = moved_by(c, how, [id], keep~)
+      println("  state and timers \{done}: " + before + " -> " + own(db, id))
+      println("  items " + rows(db, "SELECT \"hits\",\"phase\",\"ha\",\"hb\" FROM \"Item\" ORDER BY \"id\"").join(" "))
+      println("  tasks " + rows(db, "SELECT \"id\",\"status\" FROM \"_AsyncTask_Item_note_zz\"").join(" "))
+    }
+  }
+}
+
+///|
+async fn own(db : &@axiom.DatabaseDriver, id : String) -> String raise {
+  rows(db, "SELECT \"key\",\"value_int\",\"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%:\{id}:%' UNION ALL SELECT \"trigger_key\",\"due_at_ms\",\"status\" FROM \"_ScheduledTrigger_\" WHERE \"spec_name\" LIKE '%\{id}' ORDER BY 1").join(" ")
+}
+
+///|
+/// A declaration the newer version would not take is left out of the baseline.
+async test "G a baseline without a declaration there was" {
+  println("\n## G a baseline without a declaration there was")
+  let db = opened("G")
+  let s = lschema(declares=true, more=false, only=x => x != "kept")
+  let _ = baseline(s, db)
+  println("  setup: " + flat(@migration.MigrationEngine::new().setup(@axiom.Controller::new(s, db)).mode))
+}
+
+///|
+/// Later: a computation that keeps state of its own is given a new version.
+async test "F a new version of a computation that keeps its own state" {
+  for id in ["hits", "pair", "tally", "notes"] {
+    for how in [@migration.ComputationDecisionKind::Changed, Unchanged, StateOnly] {
+      println("\n## F \{id} " + how.as_str())
+      let db = opened("F-\{id}-" + how.as_str())
+      let s = lschema(declares=true, more=false)
+      let _ = @migration.MigrationEngine::new().create_migration_baseline(@axiom.Controller::new(s, db))
+      let (rt, clock, engine) = lapp(lschema(declares=true, more=false, bump=[id]), db)
+      let _ = moved(rt, how, [id])
+      let look = async fn(when : String) raise {
+        println("  \{when}: " + rows(db, "SELECT \"hits\",\"ha\",\"hb\" FROM \"Item\" ORDER BY \"id\"").join(" ") + " notes " + rows(db, looks[1].1).join(" ") + " state " + rows(db, "SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%:app:%' OR \"key\"='tally' ORDER BY 1").join(" "))
+      }
+      look("migrated")
+      if setup(rt) == "Some(Exact)" { later(rt, engine, db, clock); look("later") }
+      rt.close()
+    }
+  }
+}

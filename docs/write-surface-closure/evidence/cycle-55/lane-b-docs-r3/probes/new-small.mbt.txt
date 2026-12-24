@@ -1,0 +1,225 @@
+///|
+async fn none() -> @async_computations.AsyncReturnApplyResult { Mutations }
+
+///|
+async fn vacuumed(from : String, to : String) -> &@axiom.DatabaseDriver raise {
+  let a : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(sdir + from + ".db")
+  let _ = a.execute("VACUUM INTO '" + sdir + to + ".db'", [])
+  a.close()
+  @axiom.SqliteDriver::open(sdir + to + ".db")
+}
+
+///|
+/// Point 6: the counter two sequences shared.
+async test "a sequence with a new name" {
+  for engine in [true, false] {
+    for copied in [true, false] {
+      println("\n## sequence renamed; MigrationEngine \{engine}; counter copied \{copied}")
+      let db = vacuumed("seq-\{engine}", "seq-\{engine}-\{copied}")
+      let s = sschema(second="noB")
+      guard rewrite_keys(db, s, Map([]), Map([]), timers=false).is_empty() else { fail("left") }
+      if copied {
+        for r in db.query("SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\"", []) {
+          if r.get("key") is Some(Text(key)) && @storage.decode_internal_state_key(key) is Some(("no", SequenceCounter(..) as slot)) {
+            let _ = db.execute("INSERT INTO \"_RealDictionary_\" (\"key\",\"value_type\",\"value_int\") SELECT ?, \"value_type\", \"value_int\" FROM \"_RealDictionary_\" WHERE \"key\" = ?", [Text(@storage.internal_state_key("noB", slot)), Text(key)])
+          }
+        }
+      }
+      let (rt, _) = sapp(s, db)
+      if engine {
+        let _ = db.execute("ALTER TABLE \"_AsyncTask_Src_nb_name\" RENAME TO \"_AsyncTask_Src_name_nb\"", [])
+        let me = @migration.MigrationEngine::new()
+        let diff = me.generate_migration_diff(rt.controller)
+        let answers : Array[@migration.MigrationDecision] = []
+        for q in diff.required_decisions {
+          println("  asked " + one_line(q))
+          match q {
+            Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=if id == "slow" { Unchanged } else { Changed }, reason="r"))
+            ScopedSequenceSeed(id~, data_context~, sequence_name~, host_record~, target_property~, scope_signature~, value_path~, mode~, ..) =>
+              answers.push(ScopedSequenceSeed(id~, data_context~, sequence_name~, host_record~, target_property~, scope_signature~, value_path~, mode~, reason="r"))
+            _ => ()
+          }
+        }
+        try {
+          let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers))))
+          println("  migrated")
+        } catch { e => println("  refused " + one_line(e)) }
+        let _ = me.create_migration_baseline(rt.controller)
+        println("  a baseline instead; setup: " + one_line(me.setup(rt.controller).mode))
+      } else { rt.setup() }
+      for a in [("A", "a3"), ("B", "b3"), ("B", "b4")] { call(rt, "Add", a.0, a.1) catch { e => println("  \{a.1}: " + one_line(e)) } }
+      println("  " + see(db, numbers))
+      println("  " + see(db, "SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%:seq:%'"))
+      rt.close()
+    }
+  }
+}
+
+///|
+async fn fresh(name : String) -> (&@axiom.DatabaseDriver, @axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(sdir + name + ".db")
+  let (rt, engine) = sapp(sschema(second="noB"), db)
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  for s in [("s1", 1L), ("s2", 2L), ("s3", 300L)] { call(rt, "Add", "Src", s.0, pay=s.1) }
+  (db, rt, engine)
+}
+
+///|
+/// Point 1: the handler listed for an async computation that is not computed again.
+async test "a completion handler that is not needed" {
+  for how in [@migration.ComputationDecisionKind::Unchanged, StateOnly] {
+    for given in [true, false] {
+      println("\n## async " + how.as_str() + ", handler given \{given}")
+      let (db, _, _) = fresh("slow-" + how.as_str() + given.to_string())
+      let (rt, _) = sapp(sschema(second="noB", bump=["slow"]), db)
+      let handlers = @migration.MigrationHandlers::new(async_completion=Map([("a", async fn(_) raise @migration.MigrationError { None })]))
+      let me = @migration.MigrationEngine::new()
+      let diff = me.generate_migration_diff(rt.controller, handlers~)
+      let answers : Array[@migration.MigrationDecision] = []
+      for q in diff.required_decisions {
+        match q {
+          Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=how, reason="r"))
+          AsyncCompletionHandler(data_context~, ..) => { println("  asked for a handler"); if given { answers.push(AsyncCompletionHandler(data_context~, handler_ref="a", reason="r")) } }
+          _ => ()
+        }
+      }
+      try {
+        let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)), handlers~))
+        println("  migrated")
+      } catch { e => println("  refused " + one_line(e)) }
+    }
+  }
+}
+
+///|
+/// Point 2: rows of a `Transform` computed again. `limit` 100 makes the row of `s3` go.
+async test "rows computed again" {
+  for limit in [1000L, 100L] {
+    for give in ["nothing", "as listed", "the rows that go"] {
+      println("\n## rows computed again, " + (if limit == 100L { "one goes" } else { "all stay" }) + "; approved: " + give)
+      let (db, _, _) = fresh("out-\{limit}-" + give)
+      let (rt, _) = sapp(sschema(second="noB", bump=["out"]), db, limit~)
+      let me = @migration.MigrationEngine::new()
+      let diff = me.generate_migration_diff(rt.controller)
+      let going = db.query("SELECT \"id\" FROM \"Out\" WHERE \"pay\" >= 100", []).map(r => match r.get("id") { Some(Text(t)) => t; Some(Int(n)) => n.to_string(); _ => "" })
+      let answers : Array[@migration.MigrationDecision] = []
+      for q in diff.required_decisions {
+        println("  asked " + one_line(q))
+        match q {
+          Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=Changed, reason="r"))
+          DestructiveScope(data_context~, record_name~, ids~, ..) => if give != "nothing" { answers.push(DestructiveScope(data_context~, record_name~, ids=if give == "as listed" { ids } else { going }, reason="r")) }
+          _ => ()
+        }
+      }
+      try {
+        let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers))))
+        println("  migrated")
+      } catch { e => println("  refused " + one_line(e)) }
+      println("  rows " + see(db, "SELECT \"id\",\"pay\" FROM \"Out\" ORDER BY 1"))
+    }
+  }
+}
+
+///|
+/// Point 2 again, beside computations that need a handler: by the name it is registered under.
+async test "rows listed beside handlers" {
+  for beside in ["stage", "slow"] {
+    for limit in [1000L, 100L] {
+      for named in ["not registered", "another name", "the data_context"] {
+        println("\n## rows listed beside \{beside}, " + (if limit == 100L { "one goes" } else { "all stay" }) + "; handler: " + named)
+        let (db, _, _) = fresh("beside-\{beside}-\{limit}-" + named)
+        let (rt, _) = sapp(sschema(second="noB", bump=["out", beside]), db, limit~)
+        let me = @migration.MigrationEngine::new()
+        let place = if beside == "stage" { "Src.stage" } else { "properties:Src:nb,name" }
+        let name = if named == "the data_context" { place } else { "h" }
+        let handlers = if named == "not registered" { @migration.MigrationHandlers::empty() } else {
+          @migration.MigrationHandlers::new(
+            event_rebuild=Map([(name, async fn(_) raise @migration.MigrationError { None })]),
+            async_completion=Map([(name, async fn(_) raise @migration.MigrationError { None })]),
+          )
+        }
+        let diff = me.generate_migration_diff(rt.controller, handlers~)
+        let answers : Array[@migration.MigrationDecision] = []
+        for q in diff.required_decisions {
+          match q {
+            Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=Changed, reason="r"))
+            DestructiveScope(data_context~, record_name~, ids~, reason~) => { println("  asked to delete " + one_line(ids) + ": " + reason); answers.push(DestructiveScope(data_context~, record_name~, ids~, reason="r")) }
+            EventRebuildHandler(data_context~, ..) => { println("  asked for the handler of " + data_context); answers.push(EventRebuildHandler(data_context~, handler_ref=name, reason="r")) }
+            AsyncCompletionHandler(data_context~, ..) => { println("  asked for the handler of " + data_context); answers.push(AsyncCompletionHandler(data_context~, handler_ref=name, reason="r")) }
+            _ => ()
+          }
+        }
+        try {
+          let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)), handlers~))
+          println("  approved as listed: migrated")
+        } catch { e => println("  approved as listed: refused " + one_line(e)) }
+      }
+    }
+  }
+}
+
+///|
+/// Points 3 and 4: what a write through an interaction puts right.
+async test "a source row written again" {
+  println("\n## a source row written again")
+  let (db, rt, engine) = fresh("mend")
+  let _ = db.execute("UPDATE \"Proj\" SET \"last\"=999", [])
+  let look = async fn(when : String) raise {
+    println("  \{when}: \{engine.list_tasks(db, "slow").length()} tasks; projection " + see(db, "SELECT \"of\",\"last\" FROM \"Proj\" ORDER BY 1"))
+  }
+  look("spoilt")
+  call(rt, "Set", "Src", "s1", pay=1L); look("the same value")
+  call(rt, "Set", "Src", "s1", pay=5L); look("another value")
+}
+
+///|
+async fn trigger_table(db : &@axiom.DatabaseDriver) -> String raise {
+  see(db, "SELECT name FROM sqlite_master WHERE name LIKE '%ScheduledTrigger%' ORDER BY 1")
+}
+
+///|
+/// A baseline makes no table. A row of a computation is deleted, and a timer is wanted.
+async test "a baseline and the table of timers" {
+  for then in ["nothing", "MigrationEngine::setup", "ManagedRuntime::setup", "the table of tasks not renamed"] {
+    println("\n## a baseline where the older version made no table of timers; then " + then)
+    let db = vacuumed("seq-true", "timers-" + then)
+    let s = sschema(second="noB")
+    let _ = rewrite_keys(db, s, Map([]), Map([]), timers=false)
+    if !then.has_suffix("not renamed") { let _ = db.execute("ALTER TABLE \"_AsyncTask_Src_nb_name\" RENAME TO \"_AsyncTask_Src_name_nb\"", []) }
+    let (rt, _) = sapp(s, db)
+    let me = @migration.MigrationEngine::new()
+    try {
+      let _ = me.create_migration_baseline(rt.controller)
+      println("  baseline made; setup: " + one_line(me.setup(rt.controller).mode))
+    } catch { e => println("  refused " + one_line(e)) }
+    if then == "MigrationEngine::setup" { let _ = me.setup(rt.controller) }
+    if then == "ManagedRuntime::setup" { rt.setup() }
+    println("  tables and indexes: " + trigger_table(db))
+    try {
+      call(rt, "Add", "Src", "s1", pay=1L); call(rt, "Del", "B", "b1")
+      println("  a row made and a row deleted: " + see(db, numbers))
+    } catch { e => println("  !! " + one_line(e)) }
+    rt.close()
+  }
+}
+
+///|
+/// Point 5: more than one candidate, read.
+async test "candidates read" {
+  println("\n## candidates read")
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(sdir + "colon.db")
+  let entity = @axiom.Entity::new("H", properties=[
+    @axiom.Property::new("x", Scalar(Int), computation=Some(RealTime(@core.RealTimeSpec::new(callback_name="rt")))),
+    @axiom.Property::int("y", nullable=true),
+  ])
+  let s = @axiom.Schema::compile([@axiom.SchemaModule::new("colon", entities=[entity], computation_bindings=[
+    @axiom.ComputationBinding::new(id=Some("H.x:b"), target=Property(record="H", property="y"), spec=RealTime(@core.RealTimeSpec::new(callback_name="rt"))),
+  ])])
+  @axiom.new_managed_controller(s, db).setup()
+  let _ = db.execute("INSERT INTO \"_RealDictionary_\" (\"key\",\"value_type\",\"value_int\") VALUES ('__axiom_rt__:H.x:b:c:last', 'int', 1)", [])
+  let _ = db.execute("INSERT INTO \"_ScheduledTrigger_\" (\"trigger_key\",\"trigger_kind\",\"spec_name\",\"host_entity\",\"record_id\",\"due_at_ms\",\"payload_json\",\"status\",\"created_at_ms\",\"updated_at_ms\") VALUES ('realtime:H.x:b:c','realtime','H.x','H','c',1,'{}','pending',0,0)", [])
+  for u in rewrite_keys(db, s, Map([]), Map([])) {
+    println("  " + u.0)
+    for key in u.1 { println("    " + key + " = " + one_line(@storage.decode_internal_state_key(key)) + " / " + one_line(@storage.ComputationTimer::from_key(key))) }
+  }
+}

@@ -1,0 +1,21 @@
+///|
+/// The declaration that is new, taken in by a baseline and no migration.
+async test "baseline walk" {
+  println("\n######## plain")
+  let db = upgrade("plain.db", schema(true), false, Map([]))
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let (rt, engine) = shop(schema(true), db, clock)
+  let _ = @migration.MigrationEngine::new().create_migration_baseline(rt.controller)
+  println("start: " + @debug.to_string(@migration.MigrationEngine::new().setup(rt.controller).mode))
+  later(rt, engine, db, clock, "")
+  dump(db, "END upgraded", true)
+  rt.close()
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + "plain-new.db")
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let (rt, engine) = shop(schema(true), db, clock)
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  life(rt, engine, db, clock, "")
+  later(rt, engine, db, clock, "")
+  dump(db, "END new", true)
+  rt.close()
+}

@@ -1,0 +1,10 @@
+///|
+async test "made by the older version, a handle without a declaration" {
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "undeclared.db")
+  let (rt, _, engine) = runtime(["undeclared"], db)
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  before(rt, engine, db)
+  println(lines(db, "SELECT \"key\",\"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%my-own%' OR \"key\"='gself'").join(" "))
+  println(lines(db, "SELECT \"value_float\" FROM \"_RealDictionary_\" WHERE \"key\"='gself'").join(" "))
+  rt.close()
+}

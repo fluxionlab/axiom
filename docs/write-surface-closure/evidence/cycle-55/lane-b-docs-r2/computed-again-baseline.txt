@@ -1,0 +1,2 @@
+asked 1, stored [Float(5)] [Float(4)]
+Total tests: 1, passed: 1, failed: 0.

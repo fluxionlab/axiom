@@ -1,0 +1,105 @@
+///|
+let queries : Array[(String, String)] = [
+  ("Box", "SELECT \"id\",\"zz\",\"note\",\"cnt\",\"dec\",\"total\",\"wsum\",\"mean\",\"small\",\"some\",\"hi\",\"lo\",\"newest\",\"stage\",\"seen\",\"own\" FROM \"Box\" ORDER BY \"id\""),
+  ("tasks", "SELECT \"id\",\"status\",\"freshness_key\" FROM \"_AsyncTask_Box_note_zz\" ORDER BY 1"),
+  ("Part", "SELECT \"id\",\"v\",\"f\",\"d\",\"grp\",\"no\" FROM \"Part\" ORDER BY \"id\""),
+  ("Proj", "SELECT \"grp\",\"v\" FROM \"Proj\" ORDER BY \"grp\""),
+  ("TOut", "SELECT \"v\" FROM \"TOut\" ORDER BY \"v\""),
+  ("dict", "SELECT \"key\",\"value_type\",\"value_int\",\"value_float\",\"value_text\" FROM \"_RealDictionary_\" WHERE substr(\"key\",1,2) <> '__' ORDER BY \"key\""),
+  ("timers", "SELECT \"trigger_key\",\"status\",\"due_at_ms\" FROM \"_ScheduledTrigger_\" WHERE \"trigger_kind\"='realtime' ORDER BY \"trigger_key\""),
+  ("state keys", "SELECT \"key\" FROM \"_RealDictionary_\" WHERE substr(\"key\",1,8) = '__axiom_' AND \"key\" NOT LIKE '%rec\\_%' ESCAPE '\\' ORDER BY \"key\""),
+  ("state rows", "SELECT count(*) FROM \"_RealDictionary_\" WHERE substr(\"key\",1,8) = '__axiom_'"),
+  ("state values", "SELECT \"value_type\",\"value_int\",\"value_float\",\"value_text\" FROM \"_RealDictionary_\" WHERE substr(\"key\",1,8) = '__axiom_' AND coalesce(\"value_text\",'') NOT LIKE '%rec\\_%' ESCAPE '\\' ORDER BY 1,2,3,4"),
+]
+
+///|
+async fn dump(db : &@axiom.DatabaseDriver) -> Array[(String, Array[String])] raise {
+  let out = []
+  for q in queries { out.push((q.0, lines(db, q.1))) }
+  out
+}
+
+///|
+async fn compare(a : &@axiom.DatabaseDriver, b : &@axiom.DatabaseDriver) -> Unit raise {
+  let (x, y) = (dump(a), dump(b))
+  for i in 0..<x.length() {
+    println("  " + x[i].0 + ": " + x[i].1.length().to_string() + " rows, " + (if x[i].1 == y[i].1 { "same" } else { "DIFFERENT" }))
+    if x[i].1 != y[i].1 {
+      for l in x[i].1 { if !y[i].1.contains(l) { println("    upgraded " + l) } }
+      for l in y[i].1 { if !x[i].1.contains(l) { println("    fresh    " + l) } }
+    }
+  }
+}
+
+///|
+async test "upgraded against made anew" {
+  let up : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "walk.db")
+  println("without the ids and keys a person gives:")
+  for u in rewrite_keys(up, schema([]), Map([]), Map([])) { println("  undecided " + u.0 + " candidates " + u.1.length().to_string()) }
+  // An id with a colon in it leaves two readings, and a computation no longer declared leaves none
+  for old in ["__axiom_agg_item__:Box.mean:b:1:rec_4", "__axiom_agg_item__:Box.mean:b1:rec_4", "__axiom_avg__:Box.gone:b1"] {
+    println("  colon " + old + " candidates " + @debug.to_string(new_keys(schema([]), Map([]), old)))
+  }
+  let left = rewrite_keys(up, schema([]), { "my-own-id": "declared" }, {
+    "__axiom_own_b1": Some(@storage.internal_state_key("Box.own", Application(name="own_b1"))),
+    "own-timer:b1": Some(@storage.ComputationTimer::{ computation_id: "Box.own", name: Some("own-timer"), host_id: Some("b1") }.key()),
+  })
+  println("left: " + left.length().to_string())
+  println("rename the table of tasks")
+  let _ = up.execute("ALTER TABLE \"_AsyncTask_Box_zz_note\" RENAME TO \"_AsyncTask_Box_note_zz\"", [])
+  println("a derived value the older version got wrong, its computation given a new version")
+  let _ = up.execute("UPDATE \"Box\" SET \"mean\"=99.0", [])
+  let (rt, clock, engine) = runtime(["Box.mean"], up)
+  let m = @migration.MigrationEngine::new()
+  let r = m.setup(rt.controller) catch {
+    ManifestMismatch(..) => {
+      let diff = m.generate_migration_diff(rt.controller)
+      println("required: " + @debug.to_string(diff.required_decisions))
+      let answers : Array[@migration.MigrationDecision] = []
+      for q in diff.required_decisions {
+        if q is Computation(id~, data_context~, ..) {
+          let decision : @migration.ComputationDecisionKind = if id == "pp" { Unchanged } else { Changed }
+          answers.push(Computation(id~, data_context~, decision~, reason="read"))
+        }
+      }
+      let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers))))
+      m.setup(rt.controller)
+    }
+    e => raise e
+  }
+  println("setup: " + @debug.to_string(r.mode))
+  let fresh : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "fresh.db")
+  let (rf, cf, ef) = runtime(["Box.mean"], fresh)
+  let _ = @migration.MigrationEngine::new().setup(rf.controller, options=@migration.SetupMigrationOptions::install())
+  before(rf, ef, fresh)
+  println("before anything runs on the new version")
+  compare(up, fresh)
+  println("upgraded:"); after(rt, clock, engine, up)
+  println("fresh:"); after(rf, cf, ef, fresh)
+  compare(up, fresh)
+  for q in dump(up) { if q.0 != "state values" && q.0 != "state keys" { println(q.0); for l in q.1 { println("  " + l) } } }
+  rt.close(); rf.close()
+}
+
+///|
+async test "without the migration engine: upgraded against made anew" {
+  let up : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "plain.db")
+  let left = rewrite_keys(up, schema([]), { "my-own-id": "declared" }, {
+    "__axiom_own_b1": Some(@storage.internal_state_key("Box.own", Application(name="own_b1"))),
+    "own-timer:b1": Some(@storage.ComputationTimer::{ computation_id: "Box.own", name: Some("own-timer"), host_id: Some("b1") }.key()),
+  })
+  println("\nplain, left: " + left.length().to_string())
+  let _ = up.execute("ALTER TABLE \"_AsyncTask_Box_zz_note\" RENAME TO \"_AsyncTask_Box_note_zz\"", [])
+  let (rt, clock, engine) = runtime([], up)
+  rt.setup()
+  let fresh : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "plainfresh.db")
+  let (rf, cf, ef) = runtime([], fresh)
+  rf.setup()
+  before(rf, ef, fresh)
+  rf.setup()
+  compare(up, fresh)
+  println("upgraded:"); after(rt, clock, engine, up)
+  println("fresh:"); after(rf, cf, ef, fresh)
+  compare(up, fresh)
+  rt.close(); rf.close()
+}
