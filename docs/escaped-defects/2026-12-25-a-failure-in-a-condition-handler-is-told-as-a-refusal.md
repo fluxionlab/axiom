@@ -7,7 +7,7 @@ mechanism: error-classification
 module: runtime, async_computations
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 98b5124f
+fix-commit: 104237d0
 ```
 
 登记为 OOS-143。
@@ -72,7 +72,7 @@ fix-commit: 98b5124f
 - **只留一张清单。** 新的 `handler_error` 用 `lift_runtime_error` 那张全的清单认出驱动、存储与内核的错误，原样交出；认不出的才由调用它的一处决定说成什么：条件说成 `ActionFailed`，异步计算说成 `ComputationFailed`。另两张清单删掉。内核以后加错误，只有这一处要写。
 - `ExternalBlobReadError::Store` 加进那张清单，按里面的错误交出。
 - **应用自己的错误，条件里也是故障**（例如 `fail("…")`）：内核不知道它是什么意思，而它没有说「不准」。报 `ActionFailed`，内容里写明是哪个条件；带幂等键重发时不报 `AlreadyDone`，触发器的目标算一次失败的尝试。照样不放行。说「不准」的只有：返回 `false` 或 `Deny`，抛 `AdmissionDenied` 或 `ActionRejected`。
-- 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉。
+- 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉；测的是派发、`Get`、业务事务与策略，触发器记下的失败没有单独测。
 - `handler_error` 是公开函数，因为异步计算在另一个包里；它带 `Cap`，应用调不到。
 
 **测试**：`src/handler_failure_told_as_it_is_test.mbt`，七条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加四种：没有包的驱动错误、没有包的存储错误、`Unsupported`、`fail("…")`；最后一种原来写在 `in whatever words…` 里，算作拒绝。`src/runtime/v212_record_guard_runtime_test.mbt` 有一处也照旧规则写着，一并改了。
@@ -92,7 +92,7 @@ fix-commit: 98b5124f
 | `an error of the application in a condition or a policy…` | red：`AdmissionDenied(reason="…HftOwn.Gone", code=Some("NO"))` | green |
 | `one of a condition or a policy does not tell a secret` | green：那时只说名字 | green |
 
-写着 green 的不是红证明，只是守住本来就对的几处。
+修复分三个提交：`98b5124f`、`70dc5da7`（读大对象）、`104237d0`（应用自己的错误）。写着 green 的不是红证明，只是守住本来就对的几处。
 
 **类别普查**：上面两张表就是。函数取自各包 `pkg.generated.mbti` 里应用能登记或能实现的全部入口。`DispatchClaim` 的两个函数也能抛任意错误，但只有引擎造得出要用它的派发。
 
