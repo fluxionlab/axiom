@@ -127,7 +127,7 @@ fix-commit: 00e90b49
 
 | 测试 | 修复前，SQLite | 修复前，PostgreSQL | 修复后 |
 |---|---|---|---|
-| `what was just made with a number is not listed as changed`：三样、九个数，刚建好与 `migrate` 之后各比一次 | green（SQLite 原样存下语句） | 待跑 | SQLite green，PostgreSQL 待跑 |
+| `what was just made with a number is not listed as changed`：三样、九个数，刚建好与 `migrate` 之后各比一次 | green（SQLite 原样存下语句） | red：带指数的 6 个数，三样共 24 处列为改过 | green |
 | `src/migration`：`a number of a condition is the same however it is written` | red | 不连库 | green |
 | `src/migration`：`what follows a number is not a part of it` | red | 不连库 | green |
 

@@ -2243,13 +2243,11 @@ async fn bid_number_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
     before,
     options=@migration.SetupMigrationOptions::install(),
   )
-  // What is to be changed in the database.
   let listed = (diff : @migration.MigrationDiff) => {
-    diff.changes.filter_map(change => {
-      if change is Storage(data_context~, ..) {
-        Some(data_context)
-      } else {
-        None
+    diff.changes.map(change => {
+      match change {
+        Storage(data_context~, ..) | Property(data_context~, ..) => data_context
+        other => @debug.to_string(other)
       }
     })
   }
@@ -2260,7 +2258,7 @@ async fn bid_number_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
       db,
     ).controller
   let diff = engine.generate_migration_diff(after)
-  assert_eq(listed(diff), ["Row.more"])
+  assert_eq(listed(diff), ["Row.more", "property:Row.more"])
   let _ = engine.migrate(
     after,
     options=@migration.MigrationOptions::new(
