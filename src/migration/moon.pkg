@@ -2,12 +2,14 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/internal/joined",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/async_computations",
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/string",
 }
 
 import {

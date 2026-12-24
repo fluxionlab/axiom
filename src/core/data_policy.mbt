@@ -203,6 +203,38 @@ fn record_roots(
 }
 
 ///|
+/// The records, all entities or all relations, by the table they are in. It is
+/// told here alone, for `Schema::entity_tables` too.
+priv struct RecordTables {
+  wholes : Map[String, Array[String]]
+  roots : Map[String, String]
+  /// By the root: the records that are in its table.
+  members : Map[String, Array[String]]
+}
+
+///|
+fn RecordTables::new(
+  names : Array[String],
+  wholes : Map[String, Array[String]],
+) -> RecordTables {
+  let roots = record_roots(names.iter(), wholes)
+  let members : Map[String, Array[String]] = Map([])
+  for name, root in roots {
+    members.get_or_init(root, () => []).push(name)
+  }
+  { wholes, roots, members, }
+}
+
+///|
+/// The records that are in the table of `name`, itself among them.
+fn RecordTables::beside(self : RecordTables, name : String) -> Array[String] {
+  match self.roots.get(name) {
+    Some(root) => self.members[root]
+    None => [name]
+  }
+}
+
+///|
 /// `record_wholes` of the entities.
 fn entity_wholes(entities : Map[String, Entity]) -> Map[String, Array[String]] {
   let bases : Map[String, String] = Map([])
@@ -623,11 +655,14 @@ fn RecordPaths::match_problem(
           self.is_of_the_row(record_name, atom.key) => None
         Ok(kind) => operator_problem(atom.key, kind, atom.op, used)
       }
-    And(left, right) | Or(left, right) =>
-      match self.match_problem(record_name, left, used) {
-        None => self.match_problem(record_name, right, used)
-        problem => problem
+    And(_, _) | Or(_, _) => {
+      for term in exp.terms() {
+        if self.match_problem(record_name, term, used) is Some(problem) {
+          return Some(problem)
+        }
       }
+      None
+    }
     Not(inner) => self.match_problem(record_name, inner, used)
     FieldRef(lhs~, rhs~, ..) =>
       match self.comparable_problem(record_name, lhs, used) {

@@ -10,6 +10,11 @@ impl @driver.TransactionConn for SqlSpyTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for SqlSpyTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for SqlSpyTx with fn dialect(self) {
   self.inner.dialect()
 }
@@ -390,7 +395,7 @@ fn build_outbox_capture_schema() -> @core.Schema raise @core.SchemaError {
         mutation_types=[@core.MutationEventKind::Create],
         interaction_names=["PlaceOrder"],
       ),
-      // 2. Entity Create/Update outbox with match_exp, payload_fields (even attempting to request secret_key!), and include_old_record
+      // 2. Entity Create/Update outbox with match_exp, payload_fields, and include_old_record
       @core.OutboxSpec::new(
         name="ob_order_paid",
         topic="orders.paid",
@@ -402,7 +407,7 @@ fn build_outbox_capture_schema() -> @core.Schema raise @core.SchemaError {
         match_exp=Some(
           @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("paid"))),
         ),
-        payload_fields=["id", "code", "status", "amount", "secret_key", "note"],
+        payload_fields=["id", "code", "status", "amount", "note"],
         include_old_record=true,
       ),
       // 3. Entity Delete outbox capturing redacted old_record
@@ -594,14 +599,15 @@ async fn run_outbox_capture_and_rollback_suite(
   assert_eq(pe.created_at_ms, 10500L)
   assert_eq(json_obj_get_string(pe.payload, "status"), Some("paid"))
   assert_eq(json_obj_get_string(pe.payload, "code"), Some("ORD-1"))
-  // secret_key MUST be stripped even though payload_fields listed it, and plaintext scrubbed from note!
+  // The column `secret_key` is not sent. The application wrote its text into `note`, which is sent
   assert_true(!json_obj_has_key(pe.payload, "secret_key"))
-  assert_true(!pe.payload.stringify().contains("sk_super_secret_999"))
+  let note = "leak-check-sk_super_secret_999"
+  assert_eq(json_obj_get_string(pe.payload, "note"), Some(note))
   match pe.old_record {
     Some(old_j) => {
       assert_eq(json_obj_get_string(old_j, "status"), Some("draft"))
       assert_true(!json_obj_has_key(old_j, "secret_key"))
-      assert_true(!old_j.stringify().contains("sk_super_secret_999"))
+      assert_eq(json_obj_get_string(old_j, "note"), Some(note))
     }
     None =>
       fail("expected old_record on Update outbox with include_old_record=true")
@@ -643,14 +649,12 @@ async fn run_outbox_capture_and_rollback_suite(
   let del_entries = outbox.list_entries(driver, topic=Some("orders.deleted"))
   assert_eq(del_entries.length(), 1)
   assert_eq(del_entries[0].mutation_kind, "delete")
-  assert_true(
-    !del_entries[0].payload.stringify().contains("sk_super_secret_999"),
-  )
+  assert_true(!json_obj_has_key(del_entries[0].payload, "secret_key"))
   match del_entries[0].old_record {
     Some(old_j) => {
       assert_eq(json_obj_get_string(old_j, "code"), Some("ORD-1"))
       assert_true(!json_obj_has_key(old_j, "secret_key"))
-      assert_true(!old_j.stringify().contains("sk_super_secret_999"))
+      assert_eq(json_obj_get_string(old_j, "note"), Some(note))
     }
     None => fail("expected old_record on Delete outbox")
   }
@@ -943,7 +947,7 @@ async fn run_outbox_consumer_lifecycle_suite(
   // Wrong worker cannot ack or fail
   assert_eq(outbox.ack_outbox(driver, e1.id, "worker-wrong"), false)
   assert_eq(
-    outbox.fail_outbox(driver, e1.id, "worker-wrong", "bad"),
+    outbox.fail_outbox(driver, e1.id, "worker-wrong", Failure::Failure("bad")),
     @async_computations.OutboxFailOutcome::LeaseLost,
   )
 
@@ -953,8 +957,7 @@ async fn run_outbox_consumer_lifecycle_suite(
     driver,
     e1.id,
     "worker-a",
-    "timeout-1",
-    error_code=Some("ETIMEDOUT"),
+    Failure::Failure("timeout-1"),
   )
   assert_eq(
     f1,
@@ -1003,7 +1006,12 @@ async fn run_outbox_consumer_lifecycle_suite(
   assert_eq(b1_retry1[0].attempts, 1)
 
   // Fail #2 at t=2000 -> attempts=2, delay = 1000 * 2^1 = 2000 -> available_at_ms=4000
-  let f2 = outbox.fail_outbox(driver, e1.id, "worker-a", "timeout-2")
+  let f2 = outbox.fail_outbox(
+    driver,
+    e1.id,
+    "worker-a",
+    Failure::Failure("timeout-2"),
+  )
   assert_eq(
     f2,
     @async_computations.OutboxFailOutcome::ScheduledRetry(
@@ -1036,8 +1044,10 @@ async fn run_outbox_consumer_lifecycle_suite(
     driver,
     e1.id,
     "worker-a",
-    "permanent-500",
-    error_code=Some("HTTP_500"),
+    @driver.DriverError::QueryFailed(
+      sqlstate=Some("57014"),
+      message="permanent-500",
+    ),
   )
   match f3 {
     @async_computations.OutboxFailOutcome::MovedToDeadLetter(
@@ -1048,11 +1058,9 @@ async fn run_outbox_consumer_lifecycle_suite(
       assert_eq(id, e1.id)
       assert_eq(attempts, 3)
       let parsed_err = @json.parse(last_error)
-      assert_eq(json_obj_get_string(parsed_err, "code"), Some("HTTP_500"))
-      assert_eq(
-        json_obj_get_string(parsed_err, "message"),
-        Some("permanent-500"),
-      )
+      assert_eq(json_obj_get_string(parsed_err, "code"), Some("57014"))
+      assert_eq(json_obj_get_string(parsed_err, "kind"), Some("QueryFailed"))
+      assert_false(last_error.contains("permanent-500"))
       assert_eq(
         json_obj_get_string(parsed_err, "lease_owner"),
         Some("worker-a"),
@@ -1076,7 +1084,12 @@ async fn run_outbox_consumer_lifecycle_suite(
   assert_eq(bz.length(), 1)
   let ez = bz[0]
   assert_eq(ez.lease_expires_at_ms, Some(6000L)) // 4000 + 2000
-  let fz = outbox.fail_outbox(driver, ez.id, "worker-z", "instant-dlq")
+  let fz = outbox.fail_outbox(
+    driver,
+    ez.id,
+    "worker-z",
+    Failure::Failure("instant-dlq"),
+  )
   match fz {
     @async_computations.OutboxFailOutcome::MovedToDeadLetter(id~, attempts~, ..) => {
       assert_eq(id, ez.id)
@@ -1118,7 +1131,12 @@ async fn run_outbox_consumer_lifecycle_suite(
   clock.set(6000L)
   assert_eq(outbox.ack_outbox(driver, e1.id, "worker-stale"), false)
   assert_eq(
-    outbox.fail_outbox(driver, e1.id, "worker-stale", "too-late"),
+    outbox.fail_outbox(
+      driver,
+      e1.id,
+      "worker-stale",
+      Failure::Failure("too-late"),
+    ),
     @async_computations.OutboxFailOutcome::LeaseLost,
   )
   // Explicit reclaim resets it to Pending

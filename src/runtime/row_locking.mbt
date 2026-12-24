@@ -50,7 +50,7 @@ async fn lock_records_in_tx(
   tx : &@driver.TransactionConn,
   targets : Array[LockRecordTarget],
   lock_mode : @storage.RowLockMode,
-  secret_values_out~ : Array[String]? = None,
+  secret_values_out~ : @secret_values.SecretValues? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   if targets.length() == 0 {
     return []

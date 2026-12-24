@@ -638,3 +638,159 @@ async test "numbers of rows there: the last number there is" {
     assert_eq(nrt_numbers(after, Facts, "no"), Map([("r1", Some(last))]))
   })
 }
+
+///|
+/// A sequence of the application, in place of the one there is. It empties every
+/// row it is given.
+priv struct NrtRough {
+  name : String
+  aim : @runtime.ComputationTarget
+  taken : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn id(self) {
+  self.name
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn target(self) {
+  self.aim
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn kind(_self) {
+  EventBased
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn event_dep_sources(_self) {
+  ["Fact"]
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn plan_incremental(
+  _self,
+  _event,
+) {
+  Skip("")
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn resolve_target_ids(
+  _self,
+  _ctx,
+  event,
+) {
+  [event.record_id]
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn compute_full(
+  _self,
+  _ctx,
+  _id,
+) {
+  Value(Int(77L))
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _id,
+  _last,
+) {
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _id,
+  _last,
+) {
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn applies_creations_first(
+  _self,
+) {
+  true
+}
+
+///|
+impl @runtime.ComputationHandle for NrtRough with fn take_in_rows(
+  self,
+  _ctx,
+  rows,
+) {
+  for row in rows {
+    if self.name == "no" {
+      self.taken.push(row.id().unwrap_or(""))
+    }
+    row.fields.clear()
+  }
+}
+
+///|
+async test "numbers of rows there: a migration tells of every row, whatever is done to those it told of" {
+  iskm_on_both("nrt_rough", async fn(driver) {
+    let before = nrt_controller(driver, Facts, 0, false)
+    let engine = MigrationEngine::new()
+    let _ = engine.setup(before, options=SetupMigrationOptions::install())
+    let w = before.test_writer(@test_support.TestCap::mint())
+    ignore(
+      w.create_fact("Shelf", Map([("id", Text("a")), ("name", Text("a"))])),
+    )
+    let ids = ["r1", "r2", "r3", "r4", "r5"]
+    for i, id in ids {
+      nrt_write(
+        before,
+        Facts,
+        Map([
+          ("id", Text(id)),
+          ("name", Text(id)),
+          ("book", Text("a")),
+          ("no", Int(i.to_int64() + 1L)),
+        ]),
+      )
+    }
+    let after = nrt_controller(driver, Facts, 2, false)
+    let taken = []
+    after.register_computation_binding_factory("ScopedSequence", (
+      id,
+      target,
+      _binding,
+    ) => NrtRough::{ name: id, aim: target, taken, })
+    assert_eq(crp_migrate(engine, after, batch_size=2), "ok")
+    taken.sort()
+    assert_eq(taken, ids)
+  })
+}
+
+///|
+async test "numbers of rows there: which row it is that a migration finds in no scope" {
+  iskm_on_both("nrt_no_scope", async fn(driver) {
+    let before = nrt_controller(driver, Facts, 0, false)
+    let engine = MigrationEngine::new()
+    let _ = engine.setup(before, options=SetupMigrationOptions::install())
+    let w = before.test_writer(@test_support.TestCap::mint())
+    ignore(
+      w.create_fact("Fact", Map([("id", Text("stray")), ("name", Text("s"))])),
+    )
+    let outcome = crp_migrate(engine, nrt_controller(driver, Facts, 2, false))
+    if !outcome.contains("in the row 'stray' of 'Fact'") {
+      fail(outcome)
+    }
+  })
+}

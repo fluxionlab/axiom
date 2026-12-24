@@ -101,11 +101,7 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
   ]
 
   let encoded = encode_idempotency_result_json(
-    "ev-100",
-    "op_ledger",
-    events,
-    Map([]),
-    [],
+    "ev-100", "op_ledger", "digest", events,
   )
   let decoded = decode_idempotency_result(Some(encoded))
   let decoded_events = decoded.mutations
@@ -122,8 +118,8 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
   assert_eq(decoded_zero.scale, 4)
   assert_eq(decoded_zero.to_string(), "0.0000")
 
-  // Verify doubly-nested JSON secret scrubbing inside SqlValue::Text
-  let nested_secret_ev = @storage.RecordMutationEvent::new(
+  // What is in a column is kept as it is, whatever is in its JSON
+  let with_json = @storage.RecordMutationEvent::new(
     kind=@core.MutationEventKind::Create,
     record_name="_InteractionEvent_",
     record_id="ev-200",
@@ -140,17 +136,10 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
       ),
     ),
   )
-  let scrubbed_json = encode_idempotency_result_json(
-    "ev-200",
-    "op_secret",
-    [nested_secret_ev],
-    Map([("api_secret", true)]),
-    ["sk-plain-tok"],
-  )
-  assert_false(scrubbed_json.contains("sk-deep-secret"))
-  assert_false(scrubbed_json.contains("api_secret"))
-  assert_false(scrubbed_json.contains("sk-plain-tok"))
-  assert_true(scrubbed_json.contains("ok"))
+  let kept = encode_idempotency_result_json("ev-200", "op_secret", "digest", [
+    with_json,
+  ])
+  assert_eq(decode_idempotency_result(Some(kept)).mutations, [with_json])
 
   // Verify legacy result_json without "mutations", None, and malformed JSON
   let short = decode_idempotency_result(

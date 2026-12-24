@@ -37,6 +37,7 @@ pub(all) struct InteractionExecutionPlan {
   direct_subscriber_ids : ReadOnlyArray[String]
   reachable_computation_ids : ReadOnlyArray[String]
   redacted_payload_items : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
   external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
@@ -53,6 +54,7 @@ pub(all) struct EventSourceExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   reachable_computation_ids : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
 }
 
 ///|
@@ -126,16 +128,17 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  /// The records that have secrets in their JSON, by the numbers `PayloadItemSecrets` and
+  /// `RelationToSecret` have of them.
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
-  /// Strictest transaction isolation required by any `ComputationBinding` of the
-  /// schema: `Serializable` when at least one binding requires serializable
-  /// execution (`requires_serializable`, or a data-track `Transform`), otherwise
-  /// `ReadCommitted`. A registered action handler may write any record, so its
-  /// write set is invisible to the per-interaction isolation inference;
-  /// `Controller::dispatch` opens the transaction of a non-`Get` interaction with
-  /// a registered action handler at no less than this level, decided before BEGIN.
-  max_binding_isolation : ExecutionIsolation
+  /// The computations that have to run at `Serializable`: those that declare
+  /// `requires_serializable`, and every data-track `Transform`. A transaction that comes to run
+  /// one of them at less is run again at `Serializable`. A registered action handler may write
+  /// any record, so a dispatch with one is begun at `Serializable` when there is any here.
+  /// They are named as everywhere in the plan, by `ComputationBinding::id`.
+  serializable_computation_ids : ReadOnlyArray[String]
 }
 
 ///|
@@ -145,10 +148,26 @@ pub fn CompiledSchemaPlan::empty() -> CompiledSchemaPlan {
     event_source_plans: [],
     computation_routes: [],
     record_plans: [],
+    secret_records: [],
     inferred_indexes: [],
     topological_order: [],
-    max_binding_isolation: ExecutionIsolation::ReadCommitted,
+    serializable_computation_ids: [],
   }
+}
+
+///|
+/// Those of `reachable` that have to run at `Serializable`.
+fn CompiledSchemaPlan::raised_by(
+  self : CompiledSchemaPlan,
+  reachable : ReadOnlyArray[String],
+) -> Array[String] {
+  let out : Array[String] = []
+  for id in reachable {
+    if self.serializable_computation_ids.contains(id) {
+      out.push(id)
+    }
+  }
+  out
 }
 
 ///|
@@ -301,6 +320,9 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
       ReadCommitted => buf.write_string("ReadCommitted")
       Serializable => buf.write_string("Serializable")
     }
+    buf.write_string(" raised_by=[")
+    buf.write_string(self.raised_by(p.reachable_computation_ids).join(", "))
+    buf.write_string("]")
     buf.write_string(" replica=")
     buf.write_string(p.route_to_read_replica.to_string())
     buf.write_string(" skip_scheduler=")
@@ -331,6 +353,9 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
       ReadCommitted => buf.write_string("ReadCommitted")
       Serializable => buf.write_string("Serializable")
     }
+    buf.write_string(" raised_by=[")
+    buf.write_string(self.raised_by(es.reachable_computation_ids).join(", "))
+    buf.write_string("]")
     buf.write_string(" skip_scheduler=")
     buf.write_string(es.skip_scheduler_wakeup.to_string())
     buf.write_string(" reachable=[")
@@ -388,12 +413,9 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
   buf.write_string("  topological_order: [")
   buf.write_string(self.topological_order.join(", "))
   buf.write_string("]\n")
-  buf.write_string("  max_binding_isolation: ")
-  match self.max_binding_isolation {
-    ReadOnly => buf.write_string("ReadOnly")
-    ReadCommitted => buf.write_string("ReadCommitted")
-    Serializable => buf.write_string("Serializable")
-  }
+  buf.write_string("  serializable_computations: [")
+  buf.write_string(self.serializable_computation_ids.join(", "))
+  buf.write_string("]")
   buf.write_string("\n")
   buf.write_string(")")
   buf.to_string()

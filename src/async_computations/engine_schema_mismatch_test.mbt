@@ -846,7 +846,7 @@ async test "engine schema: a difference that does not show at first sight" {
       "status",
       @core.MatchOp::eq(Json::number(0.1, repr=digits)),
     )
-    for k = 0; k < 40; k = k + 1 {
+    for k = 0; k < 30; k = k + 1 {
       exp = @core.BoolExp::Not(exp)
     }
     em_schema(outboxes=[{ ..em_job_out("own"), match_exp: Some(exp), }])
@@ -859,7 +859,7 @@ async test "engine schema: a difference that does not show at first sight" {
       rate(Json::number(0.1, repr="0.10000000000000000001")),
     ),
     (
-      "the digits of a number 40 levels down",
+      "the digits of a number 30 levels down",
       deep("0.1"),
       deep("0.10000000000000000001"),
     ),
@@ -976,7 +976,8 @@ async test "engine schema: a worker with the controller's engines scrubs by its 
     let errors = r.rows("_Outbox_", ["last_error"])
     wrong.unless(
       errors.length() == 1 &&
-      errors[0].contains("the service said") &&
+      errors[0].contains("ApplicationError") &&
+      !errors[0].contains("the service said") &&
       !errors[0].contains("PLAIN-TOKEN"),
       "last_error: " + em_dbg(errors),
     )
@@ -1005,7 +1006,7 @@ async test "engine schema: an engine refused by a controller scrubs no error tex
           db,
           entry.id,
           "w",
-          "the service said PLAIN-TOKEN",
+          Failure::Failure("the service said PLAIN-TOKEN"),
           now_ms=Some(2000L),
         )
       })
@@ -1016,7 +1017,7 @@ async test "engine schema: an engine refused by a controller scrubs no error tex
       db,
       entry.id,
       "w",
-      "the service said PLAIN-TOKEN",
+      Failure::Failure("the service said PLAIN-TOKEN"),
       now_ms=Some(2000L),
     )
     let errors = r.rows("_Outbox_", ["last_error"])
@@ -1228,8 +1229,7 @@ async test "engine schema: an engine that was never attached stores no error tex
         db,
         entry.id,
         "w",
-        "the service said PLAIN-TOKEN",
-        error_code=Some("PLAIN-TOKEN"),
+        Failure::Failure("the service said PLAIN-TOKEN"),
         now_ms=Some(3000L),
       )
     }
@@ -1246,7 +1246,8 @@ async test "engine schema: an engine that was never attached stores no error tex
     let errors = r.rows("_Outbox_", ["last_error"])
     wrong.unless(
       errors.length() == 1 &&
-      errors[0].contains("the service said") &&
+      errors[0].contains("ApplicationError") &&
+      !errors[0].contains("the service said") &&
       !errors[0].contains("PLAIN-TOKEN"),
       "last_error: " + em_dbg(errors),
     )

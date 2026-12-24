@@ -1020,7 +1020,7 @@ fn PredParser::parse_scalar_atom(self : PredParser) -> String {
   if self.consume_lparen() {
     let inner = self.parse_or()
     let _ = self.consume_rparen()
-    return inner
+    return inner.text()
   }
   match self.advance() {
     Some(PredToken::Str(s)) => format_sql_str_literal(s)
@@ -1240,51 +1240,102 @@ fn PredParser::parse_comparison_tail(self : PredParser, lhs : String) -> String 
 }
 
 ///|
-fn PredParser::parse_primary(self : PredParser) -> String {
+/// A condition, or several that are joined by `word`. How those were put in
+/// parentheses does not count: a database writes them in its own way, and a
+/// long list is declared in another shape than it was by earlier versions.
+priv struct JoinedPreds {
+  word : String
+  terms : Array[String]
+}
+
+///|
+fn JoinedPreds::one(term : String) -> JoinedPreds {
+  { word: "", terms: [term], }
+}
+
+///|
+/// All of `parts`, joined by `word`.
+fn JoinedPreds::of(word : String, parts : Array[JoinedPreds]) -> JoinedPreds {
+  if parts is [part] {
+    return part
+  }
+  let terms = []
+  for part in parts {
+    if part.word == word {
+      terms.append(part.terms)
+    } else {
+      terms.push(part.text())
+    }
+  }
+  { word, terms, }
+}
+
+///|
+/// Each in parentheses with those before it.
+fn JoinedPreds::text(self : JoinedPreds) -> String {
+  let out = StringBuilder()
+  for _ in 1..<self.terms.length() {
+    out.write_char('(')
+  }
+  for i, term in self.terms {
+    if i > 0 {
+      out.write_string(" ")
+      out.write_string(self.word)
+      out.write_string(" ")
+    }
+    out.write_string(term)
+    if i > 0 {
+      out.write_char(')')
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn PredParser::parse_primary(self : PredParser) -> JoinedPreds {
   if self.consume_lparen() {
     let inner = self.parse_or()
     let _ = self.consume_rparen()
     if self.next_starts_comparison() {
-      return self.parse_comparison_tail(inner)
+      return JoinedPreds::one(self.parse_comparison_tail(inner.text()))
     }
     return inner
   }
   let lhs = self.parse_scalar_value()
-  if self.next_starts_comparison() {
-    self.parse_comparison_tail(lhs)
-  } else {
-    lhs
-  }
+  JoinedPreds::one(
+    if self.next_starts_comparison() {
+      self.parse_comparison_tail(lhs)
+    } else {
+      lhs
+    },
+  )
 }
 
 ///|
-fn PredParser::parse_not(self : PredParser) -> String {
+fn PredParser::parse_not(self : PredParser) -> JoinedPreds {
   if self.consume_kw("NOT") {
-    let inner = self.parse_not()
-    "(NOT " + inner + ")"
+    JoinedPreds::one("(NOT " + self.parse_not().text() + ")")
   } else {
     self.parse_primary()
   }
 }
 
 ///|
-fn PredParser::parse_and(self : PredParser) -> String {
-  let mut left = self.parse_not()
+fn PredParser::parse_and(self : PredParser) -> JoinedPreds {
+  let parts = [self.parse_not()]
   while self.consume_kw("AND") {
-    let right = self.parse_not()
-    left = "(" + left + " AND " + right + ")"
+    parts.push(self.parse_not())
   }
-  left
+  JoinedPreds::of("AND", parts)
 }
 
 ///|
-fn PredParser::parse_or(self : PredParser) -> String {
-  let mut left = self.parse_and()
+fn PredParser::parse_or(self : PredParser) -> JoinedPreds {
+  let parts = [self.parse_and()]
   while self.consume_kw("OR") {
-    let right = self.parse_and()
-    left = "(" + left + " OR " + right + ")"
+    parts.push(self.parse_and())
   }
-  left
+  JoinedPreds::of("OR", parts)
 }
 
 ///|
@@ -1301,7 +1352,7 @@ fn normalize_sql_predicate(raw : String, dialect~ : @driver.Dialect) -> String {
   }
   let parser : PredParser = { tokens, pos: 0, }
   let _ = parser.consume_kw("CHECK")
-  let parsed = parser.parse_or()
+  let parsed = parser.parse_or().text()
   // Preserve any trailing unconsumed tokens so malformed/unknown syntax never falsely matches
   if parser.pos < parser.tokens.length() {
     let extra : Array[String] = [parsed]

@@ -192,6 +192,9 @@ pub struct ComputationContext {
   /// The events of the writes that were taken back, for the secret values in
   /// them only: they are propagated to nothing. Shared like `recorded_events`.
   priv undone_events : Array[@storage.RecordMutationEvent]
+  /// The secret values of the rows read through this context, to redact from what
+  /// a callback raises (`lend`). Shared like `recorded_events`.
+  priv read_secrets : @secret_values.SecretValues
   /// For how long the callback this context was lent to may use it; `None` for
   /// the context the framework keeps for itself (`lend`).
   priv loan : Loan?
@@ -222,6 +225,7 @@ pub fn ComputationContext::new(
     auto_created_host_events: None,
     recorded_events: Some([]),
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running: Ref(false),
   }
@@ -248,6 +252,7 @@ fn ComputationContext::with_full_old_record_entities(
     auto_created_host_events,
     recorded_events: Some([]),
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running,
   }
@@ -273,6 +278,7 @@ fn ComputationContext::for_runtime_hook(
     auto_created_host_events: None,
     recorded_events: None,
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running,
   }
@@ -312,7 +318,83 @@ pub async fn[T] ComputationContext::lend(
   )
   loan.lasts_for(self.tx, async fn() raise RuntimeError {
     callback({ ..self, loan: Some(loan), })
-  })
+  }) catch {
+    err => raise redact_runtime_error(err, self.seen_secrets())
+  }
+}
+
+///|
+/// The secret values of what was read and written through this context.
+fn ComputationContext::seen_secrets(
+  self : ComputationContext,
+) -> @secret_values.SecretValues {
+  let seen = self.read_secrets.copy()
+  for
+    events in [
+      self.recorded_events.unwrap_or([]),
+      self.undone_events,
+      self.auto_created_host_events.unwrap_or([]),
+    ] {
+    collect_secret_values_from_events(
+      self.storage.schema.plan(),
+      self.storage.table_map(@kernel.Cap::mint()),
+      events,
+      seen,
+    )
+  }
+  seen
+}
+
+///|
+/// Notes rows read through this context, and gives them back.
+fn ComputationContext::has_read(
+  self : ComputationContext,
+  record_name : String,
+  records : Array[@storage.Record],
+) -> Array[@storage.Record] {
+  for record in records {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map(@kernel.Cap::mint()),
+      record_name,
+      record,
+      self.read_secrets,
+    )
+  }
+  records
+}
+
+///|
+/// Notes the groups read through this context. The highest, the lowest, the sum and the average of a
+/// secret column tell a value of it where they are of few rows.
+fn ComputationContext::has_grouped(
+  self : ComputationContext,
+  record_name : String,
+  request : @storage.AggregateRequest,
+  rows : Array[@storage.AggregateRow],
+) -> Unit {
+  let secret = collect_secret_columns(
+    self.storage.schema.plan(),
+    self.storage.table_map(@kernel.Cap::mint()),
+    record_name,
+  )
+  for row in rows {
+    for column in request.group_by {
+      if secret.contains(column) && row.group_keys.get(column) is Some(value) {
+        self.read_secrets.add(value)
+      }
+    }
+    for metric in request.metrics {
+      match metric.op {
+        Min(column) | Max(column) | Sum(column) | Avg(column) =>
+          if secret.contains(column) &&
+            row.metrics.get(metric.alias_name) is Some(value) {
+            self.read_secrets.add(value)
+          }
+        CountAll | Count(_) | CountDistinct(_) => ()
+      }
+    }
+  }
 }
 
 ///|
@@ -712,11 +794,12 @@ pub async fn ComputationContext::find_records(
   let match_exp = match_exp.detached()
   let query = query.detached()
   let modifier = modifier.map(@storage.Modifier::detached)
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_in_tx(tx, entity_name, match_exp~, query~, modifier~) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  self.has_read(entity_name, found)
 }
 
 ///|
@@ -733,7 +816,7 @@ pub async fn ComputationContext::find_one(
   let match_exp = match_exp.detached()
   let query = query.detached()
   let modifier = modifier.map(@storage.Modifier::detached)
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_one_in_tx(
       tx,
       entity_name,
@@ -746,6 +829,10 @@ pub async fn ComputationContext::find_one(
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(entity_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -756,11 +843,12 @@ pub async fn ComputationContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_relations_in_tx(tx, relation_name, source_id~, target_id~) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  self.has_read(relation_name, found)
 }
 
 ///|
@@ -770,11 +858,15 @@ pub async fn ComputationContext::find_relation_by_id(
   relation_name : String,
   link_id : String,
 ) -> @storage.Record? raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_relation_by_id_in_tx(tx, relation_name, link_id) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(relation_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -788,7 +880,7 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
   symmetric_endpoints~ : Bool = false,
 ) -> @storage.Record? raise RuntimeError {
   let eq_fields = eq_fields.copy()
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_first_relation_by_fields_in_tx(
       tx,
       relation_name,
@@ -799,6 +891,10 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(relation_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -1621,11 +1717,13 @@ pub async fn ComputationContext::aggregate(
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
   let request = request.detached()
-  self.read(async fn(tx) raise RuntimeError {
+  let rows = self.read(async fn(tx) raise RuntimeError {
     self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  self.has_grouped(entity_name, request, rows)
+  rows
 }
 
 ///|
@@ -1642,7 +1740,7 @@ pub async fn ComputationContext::find_page(
   let match_exp = match_exp.detached()
   let query = query.detached()
   let order_by = order_by.map(@storage.OrderBy::detached)
-  self.read(async fn(tx) raise RuntimeError {
+  let page = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_page_in_tx(
       tx,
       entity_name,
@@ -1655,6 +1753,8 @@ pub async fn ComputationContext::find_page(
       err => raise RuntimeError::Storage(err)
     }
   })
+  ignore(self.has_read(entity_name, page.items))
+  page
 }
 
 ///|
@@ -1703,7 +1803,8 @@ pub(open) trait ComputationHandle {
   fn applies_creations_first(Self) -> Bool = _
   /// Tells the computation of rows of its target that have a value already.
   /// `Controller::setup` and a migration do, of all such rows, in parts, before
-  /// the first row without a value is given one.
+  /// the first row without a value is given one. A dispatch does of a row another
+  /// computation has made the host of.
   async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(
     Self,
@@ -2923,12 +3024,14 @@ fn match_exp_constrains_any_column(
   match expr {
     @storage.MatchExp::Eq(col, _) => guard_cols.contains(col)
     @storage.MatchExp::IsNull(col) => guard_cols.contains(col)
-    @storage.MatchExp::And(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) ||
-      match_exp_constrains_any_column(rhs, guard_cols)
-    @storage.MatchExp::Or(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) &&
-      match_exp_constrains_any_column(rhs, guard_cols)
+    @storage.MatchExp::And(_, _) =>
+      expr
+      .terms()
+      .any(term => match_exp_constrains_any_column(term, guard_cols))
+    @storage.MatchExp::Or(_, _) =>
+      expr
+      .terms()
+      .all(term => match_exp_constrains_any_column(term, guard_cols))
     _ => false
   }
 }

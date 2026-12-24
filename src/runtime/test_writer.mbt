@@ -33,8 +33,7 @@ pub async fn TestWriter::create_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("create_fact", async fn(tx, events) {
     let rec = insert_entity_row_in_tx(
       self.storage,
       tx,
@@ -63,7 +62,7 @@ pub async fn TestWriter::create_fact(
         entity_name,
         data,
       )
-      raise sanitize_runtime_error(
+      raise redact_runtime_error(
         lift_runtime_error("create_fact", err),
         secret_values,
       )
@@ -88,15 +87,14 @@ pub async fn TestWriter::create_facts_batch(
   }
   if rows.length() == 0 {
     // Still validate entity target via storage without opening unnecessary hooks
-    let empty_events : Array[@storage.RecordMutationEvent] = []
     return self
-      .with_hooked_transaction(async fn(tx) {
+      .in_own_transaction("create_facts_batch", async fn(tx, events) {
         insert_entity_rows_in_tx(
           self.storage,
           tx,
           entity_name,
           [],
-          empty_events,
+          events,
           self.clock.now_ms(),
         )
       })
@@ -107,8 +105,10 @@ pub async fn TestWriter::create_facts_batch(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("create_facts_batch", async fn(
+    tx,
+    events,
+  ) {
     let recs = insert_entity_rows_in_tx(
       self.storage,
       tx,
@@ -133,19 +133,18 @@ pub async fn TestWriter::create_facts_batch(
     (recs, events)
   }) catch {
     err => {
-      let secret_values : Array[String] = []
+      let secret_values = @secret_values.SecretValues::new()
       for data in rows {
-        for
-          sv in collect_secret_values_from_fields(
+        secret_values.append(
+          collect_secret_values_from_fields(
             self.schema.plan(),
             self.storage.table_map(@kernel.Cap::mint()),
             entity_name,
             data,
-          ) {
-          secret_values.push(sv)
-        }
+          ),
+        )
       }
-      raise sanitize_runtime_error(
+      raise redact_runtime_error(
         lift_runtime_error("create_facts_batch", err),
         secret_values,
       )
@@ -178,8 +177,7 @@ pub async fn TestWriter::update_fact(
     Some(dyn_full),
     entity_name,
   )
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("update_fact", async fn(tx, events) {
     let updated = self.storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -211,7 +209,7 @@ pub async fn TestWriter::update_fact(
         entity_name,
         patch,
       )
-      raise sanitize_runtime_error(
+      raise redact_runtime_error(
         lift_runtime_error("update_fact", err),
         secret_values,
       )
@@ -233,8 +231,7 @@ pub async fn TestWriter::delete_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("delete_fact", async fn(tx, events) {
     let deleted = self.storage.delete_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -275,8 +272,10 @@ pub async fn TestWriter::create_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("create_relation", async fn(
+    tx,
+    events,
+  ) {
     let rec = insert_relation_link_in_tx(
       self.storage,
       tx,
@@ -306,7 +305,7 @@ pub async fn TestWriter::create_relation(
         relation_name,
         properties,
       )
-      raise sanitize_runtime_error(
+      raise redact_runtime_error(
         lift_runtime_error("create_relation", err),
         secret_values,
       )
@@ -328,8 +327,10 @@ pub async fn TestWriter::update_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("update_relation", async fn(
+    tx,
+    events,
+  ) {
     let rec = self.storage.update_relation_by_id_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -359,7 +360,7 @@ pub async fn TestWriter::update_relation(
         relation_name,
         properties,
       )
-      raise sanitize_runtime_error(
+      raise redact_runtime_error(
         lift_runtime_error("update_relation", err),
         secret_values,
       )
@@ -380,8 +381,10 @@ pub async fn TestWriter::delete_relation(
   self.derived_guard.check_relation_delete(relation_name)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction(async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  let committed = self.in_own_transaction("delete_relation", async fn(
+    tx,
+    events,
+  ) {
     let deleted = self.storage.delete_relation_in_tx(
       @kernel.Cap::mint(),
       tx,

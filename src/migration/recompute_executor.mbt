@@ -118,16 +118,16 @@ fn json_literal_to_sql_value(
 
 ///|
 fn resolve_default_backfill_value(
-  schema : @core.Schema,
-  table_map : @storage.EntityToTableMap,
+  storage : @storage.ERStorage,
   record_name : String,
   property_name : String,
   rec : @storage.Record,
   now_ms : Int64,
   handlers : MigrationHandlers,
 ) -> @driver.SqlValue raise MigrationError {
+  let table_map = storage.table_map(@kernel.Cap::mint())
   let prop = match
-    find_schema_property_def(schema, record_name, property_name) {
+    find_schema_property_def(storage.schema, record_name, property_name) {
     Some(p) => p
     None =>
       raise MigrationError::InvalidApprovedDiff(
@@ -148,7 +148,19 @@ fn resolve_default_backfill_value(
     Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
       match handlers.default_generators.get(gen_name) {
         // The batch goes on from `rec`; the generator gets a copy.
-        Some(gen_fn) => gen_fn(record_name, property_name, rec.clone(), now_ms)
+        Some(gen_fn) => {
+          let given = @runtime.row_without_secrets(
+            @kernel.Cap::mint(),
+            storage,
+            record_name,
+            rec,
+          )
+          let value = gen_fn(record_name, property_name, given, now_ms)
+          refuse_value_of_other_kind(
+            table_map, record_name, property_name, value,
+          )
+          value
+        }
         None =>
           raise MigrationError::InvalidApprovedDiff(
             message="Missing registered default_generator '" +
@@ -190,8 +202,7 @@ async fn apply_fact_backfill_row_in_tx(
   match rec.id() {
     Some(rid) if rid.length() > 0 => {
       let val = resolve_default_backfill_value(
-        controller.schema,
-        tm,
+        storage,
         bf.record_name,
         bf.property_name,
         rec,
@@ -365,6 +376,20 @@ fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
 
 ///|
 fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
+  if flat_parts(j) is Some((tag, terms, shape)) {
+    let join = if tag == "And" {
+      @core.BoolExp::and_
+    } else {
+      @core.BoolExp::or_
+    }
+    guard join_in_shape(terms.map(decode_bool_exp_json), shape, join)
+      is Some(whole) else {
+      raise MigrationError::ManifestCorrupted(
+        message="'$shape' in BoolExp::\{tag} JSON does not join its terms",
+      )
+    }
+    return whole
+  }
   let obj = match j {
     Object(m) => m
     _ =>
@@ -1870,7 +1895,15 @@ fn extract_check_expr_from_ddl(
 }
 
 ///|
-fn describe_sql_value_for_error(val : @driver.SqlValue?) -> String {
+fn describe_sql_value_for_error(
+  storage : @storage.ERStorage,
+  record : String,
+  property : String,
+  val : @driver.SqlValue?,
+) -> String {
+  if @runtime.is_secret_column(@kernel.Cap::mint(), storage, record, property) {
+    return "[REDACTED]"
+  }
   match val {
     None | Some(@driver.SqlValue::Null) => "NULL"
     Some(@driver.SqlValue::Text(s)) => s
@@ -2268,7 +2301,12 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
                     s,
                   )
                 other => {
-                  let actual = describe_sql_value_for_error(other)
+                  let actual = describe_sql_value_for_error(
+                    controller.storage(@kernel.Cap::mint()),
+                    entity,
+                    property,
+                    other,
+                  )
                   raise MigrationError::InvalidPersistedState(
                     data_context=item.data_context,
                     host_id=rid,
@@ -2333,7 +2371,12 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
           match rec.get(rsm_spec.state_property) {
             Some(@driver.SqlValue::Text(s)) if allowed_set.contains(s) => ()
             other => {
-              let actual = describe_sql_value_for_error(other)
+              let actual = describe_sql_value_for_error(
+                controller.storage(@kernel.Cap::mint()),
+                host_record,
+                rsm_spec.state_property,
+                other,
+              )
               raise MigrationError::InvalidPersistedState(
                 data_context=item.data_context,
                 host_id=rid,
@@ -2366,7 +2409,12 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
                       "') rejected: version_property '" +
                       vp +
                       "' must be a non-null non-negative integer (got " +
-                      describe_sql_value_for_error(other) +
+                      describe_sql_value_for_error(
+                        controller.storage(@kernel.Cap::mint()),
+                        host_record,
+                        vp,
+                        other,
+                      ) +
                       ")",
                   )
               }
@@ -2385,7 +2433,12 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
                       "') rejected: fence_property '" +
                       fp +
                       "' must be a non-null non-negative integer (got " +
-                      describe_sql_value_for_error(other) +
+                      describe_sql_value_for_error(
+                        controller.storage(@kernel.Cap::mint()),
+                        host_record,
+                        fp,
+                        other,
+                      ) +
                       ")",
                   )
               }
@@ -2439,6 +2492,9 @@ fn collect_rsm_allowed_states(
 
 ///|
 fn assert_rsm_state_value_legal(
+  storage : @storage.ERStorage,
+  record : String,
+  property : String,
   data_context : String,
   host_id : String,
   val : @driver.SqlValue,
@@ -2448,7 +2504,12 @@ fn assert_rsm_state_value_legal(
   match val {
     @driver.SqlValue::Text(s) if allowed_set.contains(s) => ()
     other => {
-      let actual = describe_sql_value_for_error(Some(other))
+      let actual = describe_sql_value_for_error(
+        storage,
+        record,
+        property,
+        Some(other),
+      )
       raise MigrationError::InvalidPersistedState(
         data_context~,
         host_id~,
@@ -2514,9 +2575,7 @@ fn decode_json_value_for_column_kind(
               raise MigrationError::InvalidApprovedDiff(
                 message="EventRebuildHandler for '" +
                   data_context +
-                  "' returned invalid Decimal '" +
-                  s +
-                  "' for property '" +
+                  "' returned an invalid Decimal for property '" +
                   prop_name +
                   "'",
               )
@@ -2526,9 +2585,7 @@ fn decode_json_value_for_column_kind(
                 raise MigrationError::InvalidApprovedDiff(
                   message="EventRebuildHandler for '" +
                     data_context +
-                    "' returned Decimal '" +
-                    s +
-                    "' exceeding scale " +
+                    "' returned a Decimal exceeding scale " +
                     scale.to_string() +
                     " for property '" +
                     prop_name +
@@ -2539,9 +2596,7 @@ fn decode_json_value_for_column_kind(
             raise MigrationError::InvalidApprovedDiff(
               message="EventRebuildHandler for '" +
                 data_context +
-                "' returned Decimal '" +
-                s +
-                "' exceeding precision(" +
+                "' returned a Decimal exceeding precision(" +
                 precision.to_string() +
                 "," +
                 scale.to_string() +
@@ -3191,7 +3246,14 @@ async fn apply_event_rebuild_property_row_in_tx(
       match rsm_opt {
         Some(rsm) if property == rsm.state_property =>
           assert_rsm_state_value_legal(
-            data_context, rid, val, rsm_allowed_set, rsm_allowed_states,
+            controller.storage(@kernel.Cap::mint()),
+            resolve_rsm_host_record(owner.target).unwrap_or(""),
+            property,
+            data_context,
+            rid,
+            val,
+            rsm_allowed_set,
+            rsm_allowed_states,
           )
         _ => ()
       }
@@ -3240,7 +3302,14 @@ async fn apply_event_rebuild_property_row_in_tx(
         match rsm_opt {
           Some(rsm) if property == rsm.state_property =>
             assert_rsm_state_value_legal(
-              data_context, rid, default_val, rsm_allowed_set, rsm_allowed_states,
+              controller.storage(@kernel.Cap::mint()),
+              resolve_rsm_host_record(owner.target).unwrap_or(""),
+              property,
+              data_context,
+              rid,
+              default_val,
+              rsm_allowed_set,
+              rsm_allowed_states,
             )
           _ => ()
         }
@@ -3301,8 +3370,7 @@ async fn apply_event_rebuild_properties_row_in_tx(
           raise MigrationError::InvalidApprovedDiff(
             message="EventRebuildHandler for '" +
               data_context +
-              "' returned malformed JSON patch object: " +
-              raw,
+              "' returned a malformed JSON patch object",
           )
       }
       match parsed {
@@ -3393,7 +3461,14 @@ async fn apply_event_rebuild_properties_row_in_tx(
       match patch.get(rsm.state_property) {
         Some(state_val) =>
           assert_rsm_state_value_legal(
-            data_context, rid, state_val, rsm_allowed_set, rsm_allowed_states,
+            controller.storage(@kernel.Cap::mint()),
+            record,
+            rsm.state_property,
+            data_context,
+            rid,
+            state_val,
+            rsm_allowed_set,
+            rsm_allowed_states,
           )
         None => ()
       }
@@ -4683,7 +4758,8 @@ async fn number_rows_of_sequence_in_tx(
         row.get(property) is (None | Some(Null))
       })
       if !giving {
-        handle.take_in_rows(ctx, with_number) catch {
+        // Its own copies: the last of `rows` tells where the next batch begins.
+        handle.take_in_rows(ctx, with_number.map(row => row.clone())) catch {
           err => raise MigrationError::Runtime(err)
         }
       } else {

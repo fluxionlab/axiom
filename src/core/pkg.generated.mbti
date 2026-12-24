@@ -8,6 +8,10 @@ import {
 }
 
 // Values
+pub const MAX_NESTED_CONDITIONS : Int32 = 32
+
+pub const MAX_NESTED_EXPRESSIONS : Int32 = 100
+
 pub fn canonical_json_stringify(@json.Json) -> String
 
 pub fn canonical_target_properties(ArrayView[String]) -> Array[String]
@@ -70,6 +74,7 @@ pub(all) suberror SchemaError {
   InvalidIndex(owner~ : String, index~ : String, detail~ : String)
   InvalidOutbox(outbox~ : String, detail~ : String)
   InvalidScheduledTrigger(trigger~ : String, detail~ : String)
+  NestedTooDeep(owner~ : String, part~ : String, limit~ : Int32)
 }
 
 // Types and methods
@@ -169,7 +174,7 @@ pub(all) enum BindingTarget {
 }
 pub fn BindingTarget::canonical_key(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum BoolExp {
   True
   False
@@ -188,11 +193,15 @@ pub fn BoolExp::any(ArrayView[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
 pub fn BoolExp::exists(target_entity~ : String, join_pairs~ : ArrayView[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::field_ref(String, ScalarCompareOp, String) -> Self
+pub fn[T] BoolExp::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
+pub fn BoolExp::leveled(Self) -> Self
 pub fn BoolExp::not_(Self) -> Self
 pub fn BoolExp::not_exists(target_entity~ : String, join_pairs~ : ArrayView[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
 pub fn BoolExp::referenced_keys(Self) -> Array[String]
+pub fn BoolExp::terms(Self) -> Array[Self]
+pub impl Eq for BoolExp
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Cardinality {
@@ -236,9 +245,10 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
-  max_binding_isolation : ExecutionIsolation
+  serializable_computation_ids : ReadOnlyArray[String]
 }
 pub fn CompiledSchemaPlan::empty() -> Self
 pub fn CompiledSchemaPlan::explain(Self) -> String
@@ -319,7 +329,7 @@ pub(all) struct Condition {
 pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?, record_guard? : RecordGuardSpec?, status_hint? : Int32?) -> Self
 pub fn Condition::record_guard(name~ : String, record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?, status_hint? : Int32?, extra_locks? : ArrayView[AdmissionLockMode]) -> Self
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum Conditions {
   Single(Condition)
   And(Conditions, Conditions)
@@ -327,9 +337,12 @@ pub(all) enum Conditions {
   Not(Conditions)
 }
 pub fn Conditions::and_(Self, Self) -> Self
+pub fn[T] Conditions::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn Conditions::not_(Self) -> Self
 pub fn Conditions::or_(Self, Self) -> Self
 pub fn Conditions::single(Condition) -> Self
+pub fn Conditions::terms(Self) -> Array[Self]
+pub impl Eq for Conditions
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CountSpec {
@@ -523,6 +536,7 @@ pub(all) struct EventSourceExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   reachable_computation_ids : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
 }
 
 #derive(Eq, @debug.Debug)
@@ -713,6 +727,7 @@ pub(all) struct InteractionExecutionPlan {
   direct_subscriber_ids : ReadOnlyArray[String]
   reachable_computation_ids : ReadOnlyArray[String]
   redacted_payload_items : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
   external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
@@ -939,10 +954,23 @@ pub(all) struct PayloadItem {
 pub fn PayloadItem::new(String, PayloadItemType, is_ref? : Bool, required? : Bool, is_collection? : Bool, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PayloadItemSecrets {
+  item : String
+  record : Int32
+  is_ref : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PayloadItemType {
   Scalar(ScalarType)
   EntityRef(String)
   RelationRef(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PayloadSecrets {
+  items : ReadOnlyArray[String]
+  parts : ReadOnlyArray[PayloadItemSecrets]
 }
 
 #derive(Eq, @debug.Debug)
@@ -1119,12 +1147,29 @@ pub(all) struct Relation {
 }
 pub fn Relation::declared_properties(Self) -> Array[Property]
 pub fn Relation::default_name(String, String, String, String) -> String
+pub fn Relation::ends(Self, Map[String, String]) -> Array[RelationEnd]
 pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, match_exp~ : BoolExp, is_target_reliance? : Bool) -> Self
 pub fn Relation::find_property(Self, String) -> Property?
 pub fn Relation::has_join_table(Self) -> Bool
 pub fn Relation::is_derived(Self) -> Bool
 pub fn Relation::merged(name~ : String, input_relations~ : ArrayView[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : ArrayView[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : ArrayView[Property], constraints? : ArrayView[UniqueConstraint], check_constraints? : ArrayView[CheckConstraint], indexes? : ArrayView[IndexSpec], computation? : ComputationSpec?, computation_version? : String?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationEnd {
+  relation : String
+  entity : String
+  property : String
+  leads_to : String
+  from_source : Bool
+  is_to_many : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationToSecret {
+  property : String
+  record : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RetentionTtl {
@@ -1152,7 +1197,7 @@ pub(all) enum ScalarCompareOp {
   Lte
 }
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum ScalarExpr {
   Column(String)
   IntLit(Int64)
@@ -1181,10 +1226,12 @@ pub fn ScalarExpr::decimal(DecimalValue) -> Self
 pub fn ScalarExpr::div(Self, Self) -> Self
 pub fn ScalarExpr::eq(Self, Self) -> Self
 pub fn ScalarExpr::float(Double) -> Self
+pub fn[T] ScalarExpr::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn ScalarExpr::gt(Self, Self) -> Self
 pub fn ScalarExpr::gte(Self, Self) -> Self
 pub fn ScalarExpr::if_(cond~ : Self, then_expr~ : Self, else_expr~ : Self) -> Self
 pub fn ScalarExpr::int(Int64) -> Self
+pub fn ScalarExpr::leveled(Self) -> Self
 pub fn ScalarExpr::lt(Self, Self) -> Self
 pub fn ScalarExpr::lte(Self, Self) -> Self
 pub fn ScalarExpr::mul(Self, Self) -> Self
@@ -1194,6 +1241,8 @@ pub fn ScalarExpr::or_(Self, Self) -> Self
 pub fn ScalarExpr::referenced_columns(Self) -> Array[String]
 pub fn ScalarExpr::str(String) -> Self
 pub fn ScalarExpr::sub(Self, Self) -> Self
+pub fn ScalarExpr::terms(Self) -> Array[Self]
+pub impl Eq for ScalarExpr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScalarType {
@@ -1248,6 +1297,7 @@ pub fn Schema::derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_relations(Self) -> Array[String]
 pub fn Schema::effective_conditions(Self, String) -> Conditions?
 pub fn Schema::entity_names(Self) -> Array[String]
+pub fn Schema::entity_tables(Self) -> Map[String, String]
 pub fn Schema::explain_plan(Self) -> String
 pub fn Schema::external_processes(Self) -> ReadOnlyArray[ExternalProcessSpec]
 pub fn Schema::find_computation_binding(Self, String) -> ComputationBinding?
@@ -1317,6 +1367,12 @@ pub(all) struct ScopedSequenceSpec {
   initialize_from : ScopedSequenceInitializer?
 }
 pub fn ScopedSequenceSpec::new(name~ : String, scope~ : ArrayView[ScopedSequenceScopeItem], match_exp? : BoolExp?, initial_value? : Int64, step? : Int64, allow_manual_value? : Bool, initialize_from? : ScopedSequenceInitializer?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretRecord {
+  fields : ReadOnlyArray[String]
+  relations : ReadOnlyArray[RelationToSecret]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StateMachineSpec {

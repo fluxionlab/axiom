@@ -23,6 +23,7 @@ pub struct ERStorage {
   /// Whether the database was seen to hold no state under the older key format
   /// (`refuse_older_state`).
   priv mut no_older_state : Bool
+  priv nesting : Nesting
 }
 
 ///|
@@ -62,6 +63,7 @@ pub fn ERStorage::new(
     id_synced: false,
     id_table_there: false,
     no_older_state: false,
+    nesting: { levels: 0, hops: 0, },
   }
 }
 
@@ -1085,13 +1087,11 @@ pub async fn ERStorage::create_batch_in_tx(
     MembershipLedger::new(),
   ) catch {
     err => {
-      let all_secrets : Array[String] = []
+      let all_secrets = @secret_values.SecretValues::new()
       for row in rows {
-        for sv in self.collect_record_secret_values(entity_name, row) {
-          all_secrets.push(sv)
-        }
+        all_secrets.append(self.collect_record_secret_values(entity_name, row))
       }
-      raise sanitize_storage_error(err, all_secrets)
+      raise redact_storage_error(err, all_secrets)
     }
   }
 }
@@ -1519,6 +1519,11 @@ fn ERStorage::validate_nested_query_tree(
     if visiting.contains(idx) {
       raise StorageError::InvalidQuery(
         "RelationQuery sub_nodes contains a cycle at index " + idx.to_string(),
+      )
+    }
+    if visiting.length() == MAX_NESTED_RELATIONS {
+      raise StorageError::InvalidQuery(
+        "a query goes into more than \{MAX_NESTED_RELATIONS} relations nested in one another",
       )
     }
     visiting.set(idx, true)

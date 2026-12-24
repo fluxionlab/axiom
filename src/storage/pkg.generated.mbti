@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/secret_values",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -75,6 +76,10 @@ pub let postgres_id_sequence_name : String
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
+
+pub fn redact_driver_error(@driver.DriverError, @secret_values.SecretValues) -> @driver.DriverError
+
+pub fn redact_storage_error(StorageError, @secret_values.SecretValues) -> StorageError
 
 pub let redacted_secret_placeholder : String
 
@@ -450,7 +455,7 @@ pub(all) enum FieldRefOp {
   Lte
 }
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum HavingExp {
   Eq(String, @driver.SqlValue)
   Ne(String, @driver.SqlValue)
@@ -464,6 +469,7 @@ pub(all) enum HavingExp {
   Or(HavingExp, HavingExp)
   Not(HavingExp)
 }
+pub impl Eq for HavingExp
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HnswIterativeScan {
@@ -622,7 +628,7 @@ pub(all) struct ManagedIndexSpec {
   skip_if_unsupported : Bool
 }
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum MatchExp {
   All
   Eq(String, @driver.SqlValue)
@@ -654,8 +660,13 @@ pub(all) enum MatchExp {
 }
 pub fn MatchExp::detached(Self) -> Self
 pub fn MatchExp::exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
+pub fn[T] MatchExp::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
+pub fn MatchExp::is_nested_too_deep(Self) -> Bool
+pub fn MatchExp::leveled(Self) -> Self
 pub fn MatchExp::not_exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
+pub fn MatchExp::terms(Self) -> Array[Self]
+pub impl Eq for MatchExp
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MergedInputMapping {

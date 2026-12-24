@@ -106,8 +106,7 @@ fn parse_double_str_checked(raw : String) -> Double raise AsyncError {
 ///|
 fn decimal_error_message(err : @core.DecimalError) -> String {
   match err {
-    @core.DecimalError::InvalidFormat(input~, detail~) =>
-      "InvalidFormat(" + input + "): " + detail
+    @core.DecimalError::InvalidFormat(detail~, ..) => "InvalidFormat: " + detail
     @core.DecimalError::InvalidScale(scale~, detail~) =>
       "InvalidScale(" + scale.to_string() + "): " + detail
     @core.DecimalError::DivisionByZero => "DivisionByZero"
@@ -153,9 +152,7 @@ fn normalize_scientific_decimal_string(raw : String) -> String raise AsyncError 
     idx = 1
   }
   if idx >= len {
-    raise AsyncError::InvalidConfiguration(
-      "invalid decimal literal '" + raw + "'",
-    )
+    raise AsyncError::InvalidConfiguration("invalid decimal literal")
   }
   let digits : Array[Char] = []
   let mut seen_dot = false
@@ -869,48 +866,52 @@ fn eval_scalar_expr(
         }
       }
     }
-    @core.ScalarExpr::And(lhs, rhs) => {
-      let lv = eval_scalar_expr(lhs, host_fields, target_decimal_scale~)
-      let rv = eval_scalar_expr(rhs, host_fields, target_decimal_scale~)
-      match (lv, rv) {
-        (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(_))
-        | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Bool(_), @driver.SqlValue::Bool(false))
-        | (@driver.SqlValue::Null, @driver.SqlValue::Bool(false)) =>
-          @driver.SqlValue::Bool(false)
-        (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(true)) =>
-          @driver.SqlValue::Bool(true)
-        (@driver.SqlValue::Null, @driver.SqlValue::Bool(true))
-        | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
-          @driver.SqlValue::Null
-        _ =>
-          raise AsyncError::InvalidConfiguration(
-            "non-boolean operand in ScalarExpr::And",
-          )
-      }
-    }
-    @core.ScalarExpr::Or(lhs, rhs) => {
-      let lv = eval_scalar_expr(lhs, host_fields, target_decimal_scale~)
-      let rv = eval_scalar_expr(rhs, host_fields, target_decimal_scale~)
-      match (lv, rv) {
-        (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(_))
-        | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Bool(_), @driver.SqlValue::Bool(true))
-        | (@driver.SqlValue::Null, @driver.SqlValue::Bool(true)) =>
-          @driver.SqlValue::Bool(true)
-        (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(false)) =>
-          @driver.SqlValue::Bool(false)
-        (@driver.SqlValue::Null, @driver.SqlValue::Bool(false))
-        | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
-          @driver.SqlValue::Null
-        _ =>
-          raise AsyncError::InvalidConfiguration(
-            "non-boolean operand in ScalarExpr::Or",
-          )
-      }
-    }
+    @core.ScalarExpr::And(_, _) =>
+      expr.fold_terms(
+        term => eval_scalar_expr(term, host_fields, target_decimal_scale~),
+        (lv, rv) => {
+          match (lv, rv) {
+            (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(_))
+            | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Bool(_), @driver.SqlValue::Bool(false))
+            | (@driver.SqlValue::Null, @driver.SqlValue::Bool(false)) =>
+              @driver.SqlValue::Bool(false)
+            (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(true)) =>
+              @driver.SqlValue::Bool(true)
+            (@driver.SqlValue::Null, @driver.SqlValue::Bool(true))
+            | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
+              @driver.SqlValue::Null
+            _ =>
+              raise AsyncError::InvalidConfiguration(
+                "non-boolean operand in ScalarExpr::And",
+              )
+          }
+        },
+      )
+    @core.ScalarExpr::Or(_, _) =>
+      expr.fold_terms(
+        term => eval_scalar_expr(term, host_fields, target_decimal_scale~),
+        (lv, rv) => {
+          match (lv, rv) {
+            (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(_))
+            | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Bool(_), @driver.SqlValue::Bool(true))
+            | (@driver.SqlValue::Null, @driver.SqlValue::Bool(true)) =>
+              @driver.SqlValue::Bool(true)
+            (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(false)) =>
+              @driver.SqlValue::Bool(false)
+            (@driver.SqlValue::Null, @driver.SqlValue::Bool(false))
+            | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
+              @driver.SqlValue::Null
+            _ =>
+              raise AsyncError::InvalidConfiguration(
+                "non-boolean operand in ScalarExpr::Or",
+              )
+          }
+        },
+      )
     @core.ScalarExpr::Not(inner) =>
       match eval_scalar_expr(inner, host_fields, target_decimal_scale~) {
         @driver.SqlValue::Bool(b) => @driver.SqlValue::Bool(!b)

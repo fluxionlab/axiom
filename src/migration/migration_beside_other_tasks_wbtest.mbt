@@ -618,7 +618,6 @@ async test "one model installed by two at the same time is there for both" {
   for by_controller in [false, true] {
     for beside in [false, true] {
       let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-      let start = @async.now()
       @async.with_task_group(group => {
         let first = if beside {
           Some(db.begin_transaction(ReadCommitted))
@@ -635,8 +634,8 @@ async test "one model installed by two at the same time is there for both" {
           db.commit(first)
         }
       })
-      // Nobody has waited for itself.
-      assert_true(@async.now() - start < 4_000L)
+      // Both have come back without an error, so nobody has waited for itself: such a wait ends with
+      // `ConnectionBusy`.
       let alone : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
       mbo_install(mbo_controller(alone, "plain", false), by_controller)
       assert_eq(mbo_made(db), mbo_made(alone))

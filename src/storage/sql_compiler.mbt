@@ -72,13 +72,13 @@ fn row_named(of : String, id : String) -> String {
 fn id_asked_for(match_exp : MatchExp) -> String {
   match match_exp {
     Eq("id", Text(id)) => id
-    And(one, other) => {
-      let id = id_asked_for(one)
-      if id == "" {
-        id_asked_for(other)
-      } else {
-        id
+    And(_, _) => {
+      for term in match_exp.terms() {
+        if term is Eq("id", Text(id)) {
+          return id
+        }
       }
+      ""
     }
     _ => ""
   }
@@ -687,6 +687,11 @@ fn ERStorage::resolve_scalar_path(
       next_alias~,
     )
   }
+  if segs.length() > MAX_COMPILED_HOPS + 1 {
+    raise StorageError::InvalidQuery(
+      "a path goes from record to record more than \{MAX_COMPILED_HOPS} times",
+    )
+  }
   let rel_segs : Array[String] = []
   for i = 0; i < segs.length() - 1; i = i + 1 {
     rel_segs.push(segs[i])
@@ -1104,7 +1109,107 @@ fn ERStorage::compile_field_ref(
 }
 
 ///|
+/// How far the compiling of conditions has gone into one another. They are those
+/// of the caller with those of each view they come to, so only here are they all
+/// together.
+priv struct Nesting {
+  mut levels : Int32
+  mut hops : Int32
+}
+
+///|
+/// How many conditions may be compiled in one another: a stack holds that many
+/// on js, and SQLite goes no deeper than 1000 into an expression.
+const MAX_COMPILED_LEVELS = 64
+
+///|
+/// How many of them may each be about other records than the one around them,
+/// be it by `Exists`, a relation or a path. SQLite takes 29 `EXISTS` in one
+/// another that hold nothing else, and 24 that hold a little.
+const MAX_COMPILED_HOPS = 16
+
+///|
+fn Nesting::enter(self : Nesting, exp : MatchExp) -> Int32 raise StorageError {
+  let hop = match exp {
+    Exists(..)
+    | NotExists(..)
+    | RelationMatch(_, _)
+    | RelationLinkMatch(_, _, _) => 1
+    _ => 0
+  }
+  if self.levels == MAX_COMPILED_LEVELS || self.hops + hop > MAX_COMPILED_HOPS {
+    raise StorageError::InvalidQuery(
+      "the conditions, with those of the views they are about, are nested more than \{MAX_COMPILED_LEVELS} deep, or go from record to record more than \{MAX_COMPILED_HOPS} times",
+    )
+  }
+  self.levels += 1
+  self.hops += hop
+  hop
+}
+
+///|
+fn Nesting::leave(self : Nesting, hop : Int32) -> Unit {
+  self.levels -= 1
+  self.hops -= hop
+}
+
+///|
+/// The SQL of what `exp` joins, with that of each term by `compile`, which is
+/// given the number of the next alias and gives the one after its own.
+fn compile_joined(
+  exp : MatchExp,
+  next_alias : Int32,
+  compile : (MatchExp, Int32) -> (String, Int32) raise StorageError,
+) -> (String, Int32) raise StorageError {
+  let word = if exp is And(_, _) { " AND " } else { " OR " }
+  let alias_ = Ref(next_alias)
+  let sql = exp
+    .leveled()
+    .fold_terms(
+      term => {
+        let (sql, next) = compile(term, alias_.val)
+        alias_.val = next
+        sql
+      },
+      (left, right) => "(" + left + word + right + ")",
+    )
+  (sql, alias_.val)
+}
+
+///|
 fn ERStorage::compile_match_exp_with_alias(
+  self : ERStorage,
+  mapping : EntityMapping,
+  exp : MatchExp,
+  alias_name : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  let hop = self.nesting.enter(exp)
+  defer self.nesting.leave(hop)
+  match exp {
+    And(_, _) | Or(_, _) =>
+      compile_joined(exp, next_alias, (term, next) => {
+        self.compile_match_exp_with_alias(
+          mapping, term, alias_name, params, next,
+        )
+      })
+    Not(inner) => {
+      let (sql, next) = self.compile_match_exp_with_alias(
+        mapping, inner, alias_name, params, next_alias,
+      )
+      ("(NOT (" + sql + "))", next)
+    }
+    _ =>
+      self.compile_match_atom_with_alias(
+        mapping, exp, alias_name, params, next_alias,
+      )
+  }
+}
+
+///|
+/// What is not made of others by `And`, `Or` and `Not`. Its frame on the stack is large.
+fn ERStorage::compile_match_atom_with_alias(
   self : ERStorage,
   mapping : EntityMapping,
   exp : MatchExp,
@@ -2348,30 +2453,10 @@ fn ERStorage::compile_match_exp_with_alias(
       self.compile_exists_match_exp(
         mapping, target_entity, join_pairs, filter, true, alias_name, params, next_alias,
       )
-    MatchExp::And(left, right) => {
-      let (l, n1) = self.compile_match_exp_with_alias(
-        mapping, left, alias_name, params, next_alias,
+    MatchExp::And(_, _) | MatchExp::Or(_, _) | MatchExp::Not(_) =>
+      self.compile_match_exp_with_alias(
+        mapping, exp, alias_name, params, next_alias,
       )
-      let (r, n2) = self.compile_match_exp_with_alias(
-        mapping, right, alias_name, params, n1,
-      )
-      ("(" + l + " AND " + r + ")", n2)
-    }
-    MatchExp::Or(left, right) => {
-      let (l, n1) = self.compile_match_exp_with_alias(
-        mapping, left, alias_name, params, next_alias,
-      )
-      let (r, n2) = self.compile_match_exp_with_alias(
-        mapping, right, alias_name, params, n1,
-      )
-      ("(" + l + " OR " + r + ")", n2)
-    }
-    MatchExp::Not(inner) => {
-      let (s, n1) = self.compile_match_exp_with_alias(
-        mapping, inner, alias_name, params, next_alias,
-      )
-      ("(NOT (" + s + "))", n1)
-    }
   }
 }
 

@@ -275,8 +275,8 @@ fn encode_numeric_output(v : Double, output_is_int : Bool) -> @driver.SqlValue {
 ///|
 fn decimal_error_message(err : @core.DecimalError) -> String {
   match err {
-    @core.DecimalError::InvalidFormat(input~, detail~) =>
-      "invalid decimal format '" + input + "': " + detail
+    @core.DecimalError::InvalidFormat(detail~, ..) =>
+      "invalid decimal format: " + detail
     @core.DecimalError::InvalidScale(scale~, detail~) =>
       "invalid decimal scale " + scale.to_string() + ": " + detail
     @core.DecimalError::DivisionByZero => "decimal division by zero"
@@ -3065,10 +3065,10 @@ fn collect_bool_exp_atoms(
   match exp {
     @core.BoolExp::True | @core.BoolExp::False => ()
     @core.BoolExp::Not(inner) => collect_bool_exp_atoms(inner, true, out)
-    @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) => {
-      collect_bool_exp_atoms(l, under_not, out)
-      collect_bool_exp_atoms(r, under_not, out)
-    }
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      for term in exp.terms() {
+        collect_bool_exp_atoms(term, under_not, out)
+      }
     @core.BoolExp::Atom(atom) => out.push((atom, under_not))
     @core.BoolExp::FieldRef(..)
     | @core.BoolExp::HierarchyMatch(..)

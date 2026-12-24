@@ -104,6 +104,25 @@ fn refuse_unheld_text(
 }
 
 ///|
+/// PostgreSQL is told the number of parameters in 16 bits.
+const MAX_PG_PARAMS = 65535
+
+///|
+/// Refuses a statement with more parameters than PostgreSQL can be told of.
+/// `pg` would send the number without its upper bits, and the values after it
+/// as something else. SQLite refuses too many itself.
+fn refuse_too_many_pg_params(
+  params : Array[SqlValue],
+) -> Unit raise DriverError {
+  if params.length() > MAX_PG_PARAMS {
+    raise DriverError::QueryFailed(
+      sqlstate=Some("54023"),
+      message="the statement has \{params.length()} parameters, and PostgreSQL takes at most \{MAX_PG_PARAMS}",
+    )
+  }
+}
+
+///|
 /// `refuse_unheld_text` for the path or address of a database: one that is
 /// altered names another.
 fn refuse_unheld_address(

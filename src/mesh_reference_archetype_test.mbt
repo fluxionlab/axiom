@@ -1085,9 +1085,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     state_property=Some("status"),
     trigger_state=Some("running"),
     trigger_interaction_names=["RetryMediaJob"],
-    input_projection=[
-      "workspace_id", "reservation_id", "prompt", "worker_secret",
-    ],
+    input_projection=["workspace_id", "reservation_id", "prompt"],
     timeout_ms=Some(30000L),
     on_completed=[
       @axiom.FieldPatchSpec::new(
@@ -4279,7 +4277,7 @@ async fn run_mesh_loops_3_and_4(
     "AppendCanvasOp",
     @axiom.InteractionContext::new(
       payload=Map([
-        ("id", @axiom.SqlValue::Text("op_idem_dup_ignored")),
+        ("id", @axiom.SqlValue::Text("op_idem_1")),
         ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
         ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
         ("op_hash", @axiom.SqlValue::Text("hash_idem_1")),

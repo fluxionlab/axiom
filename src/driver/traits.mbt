@@ -2,6 +2,9 @@
 /// Active transactional database connection supporting parameterized queries and savepoints.
 pub(open) trait TransactionConn {
   fn tx_id(Self) -> Int64
+  /// The isolation the transaction runs at, which may be stricter than the one it was begun with:
+  /// a transaction of SQLite is always `Serializable`. One that wraps another passes its answer on.
+  fn isolation(Self) -> IsolationLevel
   fn dialect(Self) -> Dialect
   async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
   async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
@@ -12,8 +15,10 @@ pub(open) trait TransactionConn {
 
 ///|
 /// Session-scoped advisory lock handle bound to an independent database session/connection.
-/// Calling `release` unlocks and returns the underlying connection; closing the owning
-/// driver forcibly destroys any still-held lock sessions so PostgreSQL automatically unlocks.
+/// `release` gives the lock back. Where the database refuses that, the session has to be ended, and
+/// never used for anything else: PostgreSQL gives back the locks of a session that ends. `release`
+/// raises where it cannot be told whether the database has let go of the lock, as after the
+/// connection is lost. Closing the owning driver ends the sessions of all locks that are still held.
 pub(open) trait AdvisoryLockHandle {
   fn lock_key(Self) -> Int64
   fn is_held(Self) -> Bool

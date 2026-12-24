@@ -319,3 +319,94 @@ async test "settled process: not run while it cannot be read whether it is settl
     ),
   )
 }
+
+///|
+/// An entry that is done and one that was never run are both not acknowledged, and are told apart.
+async test "told of a process: whether its handler was called" {
+  let actual = rcl_on_both("spn_told", async fn(db) {
+    let app = spn_app(db)
+    app.run("Queue")
+    app.run("Stop", fence=1L)
+    app.away.acks = true
+    let over = app.worker.poll_outbox_once(now_ms=Some(1000L))
+    app.away.acks = false
+    app.run("Queue", fence=1L)
+    app.away.acks = true
+    let done = app.worker.poll_outbox_once(now_ms=Some(1000L))
+    app.away.acks = false
+    "\{over.outbox_errors.join("\n")}\n\{done.outbox_errors.join("\n")}\n\{app.end()}"
+  })
+  assert_eq(
+    actual,
+    (
+      #|outbox entry #1 (topic=pay) stays leased: its handler was not called in this round, as the attempt is over, but it was not acknowledged: Driver(ConnectionFailed("the database is away"))
+      #|outbox entry #2 (topic=pay) stays leased: its handler is done, but it was not acknowledged: Driver(ConnectionFailed("the database is away"))
+      #|called for 2; job paid; entries leased,leased
+    ),
+  )
+}
+
+///|
+/// The row that cannot be read is named by its key, by the outbox and by the timer of the process.
+/// Neither goes on, nor counts it as a failure; once the row is right again, both do.
+async test "told of a process: which row cannot be read" {
+  let actual = rcl_on_both("spn_which", async fn(db) {
+    let app = spn_app(db)
+    app.answer = Started
+    app.run("Queue")
+    let _ = app.round(0L, acks_fail=true)
+    let told : Array[String] = []
+    let set = async fn(value : String) {
+      let _ = db.execute(
+        "UPDATE \"_RealDictionary_\" SET \"value_text\" = '\{value}' WHERE \"key\" LIKE '%pay:j'",
+        [],
+      )
+    }
+    set("1:who knows")
+    let now = 1000L + 864000000L
+    let names_it = (error : String) => {
+      error.contains(
+        "the row of _RealDictionary_ with the key '__axiom_ep_settled__:pay:j'",
+      )
+    }
+    for error in app.worker.poll_outbox_once(now_ms=Some(now)).outbox_errors {
+      told.push("outbox, the row \{names_it(error)}")
+    }
+    for round in [now, now + 864000000L] {
+      for
+        one in app.worker.poll_triggers_once(now_ms=Some(round)).trigger_outcomes {
+        told.push(
+          if one is FailedRetry(attempts~, error~, ..) {
+            "timer, attempts \{attempts}, the row \{names_it(error)}"
+          } else {
+            "timer: \{@debug.to_string(one)}"
+          },
+        )
+      }
+    }
+    set("1:started")
+    let _ = app.worker.poll_triggers_once(now_ms=Some(now + 2L * 864000000L))
+    let _ = app.round(5L)
+    "\{told.join("\n")}\n\{app.end()}"
+  })
+  assert_eq(
+    actual,
+    (
+      #|outbox, the row true
+      #|timer, attempts 0, the row true
+      #|timer, attempts 0, the row true
+      #|called for 1; job expired; entries acked
+    ),
+  )
+}
+
+///|
+/// It is the fence of the attempt that lets it be settled once.
+async test "settled process: it neither looks for an idempotency key nor leaves one" {
+  let told = rcl_on_both("spn_key", async fn(db) {
+    let end = spn_again(db, Completed(Map([])))
+    let kept = db.query("SELECT * FROM \"_DispatchIdempotency_\"", [])
+    "\{end}; kept \{kept.length()}"
+  })
+  assert_eq(told, "called for 1; job paid; entries acked; kept 0")
+}

@@ -546,6 +546,7 @@ pub struct PostgresDriver {
 priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
+  isolation : IsolationLevel
 }
 
 ///|
@@ -585,6 +586,7 @@ async fn run_pg_raw_js(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
+  refuse_too_many_pg_params(params)
   refuse_unheld_text(Postgres, sql, params)
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {
@@ -843,6 +845,11 @@ impl TransactionConn for PostgresTxConn with fn tx_id(self) {
 }
 
 ///|
+impl TransactionConn for PostgresTxConn with fn isolation(self) {
+  self.isolation
+}
+
+///|
 impl TransactionConn for PostgresTxConn with fn dialect(_self) {
   Dialect::Postgres
 }
@@ -954,7 +961,7 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   slot.failure = None
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
-  PostgresTxConn::{ driver: self, tx_id: tid, }
+  PostgresTxConn::{ driver: self, tx_id: tid, isolation, }
 }
 
 ///|
@@ -1025,14 +1032,24 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
+  // The session is of the lock alone, and ends here in any case; the lock ends with it.
   errdefer js_pg_dedicated_destroy_fire_and_forget(slot.client)
-  if !slot.broken && !js_pg_client_is_broken(slot.client) {
-    let _ = run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
+  let lost = try
+    run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
       SqlValue::Int(self.key),
     ])
+  catch {
+    err if slot.broken || js_pg_client_is_broken(slot.client) => Some(err)
+    // Refused by a database that is there: it sees the session end.
+    _ => None
+  } noraise {
+    _ => None
   }
   js_pg_dedicated_destroy_async(slot.client).wait() catch {
     _ => ()
+  }
+  if lost is Some(err) {
+    raise err
   }
 }
 

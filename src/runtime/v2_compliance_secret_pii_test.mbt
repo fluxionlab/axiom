@@ -727,9 +727,9 @@ async fn verify_secret_full_channel_redaction(
     )
   })
 
-  // Deliberately echo @secret keys AND embed plaintext tokens inside nested JSON arrays/objects
-  // in `after_dispatch` to prove the runtime redacts both key-based and value-based leaks
-  // before persisting to `_DispatchIdempotency_` and before returning/post-commit!
+  // Deliberately echo @secret keys inside nested JSON arrays/objects in `after_dispatch` to prove the
+  // runtime leaves out every field called as a secret before persisting to `_DispatchIdempotency_`
+  // and before returning/post-commit!
   ctrl.register_after_dispatch("create_vault_account", fn(actx) {
     let pw = match actx.interaction_ctx.payload.get("password_hash") {
       Some(@driver.SqlValue::Text(s)) => s
@@ -744,7 +744,14 @@ async fn verify_secret_full_channel_redaction(
     nested_obj.set("api_token", Json::string(tok))
     nested_obj.set(
       "debug_trace",
-      Json::array([Json::string("created with " + tok + " / " + pw)]),
+      Json::array([
+        Json::object(
+          Map([
+            ("api_token", Json::string(tok)),
+            ("password_hash", Json::string(pw)),
+          ]),
+        ),
+      ]),
     )
     Map([
       ("ok", Json::boolean(true)),
