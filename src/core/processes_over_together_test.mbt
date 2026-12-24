@@ -67,6 +67,7 @@ fn pot_two(
     entities=[
       @core.Entity::new("Job", properties=pot_columns()),
       @core.Entity::new("Task", properties=pot_columns()),
+      @core.Entity::new("Owner", properties=[@core.Property::string("kind")]),
       view("OpenJob", pot_kind(["open"])),
       view("ClosedJob", pot_kind(["closed"])),
       view("ManyJob", pot_is("n", Gt(pot_json(Json::number(9))))),
@@ -78,6 +79,16 @@ fn pot_two(
             common_properties=pot_columns(),
           ),
         ),
+      ),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("Owns"),
+        source="Job",
+        source_property="owner",
+        target="Owner",
+        target_property="jobs",
+        cardinality=ManyToOne,
       ),
     ],
     interactions=["Go", "Come"].map(name => {
@@ -141,15 +152,16 @@ test "a result that moves the state makes another process of that state over" {
   for
     one in [
       ("on_started", pot_process(on_started=[done])),
-      ("on_failed", pot_process(on_failed=[done])),
-      ("on_cancelled", pot_process(on_cancelled=[done])),
-      ("on_expired", pot_process(on_expired=[done])),
+      ("on_completed", pot_process(on_failed=[done], on_completed=[done])),
     ] {
     refused(one.0, one.1, quiet, [one.0])
   }
-  refused("to nothing", pot_process(on_failed=[pot_set(Json::null())]), quiet, [
-    "on_failed",
-  ])
+  refused(
+    "to nothing",
+    pot_process(on_completed=[pot_set(Json::null())]),
+    quiet,
+    ["on_completed"],
+  )
   refused(
     "in one of two cases",
     pot_process(on_completed=[
@@ -237,6 +249,25 @@ test "a result that moves the state makes another process of that state over" {
         pot_is("price", @core.MatchOp::eq(Json::string("1.00"))),
       ),
       (
+        "a whole number between",
+        pot_is("n", Gt(pot_json(Json::number(1)))),
+        pot_is("n", Lt(pot_json(Json::number(3)))),
+      ),
+      (
+        "a price between",
+        pot_is("price", Gt(pot_json(Json::number(1)))),
+        pot_is("price", Lt(pot_json(Json::string("1.02")))),
+      ),
+      ("no value", pot_is("note", IsNull), pot_is("note", IsNull)),
+      (
+        "a relation or a column",
+        Or(
+          pot_is("owner.kind", @core.MatchOp::eq(Json::string("a"))),
+          pot_kind(["a"]),
+        ),
+        pot_kind(["a"]),
+      ),
+      (
         "nothing said of rows without a value",
         Not(pot_kind(["a"])),
         Not(pot_kind(["b"])),
@@ -296,6 +327,16 @@ test "processes of one state that leave each other be are accepted" {
     ending,
     pot_process(state_property=None, trigger_state=None),
   )
+  // As long as all goes well both are done.
+  for
+    one in [
+      ("on_failed", pot_process(on_failed=[done])),
+      ("on_cancelled", pot_process(on_cancelled=[done])),
+      ("on_expired", pot_process(on_expired=[done])),
+    ] {
+    compiles("\{one.0} of one", one.1, noting)
+    compiles("\{one.0} of both", one.1, one.1)
+  }
   // What is answered decides the state: it may be the same.
   compiles(
     "the state is answered",
@@ -343,6 +384,40 @@ test "processes of one state that leave each other be are accepted" {
         "every side of an or",
         And(Or(pot_kind(["a"]), pot_kind(["b"])), pot_is("n", IsNotNull)),
         pot_kind(["c", "d"]),
+      ),
+      // What the declarations do not show.
+      (
+        "one relation, two values",
+        pot_is("owner.kind", @core.MatchOp::eq(Json::string("a"))),
+        pot_is("owner.kind", @core.MatchOp::eq(Json::string("b"))),
+      ),
+      (
+        "a relation on one side",
+        pot_is("owner.kind", @core.MatchOp::eq(Json::string("a"))),
+        True,
+      ),
+      (
+        "a relation beside a column",
+        And(
+          pot_is("owner.kind", @core.MatchOp::eq(Json::string("a"))),
+          pot_kind(["a"]),
+        ),
+        pot_kind(["a"]),
+      ),
+      (
+        "texts in the order of the database",
+        pot_is("kind", @core.MatchOp::gt(Json::string("a"))),
+        pot_is("kind", @core.MatchOp::lt(Json::string("c"))),
+      ),
+      (
+        "two columns compared",
+        FieldRef(lhs="n", op=Gt, rhs="f1"),
+        FieldRef(lhs="n", op=Gt, rhs="f2"),
+      ),
+      (
+        "no whole number between",
+        pot_is("n", Gt(number(1))),
+        pot_is("n", Lt(number(2))),
       ),
       (
         "texts told apart by the same words",

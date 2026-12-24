@@ -40,7 +40,7 @@ async fn igo_start(
   ])
   let rt = @axiom.new_managed_controller(schema, driver)
   // An ephemeral interaction has its action before `setup`; `igo_act` puts its own in the place.
-  rt.controller.register_action("Act", async fn(_w, _x) {  })
+  rt.controller.register_action("Act", (_w, _x) => ())
   if setup {
     rt.setup()
   }

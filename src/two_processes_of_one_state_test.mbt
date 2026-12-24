@@ -1,7 +1,8 @@
 // The ways out that the refusal of two processes of one state names
 // (`src/core/processes_over_together_test.mbt`): in each of them both handlers are called, and what
-// both answer is written. So they are where neither moves the state; there the interaction a process
-// names does not keep it from starting, which is why naming two is no way out.
+// both answer is written. So they are where neither moves the state, or only by a failure, which are
+// accepted as they are. There the interaction a process names does not keep it from starting, which
+// is why naming two is no way out.
 //
 // Every scenario runs on SQLite and on PostgreSQL.
 
@@ -26,17 +27,20 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
     )
   }
   let of_kind = fn(kind : String) {
-    if way == "conditions" {
-      Some(@axiom.BoolExp::atom("kind", @axiom.MatchOp::eq(Json::string(kind))))
-    } else {
-      None
+    let is_kind = fn(path : String) {
+      Some(@axiom.BoolExp::atom(path, @axiom.MatchOp::eq(Json::string(kind))))
+    }
+    match way {
+      "conditions" => is_kind("kind")
+      "conditions over a relation" => is_kind("owner.kind")
+      _ => None
     }
   }
   let second_state = if way == "own states" { "other_st" } else { "st" }
   let still = way == "neither moves it, each names an interaction"
   let results = fn(column : String, state_column : String, state : String) {
     let own = [tpo_set(column, "yes")]
-    if !still {
+    if !still && way != "only a failure moves it" {
       own.push(tpo_set(state_column, state))
     }
     own
@@ -54,6 +58,17 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
           @axiom.Property::int("scans", nullable=true),
           @axiom.Property::int("sends", nullable=true),
         ]),
+        @axiom.Entity::new("Owner", properties=[@axiom.Property::string("kind")]),
+      ],
+      relations=[
+        @axiom.Relation::new(
+          name=Some("Owns"),
+          source="Job",
+          source_property="owner",
+          target="Owner",
+          target_property="jobs",
+          cardinality=ManyToOne,
+        ),
       ],
       interactions=[
         @axiom.Interaction::public(
@@ -76,6 +91,7 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
           trigger_match=of_kind("scan"),
           trigger_interaction_names=if still { ["Queue"] } else { [] },
           on_completed=results("scanned", "st", "scanned"),
+          on_failed=[tpo_set("st", "failed")],
         ),
         @axiom.ExternalProcessSpec::new(
           name="send",
@@ -93,6 +109,7 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
           trigger_match=of_kind("send"),
           trigger_interaction_names=if still { ["Other"] } else { [] },
           on_completed=results("sent", second_state, "sent"),
+          on_failed=[tpo_set(second_state, "failed")],
         ),
       ],
     ),
@@ -103,17 +120,24 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
 async test "two processes of one state: each way out has both handlers called" {
   for
     way in [
-      "conditions", "own states", "one after the other", "neither moves it, each names an interaction",
+      "conditions", "own states", "one after the other", "conditions over a relation",
+      "only a failure moves it", "neither moves it, each names an interaction",
     ] {
     css_on_both("tpo", async fn(db) {
       let rt = @axiom.new_managed_controller(tpo_schema(way), db)
       rt.controller.register_action("Queue", async fn(w, _c) {
         for kind in ["scan", "send"] {
+          let owner = @axiom.SqlValue::Text("of \{kind}")
+          let _ = w.create_fact(
+            "Owner",
+            Map([("id", owner), ("kind", @axiom.SqlValue::Text(kind))]),
+          )
           let _ = w.create_fact(
             "Job",
             Map([
               ("id", @axiom.SqlValue::Text(kind)),
               ("kind", @axiom.SqlValue::Text(kind)),
+              ("owner", owner),
             ]),
           )
         }
@@ -137,7 +161,7 @@ async test "two processes of one state: each way out has both handlers called" {
       }
       calls.sort()
       let of_both = ["scan scan", "scan send", "send scan", "send send"]
-      let (wanted, written) = if way == "conditions" {
+      let (wanted, written) = if way.has_prefix("conditions") {
         (["scan scan", "send send"], 1L)
       } else {
         (of_both, 2L)

@@ -917,6 +917,107 @@ test "the event entity of an interaction can take the event" {
 }
 
 ///|
+/// An event nobody keeps makes no row, so its entity is not asked for anything. Whether it is kept
+/// is not said by the annotation alone: with a consumer, telemetry and a `Get` keep theirs.
+test "an entity that takes no event is refused where the event is kept" {
+  let cases = DweCases::new()
+  let module_ = fn(
+    interaction : @core.Interaction?,
+    source : @core.EventSource?,
+    consumed : Bool,
+  ) {
+    @core.SchemaModule::new(
+      "kept",
+      entities=[
+        dwe_a(),
+        @core.Entity::new("Log", properties=[
+          @core.Property::int("user_id", nullable=true),
+        ]),
+      ],
+      interactions=if interaction is Some(it) { [it] } else { [] },
+      event_sources=if source is Some(it) { [it] } else { [] },
+      outboxes=if consumed {
+        [
+          @core.OutboxSpec::new(
+            name="told",
+            topic="told",
+            source_record="Log",
+            mutation_types=[Create],
+          ),
+        ]
+      } else {
+        []
+      },
+    )
+  }
+  let audit : @core.EventPersistence = TransactionalAudit(
+    capture_result_ids=false,
+    retention_ttl_ms=None,
+  )
+  for
+    one in [
+      ("auto", @core.EventPersistence::Auto, true),
+      ("audit", audit, true),
+      ("telemetry", TelemetryStream, false),
+      ("ephemeral", Ephemeral, false),
+    ] {
+    let (name, persistence, kept) = one
+    let act = Some(
+      @core.Interaction::new(
+        name="TheAction",
+        action=@core.Action::new("act", kind=Custom("act")),
+        visibility=Public,
+        event_entity_name="Log",
+        persistence~,
+      ),
+    )
+    let get = Some(
+      @core.Interaction::new(
+        name="TheAction",
+        action=@core.Action::new("get", kind=Get),
+        visibility=Public,
+        data=Some(@core.Data::new("A")),
+        event_entity_name="Log",
+        persistence~,
+      ),
+    )
+    let source = Some(@core.EventSource::new("the_source", "Log", persistence~))
+    let answers = fn(
+      what : String,
+      m : @core.SchemaModule,
+      kept : Bool,
+      who : String,
+    ) {
+      if kept {
+        cases.refused("\{name}, \{what}", m, [who, "'Log'"])
+      } else {
+        cases.compiles("\{name}, \{what}", m)
+      }
+    }
+    answers("an action", module_(act, None, false), kept, "TheAction")
+    answers("a Get", module_(get, None, false), name == "audit", "TheAction")
+    answers("an event source", module_(None, source, false), kept, "the_source")
+    // The compiler refuses a consumer of what is ephemeral.
+    if name != "ephemeral" {
+      answers(
+        "an action, consumed",
+        module_(act, None, true),
+        true,
+        "TheAction",
+      )
+      answers("a Get, consumed", module_(get, None, true), true, "TheAction")
+      answers(
+        "an event source, consumed",
+        module_(None, source, true),
+        true,
+        "the_source",
+      )
+    }
+  }
+  cases.done()
+}
+
+///|
 test "the event entity of an event source can take the event" {
   let cases = DweCases::new()
   let source = fn(entities : Array[@core.Entity], entity_name : String) {

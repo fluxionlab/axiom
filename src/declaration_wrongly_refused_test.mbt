@@ -1,6 +1,6 @@
-// Two declarations that `Schema::compile` refused for a while and that work: a fence that is
-// advanced under another name of the same record, and an event entity whose `user_id` has to be
-// there (docs/escaped-defects).
+// Declarations that `Schema::compile` refused for a while and that work: a fence that is advanced
+// under another name of the same record, an event entity whose `user_id` has to be there, and one
+// that takes no event because none is kept (docs/escaped-defects).
 //
 // Every scenario runs on SQLite and on PostgreSQL.
 
@@ -198,6 +198,89 @@ async test "wrongly refused: an event entity wants a user, and a dispatch withou
         tell(@axiom.InteractionContext::new(user_id=Some("u1")))
         assert_eq(rt.count("Told"), before.0 + 1L)
       }
+    })
+  }
+}
+
+///|
+/// The entity named for the events is a view, which takes no rows, and wants a user, whom the
+/// dispatch of a trigger never has. Nothing is written to it where the event is not kept.
+async test "wrongly refused: an event that is not kept names an entity that could not take it" {
+  for persistence in [@axiom.EventPersistence::Ephemeral, TelemetryStream] {
+    css_on_both("dwr_unkept", async fn(db) {
+      let columns = [
+        @axiom.Property::string("interaction_name"),
+        @axiom.Property::string("user_id", nullable=false),
+      ]
+      let schema = @axiom.Schema::compile([
+        @axiom.SchemaModule::new(
+          "dwr",
+          entities=[
+            @axiom.Entity::new("Base", properties=columns),
+            @axiom.Entity::new(
+              "Log",
+              properties=columns,
+              filtered=Some(
+                @axiom.FilteredEntitySpec::new(
+                  base_entity="Base",
+                  match_exp=@axiom.BoolExp::atom(
+                    "interaction_name",
+                    @axiom.MatchOp::eq(Json::string("Go")),
+                  ),
+                ),
+              ),
+            ),
+            @axiom.Entity::new("Doc", properties=[
+              @axiom.Property::string("st", nullable=true),
+              @axiom.Property::timestamp("due", nullable=true),
+            ]),
+          ],
+          interactions=[
+            dwr_action("Make"),
+            @axiom.Interaction::public(
+              name="Go",
+              action=@axiom.Action::new("go", kind=Custom("go")),
+              event_entity_name="Log",
+              persistence~,
+            ),
+          ],
+          event_sources=[@axiom.EventSource::new("ring", "Log", persistence~)],
+          scheduled_triggers=[
+            @axiom.ScheduledTriggerSpec::new(
+              name="go_on",
+              host_entity="Doc",
+              due_at_property="due",
+              target_interaction=Some("Go"),
+            ),
+          ],
+        ),
+      ])
+      let rt = @axiom.new_managed_controller(
+        schema,
+        db,
+        clock=@axiom.ManualClock::new(initial_ms=5000L),
+      )
+      rt.controller.register_action("Make", async fn(w, _) {
+        let _ = w.create_fact(
+          "Doc",
+          Map([("id", dwr_text("d1")), ("due", @axiom.SqlValue::Int(2000L))]),
+        )
+      })
+      rt.controller.register_action("Go", async fn(w, _) {
+        let _ = w.update_fact("Doc", All, Map([("st", dwr_text("gone"))]))
+      })
+      rt.setup()
+      let _ = rt.dispatch("Make", @axiom.InteractionContext::new())
+      let outcomes = rt.drain_due_triggers()
+      assert_true(outcomes is [Fired(..)], msg=@debug.to_string(outcomes))
+      assert_eq(rt.find_records("Doc").map(it => it.get("st")), [
+        Some(dwr_text("gone")),
+      ])
+      let _ = rt.controller.dispatch_event_source(
+        "ring",
+        @axiom.InteractionContext::new(),
+      )
+      assert_eq(rt.count("Base"), 0L)
     })
   }
 }
