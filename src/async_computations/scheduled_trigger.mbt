@@ -345,7 +345,7 @@ fn decode_scheduled_trigger_row(
       )
   }
   let payload_raw = req_text("payload_json")
-  let payload = @json.parse(payload_raw) catch {
+  let payload = @core.parse_json(payload_raw) catch {
     err =>
       raise @storage.StorageError::InvalidRecord(
         "corrupt scheduled trigger payload_json: " + err.to_string(),
@@ -945,7 +945,7 @@ fn normalize_json_text_or_empty_obj(raw : String?) -> String {
       if trimmed.length() == 0 {
         "{}"
       } else {
-        let parsed = @json.parse(trimmed) catch {
+        let parsed = @core.parse_json(trimmed) catch {
           _ => return @core.canonical_json_stringify(Json::string(s))
         }
         @core.canonical_json_stringify(parsed)
@@ -2011,12 +2011,44 @@ fn payload_json_to_sql_map(payload : Json) -> Map[String, @driver.SqlValue] {
 }
 
 ///|
+/// `payload_json_to_sql_map` for the payload of `interaction`. A number that neither an `Int` nor
+/// a `Float` is stays exact: it is a `Decimal`, unless the interaction asks for a `Float`.
+fn trigger_interaction_payload(
+  interaction : @core.Interaction?,
+  payload : Json,
+) -> Map[String, @driver.SqlValue] {
+  let out = payload_json_to_sql_map(payload)
+  guard payload is Object(map) else { return out }
+  for key, value in map {
+    guard value is Number(n, repr=Some(text)) &&
+      out.get(key) is Some(Float(_)) &&
+      @core.canonical_json_stringify(value) !=
+      @core.canonical_json_stringify(Json::number(n)) else {
+      continue
+    }
+    let wants_float = interaction is Some(interaction) &&
+      interaction.payload is Some(declared) &&
+      declared.items
+      .iter()
+      .any(item => item.name == key && item.item_type is Scalar(Float))
+    if !wants_float {
+      out[key] = match @exact_int.decimal_from_written(text) {
+        Some(number) => Decimal(number)
+        None => Text(text)
+      }
+    }
+  }
+  out
+}
+
+///|
 fn build_trigger_interaction_context(
+  interaction : @core.Interaction?,
   spec : @core.ScheduledTriggerSpec,
   entry : ScheduledTriggerEntry,
   effective_now : Int64,
 ) -> @runtime.InteractionContext {
-  let payload = payload_json_to_sql_map(entry.payload)
+  let payload = trigger_interaction_payload(interaction, entry.payload)
   if !payload.contains("record_id") {
     payload.set("record_id", @driver.SqlValue::Text(entry.record_id))
   }
@@ -2090,11 +2122,19 @@ fn build_trigger_event_source_context(
           continue
         }
         match raw_fields.get(col.property_name) {
-          Some(v) =>
+          Some(v) => {
+            // `raw_fields` has the numbers as they are read without regard to a column.
+            let v = if entry.payload is Object(map) &&
+              map.get(col.property_name) is Some(Number(_) as number) {
+              json_value_to_sql_value(number, Some(col))
+            } else {
+              v
+            }
             payload.set(
               col.property_name,
               coerce_sql_value_for_column(v, Some(col)),
             )
+          }
           None =>
             match defaults.get(col.property_name) {
               Some(dv) =>
@@ -3317,7 +3357,12 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
       controller.dispatch_under_claim(
         @kernel.Cap::mint(),
         name,
-        build_trigger_interaction_context(spec, entry, effective_now),
+        build_trigger_interaction_context(
+          controller.schema.find_interaction(name),
+          spec,
+          entry,
+          effective_now,
+        ),
         claim,
         options=options.with_internal_credential(
           @runtime.InternalDispatchCredential::system(

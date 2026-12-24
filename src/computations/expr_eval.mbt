@@ -97,7 +97,13 @@ fn extract_json_path_from_text(
   start : Int32,
   keep_digits~ : Bool = false,
 ) -> Json? {
-  let parsed = @json.parse(raw_json, preserve_number_repr=keep_digits) catch {
+  let parsed = try {
+    if keep_digits {
+      @core.parse_json(raw_json)
+    } else {
+      @json.parse(raw_json)
+    }
+  } catch {
     _ => return None
   }
   lookup_json_path(parsed, segments, start)

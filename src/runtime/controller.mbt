@@ -3006,8 +3006,8 @@ async fn Controller::evaluate_conditions(
 fn sql_value_to_json(val : @driver.SqlValue) -> Json {
   match val {
     @driver.SqlValue::Null => Json::null()
-    @driver.SqlValue::Int(i) => Json::number(i.to_double())
-    @driver.SqlValue::Float(f) => Json::number(f)
+    @driver.SqlValue::Int(i) => @core.json_of_int(i)
+    @driver.SqlValue::Float(f) => @core.json_of_float(f)
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)

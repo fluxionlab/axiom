@@ -216,7 +216,7 @@ pub fn ExternalProcessCommand::to_json(
     obj.set("attempt_fence", Json::string(fence_str))
     obj.set("attempt_fence_str", Json::string(fence_str))
   } else {
-    obj.set("attempt_fence", Json::number(self.attempt_fence.to_double()))
+    obj.set("attempt_fence", @core.json_of_int(self.attempt_fence))
   }
   obj.set("input", self.input)
   Json::object(obj)
@@ -1014,8 +1014,8 @@ fn build_external_process_timeout_payload_json(
     ("process_name", Json::string(proc.name)),
     ("host_entity", Json::string(proc.host_entity)),
     ("record_id", Json::string(record_id)),
-    ("attempt_fence", Json::number(attempt_fence.to_double())),
-    ("timeout_ms", Json::number(timeout_ms.to_double())),
+    ("attempt_fence", @core.json_of_int(attempt_fence)),
+    ("timeout_ms", @core.json_of_int(timeout_ms)),
   ])
   Json::object(obj).stringify()
 }
@@ -1778,7 +1778,7 @@ async fn settle_external_process_impl(
         ("process_name", Json::string(proc.name)),
         ("host_entity", Json::string(proc.host_entity)),
         ("record_id", Json::string(record_id)),
-        ("attempt_fence", Json::number(attempt_fence.to_double())),
+        ("attempt_fence", @core.json_of_int(attempt_fence)),
         ("outcome", Json::string(outcome_kind)),
       ])
       let event_json = Json::object(event_obj)

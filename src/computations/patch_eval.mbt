@@ -100,6 +100,23 @@ fn patch_decimal_from_sql_value(
 }
 
 ///|
+/// `f` for a `Float` column. `written` is the number it was read from, which no `Float` holds if
+/// `f` is infinite.
+fn patch_float(
+  handle_id : String,
+  f : Double,
+  written : String,
+) -> Double raise @runtime.RuntimeError {
+  if f.is_nan() || f.is_inf() {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="'\{written}' is beyond what a Float column holds",
+    )
+  }
+  sanitize_double(f)
+}
+
+///|
 fn patch_decimal_to_float(
   handle_id : String,
   d : @core.DecimalValue,
@@ -112,7 +129,7 @@ fn patch_decimal_to_float(
       )
   }
   match parsed {
-    Number(f, ..) => sanitize_double(f)
+    Number(f, ..) => patch_float(handle_id, f, d.to_string())
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
@@ -732,7 +749,10 @@ fn patch_json_to_sql_value(
       }
     Some(@storage.ColumnLogicalKind::Float) =>
       match j {
-        Number(n, ..) => @driver.SqlValue::Float(sanitize_double(n))
+        Number(n, repr~) =>
+          @driver.SqlValue::Float(
+            patch_float(handle_id, n, repr.unwrap_or(n.to_string())),
+          )
         _ =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
@@ -756,6 +776,7 @@ fn patch_json_to_sql_value(
     Some(@storage.ColumnLogicalKind::Json) =>
       match j {
         String(s) => @driver.SqlValue::Text(s)
+        Number(_) => @driver.SqlValue::Text(@core.canonical_json_stringify(j))
         _ => @driver.SqlValue::Text(j.stringify())
       }
     _ =>
@@ -1317,7 +1338,7 @@ fn normalize_patch_value_for_column(
     Some(@storage.ColumnLogicalKind::Float) =>
       match val {
         @driver.SqlValue::Float(f) =>
-          @driver.SqlValue::Float(sanitize_double(f))
+          @driver.SqlValue::Float(patch_float(handle_id, f, f.to_string()))
         @driver.SqlValue::Int(i) => @driver.SqlValue::Float(i.to_double())
         @driver.SqlValue::Decimal(d) =>
           @driver.SqlValue::Float(patch_decimal_to_float(handle_id, d))

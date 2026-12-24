@@ -179,8 +179,8 @@ fn outbox_spec_matches_mutation(
 fn outbox_sql_value_to_json(val : @driver.SqlValue) -> Json {
   match val {
     @driver.SqlValue::Null => Json::null()
-    @driver.SqlValue::Int(i) => Json::number(i.to_double())
-    @driver.SqlValue::Float(f) => Json::number(f)
+    @driver.SqlValue::Int(i) => @core.json_of_int(i)
+    @driver.SqlValue::Float(f) => @core.json_of_float(f)
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)
@@ -251,7 +251,7 @@ fn lookup_field_as_json(
       }
       match fields.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw)) => {
-          let parsed = @json.parse(raw) catch { _ => return (None, None) }
+          let parsed = @core.parse_json(raw) catch { _ => return (None, None) }
           (lookup_json_dotted_path(parsed, segs, 1), None)
         }
         _ => (None, None)
@@ -790,7 +790,7 @@ fn serialize_redacted_field_value(
   match sv {
     @driver.SqlValue::Text(raw) =>
       if is_json_column_for_record(table_map, record_name, field_name) {
-        let parsed = @json.parse(raw) catch {
+        let parsed = @core.parse_json(raw) catch {
           _ =>
             return Json::string(
               if secret_values.length() > 0 {
@@ -890,7 +890,7 @@ fn build_redacted_record_json(
         }
         match fields.get(segs[0]) {
           Some(@driver.SqlValue::Text(raw)) => {
-            let parsed = @json.parse(raw) catch { _ => continue }
+            let parsed = @core.parse_json(raw) catch { _ => continue }
             match lookup_json_dotted_path(parsed, segs, 1) {
               Some(v) =>
                 obj.set(
@@ -1565,7 +1565,7 @@ fn pseudonymize_json_tree(
           k == "payload_json" {
           match v {
             String(raw_pj) => {
-              let parsed_pj = @json.parse(raw_pj) catch {
+              let parsed_pj = @core.parse_json(raw_pj) catch {
                 _ => {
                   out.set(
                     k,
@@ -1637,7 +1637,7 @@ fn pseudonymize_json_string(
   subject_id : String,
   token : String,
 ) -> String {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @core.parse_json(raw) catch {
     _ => return outbox_replace_subject_token(raw, subject_id, token)
   }
   let cleaned = pseudonymize_json_tree(
@@ -1987,7 +1987,7 @@ fn encode_structured_outbox_error(
     Some(code) => obj.set("code", Json::string(code))
     None => ()
   }
-  obj.set("failed_at_ms", Json::number(failed_at_ms.to_double()))
+  obj.set("failed_at_ms", @core.json_of_int(failed_at_ms))
   obj.set("lease_owner", Json::string(lease_owner))
   obj.set("message", Json::string(message))
   @core.canonical_json_stringify(Json::object(obj))

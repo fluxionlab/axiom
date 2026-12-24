@@ -75,46 +75,10 @@ fn whole_from_digits(
 }
 
 ///|
-/// The sign, the digits and the places the point is moved to the right, of a number written in
-/// decimal: `-1.50e3` is `(true, "150", 1)`.
-fn split_written(text : String) -> (Bool, String, Int64)? {
-  let (negative, rest) = split_sign(text)
-  let (mantissa, exponent) = match rest.find("e") {
-    Some(i) => (rest[:i], Some(rest[i + 1:]))
-    None =>
-      match rest.find("E") {
-        Some(i) => (rest[:i], Some(rest[i + 1:]))
-        None => (rest, None)
-      }
-  }
-  let (before, after) = match mantissa.find(".") {
-    Some(i) => (mantissa[:i].to_owned(), mantissa[i + 1:].to_owned())
-    None => (mantissa.to_owned(), "")
-  }
-  let digits = before + after
-  guard digits.length() > 0 && digits.iter().all(c => c is ('0'..<='9')) else {
-    return None
-  }
-  if digits.iter().all(c => c == '0') {
-    return Some((false, "0", 0L))
-  }
-  // An exponent that no `Int64` holds makes a fraction or a number far beyond every range.
-  let moved = match exponent {
-    Some(e) =>
-      match from_text(e.to_owned()) {
-        Some(n) => n
-        None => return None
-      }
-    None => 0L
-  }
-  sub(moved, after.length().to_int64()).map(shift => (negative, digits, shift))
-}
-
-///|
 /// The integer a number of JSON writes, whatever way it is written: `1`, `1.0`, `10e-1`. `None`
 /// for one that is no integer, however close it comes to one.
 fn whole_from_written(text : String) -> @bigint.BigInt? {
-  guard split_written(text) is Some((negative, digits, shift)) else {
+  guard @core.split_written_number(text) is Some((negative, digits, shift)) else {
     return None
   }
   whole_from_digits(negative, digits, shift)
@@ -125,7 +89,7 @@ fn whole_from_written(text : String) -> @bigint.BigInt? {
 /// 1000 places.
 pub fn decimal_from_written(text : String) -> @core.DecimalValue? {
   let fixed = if text.contains("e") || text.contains("E") {
-    guard split_written(text) is Some((negative, digits, shift)) &&
+    guard @core.split_written_number(text) is Some((negative, digits, shift)) &&
       shift >= -1000L &&
       shift <= 1000L else {
       return None
@@ -213,11 +177,21 @@ pub fn value_from_json_number(
 
 ///|
 /// A JSON number for a column of text: as `value_from_json_number` reads it, except that one
-/// which a float has no place for keeps the text it is written in.
+/// which no float is keeps the digits it is written in.
 pub fn text_from_json_number(number : Double, repr : String?) -> String {
   match (value_from_json_number(number, repr), repr) {
     (Int(n), _) => n.to_string()
-    (_, Some(text)) if number.abs() > max_safe => text.trim().to_owned()
+    (_, Some(text)) => {
+      let written = @core.canonical_json_stringify(
+        Json::number(number, repr=text),
+      )
+      // Written as a string of JSON, it is a number nothing holds.
+      if written.has_prefix("\"") {
+        text.trim().to_owned()
+      } else {
+        written
+      }
+    }
     _ => number.to_string()
   }
 }

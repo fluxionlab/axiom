@@ -480,7 +480,7 @@ fn json_value_to_sql_value(
             @storage.ColumnLogicalKind::Text
             | @storage.ColumnLogicalKind::Custom(_) =>
               @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
-            _ => @driver.SqlValue::Float(n)
+            Bool | Bytes => @exact_int.value_from_json_number(n, repr)
           }
         None => @exact_int.value_from_json_number(n, repr)
       }
@@ -505,11 +505,7 @@ fn lookup_dotted_in_fields_or_json(
   }
   // `fields` has the numbers of `root_json` as they are read without regard to what they are for.
   if root_json is Some(Object(map)) &&
-    map.get(path) is Some(Number(_) as number) &&
-    (
-      !(reading is ForColumn) ||
-      target_col is Some({ logical_kind: Int | Decimal(..), .. })
-    ) {
+    map.get(path) is Some(Number(_) as number) {
     return json_value_to_sql_value(number, target_col, reading~)
   }
   match fields.get(path) {
@@ -520,9 +516,7 @@ fn lookup_dotted_in_fields_or_json(
   if segs.length() > 1 {
     match fields.get(segs[0]) {
       Some(@driver.SqlValue::Text(raw)) => {
-        let parsed = @json.parse(raw, preserve_number_repr=true) catch {
-          _ => Json::null()
-        }
+        let parsed = @core.parse_json(raw) catch { _ => Json::null() }
         match lookup_json_dotted_path(parsed, segs, 1) {
           Some(found) =>
             return json_value_to_sql_value(found, target_col, reading~)
@@ -1021,19 +1015,27 @@ fn coerce_sql_value_for_column(
                 "cannot coerce value to Int column '" + cm.property_name + "'",
               )
           }
-        @storage.ColumnLogicalKind::Float =>
-          match val {
-            @driver.SqlValue::Float(f) => @driver.SqlValue::Float(f)
-            @driver.SqlValue::Int(i) => @driver.SqlValue::Float(i.to_double())
+        @storage.ColumnLogicalKind::Float => {
+          let number = match val {
+            @driver.SqlValue::Float(f) => f
+            @driver.SqlValue::Int(i) => i.to_double()
             @driver.SqlValue::Decimal(d) =>
-              @driver.SqlValue::Float(parse_double_str_checked(d.to_string()))
-            @driver.SqlValue::Text(s) =>
-              @driver.SqlValue::Float(parse_double_str_checked(s))
+              parse_double_str_checked(d.to_string())
+            @driver.SqlValue::Text(s) => parse_double_str_checked(s)
             _ =>
               raise AsyncError::InvalidConfiguration(
                 "cannot coerce value to Float column '" + cm.property_name + "'",
               )
           }
+          if number.is_nan() || number.is_inf() {
+            raise AsyncError::InvalidConfiguration(
+              "Float column '" +
+              cm.property_name +
+              "' holds no number as large as the one of its patch",
+            )
+          }
+          @driver.SqlValue::Float(number)
+        }
         @storage.ColumnLogicalKind::Bool =>
           match val {
             @driver.SqlValue::Bool(b) => @driver.SqlValue::Bool(b)

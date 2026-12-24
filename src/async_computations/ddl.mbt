@@ -544,7 +544,7 @@ fn decode_async_schedule_envelope(
 
 ///|
 fn parse_json_or_string(raw : String) -> Json {
-  @json.parse(raw) catch {
+  @core.parse_json(raw) catch {
     _ => Json::string(raw)
   }
 }

@@ -2,4 +2,5 @@
 // Supports native, js, and wasm-gc targets without restriction.
 import {
   "moonbitlang/core/bigint",
+  "moonbitlang/core/json",
 }
