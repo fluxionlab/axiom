@@ -19,7 +19,7 @@ fix-commit: 414ee04fcea7fb82faee8dc1716e4880deea6498
 - 层：core（声明的检查）；runtime（登记的副作用）。
 - 根因：事件是写哪一行就发哪一行的。只有条件的答案由这一行自己、或由计划里追踪得到的引用路径决定时，进出视图才有事件。编译期没有核对这个前提。
 - 最近的现有测试：`src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` 的 `hierarchy_match_manifest_roundtrip…`。它有以层级视图为来源的 `Count`，但每次都是迁移从头算的，没有移动祖先再看。应负责的 lane：compile。
-- 逃逸证明：待补：`src/migration` 的 `hierarchy_match_manifest_roundtrip*` 要连 PostgreSQL，还在排队。
+- 逃逸证明：`src/migration` 的 `hierarchy_match_manifest_roundtrip*` 在 `7c54ace9` 上 `green`（native）：它把层级条件写在声明里，只核对清单读写，没有改过别的行。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，缺「改的是别的行」这一维。
 - 修复：靠事件更新的东西，凡是依赖要看别的行才能判的条件的，`Schema::compile` 拒绝。只有一处判断（`src/core/untold_changes.mbt`）：顺着视图的基、合并的输入、关系的两端与路径上的每一段往里找，不逐种计算列举。报错写明是哪个视图、哪一段条件，以及改法。经 `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，登记时报 `RuntimeError::Unsupported`。
