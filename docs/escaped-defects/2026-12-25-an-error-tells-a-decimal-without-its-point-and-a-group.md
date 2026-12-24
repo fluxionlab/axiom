@@ -16,4 +16,4 @@ fix-commit: 2f337f55
 - 根因二：读行的方法登记见过的机密，`aggregate` 没有。计数不登记，它不说出值。
 - 没有改的：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的 `aggregate`，仍是 OOS-40、OOS-44，写在升级说明第 11 节。
 - 回归测试：`src/secrets_in_errors_test.mbt` 的 `secrets in errors: what an application raises in any entry point is told without them` 与 `secrets in errors: a refused delivery and a refused settlement are told without them`，机密列里加了小数，前一条加了分组。
-- red-first：`bash scripts/escape-proof.sh --target native|js src 4b369a86 'secrets in errors: what an application*'` → 【证明5】
+- red-first：`bash scripts/escape-proof.sh --target native|js src 4b369a86 'secrets in errors: what an application*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败；失败的文字里小数与分组两种都有（测试取自 `2f337f55`）。

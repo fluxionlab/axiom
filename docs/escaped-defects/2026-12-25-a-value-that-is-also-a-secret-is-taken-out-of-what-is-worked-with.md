@@ -17,7 +17,7 @@ fix-commit: 19c06416
 - 层：runtime（幂等记录、上下文）、async_computations（发件箱、计时器、外部过程的编码）。
 - 根因（机制，而不是看得见的失败）：「不让机密漏出去」只有一种做法，就是把见过的值从所有文字里抹去，不分这段文字是说给人听的，还是要拿去办事的。值相同不等于是机密；只有声明说得准哪一列是。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/secrets_in_what_is_stored_test.mbt` 的 `sent as it is: *`，它把 `a [REDACTED]` 当成对的结果写进了期望。
-- 逃逸证明（escape-proof 命令与结果）：没有跑：那条测试在修复之前就通过，因为它的期望是错的。
+- 逃逸证明（escape-proof 命令与结果）：在 `ca863b55` 的工作树里 `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'`（用当时的测试）→ native 与 js 都是 `ESCAPE-PROOF: green`，2 条通过：测试跑了，它的期望里写着 `a [REDACTED]`。
 - 逃逸类别与子类：C3 需求未定义。
 - 类别依据：场景跑到了，断言照着当时的做法写。哪些内容可以按值改，当时没有定；现在定了：只有说给人听的错误可以。后续动作就是这条界线，写在升级说明第 6.4 节与下面的普查里。
 - 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_what_is_stored_test.mbt`，两种库。
@@ -43,7 +43,7 @@ fix-commit: 19c06416
 - 不再由框架去掉的：应用自己把机密写进普通列，或在上下文里换个名字交回的（OOS-129）。升级说明第 6.4 节写明怎样在升级之前查。
 - 改了期望的旧测试，每一条都是因为它要求按值抹去：`src/async_computations/outbox_test.mbt`、`src/async_computations/v21_secret_pii_channels_test.mbt`、`src/hook_events_changed_test.mbt`、`src/secret_rule_changed_later_test.mbt`、`src/runtime/after_dispatch_context_secrets_test.mbt`、`src/runtime/business_transaction_known_secrets_test.mbt`、`src/runtime/v212_record_guard_runtime_test.mbt`、`src/runtime/v2_compliance_secret_pii_test.mbt`、`src/runtime/v21_idempotency_replay_test.mbt`、`src/runtime/v21_idempotency_replay_wbtest.mbt`；`src/secret_deep_in_kept_result_test.mbt` 要求 `result_json` 里按键名去到底，正好相反，改成上下文里去到底、`result_json` 里照原样。
 - red-first 证明（修复后；命令与结果）：
-  - `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'` → 【证明1】
-  - `bash scripts/escape-proof.sh --target native|js src ca863b55 'a replay gives back what the first dispatch did'` → 【证明2】
+  - `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `19c06416`，这个文件之后没有改过；下一条相同）。
+  - `bash scripts/escape-proof.sh --target native|js src ca863b55 'a replay gives back what the first dispatch did'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

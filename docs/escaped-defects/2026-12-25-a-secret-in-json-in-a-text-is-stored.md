@@ -42,7 +42,7 @@ fix-commit: 15169191
 
 - 现在的做法：三份合成 `src/internal/secret_values` 的一份（按键名的 `fields_without`、`json_without`，按键名也按值的 `redact_fields`，只按值的 `redact`），不靠递归；文本里的 JSON 超过 520 层读不了，整段换成 `[too deep to be searched for secrets]`；没有要去掉的，文本一字不改。
 - 上下文里仍留着的：不完整的 JSON 文本里的键（`{"pin":` 之后截断），以及应用换了名字的（OOS-129）。
-- 照原样发的那一面：`bash scripts/escape-proof.sh --target native|js src 3ffced7e 'sent as it is: what a path*'` → 【证明7】
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 021ad6fd 'secrets in what is stored: *'` → 【证明6】
+- 照原样发的那一面：`bash scripts/escape-proof.sh --target native|js src 3ffced7e 'sent as it is: what a path*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败。跑法与下一条相同。
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 021ad6fd 'secrets in what is stored: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条全部失败。现在的整包测试在这个旧提交上编译不过，所以只把 `src/secrets_in_what_is_stored_test.mbt`（取自 `19c06416`）放进这个提交的工作树，在那里跑。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

@@ -20,7 +20,7 @@ fix-commit: 4b369a86
 - 层：core（哪些项是带机密的记录）、runtime（载荷的四个出口与错误）。
 - 根因（机制，而不是看得见的失败）：`15169191` 只让存事件行与遥测的那一处去掉实体的机密列，而且只看声明时写着「不是引用」的项的最外一层。其余几处各有一份只认项的名字的代码，读不懂的内容当成「没有机密」。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/secrets_in_what_is_stored_test.mbt` 的 `secrets in what is stored: an entity in the payload of an event`，只查库里的表，只有合法的 JSON，只有一层。
-- 逃逸证明（escape-proof 命令与结果）：没有跑：那条测试在修复之前就通过。
+- 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh --target native|js src 2c04b0d6 'secrets in what is stored: an entity in the payload of an event'` → native 与 js 都是 `ESCAPE-PROOF: green`，1 条通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有把「记录可以怎样传来」与「载荷从哪里出去」列成维度。
 - 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_a_record_of_a_payload_test.mbt`，两种库。九种传法（对象、列表、文本的列表、文本的文本、只声明 id、沿关系、沿关系且在文本里、沿关系再绕回来、关系本身）乘三种派发（交互、业务事务、事件源）乘每个出口（事件行、遥测、提交后处理函数、审计回调、`rerun_post_commit`、错误）；七种读不懂的内容；看着不像 id 的 id 照收。`src/core/payload_reads_test.mbt`：沿关系走到的机密列，计算不能读。
@@ -38,7 +38,7 @@ fix-commit: 4b369a86
 - 现在的做法：编译时把每个实体、每个关系的机密列与通往机密的关系排成一张平的表（`CompiledSchemaPlan.secret_records`，互相用编号指着，关系可以绕回来）。载荷里的记录只由 `record_text_without` 一个函数沿这张表走，既交出去掉之后的内容，也交出见过的机密值；`collect_secret_values_from_context` 与 `redact_interaction_context_secrets` 都用它。读不懂的在准入时以 `InvalidPayload` 拒绝，不带原文；`rerun_post_commit` 不经准入，读不懂的整项不交出去。
 - 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103。
 - red-first 证明（修复后；命令与结果）：
-  - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → 【证明3】
-  - `bash scripts/escape-proof.sh --target native|js src/core 2c04b0d6 'a computation cannot read a secret in an event'` → 【证明4】
+  - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。
+  - `bash scripts/escape-proof.sh --target native|js src/core 2c04b0d6 'a computation cannot read a secret in an event'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败（测试取自 `4b369a86`）。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
