@@ -1625,9 +1625,9 @@ fn find_previous_constraint_manifest(
 ///|
 /// Plans additive pre-recompute DDL, live-catalog managed constraint reconciliation
 /// changes, storage blocking changes, and new fact property default backfill items.
-/// First raises when a task table the migration acts on (declared by the new
-/// schema or recorded in `previous_manifest`) is another table of the new
-/// schema (`require_distinct_async_task_tables`). Raises too when a table SQLite
+/// First raises when two things of the new schema would have one name in the
+/// database, or a task table recorded in `previous_manifest` is another table of
+/// the new schema (`require_distinct_physical_names`). Raises too when a table SQLite
 /// has to make anew has something undeclared that cannot be taken over.
 fn plan_migration_schema(
   previous_manifest : MigrationManifest,
@@ -1635,10 +1635,7 @@ fn plan_migration_schema(
   next_storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
-  require_distinct_async_task_tables(
-    next_storage.schema,
-    previous=previous_manifest,
-  )
+  require_distinct_physical_names(next_storage, previous=previous_manifest)
   let pre_recompute_ddl : Array[AdditiveDDLOp] = []
   let prev_tables_map : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {
@@ -4056,6 +4053,9 @@ pub async fn MigrationEngine::generate_migration_diff(
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
+  require_new_tables_are_not_taken(
+    driver, previous_manifest, next_manifest, catalog,
+  )
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,

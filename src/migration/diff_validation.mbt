@@ -1607,6 +1607,9 @@ pub async fn MigrationEngine::validate_approved_diff(
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
+  require_new_tables_are_not_taken(
+    driver, previous_manifest, next_manifest, catalog,
+  )
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,

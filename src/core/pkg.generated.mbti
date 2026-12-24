@@ -14,6 +14,8 @@ pub fn canonical_target_properties(ArrayView[String]) -> Array[String]
 
 pub fn extract_constrained_interaction_names(BoolExp?) -> Array[String]?
 
+pub let framework_table_names : ReadOnlyArray[String]
+
 pub let hard_deletion_property_name : String
 
 pub let interaction_event_entity_name : String
@@ -26,9 +28,15 @@ pub fn is_valid_identifier(String) -> Bool
 
 pub fn is_valid_namespaced_identifier(String) -> Bool
 
+pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
+
+pub fn reserved_table_prefix(String) -> String?
+
 pub fn sha256_canonical_json(@json.Json) -> String
 
 pub fn sha256_hex(String) -> String
+
+pub fn table_name_key(String) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)

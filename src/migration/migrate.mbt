@@ -412,7 +412,10 @@ pub async fn MigrationEngine::migrate(
       )
     _ => ()
   }
-  require_distinct_async_task_tables(controller.schema)
+  require_distinct_physical_names(
+    controller.storage(@kernel.Cap::mint()),
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
@@ -820,6 +823,7 @@ async fn MigrationEngine::migrate_with_lock(
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
+            settle_tables_of_discarded_runs_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(
               tx,
               run.id,
@@ -986,6 +990,7 @@ async fn MigrationEngine::migrate_with_lock(
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
+            settle_tables_of_discarded_runs_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(
               tx,
               run.id,

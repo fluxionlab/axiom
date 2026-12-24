@@ -383,6 +383,13 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
       Map([]),
     ) {
     guard catalog.tables.get(table) is Some(live) else { continue }
+    let shadow = migration_shadow_table_prefix + table
+    if catalog.tables.contains(shadow) {
+      raise refuse_sqlite_rebuild(
+        table,
+        "would make it as '\{shadow}' first, a name something in the database has already. Rename or drop that",
+      )
+    }
     let columns = match find_entity_mapping_by_table(table_map, table) {
       Some(entity) => entity.columns
       None =>
@@ -460,7 +467,6 @@ async fn SqliteRebuildPlan::run_in_tx(
   }
   let table = tx.dialect().quote_identifier(self.table)
   let shadow = tx.dialect().quote_identifier(self.shadow)
-  run("DROP TABLE IF EXISTS " + shadow)
   run(self.create)
   run(self.copy)
   run("DROP TABLE " + table)

@@ -631,24 +631,6 @@ async fn is_migration_op_complete_in_tx(
 }
 
 ///|
-/// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_`.
-async fn mark_migration_op_complete(
-  driver : &@driver.DatabaseDriver,
-  migration_id : String,
-  op_key : String,
-  completed_at : Int64,
-) -> Unit raise MigrationError {
-  let sql = compile_op_log_insert_sql(driver.dialect())
-  let _ = driver.execute(sql, [
-    @driver.SqlValue::Text(migration_id),
-    @driver.SqlValue::Text(op_key),
-    @driver.SqlValue::Int(completed_at),
-  ]) catch {
-    err => raise MigrationError::Driver(err)
-  }
-}
-
-///|
 /// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_` inside `tx`.
 async fn mark_migration_op_complete_in_tx(
   tx : &@driver.TransactionConn,
@@ -1082,7 +1064,9 @@ async fn finish_migration_run(
 ///|
 /// Explicitly discards an unfinished (`status <> 'succeeded'`) migration run and its
 /// `_MigrationOpLog_` rows so an operator can intentionally switch to a different target model
-/// after verifying database consistency. Refuses to delete succeeded runs.
+/// after verifying database consistency. The tables the run made stay, and so does
+/// the record that it made them, so that the next migration may use them. Refuses
+/// to delete succeeded runs.
 pub async fn discard_unfinished_migration_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
@@ -1123,6 +1107,7 @@ pub async fn discard_unfinished_migration_run(
         _ => ()
       }
       if catalog.tables.contains(migration_op_log_table_name) {
+        keep_tables_made_by_discarded_run_in_tx(tx, migration_id)
         let del_ops = "DELETE FROM " +
           d.quote_identifier(migration_op_log_table_name) +
           " WHERE " +

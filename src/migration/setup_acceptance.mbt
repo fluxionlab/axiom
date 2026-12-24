@@ -1062,7 +1062,10 @@ pub async fn MigrationEngine::create_migration_baseline(
   self : MigrationEngine,
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
-  require_distinct_async_task_tables(controller.schema)
+  require_distinct_physical_names(
+    controller.storage(@kernel.Cap::mint()),
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let declared = self.build_manifest(controller.schema)
   let catalog_violations = find_catalog_superset_violations(
     controller.storage(@kernel.Cap::mint()),
@@ -1159,7 +1162,10 @@ pub async fn MigrationEngine::setup(
   options~ : SetupMigrationOptions = SetupMigrationOptions::default(),
 ) -> SetupOutcome raise MigrationError {
   let acceptance = resolve_setup_acceptance(options)
-  require_distinct_async_task_tables(controller.schema)
+  require_distinct_physical_names(
+    controller.storage(@kernel.Cap::mint()),
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let declared = self.build_manifest(controller.schema)
   let existing_manifest = load_migration_manifest(
     controller.driver(@kernel.Cap::mint()),

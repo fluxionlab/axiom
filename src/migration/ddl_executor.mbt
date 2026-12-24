@@ -718,7 +718,7 @@ fn assert_dialect_capabilities_for_schema_plan(
 ///|
 /// Raises when an asynchronous task table the migration engine would create or
 /// clear for `schema` may be another declared table of `schema`'s database.
-/// Names are compared by `@async_computations.table_name_key`. The task tables
+/// Names are compared by `@core.table_name_key`. The task tables
 /// are those `schema` declares and, with `previous`, those the previous
 /// `_MigrationManifest_` records, whose unapplied tasks a migration to `schema`
 /// clears when `schema` no longer uses them. Each of them must be distinct from
@@ -740,7 +740,7 @@ fn require_distinct_async_task_tables(
   let table_map = @storage.EntityToTableMap::from_schema(schema)
   // (description, target key, task table name)
   let task_tables : Array[(String, String, String)] = []
-  // `table_name_key` of each task table `schema` declares -> the target
+  // `@core.table_name_key` of each task table `schema` declares -> the target
   // declaring it. `collect_schema_async_task_targets` lists a target once.
   let declared_by_key : Map[String, String] = Map([])
   for pair in collect_schema_async_task_targets(schema) {
@@ -770,7 +770,7 @@ fn require_distinct_async_task_tables(
       _ => ()
     }
     task_tables.push((subject, target_key, task_table))
-    let key = @async_computations.table_name_key(task_table)
+    let key = @core.table_name_key(task_table)
     match declared_by_key.get(key) {
       Some(other_target) =>
         raise MigrationError::Runtime(
@@ -812,7 +812,7 @@ fn require_distinct_async_task_tables(
         )
       None => ()
     }
-    match declared_by_key.get(@async_computations.table_name_key(task_table)) {
+    match declared_by_key.get(@core.table_name_key(task_table)) {
       Some(other_target) if other_target != target_key =>
         raise MigrationError::Runtime(
           @runtime.RuntimeError::Unsupported(
@@ -1292,12 +1292,17 @@ async fn apply_pre_recompute_ddl_with_op_log(
     if is_migration_op_complete(driver, migration_id, op_key) {
       return
     }
-    if !already_present {
-      let _ = driver.execute(sql, []) catch {
-        err => raise MigrationError::Driver(err)
+    // Together, so that a run that was interrupted knows what it made.
+    @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+      if !already_present {
+        let _ = tx.execute(sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
       }
+      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
+    }) catch {
+      err => raise normalize_migration_error(err, "pending")
     }
-    mark_migration_op_complete(driver, migration_id, op_key, now_ms)
   }
 
   // Deterministic creation-order availability seeded from previous_manifest so deferred FK
@@ -1325,11 +1330,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
             storage, m, creation_avail, deferred_fks,
           )
           let tbl_exists = pre_catalog.tables.contains(m.table_name)
-          run_logged_ddl(
-            "pre-ddl:create-table:" + m.table_name,
-            tbl_exists,
-            sql,
-          )
+          run_logged_ddl(create_table_op_key(m.table_name), tbl_exists, sql)
           creation_avail.set(m.table_name, true)
           target_entity_mappings.push(m)
         }
@@ -1389,7 +1390,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
               let tbl_exists = pre_catalog.tables.contains(table_name)
               if ddls.length() > 0 {
                 run_logged_ddl(
-                  "pre-ddl:create-join-table:" + table_name,
+                  create_join_table_op_key(table_name),
                   tbl_exists,
                   ddls[0],
                 )

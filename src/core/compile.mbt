@@ -3985,6 +3985,7 @@ pub fn Schema::compile(
 
   // 1. Base concept & reference validation
   let idx = validate_schema_base(draft)
+  validate_table_names(draft)
 
   // 2. v2 CheckConstraint & IndexSpec validation
   validate_v2_constraints_and_indexes(draft, idx)
