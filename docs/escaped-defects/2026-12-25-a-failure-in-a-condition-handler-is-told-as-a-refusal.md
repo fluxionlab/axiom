@@ -58,17 +58,24 @@ fix-commit: 98b5124f
 | 动作、`after_dispatch`、审计、业务事务的主体 | **`ActionFailed`，只剩名字** | 同上 |
 | 异步计算的函数 | **`ComputationFailed`，只剩名字** | 同上 |
 
+应用自己的错误（`fail("…")`，或应用声明的错误）：
+
+| 函数 | 修复前 | 现在 |
+|---|---|---|
+| 条件、策略 | **`AdmissionDenied`，带着条件的错误码；办成过的一笔重发时是 `AlreadyDone`** | `ActionFailed`，内容里写明是哪个条件 |
+| 其余在提交之前运行的 | `ActionFailed`，异步计算的是 `ComputationFailed` | 不变 |
+
 提交之后只留文本的几处，驱动与存储的错误写名字、不写内容，是有意的：内容里可能有数据的值。
 
 ## 修复
 
-- **只留一张清单。** 新的 `handler_error` 用 `lift_runtime_error` 那张全的清单认出驱动、存储与内核的错误，原样交出；认不出的才由调用它的一处决定说成什么：条件说成 `AdmissionDenied`，异步计算说成 `ComputationFailed`。另两张清单删掉。内核以后加错误，只有这一处要写。
+- **只留一张清单。** 新的 `handler_error` 用 `lift_runtime_error` 那张全的清单认出驱动、存储与内核的错误，原样交出；认不出的才由调用它的一处决定说成什么：条件说成 `ActionFailed`，异步计算说成 `ComputationFailed`。另两张清单删掉。内核以后加错误，只有这一处要写。
 - `ExternalBlobReadError::Store` 加进那张清单，按里面的错误交出。
-- **应用自己的错误，条件里仍算拒绝**（例如 `fail("…")`）：内核不知道它是什么意思，条件是否成立没有查明，就不放行。这一条没有改。
+- **应用自己的错误，条件里也是故障**（例如 `fail("…")`）：内核不知道它是什么意思，而它没有说「不准」。报 `ActionFailed`，内容里写明是哪个条件；带幂等键重发时不报 `AlreadyDone`，触发器的目标算一次失败的尝试。照样不放行。说「不准」的只有：返回 `false` 或 `Deny`，抛 `AdmissionDenied` 或 `ActionRejected`。
 - 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉。
 - `handler_error` 是公开函数，因为异步计算在另一个包里；它带 `Cap`，应用调不到。
 
-**测试**：`src/handler_failure_told_as_it_is_test.mbt`，六条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加三种：没有包的驱动错误、没有包的存储错误、`Unsupported`。
+**测试**：`src/handler_failure_told_as_it_is_test.mbt`，七条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加四种：没有包的驱动错误、没有包的存储错误、`Unsupported`、`fail("…")`；最后一种原来写在 `in whatever words…` 里，算作拒绝。`src/runtime/v212_record_guard_runtime_test.mbt` 有一处也照旧规则写着，一并改了。
 
 **red-first 证明**
 
@@ -82,6 +89,7 @@ fix-commit: 98b5124f
 | `idempotency key: a failure to find out…` | red：没有包的驱动错误得到 `["AlreadyDone", "AdmissionDenied", "AdmissionDenied"]` | green |
 | `one of any other function is told as it is` | 驱动与存储的错误 green；red：`ExternalBlobReadError::Store` 变成 `ActionFailed` | green |
 | `one of an asynchronous computation is told as it is` | 驱动与存储的错误 green；red：`ExternalBlobReadError::Store` 变成 `ComputationFailed` | green |
+| `an error of the application in a condition or a policy…` | red：`AdmissionDenied(reason="…HftOwn.Gone", code=Some("NO"))` | green |
 | `one of a condition or a policy does not tell a secret` | green：那时只说名字 | green |
 
 写着 green 的不是红证明，只是守住本来就对的几处。
@@ -90,6 +98,6 @@ fix-commit: 98b5124f
 
 **没有做的**
 
-- `TelemetrySink::emit` 抛出的错误仍然丢掉。它的说明写着与派发隔离，没有写会不会报出。要报出，应与 `after_commit` 的错误一样进 `post_commit_phase.failures`，要改五处派发的收尾，另行决定。
-- 应用自己的错误在条件里仍是拒绝，办成过的一笔重发时仍报 `AlreadyDone`。内核认不出来的还有：`ExternalBlobReadError` 的 `NotFound` 与 `ContentMismatch`，条件里调用异步引擎得到的 `AsyncError`（runtime 看不到那个包），`DecimalError`。它们在条件里也算拒绝。
+- `TelemetrySink::emit` 抛出的错误仍然丢掉。它的说明写着与派发隔离，没有写会不会报出。要报出，应与 `after_commit` 的错误一样进 `post_commit_phase.failures`，要改五处派发的收尾，登记为 OOS-148，另做一批。
+- 读大对象的 `NotFound` 与 `ContentMismatch`、异步引擎的 `AsyncError`（runtime 看不到那个包）、`DecimalError`，内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。
 - 提交之后只留名字的几处，包着的错误写成 `RuntimeError.Driver`，看不出里面是哪一种；没有包的反而看得出（`DriverError.ConnectionFailed`）。

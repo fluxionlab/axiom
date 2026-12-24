@@ -569,13 +569,13 @@ let _ = ctrl.dispatch("createItem", ctx)
 
 ### 4.1 处理函数里的故障，不再当成拒绝
 
-条件与策略处理函数里抛出的 `DriverError`、`StorageError`，以前没有包成 `RuntimeError` 的，都报成 `AdmissionDenied`，带着条件的 `violation_code`；内核自己的一些错误（`Unsupported`、`InvalidPayload`、`ActionFailed` 等）也是。现在原样报出：`RuntimeError::Driver(…)`、`RuntimeError::Storage(…)`，或那个错误本身。
+条件与策略处理函数里抛出的 `DriverError`、`StorageError`，以前没有包成 `RuntimeError` 的，都报成 `AdmissionDenied`，带着条件的 `violation_code`；内核自己的一些错误（`Unsupported`、`InvalidPayload`、`ActionFailed` 等）也是。现在原样报出：`RuntimeError::Driver(…)`、`RuntimeError::Storage(…)`，或那个错误本身。**应用自己的错误**（`fail("…")`，或应用声明的错误）以前也算拒绝，现在报 `RuntimeError::ActionFailed`，`message` 里写明是哪个条件。这些情形都照样不放行，只是不再说成「不准」。
 
 - **把 `AdmissionDenied` 一律当成「没有权限」回给调用方的**，现在会收到这些故障，按服务出错处理，可以重试。
-- 处理函数要说「不准」，返回 `false` 或 `Deny`，或抛 `AdmissionDenied`、`ActionRejected`。以前靠抛 `RuntimeError::Unsupported`、`InvalidPayload`、`ActionFailed` 等来拒绝的，要改。应用自己的错误（例如 `fail("…")`）仍算拒绝。
-- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 不变，条件里仍算拒绝，要分辨的自己接住。
+- **只有这几种算拒绝**：返回 `false` 或 `Deny`，或抛 `AdmissionDenied`、`ActionRejected`。以前靠抛别的错误来拒绝的（自己的错误、`fail("…")`、`RuntimeError::Unsupported` 等）要改，否则调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
+- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 报 `ActionFailed`，要分辨的自己接住。
 - 带幂等键重发时，条件里出的这些故障不再报 `AlreadyDone`。
-- 到期触发器的目标，条件里碰上 `ConnectionBusy`，不再算一次失败的尝试。
+- 到期触发器的目标，条件里碰上 `ConnectionBusy`，不再算一次失败的尝试；别的故障与应用自己的错误仍算一次。
 - 异步计算的 `resolve_target_ids`、`compute`、`async_return` 与 `on_tasks_deleted` 里抛出的 `ConcurrencyConflict`、`InvalidPayload`、`ActionFailed`、`AdmissionDenied` 等也原样报出，以前是 `ComputationFailed`，只有错误的名字。
 
 ## 5. 自定义计算

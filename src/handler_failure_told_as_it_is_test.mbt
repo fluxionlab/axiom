@@ -600,6 +600,47 @@ async test "handler failure: one of a condition or a policy is told as it is, an
 }
 
 ///|
+/// An error of an application.
+priv suberror HftOwn {
+  Gone
+}
+
+///|
+/// The kernel does not know what an error of the application means, and that is not no: whoever
+/// refuses says so. The error names the condition that nothing was found out about.
+async test "handler failure: an error of the application in a condition or a policy is no refusal" {
+  css_on_both("hft_own", async fn(db) {
+    let own = (HftOwn::Gone : Error).to_string()
+    let told = hft_everywhere(
+      db,
+      { raises: () => raise HftOwn::Gone, whole: Unsupported(""), name: own, },
+      at => at is ("condition" | "policy"),
+    )
+    let failed = (interaction, condition) => {
+      @debug.to_string(
+        @runtime.RuntimeError::ActionFailed(
+          interaction~,
+          message="condition '\{condition}': \{own}",
+        ),
+      )
+    }
+    assert_eq(told, [
+      ("condition, a dispatch", "raised \{failed("Put", "condition")}; notes 0"),
+      ("condition, a read", "raised \{failed("Look", "condition")}; notes 0"),
+      (
+        "condition, a business transaction",
+        "raised \{failed("Put", "condition")}; notes 0",
+      ),
+      (
+        "condition, a trigger",
+        "1 failed: Runtime(\{failed("Fire", "condition")}); notes 0",
+      ),
+      ("policy, a dispatch", "raised \{failed("PutBy", "policy")}; notes 0"),
+    ])
+  })
+}
+
+///|
 /// The words of the failure are told now, and a secret of the payload may be among them.
 async test "handler failure: one of a condition or a policy does not tell a secret" {
   css_on_both("hft_secret", async fn(db) {

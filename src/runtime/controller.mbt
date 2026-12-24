@@ -2730,20 +2730,17 @@ pub fn handler_error(
 }
 
 ///|
-/// An error of the application itself refuses: that the condition holds has not been found.
+/// Only what says no refuses: an error of the application is a failure like any other, as the kernel
+/// does not know what it means. Nothing is admitted either way.
 fn lift_condition_handler_error(
   interaction_name : String,
   cond : @core.Condition,
   err : Error,
 ) -> RuntimeError {
-  handler_error(@kernel.Cap::mint(), err, reason => {
-    AdmissionDenied(
+  handler_error(@kernel.Cap::mint(), err, text => {
+    ActionFailed(
       interaction=interaction_name,
-      condition=cond.name,
-      reason~,
-      code=cond.violation_code,
-      status_hint=cond.status_hint,
-      params=None,
+      message="condition '\{cond.name}': \{text}",
     )
   })
 }

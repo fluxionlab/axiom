@@ -733,6 +733,7 @@ async fn ikw_closed_twice(
       Storage(InvalidQuery(_)) => "Storage"
       Driver(QueryFailed(..)) => "Driver"
       Unsupported(_) => "Unsupported"
+      ActionFailed(..) => "ActionFailed"
       err => @debug.to_string(err)
     }
   }
@@ -766,7 +767,6 @@ async test "idempotency key: a dispatch that is done is told so, in whatever wor
           ("denied", "AdmissionDenied"),
           ("rejected", "ActionRejected CLOSED"),
           ("rejected for now", "ActionRejected CLOSED"),
-          ("failed", "AdmissionDenied"),
         ] {
         let (order, word) = refusal
         assert_eq(
@@ -796,6 +796,7 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
           ("bare driver", "Driver"),
           ("bare invalid", "Storage"),
           ("unsupported", "Unsupported"),
+          ("failed", "ActionFailed"),
         ] {
         let (order, word) = failure
         assert_eq(
