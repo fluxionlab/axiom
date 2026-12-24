@@ -341,12 +341,15 @@ fn sanitize_opt_json_map_secrets(
 ) -> Map[String, Json]? {
   match params {
     None => None
-    Some(map) =>
+    Some(map) => {
+      let whole : Map[String, Json] = Map([])
+      for key, value in map {
+        whole.set(key, @text.json_within_depth(value))
+      }
       Some(
-        @text.fields_without_half_pairs(
-          secret_values.redact_fields(map, secret_keys),
-        ),
+        @text.fields_to_tell(secret_values.redact_fields(whole, secret_keys)),
       )
+    }
   }
 }
 
@@ -436,6 +439,8 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,

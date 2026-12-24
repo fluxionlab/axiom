@@ -1065,7 +1065,9 @@ fn coerce_sql_value_for_column(
                 let _ = @text.parse_json(s)
                 true
               } catch {
-                _ => false
+                // JSON all the same: the column refuses it.
+                TooDeep => true
+                NotJson(_) => false
               }
               if valid {
                 @driver.SqlValue::Text(s)

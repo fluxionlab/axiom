@@ -458,6 +458,53 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
 - **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。有两种情形：这一项带半个字符；或它声明了 `ExternalBlobRef`、超过阈值，而大对象存储写入失败。读 `payload_json` 的代码要认得这个标记。以前遇到第二种情形，载荷里大文本整段在内，与机密列同名而自己没有声明成机密的项也在内；现在前者换成标记，后者与平时一样去掉。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
+- **JSON 套得太深就拒绝**：数组与对象最多一层套一层 256 层。以前到一两千层（`js`）或几万层（`native`）进程直接退出。JSON 列与字典的值报 `InvalidRecord`；声明为 `Json` 的载荷项报 `InvalidPayload`；外部过程的 `Completed` 报 `Storage(InvalidRecord)`，由后台进程的处理器交回的算这次处理失败，重试用完后进死信；交给 `complete_task_as_worker` 的结果也报 `Storage(InvalidRecord)`；异步任务的参数、计时器的载荷报 `ComputationFailed`；`after_dispatch` 与提交之后的处理器交回的报 `ActionFailed`；`rerun_post_commit` 的上下文报 `PostCommitRerun(InvalidInput)`。解码函数读整个 JSON 时按 520 层算，其中的值写入时再按 256 层。没有声明类型的文本不受限制，但按路径从里面取幂等键、要锁的 `id` 或要擦除的主体时，超过 520 层报 `InvalidPayload`；声明成 `String` 的列里放这样的 JSON 照样存，按路径往里取时当作取不到。拒绝的 `params` 与外部过程的 `Failed` 照样收下，256 层以下换成一句说明。
+- **库里已有的、超过 256 层的 JSON 列，升级之前先找出来改浅**，不然可能起不来。只要有计算把这一列抄到别处（`Transform`、`KeyedProjection` 的回调把它放进产出的行），`setup()` 要补算这些行时报 `Storage(InvalidRecord)`，应用起不来（挂了迁移引擎、声明又没有变的启动不补算，不受影响）；重建 `Transform` 这些行的迁移也停在这里（`KeyedProjection` 的产出迁移本来就不重建，报 `UnrebuildableComputation`），不分批的库不变，分批的停在那一批，改浅之后可以接着跑；平时改这一行的别的列，引起重算的，同样被拒绝。没有计算抄它的，照旧读得出（到 520 层为止），改别的列也不受影响，发件箱、外部过程的 `input` 与触发器的载荷照样带得出（到 512 层为止）。错误写明是哪个实体的哪一行、由哪一行产出：`the JSON given for 'doc' of a row … of 'Copy' has more than 256 arrays and objects in one another; it is made of the row 'r1' of 'Src'`，要改的是后一行。把那一列改浅，或删掉那一行，就好了。每个 JSON 列查一次，把 `"Src"` 与 `"doc"` 换成自己的表与列：
+
+  ```sql
+  -- SQLite。最后一段找的是 SQLite 自己也读不出的，包括超过 1000 层的
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc", 1 FROM "Src"
+    WHERE json_valid("doc") AND json_type("doc") IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested, json_each(nested.value) AS item
+    WHERE nested.depth < 257 AND item.type IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257
+  UNION
+  SELECT "id" FROM "Src" WHERE "doc" IS NOT NULL AND NOT json_valid("doc");
+  ```
+
+  ```sql
+  -- PostgreSQL
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc"::jsonb, 1 FROM "Src"
+    WHERE jsonb_typeof("doc"::jsonb) IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested CROSS JOIN LATERAL (
+      SELECT value FROM jsonb_array_elements(
+        CASE jsonb_typeof(nested.value) WHEN 'array' THEN nested.value ELSE '[]' END)
+      UNION ALL
+      SELECT value FROM jsonb_each(
+        CASE jsonb_typeof(nested.value) WHEN 'object' THEN nested.value ELSE '{}' END)
+    ) AS item
+    WHERE nested.depth < 257 AND jsonb_typeof(item.value) IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257;
+  ```
+- **声明里的条件一个套一个到五百多层的，清单存不下也读不出**：`setup` 与迁移报 `MigrationError::InstallFailed(phase="manifest")`，说明清单没有坏，是条件套得太深。几百个 `or` 连成的长链也算。现在只能少写几个，例如把同一列的多个相等合成一个「属于」。
+- **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。
+- **`setup()` 与迁移给已有的行发号，也守这一条**：给出的号大于这个作用域里已有的全部号。要补号的行与自带号的行混在一起时，先看完自带的，再给空的发。以前两条路都可能给出重复的号，或发完之后计数器落在后面、以后再重复。随之有几处变化：
+  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错。
+  - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
+  - 不符合序列 `match_exp` 的行，自带的号不算在内。
+  - 迁移计划里的 `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
+  - 公开的结构 `RecomputeExecutionOutcome` 多一个同名的字段 `seeded_sequence_scopes : Int32`。自己构造它的要补上，没有起算过序列就写 0；逐项匹配它的也要加。
+- **号用尽了报 `RuntimeError::SequenceExhausted(sequence~, scope~)`**，写明哪个序列、哪个作用域；以前是 `ComputationFailed`，`reserve_sequence_range` 也是。一行自带 9223372036854775807，同一个作用域里又有等着发号的行，`setup()` 与迁移就停在这里。
+- **SQLite 上给出过的 `rec_<n>` 不再给第二次**，记录删了、进程重启了都一样，与 PostgreSQL 相同。计数存在新的一张表 `_axiom_id_seq` 里，`setup` 时自动建，按现存的记录起算；升级之前就删掉的编号无从得知。逐个核对库里有哪些表的脚本要认得它。
 
 ### 3.1 动作里的原子写
 
@@ -918,12 +965,15 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 | 原来 | 现在 |
 |---|---|
 | `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
-| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
+| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
+
+应用自己写的大对象存储，`put` 返回的描述里 `sha256` 要是内容的 SHA-256（十六进制），`byte_length` 要是 UTF-8 的字节数；不符的，存的时候就报 `InvalidRecord`，写入不成。以前不核对，算法不同也能用：这样存下的旧内容，升级后读出来报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 带幂等键的派发存下的结果里，JSON 中与机密列同名的键，第 9 层以下的以前没有抹去，明文留在 `_DispatchIdempotency_.result_json`；现在抹到底。已经存下的不会改，介意的删掉这些行。抹不到底的不存原文，所以声明了机密列的应用，重放的结果可能与第一次不同：文本里的 JSON 超过 520 层的，整段换成 `[too deep to be searched for secrets]`；JSON 里的文本本身又是 JSON，合起来超过 520 层的，更深的部分换成这一句，不论里面有没有机密。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
@@ -977,5 +1027,7 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到的（OOS-40、OOS-44）；动作或计算把它写进普通列的（OOS-41、OOS-87）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
+- 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

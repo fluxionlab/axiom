@@ -2779,6 +2779,7 @@ async fn apply_migration_computation_output_in_tx(
 pub(all) struct RecomputeExecutionOutcome {
   emitted_events : Array[@storage.RecordMutationEvent]
   invalidated_async_task_count : Int64
+  seeded_sequence_scopes : Int32
 }
 
 ///|
@@ -3527,6 +3528,7 @@ async fn run_migration_recomputations_in_tx(
     return {
       emitted_events: emitted,
       invalidated_async_task_count: invalidated_async_tasks,
+      seeded_sequence_scopes: 0,
     }
   }
 
@@ -3551,6 +3553,7 @@ async fn run_migration_recomputations_in_tx(
     skip_entities=deferred_identity_entities,
   )
 
+  let mut seeded_sequence_scopes : Int32 = 0
   let created_in_migration : Map[String, Bool] = Map([])
   let finalize_item_events = fn(
     comp_manifest : ComputationManifest,
@@ -3586,12 +3589,26 @@ async fn run_migration_recomputations_in_tx(
       Some(c) => c
       None => continue
     }
-    // ScopedSequence is initialized by seed_scoped_sequences_in_tx.
+    let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
     if comp_manifest.computation_type == "ScopedSequence" {
+      let item_events : Array[@storage.RecordMutationEvent] = []
+      seeded_sequence_scopes = seeded_sequence_scopes +
+        number_rows_of_sequence_in_tx(
+          controller,
+          tx,
+          tx_now_ms,
+          comp_manifest,
+          owner,
+          handle_by_id.get(owner.id),
+          approved_diff,
+          item_events,
+          stats~,
+          batch_size~,
+        )
+      finalize_item_events(comp_manifest, item, item_events)
       continue
     }
 
-    let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
     let target = owner.target
     let handle_opt = handle_by_id.get(owner.id)
     let schema_spec_opt = find_schema_computation_spec(
@@ -4246,6 +4263,7 @@ async fn run_migration_recomputations_in_tx(
   {
     emitted_events: emitted,
     invalidated_async_task_count: invalidated_async_tasks,
+    seeded_sequence_scopes,
   }
 }
 
@@ -4668,21 +4686,114 @@ fn build_seq_seed_attribute_query(
 }
 
 ///|
-/// Enforces `ScopedSequenceNoSeed` zero-host assertions and executes `ScopedSequenceSeed`
-/// (`Max` / `Replace`) counter seeding in `_RealDictionary_` under the exact
-/// `SequenceCounter` keys used by `ScopedSequenceHandle`
-/// inside the active migration transaction.
-async fn seed_scoped_sequences_in_tx(
+/// Gives a number to every row of the host of a sequence that has none, as
+/// `Controller::setup` does: first the counters are seeded as approved and moved
+/// beyond the numbers of all rows there are, then numbers are given. All in `tx`,
+/// so that no number is given before all are known. Returns how many counters
+/// were seeded.
+async fn number_rows_of_sequence_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  tx_now_ms : Int64,
+  comp : ComputationManifest,
+  owner : @runtime.ComputationOwner,
+  handle : &@runtime.ComputationHandle?,
+  approved_diff : MigrationDiff,
+  events : Array[@storage.RecordMutationEvent],
+  stats~ : ExecutionStatsTracker?,
+  batch_size~ : Int32,
+) -> Int32 raise MigrationError {
+  guard handle is Some(handle) else {
+    raise MigrationError::UnrebuildableComputation(
+      data_context=comp.data_context,
+      computation_id=comp.id,
+      reason="No ComputationHandle registered on Controller for " +
+        comp.data_context,
+    )
+  }
+  guard owner.target is Property(entity=host, property~) else { return 0 }
+  let seeded = seed_scoped_sequence_in_tx(
+    controller,
+    tx,
+    approved_diff,
+    comp.id,
+    batch_size~,
+  )
+  let ctx = controller.rebuild_context(
+    @kernel.Cap::mint(),
+    tx~,
+    now_ms=tx_now_ms,
+    owner=@runtime.ComputationOwner::of_handle(handle),
+  )
+  let storage = controller.storage(@kernel.Cap::mint())
+  let is_relation = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host)
+  for giving in [false, true] {
+    let mut last_id : String? = None
+    while true {
+      let rows = fetch_record_keyset_batch_in_tx(
+        storage,
+        tx,
+        host,
+        last_id,
+        batch_size,
+        stats~,
+      )
+      let (without, with_number) = split_rows(rows, row => {
+        row.get(property) is (None | Some(Null))
+      })
+      if !giving {
+        handle.take_in_rows(ctx, with_number) catch {
+          err => raise MigrationError::Runtime(err)
+        }
+      } else {
+        for row in without {
+          guard row.id() is Some(id) else { continue }
+          let out = handle.compute_full(ctx, Some(id)) catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          apply_migration_computation_output_in_tx(
+            ctx,
+            storage,
+            tx,
+            comp.data_context,
+            owner,
+            Some(id),
+            out,
+            false,
+            events,
+          )
+        }
+      }
+      guard rows.length() >= batch_size &&
+        extract_batch_last_id(rows, is_relation) is Some(id) else {
+        break
+      }
+      last_id = Some(id)
+    }
+  }
+  seeded
+}
+
+///|
+/// Those of `rows` for which `first` holds, and the others.
+fn split_rows(
+  rows : Array[@storage.Record],
+  first : (@storage.Record) -> Bool,
+) -> (Array[@storage.Record], Array[@storage.Record]) {
+  (rows.filter(first), rows.filter(row => !first(row)))
+}
+
+///|
+/// Asserts for every approved `ScopedSequenceNoSeed` that the host still has no
+/// row. Before the migration writes rows of its own.
+async fn assert_unseeded_sequence_hosts_empty_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
-  batch_size~ : Int32 = default_migration_keyset_batch_size,
-) -> Int32 raise MigrationError {
+) -> Unit raise MigrationError {
   let storage = controller.storage(@kernel.Cap::mint())
-  let tm = storage.table_map(@kernel.Cap::mint())
-  let mut seeded_scopes : Int32 = 0
-
-  // 1. Assert all ScopedSequenceNoSeed hosts are still empty inside tx
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::ScopedSequenceNoSeed(
@@ -4714,18 +4825,33 @@ async fn seed_scoped_sequences_in_tx(
       _ => ()
     }
   }
+}
 
-  // 2. Seed all approved ScopedSequenceSeed decisions
+///|
+/// Executes the approved `ScopedSequenceSeed` (`Max` / `Replace`) of the sequence `id`, if there
+/// is one: writes its counters in `_RealDictionary_` under the exact `SequenceCounter` keys used
+/// by `ScopedSequenceHandle`. Returns how many. A row without a number counts for none.
+async fn seed_scoped_sequence_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  approved_diff : MigrationDiff,
+  id : String,
+  batch_size~ : Int32,
+) -> Int32 raise MigrationError {
+  let storage = controller.storage(@kernel.Cap::mint())
+  let tm = storage.table_map(@kernel.Cap::mint())
+  let mut seeded_scopes : Int32 = 0
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::ScopedSequenceSeed(
+        id=of,
         sequence_name~,
         host_record~,
         target_property~,
         value_path~,
         mode~,
         ..
-      ) => {
+      ) if of == id => {
         let target = @runtime.ComputationTarget::Property(
           entity=host_record,
           property=target_property,
@@ -4815,6 +4941,8 @@ async fn seed_scoped_sequences_in_tx(
               row,
               init_spec.value_path,
             )
+            // The sequence gives it one next.
+            guard !(raw_val is (None | Some(Null))) else { continue }
             let num_val : Int64 = match raw_val {
               Some(@driver.SqlValue::Int(i)) => i
               Some(@driver.SqlValue::Float(f)) if !f.is_nan() && !f.is_inf() =>
@@ -4825,7 +4953,7 @@ async fn seed_scoped_sequences_in_tx(
                     sequence_name +
                     "' initialize_from value_path '" +
                     init_spec.value_path +
-                    "' must resolve to a finite number for every matched host row",
+                    "' must resolve to a finite number for every matched host row that has one",
                 )
             }
             let scope_json = seq_encode_scope_json_for_row(

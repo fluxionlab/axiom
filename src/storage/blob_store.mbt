@@ -495,19 +495,62 @@ pub(all) suberror ExternalBlobReadError {
   NotFound(uri~ : String)
   /// The bound `ExternalBlobStore` raised while reading; carries its error.
   Store(StorageError)
+  /// What the store holds at the URI of `descriptor` is not the content the
+  /// descriptor was made of; tells what it is instead.
+  ContentMismatch(
+    descriptor~ : ExternalBlobDescriptor,
+    actual_sha256~ : String,
+    actual_byte_length~ : Int32,
+  )
+}
+
+///|
+/// The digest of `content` where it is not the content `self` describes. A
+/// length that differs says so as well, but the digest is told either way.
+fn ExternalBlobDescriptor::digest_unless_of(
+  self : ExternalBlobDescriptor,
+  content : Bytes,
+) -> String? {
+  let actual = sha256_bytes_hex(content)
+  // A descriptor may have been written with upper-case digits.
+  if self.byte_length == content.length() && self.sha256.to_lower() == actual {
+    None
+  } else {
+    Some(actual)
+  }
+}
+
+///|
+/// Puts `content` in the blob store and gives the descriptor to keep in its
+/// place. A descriptor the content could not be read by again is refused: it
+/// has no address, or `read_external_blob` would find that it is of something
+/// else.
+pub async fn ERStorage::put_external_blob(
+  self : ERStorage,
+  cap : @kernel.Cap,
+  content : Bytes,
+) -> ExternalBlobDescriptor raise StorageError {
+  let descriptor = self.ensure_blob_store(cap).put(content)
+  if descriptor.uri == "" || descriptor.digest_unless_of(content) is Some(_) {
+    raise InvalidRecord(
+      "the external blob store was given \{content.length()} bytes and answered with a descriptor that is not of them",
+    )
+  }
+  descriptor
 }
 
 ///|
 /// Reads the payload that `descriptor` refers to from the `ExternalBlobStore`
 /// bound to this storage engine, returning exactly the bytes the store's `get`
-/// returns for `descriptor.uri`.
+/// returns for `descriptor.uri`, once they are found to have the digest and the
+/// length the descriptor tells.
 ///
 /// This is a read-only entry: it never binds a store (unlike the internal
-/// store provisioning used when offloading), never hands the store out, and
-/// does not verify `descriptor.sha256` or `descriptor.byte_length` against the
-/// returned bytes. Raises `ExternalBlobReadError::NotFound` when no store is
-/// bound or the store holds nothing at the URI, and
-/// `ExternalBlobReadError::Store` when the store itself fails.
+/// store provisioning used when offloading) and never hands the store out.
+/// Raises `ExternalBlobReadError::NotFound` when no store is bound or the store
+/// holds nothing at the URI, `ExternalBlobReadError::Store` when the store
+/// itself fails, and `ExternalBlobReadError::ContentMismatch` when it holds
+/// something else than what the descriptor was made of.
 pub async fn ERStorage::read_external_blob(
   self : ERStorage,
   descriptor : ExternalBlobDescriptor,
@@ -519,7 +562,16 @@ pub async fn ERStorage::read_external_blob(
         err => raise ExternalBlobReadError::Store(err)
       }
       match found {
-        Some(bytes) => bytes
+        Some(bytes) =>
+          match descriptor.digest_unless_of(bytes) {
+            None => bytes
+            Some(actual_sha256) =>
+              raise ExternalBlobReadError::ContentMismatch(
+                descriptor~,
+                actual_sha256~,
+                actual_byte_length=bytes.length(),
+              )
+          }
         None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
       }
     }
@@ -576,8 +628,7 @@ async fn ERStorage::offload_external_blob_fields(
               }
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
-                let store = self.ensure_blob_store(@kernel.Cap::mint())
-                let desc = store.put(raw)
+                let desc = self.put_external_blob(@kernel.Cap::mint(), raw)
                 let desc_str = desc.to_json_string()
                 if is_bytes_col {
                   out.set(
@@ -599,8 +650,7 @@ async fn ERStorage::offload_external_blob_fields(
             if already_desc {
               out.set(k, v)
             } else if b.length() > max_inline_bytes {
-              let store = self.ensure_blob_store(@kernel.Cap::mint())
-              let desc = store.put(b)
+              let desc = self.put_external_blob(@kernel.Cap::mint(), b)
               let desc_str = desc.to_json_string()
               if is_bytes_col {
                 out.set(

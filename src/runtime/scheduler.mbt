@@ -1619,7 +1619,7 @@ async fn tell_async_scheduled(
         handle.id(),
         handle.target(),
         host_id,
-        detached_json(payload),
+        @text.copied_json(payload),
       )
     })
   }
@@ -1768,6 +1768,31 @@ fn any_async_hook_skips_setup(
 }
 
 ///|
+/// Tells the computation of `property` of those of `rows` that have a value, if
+/// it has to know of them before it gives any.
+async fn take_in_rows_with_value(
+  handle : &ComputationHandle,
+  ctx : ComputationContext,
+  property : String,
+  rows : Array[@storage.Record],
+) -> Unit raise RuntimeError {
+  guard handle.kind() == ComputationKind::EventBased &&
+    handle.applies_creations_first() else {
+    return
+  }
+  let with_value = rows.filter(row => {
+    !(row.get(property) is (None | Some(Null)))
+  })
+  for part in with_value.chunks(rows_taken_in_at_once) {
+    handle.take_in_rows(ctx, part.to_owned())
+  }
+}
+
+///|
+/// Below the number of parameters a statement can have in either database.
+let rows_taken_in_at_once = 500
+
+///|
 /// Initializes all registered computations in Kahn topological order inside `tx`
 /// during `Controller::setup`, honoring `AsyncTaskLifecycleHook::should_skip_setup_init`.
 async fn Scheduler::initialize_all_with_async_hooks(
@@ -1822,6 +1847,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
             err => raise RuntimeError::Storage(err)
           }
         }
+        take_in_rows_with_value(handle, handle_ctx, property, rows)
         for row in rows {
           match row.id() {
             Some(rid) =>
@@ -2158,28 +2184,35 @@ async fn Scheduler::propagate_with_async_hooks(
       }
 
       // Phase A: Initialize derived properties on newly created host records.
-      match target {
-        ComputationTarget::Property(entity~, ..) =>
-          match created_by_entity.get(entity) {
-            Some(new_ids) =>
-              for rid in new_ids {
-                if init_single_host_for_rank(rank, rid) {
-                  full_recomputed_hosts.set(rid, true)
+      let initialize_created = async fn() raise RuntimeError {
+        match target {
+          ComputationTarget::Property(entity~, ..) =>
+            match created_by_entity.get(entity) {
+              Some(new_ids) =>
+                for rid in new_ids {
+                  if init_single_host_for_rank(rank, rid) {
+                    full_recomputed_hosts.set(rid, true)
+                  }
                 }
-              }
-            None => ()
-          }
-        ComputationTarget::Properties(record~, ..) =>
-          match created_by_entity.get(record) {
-            Some(new_ids) =>
-              for rid in new_ids {
-                if init_single_host_for_rank(rank, rid) {
-                  full_recomputed_hosts.set(rid, true)
+              None => ()
+            }
+          ComputationTarget::Properties(record~, ..) =>
+            match created_by_entity.get(record) {
+              Some(new_ids) =>
+                for rid in new_ids {
+                  if init_single_host_for_rank(rank, rid) {
+                    full_recomputed_hosts.set(rid, true)
+                  }
                 }
-              }
-            None => ()
-          }
-        _ => ()
+              None => ()
+            }
+          _ => ()
+        }
+      }
+      let creations_first = handle.kind() == ComputationKind::EventBased &&
+        handle.applies_creations_first()
+      if !creations_first {
+        initialize_created()
       }
 
       let current_target_entity : String? = match target {
@@ -2234,9 +2267,22 @@ async fn Scheduler::propagate_with_async_hooks(
                   prev_rank < rank
                   prev_rank = prev_rank + 1 {
                 let prev_node = self.source_map.topo_order[prev_rank]
-                let matches_prev_host = match self.handles[prev_node].target() {
-                  ComputationTarget::Property(entity~, ..) =>
+                let prev_handle = self.handles[prev_node]
+                let matches_prev_host = match prev_handle.target() {
+                  ComputationTarget::Property(entity~, property~) => {
+                    // The event of this row does not go back to it.
+                    if entity == ac_ev.record_name && ac_ev.record is Some(row) {
+                      take_in_rows_with_value(
+                        prev_handle,
+                        ctx.with_owner_scope(
+                          Some(ComputationOwner::of_handle(prev_handle)),
+                        ),
+                        property,
+                        [row],
+                      )
+                    }
                     entity == ac_ev.record_name
+                  }
                   ComputationTarget::Properties(record~, ..) =>
                     record == ac_ev.record_name
                   _ => false
@@ -2425,6 +2471,9 @@ async fn Scheduler::propagate_with_async_hooks(
         for em in emitted {
           propagate_own_event(em)
         }
+      }
+      if creations_first {
+        initialize_created()
       }
     }
   }

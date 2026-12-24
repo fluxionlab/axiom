@@ -417,25 +417,11 @@ fn detached_events(
 }
 
 ///|
-/// A copy of `json` that shares no object and no array with it, at any depth.
-fn detached_json(json : Json) -> Json {
-  match json {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each(fn(key, value) { copied.set(key, detached_json(value)) })
-      Json::object(copied)
-    }
-    Array(items) => Json::array(items.map(detached_json))
-    _ => json
-  }
-}
-
-///|
-/// `detached_json` of every value.
+/// A copy of `fields` that shares no object and no array with it, at any depth.
 fn detached_fields(fields : Map[String, Json]) -> Map[String, Json] {
   let copied : Map[String, Json] = Map([])
   for key, value in fields {
-    copied.set(key, detached_json(value))
+    copied.set(key, @text.copied_json(value))
   }
   copied
 }
@@ -447,7 +433,7 @@ fn detached_fields(fields : Map[String, Json]) -> Map[String, Json] {
 fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
   match self {
     RecordPatch(patch) => RecordPatch(patch.copy())
-    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+    AsyncScheduled(payload) => AsyncScheduled(@text.copied_json(payload))
     Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
   }
 }
@@ -457,7 +443,7 @@ fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
 /// `ComputationOutput::settled`.
 fn IncrementalPlan::settled(self : IncrementalPlan) -> IncrementalPlan {
   match self {
-    Async(payload) => Async(detached_json(payload))
+    Async(payload) => Async(@text.copied_json(payload))
     // The source names of an `Incremental` are not read.
     Incremental(_, _) | FullRecompute(_) | Skip(_) => self
   }
@@ -1775,6 +1761,15 @@ pub(open) trait ComputationHandle {
     Array[@storage.RecordMutationEvent],
     Map[String, Bool],
   ) -> Bool raise RuntimeError = _
+  /// Whether the events that created rows are applied before the rows created
+  /// without a value are given one, and not after. For an event-based computation
+  /// that gives values the writers of other rows may have given already.
+  /// `take_in_rows` is then called with the rows no such event tells of.
+  fn applies_creations_first(Self) -> Bool = _
+  /// Tells the computation of rows of its target that have a value already.
+  /// `Controller::setup` and a migration do, of all such rows, in parts, before
+  /// the first row without a value is given one.
+  async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1807,6 +1802,16 @@ impl ComputationHandle with fn compute_batch_incremental(
   _skip_hosts,
 ) {
   false
+}
+
+///|
+impl ComputationHandle with fn applies_creations_first(_self) {
+  false
+}
+
+///|
+impl ComputationHandle with fn take_in_rows(_self, _ctx, _rows) {
+  ()
 }
 
 ///|
@@ -2154,6 +2159,18 @@ impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
 ///|
 impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
   self.inner.event_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn applies_creations_first(self) {
+  self.inner.applies_creations_first()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn take_in_rows(self, ctx, rows) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.take_in_rows(lent, rows)
+  })
 }
 
 ///|

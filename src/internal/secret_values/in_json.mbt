@@ -129,7 +129,8 @@ pub fn SecretValues::redact_fields(
 
 ///|
 /// `redact_json` for JSON that is given as its text, which stays JSON; it is the same text where
-/// there is nothing to take out. Of a text that is not JSON the secrets are taken out.
+/// there is nothing to take out. Of a text that is not JSON the secrets are taken out; of one that
+/// is too deep to be searched for `names` nothing is told but that.
 pub fn SecretValues::redact_json_text(
   self : SecretValues,
   text : String,
@@ -141,7 +142,10 @@ pub fn SecretValues::redact_json_text(
   guard text.trim_start() is ['{' | '[' | '"', ..] else {
     return self.redact(text)
   }
-  let value = @text.parse_json(text) catch { _ => return self.redact(text) }
+  let value = @text.parse_json(text) catch {
+    TooDeep if !names.is_empty() => return @text.UNSEARCHED_JSON
+    _ => return self.redact(text)
+  }
   let cleaning = self.cleaning(names)
   let clean = cleaning.of(value)
   cleaning.run()
