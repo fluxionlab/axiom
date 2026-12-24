@@ -359,31 +359,112 @@ async test "a secret behind a relation is read in an event under no name of the 
 }
 
 ///|
-/// Two names of a table may not each have a relation of the same property, so what is sent there is
-/// of one relation.
-test "two relations with one property in a table do not compile" {
-  let relation = (name : String, source : String, target : String) => {
-    @core.Relation::new(
-      name=Some(name),
-      source~,
-      source_property="kept_in",
-      target~,
-      target_property="keeps",
-      cardinality=ManyToOne,
-    )
-  }
-  for ends in [("Vault", "XY"), ("XY", "Vault")] {
-    let told = try
-      snt_schema(relations=[
-        relation("A", "OpenCard", ends.0),
-        relation("B", "OtherCard", ends.1),
-      ])
-    catch {
-      @core.SchemaError::ConflictingDeclaration(detail~, ..) => detail
-      err => raise err
-    } noraise {
-      _ => "compiles"
+fn snt_relation(
+  name : String,
+  source : (String, String),
+  target : (String, String),
+) -> @core.Relation {
+  @core.Relation::new(
+    name=Some(name),
+    source=source.0,
+    source_property=source.1,
+    target=target.0,
+    target_property=target.1,
+    cardinality=ManyToOne,
+    properties=[
+      @core.Property::string("key", nullable=true, sensitivity=Secret),
+    ],
+  )
+}
+
+///|
+/// Names of one table may not each have a relation of the same property, so what is sent there is of
+/// one relation. The first four names are of one table, the others of another.
+test "no two relations of a table with one property compile" {
+  let wrong : Array[String] = []
+  for i, one in snt_names {
+    for j, other in snt_names {
+      let same_table = (i < 4) == (j < 4)
+      for
+        given in [
+          (
+            "two relations",
+            [
+              snt_relation("A", (one, "kept_in"), ("Vault", "a")),
+              snt_relation("B", (other, "kept_in"), ("Vault", "b")),
+            ],
+            same_table,
+          ),
+          (
+            "the end of one and the source of another",
+            [
+              snt_relation("A", ("Vault", "a"), (one, "kept_in")),
+              snt_relation("B", (other, "kept_in"), ("Vault", "b")),
+            ],
+            same_table,
+          ),
+          // Of one name twice the relation is symmetric, and that is one end.
+          (
+            "both ends of one",
+            [snt_relation("A", (one, "kept_in"), (other, "kept_in"))],
+            same_table,
+          ),
+        ] {
+        let (what, relations, refused) = given
+        let told = try snt_schema(relations~) catch {
+          @core.SchemaError::ConflictingDeclaration(detail~, ..) =>
+            detail.contains("their rows are in one table")
+          @core.SchemaError::DuplicateName(..)
+          | @core.SchemaError::InvalidCardinality(..) => i == j
+          err => raise err
+        } noraise {
+          _ => false
+        }
+        if told != refused {
+          wrong.push("\{what}, \{one} and \{other}: refused \{told}")
+        }
+      }
     }
-    assert_true(told.contains("their rows are in one table"))
   }
+  assert_eq(wrong, [])
+}
+
+///|
+/// The columns of the relation that leads to a record stand under `link` too. Where a relation of the
+/// table is called so, under whichever name, it is what is there.
+async test "a relation called link hides the secrets behind it under every name of the table" {
+  let told : Array[String] = []
+  for name in snt_names {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let app = SrpApp::new(
+      db,
+      schema=snt_schema(relations=[
+        snt_relation("Kept", ("Vault", "keeps"), ("Card", "kept_in")),
+        snt_relation("Linked", (name, "link"), ("Vault", "linked")),
+      ]),
+    )
+    let found = snt_found(app.ctrl, "Card", "link")
+    let sent = if found {
+      "{\"pin\":\"<1>\",\"open\":\"<2>\"}"
+    } else {
+      "{\"key\":\"<1>\",\"open\":\"<2>\"}"
+    }
+    let _ = app.ctrl.dispatch_event_source(
+      "Send",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          (
+            "Vault",
+            rcl_text(
+              "{\"keeps\":{\"link\":\{sent},\"&\":{\"key\":\"<3>\",\"open\":\"<4>\"}}}",
+            ),
+          ),
+        ]),
+      ),
+    )
+    told.push("\{name}: \{found} \{snt_told(app.handed[0].1).join(", ")}")
+    db.close()
+  }
+  let wanted = snt_names.mapi((i, name) => "\{name}: \{i < 4} 2, 4")
+  assert_eq(told, wanted)
 }

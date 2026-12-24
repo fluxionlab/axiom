@@ -10,7 +10,7 @@ status: closed
 fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
 ```
 
-登记表里的编号是 OOS-35 与 OOS-104（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
+登记表里的编号是 OOS-35 与 OOS-104（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。它同时关闭 OOS-147：两条同名的关系编译不过之后，载荷里的机密不必再猜是哪一条。视图的、合并实体的、嵌套的十二个名字两两配对，见 `src/secrets_under_every_name_of_a_table_test.mbt` 的 `no two relations of a table with one property compile`。
 
 ## Escaped defect
 
