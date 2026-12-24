@@ -873,6 +873,7 @@ async fn run_batched_short_tx_phase2(
               meta.handle_by_id.get(owner.id),
               approved_diff,
               writes.events,
+              after_batch=() => steps.note_events(Some(comp_manifest), writes),
               stats=Some(stats_tracker),
               batch_size~,
             )
@@ -972,6 +973,9 @@ async fn run_batched_short_tx_phase2(
                           remap_events,
                           align_output=!item.rebuild_output,
                           batch_size~,
+                          after_batch=() => {
+                            steps.note_events(Some(comp_manifest), writes)
+                          },
                         )
                       }
                       Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) => {
@@ -985,6 +989,9 @@ async fn run_batched_short_tx_phase2(
                           remap_events,
                           align_output=!item.rebuild_output,
                           batch_size~,
+                          after_batch=() => {
+                            steps.note_events(Some(comp_manifest), writes)
+                          },
                         )
                       }
                       _ => ()

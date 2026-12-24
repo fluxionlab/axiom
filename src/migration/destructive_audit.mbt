@@ -511,20 +511,12 @@ async fn simulate_cascade_deletion_scope_inner(
           schema_plan,
           dropped_tables=effective_dropped,
         )
-        let initial_events : Array[@storage.RecordMutationEvent] = []
         backfill_new_fact_property_defaults_in_tx(
           controller,
           tx,
           schema_plan.fact_property_backfills,
           handlers,
-          initial_events,
         )
-        let filtered_events = recompute_filtered_memberships_in_tx(
-          controller, tx, previous_manifest, next_manifest,
-        )
-        for fe in filtered_events {
-          initial_events.push(fe)
-        }
         let _ = run_migration_recomputations_in_tx(
           controller,
           tx,
@@ -534,7 +526,6 @@ async fn simulate_cascade_deletion_scope_inner(
           sim_diff,
           rebuild_plan,
           handlers,
-          initial_events,
           audit=Some(audit),
         )
       } catch {

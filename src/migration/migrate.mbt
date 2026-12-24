@@ -893,28 +893,14 @@ async fn MigrationEngine::migrate_with_lock(
           )
 
           // 2. Backfill declared default values on newly added fact properties
-          let initial_events : Array[@storage.RecordMutationEvent] = []
           backfill_new_fact_property_defaults_in_tx(
             controller,
             tx,
             validated.schema_plan.fact_property_backfills,
             options.handlers,
-            initial_events,
             stats=Some(stats_tracker),
             batch_size=effective_batch_size,
           )
-
-          // 3. Compute FilteredEntity / FilteredRelation membership enter/leave events
-          let filtered_events = recompute_filtered_memberships_in_tx(
-            controller,
-            tx,
-            previous_manifest,
-            next_manifest,
-            batch_size=effective_batch_size,
-          )
-          for fe in filtered_events {
-            initial_events.push(fe)
-          }
 
           // 4. Re-verify computation-takeover live counts inside transaction
           assert_computation_takeover_in_tx(
@@ -943,7 +929,6 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff,
             validated.rebuild_plan,
             options.handlers,
-            initial_events,
             audit=Some(enforce_audit),
             stats=Some(stats_tracker),
             batch_size=effective_batch_size,

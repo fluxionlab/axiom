@@ -540,7 +540,6 @@ pub using @migration {
   type OutboxManifest,
   type PolicyBindingManifest,
   type PropertyManifest,
-  type RecomputeExecutionOutcome,
   type RelationManifest,
   type ScheduledTriggerManifest,
   type SchemaSupersetViolation,

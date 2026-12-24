@@ -32,7 +32,12 @@ let recompute_plan_op_prefix : String = "recompute:plan:"
 ///|
 /// The writes of a step, as far as its body says them.
 priv struct StepWrites {
+  /// Since `RunSteps::note_events` last took them.
   events : Array[@storage.RecordMutationEvent]
+  /// The keys for the log that the events before came to.
+  keys : Map[String, Bool]
+  /// How many of those events were of global values.
+  mut globals : Int32
   /// The record and the property of a column that one statement has written for
   /// all rows, which gives no events.
   whole_columns : Array[(String, String)]
@@ -137,6 +142,8 @@ async fn[T] RunSteps::step(
   self.own.step("schema-applied", async fn(tx, run) {
     let writes : StepWrites = {
       events: [],
+      keys: Map([]),
+      globals: 0,
       whole_columns: [],
       had_counters: false,
     }
@@ -152,47 +159,67 @@ async fn[T] RunSteps::step(
 }
 
 ///|
+fn StepWrites::changed(self : StepWrites, what : String) -> Unit {
+  self.keys[@unfinished_run.changed_op_prefix + what] = true
+}
+
+///|
+fn RunSteps::note_column(
+  self : RunSteps,
+  by : ComputationManifest?,
+  writes : StepWrites,
+  record : String,
+  property : String,
+) -> Unit {
+  match self.column_of(record, property) {
+    Some((table, column)) if !self.previous_has_column(table, column) =>
+      writes.keys[filled_column_op_prefix +
+      @text.json_text(Json::array([Json::string(table), Json::string(column)]))] = true
+    _ =>
+      match by {
+        Some(c) => writes.changed("what the computation '\{c.id}' has written")
+        None => writes.changed("the values of '\{record}.\{property}'")
+      }
+  }
+}
+
+///|
+/// Takes the events out of `writes` and notes what they have changed. A step that
+/// goes through a whole table does it after each batch of rows.
+fn RunSteps::note_events(
+  self : RunSteps,
+  by : ComputationManifest?,
+  writes : StepWrites,
+) -> Unit {
+  for event in writes.events {
+    if event.record_name == @storage.real_dictionary_table_name {
+      writes.globals += 1
+      if self.previous.dictionaries.iter().any(d => d.name == event.record_id) {
+        writes.changed("the global value '\{event.record_id}'")
+      } else {
+        writes.keys[filled_global_op_prefix + event.record_id] = true
+      }
+    } else if event.kind is Update {
+      for property in event.changed_keys {
+        self.note_column(by, writes, event.record_name, property)
+      }
+    } else {
+      writes.changed("the rows of '\{event.record_name}'")
+    }
+  }
+  writes.events.clear()
+}
+
+///|
 fn RunSteps::op_keys_of(
   self : RunSteps,
   by : ComputationManifest?,
   written : Map[String, Int32],
   writes : StepWrites,
 ) -> Array[String] {
-  let keys : Map[String, Bool] = Map([])
-  let changed = (what : String) => {
-    keys[@unfinished_run.changed_op_prefix + what] = true
-  }
-  let column = (record : String, property : String) => {
-    match self.column_of(record, property) {
-      Some((table, column)) if !self.previous_has_column(table, column) =>
-        keys[filled_column_op_prefix +
-        @text.json_text(
-          Json::array([Json::string(table), Json::string(column)]),
-        )] = true
-      _ =>
-        match by {
-          Some(c) => changed("what the computation '\{c.id}' has written")
-          None => changed("the values of '\{record}.\{property}'")
-        }
-    }
-  }
-  let mut globals = 0
-  for event in writes.events {
-    if event.record_name == @storage.real_dictionary_table_name {
-      globals = globals + 1
-      if self.previous.dictionaries.iter().any(d => d.name == event.record_id) {
-        changed("the global value '\{event.record_id}'")
-      } else {
-        keys[filled_global_op_prefix + event.record_id] = true
-      }
-    } else if event.kind is Update {
-      for property in event.changed_keys {
-        column(event.record_name, property)
-      }
-    } else {
-      changed("the rows of '\{event.record_name}'")
-    }
-  }
+  self.note_events(by, writes)
+  let keys = writes.keys
+  let changed = (what : String) => writes.changed(what)
   let declared = self.storage.table_map(@kernel.Cap::mint())
   for table, count in written {
     if table == migration_run_state_table_name ||
@@ -200,7 +227,7 @@ fn RunSteps::op_keys_of(
       continue
     }
     let is_state = table == @storage.real_dictionary_table_name
-    if is_state && count <= globals {
+    if is_state && count <= writes.globals {
       continue
     }
     if is_state && by is Some(c) && self.next_sequence_of(c) is Some(name) {
@@ -239,7 +266,7 @@ fn RunSteps::op_keys_of(
       )
     } else {
       for pair in writes.whole_columns {
-        column(pair.0, pair.1)
+        self.note_column(by, writes, pair.0, pair.1)
       }
     }
   }

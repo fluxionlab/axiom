@@ -80,7 +80,7 @@ fn resolve_remapped_sm_output_value(
 /// - When `align_output == true` (`StateOnly`), aligns property/global output values for
 ///   remapped entries (plain state names directly, or via `handlers.state_values` when
 ///   `compute_value_name` is declared) and emits real storage events into `emitted_out`
-///   for routing through the single audited sink `finalize_item_events`;
+///   for `after_batch`, which takes them out;
 /// - When `align_output == false` (`Changed` / `rebuild_output == true`), migrates ONLY
 ///   persisted `StateMachine` state and leaves output writing & hard deletion exclusively
 ///   to the subsequent rebuild channel (`EventRebuildHandler`).
@@ -94,6 +94,7 @@ async fn apply_state_graph_mapping_in_tx(
   emitted_out : Array[@storage.RecordMutationEvent],
   align_output~ : Bool = true,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
+  after_batch~ : () -> Unit,
 ) -> Int32 raise MigrationError {
   let storage = controller.storage(@kernel.Cap::mint())
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
@@ -173,6 +174,7 @@ async fn apply_state_graph_mapping_in_tx(
             _ => ()
           }
         }
+        after_batch()
         if rows.length() < batch_size {
           break
         }
@@ -394,6 +396,7 @@ async fn apply_rsm_state_graph_mapping_in_tx(
   emitted_out : Array[@storage.RecordMutationEvent],
   align_output~ : Bool = true,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
+  after_batch~ : () -> Unit,
 ) -> Int32 raise MigrationError {
   let host_record = match resolve_rsm_host_record(owner.target) {
     Some(h) => h
@@ -468,6 +471,7 @@ async fn apply_rsm_state_graph_mapping_in_tx(
         _ => ()
       }
     }
+    after_batch()
     if rows.length() < batch_size {
       break
     }
