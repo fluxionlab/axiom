@@ -7,7 +7,7 @@ mechanism: value-codec
 module: core, storage, runtime, async_computations, migration
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 35a84bc0
+fix-commit: b68cc060
 ```
 
 检查半个代理项的修复时登记的 OOS-83。
@@ -37,7 +37,7 @@ fix-commit: 35a84bc0
 
 ## 修复
 
-在 `07a101c6`；`2d518884` 补上没有声明类型的文本；复查之后，`cffb0485` 按来源分开两个上限，`35a84bc0` 让报错写明是哪一行。
+在 `07a101c6`；`2d518884` 补上没有声明类型的文本；复查之后，`cffb0485` 按来源分开两个上限，`35a84bc0` 让报错写明是哪一行，`b68cc060` 改正它在按键投影里可能写错来源的地方。
 
 **规定上限。** 交进来的 JSON，数组与对象最多套 256 层；`parse_json` 最多读 520 层。两个数的理由：框架把收下的值放进自己的对象里再存，读的时候要多几层余地，只有一个数就会收下了却读不回来。520 层最多用掉量出的最小栈（1181 层）的不到一半，256 层不到四分之一；SQLite 自己的 JSON 函数上限是 1000。
 
@@ -56,7 +56,7 @@ fix-commit: 35a84bc0
 | `after_dispatch` 与提交之后的处理器交回的；`rerun_post_commit` 的上下文 | `ActionFailed`，提交之后的记成这个处理器失败；`PostCommitRerun(InvalidInput)` |
 | `MigrationManifest::from_json`；要存的清单（条件可以任意套） | `InstallFailed(phase="manifest")`，按 520 层；第一稿报 `ManifestCorrupted`，而清单没有坏 |
 
-**旧库里已有的。** 没有上限的时候写下的 JSON，超过 256 层的，有计算把它抄到别的行时，抄的那次写被拒绝：`setup()` 起不来，重建这些行的迁移停下，改那一行的别的列也不成。这是有意的：再抄一份就又多一份读不动的。但第一稿的报错只有列名，找不到是哪一行。现在写明实体与行 id；由别的行产出的，新行还没有写成、查不到，再写明是哪个实体的哪一行产出的。升级说明给出两种库的查找语句，测试直接跑这两句。
+**旧库里已有的。** 没有上限的时候写下的 JSON，超过 256 层的，有计算把它抄到别的行时，抄的那次写被拒绝：`setup()` 起不来，重建这些行的迁移停下，改那一行的别的列也不成。这是有意的：再抄一份就又多一份读不动的。但第一稿的报错只有列名，找不到是哪一行。现在写明实体与行 id；由别的行产出的，新行还没有写成、查不到，再写明是哪个实体的哪一行产出的；几个来源共用一个键时，写的是胜出的那一个，不一定是这次写的那一个。升级说明给出两种库的查找语句，测试直接跑这两句。
 
 **说明不拒绝。** 拒绝的 `params`、外部过程的 `Failed`：拒绝它们，应用就不知道发生了什么。超过的部分换成一句文字，其余照带。
 
@@ -100,7 +100,15 @@ fix-commit: 35a84bc0
 | `too deep: a handler that answers…` | red：收下了，没有算失败 | green |
 | `too deep: JSON in a schema…` | js red：`RangeError`；native 进程退出（SIGSEGV），没有计数 | green |
 
-除最后一条，修复前都停在第一个断言，也就是刚过上限的被收下了；会让进程退出的层数走不到。那些层数由上面的测量给出。
+复查之后加的三条，修复前各是它补的那个提交之前。前一条的 `8efb21c1` 上另加了 `RuntimeError::SequenceExhausted` 的声明，不然同一个包里别的测试编译不过，得到的是编译失败，不算数。
+
+| 测试 | 修复前 | 修复后，两个目标 |
+|---|---|---|
+| `too deep: a value that was taken goes…` | `8efb21c1`，red：缺 `process 256`，外部过程的命令没有送到 | green |
+| `too deep: JSON that is there from before…` | `2b9c2567`，red：错误只有列名 | green |
+| `too deep: a migration that makes rows of it again…`（`src/migration`） | `2b9c2567`，red：错误只有列名 | green |
+
+第一张表除最后一条，修复前都停在第一个断言，也就是刚过上限的被收下了；会让进程退出的层数走不到。那些层数由上面的测量给出。
 
 **没有管到的**
 

@@ -48,7 +48,7 @@ fix-commit: 2b9c2567
 
 **red-first 证明**
 
-命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "sequence:*"`，修复前 `cb308808`，修复后是本分支改完的代码；native 与 js 结果相同。
+命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "sequence:*"`，修复前 `cb308808`，修复后是本分支改完的代码；native 与 js 结果相同。最后三条与下一张表补的是 `setup()` 与迁移，修复前是 `cffb0485`，另加 `RuntimeError::SequenceExhausted` 的声明，不然新测试编译不过。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|
@@ -57,8 +57,19 @@ fix-commit: 2b9c2567
 | `sequence: a given number that no counter can pass…` | red | green |
 | `sequence: numbers that are given while…`（PostgreSQL） | red：之后给出的 9 小于已有的 1000 | green |
 | `sequence: a row with a number of its own needs no scope` | green | green；修复的第一稿（`71d66c87`）上是 red，由 `31a05117` 改正 |
+| `sequence: one that has no number left…` | red：是另一种错误 | green |
+| `sequence: the number a row is made for by a count…` | red：违反唯一约束 | green |
+| `sequence: a counter that is behind catches up…` | red：`[1, 3, 50] != [1, 50, 51]` | green |
 
+`numbers of rows there: *`，在 `src/migration`，十二条：
 
+| 测试 | 修复前 | 修复后 |
+|---|---|---|
+| `setup, rows…`、`setup, links…` | red | green |
+| `setup, facts` | green | green；应用写的事实在序列来之前没有别的路带号，留着作对照 |
+| `a migration, …` 三条、`a migration in batches of two, …` 三条 | red：没有号的行仍空着，或 `ScopedSequenceNoSeed … no longer empty`，或 `must resolve to a finite number` | green |
+| `a migration that stops and goes on, …` 两条 | red：`InvalidApprovedDiff` | green |
+| `the last number there is` | red：是另一种错误 | green |
 
 **类别普查**
 
