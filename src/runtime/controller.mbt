@@ -2403,7 +2403,7 @@ pub async fn Controller::setup_on(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
-  self.require_handlers(@kernel.Cap::mint())
+  self.require_handlers()
   self.require_keepers()
   if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
@@ -4586,7 +4586,7 @@ async fn Controller::dispatch_claimed(
       interaction,
       ctx,
     )
-    self.require_handlers(@kernel.Cap::mint())
+    self.require_handlers()
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -4944,7 +4944,7 @@ async fn Controller::dispatch_event_source_claimed(
       })
     }
 
-    self.require_handlers(@kernel.Cap::mint())
+    self.require_handlers()
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 

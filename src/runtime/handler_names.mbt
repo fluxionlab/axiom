@@ -188,27 +188,41 @@ fn Controller::missing_handlers(self : Controller) -> Array[MissingHandler] {
 }
 
 ///|
-/// Raises `HandlersMissing` with everything the schema leaves to the application that is not
-/// there: handlers (`missing_handlers`), and the factories and callbacks of computations.
-///
-/// It runs before anything is written: in `setup`, in a migration, and before the first write of
-/// a controller that was not set up. What else is wrong with the computations is left to who comes to them.
-pub fn Controller::require_handlers(
+/// The factories and callbacks of computations that the schema leaves to the application and that
+/// are not there. What else is wrong with the computations is left to who comes to them.
+fn Controller::missing_computations(self : Controller) -> Array[MissingHandler] {
+  let _ = self.ensure_scheduler() catch {
+    RuntimeError::HandlersMissing(missing) => return missing
+    _ => return []
+  }
+  []
+}
+
+///|
+/// Raises `HandlersMissing` with the factories and callbacks of computations that are not there.
+/// A migration asks before it writes anything. It computes, but nothing is dispatched in it, so it
+/// does without the other handlers.
+pub fn Controller::require_computations(
   self : Controller,
   _cap : @kernel.Cap,
 ) -> Unit raise RuntimeError {
+  let missing = self.missing_computations()
+  if !missing.is_empty() {
+    raise RuntimeError::HandlersMissing(missing)
+  }
+}
+
+///|
+/// Raises `HandlersMissing` with everything the schema leaves to the application that is not
+/// there: handlers (`missing_handlers`), and the factories and callbacks of computations.
+///
+/// It runs before anything is written: in `setup`, and before the first write of a controller
+/// that was not set up.
+fn Controller::require_handlers(self : Controller) -> Unit raise RuntimeError {
   if self.handlers_complete {
     return
   }
-  let missing = self.missing_handlers()
-  let _ = self.ensure_scheduler() catch {
-    RuntimeError::HandlersMissing(of_computations) => {
-      missing.append(of_computations)
-      raise RuntimeError::HandlersMissing(missing)
-    }
-    _ if missing.is_empty() => return
-    _ => raise RuntimeError::HandlersMissing(missing)
-  }
+  let missing = [..self.missing_handlers(), ..self.missing_computations()]
   if !missing.is_empty() {
     raise RuntimeError::HandlersMissing(missing)
   }
