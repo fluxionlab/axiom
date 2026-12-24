@@ -7,12 +7,12 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: 6dca5557
+fix-commit: fa8be289
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-157。跟踪去向是该登记表，不另开 issue。
 
-修复是 `b773119a`；`6dca5557` 改了拒绝的先后，挡住的改动先报。
+修复是 `b773119a`；`6dca5557` 改了拒绝的先后，挡住的改动先报；`6f9bc526` 不再把同一个库里别的模型的连接当作自己的；`fa8be289` 使普通关系改成合并关系在 PostgreSQL 上也按「表里的行换了一种」挡住，以前先报了那张表自己的唯一索引，说它不是框架建的（同样是拒绝，什么也没有改）。
 
 ## Escaped defect
 
