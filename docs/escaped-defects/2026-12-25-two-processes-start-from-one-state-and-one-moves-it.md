@@ -23,7 +23,7 @@ fix-commit: 2a885ddd
   1. 两个从同一条具体记录的同一列、同一个状态开始（状态也可以写在 `trigger_match` 里）；
   2. 一个的 `on_started` 或 `on_completed`，从字面上看把这一列改成空，或改成另一个的开始状态与它自己 `on_started` 的状态之外的值，写在 `If` 的分支里的也算；
   3. 从声明上看得出，两个的开始条件（`trigger_match` 与视图的条件）能同时成立：`src/core/conditions_together.mbt` 在宿主自己的列上找一组值，让两个的条件都确实成立；找不到、或有看不透的部分，就放行。
-- 管不到：失败、过期、取消时才改状态的，与条件里有看不透的部分的（经关系的、文字比大小、两列相比、列由宿主的 `CheckConstraint` 管着），放行；真有一行让两个都开始、先办的又改了状态的，后办的一个不会被调用。改成什么由处理函数的回答决定的（`OutcomePath` 等），从声明上看不出，照旧通过，运行时仍会作废另一个；动作自己改这一列的，是应用的意思。`trigger_interaction_names` 不同不算分开，因为进入状态就触发，不看是哪个交互。
+- 管不到：失败、过期、取消时才改状态的，与条件里有看不透的部分的（经关系的、文字比大小、两列相比、列由声明写或由宿主的 `CheckConstraint` 管着），放行；真有一行让两个都开始、先办的又改了状态的，后办的一个不会被调用，两条发件箱都算办完，不报错（OOS-153）。改成什么由处理函数的回答决定的（`OutcomePath` 等），从声明上看不出，照旧通过，运行时仍会作废另一个；动作自己改这一列的，是应用的意思。`trigger_interaction_names` 不同不算分开，因为进入状态就触发，不看是哪个交互。
 - 最近的现有测试：`src/core/external_process_coownership_and_settle_match_test.mbt`，它查状态列能与哪些声明共用，没有问两个过程从同一个状态开始会怎样。
 - 逃逸证明：没有单独跑。现有的测试、示例与 README 里没有同宿主、同列、同状态的两个过程（逐个查过），所以没有测试会因它失败。
 - 逃逸类别与子类：B1 缺维度。
@@ -52,5 +52,10 @@ fix-commit: 2a885ddd
   1. 改法（`3cbe1f2e`）：都经过 `terms`；岔口记在一张表里，不靠调用。看多少有一个总数，超过的当作看不出，放行。
   2. 覆盖：core 测试文件的 `processes of one state with long conditions are looked at to the end`，两万项的 `And`、五千项的 `Or`，从左连与从右连，写在过程上与写在视图上；`src/handler_names_test.mbt` 的 `handler names: every condition of a long list is asked for its handler`。
   3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core 946d949b 'processes of one state with long*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。处理器名字那一条在 js 上使测试进程退出，脚本读不到条数、不给判词；native 上修复前就是绿的。
+- 检查时又查出一处误拒（合入之前改正，`7f9fe5db`）：条件写在声明自己写的列上。三个过程从同一个状态开始，两个各写一个结果列，第三个等两个结果都不为空、办成时才改状态：这个检查加上之前三个都办得成，与先后无关，加上之后却被拒绝。两个的条件写在计算出来的列上、实际不会同时成立的，也一样（个数大于零与「一条也没有」、两个个数、个数不会小于零、状态机只有两个状态）。
+  1. 根因：找一组值的时候，把声明写的列当成可以取任意值，不管它与别的列、与过程的先后有什么关系。
+  2. 改法：`Schema::is_derived_field` 说由声明写的列（计算、外部过程的五种结果与次数列、触发器的补丁，经视图与合并实体的也算），与 `CheckConstraint` 说到的列一样，当作看不透，放行；状态那一列除外。
+  3. 覆盖：core 测试文件的 `processes of one state with conditions on what declarations write are accepted`，里面有仍要拒绝的对照；`src/two_processes_of_one_state_test.mbt` 的 `one waits for the results of the others and ends it`（两种先后）与 `computed columns keep them apart`（四种），两库，该调用的处理函数都被调用。
+  4. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core c669d926 'processes of one state with conditions*'` → @@RED@@
 - 最小 schema 复现（下游报告时必填）：不适用（合入时查出）。
 - 依赖缺陷（仅 C2）：不适用。
