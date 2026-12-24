@@ -1,0 +1,21 @@
+######## the proposed lines: max
+  baseline made
+  start: Some(Exact)
+######## the proposed lines: seq
+  baseline made
+  start: Some(Exact)
+######## the proposed lines: cnt
+  baseline made
+  start: Some(Exact)
+######## the proposed lines: +col
+  !! SchemaSuperset(   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingColumn,       table_name: Some("Item"),       column_name: Some("note"),       logical_path: Some("Item.note"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: None,       actual_type: None,   
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+######## the proposed lines: +entity
+  baseline made
+  start: Some(Exact)
+######## the proposed lines: +type
+  !! SchemaSuperset(   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: IncompatibleColumnType,       table_name: Some("Item"),       column_name: Some("amount"),       logical_path: Some("Item.amount"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: Some("TEXT"),       
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+######## the proposed lines: all2
+  baseline made
+  start: Some(Exact)

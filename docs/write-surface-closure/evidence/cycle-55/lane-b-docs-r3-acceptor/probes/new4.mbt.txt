@@ -1,0 +1,25 @@
+///|
+/// The very lines the list of corrections proposes for section 1.5.
+async fn proposed(schema : @axiom.Schema, db : &@axiom.DatabaseDriver, controller : @axiom.Controller) -> Unit {
+  // 建旧库里缺的索引与计时器表，已有的不动
+  @storage.ERStorage::new(schema, db.dialect()).setup(db)
+  for sql in @axiom.compile_scheduled_trigger_ddl(
+    @storage.SchemaDialect::from_dialect(db.dialect()),
+  ) {
+    let _ = db.execute(sql, [])
+  }
+  let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
+}
+
+///|
+async test "p limits" {
+  for x in ["max", "seq", "cnt", "+col", "+entity", "+type", "all2"] {
+    println("\n######## the proposed lines: " + x)
+    let db = open_copy("small.db", "p-\{x}.db")
+    small4(db, [x])
+    let a = stock([x], db, @runtime.ManualClock::new(initial_ms=6000L))
+    let r = try { proposed(small([x]), db, a.rt.controller); "baseline made" } catch { e => "!! " + (flat(@debug.to_string(e))[:420].to_owned() catch { _ => "short" }) }
+    println("  " + r)
+    start(a)
+  }
+}
