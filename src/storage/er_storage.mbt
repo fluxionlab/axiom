@@ -96,23 +96,17 @@ pub fn ERStorage::blob_store(
 }
 
 ///|
+/// The number of an id that may have been given out automatically. The numbers go on from the
+/// highest there is, so one that none can follow is not of them.
 fn parse_auto_id_num(id : String) -> Int64? {
-  if !id.has_prefix("rec_") {
+  guard id.strip_prefix("rec_") is Some(['0'..<='9', ..] as digits) else {
     return None
   }
-  let rest = id[4:].to_owned()
-  if rest.length() == 0 {
+  guard @exact_int.from_text(digits.to_owned()) is Some(n) &&
+    n < 9223372036854775807L else {
     return None
   }
-  let chars = rest.to_array()
-  let mut acc = 0L
-  for c in chars {
-    if c < '0' || c > '9' {
-      return None
-    }
-    acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
-  }
-  Some(acc)
+  Some(n)
 }
 
 ///|

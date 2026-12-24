@@ -78,59 +78,82 @@ fn aok_controller(
 }
 
 ///|
-async test "a declared asynchronous computation that no engine defines is refused by setup" {
-  for attached in [false, true] {
-    css_on_both("aok_setup", async fn(db) {
-      let ctrl = aok_controller(db, aok_schema(true))
-      if attached {
-        @async_computations.AsyncComputationEngine::new().attach(ctrl)
-      }
-      let refused = css_outcome(async fn() raise Error { ctrl.setup() })
-      assert_true(refused.contains("answer"))
-      let defined = aok_controller(db, aok_schema(true))
-      let engine = @async_computations.AsyncComputationEngine::new()
-      engine.register(aok_def())
-      engine.attach(defined)
-      defined.setup()
-      assert_eq(aok_make_host(defined), "accepted")
-      assert_eq(engine.list_tasks(db, "answer").length(), 1)
-    })
+async test "an asynchronous computation that no engine defines is refused by setup" {
+  for declared in [true, false] {
+    for attached in [false, true] {
+      css_on_both("aok_setup", async fn(db) {
+        let ctrl = aok_controller(db, aok_schema(declared))
+        if attached {
+          @async_computations.AsyncComputationEngine::new().attach(ctrl)
+        }
+        let refused = css_outcome(async fn() raise Error { ctrl.setup() })
+        assert_true(refused.contains("answer"))
+      })
+    }
   }
 }
 
 ///|
+async test "an asynchronous computation that the engine defines has its task" {
+  css_on_both("aok_defined", async fn(db) {
+    let ctrl = aok_controller(db, aok_schema(true))
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(aok_def())
+    engine.attach(ctrl)
+    ctrl.setup()
+    assert_eq(aok_make_host(ctrl), "accepted")
+    assert_eq(engine.list_tasks(db, "answer").length(), 1)
+  })
+}
+
+///|
+/// A controller whose computation runs `handlers`, which no engine knows of.
+fn aok_custom_controller(
+  db : &@driver.DatabaseDriver,
+  handlers : @computations.CustomComputationHandlers,
+) -> @runtime.Controller raise {
+  let schema = aok_schema(false)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers("answer", handlers)
+  @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+}
+
+///|
 async test "an asynchronous output that no engine keeps fails the dispatch" {
-  for attached in [false, true] {
-    css_on_both("aok_dispatch", async fn(db) {
-      let ctrl = aok_controller(db, aok_schema(false))
-      if attached {
-        @async_computations.AsyncComputationEngine::new().attach(ctrl)
-      }
-      ctrl.setup()
-      assert_true(aok_make_host(ctrl).contains("answer"))
-      assert_eq(ctrl.find_records("Host").length(), 0)
-    })
-  }
+  css_on_both("aok_dispatch", async fn(db) {
+    let ctrl = aok_custom_controller(
+      db,
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_ctx, _host, _deps) => AsyncScheduled(Json::null())),
+      ),
+    )
+    ctrl.setup()
+    assert_true(aok_make_host(ctrl).contains("answer"))
+    assert_eq(ctrl.find_records("Host").length(), 0)
+  })
 }
 
 ///|
 async test "a plan to go on asynchronously that no engine keeps fails the dispatch" {
   css_on_both("aok_plan", async fn(db) {
-    let schema = aok_schema(false)
-    let callbacks = @computations.ComputationCallbacks::new()
-    callbacks.register_custom_handlers(
-      "answer",
-      @computations.CustomComputationHandlers::new(
-        plan_incremental=Some(_event => Async(Json::null())),
-        compute_full=Some((_ctx, _host, _deps) => Value(css_text("made"))),
-      ),
-    )
-    let ctrl = @runtime.Controller::new(
-      schema,
+    let ctrl = aok_custom_controller(
       db,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(callbacks),
+      @computations.CustomComputationHandlers::new(
+        plan_incremental=Some(event => {
+          if event.kind == @core.MutationEventKind::Update {
+            Async(Json::null())
+          } else {
+            Skip("computed with the row")
+          }
+        }),
+        compute_full=Some((_ctx, _host, _deps) => Value(css_text("made"))),
       ),
     )
     ctrl.setup()

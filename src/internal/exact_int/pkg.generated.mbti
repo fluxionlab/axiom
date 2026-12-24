@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/exact_int"
+
+// Values
+pub fn abs(Int64) -> Int64?
+
+pub fn add(Int64, Int64) -> Int64?
+
+pub fn div(Int64, Int64) -> Int64?
+
+pub fn from_double(Double) -> Int64?
+
+pub fn from_text(String) -> Int64?
+
+pub fn mul(Int64, Int64) -> Int64?
+
+pub fn neg(Int64) -> Int64?
+
+pub fn sub(Int64, Int64) -> Int64?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

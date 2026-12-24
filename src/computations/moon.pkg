@@ -4,6 +4,7 @@ import {
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/exact_int",
   "moonbitlang/core/json",
 }
 

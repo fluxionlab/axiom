@@ -748,6 +748,20 @@ fn validate_all_computation_bindings(
       }
     }
 
+    match (b.spec, b.target) {
+      (
+        Custom(spec),
+        Entity(_)
+        | Relation(_)
+        | Properties(properties=[_, _, ..], ..),
+      ) if spec.use_last_value =>
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="use_last_value requires a target of one value (a dictionary entry or one column)",
+        )
+      _ => ()
+    }
+
     // 2. Run base spec validation
     validate_computation_spec(
       owner,

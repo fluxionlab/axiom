@@ -304,13 +304,96 @@ async test "a task of several columns is applied without another, and goes with 
       assert_eq(ids(), ["h1 Applied", "h2 Pending"])
       let _ = engine.complete_task_as_worker(db, "made", 2L, Json::null())
       let _ = writer.delete_fact("Host", Eq("id", css_text("h2")))
-      let left = engine
-        .list_tasks(db, "made")
-        .filter(task => task.host_record_id == Some("h2"))
-      if left.length() > 0 {
-        assert_true(engine.handle_async_return(ctrl, "made", 2L) is Skipped(_))
-      }
+      // The task is let go of with the row, and what came for it is written nowhere.
+      assert_eq(ids(), ["h1 Applied", "- Success"])
+      assert_eq(
+        engine.handle_async_return(ctrl, "made", 2L),
+        Skipped(OrphanedRecord),
+      )
       assert_eq(ctrl.find_records("Host").length(), 1)
     })
   }
+}
+
+///|
+async test "one column is one value, listed or not: given by a task, and as the last value" {
+  let one : Array[@core.BindingTarget] = [
+    Property(record="Host", property="one"),
+    Properties(record="Host", properties=["one"]),
+  ]
+  for target in one {
+    css_on_both("scr_value", async fn(db) {
+      let schema = scr_schema(
+        target,
+        @core.CustomComputationSpec::new(
+          name="made",
+          async_config=Some(@core.AsyncConfig::new()),
+        ),
+      )
+      let ctrl = @runtime.Controller::new(
+        schema,
+        db,
+        registry=@computations.builtin_computation_registry(schema),
+      )
+      let engine = @async_computations.AsyncComputationEngine::new()
+      engine.register(
+        @async_computations.AsyncComputationDef::new(
+          "made",
+          scr_async_target(target),
+          data_dep_sources=["Host"],
+          compute=(_ctx, _host) => Async(args=Json::null(), freshness_key=None),
+          async_return=(_rctx, _result, _args) => Value(css_text("made")),
+        ),
+      )
+      engine.attach(ctrl)
+      ctrl.setup()
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Host", Map([("text", css_text("a"))]))
+      let _ = engine.complete_task_as_worker(db, "made", 1L, Json::null())
+      assert_eq(engine.handle_async_return(ctrl, "made", 1L), Applied)
+      assert_eq(ctrl.find_records("Host")[0].get("one"), Some(css_text("made")))
+    })
+    css_on_both("scr_last", async fn(db) {
+      let last = []
+      let _ = scr_custom(
+        db,
+        target,
+        @core.CustomComputationSpec::new(
+          name="made",
+          attribute_query=["text"],
+          use_last_value=true,
+        ),
+        _log => {
+          @computations.CustomComputationHandlers::new(
+            compute_full=Some((_ctx, _host, _deps) => Value(css_text("first"))),
+            compute_incremental=Some((_ctx, event, _host, value, _deps) => {
+              if event.changed_keys.contains("text") &&
+                event.kind == @core.MutationEventKind::Update {
+                last.push(value)
+              }
+              Skip
+            }),
+          )
+        },
+      )
+      assert_eq(last, [Some(css_text("first"))])
+    })
+  }
+}
+
+///|
+test "several columns have no one last value, so a computation of them cannot ask for it" {
+  let spec = @core.CustomComputationSpec::new(name="made", use_last_value=true)
+  let refused = scr_targets.map(target => {
+    try {
+      let _ = scr_schema(target, spec)
+      "accepted"
+    } catch {
+      InvalidComputation(detail~, ..) => detail
+      err => @debug.to_string(err)
+    }
+  })
+  assert_eq(refused[0], "accepted")
+  assert_true(refused[1].contains("use_last_value"))
 }

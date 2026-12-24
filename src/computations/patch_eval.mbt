@@ -170,6 +170,23 @@ fn eval_decimal_binary_sql(
 }
 
 ///|
+/// The value of an `Int` expression, unless no `Int` column holds it.
+fn patch_int(
+  handle_id : String,
+  what : String,
+  value : Int64?,
+) -> @driver.SqlValue raise @runtime.RuntimeError {
+  match value {
+    Some(n) => @driver.SqlValue::Int(n)
+    None =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="integer overflow in " + what,
+      )
+  }
+}
+
+///|
 fn eval_float_binary_sql(
   handle_id : String,
   op : @core.ScalarBinaryOp,
@@ -239,7 +256,8 @@ fn eval_scalar_expr(
     @core.ScalarExpr::Neg(inner) =>
       match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
-        @driver.SqlValue::Int(i) => @driver.SqlValue::Int(-i)
+        @driver.SqlValue::Int(i) =>
+          patch_int(handle_id, "ScalarExpr::Neg", @exact_int.neg(i))
         @driver.SqlValue::Float(f) =>
           @driver.SqlValue::Float(sanitize_double(-f))
         @driver.SqlValue::Decimal(d) => @driver.SqlValue::Decimal(d.neg())
@@ -254,7 +272,7 @@ fn eval_scalar_expr(
       match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) =>
-          @driver.SqlValue::Int(if i < 0L { -i } else { i })
+          patch_int(handle_id, "ScalarExpr::Abs", @exact_int.abs(i))
         @driver.SqlValue::Float(f) =>
           @driver.SqlValue::Float(sanitize_double(if f < 0.0 { -f } else { f }))
         @driver.SqlValue::Decimal(d) => @driver.SqlValue::Decimal(d.abs())
@@ -317,9 +335,24 @@ fn eval_scalar_expr(
           )
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           match op {
-            @core.ScalarBinaryOp::Add => @driver.SqlValue::Int(a + b)
-            @core.ScalarBinaryOp::Sub => @driver.SqlValue::Int(a - b)
-            @core.ScalarBinaryOp::Mul => @driver.SqlValue::Int(a * b)
+            @core.ScalarBinaryOp::Add =>
+              patch_int(
+                handle_id,
+                "ScalarExpr::Binary(Add)",
+                @exact_int.add(a, b),
+              )
+            @core.ScalarBinaryOp::Sub =>
+              patch_int(
+                handle_id,
+                "ScalarExpr::Binary(Sub)",
+                @exact_int.sub(a, b),
+              )
+            @core.ScalarBinaryOp::Mul =>
+              patch_int(
+                handle_id,
+                "ScalarExpr::Binary(Mul)",
+                @exact_int.mul(a, b),
+              )
             @core.ScalarBinaryOp::Div =>
               if b == 0L {
                 raise @runtime.RuntimeError::ComputationFailed(
@@ -327,7 +360,11 @@ fn eval_scalar_expr(
                   message="integer division by zero in ScalarExpr::Binary(Div)",
                 )
               } else {
-                @driver.SqlValue::Int(a / b)
+                patch_int(
+                  handle_id,
+                  "ScalarExpr::Binary(Div)",
+                  @exact_int.div(a, b),
+                )
               }
             @core.ScalarBinaryOp::Mod =>
               if b == 0L {
@@ -336,7 +373,7 @@ fn eval_scalar_expr(
                   message="integer modulo by zero in ScalarExpr::Binary(Mod)",
                 )
               } else {
-                @driver.SqlValue::Int(a % b)
+                @driver.SqlValue::Int(if b == -1L { 0L } else { a % b })
               }
           }
         (@driver.SqlValue::Float(a), @driver.SqlValue::Float(b)) =>
@@ -571,39 +608,29 @@ fn patch_json_to_sql_value(
     }
     Some(@storage.ColumnLogicalKind::Int) =>
       match j {
-        Number(n, repr~) =>
-          match repr {
-            Some(r) =>
-              match extremum_parse_int64_exact(r.trim().to_owned()) {
-                Some(i) => @driver.SqlValue::Int(i)
-                None => {
-                  let i = n.to_int64()
-                  if i.to_double() == n {
-                    @driver.SqlValue::Int(i)
-                  } else {
-                    raise @runtime.RuntimeError::ComputationFailed(
-                      computation=handle_id,
-                      message="cannot convert non-integer JSON number '" +
-                        r +
-                        "' to Int column",
-                    )
-                  }
-                }
-              }
-            None => {
-              let i = n.to_int64()
-              if i.to_double() == n {
-                @driver.SqlValue::Int(i)
-              } else {
-                raise @runtime.RuntimeError::ComputationFailed(
-                  computation=handle_id,
-                  message="cannot convert non-integer JSON number to Int column",
-                )
-              }
-            }
+        Number(n, repr~) => {
+          let written = match repr {
+            Some(r) => @exact_int.from_text(r.trim().to_owned())
+            None => None
           }
+          let exact = if written is Some(_) {
+            written
+          } else {
+            @exact_int.from_double(n)
+          }
+          match exact {
+            Some(i) => @driver.SqlValue::Int(i)
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="cannot convert JSON number '" +
+                  repr.unwrap_or(n.to_string()) +
+                  "' to Int column",
+              )
+          }
+        }
         String(s) =>
-          match extremum_parse_int64_exact(s.trim().to_owned()) {
+          match @exact_int.from_text(s.trim().to_owned()) {
             Some(i) => @driver.SqlValue::Int(i)
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
@@ -947,7 +974,11 @@ fn eval_field_patch_expr(
               patch_sql_value_desc(other),
           )
       }
-      @driver.SqlValue::Int(cur + delta)
+      patch_int(
+        handle_id,
+        "FieldPatchExpr::IncrementInt on field '" + field + "'",
+        @exact_int.add(cur, delta),
+      )
     }
     @core.FieldPatchExpr::AddInt(field~, delta_expr~) => {
       let cur = match host.get(field) {
@@ -982,7 +1013,12 @@ fn eval_field_patch_expr(
               delta_sql,
               Some(@storage.ColumnLogicalKind::Int),
             ) {
-            @driver.SqlValue::Int(delta) => @driver.SqlValue::Int(cur + delta)
+            @driver.SqlValue::Int(delta) =>
+              patch_int(
+                handle_id,
+                "FieldPatchExpr::AddInt on field '" + field + "'",
+                @exact_int.add(cur, delta),
+              )
             other =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=handle_id,
@@ -1025,7 +1061,12 @@ fn eval_field_patch_expr(
               delta_sql,
               Some(@storage.ColumnLogicalKind::Int),
             ) {
-            @driver.SqlValue::Int(delta) => @driver.SqlValue::Int(cur - delta)
+            @driver.SqlValue::Int(delta) =>
+              patch_int(
+                handle_id,
+                "FieldPatchExpr::SubInt on field '" + field + "'",
+                @exact_int.sub(cur, delta),
+              )
             other =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=handle_id,
@@ -1152,24 +1193,22 @@ fn normalize_patch_value_for_column(
     Some(@storage.ColumnLogicalKind::Int) =>
       match val {
         @driver.SqlValue::Int(i) => @driver.SqlValue::Int(i)
-        @driver.SqlValue::Float(f) => {
-          let i = f.to_int64()
-          if i.to_double() == f {
-            @driver.SqlValue::Int(i)
-          } else {
-            raise @runtime.RuntimeError::ComputationFailed(
-              computation=handle_id,
-              message="property '" +
-                prop_name +
-                "' expects Int, got non-integer Float " +
-                patch_sql_value_desc(val),
-            )
+        @driver.SqlValue::Float(f) =>
+          match @exact_int.from_double(f) {
+            Some(i) => @driver.SqlValue::Int(i)
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="property '" +
+                  prop_name +
+                  "' expects Int, got non-integer Float " +
+                  patch_sql_value_desc(val),
+              )
           }
-        }
         @driver.SqlValue::Decimal(d) => {
           let norm = d.normalize()
           if norm.scale == 0 {
-            match extremum_parse_int64_exact(norm.to_string()) {
+            match @exact_int.from_text(norm.to_string()) {
               Some(i) => @driver.SqlValue::Int(i)
               None =>
                 raise @runtime.RuntimeError::ComputationFailed(
@@ -1191,7 +1230,7 @@ fn normalize_patch_value_for_column(
           }
         }
         @driver.SqlValue::Text(s) =>
-          match extremum_parse_int64_exact(s.trim().to_owned()) {
+          match @exact_int.from_text(s.trim().to_owned()) {
             Some(i) => @driver.SqlValue::Int(i)
             None =>
               raise @runtime.RuntimeError::ComputationFailed(

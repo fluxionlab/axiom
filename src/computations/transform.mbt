@@ -920,11 +920,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental
           if event.record_name == record_name {
             if event.kind == @core.MutationEventKind::Update &&
               attribute_query.length() > 0 &&
-              !changed_keys_match_paths(
-                event.changed_keys,
-                attribute_query,
-                None,
-              ) {
+              !changed_keys_match_paths(event.changed_keys, attribute_query, []) {
               match hop_impact {
                 DataDepEventImpact::SingleHost(_) =>
                   return @runtime.IncrementalPlan::Incremental([], false)

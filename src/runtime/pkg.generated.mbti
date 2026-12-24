@@ -65,6 +65,7 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
+  KeeperMissing(computation~ : String, work~ : KeptWork)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)
@@ -342,6 +343,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
+pub fn ComputationTarget::host_columns(Self) -> (String, ReadOnlyArray[String])?
 pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
 pub fn ComputationTarget::source_key(Self) -> String
@@ -594,6 +596,12 @@ pub struct InternalDispatchCredential {
 }
 pub fn InternalDispatchCredential::caller(Self) -> String
 pub fn InternalDispatchCredential::system(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeptWork {
+  Timers
+  AsyncTasks
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockRecordTarget {
@@ -894,6 +902,7 @@ pub(open) trait ComputationHandle {
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
+  fn needs_keeper(Self) -> KeptWork? = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
@@ -927,6 +936,8 @@ pub(open) trait RuntimeHook {
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+  fn keeps_timers(Self) -> Bool = _
+  fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }

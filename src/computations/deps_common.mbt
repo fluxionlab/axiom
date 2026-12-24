@@ -695,10 +695,7 @@ fn collect_data_dep_sources(
       push_unique_str(out, k)
     }
   }
-  let host_entity = match target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) => Some(entity)
-    _ => None
-  }
+  let host_entity = target_scope.host_columns().map(host => host.0)
   match host_entity {
     Some(he) =>
       if attribute_query.length() > 0 {
@@ -777,23 +774,13 @@ fn collect_data_dep_sources(
 fn changed_keys_match_paths(
   changed_keys : ArrayView[String],
   watched_paths : ArrayView[String],
-  ignored_self_prop : String?,
+  own_columns : ReadOnlyArray[String],
 ) -> Bool {
   if watched_paths.contains("*") {
     if changed_keys.length() == 0 {
       return true
     }
-    match ignored_self_prop {
-      None => return true
-      Some(sp) => {
-        for ck in changed_keys {
-          if ck != sp {
-            return true
-          }
-        }
-        return false
-      }
-    }
+    return changed_keys.any(key => !own_columns.contains(key))
   }
   if watched_paths.length() == 0 {
     return true
@@ -804,9 +791,8 @@ fn changed_keys_match_paths(
   for raw_wp in watched_paths {
     let wp = strip_link_field_prefix(raw_wp)
     let top = top_level_segment(wp)
-    match ignored_self_prop {
-      Some(sp) if top == sp => continue
-      _ => ()
+    if own_columns.contains(top) {
+      continue
     }
     if changed_keys.contains(wp) || changed_keys.contains(top) {
       return true
@@ -877,11 +863,7 @@ fn classify_path_relation_hop_impact(
               if event.record_name == ep_ent {
                 if event.kind != @core.MutationEventKind::Update ||
                   event.changed_keys.length() == 0 ||
-                  changed_keys_match_paths(
-                    event.changed_keys,
-                    [inner_path],
-                    None,
-                  ) {
+                  changed_keys_match_paths(event.changed_keys, [inner_path], []) {
                   return DataDepEventImpact::AllHosts
                 }
               }
@@ -995,10 +977,10 @@ fn classify_data_dep_event_impact(
   attribute_query : ArrayView[String],
   event : @storage.RecordMutationEvent,
 ) -> DataDepEventImpact {
-  let (host_entity, self_prop) = match target_scope {
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      (Some(entity), Some(property))
-    _ => (None, None)
+  let (host_entity, own_columns) : (String?, ReadOnlyArray[String]) = match
+    target_scope.host_columns() {
+    Some((entity, columns)) => (Some(entity), columns)
+    None => (None, [])
   }
   let mut hits_single = false
   let mut hits_all = false
@@ -1015,7 +997,7 @@ fn classify_data_dep_event_impact(
               if changed_keys_match_paths(
                   event.changed_keys,
                   attribute_query,
-                  self_prop,
+                  own_columns,
                 ) {
                 hits_single = true
               }
@@ -1060,7 +1042,7 @@ fn classify_data_dep_event_impact(
           } else if attribute_query.length() == 0 ||
             attribute_query.contains("*") {
             hits_all = true
-          } else if changed_keys_match_paths(event.changed_keys, watched, None) {
+          } else if changed_keys_match_paths(event.changed_keys, watched, []) {
             hits_all = true
           }
         }
@@ -1089,7 +1071,7 @@ fn classify_data_dep_event_impact(
           if event.record_name == rec_name {
             if event.kind != @core.MutationEventKind::Update {
               hits_all = true
-            } else if changed_keys_match_paths(event.changed_keys, [rest], None) {
+            } else if changed_keys_match_paths(event.changed_keys, [rest], []) {
               hits_all = true
             }
           }
@@ -1125,7 +1107,7 @@ fn classify_data_dep_event_impact(
                     if changed_keys_match_paths(
                         event.changed_keys,
                         [property_path],
-                        self_prop,
+                        own_columns,
                       ) {
                       hits_single = true
                     }
@@ -1237,7 +1219,7 @@ fn transform_host_attribute_query(
 
 ///|
 /// Single authoritative `resolve_target_ids` implementation for ALL `DataBased`
-/// `Property` computations (`Transform`, `RealTime`, `Custom`).
+/// computations on rows (`Transform`, `RealTime`, `Custom`).
 async fn resolve_property_data_dep_target_ids(
   ctx : @runtime.ComputationContext,
   target_scope : @runtime.ComputationTarget,
@@ -1246,8 +1228,8 @@ async fn resolve_property_data_dep_target_ids(
   event : @storage.RecordMutationEvent,
   fallback_all_on_irrelevant~ : Bool = false,
 ) -> Array[String] raise @runtime.RuntimeError {
-  match target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) => {
+  match target_scope.host_columns() {
+    Some((entity, _)) => {
       if data_deps.length() == 0 && attribute_query.length() == 0 {
         if event.record_name == entity {
           if event.kind == @core.MutationEventKind::Delete {
@@ -1276,7 +1258,7 @@ async fn resolve_property_data_dep_target_ids(
           }
       }
     }
-    _ => []
+    None => []
   }
 }
 
@@ -1535,10 +1517,7 @@ async fn resolve_data_deps_in_tx(
   selected_aliases : Array[String]?,
 ) -> ResolvedDataDeps raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
-  let host_entity = match target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) => Some(entity)
-    _ => None
-  }
+  let host_entity = target_scope.host_columns().map(host => host.0)
   let host_paths : Array[String] = []
   for aq in attribute_query {
     push_unique_str(host_paths, aq)

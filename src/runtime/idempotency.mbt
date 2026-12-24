@@ -110,45 +110,6 @@ fn idempotency_str_to_mutation_kind(s : String) -> @core.MutationEventKind? {
 }
 
 ///|
-fn parse_idempotency_int64(raw : String) -> Int64? {
-  let chars = raw.to_array()
-  let len = chars.length()
-  if len == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut neg = false
-  if chars[0] == '-' {
-    neg = true
-    idx = 1
-  }
-  if idx >= len {
-    return None
-  }
-  let min_int64 : Int64 = -9223372036854775807L - 1L
-  let limit : Int64 = if neg { min_int64 } else { -9223372036854775807L }
-  let multmin : Int64 = limit / 10L
-  let mut acc : Int64 = 0L
-  while idx < len {
-    let c = chars[idx]
-    if c < '0' || c > '9' {
-      return None
-    }
-    let digit : Int64 = (c.to_int() - '0'.to_int()).to_int64()
-    if acc < multmin {
-      return None
-    }
-    acc = acc * 10L
-    if acc < limit + digit {
-      return None
-    }
-    acc = acc - digit
-    idx = idx + 1
-  }
-  Some(if neg { acc } else { -acc })
-}
-
-///|
 fn idempotency_hex_nibble(n : Int32) -> Char {
   let digits = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
@@ -430,12 +391,12 @@ fn decode_idempotency_sql_value(val : Json) -> @driver.SqlValue? {
         Some(String("int")) =>
           match map.get("$v") {
             Some(String(s)) =>
-              match parse_idempotency_int64(s) {
+              match @exact_int.from_text(s) {
                 Some(i) => Some(@driver.SqlValue::Int(i))
                 None => None
               }
             Some(Number(n, repr=Some(r))) =>
-              match parse_idempotency_int64(r) {
+              match @exact_int.from_text(r) {
                 Some(i) => Some(@driver.SqlValue::Int(i))
                 None => Some(@driver.SqlValue::Int(n.to_int64()))
               }

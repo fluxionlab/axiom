@@ -408,50 +408,6 @@ fn extract_ref_id_checked(
 }
 
 ///|
-/// Strict overflow-safe signed 64-bit integer parser (rejects empty strings,
-/// non-digits, decimals, and values outside `[Int64::min_value, Int64::max_value]`).
-fn seq_parse_int64_strict(raw : String) -> Int64? {
-  if raw.length() == 0 {
-    return None
-  }
-  let chars = raw.to_array()
-  let mut neg = false
-  let mut idx = 0
-  if chars[0] == '-' {
-    neg = true
-    idx = 1
-  } else if chars[0] == '+' {
-    idx = 1
-  }
-  if idx >= chars.length() {
-    return None
-  }
-  // Accumulate negatively so Int64::min_value (-9223372036854775808) parses without overflow.
-  let min_limit : Int64 = if neg {
-    -9223372036854775807L - 1L
-  } else {
-    -9223372036854775807L
-  }
-  let mut acc : Int64 = 0L
-  for i = idx; i < chars.length(); i = i + 1 {
-    let ch = chars[i]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let d = (ch.to_int() - '0'.to_int()).to_int64()
-    if acc < (min_limit + d) / 10L {
-      return None
-    }
-    acc = acc * 10L - d
-  }
-  if neg {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
-}
-
-///|
 fn seq_parse_finite_double_strict(raw : String) -> Double? {
   let trimmed = raw.trim().to_owned()
   if trimmed.length() == 0 {
@@ -956,7 +912,7 @@ fn try_validate_canonical_scope_array(
                   @core.ScalarType::Int | @core.ScalarType::Timestamp =>
                     match tuple[2] {
                       String(s) =>
-                        match seq_parse_int64_strict(s) {
+                        match @exact_int.from_text(s) {
                           Some(iv) =>
                             canonical_items.push(
                               Json::array([
@@ -1251,7 +1207,7 @@ fn encode_scope_item_from_json_value(
                   )
               }
             String(s) =>
-              match seq_parse_int64_strict(s.trim().to_owned()) {
+              match @exact_int.from_text(s.trim().to_owned()) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1490,7 +1446,7 @@ fn encode_scope_item_from_raw_text(
             ])
           }
         @core.ScalarType::Int | @core.ScalarType::Timestamp =>
-          match seq_parse_int64_strict(raw_text.trim().to_owned()) {
+          match @exact_int.from_text(raw_text.trim().to_owned()) {
             Some(iv) =>
               Json::array([
                 Json::string(name),

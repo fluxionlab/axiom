@@ -1270,7 +1270,10 @@ async fn read_target_current_value(
       ctx.storage.get_global_value_in_tx(ctx.tx.conn, key) catch {
         err => raise RuntimeError::Storage(err)
       }
-    ComputationTarget::Property(entity~, property~) =>
+    ComputationTarget::Property(..) | ComputationTarget::Properties(..) => {
+      guard target.host_columns() is Some((entity, [property])) else {
+        return None
+      }
       match host_id {
         Some(rid) => {
           let row = if ctx.storage
@@ -1295,9 +1298,8 @@ async fn read_target_current_value(
         }
         None => None
       }
-    ComputationTarget::Properties(..)
-    | ComputationTarget::Entity(_)
-    | ComputationTarget::Relation(_) => None
+    }
+    ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => None
   }
 }
 
@@ -1336,22 +1338,26 @@ pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
 }
 
 ///|
+/// Whether `patch`, written to a row for a computation, deletes the row.
+fn deletes_host(patch : Map[String, @driver.SqlValue]) -> Bool {
+  patch.get(@core.hard_deletion_property_name) is Some(value) &&
+  is_hard_deletion_truthy(value)
+}
+
+///|
 /// Deletes the row a computation is running for. Deleting the row is the write
 /// of its hard-deletion property, which the caller has authorized.
 async fn hard_delete_host_in_tx(
-  ctx : ComputationContext,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
   record_name : String,
   rid : String,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if ctx.storage
+  if storage
     .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(record_name) {
-    let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx.conn,
-      record_name,
-      rid,
-    ) catch {
+    let existing = storage.find_relation_by_id_in_tx(tx, record_name, rid) catch {
       err => raise RuntimeError::Storage(err)
     }
     match existing {
@@ -1363,9 +1369,9 @@ async fn hard_delete_host_in_tx(
             rec.get("target_id").bind(@driver.SqlValue::as_text),
           ) {
           (Some(src_id), Some(tgt_id)) => {
-            let _ = ctx.storage.delete_relation_in_tx(
+            let _ = storage.delete_relation_in_tx(
               @kernel.Cap::mint(),
-              ctx.tx.conn,
+              tx,
               record_name,
               src_id,
               tgt_id,
@@ -1378,8 +1384,8 @@ async fn hard_delete_host_in_tx(
         }
     }
   } else {
-    let existing = ctx.storage.find_one_in_tx(
-      ctx.tx.conn,
+    let existing = storage.find_one_in_tx(
+      tx,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1388,9 +1394,9 @@ async fn hard_delete_host_in_tx(
     match existing {
       None => ()
       Some(_) => {
-        let _ = ctx.storage.delete_in_tx(
+        let _ = storage.delete_in_tx(
           @kernel.Cap::mint(),
-          ctx.tx.conn,
+          tx,
           record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
           emitted_out,
@@ -1442,12 +1448,15 @@ async fn apply_record_patch_in_tx(
     computation,
     RecordColumns(record=record_name, columns=keys),
   )
-  match patch.get(@core.hard_deletion_property_name) {
-    Some(del_val) if is_hard_deletion_truthy(del_val) => {
-      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
-      return
-    }
-    _ => ()
+  if deletes_host(patch) {
+    hard_delete_host_in_tx(
+      ctx.storage,
+      ctx.tx.conn,
+      record_name,
+      rid,
+      emitted_out,
+    )
+    return
   }
   if ctx.storage
     .table_map(@kernel.Cap::mint())
@@ -1563,6 +1572,7 @@ async fn apply_computation_output(
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
+      require_one_task_keeper(hooks, async_hooks, handle.id(), target)
       tell_async_scheduled(handle, ctx, host_id, payload, hooks)
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       notify_async_scheduled(
@@ -1576,6 +1586,7 @@ async fn apply_computation_output(
     }
     ComputationOutput::Mutations =>
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -1584,6 +1595,7 @@ async fn apply_computation_output(
       )
     ComputationOutput::RecordPatch(patch) => {
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -1613,6 +1625,7 @@ async fn apply_computation_output(
       // pending/success tasks for this data context are physically invalidated even when
       // the newly computed synchronous/resolved value equals the previously stored value.
       notify_sync_output_produced(
+        hooks,
         async_hooks,
         ctx.tx.conn,
         handle.id(),
@@ -2190,6 +2203,7 @@ async fn Scheduler::propagate_with_async_hooks(
           for em in written {
             if processed {
               notify_sync_output_produced(
+                hooks,
                 async_hooks,
                 tx,
                 handle.id(),
@@ -2220,6 +2234,12 @@ async fn Scheduler::propagate_with_async_hooks(
               IncrementalPlan::Async(payload) => {
                 let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
+                  require_one_task_keeper(
+                    hooks,
+                    async_hooks,
+                    handle.id(),
+                    target,
+                  )
                   tell_async_scheduled(
                     handle, handle_ctx, host_id, payload, hooks,
                   )

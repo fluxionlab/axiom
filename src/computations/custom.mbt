@@ -237,8 +237,8 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
   ctx,
   event,
 ) {
-  match self.target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) => {
+  match self.target_scope.host_columns() {
+    Some((entity, _)) => {
       if self.is_event_track {
         if !event_matches_any_dep(self.spec.event_deps, event) {
           self.trace.record_skip()
@@ -278,7 +278,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
         fallback_all_on_irrelevant=has_custom_plan,
       )
     }
-    _ => []
+    None => []
   }
 }
 

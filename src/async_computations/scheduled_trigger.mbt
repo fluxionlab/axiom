@@ -1073,6 +1073,13 @@ async fn refuse_older_timer_on_host_in_tx(
 }
 
 ///|
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn keeps_timers(
+  _self,
+) {
+  true
+}
+
+///|
 /// Persists or cancels, atomically inside `tx`, the timer a computation asks
 /// for. The request must be one `ctx` makes for the computation it runs for:
 /// anyone who holds the engine can call this.

@@ -58,6 +58,7 @@ fn pik_cases() -> Array[PikCase] raise Error {
       ),
       None,
     ),
+    decimal("1.5", None),
     decimal("9223372036854775807", Some(pik_max)),
     decimal("-9223372036854775808", Some(pik_min)),
     decimal("9223372036854775808", None),
@@ -67,6 +68,26 @@ fn pik_cases() -> Array[PikCase] raise Error {
     from_float(-9223372036854775808.0, Some(pik_min)),
     from_float(9223372036854775808.0, None),
     from_float(1.0e300, None),
+    from_float(1.5, None),
+    // From a literal.
+    whole(0L, @core.FieldPatchExpr::literal(Json::number(1.5)), None),
+    whole(
+      0L,
+      @core.FieldPatchExpr::literal(
+        Json::number(9007199254740992.0, repr="9007199254740993"),
+      ),
+      Some(9007199254740993L),
+    ),
+    whole(
+      0L,
+      @core.FieldPatchExpr::literal(Json::number(9223372036854775808.0)),
+      None,
+    ),
+    whole(
+      0L,
+      @core.FieldPatchExpr::literal(Json::string("9223372036854775808")),
+      None,
+    ),
     // From integers.
     binary(pik_max, Add, 0L, Some(pik_max)),
     binary(pik_max, Add, 1L, None),
@@ -315,5 +336,29 @@ async test "an erasure touches the rows of its own subject only" {
       .find_records("Mail")
       .all(row => row.get("address") != Some(css_text("a"))),
     )
+  })
+}
+
+///|
+async test "an id with a number none can follow leaves the ids given out as they were" {
+  css_on_both("pik_ids", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new("pik_ids", entities=[
+        @core.Entity::new("Row", properties=[@core.Property::string("text")]),
+      ]),
+    ])
+    let ctrl = @runtime.Controller::new(schema, db)
+    ctrl.setup()
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let made : Array[String] = []
+    for id in ["rec_9223372036854775807", "rec_18446744073709551000"] {
+      let _ = writer.create_fact(
+        "Row",
+        Map([("id", css_text(id)), ("text", css_text("given"))]),
+      )
+      let row = writer.create_fact("Row", Map([("text", css_text("made"))]))
+      made.push(row.id().unwrap_or("none"))
+    }
+    assert_eq(made, ["rec_1", "rec_2"])
   })
 }

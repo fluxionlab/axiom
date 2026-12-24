@@ -287,6 +287,11 @@ impl RuntimeHook for StaTimers with fn on_async_scheduled(
 }
 
 ///|
+impl RuntimeHook for StaTimers with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl RuntimeHook for StaTimers with fn on_schedule_timer(
   self,
   _tx,

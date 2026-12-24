@@ -2989,7 +2989,7 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn plan_incre
       if event.kind == @core.MutationEventKind::Update &&
         src.attribute_query.length() > 0 &&
         !src.attribute_query.contains("*") &&
-        !changed_keys_match_paths(event.changed_keys, watched, None) {
+        !changed_keys_match_paths(event.changed_keys, watched, []) {
         match hop_impact {
           DataDepEventImpact::SingleHost(_) => matched_incremental = true
           _ => ()
@@ -3068,7 +3068,7 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn compute_in
           _ => false
         }
         if !hop_single &&
-          !changed_keys_match_paths(event.changed_keys, watched, None) {
+          !changed_keys_match_paths(event.changed_keys, watched, []) {
           continue
         }
       }

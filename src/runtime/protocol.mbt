@@ -53,6 +53,19 @@ pub fn ComputationTarget::record_name(self : ComputationTarget) -> String {
 }
 
 ///|
+/// The record whose rows a computation runs for, and the columns of them that it writes. `None`
+/// for a computation that has no such rows: of a dictionary entry, an entity or a relation.
+pub fn ComputationTarget::host_columns(
+  self : ComputationTarget,
+) -> (String, ReadOnlyArray[String])? {
+  match self {
+    Property(entity~, property~) => Some((entity, [property]))
+    Properties(record~, properties~) => Some((record, properties))
+    Global(_) | Entity(_) | Relation(_) => None
+  }
+}
+
+///|
 /// The binding target this computation target denotes.
 fn ComputationTarget::binding_target(
   self : ComputationTarget,
@@ -92,7 +105,8 @@ pub fn ComputationTarget::of_binding_target(
 /// - `Mutations`: the output of this invocation is what it wrote through its `ComputationContext`
 ///   (an `Entity` or `Relation` computation); the scheduler has nothing left to write.
 /// - `Skip`: the scheduler has nothing to write.
-/// - `AsyncScheduled(payload)`: defer execution via `RuntimeHook::on_async_scheduled`.
+/// - `AsyncScheduled(payload)`: defer execution to the hook that keeps the tasks of the target
+///   (`AsyncTaskLifecycleHook` or `RuntimeHook`); `KeeperMissing` when there is none.
 /// - `FullRecomputeFallback(reason)`: fall back to `compute_full`.
 ///
 /// The variant only says what the scheduler itself still has to write. Every write an invocation
@@ -187,7 +201,8 @@ pub struct ComputationContext {
 }
 
 ///|
-/// Constructs a `ComputationContext` for transactional execution.
+/// Constructs a `ComputationContext` for transactional execution outside a controller. A timer set
+/// through it is told to `hooks` only, and to nobody when there are none.
 pub fn ComputationContext::new(
   _cap : @kernel.Cap,
   storage~ : @storage.ERStorage,
@@ -200,7 +215,7 @@ pub fn ComputationContext::new(
     storage,
     tx: ContextTx::new(tx),
     now_ms,
-    hooks: RuntimeHooks::of_application(hooks),
+    hooks: { ..RuntimeHooks::of_application(hooks), timers_need_keeper: false, },
     full_old_record_entities: None,
     active_owner,
     allow_external_process_fence: false,
@@ -571,7 +586,7 @@ fn ComputationContext::effective_old_record_policy(
 /// Sets the durable timer `name` of the computation this context runs for, or
 /// with `cancel` cancels it, through every registered
 /// `RuntimeHook::on_schedule_timer` in the active transaction. Setting a timer
-/// that is set already moves it.
+/// that is set already moves it. Raises `KeeperMissing` when no hook of the controller keeps timers.
 ///
 /// A computation reaches its own timers only: the computation and the record
 /// it is on come from its binding. `host_id` is the row of that record the
@@ -601,6 +616,9 @@ pub async fn ComputationContext::schedule_timer(
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(Timer(host_id~))
     guard self.active_owner is Some(owner) else { return }
+    if self.hooks.timers_need_keeper {
+      self.hooks.require_timer_keeper(owner.id)
+    }
     let request = TimerScheduleRequest::new(
       computation_id=owner.id,
       trigger_key=@storage.ComputationTimer::{
@@ -1360,6 +1378,10 @@ pub async fn ComputationContext::update_owned_property(
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
+    if deletes_host(patch) {
+      hard_delete_host_in_tx(self.storage, tx, record_name, record_id, written)
+      return
+    }
     if self.storage
       .table_map(@kernel.Cap::mint())
       .is_relation_or_relation_view(record_name) {
@@ -1405,7 +1427,7 @@ pub async fn ComputationContext::atomic_delta_owned(
     self.authorize_write(
       RecordColumns(record=entity_name, columns=given_columns(deltas)),
     )
-    self.storage.atomic_delta_in_tx(
+    let rows = self.storage.atomic_delta_in_tx(
       @kernel.Cap::mint(),
       tx,
       entity_name,
@@ -1416,6 +1438,20 @@ pub async fn ComputationContext::atomic_delta_owned(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
+    if deltas.contains(@core.hard_deletion_property_name) {
+      for row in rows {
+        if deletes_host(row.fields) {
+          hard_delete_host_in_tx(
+            self.storage,
+            tx,
+            entity_name,
+            record_id,
+            written,
+          )
+        }
+      }
+    }
+    rows
   })
 }
 
@@ -1439,7 +1475,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     self.authorize_write(
       RecordColumns(record=entity_name, columns=given_columns(patch)),
     )
-    self.storage.compare_and_set_record_in_tx(
+    let outcome = self.storage.compare_and_set_record_in_tx(
       @kernel.Cap::mint(),
       tx,
       entity_name,
@@ -1453,6 +1489,10 @@ pub async fn ComputationContext::compare_and_set_owned(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
+    if outcome is Applied(_) && deletes_host(patch) {
+      hard_delete_host_in_tx(self.storage, tx, entity_name, record_id, written)
+    }
+    outcome
   })
 }
 
@@ -1475,7 +1515,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
     self.authorize_write(
       RecordColumns(record=relation_name, columns=given_columns(patch)),
     )
-    self.storage.compare_and_set_relation_in_tx(
+    let outcome = self.storage.compare_and_set_relation_in_tx(
       @kernel.Cap::mint(),
       tx,
       relation_name,
@@ -1488,6 +1528,10 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
+    if outcome is Applied(_) && deletes_host(patch) {
+      hard_delete_host_in_tx(self.storage, tx, relation_name, link_id, written)
+    }
+    outcome
   })
 }
 
@@ -1612,6 +1656,10 @@ pub(open) trait ComputationHandle {
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
+  /// The work this computation is known, before it runs, to leave to a hook of the controller.
+  /// `Controller::setup` raises `KeeperMissing` when no hook keeps it. `None` promises nothing:
+  /// what the computation leaves when it runs is checked then.
+  fn needs_keeper(Self) -> KeptWork? = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(
     Self,
@@ -1653,6 +1701,11 @@ impl ComputationHandle with fn event_interaction_names(_self) {
 ///|
 impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) {
   []
+}
+
+///|
+impl ComputationHandle with fn needs_keeper(_self) {
+  None
 }
 
 ///|
@@ -2026,6 +2079,11 @@ impl ComputationHandle for PinnedHandle with fn watched_fields_for_source(
 }
 
 ///|
+impl ComputationHandle for PinnedHandle with fn needs_keeper(self) {
+  self.inner.needs_keeper()
+}
+
+///|
 impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
   self.inner.plan_incremental(event).settled()
 }
@@ -2262,6 +2320,12 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   SQL `COMMIT` (e.g., atomic `_Outbox_` / `_ScheduledTrigger_` persistence).
 /// - `on_schedule_timer`: bridges synchronous computations (e.g., `RealTime`) to
 ///   durable `_ScheduledTrigger_` storage in the same transaction.
+/// - `keeps_timers`: whether `on_schedule_timer` stores the timers it is given, so that they fire.
+///   A computation that sets a timer while no hook does fails with `KeeperMissing`.
+/// - `keeps_tasks_of`: whether `on_async_scheduled` sees to it that the asynchronous output of the
+///   computation on the target is computed. Of all hooks of a controller, those given to
+///   `register_async_hook` included, exactly one does: with none the computation fails with
+///   `KeeperMissing`, with several with `DuplicateComputation`.
 /// - `on_registered`: tells the hook the schema of the controller it now runs for,
 ///   as part of `Controller::register_hook`. The other methods do not say which
 ///   controller they run for, and not every controller is set up by its process.
@@ -2293,6 +2357,8 @@ pub(open) trait RuntimeHook {
     ComputationContext,
     TimerScheduleRequest,
   ) -> Unit raise RuntimeError = _
+  fn keeps_timers(Self) -> Bool = _
+  fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }
@@ -2301,6 +2367,9 @@ pub(open) trait RuntimeHook {
 /// The hooks of a controller, in the order they were registered.
 priv struct RuntimeHooks {
   entries : Array[RegisteredHook]
+  /// Whether a timer that none of them keeps is an error. It is not in a context made outside a
+  /// controller: a migration finds out in one, which it takes back, what it would delete.
+  timers_need_keeper : Bool
 }
 
 ///|
@@ -2313,7 +2382,10 @@ priv struct RegisteredHook {
 
 ///|
 fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
-  { entries: hooks.map(hook => { hook, of_kernel: false, }), }
+  {
+    entries: hooks.map(hook => { hook, of_kernel: false, }),
+    timers_need_keeper: true,
+  }
 }
 
 ///|
@@ -2336,6 +2408,16 @@ fn RuntimeHooks::length(self : RuntimeHooks) -> Int32 {
 }
 
 ///|
+fn RuntimeHooks::require_timer_keeper(
+  self : RuntimeHooks,
+  computation : String,
+) -> Unit raise RuntimeError {
+  if !self.iter().any(hook => hook.keeps_timers()) {
+    raise RuntimeError::KeeperMissing(computation~, work=Timers)
+  }
+}
+
+///|
 /// Default for a hook that does not go by declarations. One that hands its calls
 /// on to another hook hands this one on too.
 impl RuntimeHook with fn on_registered(_self, _schema) {
@@ -2350,6 +2432,20 @@ impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events)
 ///|
 impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
   ()
+}
+
+///|
+/// Default for a hook that only looks on. One that hands its calls on to another hook hands this
+/// one on too.
+impl RuntimeHook with fn keeps_timers(_self) {
+  false
+}
+
+///|
+/// Default for a hook that only looks on. One that hands its calls on to another hook hands this
+/// one on too.
+impl RuntimeHook with fn keeps_tasks_of(_self, _target) {
+  false
 }
 
 ///|

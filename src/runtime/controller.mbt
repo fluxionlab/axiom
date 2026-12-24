@@ -412,25 +412,9 @@ pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger
 
 ///|
 fn parse_positive_int64_decimal(raw : String) -> Int64? {
-  let trimmed = raw.trim().to_owned()
-  if trimmed.length() == 0 {
-    return None
-  }
-  let mut acc : Int64 = 0L
-  for c in trimmed {
-    if c < '0' || c > '9' {
-      return None
-    }
-    let digit = (c.to_int() - '0'.to_int()).to_int64()
-    if acc > (9223372036854775807L - digit) / 10L {
-      return None
-    }
-    acc = acc * 10L + digit
-  }
-  if acc > 0L {
-    Some(acc)
-  } else {
-    None
+  match @exact_int.from_text(raw.trim().to_owned()) {
+    Some(n) if n > 0L => Some(n)
+    _ => None
   }
 }
 
@@ -2079,6 +2063,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::KeeperMissing(computation~, work~) =>
+      RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2260,6 +2246,31 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
 }
 
 ///|
+/// Raises `KeeperMissing` for a computation that is known to leave work to a hook
+/// (`ComputationHandle::needs_keeper`) which no hook of this controller keeps. What only shows
+/// when a computation runs is refused there.
+///
+/// It runs before anything is written. Computations that make no graph at all are not judged
+/// here: `setup` raises what is wrong with them when it comes to them, after the hooks have
+/// compared their definitions with the schema, which tells more.
+fn Controller::require_keepers(self : Controller) -> Unit raise RuntimeError {
+  let scheduler = self.ensure_scheduler() catch { _ => return }
+  for handle in scheduler.handles {
+    match handle.needs_keeper() {
+      Some(Timers) => self.hooks.require_timer_keeper(handle.id())
+      Some(AsyncTasks) =>
+        require_one_task_keeper(
+          self.hooks,
+          self.async_hooks,
+          handle.id(),
+          handle.target(),
+        )
+      None => ()
+    }
+  }
+}
+
+///|
 /// Executes controller setup under an explicit `SetupMode` (`Default`, `Install`, or `Attach`),
 /// coordinating any registered `SetupAcceptanceHook`s while preserving `Controller::setup` semantics.
 pub async fn Controller::setup_with_mode(
@@ -2267,6 +2278,7 @@ pub async fn Controller::setup_with_mode(
   mode : SetupMode,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
+  self.require_keepers()
   let mut skip_init = false
   if self.setup_hooks.length() == 0 {
     if mode == SetupMode::Attach {
@@ -2321,6 +2333,7 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
     self.setup_with_mode(SetupMode::Default)
     return
   }
+  self.require_keepers()
   self.storage.setup(self.driver) catch {
     err => raise RuntimeError::Storage(err)
   }

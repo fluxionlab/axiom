@@ -19,6 +19,14 @@ priv struct RtdcAsyncHookSpy {
 }
 
 ///|
+impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn keeps_tasks_of(
+  _self,
+  _target,
+) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn on_setup(
   _self,
   _storage,
@@ -245,6 +253,7 @@ async fn verify_q04_c1_r1_realtime_suite(
       callbacks=Some(cbs),
     ),
   )
+  ctrl.register_hook(PolledTimers::{ })
   let abort_task_id : Array[String] = [""]
   ctrl.register_action("RtAbortUpdate", async fn(wctx, _ictx) {
     let _ = wctx.update_fact(
@@ -1992,6 +2001,7 @@ async fn verify_d_c11_realtime_regressions(
     ),
     clock~,
   )
+  ctrl.register_hook(PolledTimers::{ })
   ctrl.setup()
 
   let find_emp = async fn(eid : String) -> @storage.Record {
