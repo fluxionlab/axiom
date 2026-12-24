@@ -96,7 +96,7 @@ fix-commit: 00e90b49
 
 最后一条在修复前就是 green，留着守住键集游标。
 
-并入带幂等摘要的主干之后加了 `a key with another integer in the payload is another request`：同一个键，载荷 JSON 里是相邻的两个大整数，算两个请求。摘要取的是载荷的原文，本来就分得开，没有红证明，留着守住。
+并入带幂等摘要的主干之后加了 `a key with another integer in the payload is another request`：同一个键，载荷 JSON 里是相邻的两个大整数，算两个请求。摘要里的数带着原文，JSON 里有机密项、要去掉再写的也是，所以本来就分得开，没有红证明，留着守住。
 
 后来补的三处，修复前取 `dafb2c49`（本分支上第一次修完的提交），native 与 js 相同：
 
@@ -116,10 +116,12 @@ fix-commit: 00e90b49
 | `a check constraint compares with the number it writes`（加了越界的几格） | red | red | green |
 | `a computation counts the rows of the integer that its condition writes` | red | red | green |
 | `a state machine asks for the integer that its conditions write` | red | red | green |
-| `a computation with nothing to compute from gives the number that is written` | red | red | green |
+| `a computation with nothing to compute from gives the number that is written` | red | red（写入时报 `StorageError`） | SQLite green，PostgreSQL 待跑（见下） |
 | `a message is sent for the integer inside JSON that its condition writes` | red | red | green |
 | `a dictionary with no row to compute from gives the number that its default writes` | red | red | green |
 | `src/core`：`a default that may be another number …`（加了范围与 JSON 里层）、`a condition of a payload …`（加了整个 JSON 值） | red | 不连库 | green |
+
+`a computation with nothing …` 修复后第一次在 PostgreSQL 上跑，存下的数都对，只是它把 JSON 写成 `{"n": …}`，多一个空格，与测试写定的文本不同；测试改成不计这个空格，改后的还没有在 PostgreSQL 上跑。
 
 加进 outbox 之后的 `timers, messages and processes …` 一条，修复前取合入过的主干 `c12b4831`：测试文件里别的测试用到主干后来的接口，在 `6a3a44e2` 上已编译不过。两种库、native 与 js 都是 red。
 

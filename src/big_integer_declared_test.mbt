@@ -1390,7 +1390,7 @@ async test "requests and subjects that integers of the payload name are told apa
 
 ///|
 /// One key with two integers in the JSON of the payload is two requests, and with one integer the
-/// same again.
+/// same again. JSON with a secret in it is written anew without it before it is compared.
 async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
   let schema = bid_schema([], interactions=[
     @core.Interaction::public(
@@ -1400,6 +1400,7 @@ async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
         @core.Payload::new([
           @core.PayloadItem::new("key", Scalar(String)),
           @core.PayloadItem::new("doc", Scalar(Json)),
+          @core.PayloadItem::new("pin", Scalar(String), sensitivity=Secret),
         ]),
       ),
       idempotency=Some(@core.IdempotencySpec::new("payload.key")),
@@ -1407,10 +1408,11 @@ async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
   ])
   let ctrl = @runtime.Controller::new(schema, db)
   ctrl.setup()
-  let said = async fn(key : Int64, n : Int64) -> String {
+  let said = async fn(key : String, doc : String) -> String {
     let ctx = @runtime.InteractionContext::new(payload={
-      "key": Text("k\{key}"),
-      "doc": Text("{\"n\":\{n}}"),
+      "key": Text(key),
+      "doc": Text(doc),
+      "pin": Text("1234"),
     })
     try ctrl.dispatch("Ask", ctx) catch {
       @runtime.RuntimeError::Idempotency(code=PayloadMismatch, ..) => "another"
@@ -1422,11 +1424,17 @@ async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
     }
   }
   let rows = bid_rows()
-  for key in rows {
-    assert_eq((key, said(key, key)), (key, "applied"))
-    for n in rows {
-      let expected = if n == key { "the same" } else { "another" }
-      assert_eq((key, n, said(key, n)), (key, n, expected))
+  for rest in ["", ",\"pin\":\"1234\""] {
+    for first in rows {
+      let key = "\{first}\{rest}"
+      assert_eq((key, said(key, "{\"n\":\{first}\{rest}}")), (key, "applied"))
+      for n in rows {
+        let expected = if n == first { "the same" } else { "another" }
+        assert_eq(
+          (key, n, said(key, "{\"n\":\{n}\{rest}}")),
+          (key, n, expected),
+        )
+      }
     }
   }
 }
