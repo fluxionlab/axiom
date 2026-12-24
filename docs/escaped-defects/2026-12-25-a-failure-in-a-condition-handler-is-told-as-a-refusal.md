@@ -7,7 +7,7 @@ mechanism: error-classification
 module: runtime, async_computations
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 104237d0
+fix-commit: 902d84f2
 ```
 
 登记为 OOS-143。
@@ -47,7 +47,8 @@ fix-commit: 104237d0
 | 函数 | 修复前 | 现在 |
 |---|---|---|
 | 条件、策略 | `Driver`、`Storage`、并发冲突、幂等、嵌套派发等原样；**`Unsupported`、`InvalidPayload`、`ActionFailed`、`ComputationFailed`、`KeeperMissing`、`SequenceExhausted`、`TransactionRetryExhausted` 等变成 `AdmissionDenied`** | 都原样 |
-| 异步计算的函数 | `Driver`、`Storage`、`Unsupported` 等原样；**`ConcurrencyConflict`、`InvalidPayload`、`ActionFailed` 等变成 `ComputationFailed`，只剩名字** | 都原样 |
+| 异步计算的 `resolve_target_ids`、`compute`、`async_return` | `Driver`、`Storage`、`Unsupported` 等原样；**`ConcurrencyConflict`、`InvalidPayload`、`ActionFailed` 等变成 `ComputationFailed`，只剩名字** | 都原样 |
+| 清理任务时的 `on_tasks_deleted` | `MaintenanceFailed`，里面写着 `ComputationFailed` 与错误的名字 | 仍是 `MaintenanceFailed`，里面只写错误自己的名字 |
 | 其余在提交之前运行的 | 原样 | 不变 |
 
 读大对象的 `ExternalBlobReadError::Store`，里面是存储的故障：
@@ -56,7 +57,7 @@ fix-commit: 104237d0
 |---|---|---|
 | 条件、策略 | **`AdmissionDenied`** | `Storage(…)` 或 `Driver(…)` |
 | 动作、`after_dispatch`、审计、业务事务的主体 | **`ActionFailed`，只剩名字** | 同上 |
-| 异步计算的函数 | **`ComputationFailed`，只剩名字** | 同上 |
+| 异步计算的 `resolve_target_ids`、`compute`、`async_return` | **`ComputationFailed`，只剩名字** | 同上 |
 
 应用自己的错误（`fail("…")`，或应用声明的错误）：
 
@@ -65,21 +66,34 @@ fix-commit: 104237d0
 | 条件、策略 | **`AdmissionDenied`，带着条件的错误码；办成过的一笔重发时是 `AlreadyDone`** | `ActionFailed`，内容里写明是哪个条件 |
 | 其余在提交之前运行的 | `ActionFailed`，异步计算的是 `ComputationFailed` | 不变 |
 
+处理函数里向引擎要东西得到的 `AsyncError`，里面包着驱动、存储或内核的错误：
+
+| 函数 | 修复前 | 现在 |
+|---|---|---|
+| 条件、策略 | **`AdmissionDenied`；触发器的目标碰上 `ConnectionBusy` 算一次尝试** | 里面的错误；`ConnectionBusy` 不算尝试 |
+| 动作、`after_dispatch`、审计、业务事务的主体、保存点里 | **`ActionFailed`，只剩名字；`ConnectionBusy` 同样算一次尝试** | 同上 |
+| 异步计算的 `resolve_target_ids`、`compute`、`async_return` | **`ComputationFailed`，只剩名字** | 里面的错误 |
+
+条件的处理函数没有登记：修复前是 `AdmissionDenied`，带着条件的错误码，办成过的一笔重发时是 `AlreadyDone`；现在是 `Unsupported`，写明是哪个条件、哪个名字。
+
 提交之后只留文本的几处，驱动与存储的错误写名字、不写内容，是有意的：内容里可能有数据的值。
 
 ## 修复
 
 - **只留一张清单。** 新的 `handler_error` 用 `lift_runtime_error` 那张全的清单认出驱动、存储与内核的错误，原样交出；认不出的才由调用它的一处决定说成什么：条件说成 `ActionFailed`，异步计算说成 `ComputationFailed`。另两张清单删掉。内核以后加错误，只有这一处要写。
 - `ExternalBlobReadError::Store` 加进那张清单，按里面的错误交出。
-- **应用自己的错误，条件里也是故障**（例如 `fail("…")`）：内核不知道它是什么意思，而它没有说「不准」。报 `ActionFailed`，内容里写明是哪个条件；带幂等键重发时不报 `AlreadyDone`，触发器的目标算一次失败的尝试。照样不放行。说「不准」的只有：返回 `false` 或 `Deny`，抛 `AdmissionDenied` 或 `ActionRejected`。
+- **应用自己的错误，条件里也是故障**（例如 `fail("…")`）：内核不知道它是什么意思，而它没有说「不准」。报 `ActionFailed`，内容里写明是哪个条件；带幂等键重发时不报 `AlreadyDone`，触发器的目标算一次失败的尝试。照样不放行。说「不准」的只有：返回 `false` 或 `Deny`，抛 `AdmissionDenied`、`ActionRejected`，或 `ExternalBlobReadError::NotFound`。
+- **`ExternalBlobReadError::NotFound` 在条件里仍算拒绝**，与修复前相同：没有这份内容，多半是业务上的「没有」，与 `RecordGuardSpec` 找不到行时一样。没有配大对象存储时抛的也是它，分不出来。
+- **`AsyncError` 按里面的错误交出。** runtime 看不到那个类型，由各引擎在 `attach` 时用 `Controller::know_engine_errors`（带 `Cap`，应用调不到）交给控制器一个函数，它只看错误，不留住控制器。一个引擎都没有挂的控制器认不出来，仍是 `ActionFailed`。
+- **没有登记的条件处理函数报 `Unsupported`**，与 `verify_handler_closure` 报缺少动作处理函数时的错误相同。
 - 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉；测的是派发、`Get`、业务事务与策略，触发器记下的失败没有单独测。
 - `handler_error` 是公开函数，因为异步计算在另一个包里；它带 `Cap`，应用调不到。
 
-**测试**：`src/handler_failure_told_as_it_is_test.mbt`，七条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加四种：没有包的驱动错误、没有包的存储错误、`Unsupported`、`fail("…")`；最后一种原来写在 `in whatever words…` 里，算作拒绝。`src/runtime/v212_record_guard_runtime_test.mbt` 有一处也照旧规则写着，一并改了。
+**测试**：`src/handler_failure_told_as_it_is_test.mbt`，八条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加四种：没有包的驱动错误、没有包的存储错误、`Unsupported`、`fail("…")`；另加一条 `a condition whose handler is not registered…`。`fail("…")` 那一种原来写在 `in whatever words…` 里，算作拒绝。`src/runtime/v212_record_guard_runtime_test.mbt` 有一处也照旧规则写着，一并改了。`src/run_again_at_serializable_test.mbt` 加 `a condition that needs Serializable has the dispatch run again at it`：条件或策略抛 `RequireSerializableRetry`，派发、触发器的目标在 `Serializable` 上整个重跑，业务事务报 `InsufficientIsolation`，都不报给调用方。
 
 **red-first 证明**
 
-修复前是 `538c403c`，把现在的测试文件放进它的检出里跑，native 与 js 结果相同。下表来自 SQLite：每条测试先跑 SQLite 那一半，修复前红的就红在那里，PostgreSQL 那一半没有走到。
+修复前是 `7d9bf0f0`（`538c403c` 上也做过，后加的几条除外），把现在的测试文件放进它的检出里跑，native 与 js 结果相同。下表来自 SQLite：每条测试先跑 SQLite 那一半，修复前红的就红在那里，PostgreSQL 那一半没有走到。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|
@@ -90,14 +104,19 @@ fix-commit: 104237d0
 | `one of any other function is told as it is` | 驱动与存储的错误 green；red：`ExternalBlobReadError::Store` 变成 `ActionFailed` | green |
 | `one of an asynchronous computation is told as it is` | 驱动与存储的错误 green；red：`ExternalBlobReadError::Store` 变成 `ComputationFailed` | green |
 | `an error of the application in a condition or a policy…` | red：`AdmissionDenied(reason="…HftOwn.Gone", code=Some("NO"))` | green |
+| `idempotency key: a condition whose handler is not registered…` | red：`AdmissionDenied`、`AlreadyDone` | green |
+| `a condition that needs Serializable…` | 直接抛的 green；red：包在 `AsyncError::Runtime` 里的变成 `AdmissionDenied`，没有重跑 | green |
+| `content that a condition or a policy does not find is a refusal` | green：没有改 | green |
 | `one of a condition or a policy does not tell a secret` | green：那时只说名字 | green |
 
-修复分三个提交：`98b5124f`、`70dc5da7`（读大对象）、`104237d0`（应用自己的错误）。写着 green 的不是红证明，只是守住本来就对的几处。
+修复分四个提交：`98b5124f`、`70dc5da7`（读大对象）、`104237d0`（应用自己的错误）、`902d84f2`（没有登记的处理函数、`NotFound`、`AsyncError`）。写着 green 的不是红证明，只是守住本来就对的几处。
 
 **类别普查**：上面两张表就是。函数取自各包 `pkg.generated.mbti` 里应用能登记或能实现的全部入口。`DispatchClaim` 的两个函数也能抛任意错误，但只有引擎造得出要用它的派发。
 
 **没有做的**
 
 - `TelemetrySink::emit` 抛出的错误仍然丢掉。它的说明写着与派发隔离，没有写会不会报出。要报出，应与 `after_commit` 的错误一样进 `post_commit_phase.failures`，要改五处派发的收尾，登记为 OOS-148，另做一批。
-- 读大对象的 `NotFound` 与 `ContentMismatch`、异步引擎的 `AsyncError`（runtime 看不到那个包）、`DecimalError`，内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。
+- `ContentMismatch`、`DecimalError`、超时，与引擎自己的错误（如 `UnknownComputation`），内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。
+- 只读的 `Get` 不开事务，条件里抛 `RequireSerializableRetry` 时没有可以重跑的，原样报给调用方。内核只在碰到计算时抛它，条件里碰不到；只有应用自己抛才会这样。
+- `async_return` 抛出的内核错误，内容现在也报出，里面可能有这一行的机密值。去掉它要靠另一处改动（`handle_async_return` 登记它读到的行），那一处合入之后再加一条测试守住。
 - 提交之后只留名字的几处，包着的错误写成 `RuntimeError.Driver`，看不出里面是哪一种；没有包的反而看得出（`DriverError.ConnectionFailed`）。
