@@ -72,11 +72,27 @@ V['L1-W1-gate-with-a-limit']=LIM+V['W1-waits-for-a-read-instead-of-refusing']
 V['L2-H2-gate-with-a-limit']=LIM+V['H2-waits-for-the-read-left']
 V['P-T1-commit-refused']=V['S-T1-commit-refused'][len(SIX):]
 PG_BLOCKS={'G':range(6),'T':range(6),'H':range(6),'R':range(6),'n':range(6),'P':[5],'C':[3,4],'M':None}
+# the read of every block begins only after the test has given up waiting for it, 3 s
+LATE=[(RR,'                      read(scope)\n','                      @async.sleep(4000)\n                      read(scope)\n'),
+ (RR,'group.spawn_bg(async fn() { let _ = bt.count("ReadBox") })','group.spawn_bg(async fn() {\n                @async.sleep(4000)\n                let _ = bt.count("ReadBox")\n              })'),
+ (RR,'              read(bt)\n              ended.val = "read"\n','              @async.sleep(4000)\n              read(bt)\n              ended.val = "read"\n'),
+ (RR,'          told.val = bt\n','          @async.sleep(4000)\n          told.val = bt\n')]
+V['G6-every-read-begins-late']=V['G4-begins-too-late']+LATE
+# the limits of the file as they are, 20 s; only the read of the block begins late, after 25 s
+V['G7-late-by-the-limits-of-the-file']=[(f,o,n.replace('4000','25000')) for f,o,n in V['G4-begins-too-late'][2:]]
+V['L4-G6-gate-with-a-limit']=LIM+V['G6-every-read-begins-late']
+# the gate is no longer armed once the test has given up waiting
+V['L5-G6-gate-let-go-when-given-up']=V['G6-every-read-begins-late']+[(RR,'      @async.sleep(2)\n    }\n  })\n}','      @async.sleep(2)\n    }\n  }) catch {\n    err => {\n      self.hold = 0\n      raise err\n    }\n  }\n}')]
+PG_BLOCKS['L']=range(6)
 EXPECT_GREEN={'none','none-fast','C7-slow-machine-passes'}
 BLOCKS={'P':(RR,[5]),'W':(RR,range(5)),'L':(RR,range(5)),'S':(RR,[5]),'G':(RR,range(5)),'T':(RR,range(5)),'H':(RR,range(5)),'R':(RR,range(5)),'C':(RD,[3,4]),'M':(KM,None),'n':(RR,range(5))}
 if __name__=='__main__':
     v=sys.argv[1]
     if v=='list': print('\n'.join(V)); sys.exit()
+    if v=='pg':
+        sub(SK,'  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()\n  f(db, "SQLite")\n  db.close()\n  @driver.with_isolated_pg_db(name','  @driver.with_isolated_pg_db(name')
+        t=open(RD,encoding='utf-8').read(); print('on_pg',t.count('for on_pg in [false, true] {'))
+        open(RD,'w',encoding='utf-8').write(t.replace('for on_pg in [false, true] {','for on_pg in [true] {')); sys.exit()
     if v=='sqlite':
         sub(SK,'  @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PostgreSQL") })\n','')
         t=open(RD,encoding='utf-8').read(); n=t.count('for on_pg in [false, true] {'); print('on_pg',n)

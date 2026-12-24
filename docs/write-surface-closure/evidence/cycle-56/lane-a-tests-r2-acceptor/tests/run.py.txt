@@ -32,7 +32,7 @@ for v in sys.argv[4:]:
             while PG and pf()>=5000: time.sleep(2)
             h,o,s=go(['moon','test','--target',t,f]+([] if i is None else ['--index',str(i)]),limit)
             tot=re.findall(r'^Total.*',o,re.M)
-            print('==',v,t,'block',i,'HUNG, killed after %d s'%limit if h else (tot[0] if tot else 'NO TOTAL '+o[-300:]),'%.1f s'%s,'ConnectionFailed %d'%o.count('ConnectionFailed') if PG else '',file=out)
+            print('==',time.strftime('%H:%M:%S'),v,t,'block',i,'HUNG, killed after %d s'%limit if h else (tot[0] if tot else 'NO TOTAL '+o[-300:]),'%.1f s'%s,'ConnectionFailed %d'%o.count('ConnectionFailed') if PG else '',file=out)
             for l in re.findall(r'^\[fluxionlab.*? failed.*(?:\n.*){0,2}',o,re.M): print('     ',l.replace('\n',' / ')[:520],file=out)
 subprocess.run(['git','checkout','-q','--','src'],cwd=d)
 print('== done',file=out)
