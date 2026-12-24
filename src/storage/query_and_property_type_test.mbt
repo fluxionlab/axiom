@@ -2102,7 +2102,7 @@ fn build_custom_property_schema() -> @core.Schema raise @core.SchemaError {
       "price",
       money_desc,
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("5.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("5.00"))),
     ),
     @core.Property::custom("token", opaque_desc, nullable=true),
   ])

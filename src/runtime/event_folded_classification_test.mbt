@@ -63,7 +63,7 @@ test "event-folded classification: entities and relations are classified by bind
   let filtered = @core.Entity::filtered(
     "Filtered",
     base_entity="Source",
-    match_exp=@core.BoolExp::atom("msg", @core.MatchOp::Eq(Json::string("x"))),
+    match_exp=@core.BoolExp::atom("msg", @core.MatchOp::eq(Json::string("x"))),
   )
   let fact_rel = @core.Relation::new(
     name=Some("FactLink"),

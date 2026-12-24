@@ -425,7 +425,7 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn apply_event(
     let tr_ok = match tr.trigger_match {
       Some(@core.BoolExp::Atom(atom)) =>
         atom.key == "interaction_name" &&
-        atom.op == @core.MatchOp::Eq(Json::string(iname))
+        atom.op == @core.MatchOp::eq(Json::string(iname))
       _ => false
     }
     if tr_ok {
@@ -538,12 +538,12 @@ fn build_render_lifecycle_schema(
     @core.Property::new(
       "status",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "last_observed_fence",
@@ -565,33 +565,33 @@ fn build_render_lifecycle_schema(
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("15.50"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("15.50"))),
     ),
     @core.Property::new(
       "held_credits",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "charged_credits",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "refunded_credits",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "retry_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "output_url",
@@ -642,7 +642,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("StartRender")),
+            @core.MatchOp::eq(Json::string("StartRender")),
           ),
         ),
       ),
@@ -654,7 +654,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("RetryRender")),
+            @core.MatchOp::eq(Json::string("RetryRender")),
           ),
         ),
       ),
@@ -666,7 +666,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("RetryRender")),
+            @core.MatchOp::eq(Json::string("RetryRender")),
           ),
         ),
       ),
@@ -678,7 +678,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("RetryRender")),
+            @core.MatchOp::eq(Json::string("RetryRender")),
           ),
         ),
       ),
@@ -690,7 +690,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("RetryRender")),
+            @core.MatchOp::eq(Json::string("RetryRender")),
           ),
         ),
       ),
@@ -702,7 +702,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("CancelRender")),
+            @core.MatchOp::eq(Json::string("CancelRender")),
           ),
         ),
       ),
@@ -714,7 +714,7 @@ fn build_render_lifecycle_schema(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("CancelRender")),
+            @core.MatchOp::eq(Json::string("CancelRender")),
           ),
         ),
       ),
@@ -734,7 +734,7 @@ fn build_render_lifecycle_schema(
     on_started=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+        expr=@core.FieldPatchExpr::literal(Json::string("running")),
       ),
       @core.FieldPatchSpec::new(
         property="started_at_ms",
@@ -744,7 +744,7 @@ fn build_render_lifecycle_schema(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="output_url",
@@ -769,7 +769,7 @@ fn build_render_lifecycle_schema(
     on_failed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @core.FieldPatchSpec::new(
         property="error_code",
@@ -794,7 +794,7 @@ fn build_render_lifecycle_schema(
     on_cancelled=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("cancelled")),
+        expr=@core.FieldPatchExpr::literal(Json::string("cancelled")),
       ),
       @core.FieldPatchSpec::new(
         property="refunded_credits",
@@ -815,7 +815,7 @@ fn build_render_lifecycle_schema(
     on_expired=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
       @core.FieldPatchSpec::new(
         property="refunded_credits",
@@ -843,7 +843,7 @@ fn build_render_lifecycle_schema(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::In([
+        @core.MatchOp::in_([
           Json::string("completed"),
           Json::string("failed"),
           Json::string("cancelled"),
@@ -1892,12 +1892,12 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     @core.Property::new(
       "enabled",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "result_code",
@@ -1927,10 +1927,10 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     trigger_state=None,
     trigger_match=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("enabled", @core.MatchOp::Eq(Json::boolean(true))),
+        @core.BoolExp::atom("enabled", @core.MatchOp::eq(Json::boolean(true))),
         @core.BoolExp::atom(
           "owner.tier",
-          @core.MatchOp::Eq(Json::string("pro")),
+          @core.MatchOp::eq(Json::string("pro")),
         ),
       ),
     ),
@@ -2520,22 +2520,22 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     @core.Property::new(
       "need_ocr",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::new(
       "need_thumb",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::new(
       "ocr_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "thumb_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "ocr_text",
@@ -2550,7 +2550,7 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     @core.Property::new(
       "completed_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "last_settled_fence",
@@ -2564,7 +2564,7 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     attempt_fence_property="ocr_fence",
     outbox_topic="doc.ocr",
     trigger_match=Some(
-      @core.BoolExp::atom("need_ocr", @core.MatchOp::Eq(Json::boolean(true))),
+      @core.BoolExp::atom("need_ocr", @core.MatchOp::eq(Json::boolean(true))),
     ),
     timeout_ms=Some(5000L),
     on_completed=[
@@ -2591,7 +2591,7 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     attempt_fence_property="thumb_fence",
     outbox_topic="doc.thumb",
     trigger_match=Some(
-      @core.BoolExp::atom("need_thumb", @core.MatchOp::Eq(Json::boolean(true))),
+      @core.BoolExp::atom("need_thumb", @core.MatchOp::eq(Json::boolean(true))),
     ),
     timeout_ms=Some(5000L),
     on_completed=[
@@ -2958,7 +2958,7 @@ impl @runtime.ComputationHandle for DynRenderRsmHandle with fn apply_event(
     let tr_ok = match tr.trigger_match {
       Some(@core.BoolExp::Atom(atom)) =>
         atom.key == "interaction_name" &&
-        atom.op == @core.MatchOp::Eq(Json::string(iname))
+        atom.op == @core.MatchOp::eq(Json::string(iname))
       _ => false
     }
     if tr_ok {
@@ -2998,12 +2998,12 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     @core.Property::new(
       "status",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "preferred_run_state",
@@ -3013,12 +3013,12 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     @core.Property::new(
       "priority_score",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(10.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(10.0))),
     ),
     @core.Property::new(
       "quota_ops",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "memo",
@@ -3049,7 +3049,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("LaunchDyn")),
+            @core.MatchOp::eq(Json::string("LaunchDyn")),
           ),
         ),
       ),
@@ -3061,7 +3061,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("CancelDyn")),
+            @core.MatchOp::eq(Json::string("CancelDyn")),
           ),
         ),
       ),
@@ -3073,7 +3073,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("CancelDyn")),
+            @core.MatchOp::eq(Json::string("CancelDyn")),
           ),
         ),
       ),
@@ -3085,7 +3085,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("CancelDyn")),
+            @core.MatchOp::eq(Json::string("CancelDyn")),
           ),
         ),
       ),
@@ -3102,7 +3102,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     trigger_match=Some(
       @core.BoolExp::atom(
         "priority_score",
-        @core.MatchOp::Gt(Json::number(0.0)),
+        @core.MatchOp::gt(Json::number(0.0)),
       ),
     ),
     timeout_ms=Some(5000L),
@@ -3115,8 +3115,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
             @core.ScalarExpr::col("preferred_run_state"),
             @core.ScalarExpr::str("running_fast"),
           ),
-          then_expr=@core.FieldPatchExpr::Literal(Json::string("running_fast")),
-          else_expr=@core.FieldPatchExpr::Literal(
+          then_expr=@core.FieldPatchExpr::literal(Json::string("running_fast")),
+          else_expr=@core.FieldPatchExpr::literal(
             Json::string("running_default"),
           ),
         ),
@@ -3125,7 +3125,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="quota_ops",
@@ -3135,7 +3135,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     on_failed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @core.FieldPatchSpec::new(
         property="quota_ops",
@@ -3145,7 +3145,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     on_cancelled=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("cancelled")),
+        expr=@core.FieldPatchExpr::literal(Json::string("cancelled")),
       ),
       @core.FieldPatchSpec::new(
         property="quota_ops",
@@ -3155,7 +3155,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     on_expired=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
       @core.FieldPatchSpec::new(
         property="quota_ops",

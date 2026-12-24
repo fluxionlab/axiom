@@ -400,7 +400,7 @@ fn build_outbox_capture_schema() -> @core.Schema raise @core.SchemaError {
           @core.MutationEventKind::Update,
         ],
         match_exp=Some(
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("paid"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("paid"))),
         ),
         payload_fields=["id", "code", "status", "amount", "secret_key", "note"],
         include_old_record=true,
@@ -864,7 +864,7 @@ fn build_outbox_lifecycle_schema() -> @core.Schema raise @core.SchemaError {
       source_record="Job",
       mutation_types=[@core.MutationEventKind::Create],
       match_exp=Some(
-        @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("retry"))),
+        @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("retry"))),
       ),
       max_retries=2,
       retry_backoff_ms=1000L,
@@ -876,7 +876,7 @@ fn build_outbox_lifecycle_schema() -> @core.Schema raise @core.SchemaError {
       source_record="Job",
       mutation_types=[@core.MutationEventKind::Create],
       match_exp=Some(
-        @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("zero"))),
+        @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("zero"))),
       ),
       max_retries=0,
       retry_backoff_ms=500L,
@@ -1217,7 +1217,7 @@ async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplica
         source_record="ConcItem",
         mutation_types=[@core.MutationEventKind::Create],
         match_exp=Some(
-          @core.BoolExp::atom("lane", @core.MatchOp::Eq(Json::string("a"))),
+          @core.BoolExp::atom("lane", @core.MatchOp::eq(Json::string("a"))),
         ),
         lease_timeout_ms=10000L,
       ),
@@ -1227,7 +1227,7 @@ async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplica
         source_record="ConcItem",
         mutation_types=[@core.MutationEventKind::Create],
         match_exp=Some(
-          @core.BoolExp::atom("lane", @core.MatchOp::Eq(Json::string("b"))),
+          @core.BoolExp::atom("lane", @core.MatchOp::eq(Json::string("b"))),
         ),
         lease_timeout_ms=10000L,
       ),

@@ -1,0 +1,76 @@
+# rev 79a9b9ce, target native
+=== a binding, by the context of a computation: moon check exit=0
+=== a binding, by the resolved ones: moon check exit=0
+=== a binding put in: moon check exit=0
+=== the names of entities: moon check exit=0
+=== the default of a column: moon check exit=0
+=== a retention: moon check exit=0
+=== the policies: moon check exit=0
+=== the side effects: moon check exit=0
+=== the plan of an interaction: moon check exit=0
+=== the list of a condition: moon check exit=0
+=== the JSON of a default: moon check exit=0
+=== the columns of a target: moon check exit=0
+=== the sources of an asynchronous definition: moon check exit=0
+=== the watched properties of one: moon check exit=0
+=== instead: a copy: moon check exit=0
+# rev 98376fc1, target native
+=== a binding, by the context of a computation: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method op_set.
+=== a binding, by the resolved ones: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method op_set.
+=== a binding put in: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method push.
+=== the names of entities: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Entity] has no method op_set.
+=== the default of a column: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Property] has no method op_set.
+=== a retention: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Entity] has no method op_set.
+=== the policies: moon check exit=1
+    | ╰──── Type ReadOnlyArray[@fluxionlab/axiom/core.PolicyBinding] has no method clear.
+=== the side effects: moon check exit=1
+    | ╰──── Type ReadOnlyArray[@fluxionlab/axiom/core.RecordMutationSideEffect] has no method clear.
+=== the plan of an interaction: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.InteractionExecutionPlan] has no method op_set.
+=== the list of a condition: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.JsonLiteral] has no method push.
+=== the JSON of a default: moon check exit=1
+    | ╰──── The fields value is not defined in the record type @fluxionlab/axiom/core.JsonLiteral.
+=== the columns of a target: moon check exit=1
+    | ╰─── Type ReadOnlyArray[String] has no method push.
+=== the sources of an asynchronous definition: moon check exit=1
+    | ╰──── Type ReadOnlyArray[String] has no method clear.
+=== the watched properties of one: moon check exit=1
+    | ╰───── Type @moonbitlang/core/immut/sorted_map.SortedMap[String, ReadOnlyArray[String]] has no method op_set.
+=== instead: a copy: moon check exit=0
+# rev 98376fc1, target js
+=== a binding, by the context of a computation: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method op_set.
+=== a binding, by the resolved ones: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method op_set.
+=== a binding put in: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.ComputationBinding] has no method push.
+=== the names of entities: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Entity] has no method op_set.
+=== the default of a column: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Property] has no method op_set.
+=== a retention: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.Entity] has no method op_set.
+=== the policies: moon check exit=1
+    | ╰──── Type ReadOnlyArray[@fluxionlab/axiom/core.PolicyBinding] has no method clear.
+=== the side effects: moon check exit=1
+    | ╰──── Type ReadOnlyArray[@fluxionlab/axiom/core.RecordMutationSideEffect] has no method clear.
+=== the plan of an interaction: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.InteractionExecutionPlan] has no method op_set.
+=== the list of a condition: moon check exit=1
+    | ╰─── Type ReadOnlyArray[@fluxionlab/axiom/core.JsonLiteral] has no method push.
+=== the JSON of a default: moon check exit=1
+    | ╰──── The fields value is not defined in the record type @fluxionlab/axiom/core.JsonLiteral.
+=== the columns of a target: moon check exit=1
+    | ╰─── Type ReadOnlyArray[String] has no method push.
+=== the sources of an asynchronous definition: moon check exit=1
+    | ╰──── Type ReadOnlyArray[String] has no method clear.
+=== the watched properties of one: moon check exit=1
+    | ╰───── Type @moonbitlang/core/immut/sorted_map.SortedMap[String, ReadOnlyArray[String]] has no method op_set.
+=== instead: a copy: moon check exit=0

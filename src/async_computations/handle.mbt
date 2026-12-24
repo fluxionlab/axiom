@@ -381,9 +381,7 @@ async fn execute_compute_outcome_in_tx(
 ///|
 /// Immutable `@runtime.ComputationHandle` adapter bridging an `AsyncComputationDef`
 /// into `Scheduler`. Holds zero back-references to `Controller` or `AsyncComputationEngine`
-/// (strictly cycle-free under Perceus RC). Its target is its own: the array of a
-/// target of several columns is copied when it comes in and when it goes out, since
-/// whoever holds the registry of a controller can ask the handles in it.
+/// (strictly cycle-free under Perceus RC).
 pub struct AsyncComputationHandle {
   priv def : AsyncComputationDef
 }
@@ -392,7 +390,7 @@ pub struct AsyncComputationHandle {
 pub fn AsyncComputationHandle::new(
   def : AsyncComputationDef,
 ) -> AsyncComputationHandle {
-  { def: { ..def, target: def.target.owned_copy(), }, }
+  { def, }
 }
 
 ///|
@@ -404,7 +402,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn id(self) 
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn target(
   self,
 ) {
-  self.def.target.owned_copy()
+  self.def.target
 }
 
 ///|
@@ -418,7 +416,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn kind(
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn data_dep_sources(
   self,
 ) {
-  self.def.data_dep_sources.copy()
+  [..self.def.data_dep_sources]
 }
 
 ///|

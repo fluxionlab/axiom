@@ -280,7 +280,7 @@ async fn run_record_guard_runtime_suite(
           predicate=Some(
             @core.BoolExp::atom(
               "payload.mode",
-              @core.MatchOp::Eq(Json::string("safe")),
+              @core.MatchOp::eq(Json::string("safe")),
             ),
           ),
           handler_name=Some("triple_policy_handler"),
@@ -450,7 +450,7 @@ async fn run_record_guard_runtime_suite(
           predicate=Some(
             @core.BoolExp::atom(
               "payload.allow",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           violation_code=Some("NOT_ALLOWED"),
@@ -487,7 +487,7 @@ async fn run_record_guard_runtime_suite(
             predicate=Some(
               @core.BoolExp::atom(
                 "payload.role",
-                @core.MatchOp::Eq(Json::string("reader")),
+                @core.MatchOp::eq(Json::string("reader")),
               ),
             ),
             violation_code=Some("READER_ROLE_REQUIRED"),

@@ -192,7 +192,7 @@ fn build_related_lock_test_schema() -> @axiom.Schema raise {
     base_entity="AChild",
     match_exp=@axiom.BoolExp::atom(
       "status",
-      @axiom.MatchOp::Eq(Json::string("active")),
+      @axiom.MatchOp::eq(Json::string("active")),
     ),
   )
   let z_parent = @axiom.Entity::new("ZParent", properties=[

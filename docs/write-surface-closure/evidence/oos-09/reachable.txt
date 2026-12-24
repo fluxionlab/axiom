@@ -1,0 +1,239 @@
+# python3 reachable.py . (98376fc1)
+core.Schema		core.Schema	private core.Schema
+core.CustomPropertyTypeDesc	args	Option[core.JsonLiteral]	private core.JsonLiteral
+core.DefaultValueSpec	Literal	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Eq	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Ne	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Gt	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Gte	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Lt	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	Lte	core.JsonLiteral	private core.JsonLiteral
+core.MatchOp	In	ReadOnlyArray[core.JsonLiteral]	private core.JsonLiteral
+core.MatchOp	NotIn	ReadOnlyArray[core.JsonLiteral]	private core.JsonLiteral
+core.BoolExp	HierarchyMatch.root_id	core.JsonLiteral	private core.JsonLiteral
+core.CustomComputationSpec	config	Option[core.JsonLiteral]	private core.JsonLiteral
+core.LookupProjectionField	default_value	Option[core.JsonLiteral]	private core.JsonLiteral
+core.FieldPatchExpr	Literal	core.JsonLiteral	private core.JsonLiteral
+core.DataPolicy	modifier	Option[core.JsonLiteral]	private core.JsonLiteral
+async_computations.AsyncComputationDef	resolve_target_ids	Option[(runtime.ComputationContext, storage.RecordMutationEvent) -> Array[String]]	function
+async_computations.AsyncComputationDef	compute	(runtime.ComputationContext, Option[String]) -> async_computations.AsyncComputeOutcome	function
+async_computations.AsyncComputationDef	async_return	(async_computations.AsyncReturnContext, Option[json.Json], json.Json) -> async_computations.AsyncReturnApplyResult	function
+computations.LookupHandle		computations.LookupHandle	private computations.LookupHandle
+computations.LookupHandle	trace	computations.ExecutionTrace	private computations.ExecutionTrace
+extract_constrained_interaction_names		Option[Array[String]]	result Array
+BoolExp::referenced_keys		Array[String]	result Array
+CompiledSchemaPlan::inferred_indexes_for		Array[core.InferredIndexSpec]	result Array
+CompiledSchemaPlan::live_old_columns_for		Array[String]	result Array
+CompiledSchemaPlan::pii_bindings_for_subject		Array[(String, core.PiiFieldBinding)]	result Array
+CompiledSchemaPlan::subscribers_for_interaction		Array[String]	result Array
+CompiledSchemaPlan::wildcard_interaction_listeners		Array[String]	result Array
+Entity::declared_properties		Array[core.Property]	result Array
+JsonLiteral::to_json		json.Json	result json.Json
+LookupSpec::owned_properties		Array[String]	result Array
+RecordStateMachineSpec::all_owned_properties		Array[String]	result Array
+RecordStateTransferSpec::source_states		Array[String]	result Array
+Relation::declared_properties		Array[core.Property]	result Array
+ScalarExpr::referenced_columns		Array[String]	result Array
+Schema::data_based_derived_fields		Array[(String, String)]	result Array
+Schema::derived_entities		Array[String]	result Array
+Schema::derived_fields		Array[(String, String)]	result Array
+Schema::derived_relations		Array[String]	result Array
+Schema::entity_names		Array[String]	result Array
+Schema::insert_materialized_rsm_fields		Array[(String, String)]	result Array
+Schema::merged_record_owners		Array[String]	result Array
+Schema::non_wildcard_subscribers_for_interaction		Array[String]	result Array
+Schema::relation_names		Array[String]	result Array
+decode_entity_patch_json		Map[String, driver.SqlValue]	result Map
+decode_interaction_payload_json		Map[String, driver.SqlValue]	result Map
+ComputationRegistry::resolve_schema_handles		Array[&runtime.ComputationHandle]	result Array
+decode_entity_fields_json		Map[String, driver.SqlValue]	result Map
+decode_interaction_payload_fields_json		Map[String, driver.SqlValue]	result Map
+encode_record_json		json.Json	result json.Json
+decode_entity_fields_json		Map[String, driver.SqlValue]	result Map
+decode_entity_patch_json		Map[String, driver.SqlValue]	result Map
+decode_interaction_payload_fields_json		Map[String, driver.SqlValue]	result Map
+decode_interaction_payload_json		Map[String, driver.SqlValue]	result Map
+encode_record_json		json.Json	result json.Json
+extract_constrained_interaction_names		Option[Array[String]]	result Array
+120 types; 0 members that can be changed in place; 21 to review by hand (private, function); 35 results to review
+
+# python3 reachable.py . --covered
+101 functions: 91 with a row in a test, 10 with a reason (canonical_json_stringify, sha256_canonical_json, JsonLiteral::equals_json, JsonLiteral::to_json, decode_entity_patch_json, decode_interaction_payload_json, ComputationRegistry::resolve_schema_handles, decode_entity_fields_json, decode_interaction_payload_fields_json, encode_record_json); 21 members reviewed; without either: none
+
+# python3 reachable.py . --wide
+52 roots, 183 types; 134 members and results besides: 7 with a row in a test, 127 with a reason; without either: none
+rows: ComputationRegistry::registered_handles DerivedFieldGuard::co_owned_guard_columns ERStorage::entity_creation_order ComputationHandle::data_dep_sources ComputationHandle::event_dep_sources ComputationHandle::event_interaction_names ComputationHandle::watched_fields_for_source
+
+# python3 reachable.py . --plant
+reported planted : Array[String]  ->  core.Entity planted Array[String] container Array
+reported planted : Map[String, Int32]  ->  core.Entity planted Map[String, Int32] container Map
+reported planted : Set[String]  ->  core.Entity planted Set[String] container Set
+reported planted : Ref[Int32]  ->  core.Entity planted Ref[Int32] container Ref
+reported planted : FixedArray[Int32]  ->  core.Entity planted FixedArray[Int32] container FixedArray
+reported planted : MutArrayView[Int32]  ->  core.Entity planted MutArrayView[Int32] container MutArrayView
+reported planted : ArrayView[Int32]  ->  core.Entity planted ArrayView[Int32] container ArrayView
+reported planted : Bytes  ->  core.Entity planted Bytes container Bytes
+reported planted : BytesView  ->  core.Entity planted BytesView container BytesView
+reported planted : @json.Json  ->  core.Entity planted json.Json container json.Json
+reported planted : @buffer.Buffer  ->  core.Entity planted buffer.Buffer container buffer.Buffer
+reported planted : @deque.Deque[Int32]  ->  core.Entity planted deque.Deque[Int32] container deque.Deque
+reported planted : (Int32, ReadOnlyArray[Map[String, Int32]]?)  ->  core.Entity planted (Int32, Option[ReadOnlyArray[Map[String, Int32]]]) container Map
+reported planted : @immut/sorted_map.SortedMap[String, Array[Int32]]  ->  core.Entity planted immut/sorted_map.SortedMap[String, Array[Int32]] container Array
+reported planted : () -> Int32  ->  core.Entity planted () -> Int32 function
+reported planted : &Hidden  ->  core.Entity planted &core.Hidden function
+reported mut planted : Int32  ->  core.Entity planted Int32 mut
+reported planted : @hashmap.HashMap[String, Int32]  ->  async_computations.AsyncComputationDef planted hashmap.HashMap[String, Int32] container hashmap.HashMap
+reported Planted(Array[String])  ->  core.MatchOp Planted Array[String] container Array
+reported Planted(JsonLiteral)  ->  core.MatchOp Planted core.JsonLiteral private core.JsonLiteral
+reported pub fn Schema::planted(Self) -> Map[String, Entity]  ->  Schema::planted Map[String, core.Entity] result Map
+reported pub fn planted(@core.Entity) -> Set[String]  ->  planted Set[String] result Set
+22 planted, 0 missed
+
+# the same on 79a9b9ce, only what can be changed in place
+core.Schema	entities	Array[core.Entity]	container Array
+core.Entity	properties	Array[core.Property]	container Array
+core.CustomPropertyTypeDesc	args	Option[json.Json]	container json.Json
+core.DefaultValueSpec	Literal	json.Json	container json.Json
+core.MatchOp	Eq	json.Json	container json.Json
+core.MatchOp	Ne	json.Json	container json.Json
+core.MatchOp	Gt	json.Json	container json.Json
+core.MatchOp	Gte	json.Json	container json.Json
+core.MatchOp	Lt	json.Json	container json.Json
+core.MatchOp	Lte	json.Json	container json.Json
+core.MatchOp	In	Array[json.Json]	container Array
+core.MatchOp	In	Array[json.Json]	container json.Json
+core.MatchOp	NotIn	Array[json.Json]	container Array
+core.MatchOp	NotIn	Array[json.Json]	container json.Json
+core.BoolExp	HierarchyMatch.root_id	json.Json	container json.Json
+core.BoolExp	Exists.join_pairs	Array[core.KeyEquiJoinPair]	container Array
+core.BoolExp	NotExists.join_pairs	Array[core.KeyEquiJoinPair]	container Array
+core.CountSpec	attribute_query	Array[String]	container Array
+core.SummationSpec	attribute_query	Array[String]	container Array
+core.WeightedSummationSpec	attribute_query	Array[String]	container Array
+core.AverageSpec	attribute_query	Array[String]	container Array
+core.EverySpec	attribute_query	Array[String]	container Array
+core.AnySpec	attribute_query	Array[String]	container Array
+core.TransformTrack	DataTrack.attribute_query	Array[String]	container Array
+core.TransformTrack	EventTrack.event_deps	Array[core.EventDepSpec]	container Array
+core.EventDepSpec	keys	Array[String]	container Array
+core.EventDepSpec	interaction_names	Array[String]	container Array
+core.StateMachineSpec	states	Array[core.StateNodeSpec]	container Array
+core.StateMachineSpec	transfers	Array[core.StateTransferSpec]	container Array
+core.StateTransferSpec	trigger_keys	Array[String]	container Array
+core.RealTimeSpec	data_deps	Array[core.DataDepSpec]	container Array
+core.DataDepKind	RecordDep.attribute_query	Array[String]	container Array
+core.RealTimeSpec	attribute_query	Array[String]	container Array
+core.ScopedSequenceSpec	scope	Array[core.ScopedSequenceScopeItem]	container Array
+core.ScopedSequenceInitializer	scope_paths	Array[(String, String)]	container Array
+core.DictionaryComputationSpec	data_deps	Array[core.DataDepSpec]	container Array
+core.CustomComputationSpec	data_deps	Array[core.DataDepSpec]	container Array
+core.CustomComputationSpec	event_deps	Array[core.EventDepSpec]	container Array
+core.CustomComputationSpec	attribute_query	Array[String]	container Array
+core.CustomComputationSpec	config	Option[json.Json]	container json.Json
+core.JoinKeySpec	KeyEquiJoin.pairs	Array[core.KeyEquiJoinPair]	container Array
+core.MinSpec	attribute_query	Array[String]	container Array
+core.MaxSpec	attribute_query	Array[String]	container Array
+core.LatestBySpec	attribute_query	Array[String]	container Array
+core.LookupSpec	projections	Array[core.LookupProjectionField]	container Array
+core.LookupProjectionField	default_value	Option[json.Json]	container json.Json
+core.KeyedProjectionSpec	sources	Array[core.KeyedProjectionSourceSpec]	container Array
+core.KeyedProjectionSourceSpec	attribute_query	Array[String]	container Array
+core.KeyedProjectionSpec	key_properties	Array[String]	container Array
+core.KeyedProjectionSpec	data_deps	Array[core.DataDepSpec]	container Array
+core.RecordStateMachineSpec	owned_properties	Array[String]	container Array
+core.RecordStateMachineSpec	states	Array[core.StateNodeSpec]	container Array
+core.RecordStateMachineSpec	initial_state_rules	Array[(core.BoolExp, String)]	container Array
+core.RecordStateMachineSpec	transfers	Array[core.RecordStateTransferSpec]	container Array
+core.RecordStateTransferSpec	from_states	Array[String]	container Array
+core.RecordStateTransferSpec	trigger_keys	Array[String]	container Array
+core.RecordStateTransferSpec	patch_fields	Array[core.FieldPatchSpec]	container Array
+core.FieldPatchExpr	Literal	json.Json	container json.Json
+core.ScalarExpr	Coalesce	Array[core.ScalarExpr]	container Array
+core.EntityIdentity	properties	Array[String]	container Array
+core.EntityRetention	Cap.partition_by	Array[String]	container Array
+core.EntityRetention	Cap.order_by	Array[String]	container Array
+core.EntityRetention	Ttl.partition_by	Array[String]	container Array
+core.Entity	constraints	Array[core.UniqueConstraint]	container Array
+core.UniqueConstraint	properties	Array[String]	container Array
+core.Entity	non_null_constraints	Array[core.NonNullConstraint]	container Array
+core.Entity	check_constraints	Array[core.CheckConstraint]	container Array
+core.Entity	indexes	Array[core.IndexSpec]	container Array
+core.IndexSpec	columns	Array[String]	container Array
+core.MergedEntitySpec	input_entities	Array[String]	container Array
+core.MergedEntitySpec	common_properties	Array[core.Property]	container Array
+core.Schema	relations	Array[core.Relation]	container Array
+core.Relation	properties	Array[core.Property]	container Array
+core.Relation	constraints	Array[core.UniqueConstraint]	container Array
+core.Relation	check_constraints	Array[core.CheckConstraint]	container Array
+core.Relation	indexes	Array[core.IndexSpec]	container Array
+core.MergedRelationSpec	input_relations	Array[String]	container Array
+core.MergedRelationSpec	common_properties	Array[core.Property]	container Array
+core.Schema	dictionaries	Array[core.RealDictionary]	container Array
+core.Schema	event_sources	Array[core.EventSource]	container Array
+core.Schema	interactions	Array[core.Interaction]	container Array
+core.Payload	items	Array[core.PayloadItem]	container Array
+core.AdmissionSnapshot	locks	Array[core.AdmissionLockMode]	container Array
+core.AdmissionLockMode	RecordLock.attribute_query	Array[String]	container Array
+core.AdmissionLockMode	MatchLock.attribute_query	Array[String]	container Array
+core.AdmissionLockMode	HierarchyLock.attribute_query	Array[String]	container Array
+core.AdmissionLockMode	RelatedRecordLock.child_attribute_query	Array[String]	container Array
+core.AdmissionLockMode	RelatedRecordLock.parent_attribute_query	Array[String]	container Array
+core.DataPolicy	attribute_query	Array[String]	container Array
+core.DataPolicy	modifier	Option[json.Json]	container json.Json
+core.Schema	side_effects	Array[core.RecordMutationSideEffect]	container Array
+core.RecordMutationSideEffect	mutation_types	Array[core.MutationEventKind]	container Array
+core.Schema	custom_property_types	Array[core.CustomPropertyTypeDesc]	container Array
+core.Schema	computation_bindings	Array[core.ComputationBinding]	container Array
+core.BindingTarget	Properties.properties	Array[String]	container Array
+core.Schema	policy_bindings	Array[core.PolicyBinding]	container Array
+core.Schema	outboxes	Array[core.OutboxSpec]	container Array
+core.OutboxSpec	mutation_types	Array[core.MutationEventKind]	container Array
+core.OutboxSpec	interaction_names	Array[String]	container Array
+core.OutboxSpec	payload_fields	Array[String]	container Array
+core.Schema	scheduled_triggers	Array[core.ScheduledTriggerSpec]	container Array
+core.ScheduledTriggerSpec	on_due_patches	Array[core.FieldPatchSpec]	container Array
+core.ScheduledTriggerSpec	payload_fields	Array[String]	container Array
+core.Schema	external_processes	Array[core.ExternalProcessSpec]	container Array
+core.ExternalProcessSpec	trigger_interaction_names	Array[String]	container Array
+core.ExternalProcessSpec	input_projection	Array[String]	container Array
+core.ExternalProcessSpec	on_started	Array[core.FieldPatchSpec]	container Array
+core.ExternalProcessSpec	on_completed	Array[core.FieldPatchSpec]	container Array
+core.ExternalProcessSpec	on_failed	Array[core.FieldPatchSpec]	container Array
+core.ExternalProcessSpec	on_cancelled	Array[core.FieldPatchSpec]	container Array
+core.ExternalProcessSpec	on_expired	Array[core.FieldPatchSpec]	container Array
+core.ExternalProcessSpec	co_owned_properties	Array[String]	container Array
+core.CompiledSchemaPlan	interaction_plans	Array[core.InteractionExecutionPlan]	container Array
+core.InteractionExecutionPlan	direct_subscriber_ids	Array[String]	container Array
+core.InteractionExecutionPlan	reachable_computation_ids	Array[String]	container Array
+core.InteractionExecutionPlan	redacted_payload_items	Array[String]	container Array
+core.InteractionExecutionPlan	external_blob_payload_items	Array[String]	container Array
+core.CompiledSchemaPlan	event_source_plans	Array[core.EventSourceExecutionPlan]	container Array
+core.EventSourceExecutionPlan	reachable_computation_ids	Array[String]	container Array
+core.CompiledSchemaPlan	computation_routes	Array[core.ComputationRoutingPlan]	container Array
+core.ComputationRoutingPlan	interaction_names	Array[String]	container Array
+core.ComputationRoutingPlan	record_watches	Array[core.RecordMutationWatch]	container Array
+core.RecordMutationWatch	watched_fields	Array[String]	container Array
+core.CompiledSchemaPlan	record_plans	Array[core.RecordAnalysisPlan]	container Array
+core.RecordAnalysisPlan	live_old_columns	Array[String]	container Array
+core.RecordAnalysisPlan	redacted_secret_columns	Array[String]	container Array
+core.RecordAnalysisPlan	pii_bindings	Array[core.PiiFieldBinding]	container Array
+core.RecordAnalysisPlan	external_blob_columns	Array[core.ExternalBlobColumn]	container Array
+core.CompiledSchemaPlan	inferred_indexes	Array[core.InferredIndexSpec]	container Array
+core.CompiledSchemaPlan	topological_order	Array[String]	container Array
+core.SchemaModule	entities	Array[core.Entity]	container Array
+core.SchemaModule	relations	Array[core.Relation]	container Array
+core.SchemaModule	dictionaries	Array[core.RealDictionary]	container Array
+core.SchemaModule	event_sources	Array[core.EventSource]	container Array
+core.SchemaModule	interactions	Array[core.Interaction]	container Array
+core.SchemaModule	side_effects	Array[core.RecordMutationSideEffect]	container Array
+core.SchemaModule	custom_property_types	Array[core.CustomPropertyTypeDesc]	container Array
+core.SchemaModule	computation_bindings	Array[core.ComputationBinding]	container Array
+core.SchemaModule	policy_bindings	Array[core.PolicyBinding]	container Array
+core.SchemaModule	outboxes	Array[core.OutboxSpec]	container Array
+core.SchemaModule	scheduled_triggers	Array[core.ScheduledTriggerSpec]	container Array
+core.SchemaModule	external_processes	Array[core.ExternalProcessSpec]	container Array
+runtime.ComputationTarget	Properties.properties	Array[String]	container Array
+async_computations.AsyncComputationDef	data_dep_sources	Array[String]	container Array
+async_computations.AsyncComputationDef	watched_properties	Map[String, Array[String]]	container Map
+async_computations.AsyncComputationDef	watched_properties	Map[String, Array[String]]	container Array
+119 types; 143 members that can be changed in place; 6 to review by hand (private, function); 38 results to review

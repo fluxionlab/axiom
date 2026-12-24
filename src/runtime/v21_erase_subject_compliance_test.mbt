@@ -463,11 +463,11 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     @core.Property::string("owner_id"),
     @core.Property::string(
       "state",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "rsm_actor_email",
@@ -546,7 +546,7 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="state",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
       @core.FieldPatchSpec::new(
         property="ep_result_contact",
@@ -565,7 +565,7 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="st_timeout_reason",
-        expr=@core.FieldPatchExpr::Literal(Json::string("timed_out")),
+        expr=@core.FieldPatchExpr::literal(Json::string("timed_out")),
       ),
     ],
   )

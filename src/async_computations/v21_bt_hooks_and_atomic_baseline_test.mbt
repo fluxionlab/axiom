@@ -74,17 +74,17 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "ep_state",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("queued")),
+        @core.DefaultValueSpec::literal(Json::string("queued")),
       ),
     ),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int("due_at", nullable=true),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("label"),
     @core.Property::string(
@@ -205,13 +205,13 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
     state_property=Some("ep_state"),
     trigger_state=Some("queued"),
     trigger_match=Some(
-      @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("ep"))),
+      @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("ep"))),
     ),
     timeout_ms=Some(5000L),
     on_completed=[
       @core.FieldPatchSpec::new(
         property="ep_state",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -221,12 +221,12 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
     due_at_property="due_at",
     fence_property=Some("attempt_fence"),
     match_exp=Some(
-      @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("scheduled"))),
+      @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("scheduled"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )
@@ -637,7 +637,7 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("note"),
   ])
@@ -648,7 +648,7 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("note"),
   ])
@@ -708,12 +708,12 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     due_at_property="due_at",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )
@@ -723,12 +723,12 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     due_at_property="due_at",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )
@@ -1054,17 +1054,17 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     @core.Property::string(
       "ep_state",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("queued")),
+        @core.DefaultValueSpec::literal(Json::string("queued")),
       ),
     ),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int("due_at", nullable=true),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let acct = @core.Entity::new("SpAccount", properties=[
@@ -1130,13 +1130,13 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     state_property=Some("ep_state"),
     trigger_state=Some("queued"),
     trigger_match=Some(
-      @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("ep"))),
+      @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("ep"))),
     ),
     timeout_ms=Some(5000L),
     on_completed=[
       @core.FieldPatchSpec::new(
         property="ep_state",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -1146,12 +1146,12 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     due_at_property="due_at",
     fence_property=Some("attempt_fence"),
     match_exp=Some(
-      @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("scheduled"))),
+      @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("scheduled"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )

@@ -115,7 +115,7 @@ fn is_qualified_property_dep(
 fn build_entity_attribute_query(
   table_map : @storage.EntityToTableMap,
   entity_name : String,
-  paths : Array[String],
+  paths : ArrayView[String],
 ) -> @storage.AttributeQuery {
   if paths.length() == 0 {
     return @storage.AttributeQuery::All
@@ -305,11 +305,11 @@ fn record_to_related_record(rec : @storage.Record) -> @storage.RelatedRecord {
 async fn hydrate_relation_records_in_tx(
   ctx : @runtime.ComputationContext,
   rel_name : String,
-  links : Array[@storage.Record],
-  paths : Array[String],
+  links : ArrayView[@storage.Record],
+  paths : ArrayView[String],
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
   if links.length() == 0 {
-    return links
+    return [..links]
   }
   let tm = ctx.table_map(@kernel.Cap::mint())
   let mut needs_source = false
@@ -333,7 +333,7 @@ async fn hydrate_relation_records_in_tx(
     }
   }
   if !needs_source && !needs_target {
-    return links
+    return [..links]
   }
   let (source_entity, target_entity) = resolve_relation_logical_endpoints(
     tm, rel_name,
@@ -552,7 +552,7 @@ fn collect_record_path_dep_sources(
   target_scope : @runtime.ComputationTarget,
   table_map : @storage.EntityToTableMap?,
   record_name : String,
-  paths : Array[String],
+  paths : ArrayView[String],
   root_mode : RootSubMode,
   out : Array[String],
 ) -> Unit {
@@ -686,8 +686,8 @@ fn collect_record_path_dep_sources(
 fn collect_data_dep_sources(
   target_scope : @runtime.ComputationTarget,
   table_map : @storage.EntityToTableMap?,
-  data_deps : Array[@core.DataDepSpec],
-  attribute_query : Array[String],
+  data_deps : ArrayView[@core.DataDepSpec],
+  attribute_query : ArrayView[String],
 ) -> Array[String] {
   let out : Array[String] = []
   let add = fn(k : String) -> Unit {
@@ -775,8 +775,8 @@ fn collect_data_dep_sources(
 /// in `watched_paths` (or matches wildcard `"*"` / empty `changed_keys`), normalizing
 /// `"link."` and `"&."` aliases on relation link fields.
 fn changed_keys_match_paths(
-  changed_keys : Array[String],
-  watched_paths : Array[String],
+  changed_keys : ArrayView[String],
+  watched_paths : ArrayView[String],
   ignored_self_prop : String?,
 ) -> Bool {
   if watched_paths.contains("*") {
@@ -840,7 +840,7 @@ priv enum DataDepEventImpact {
 fn classify_path_relation_hop_impact(
   table_map : @storage.EntityToTableMap?,
   root_name : String,
-  paths : Array[String],
+  paths : ArrayView[String],
   event : @storage.RecordMutationEvent,
 ) -> DataDepEventImpact {
   match table_map {
@@ -991,8 +991,8 @@ fn classify_path_relation_hop_impact(
 fn classify_data_dep_event_impact(
   target_scope : @runtime.ComputationTarget,
   table_map : @storage.EntityToTableMap?,
-  data_deps : Array[@core.DataDepSpec],
-  attribute_query : Array[String],
+  data_deps : ArrayView[@core.DataDepSpec],
+  attribute_query : ArrayView[String],
   event : @storage.RecordMutationEvent,
 ) -> DataDepEventImpact {
   let (host_entity, self_prop) = match target_scope {
@@ -1170,8 +1170,8 @@ fn classify_data_dep_event_impact(
 fn data_deps_event_relevant(
   target_scope : @runtime.ComputationTarget,
   table_map : @storage.EntityToTableMap?,
-  data_deps : Array[@core.DataDepSpec],
-  attribute_query : Array[String],
+  data_deps : ArrayView[@core.DataDepSpec],
+  attribute_query : ArrayView[String],
   event : @storage.RecordMutationEvent,
 ) -> Bool {
   classify_data_dep_event_impact(
@@ -1188,11 +1188,18 @@ fn data_deps_event_relevant(
 fn transform_data_track_as_deps(
   target_scope : @runtime.ComputationTarget,
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
 ) -> (Array[@core.DataDepSpec], Array[String]) {
   match target_scope {
     @runtime.ComputationTarget::Property(entity~, ..) if record_name == entity =>
-      ([], if attribute_query.length() == 0 { ["*"] } else { attribute_query })
+      (
+        [],
+        if attribute_query.length() == 0 {
+          ["*"]
+        } else {
+          [..attribute_query]
+        },
+      )
     _ =>
       (
         [
@@ -1200,7 +1207,7 @@ fn transform_data_track_as_deps(
             "__source__",
             @core.DataDepKind::RecordDep(
               record_name~,
-              attribute_query~,
+              attribute_query=ReadOnlyArray::from_array(attribute_query),
               match_exp=None,
             ),
           ),
@@ -1218,11 +1225,11 @@ fn transform_host_attribute_query(
   tm : @storage.EntityToTableMap,
   host_entity : String,
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
 ) -> Array[String] {
   if record_name == host_entity ||
     same_physical_entity(tm, record_name, host_entity) {
-    attribute_query
+    [..attribute_query]
   } else {
     []
   }
@@ -1234,8 +1241,8 @@ fn transform_host_attribute_query(
 async fn resolve_property_data_dep_target_ids(
   ctx : @runtime.ComputationContext,
   target_scope : @runtime.ComputationTarget,
-  data_deps : Array[@core.DataDepSpec],
-  attribute_query : Array[String],
+  data_deps : ArrayView[@core.DataDepSpec],
+  attribute_query : ArrayView[String],
   event : @storage.RecordMutationEvent,
   fallback_all_on_irrelevant~ : Bool = false,
 ) -> Array[String] raise @runtime.RuntimeError {
@@ -1379,7 +1386,7 @@ async fn load_property_host_record(
 async fn filter_entity_records_in_tx(
   ctx : @runtime.ComputationContext,
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
   match_exp : @core.BoolExp?,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
@@ -1437,7 +1444,7 @@ async fn filter_entity_records_in_tx(
 async fn filter_relation_records_in_tx(
   ctx : @runtime.ComputationContext,
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
   match_exp : @core.BoolExp?,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
@@ -1523,8 +1530,8 @@ async fn resolve_data_deps_in_tx(
   ctx : @runtime.ComputationContext,
   target_scope : @runtime.ComputationTarget,
   host_id : String?,
-  data_deps : Array[@core.DataDepSpec],
-  attribute_query : Array[String],
+  data_deps : ArrayView[@core.DataDepSpec],
+  attribute_query : ArrayView[String],
   selected_aliases : Array[String]?,
 ) -> ResolvedDataDeps raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
@@ -1608,7 +1615,7 @@ async fn resolve_data_deps_in_tx(
 ///|
 /// Collects event source subscription keys from declarative `@core.EventDepSpec` list.
 fn collect_event_dep_sources(
-  event_deps : Array[@core.EventDepSpec],
+  event_deps : ArrayView[@core.EventDepSpec],
 ) -> Array[String] {
   let out : Array[String] = []
   for dep in event_deps {
@@ -1632,7 +1639,7 @@ fn collect_event_dep_sources(
 /// Returns an empty array if no `_InteractionEvent_` dependency is present or if any
 /// `_InteractionEvent_` dependency omits `interaction_names` (wildcard fallback).
 fn collect_event_dep_interaction_names(
-  event_deps : Array[@core.EventDepSpec],
+  event_deps : ArrayView[@core.EventDepSpec],
 ) -> Array[String] {
   let names : Array[String] = []
   let mut has_interaction_dep = false
@@ -1735,7 +1742,7 @@ fn event_matches_dep(
 /// Returns true if `event` matches at least one `EventDepSpec` (short-circuiting
 /// on first match so overlapping event dependencies never trigger duplicate fires).
 fn event_matches_any_dep(
-  deps : Array[@core.EventDepSpec],
+  deps : ArrayView[@core.EventDepSpec],
   event : @storage.RecordMutationEvent,
 ) -> Bool {
   for dep in deps {

@@ -3,7 +3,7 @@ test "Condition::new defaults violation_code to None and preserves explicit viol
   let c_default = @core.Condition::new(
     "has_role",
     predicate=Some(
-      @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("admin"))),
+      @core.BoolExp::atom("role", @core.MatchOp::eq(Json::string("admin"))),
     ),
   )
   assert_eq(c_default.violation_code, None)

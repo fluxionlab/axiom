@@ -284,7 +284,7 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("StartRender")),
+                    @core.MatchOp::eq(Json::string("StartRender")),
                   ),
                 ),
                 patch_fields=[
@@ -341,7 +341,7 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
         on_due_patches=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+            expr=@core.FieldPatchExpr::literal(Json::string("expired")),
           ),
         ],
         payload_fields=["fileId"],
@@ -361,13 +361,13 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
         on_started=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+            expr=@core.FieldPatchExpr::literal(Json::string("running")),
           ),
         ],
         on_completed=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+            expr=@core.FieldPatchExpr::literal(Json::string("done")),
           ),
           @core.FieldPatchSpec::new(
             property="resultUrl",
@@ -377,7 +377,7 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
         on_failed=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+            expr=@core.FieldPatchExpr::literal(Json::string("failed")),
           ),
           @core.FieldPatchSpec::new(
             property="errorMessage",
@@ -387,13 +387,13 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
         on_cancelled=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("cancelled")),
+            expr=@core.FieldPatchExpr::literal(Json::string("cancelled")),
           ),
         ],
         on_expired=[
           @core.FieldPatchSpec::new(
             property="status",
-            expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+            expr=@core.FieldPatchExpr::literal(Json::string("expired")),
           ),
         ],
       ),
@@ -526,7 +526,7 @@ test "Open Schema Theorem 1: unique derived owner rejection matrix and ExternalP
       base_entity="Item",
       match_exp=@core.BoolExp::atom(
         "amount",
-        @core.MatchOp::Gt(Json::number(0.0)),
+        @core.MatchOp::gt(Json::number(0.0)),
       ),
     ),
   ])
@@ -869,7 +869,7 @@ test "Open Schema Theorem 1: unique derived owner rejection matrix and ExternalP
           on_failed=[
             @core.FieldPatchSpec::new(
               property="status",
-              expr=@core.FieldPatchExpr::Literal(
+              expr=@core.FieldPatchExpr::literal(
                 Json::string("crashed_unknown"),
               ),
             ),
@@ -1128,7 +1128,7 @@ test "Open Schema Theorem 2: stratified acyclic DAG detection across modules, vi
             base_entity="Order",
             match_exp=@core.BoolExp::atom(
               "score",
-              @core.MatchOp::Gt(Json::number(10.0)),
+              @core.MatchOp::gt(Json::number(10.0)),
             ),
           ),
           @core.Entity::new("Summary", properties=[@core.Property::int("cnt")]),
@@ -1199,7 +1199,7 @@ test "Open Schema Theorem 2: stratified acyclic DAG detection across modules, vi
       match_exp=Some(
         @core.BoolExp::atom(
           "post.status",
-          @core.MatchOp::Eq(Json::string("approved")),
+          @core.MatchOp::eq(Json::string("approved")),
         ),
       ),
     ),
@@ -1969,7 +1969,7 @@ test "additional edge-case guard matrix (Relation bindings, RelationPath join ke
                   patch_fields=[
                     @core.FieldPatchSpec::new(
                       property="note",
-                      expr=@core.FieldPatchExpr::Literal(Json::string("hi")),
+                      expr=@core.FieldPatchExpr::literal(Json::string("hi")),
                     ),
                   ],
                 ),
@@ -2180,7 +2180,7 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
             @core.ScalarExpr::col("hint"),
             @core.ScalarExpr::str("ok"),
           ),
-          then_expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+          then_expr=@core.FieldPatchExpr::literal(Json::string("done")),
           else_expr=@core.FieldPatchExpr::Scalar(
             @core.ScalarExpr::if_(
               cond=@core.ScalarExpr::IsNotNull(@core.ScalarExpr::col("hint")),
@@ -2203,7 +2203,7 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @core.FieldPatchSpec::new(
         property="due_hits",
@@ -2329,7 +2329,7 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
       @core.FieldPatchExpr::HostField("hint"),
       @core.FieldPatchExpr::If(
         cond=@core.ScalarExpr::bool_(true),
-        then_expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        then_expr=@core.FieldPatchExpr::literal(Json::string("done")),
         else_expr=@core.FieldPatchExpr::OutcomePath("other_state"),
       ),
     ] {
@@ -2453,7 +2453,7 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
                   lhs=@core.ScalarExpr::Column("status"),
                   rhs=@core.ScalarExpr::StringLit("pending"),
                 ),
-                then_expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+                then_expr=@core.FieldPatchExpr::literal(Json::string("expired")),
                 else_expr=@core.FieldPatchExpr::Scalar(
                   @core.ScalarExpr::StringLit("cancelled"),
                 ),
@@ -2467,7 +2467,7 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
 
   // Illegal ScheduledTriggerSpec co-owning state_property must be rejected at compile time
   let bad_st_exprs : Array[(String, @core.FieldPatchExpr)] = [
-    ("st_bad_undeclared", @core.FieldPatchExpr::Literal(Json::string("bogus"))),
+    ("st_bad_undeclared", @core.FieldPatchExpr::literal(Json::string("bogus"))),
     (
       "st_bad_scalar_undeclared",
       @core.FieldPatchExpr::Scalar(@core.ScalarExpr::StringLit("ghost")),
@@ -2476,8 +2476,8 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
       "st_bad_if_branch",
       @core.FieldPatchExpr::If(
         cond=@core.ScalarExpr::BoolLit(true),
-        then_expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
-        else_expr=@core.FieldPatchExpr::Literal(Json::string("unknown_state")),
+        then_expr=@core.FieldPatchExpr::literal(Json::string("expired")),
+        else_expr=@core.FieldPatchExpr::literal(Json::string("unknown_state")),
       ),
     ),
     ("st_bad_null", @core.FieldPatchExpr::Null),

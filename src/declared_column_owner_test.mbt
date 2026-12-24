@@ -100,7 +100,7 @@ fn dco_schema(
       base_entity=base,
       match_exp=@core.BoolExp::atom(
         "kind",
-        @core.MatchOp::Eq(Json::string(kind)),
+        @core.MatchOp::eq(Json::string(kind)),
       ),
       properties=properties(),
     )
@@ -155,7 +155,7 @@ fn dco_schema(
               base_relation="Link",
               match_exp=@core.BoolExp::atom(
                 "kind",
-                @core.MatchOp::Eq(Json::string("a")),
+                @core.MatchOp::eq(Json::string("a")),
               ),
             ),
           ),
@@ -352,7 +352,7 @@ fn dco_process(
     on_completed=[
       @core.FieldPatchSpec::new(
         property=column,
-        expr=@core.FieldPatchExpr::Literal(value),
+        expr=@core.FieldPatchExpr::literal(value),
       ),
     ],
   )
@@ -372,7 +372,7 @@ fn dco_trigger(
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property=column,
-        expr=@core.FieldPatchExpr::Literal(value),
+        expr=@core.FieldPatchExpr::literal(value),
       ),
     ],
   )
@@ -499,7 +499,7 @@ fn dco_links_schema(
       base_entity="Out",
       match_exp=@core.BoolExp::atom(
         "kind",
-        @core.MatchOp::Eq(Json::string(kind)),
+        @core.MatchOp::eq(Json::string(kind)),
       ),
     )
   }

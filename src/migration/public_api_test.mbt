@@ -14,7 +14,7 @@ async test "migration public API black-box lifecycle (V1->V2)" {
     @core.Property::string("name", nullable=false),
     @core.Property::string(
       "currency",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("USD"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("USD"))),
     ),
   ])
   let item_count_dict = @core.RealDictionary::new(

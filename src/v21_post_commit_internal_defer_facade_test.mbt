@@ -38,7 +38,7 @@ async fn run_v21_post_commit_internal_defer_facade_e2e(
     host_entity="FacTask",
     due_at_property="due_at_ms",
     match_exp=Some(
-      @axiom.BoolExp::atom("status", @axiom.MatchOp::Eq(Json::string("open"))),
+      @axiom.BoolExp::atom("status", @axiom.MatchOp::eq(Json::string("open"))),
     ),
     target_interaction=Some("FacInternalTick"),
   )

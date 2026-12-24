@@ -83,7 +83,7 @@ fn k1_make_v1_schema() -> @core.Schema raise {
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("submit")),
+            @core.MatchOp::eq(Json::string("submit")),
           ),
         ),
       ),
@@ -95,7 +95,7 @@ fn k1_make_v1_schema() -> @core.Schema raise {
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("close")),
+            @core.MatchOp::eq(Json::string("close")),
           ),
         ),
       ),
@@ -138,7 +138,7 @@ fn k1_make_v1_schema() -> @core.Schema raise {
     base_entity="KSummary",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let rel_acc_items = @core.Relation::new(
@@ -187,7 +187,7 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
       "kacc_active_tier_uq",
       ["code", "region"],
       where_clause=Some(
-        @core.BoolExp::atom("region", @core.MatchOp::Eq(Json::string("global"))),
+        @core.BoolExp::atom("region", @core.MatchOp::eq(Json::string("global"))),
       ),
     ),
   ]
@@ -205,7 +205,7 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
       @core.Property::string(
         "region",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("global")),
+          @core.DefaultValueSpec::literal(Json::string("global")),
         ),
       ),
       @core.Property::int(
@@ -249,7 +249,7 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("submit")),
+            @core.MatchOp::eq(Json::string("submit")),
           ),
         ),
       ),
@@ -261,7 +261,7 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("close")),
+            @core.MatchOp::eq(Json::string("close")),
           ),
         ),
       ),
@@ -332,7 +332,7 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
     base_entity="KSummary",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let rel_acc_items = @core.Relation::new(
@@ -403,15 +403,15 @@ fn k1_make_v3_schema(is_pg~ : Bool = false) -> @core.Schema raise {
     @core.Property::string("body", nullable=false),
     @core.Property::string(
       "channel",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("sys"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("sys"))),
     ),
   ])
-  let entities = base.entities.copy()
+  let entities = [..base.entities]
   entities.push(extra_entity)
   @core.Schema::new(
     entities~,
-    relations=base.relations.copy(),
-    dictionaries=base.dictionaries.copy(),
+    relations=[..base.relations],
+    dictionaries=[..base.dictionaries],
   )
 }
 

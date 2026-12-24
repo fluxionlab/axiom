@@ -344,7 +344,7 @@ fn normalize_wildcard_fields(fields : Array[String]) -> Array[String] {
 }
 
 ///|
-fn policy_attrs_unrestricted(policy_attrs : Array[String]) -> Bool {
+fn policy_attrs_unrestricted(policy_attrs : ArrayView[String]) -> Bool {
   if policy_attrs.length() == 0 {
     return true
   }
@@ -363,7 +363,7 @@ fn policy_attrs_unrestricted(policy_attrs : Array[String]) -> Bool {
 /// solely for non-permitted columns (empty intersection), fails closed with `AdmissionDenied`.
 fn merge_get_attribute_query(
   interaction_name : String,
-  policy_attrs : Array[String],
+  policy_attrs : ArrayView[String],
   caller_query : @storage.AttributeQuery?,
 ) -> @storage.AttributeQuery raise RuntimeError {
   if policy_attrs_unrestricted(policy_attrs) {
@@ -384,7 +384,7 @@ fn merge_get_attribute_query(
   }
   match caller_query {
     None | Some(@storage.AttributeQuery::All) =>
-      @storage.AttributeQuery::Fields(policy_attrs.copy())
+      @storage.AttributeQuery::Fields([..policy_attrs])
     Some(@storage.AttributeQuery::Fields(req_fields)) => {
       let mut has_star = false
       for f in req_fields {
@@ -394,7 +394,7 @@ fn merge_get_attribute_query(
         }
       }
       if has_star {
-        @storage.AttributeQuery::Fields(policy_attrs.copy())
+        @storage.AttributeQuery::Fields([..policy_attrs])
       } else {
         let intersected : Array[String] = []
         let seen : Map[String, Bool] = Map([])
@@ -423,7 +423,7 @@ fn merge_get_attribute_query(
         }
       }
       let intersected_fields : Array[String] = if has_star {
-        policy_attrs.copy()
+        [..policy_attrs]
       } else {
         let out : Array[String] = []
         let seen : Map[String, Bool] = Map([])
@@ -508,8 +508,8 @@ fn parse_order_by_item(item : Json) -> @storage.OrderBy? {
 }
 
 ///|
-fn parse_policy_modifier(raw : Json?) -> @storage.Modifier? {
-  match raw {
+fn parse_policy_modifier(raw : @core.JsonLiteral?) -> @storage.Modifier? {
+  match raw.map(literal => literal.to_json()) {
     None => None
     Some(Object(map)) => {
       let limit : Int32? = match map.get("limit") {
@@ -555,7 +555,7 @@ fn parse_policy_modifier(raw : Json?) -> @storage.Modifier? {
 /// `limit` takes the stricter minimum when both are present so callers cannot exceed
 /// a policy page-size cap; `offset` and `order_by` prefer caller settings with policy fallback.
 fn merge_get_modifier(
-  policy_raw : Json?,
+  policy_raw : @core.JsonLiteral?,
   caller_mod : @storage.Modifier?,
 ) -> @storage.Modifier? {
   let policy_mod = parse_policy_modifier(policy_raw)

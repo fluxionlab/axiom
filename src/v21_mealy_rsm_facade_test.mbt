@@ -14,15 +14,15 @@ async fn run_v21_mealy_facade_case(
     @axiom.Property::int("ver", nullable=false),
     @axiom.Property::int(
       "attempts",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::int(
       "max_attempts",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(2.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(2.0))),
     ),
     @axiom.Property::boolean(
       "fast_track",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let evt = @axiom.Entity::new("FacMealyEvt", properties=[
@@ -35,7 +35,7 @@ async fn run_v21_mealy_facade_case(
     trigger_record="FacMealyEvt",
     target_id_path="job_id",
     trigger_match=Some(
-      @axiom.BoolExp::atom("op", @axiom.MatchOp::Eq(Json::string("cancel"))),
+      @axiom.BoolExp::atom("op", @axiom.MatchOp::eq(Json::string("cancel"))),
     ),
   )
   assert_eq(tr_cancel.source_states(), ["queued", "running"])
@@ -66,7 +66,7 @@ async fn run_v21_mealy_facade_case(
                 (
                   @axiom.BoolExp::atom(
                     "fast_track",
-                    @axiom.MatchOp::Eq(Json::boolean(true)),
+                    @axiom.MatchOp::eq(Json::boolean(true)),
                   ),
                   "running",
                 ),
@@ -81,7 +81,7 @@ async fn run_v21_mealy_facade_case(
                   trigger_match=Some(
                     @axiom.BoolExp::atom(
                       "op",
-                      @axiom.MatchOp::Eq(Json::string("fail_if_exhausted")),
+                      @axiom.MatchOp::eq(Json::string("fail_if_exhausted")),
                     ),
                   ),
                   host_match=Some(

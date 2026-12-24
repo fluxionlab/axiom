@@ -83,11 +83,11 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     @axiom.Property::string("output_url", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::int(
       "postprocess_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
 
@@ -155,7 +155,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("SubmitRenderJob")),
+            @axiom.MatchOp::eq(Json::string("SubmitRenderJob")),
           ),
         ),
         patch_fields=[
@@ -180,7 +180,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("postprocessing")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("postprocessing")),
       ),
       @axiom.FieldPatchSpec::new(
         property="output_url",
@@ -190,7 +190,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     on_expired=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -206,7 +206,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
     ],
   )
@@ -277,7 +277,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
         id=Some("perceus_render_job_rsm"),
         target=@axiom.BindingTarget::Properties(
           record="RenderJob",
-          properties=rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
       ),
@@ -804,7 +804,7 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
     @axiom.Property::int("due_at", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let submit_inter = @axiom.Interaction::public(
@@ -850,7 +850,7 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
       @axiom.FieldPatchSpec::new(
         property="artifact_url",
@@ -863,7 +863,7 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
     host_entity="MwStressJob",
     due_at_property="due_at",
     match_exp=Some(
-      @axiom.BoolExp::atom("status", @axiom.MatchOp::Eq(Json::string("done"))),
+      @axiom.BoolExp::atom("status", @axiom.MatchOp::eq(Json::string("done"))),
     ),
     target_interaction=Some("MwStressCleanup"),
   )

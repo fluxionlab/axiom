@@ -72,7 +72,7 @@ pub fn AsyncConfig::new(
 pub(all) enum DataDepKind {
   RecordDep(
     record_name~ : String,
-    attribute_query~ : Array[String],
+    attribute_query~ : ReadOnlyArray[String],
     match_exp~ : BoolExp?,
   )
   PropertyDep(property_path~ : String)
@@ -99,9 +99,9 @@ pub(all) struct EventDepSpec {
   alias_name : String
   record_name : String
   mutation_type : MutationEventKind
-  keys : Array[String]
+  keys : ReadOnlyArray[String]
   phase : ComputationPhase
-  interaction_names : Array[String]
+  interaction_names : ReadOnlyArray[String]
 }
 
 ///|
@@ -109,11 +109,18 @@ pub fn EventDepSpec::new(
   alias_name : String,
   record_name : String,
   mutation_type~ : MutationEventKind = MutationEventKind::Create,
-  keys~ : Array[String] = [],
+  keys~ : ArrayView[String] = [],
   phase~ : ComputationPhase = ComputationPhase::Normal,
-  interaction_names~ : Array[String] = [],
+  interaction_names~ : ArrayView[String] = [],
 ) -> EventDepSpec {
-  { alias_name, record_name, mutation_type, keys, phase, interaction_names, }
+  {
+    alias_name,
+    record_name,
+    mutation_type,
+    keys: ReadOnlyArray::from_array(keys),
+    phase,
+    interaction_names: ReadOnlyArray::from_array(interaction_names),
+  }
 }
 
 ///|
@@ -121,17 +128,17 @@ pub fn EventDepSpec::new(
 /// `_InteractionEvent_` (`Create` mutation) without triggering wildcard routing.
 pub fn EventDepSpec::for_interactions(
   alias_name : String,
-  interaction_names : Array[String],
-  keys~ : Array[String] = [],
+  interaction_names : ArrayView[String],
+  keys~ : ArrayView[String] = [],
   phase~ : ComputationPhase = ComputationPhase::Normal,
 ) -> EventDepSpec {
   {
     alias_name,
     record_name: interaction_event_entity_name,
     mutation_type: MutationEventKind::Create,
-    keys,
+    keys: ReadOnlyArray::from_array(keys),
     phase,
-    interaction_names,
+    interaction_names: ReadOnlyArray::from_array(interaction_names),
   }
 }
 
@@ -160,7 +167,7 @@ pub(all) struct StateTransferSpec {
   trigger_record : String
   trigger_mutation : MutationEventKind
   trigger_match : BoolExp?
-  trigger_keys : Array[String]
+  trigger_keys : ReadOnlyArray[String]
   target_id_path : String
   compute_target_name : String?
 }
@@ -173,7 +180,7 @@ pub fn StateTransferSpec::new(
   target_id_path~ : String,
   trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
   trigger_match~ : BoolExp? = None,
-  trigger_keys~ : Array[String] = [],
+  trigger_keys~ : ArrayView[String] = [],
   compute_target_name~ : String? = None,
 ) -> StateTransferSpec {
   {
@@ -182,7 +189,7 @@ pub fn StateTransferSpec::new(
     trigger_record,
     trigger_mutation,
     trigger_match,
-    trigger_keys,
+    trigger_keys: ReadOnlyArray::from_array(trigger_keys),
     target_id_path,
     compute_target_name,
   }
@@ -192,18 +199,22 @@ pub fn StateTransferSpec::new(
 /// Declarative state machine specification.
 #derive(Eq, Debug)
 pub(all) struct StateMachineSpec {
-  states : Array[StateNodeSpec]
+  states : ReadOnlyArray[StateNodeSpec]
   initial_state : String
-  transfers : Array[StateTransferSpec]
+  transfers : ReadOnlyArray[StateTransferSpec]
 }
 
 ///|
 pub fn StateMachineSpec::new(
-  states~ : Array[StateNodeSpec],
+  states~ : ArrayView[StateNodeSpec],
   initial_state~ : String,
-  transfers~ : Array[StateTransferSpec],
+  transfers~ : ArrayView[StateTransferSpec],
 ) -> StateMachineSpec {
-  { states, initial_state, transfers, }
+  {
+    states: ReadOnlyArray::from_array(states),
+    initial_state,
+    transfers: ReadOnlyArray::from_array(transfers),
+  }
 }
 
 ///|
@@ -220,7 +231,7 @@ pub(all) enum ScopedSequenceScopeItem {
 pub(all) struct ScopedSequenceInitializer {
   record_name : String
   value_path : String
-  scope_paths : Array[(String, String)]
+  scope_paths : ReadOnlyArray[(String, String)]
   match_exp : BoolExp?
 }
 
@@ -228,10 +239,15 @@ pub(all) struct ScopedSequenceInitializer {
 pub fn ScopedSequenceInitializer::new(
   record_name~ : String,
   value_path~ : String,
-  scope_paths~ : Array[(String, String)] = [],
+  scope_paths~ : ArrayView[(String, String)] = [],
   match_exp~ : BoolExp? = None,
 ) -> ScopedSequenceInitializer {
-  { record_name, value_path, scope_paths, match_exp, }
+  {
+    record_name,
+    value_path,
+    scope_paths: ReadOnlyArray::from_array(scope_paths),
+    match_exp,
+  }
 }
 
 ///|
@@ -239,7 +255,7 @@ pub fn ScopedSequenceInitializer::new(
 #derive(Eq, Debug)
 pub(all) struct ScopedSequenceSpec {
   name : String
-  scope : Array[ScopedSequenceScopeItem]
+  scope : ReadOnlyArray[ScopedSequenceScopeItem]
   match_exp : BoolExp?
   initial_value : Int64
   step : Int64
@@ -250,7 +266,7 @@ pub(all) struct ScopedSequenceSpec {
 ///|
 pub fn ScopedSequenceSpec::new(
   name~ : String,
-  scope~ : Array[ScopedSequenceScopeItem],
+  scope~ : ArrayView[ScopedSequenceScopeItem],
   match_exp~ : BoolExp? = None,
   initial_value~ : Int64 = 1L,
   step~ : Int64 = 1L,
@@ -259,7 +275,7 @@ pub fn ScopedSequenceSpec::new(
 ) -> ScopedSequenceSpec {
   {
     name,
-    scope,
+    scope: ReadOnlyArray::from_array(scope),
     match_exp,
     initial_value,
     step,
@@ -275,7 +291,7 @@ pub(all) struct CountSpec {
   record_name : String
   property_name : String?
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
 }
 
@@ -284,10 +300,16 @@ pub fn CountSpec::new(
   record_name~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
 ) -> CountSpec {
-  { record_name, property_name, match_exp, attribute_query, callback_name, }
+  {
+    record_name,
+    property_name,
+    match_exp,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
+    callback_name,
+  }
 }
 
 ///|
@@ -319,7 +341,7 @@ pub fn KeyEquiJoinPair::new(
 #derive(Eq, Debug)
 pub(all) enum JoinKeySpec {
   RelationPath(relation_name~ : String, direction~ : JoinDirection)
-  KeyEquiJoin(pairs~ : Array[KeyEquiJoinPair])
+  KeyEquiJoin(pairs~ : ReadOnlyArray[KeyEquiJoinPair])
 }
 
 ///|
@@ -331,8 +353,10 @@ pub fn JoinKeySpec::relation_path(
 }
 
 ///|
-pub fn JoinKeySpec::equi_join(pairs : Array[KeyEquiJoinPair]) -> JoinKeySpec {
-  JoinKeySpec::KeyEquiJoin(pairs~)
+pub fn JoinKeySpec::equi_join(
+  pairs : ArrayView[KeyEquiJoinPair],
+) -> JoinKeySpec {
+  JoinKeySpec::KeyEquiJoin(pairs=ReadOnlyArray::from_array(pairs))
 }
 
 ///|
@@ -343,7 +367,7 @@ pub(all) struct SummationSpec {
   property_name : String?
   value_field : String
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
 }
 
@@ -353,7 +377,7 @@ pub fn SummationSpec::new(
   value_field~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
 ) -> SummationSpec {
   {
@@ -361,7 +385,7 @@ pub fn SummationSpec::new(
     property_name,
     value_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     callback_name,
   }
 }
@@ -375,7 +399,7 @@ pub(all) struct WeightedSummationSpec {
   weight_field : String
   value_field : String
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
 }
 
@@ -386,7 +410,7 @@ pub fn WeightedSummationSpec::new(
   value_field~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
 ) -> WeightedSummationSpec {
   {
@@ -395,7 +419,7 @@ pub fn WeightedSummationSpec::new(
     weight_field,
     value_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     callback_name,
   }
 }
@@ -408,7 +432,7 @@ pub(all) struct AverageSpec {
   property_name : String?
   value_field : String
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
 }
 
@@ -418,7 +442,7 @@ pub fn AverageSpec::new(
   value_field~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
 ) -> AverageSpec {
   {
@@ -426,7 +450,7 @@ pub fn AverageSpec::new(
     property_name,
     value_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     callback_name,
   }
 }
@@ -438,7 +462,7 @@ pub(all) struct EverySpec {
   record_name : String
   property_name : String?
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
   not_empty : Bool
 }
@@ -448,7 +472,7 @@ pub fn EverySpec::new(
   record_name~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
   not_empty~ : Bool = false,
 ) -> EverySpec {
@@ -456,7 +480,7 @@ pub fn EverySpec::new(
     record_name,
     property_name,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     callback_name,
     not_empty,
   }
@@ -469,7 +493,7 @@ pub(all) struct AnySpec {
   record_name : String
   property_name : String?
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String?
 }
 
@@ -478,18 +502,24 @@ pub fn AnySpec::new(
   record_name~ : String,
   property_name~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   callback_name~ : String? = None,
 ) -> AnySpec {
-  { record_name, property_name, match_exp, attribute_query, callback_name, }
+  {
+    record_name,
+    property_name,
+    match_exp,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
+    callback_name,
+  }
 }
 
 ///|
 /// Execution track for `Transform`: data-based projection or event-based creation/projection.
 #derive(Eq, Debug)
 pub(all) enum TransformTrack {
-  DataTrack(record_name~ : String, attribute_query~ : Array[String])
-  EventTrack(event_deps~ : Array[EventDepSpec])
+  DataTrack(record_name~ : String, attribute_query~ : ReadOnlyArray[String])
+  EventTrack(event_deps~ : ReadOnlyArray[EventDepSpec])
 }
 
 ///|
@@ -514,8 +544,8 @@ pub fn TransformSpec::new(
 /// Declarative `RealTime` computation specification driven by an injectable clock.
 #derive(Eq, Debug)
 pub(all) struct RealTimeSpec {
-  data_deps : Array[DataDepSpec]
-  attribute_query : Array[String]
+  data_deps : ReadOnlyArray[DataDepSpec]
+  attribute_query : ReadOnlyArray[String]
   callback_name : String
   next_recompute_name : String?
 }
@@ -523,11 +553,16 @@ pub(all) struct RealTimeSpec {
 ///|
 pub fn RealTimeSpec::new(
   callback_name~ : String,
-  data_deps~ : Array[DataDepSpec] = [],
-  attribute_query~ : Array[String] = [],
+  data_deps~ : ArrayView[DataDepSpec] = [],
+  attribute_query~ : ArrayView[String] = [],
   next_recompute_name~ : String? = None,
 ) -> RealTimeSpec {
-  { data_deps, attribute_query, callback_name, next_recompute_name, }
+  {
+    data_deps: ReadOnlyArray::from_array(data_deps),
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
+    callback_name,
+    next_recompute_name,
+  }
 }
 
 ///|
@@ -535,7 +570,7 @@ pub fn RealTimeSpec::new(
 #derive(Eq, Debug)
 pub(all) struct DictionaryComputationSpec {
   dictionary_name : String
-  data_deps : Array[DataDepSpec]
+  data_deps : ReadOnlyArray[DataDepSpec]
   callback_name : String
 }
 
@@ -543,9 +578,13 @@ pub(all) struct DictionaryComputationSpec {
 pub fn DictionaryComputationSpec::new(
   dictionary_name~ : String,
   callback_name~ : String,
-  data_deps~ : Array[DataDepSpec] = [],
+  data_deps~ : ArrayView[DataDepSpec] = [],
 ) -> DictionaryComputationSpec {
-  { dictionary_name, data_deps, callback_name, }
+  {
+    dictionary_name,
+    data_deps: ReadOnlyArray::from_array(data_deps),
+    callback_name,
+  }
 }
 
 ///|
@@ -553,32 +592,32 @@ pub fn DictionaryComputationSpec::new(
 #derive(Eq, Debug)
 pub(all) struct CustomComputationSpec {
   name : String
-  data_deps : Array[DataDepSpec]
-  event_deps : Array[EventDepSpec]
-  attribute_query : Array[String]
+  data_deps : ReadOnlyArray[DataDepSpec]
+  event_deps : ReadOnlyArray[EventDepSpec]
+  attribute_query : ReadOnlyArray[String]
   use_last_value : Bool
   async_config : AsyncConfig?
-  config : Json?
+  config : JsonLiteral?
 }
 
 ///|
 pub fn CustomComputationSpec::new(
   name~ : String,
-  data_deps~ : Array[DataDepSpec] = [],
-  event_deps~ : Array[EventDepSpec] = [],
-  attribute_query~ : Array[String] = [],
+  data_deps~ : ArrayView[DataDepSpec] = [],
+  event_deps~ : ArrayView[EventDepSpec] = [],
+  attribute_query~ : ArrayView[String] = [],
   use_last_value~ : Bool = false,
   async_config~ : AsyncConfig? = None,
   config~ : Json? = None,
 ) -> CustomComputationSpec {
   {
     name,
-    data_deps,
-    event_deps,
-    attribute_query,
+    data_deps: ReadOnlyArray::from_array(data_deps),
+    event_deps: ReadOnlyArray::from_array(event_deps),
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     use_last_value,
     async_config,
-    config,
+    config: config.map(JsonLiteral::new),
   }
 }
 
@@ -591,7 +630,7 @@ pub(all) struct MinSpec {
   join_key : JoinKeySpec?
   value_field : String
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   version : String?
 }
 
@@ -602,7 +641,7 @@ pub fn MinSpec::new(
   property_name~ : String? = None,
   join_key~ : JoinKeySpec? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   version~ : String? = None,
 ) -> MinSpec {
   {
@@ -611,7 +650,7 @@ pub fn MinSpec::new(
     join_key,
     value_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     version,
   }
 }
@@ -625,7 +664,7 @@ pub(all) struct MaxSpec {
   join_key : JoinKeySpec?
   value_field : String
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   version : String?
 }
 
@@ -636,7 +675,7 @@ pub fn MaxSpec::new(
   property_name~ : String? = None,
   join_key~ : JoinKeySpec? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   version~ : String? = None,
 ) -> MaxSpec {
   {
@@ -645,7 +684,7 @@ pub fn MaxSpec::new(
     join_key,
     value_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     version,
   }
 }
@@ -661,7 +700,7 @@ pub(all) struct LatestBySpec {
   value_field : String
   tie_breaker_field : String?
   match_exp : BoolExp?
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   version : String?
 }
 
@@ -674,7 +713,7 @@ pub fn LatestBySpec::new(
   join_key~ : JoinKeySpec? = None,
   tie_breaker_field~ : String? = None,
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   version~ : String? = None,
 ) -> LatestBySpec {
   {
@@ -685,7 +724,7 @@ pub fn LatestBySpec::new(
     value_field,
     tie_breaker_field,
     match_exp,
-    attribute_query,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
     version,
   }
 }
@@ -696,7 +735,7 @@ pub fn LatestBySpec::new(
 pub(all) struct LookupProjectionField {
   host_property : String
   target_property : String
-  default_value : Json?
+  default_value : JsonLiteral?
 }
 
 ///|
@@ -705,7 +744,11 @@ pub fn LookupProjectionField::new(
   target_property~ : String,
   default_value~ : Json? = None,
 ) -> LookupProjectionField {
-  { host_property, target_property, default_value, }
+  {
+    host_property,
+    target_property,
+    default_value: default_value.map(JsonLiteral::new),
+  }
 }
 
 ///|
@@ -715,7 +758,7 @@ pub(all) struct LookupSpec {
   pointer_property : String
   target_entity : String
   target_key : String
-  projections : Array[LookupProjectionField]
+  projections : ReadOnlyArray[LookupProjectionField]
   join_key : JoinKeySpec?
   version : String?
 }
@@ -724,7 +767,7 @@ pub(all) struct LookupSpec {
 pub fn LookupSpec::new(
   pointer_property~ : String,
   target_entity~ : String,
-  projections~ : Array[LookupProjectionField],
+  projections~ : ArrayView[LookupProjectionField],
   target_key~ : String = "id",
   join_key~ : JoinKeySpec? = None,
   version~ : String? = None,
@@ -733,7 +776,7 @@ pub fn LookupSpec::new(
     pointer_property,
     target_entity,
     target_key,
-    projections,
+    projections: ReadOnlyArray::from_array(projections),
     join_key,
     version,
   }
@@ -742,7 +785,9 @@ pub fn LookupSpec::new(
 ///|
 /// Returns the list of host property names owned by this `LookupSpec`.
 pub fn LookupSpec::owned_properties(self : LookupSpec) -> Array[String] {
-  self.projections.map(fn(p) { p.host_property })
+  [
+    for p in self.projections => p.host_property
+  ]
 }
 
 ///|
@@ -751,7 +796,7 @@ pub fn LookupSpec::owned_properties(self : LookupSpec) -> Array[String] {
 pub(all) struct KeyedProjectionSourceSpec {
   alias_name : String
   record_name : String
-  attribute_query : Array[String]
+  attribute_query : ReadOnlyArray[String]
   match_exp : BoolExp?
 }
 
@@ -759,45 +804,57 @@ pub(all) struct KeyedProjectionSourceSpec {
 pub fn KeyedProjectionSourceSpec::new(
   alias_name~ : String,
   record_name~ : String,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   match_exp~ : BoolExp? = None,
 ) -> KeyedProjectionSourceSpec {
-  { alias_name, record_name, attribute_query, match_exp, }
+  {
+    alias_name,
+    record_name,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
+    match_exp,
+  }
 }
 
 ///|
 /// Natural-key identity data projection view supporting single-source and multi-source fan-in.
 #derive(Eq, Debug)
 pub(all) struct KeyedProjectionSpec {
-  sources : Array[KeyedProjectionSourceSpec]
-  key_properties : Array[String]
+  sources : ReadOnlyArray[KeyedProjectionSourceSpec]
+  key_properties : ReadOnlyArray[String]
   callback_name : String
-  data_deps : Array[DataDepSpec]
+  data_deps : ReadOnlyArray[DataDepSpec]
   async_config : AsyncConfig?
   version : String?
 }
 
 ///|
 pub fn KeyedProjectionSpec::new(
-  sources~ : Array[KeyedProjectionSourceSpec],
-  key_properties~ : Array[String],
+  sources~ : ArrayView[KeyedProjectionSourceSpec],
+  key_properties~ : ArrayView[String],
   callback_name~ : String,
-  data_deps~ : Array[DataDepSpec] = [],
+  data_deps~ : ArrayView[DataDepSpec] = [],
   async_config~ : AsyncConfig? = None,
   version~ : String? = None,
 ) -> KeyedProjectionSpec {
-  { sources, key_properties, callback_name, data_deps, async_config, version, }
+  {
+    sources: ReadOnlyArray::from_array(sources),
+    key_properties: ReadOnlyArray::from_array(key_properties),
+    callback_name,
+    data_deps: ReadOnlyArray::from_array(data_deps),
+    async_config,
+    version,
+  }
 }
 
 ///|
 /// Convenience constructor for a single-source `KeyedProjectionSpec`.
 pub fn KeyedProjectionSpec::single_source(
   record_name~ : String,
-  key_properties~ : Array[String],
+  key_properties~ : ArrayView[String],
   callback_name~ : String,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   match_exp~ : BoolExp? = None,
-  data_deps~ : Array[DataDepSpec] = [],
+  data_deps~ : ArrayView[DataDepSpec] = [],
   async_config~ : AsyncConfig? = None,
   version~ : String? = None,
 ) -> KeyedProjectionSpec {
@@ -848,17 +905,17 @@ pub(all) enum TransferCasGuard {
 #derive(Eq, Debug)
 pub(all) struct RecordStateTransferSpec {
   current : String
-  from_states : Array[String]
+  from_states : ReadOnlyArray[String]
   next : String
   trigger_record : String
   trigger_mutation : MutationEventKind
   trigger_match : BoolExp?
   host_match : BoolExp?
-  trigger_keys : Array[String]
+  trigger_keys : ReadOnlyArray[String]
   target_id_path : String
   compute_target_name : String?
   compute_patch_name : String?
-  patch_fields : Array[FieldPatchSpec]
+  patch_fields : ReadOnlyArray[FieldPatchSpec]
   version_guard : TransferCasGuard
   fence_guard : TransferCasGuard
 }
@@ -869,30 +926,30 @@ pub fn RecordStateTransferSpec::new(
   next~ : String,
   trigger_record~ : String,
   target_id_path~ : String,
-  from_states~ : Array[String] = [],
+  from_states~ : ArrayView[String] = [],
   trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
   trigger_match~ : BoolExp? = None,
   host_match~ : BoolExp? = None,
-  trigger_keys~ : Array[String] = [],
+  trigger_keys~ : ArrayView[String] = [],
   compute_target_name~ : String? = None,
   compute_patch_name~ : String? = None,
-  patch_fields~ : Array[FieldPatchSpec] = [],
+  patch_fields~ : ArrayView[FieldPatchSpec] = [],
   version_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
   fence_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
 ) -> RecordStateTransferSpec {
   {
     current,
-    from_states,
+    from_states: ReadOnlyArray::from_array(from_states),
     next,
     trigger_record,
     trigger_mutation,
     trigger_match,
     host_match,
-    trigger_keys,
+    trigger_keys: ReadOnlyArray::from_array(trigger_keys),
     target_id_path,
     compute_target_name,
     compute_patch_name,
-    patch_fields,
+    patch_fields: ReadOnlyArray::from_array(patch_fields),
     version_guard,
     fence_guard,
   }
@@ -902,34 +959,34 @@ pub fn RecordStateTransferSpec::new(
 /// Constructs a multi-source `RecordStateTransferSpec` transitioning from any state in
 /// `from_states` to `next` when both the event trigger and optional `host_match` hold.
 pub fn RecordStateTransferSpec::from_many(
-  from_states~ : Array[String],
+  from_states~ : ArrayView[String],
   next~ : String,
   trigger_record~ : String,
   target_id_path~ : String,
   trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
   trigger_match~ : BoolExp? = None,
   host_match~ : BoolExp? = None,
-  trigger_keys~ : Array[String] = [],
+  trigger_keys~ : ArrayView[String] = [],
   compute_target_name~ : String? = None,
   compute_patch_name~ : String? = None,
-  patch_fields~ : Array[FieldPatchSpec] = [],
+  patch_fields~ : ArrayView[FieldPatchSpec] = [],
   version_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
   fence_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
 ) -> RecordStateTransferSpec {
   let current = if from_states.length() > 0 { from_states[0] } else { "" }
   {
     current,
-    from_states,
+    from_states: ReadOnlyArray::from_array(from_states),
     next,
     trigger_record,
     trigger_mutation,
     trigger_match,
     host_match,
-    trigger_keys,
+    trigger_keys: ReadOnlyArray::from_array(trigger_keys),
     target_id_path,
     compute_target_name,
     compute_patch_name,
-    patch_fields,
+    patch_fields: ReadOnlyArray::from_array(patch_fields),
     version_guard,
     fence_guard,
   }
@@ -960,11 +1017,11 @@ pub fn RecordStateTransferSpec::source_states(
 #derive(Eq, Debug)
 pub(all) struct RecordStateMachineSpec {
   state_property : String
-  owned_properties : Array[String]
-  states : Array[StateNodeSpec]
+  owned_properties : ReadOnlyArray[String]
+  states : ReadOnlyArray[StateNodeSpec]
   initial_state : String
-  initial_state_rules : Array[(BoolExp, String)]
-  transfers : Array[RecordStateTransferSpec]
+  initial_state_rules : ReadOnlyArray[(BoolExp, String)]
+  transfers : ReadOnlyArray[RecordStateTransferSpec]
   target_lookup_key : String?
   version_property : String?
   expected_version_path : String?
@@ -978,11 +1035,11 @@ pub(all) struct RecordStateMachineSpec {
 ///|
 pub fn RecordStateMachineSpec::new(
   state_property~ : String,
-  states~ : Array[StateNodeSpec],
+  states~ : ArrayView[StateNodeSpec],
   initial_state~ : String,
-  transfers~ : Array[RecordStateTransferSpec],
-  initial_state_rules~ : Array[(BoolExp, String)] = [],
-  owned_properties~ : Array[String] = [],
+  transfers~ : ArrayView[RecordStateTransferSpec],
+  initial_state_rules~ : ArrayView[(BoolExp, String)] = [],
+  owned_properties~ : ArrayView[String] = [],
   target_lookup_key~ : String? = None,
   version_property~ : String? = None,
   expected_version_path~ : String? = None,
@@ -994,11 +1051,11 @@ pub fn RecordStateMachineSpec::new(
 ) -> RecordStateMachineSpec {
   {
     state_property,
-    owned_properties,
-    states,
+    owned_properties: ReadOnlyArray::from_array(owned_properties),
+    states: ReadOnlyArray::from_array(states),
     initial_state,
-    initial_state_rules,
-    transfers,
+    initial_state_rules: ReadOnlyArray::from_array(initial_state_rules),
+    transfers: ReadOnlyArray::from_array(transfers),
     target_lookup_key,
     version_property,
     expected_version_path,

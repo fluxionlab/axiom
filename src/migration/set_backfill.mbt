@@ -869,7 +869,7 @@ async fn try_backfill_fact_property_set_sql_in_tx(
   let raw_val : @driver.SqlValue = match prop.default_value {
     Some(@core.DefaultValueSpec::Literal(j)) => {
       let lk = find_column_logical_kind(tm, bf.record_name, bf.property_name)
-      json_literal_to_sql_value(j, lk)
+      json_literal_to_sql_value(j.to_json(), lk)
     }
     Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
     Some(@core.DefaultValueSpec::NamedGenerator(_)) | None => return false
@@ -1897,7 +1897,8 @@ async fn try_recompute_lookup_set_sql_in_tx(
     let def_val : @driver.SqlValue = match proj.default_value {
       None => @driver.SqlValue::Null
       Some(j) =>
-        match lookup_default_json_to_sql_value_opt(j, hcol.logical_kind) {
+        match
+          lookup_default_json_to_sql_value_opt(j.to_json(), hcol.logical_kind) {
           Some(v) => v
           None => return false
         }
@@ -1967,7 +1968,7 @@ async fn try_recompute_lookup_set_sql_in_tx(
     owner,
     RecordColumns(
       record=host_record,
-      columns=spec.projections.map(fn(proj) { proj.host_property }),
+      columns=[..spec.projections.map(fn(proj) { proj.host_property })],
     ),
   )
   let _ = tx.execute(sql, params) catch {

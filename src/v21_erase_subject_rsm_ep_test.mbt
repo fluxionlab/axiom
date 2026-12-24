@@ -37,7 +37,7 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
     @axiom.Property::string("display_name"),
     @axiom.Property::int(
       "job_count",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let job = @axiom.Entity::new("E2eJob", properties=[
@@ -45,12 +45,12 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
     @axiom.Property::string(
       "state",
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("draft")),
+        @axiom.DefaultValueSpec::literal(Json::string("draft")),
       ),
     ),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::new(
       "rsm_actor_email",
@@ -128,7 +128,7 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("submit_e2e_job")),
+            @axiom.MatchOp::eq(Json::string("submit_e2e_job")),
           ),
         ),
         target_id_path="payload.job_id",
@@ -152,7 +152,7 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="state",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="ep_result_contact",

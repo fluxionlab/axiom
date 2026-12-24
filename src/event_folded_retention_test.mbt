@@ -54,7 +54,9 @@ fn efr_doc_binding(folder : EfrFolder) -> @core.ComputationBinding {
     EventTrackTransform =>
       @core.ComputationSpec::Transform(
         @core.TransformSpec::new(
-          track=@core.TransformTrack::EventTrack(event_deps=deps),
+          track=@core.TransformTrack::EventTrack(
+            event_deps=ReadOnlyArray::from_array(deps),
+          ),
           callback_name="efr_make_doc",
         ),
       )
@@ -81,7 +83,7 @@ fn efr_doc_binding(folder : EfrFolder) -> @core.ComputationBinding {
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("CreateDoc")),
+                  @core.MatchOp::eq(Json::string("CreateDoc")),
                 ),
               ),
             ),

@@ -410,7 +410,7 @@ fn build_facade_merged_data_payload_schema() -> @axiom.Schema raise Error {
     base_entity="FacadeWallet",
     match_exp=@axiom.BoolExp::atom(
       "active",
-      @axiom.MatchOp::Eq(Json::boolean(true)),
+      @axiom.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let personal_wallet = @axiom.Entity::new("FacadePersonalWallet", properties=[

@@ -387,7 +387,7 @@ fn c0207_build_defaults_v2_schema() -> @core.Schema {
     @core.Property::new(
       "us_eligible_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "total_tax_rate",
@@ -395,7 +395,7 @@ fn c0207_build_defaults_v2_schema() -> @core.Schema {
         @core.ScalarType::Decimal(precision=10, scale=4),
       ),
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @core.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
   ])
@@ -416,13 +416,13 @@ fn c0207_build_defaults_v2_schema() -> @core.Schema {
         @core.ScalarType::Decimal(precision=6, scale=4),
       ),
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0825")),
+        @core.DefaultValueSpec::literal(Json::string("0.0825")),
       ),
     ),
     @core.Property::new(
       "region",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("US"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("US"))),
     ),
     @core.Property::new(
       "migrated_at",
@@ -432,7 +432,7 @@ fn c0207_build_defaults_v2_schema() -> @core.Schema {
     @core.Property::new(
       "is_eligible",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
   let base_mod = @core.SchemaModule::new("base", entities=[account, order])
@@ -449,11 +449,11 @@ fn c0207_build_defaults_v2_schema() -> @core.Schema {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "region",
-                @core.MatchOp::Eq(Json::string("US")),
+                @core.MatchOp::eq(Json::string("US")),
               ),
               @core.BoolExp::atom(
                 "is_eligible",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -891,7 +891,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
     @core.Property::new(
       "active_high_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     // 4. Keyed GroupBy Summation (Decimal(12,2) -> Decimal(18,4) widening) over ActiveEntry
     @core.Property::new(
@@ -900,7 +900,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
         @core.ScalarType::Decimal(precision=18, scale=4),
       ),
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @core.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     // 5. Keyed GroupBy WeightedSummation (Int * Decimal(12,2) -> Decimal(18,4)) over ActiveEntry
@@ -910,7 +910,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
         @core.ScalarType::Decimal(precision=18, scale=4),
       ),
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @core.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     // 6. Keyed GroupBy Average (Decimal(12,2) -> Decimal(18,4), negative + NULL in denom + div_trunc)
@@ -920,32 +920,32 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
         @core.ScalarType::Decimal(precision=18, scale=4),
       ),
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @core.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     // 7. Keyed GroupBy Average (Float with NULL in denom)
     @core.Property::new(
       "avg_entry_score",
       @core.PropertyKind::Scalar(@core.ScalarType::Float),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     // 8. Keyed GroupBy Every (not_empty=false) over ActiveEntry with 3VL NULL
     @core.Property::new(
       "all_verified",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     // 9. Keyed GroupBy Every (not_empty=true) over ActiveEntry with 3VL NULL
     @core.Property::new(
       "all_verified_non_empty",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     // 10. Keyed GroupBy Any over ActiveEntry with 3VL NULL
     @core.Property::new(
       "any_flagged",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     // 11. Semilattice Min (Decimal, empty -> NULL)
     @core.Property::new(
@@ -967,7 +967,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
       @core.PropertyKind::Scalar(@core.ScalarType::String),
       nullable=true,
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("NO_ENTRIES")),
+        @core.DefaultValueSpec::literal(Json::string("NO_ENTRIES")),
       ),
     ),
   ])
@@ -1040,7 +1040,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
     base_entity="LedgerEntry",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let acct_catalog = @core.Relation::new(
@@ -1120,7 +1120,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
           match_exp=Some(
             @core.BoolExp::atom(
               "unit_price",
-              @core.MatchOp::Gte(Json::string("10.00")),
+              @core.MatchOp::gte(Json::string("10.00")),
             ),
           ),
         ),
@@ -1185,7 +1185,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
           match_exp=Some(
             @core.BoolExp::atom(
               "verified",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           not_empty=false,
@@ -1204,7 +1204,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
           match_exp=Some(
             @core.BoolExp::atom(
               "verified",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           not_empty=true,
@@ -1223,7 +1223,7 @@ fn c0207_build_whitebox_matrix_v2_schema() -> @core.Schema {
           match_exp=Some(
             @core.BoolExp::atom(
               "flagged",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -1863,19 +1863,19 @@ fn c0207_build_fallback_v2_schema() -> @core.Schema {
     @core.Property::new(
       "even_point_tasks",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     // Non-local FilteredEntity (relation-hop predicate) Count -> MUST fall back
     @core.Property::new(
       "vip_org_tasks",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     // White-box Summation -> MUST hit set-based SQL pushdown (`set_based_sql_backfills == 1`)
     @core.Property::new(
       "total_points",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let task = @core.Entity::new("Task", properties=[
@@ -1893,7 +1893,7 @@ fn c0207_build_fallback_v2_schema() -> @core.Schema {
     base_entity="Task",
     match_exp=@core.BoolExp::atom(
       "org.tier",
-      @core.MatchOp::Eq(Json::string("VIP")),
+      @core.MatchOp::eq(Json::string("VIP")),
     ),
   )
   let task_org = @core.Relation::new(
@@ -2259,12 +2259,12 @@ fn c0207_build_m2m_takeover_v2_schema() -> @core.Schema {
       "pro_tag_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "total_tag_weight",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "max_tag_weight",
@@ -2680,7 +2680,7 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
             @core.ScalarType::Decimal(precision=18, scale=4),
           ),
           default_value=Some(
-            @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+            @core.DefaultValueSpec::literal(Json::string("0.0000")),
           ),
         ),
       ]),
@@ -2925,7 +2925,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
                 @core.ScalarType::Decimal(precision=24, scale=20),
               ),
               default_value=Some(
-                @core.DefaultValueSpec::Literal(
+                @core.DefaultValueSpec::literal(
                   Json::string("0.00000000000000000000"),
                 ),
               ),
@@ -2936,7 +2936,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
                 @core.ScalarType::Decimal(precision=28, scale=22),
               ),
               default_value=Some(
-                @core.DefaultValueSpec::Literal(
+                @core.DefaultValueSpec::literal(
                   Json::string("0.0000000000000000000000"),
                 ),
               ),
@@ -2947,7 +2947,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
                 @core.ScalarType::Decimal(precision=10, scale=0),
               ),
               default_value=Some(
-                @core.DefaultValueSpec::Literal(Json::string("0")),
+                @core.DefaultValueSpec::literal(Json::string("0")),
               ),
             ),
           ]),
@@ -3223,7 +3223,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
               @core.ScalarType::Decimal(precision=10, scale=4),
             ),
             default_value=Some(
-              @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+              @core.DefaultValueSpec::literal(Json::string("0.0000")),
             ),
           ),
         ]),
@@ -3614,7 +3614,7 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
     base_entity="Tag",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let item_v1 = @core.Entity::new("Item", properties=[
@@ -3866,7 +3866,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
       precision=18,
       scale=2,
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::int("max_qty"),
   ])
@@ -3880,7 +3880,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
       precision=8,
       scale=4,
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("0.0750")),
+        @core.DefaultValueSpec::literal(Json::string("0.0750")),
       ),
     ),
     @core.Property::string(
@@ -3947,7 +3947,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
       property_name: None,
       value_field: "price",
       match_exp: Some(
-        @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+        @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
       ),
       attribute_query: ["price", "active", "acct_code"],
       callback_name: None,
@@ -4319,7 +4319,7 @@ fn c0209_build_v2_schema() -> @core.Schema {
       precision=18,
       scale=2,
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::int("max_priority"),
   ])
@@ -4341,7 +4341,7 @@ fn c0209_build_v2_schema() -> @core.Schema {
     base_entity="K9Job",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("ready")),
+      @core.MatchOp::eq(Json::string("ready")),
     ),
   )
   let rsm_spec = @core.RecordStateMachineSpec::new(
@@ -4363,13 +4363,13 @@ fn c0209_build_v2_schema() -> @core.Schema {
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("promote")),
+            @core.MatchOp::eq(Json::string("promote")),
           ),
         ),
         patch_fields=[
           @core.FieldPatchSpec::new(
             property="audit_note",
-            expr=@core.FieldPatchExpr::Literal(Json::string("promoted-live")),
+            expr=@core.FieldPatchExpr::literal(Json::string("promoted-live")),
           ),
         ],
       ),

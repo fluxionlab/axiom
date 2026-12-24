@@ -301,24 +301,34 @@ fn compile_admission_atom(
 ) -> @storage.MatchExp raise RuntimeError {
   match op {
     @core.MatchOp::Eq(j) =>
-      @storage.MatchExp::Eq(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Eq(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::Ne(j) =>
-      @storage.MatchExp::Ne(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Ne(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::Gt(j) =>
-      @storage.MatchExp::Gt(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Gt(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::Gte(j) =>
-      @storage.MatchExp::Gte(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Gte(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::Lt(j) =>
-      @storage.MatchExp::Lt(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Lt(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::Lte(j) =>
-      @storage.MatchExp::Lte(field, admission_json_to_sql_value(j))
+      @storage.MatchExp::Lte(field, admission_json_to_sql_value(j.to_json()))
     @core.MatchOp::IsNull => @storage.MatchExp::IsNull(field)
     @core.MatchOp::IsNotNull => @storage.MatchExp::IsNotNull(field)
     @core.MatchOp::In(items) =>
-      @storage.MatchExp::In(field, items.map(admission_json_to_sql_value))
+      @storage.MatchExp::In(
+        field,
+        [
+          for item in items => admission_json_to_sql_value(item.to_json())
+        ],
+      )
     @core.MatchOp::NotIn(items) =>
       @storage.MatchExp::Not(
-        @storage.MatchExp::In(field, items.map(admission_json_to_sql_value)),
+        @storage.MatchExp::In(
+          field,
+          [
+            for item in items => admission_json_to_sql_value(item.to_json())
+          ],
+        ),
       )
     @core.MatchOp::Contains(_)
     | @core.MatchOp::StartsWith(_)
@@ -387,7 +397,7 @@ fn compile_admission_bool_exp(
     ) =>
       @storage.MatchExp::HierarchyMatch(
         parent_key~,
-        root_id=admission_json_to_sql_value(root_id),
+        root_id=admission_json_to_sql_value(root_id.to_json()),
         direction~,
         include_self~,
         max_depth~,
@@ -395,13 +405,13 @@ fn compile_admission_bool_exp(
     @core.BoolExp::Exists(target_entity~, join_pairs~, filter~) =>
       @storage.MatchExp::Exists(
         target_entity~,
-        join_pairs~,
+        join_pairs=[..join_pairs],
         filter=compile_admission_bool_exp(filter),
       )
     @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) =>
       @storage.MatchExp::NotExists(
         target_entity~,
-        join_pairs~,
+        join_pairs=[..join_pairs],
         filter=compile_admission_bool_exp(filter),
       )
   }
@@ -452,7 +462,7 @@ fn collect_interaction_admission_locks(
 
 ///|
 fn build_admission_attribute_query(
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
 ) -> @storage.AttributeQuery {
   if attribute_query.length() == 0 {
     return @storage.AttributeQuery::All
@@ -533,7 +543,7 @@ fn register_pending_point_lock(
   pending_map : Map[String, PendingPointLock],
   record_name : String,
   record_id : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
   extra_verify_field : String?,
 ) -> Unit {
   let key = record_name + "\u0000" + record_id

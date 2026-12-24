@@ -91,7 +91,7 @@ test "MigrationManifest BoolExp::FieldRef codec & non-default from_states/host_m
       @core.ScalarCompareOp::Lt,
       "max_retries",
     ),
-    @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+    @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
   )
   let fr_json = encode_bool_exp(fr_exp)
   let fr_str = canonical_json_stringify(fr_json)
@@ -195,7 +195,7 @@ test "MigrationManifest BoolExp::FieldRef codec & non-default from_states/host_m
 
   // Non-default initial_state_rules: encoded in order & changes hash (order sensitive)
   let r1 = (
-    @core.BoolExp::atom("is_vip", @core.MatchOp::Eq(Json::boolean(true))),
+    @core.BoolExp::atom("is_vip", @core.MatchOp::eq(Json::boolean(true))),
     "vip",
   )
   let r2 = (
@@ -225,21 +225,21 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
     @core.Property::string("status", nullable=true),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("review_note", nullable=true),
     @core.Property::boolean(
       "manual_locked",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::int(
       "applied_rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "target_rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
   ])
 
@@ -257,7 +257,7 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
       on_completed=[
         @core.FieldPatchSpec::new(
           property="status",
-          expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+          expr=@core.FieldPatchExpr::literal(Json::string("completed")),
         ),
         @core.FieldPatchSpec::new(
           property="result_url",
@@ -303,7 +303,7 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
   let sm_a = @core.BoolExp::and_(
     @core.BoolExp::atom(
       "manual_locked",
-      @core.MatchOp::Eq(Json::boolean(false)),
+      @core.MatchOp::eq(Json::boolean(false)),
     ),
     @core.BoolExp::field_ref(
       "applied_rev",
@@ -313,7 +313,7 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
   )
   let sm_b = @core.BoolExp::atom(
     "manual_locked",
-    @core.MatchOp::Eq(Json::boolean(false)),
+    @core.MatchOp::eq(Json::boolean(false)),
   )
   let m_sm_a = build_migration_manifest(build_ep_schema([], Some(sm_a)))
   let m_sm_b = build_migration_manifest(build_ep_schema([], Some(sm_b)))

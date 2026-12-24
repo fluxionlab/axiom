@@ -63,7 +63,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("submitReview")),
+            @axiom.MatchOp::eq(Json::string("submitReview")),
           ),
         ),
         patch_fields=[
@@ -87,7 +87,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="review_status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("approved")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("approved")),
       ),
       @axiom.FieldPatchSpec::new(
         property="decision_note",
@@ -97,13 +97,13 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
     on_failed=[
       @axiom.FieldPatchSpec::new(
         property="review_status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("rejected")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("rejected")),
       ),
     ],
     on_expired=[
       @axiom.FieldPatchSpec::new(
         property="review_status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -114,7 +114,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
     @axiom.Property::string("decision_note", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
 
@@ -176,7 +176,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("approveOrder")),
+            @axiom.MatchOp::eq(Json::string("approveOrder")),
           ),
         ),
       ),
@@ -295,7 +295,9 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
       id=Some("rsm_approval_case"),
       target=@axiom.BindingTarget::Properties(
         record="ApprovalCase",
-        properties=approval_rsm.all_owned_properties(),
+        properties=ReadOnlyArray::from_array(
+          approval_rsm.all_owned_properties(),
+        ),
       ),
       spec=@axiom.ComputationSpec::RecordStateMachine(approval_rsm),
     ),
@@ -658,7 +660,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
 
   // Verify storage Modifier + OrderBy + bool_exp_to_match_exp
   let filter_match = @axiom.bool_exp_to_match_exp(
-    @axiom.BoolExp::atom("amount", @axiom.MatchOp::Gte(Json::number(200.0))),
+    @axiom.BoolExp::atom("amount", @axiom.MatchOp::gte(Json::number(200.0))),
   )
   let sorted_orders = ctrl_v1
     .storage(@kernel.Cap::mint())
@@ -819,7 +821,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
       @axiom.Property::string(
         "currency",
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("USD")),
+          @axiom.DefaultValueSpec::literal(Json::string("USD")),
         ),
       ),
       @axiom.Property::string(
@@ -960,7 +962,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
       Some(
         @axiom.BoolExp::atom(
           "interaction_name",
-          @axiom.MatchOp::Eq(Json::string("list_accounts")),
+          @axiom.MatchOp::eq(Json::string("list_accounts")),
         ),
       ),
     ),
@@ -1068,7 +1070,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
                 trigger_match=Some(
                   @axiom.BoolExp::atom(
                     "interaction_name",
-                    @axiom.MatchOp::Eq(Json::string("kick_sync")),
+                    @axiom.MatchOp::eq(Json::string("kick_sync")),
                   ),
                 ),
                 target_id_path="payload.account_id",
@@ -1112,7 +1114,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
         on_completed=[
           @axiom.FieldPatchSpec::new(
             property="state",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
           ),
         ],
       ),
@@ -1406,7 +1408,7 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::string("result_ref", nullable=true),
   ])
@@ -1437,7 +1439,7 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("StartManagedJob")),
+            @axiom.MatchOp::eq(Json::string("StartManagedJob")),
           ),
         ),
       ),
@@ -1454,7 +1456,7 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
       @axiom.FieldPatchSpec::new(
         property="result_ref",
@@ -1464,7 +1466,7 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
     on_expired=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -1478,7 +1480,7 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
           id=Some("managed_job_rsm"),
           target=@axiom.BindingTarget::Properties(
             record="ManagedJob",
-            properties=rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
         ),
@@ -2118,7 +2120,7 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
     @axiom.Property::int("version", nullable=true),
     @axiom.Property::int(
       "fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @axiom.Property::string("summary", nullable=true),
   ])
@@ -2176,7 +2178,9 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
             id=Some("rsm_bad"),
             target=@axiom.BindingTarget::Properties(
               record="FacadeCasDoc",
-              properties=bad_rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                bad_rsm.all_owned_properties(),
+              ),
             ),
             spec=@axiom.ComputationSpec::RecordStateMachine(bad_rsm),
           ),
@@ -2221,7 +2225,9 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
             id=Some("rsm_strict"),
             target=@axiom.BindingTarget::Properties(
               record="FacadeCasDoc",
-              properties=strict_explicit_rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                strict_explicit_rsm.all_owned_properties(),
+              ),
             ),
             spec=@axiom.ComputationSpec::RecordStateMachine(strict_explicit_rsm),
           ),
@@ -2257,13 +2263,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeInheritStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeInheritStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("in-review")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("in-review")),
           ),
         ],
         version_guard=@axiom.TransferCasGuard::Inherit,
@@ -2278,13 +2284,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeOverrideStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeOverrideStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("live")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("live")),
           ),
         ],
         version_guard=@axiom.TransferCasGuard::RequirePath(
@@ -2303,13 +2309,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeSnapshotStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeSnapshotStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
           ),
         ],
         version_guard=@axiom.TransferCasGuard::HostSnapshot,
@@ -2328,7 +2334,7 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
             id=Some("rsm_facade_cas"),
             target=@axiom.BindingTarget::Properties(
               record="FacadeCasDoc",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -2362,13 +2368,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeInheritStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeInheritStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("in-review")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("in-review")),
           ),
         ],
       ),
@@ -2380,13 +2386,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeOverrideStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeOverrideStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("live")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("live")),
           ),
         ],
       ),
@@ -2398,13 +2404,13 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("FacadeSnapshotStep")),
+            @axiom.MatchOp::eq(Json::string("FacadeSnapshotStep")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="summary",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
           ),
         ],
       ),
@@ -2420,7 +2426,9 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
           id=Some("rsm_facade_cas"),
           target=@axiom.BindingTarget::Properties(
             record="FacadeCasDoc",
-            properties=default_guards_rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              default_guards_rsm.all_owned_properties(),
+            ),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(default_guards_rsm),
         ),
@@ -2563,7 +2571,7 @@ async test "top-level @axiom facade exposes RecordGuardSpec, Condition::record_g
     @axiom.Property::string(
       "status",
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("draft")),
+        @axiom.DefaultValueSpec::literal(Json::string("draft")),
       ),
     ),
   ])

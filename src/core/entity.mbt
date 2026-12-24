@@ -8,7 +8,7 @@ pub let hard_deletion_property_name : String = "_isDeleted_"
 #derive(Eq, Debug)
 pub(all) struct UniqueConstraint {
   name : String
-  properties : Array[String]
+  properties : ReadOnlyArray[String]
   where_clause : BoolExp?
   violation_code : String?
 }
@@ -16,11 +16,16 @@ pub(all) struct UniqueConstraint {
 ///|
 pub fn UniqueConstraint::new(
   name : String,
-  properties : Array[String],
+  properties : ArrayView[String],
   where_clause~ : BoolExp? = None,
   violation_code~ : String? = None,
 ) -> UniqueConstraint {
-  { name, properties, where_clause, violation_code, }
+  {
+    name,
+    properties: ReadOnlyArray::from_array(properties),
+    where_clause,
+    violation_code,
+  }
 }
 
 ///|
@@ -47,15 +52,15 @@ pub fn NonNullConstraint::new(
 #derive(Eq, Debug)
 pub(all) struct EntityIdentity {
   name : String
-  properties : Array[String]
+  properties : ReadOnlyArray[String]
 }
 
 ///|
 pub fn EntityIdentity::new(
   name : String,
-  properties : Array[String],
+  properties : ArrayView[String],
 ) -> EntityIdentity {
-  { name, properties, }
+  { name, properties: ReadOnlyArray::from_array(properties), }
 }
 
 ///|
@@ -80,12 +85,12 @@ pub fn RetentionTtl::new(
 pub(all) enum EntityRetention {
   Forever
   Cap(
-    partition_by~ : Array[String],
+    partition_by~ : ReadOnlyArray[String],
     retain_latest~ : Int32,
-    order_by~ : Array[String],
+    order_by~ : ReadOnlyArray[String],
     ttl~ : RetentionTtl?,
   )
-  Ttl(partition_by~ : Array[String], ttl~ : RetentionTtl)
+  Ttl(partition_by~ : ReadOnlyArray[String], ttl~ : RetentionTtl)
 }
 
 ///|
@@ -108,32 +113,34 @@ pub fn FilteredEntitySpec::new(
 /// Merged entity union specification across multiple input entities.
 #derive(Eq, Debug)
 pub(all) struct MergedEntitySpec {
-  input_entities : Array[String]
-  common_properties : Array[Property]
+  input_entities : ReadOnlyArray[String]
+  common_properties : ReadOnlyArray[Property]
 }
 
 ///|
 pub fn MergedEntitySpec::new(
-  input_entities~ : Array[String],
-  common_properties~ : Array[Property] = [],
+  input_entities~ : ArrayView[String],
+  common_properties~ : ArrayView[Property] = [],
 ) -> MergedEntitySpec {
-  { input_entities, common_properties, }
+  {
+    input_entities: ReadOnlyArray::from_array(input_entities),
+    common_properties: ReadOnlyArray::from_array(common_properties),
+  }
 }
 
 ///|
 /// Declarative entity model (fact entity, computed entity, filtered view, or merged union).
-/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Entity {
   name : String
-  properties : Array[Property]
+  properties : ReadOnlyArray[Property]
   computation : ComputationSpec?
   identity : EntityIdentity?
   retention : EntityRetention?
-  constraints : Array[UniqueConstraint]
-  non_null_constraints : Array[NonNullConstraint]
-  check_constraints : Array[CheckConstraint]
-  indexes : Array[IndexSpec]
+  constraints : ReadOnlyArray[UniqueConstraint]
+  non_null_constraints : ReadOnlyArray[NonNullConstraint]
+  check_constraints : ReadOnlyArray[CheckConstraint]
+  indexes : ReadOnlyArray[IndexSpec]
   computation_version : String?
   filtered : FilteredEntitySpec?
   merged : MergedEntitySpec?
@@ -142,28 +149,28 @@ pub(all) struct Entity {
 ///|
 pub fn Entity::new(
   name : String,
-  properties~ : Array[Property] = [],
+  properties~ : ArrayView[Property] = [],
   computation~ : ComputationSpec? = None,
   identity~ : EntityIdentity? = None,
   retention~ : EntityRetention? = None,
-  constraints~ : Array[UniqueConstraint] = [],
-  non_null_constraints~ : Array[NonNullConstraint] = [],
-  check_constraints~ : Array[CheckConstraint] = [],
-  indexes~ : Array[IndexSpec] = [],
+  constraints~ : ArrayView[UniqueConstraint] = [],
+  non_null_constraints~ : ArrayView[NonNullConstraint] = [],
+  check_constraints~ : ArrayView[CheckConstraint] = [],
+  indexes~ : ArrayView[IndexSpec] = [],
   computation_version~ : String? = None,
   filtered~ : FilteredEntitySpec? = None,
   merged~ : MergedEntitySpec? = None,
 ) -> Entity {
   {
     name,
-    properties,
+    properties: ReadOnlyArray::from_array(properties),
     computation,
     identity,
     retention,
-    constraints,
-    non_null_constraints,
-    check_constraints,
-    indexes,
+    constraints: ReadOnlyArray::from_array(constraints),
+    non_null_constraints: ReadOnlyArray::from_array(non_null_constraints),
+    check_constraints: ReadOnlyArray::from_array(check_constraints),
+    indexes: ReadOnlyArray::from_array(indexes),
     computation_version,
     filtered,
     merged,
@@ -175,7 +182,7 @@ pub fn Entity::filtered(
   name : String,
   base_entity~ : String,
   match_exp~ : BoolExp,
-  properties~ : Array[Property] = [],
+  properties~ : ArrayView[Property] = [],
 ) -> Entity {
   Entity::new(
     name,
@@ -187,8 +194,8 @@ pub fn Entity::filtered(
 ///|
 pub fn Entity::merged(
   name : String,
-  input_entities~ : Array[String],
-  common_properties~ : Array[Property] = [],
+  input_entities~ : ArrayView[String],
+  common_properties~ : ArrayView[Property] = [],
 ) -> Entity {
   Entity::new(
     name,

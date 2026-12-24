@@ -224,7 +224,7 @@ test "a declared handle keeps the target read when handles were resolved even if
     ..id_drift_handle(),
     reported: @runtime.ComputationTarget::Properties(
       record="Shadow",
-      properties=columns,
+      properties=ReadOnlyArray::from_array(columns),
     ),
   })
   let resolved = ctrl.resolved_handles()

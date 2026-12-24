@@ -345,7 +345,7 @@ async fn verify_m032_scoped_sequence_range_suite(
       match_exp: Some(
         @core.BoolExp::atom(
           "legacy_status",
-          @core.MatchOp::Eq(Json::string("final")),
+          @core.MatchOp::eq(Json::string("final")),
         ),
       ),
     }),
@@ -415,7 +415,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     base_entity="SrInvoice",
     match_exp=@core.BoolExp::atom(
       "rush",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let inv_order_rel = @core.Relation::new(

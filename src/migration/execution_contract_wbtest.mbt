@@ -206,7 +206,7 @@ fn make_e1_v1_schema() -> @core.Schema raise @core.SchemaError {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -242,7 +242,7 @@ fn make_e1_v1b_compat_schema() -> @core.Schema raise @core.SchemaError {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -323,7 +323,7 @@ fn make_e1_v2_reconcile_schema(
       @core.Property::string("nickname"),
       @core.Property::string(
         "plan",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::string("pro"))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::string("pro"))),
       ),
       @core.Property::string("tag"),
     ],
@@ -338,7 +338,7 @@ fn make_e1_v2_reconcile_schema(
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -919,7 +919,7 @@ async fn run_e1_suite_on_driver(
           where_clause=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("active")),
+              @core.MatchOp::eq(Json::string("active")),
             ),
           ),
         ),
@@ -1468,7 +1468,7 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
             where_clause=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("active")),
+                @core.MatchOp::eq(Json::string("active")),
               ),
             ),
           ),
@@ -1648,7 +1648,7 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "amount",
-      @core.MatchOp::Gte(Json::number(100.0)),
+      @core.MatchOp::gte(Json::number(100.0)),
     ),
   )
   let cust_order = @core.Relation::new(
@@ -1669,7 +1669,7 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
     cardinality=@core.Cardinality::OneToMany,
     match_exp=@core.BoolExp::atom(
       "target.amount",
-      @core.MatchOp::Gte(Json::number(50.0)),
+      @core.MatchOp::gte(Json::number(50.0)),
     ),
   )
   let membership = @core.Relation::new(
@@ -1734,7 +1734,7 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
         record_name: "HighOrder",
         property_name: None,
         match_exp: Some(
-          @core.BoolExp::atom("passed", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("passed", @core.MatchOp::eq(Json::boolean(true))),
         ),
         attribute_query: [],
         callback_name: None,
@@ -1750,7 +1750,7 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
         record_name: "HighOrder",
         property_name: None,
         match_exp: Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
         attribute_query: [],
         callback_name: None,
@@ -1807,7 +1807,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
     @core.Property::string(
       "tier",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("silver")),
+        @core.DefaultValueSpec::literal(Json::string("silver")),
       ),
     ),
     @core.Property::timestamp(
@@ -1858,7 +1858,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "amount",
-      @core.MatchOp::Gte(Json::number(200.0)),
+      @core.MatchOp::gte(Json::number(200.0)),
     ),
   )
   // Brand new FilteredEntity
@@ -1867,7 +1867,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "amount",
-      @core.MatchOp::Gte(Json::number(250.0)),
+      @core.MatchOp::gte(Json::number(250.0)),
     ),
   )
   let cust_order = @core.Relation::new(
@@ -1889,7 +1889,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
     cardinality=@core.Cardinality::OneToMany,
     match_exp=@core.BoolExp::atom(
       "target.amount",
-      @core.MatchOp::Gte(Json::number(150.0)),
+      @core.MatchOp::gte(Json::number(150.0)),
     ),
   )
   let membership = @core.Relation::new(
@@ -1903,7 +1903,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
       @core.Property::string("tag"),
       @core.Property::int(
         "level",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(2.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(2.0))),
       ),
     ],
   )
@@ -1967,7 +1967,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
         record_name: "HighOrder",
         property_name: None,
         match_exp: Some(
-          @core.BoolExp::atom("passed", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("passed", @core.MatchOp::eq(Json::boolean(true))),
         ),
         attribute_query: [],
         callback_name: None,
@@ -1983,7 +1983,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
         record_name: "HighOrder",
         property_name: None,
         match_exp: Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
         attribute_query: [],
         callback_name: None,
@@ -2066,7 +2066,7 @@ fn make_e2_transform_takeover_v1_schema() -> @core.Schema raise @core.SchemaErro
     base_entity="DerivedCard",
     match_exp=@core.BoolExp::atom(
       "score",
-      @core.MatchOp::Gte(Json::number(100.0)),
+      @core.MatchOp::gte(Json::number(100.0)),
     ),
   )
   let d_hot_cnt = @core.RealDictionary::new(
@@ -2149,7 +2149,7 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
     base_entity="DerivedCard",
     match_exp=@core.BoolExp::atom(
       "score",
-      @core.MatchOp::Gte(Json::number(100.0)),
+      @core.MatchOp::gte(Json::number(100.0)),
     ),
   )
   let d_hot_cnt = @core.RealDictionary::new(
@@ -2362,7 +2362,7 @@ fn make_e2_async_schema(
           async_config: Some(
             @core.AsyncConfig::new(task_record_name="_AsyncTask_Doc_summary"),
           ),
-          config: Some(Json::string(version_tag)),
+          config: Some(@core.JsonLiteral::new(Json::string(version_tag))),
         }),
       ),
     ),
@@ -3433,7 +3433,7 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
             match_exp: Some(
               @core.BoolExp::atom(
                 "val",
-                @core.MatchOp::Gte(Json::number(min_v1)),
+                @core.MatchOp::gte(Json::number(min_v1)),
               ),
             ),
             attribute_query: [],
@@ -3638,7 +3638,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
                 task_record_name="_AsyncTask_Note_ai_tag_v2",
               ),
             ),
-            config: Some(Json::string("v2")),
+            config: Some(@core.JsonLiteral::new(Json::string("v2"))),
           }),
         ),
       ),
@@ -3728,7 +3728,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
                 task_record_name="_AsyncTask_Note_ai_tag_v3",
               ),
             ),
-            config: Some(Json::string("v3")),
+            config: Some(@core.JsonLiteral::new(Json::string("v3"))),
           }),
         ),
       ),

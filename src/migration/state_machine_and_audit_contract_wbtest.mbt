@@ -246,7 +246,7 @@ fn build_sm_schema(
       trigger_record="TicketSignal",
       trigger_mutation=@core.MutationEventKind::Create,
       trigger_match=Some(
-        @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
       ),
       target_id_path="record.ticket_id",
     )
@@ -264,7 +264,7 @@ fn build_sm_schema(
       trigger_record="GlobalSignal",
       trigger_mutation=@core.MutationEventKind::Create,
       trigger_match=Some(
-        @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
       ),
       target_id_path="id",
     )
@@ -318,7 +318,7 @@ fn build_sm_schema(
         trigger_record="ReviewSignal",
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=Some(
-          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+          @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
         ),
         target_id_path="record.link_id",
       )
@@ -1345,7 +1345,7 @@ async fn run_c2_e3_def_c7_02_regressions(
         trigger_record="TaskSignal",
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=Some(
-          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+          @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
         ),
         target_id_path="record.task_id",
       )
@@ -1375,7 +1375,7 @@ async fn run_c2_e3_def_c7_02_regressions(
       base_entity="Task",
       match_exp=@core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("pending")),
+        @core.MatchOp::eq(Json::string("pending")),
       ),
     )
     let task_card = @core.Entity::new(
@@ -1697,7 +1697,7 @@ async fn run_c2_e3_def_c7_02_regressions(
         trigger_record="DelSignal",
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=Some(
-          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+          @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
         ),
         target_id_path="record.job_id",
       )
@@ -1961,7 +1961,7 @@ async fn run_c2_e3_def_c7_02_regressions(
         trigger_record="MemSignal",
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=Some(
-          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+          @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
         ),
         target_id_path="record.link_id",
       )
@@ -1999,7 +1999,7 @@ async fn run_c2_e3_def_c7_02_regressions(
       cardinality=@core.Cardinality::ManyToMany,
       match_exp=@core.BoolExp::atom(
         "role",
-        @core.MatchOp::Eq(Json::string("lead")),
+        @core.MatchOp::eq(Json::string("lead")),
       ),
     )
     let g_nodes = global_states.map(fn(s) { @core.StateNodeSpec::new(s) })
@@ -2010,7 +2010,7 @@ async fn run_c2_e3_def_c7_02_regressions(
         trigger_record="ModeSignal",
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=Some(
-          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+          @core.BoolExp::atom("action", @core.MatchOp::eq(Json::string(t.2))),
         ),
         target_id_path="id",
       )
@@ -2269,7 +2269,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       base_entity="Bonus",
       match_exp=@core.BoolExp::atom(
         "pts",
-        @core.MatchOp::Gte(Json::number(50.0)),
+        @core.MatchOp::gte(Json::number(50.0)),
       ),
     )
     let vip_reward = @core.Entity::new(
@@ -3619,7 +3619,7 @@ async fn run_c2_e4_def_c7_01_regressions(
       base_entity="RelChild",
       match_exp=@core.BoolExp::atom(
         "active",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
     )
     let pc_rel = @core.Relation::new(
@@ -3783,7 +3783,7 @@ async fn run_c2_e4_def_c7_01_regressions(
       base_entity="HdChild",
       match_exp=@core.BoolExp::atom(
         "active",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
     )
     let rel = @core.Relation::new(
@@ -4214,7 +4214,7 @@ async fn run_c2_e3_def_c8_01_regressions(
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("purge")),
+            @core.MatchOp::eq(Json::string("purge")),
           ),
         ),
         target_id_path="record.doc_id",
@@ -4236,7 +4236,7 @@ async fn run_c2_e3_def_c8_01_regressions(
           trigger_match=Some(
             @core.BoolExp::atom(
               "action",
-              @core.MatchOp::Eq(Json::string("hold")),
+              @core.MatchOp::eq(Json::string("hold")),
             ),
           ),
           target_id_path="record.doc_id",
@@ -4616,7 +4616,7 @@ async fn run_c2_e3_def_c8_01_regressions(
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("revoke")),
+            @core.MatchOp::eq(Json::string("revoke")),
           ),
         ),
         target_id_path="record.link_id",
@@ -4638,7 +4638,7 @@ async fn run_c2_e3_def_c8_01_regressions(
           trigger_match=Some(
             @core.BoolExp::atom(
               "action",
-              @core.MatchOp::Eq(Json::string("suspend")),
+              @core.MatchOp::eq(Json::string("suspend")),
             ),
           ),
           target_id_path="record.link_id",
@@ -5100,7 +5100,7 @@ async fn run_c2_e4_def_c8_02_regressions(
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("promote")),
+            @core.MatchOp::eq(Json::string("promote")),
           ),
         ),
         target_id_path="record.grand_id",
@@ -5117,7 +5117,7 @@ async fn run_c2_e4_def_c8_02_regressions(
           trigger_match=Some(
             @core.BoolExp::atom(
               "action",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           target_id_path="record.grand_id",
@@ -5137,7 +5137,7 @@ async fn run_c2_e4_def_c8_02_regressions(
             match_exp: Some(
               @core.BoolExp::atom(
                 "tier",
-                @core.MatchOp::Eq(Json::string("gold")),
+                @core.MatchOp::eq(Json::string("gold")),
               ),
             ),
             callback_name: None,
@@ -5169,7 +5169,7 @@ async fn run_c2_e4_def_c8_02_regressions(
       base_entity="GrandNode2",
       match_exp=@core.BoolExp::atom(
         "tier",
-        @core.MatchOp::Eq(Json::string("gold")),
+        @core.MatchOp::eq(Json::string("gold")),
       ),
     )
     let tier_cmd = @core.Entity::new("TierCmd", properties=[

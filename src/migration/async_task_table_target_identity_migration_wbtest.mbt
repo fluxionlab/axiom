@@ -59,7 +59,10 @@ fn tidm_schema(
     bindings.push(
       custom(
         "pp_async",
-        @core.BindingTarget::Properties(record="Acct", properties~),
+        @core.BindingTarget::Properties(
+          record="Acct",
+          properties=ReadOnlyArray::from_array(properties),
+        ),
       ),
     )
   }
@@ -188,7 +191,10 @@ async fn tidm_run(
   engine.register(
     tidm_def(
       "pp_async",
-      @runtime.ComputationTarget::Properties(record="Acct", properties=defined),
+      @runtime.ComputationTarget::Properties(
+        record="Acct",
+        properties=ReadOnlyArray::from_array(defined),
+      ),
     ),
   )
   engine.register(

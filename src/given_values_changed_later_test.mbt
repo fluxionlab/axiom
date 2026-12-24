@@ -488,7 +488,7 @@ async fn gcl_settle(
           @core.Property::json("list", nullable=true),
           @core.Property::int(
             "fence",
-            default_value=Some(Literal(Json::number(0))),
+            default_value=Some(@core.DefaultValueSpec::literal(Json::number(0))),
           ),
         ]),
       ],
@@ -668,10 +668,17 @@ async test "what an after_dispatch handler hands over is not changed by the next
 }
 
 ///|
-fn gcl_sequence() -> @core.ScopedSequenceSpec {
+fn gcl_scope() -> Array[@core.ScopedSequenceScopeItem] {
+  [ScalarScope(name="shop", scalar_type=String, path="shop")]
+}
+
+///|
+fn gcl_sequence(
+  scope : Array[@core.ScopedSequenceScopeItem],
+) -> @core.ScopedSequenceSpec {
   @core.ScopedSequenceSpec::new(
     name="no",
-    scope=[ScalarScope(name="shop", scalar_type=String, path="shop")],
+    scope~,
     initialize_from=Some(
       @core.ScopedSequenceInitializer::new(record_name="Old", value_path="no", scope_paths=[
         ("shop", "shop"),
@@ -683,7 +690,7 @@ fn gcl_sequence() -> @core.ScopedSequenceSpec {
 ///|
 /// The numbers of a shop go on from the highest one in `Old`, by the scope the
 /// schema declares. After the sequence reserved from was compared with the
-/// declared one, the application takes the scope out of its own.
+/// declared one, the application takes the scope out of the list it wrote its own with.
 async test "a sequence changed after it was compared with the declared one numbers as declared" {
   let actual : Array[String] = []
   for by_handle in [false, true] {
@@ -708,7 +715,10 @@ async test "a sequence changed after it was compared with the declared one numbe
         let schema = @core.Schema::compile([
           @core.SchemaModule::new("gcl_sequence", entities=[
             @core.Entity::new("Old", properties=columns(None)),
-            @core.Entity::new("New", properties=columns(Some(gcl_sequence()))),
+            @core.Entity::new(
+              "New",
+              properties=columns(Some(gcl_sequence(gcl_scope()))),
+            ),
           ]),
         ])
         let ctrl = @runtime.Controller::new(
@@ -725,12 +735,13 @@ async test "a sequence changed after it was compared with the declared one numbe
               Map([("shop", rcl_text(old.0)), ("no", Int(old.1))]),
             )
         }
-        let given = gcl_sequence()
+        let kept = gcl_scope()
+        let given = gcl_sequence(kept)
         let scope = @computations.encode_scoped_sequence_key(
           given,
           Map([("shop", rcl_text("a"))]),
         )
-        later.change = Some(() => given.scope.clear())
+        later.change = Some(() => kept.clear())
         let range = if by_handle {
           @computations.ScopedSequenceHandle::new(
             "New.no",

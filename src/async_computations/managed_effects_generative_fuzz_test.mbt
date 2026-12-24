@@ -704,7 +704,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
     let tr_ok = match tr.trigger_match {
       Some(@core.BoolExp::Atom(atom)) =>
         atom.key == "interaction_name" &&
-        atom.op == @core.MatchOp::Eq(Json::string(iname))
+        atom.op == @core.MatchOp::eq(Json::string(iname))
       _ => false
     }
     if tr_ok {
@@ -826,25 +826,25 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     ),
     @core.Property::string(
       "status",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "held_credits",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=12, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::string("result_summary", nullable=true),
     @core.Property::new(
       "retry_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "last_settled_at",
@@ -859,12 +859,12 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::new(
       "sla_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "sla_escalated",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
 
@@ -939,7 +939,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string("CreateFuzzJobQueued")),
+          @core.MatchOp::eq(Json::string("CreateFuzzJobQueued")),
         ),
       ),
     ),
@@ -951,7 +951,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string("CreateFuzzJobDraft")),
+          @core.MatchOp::eq(Json::string("CreateFuzzJobDraft")),
         ),
       ),
     ),
@@ -963,7 +963,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string("CreateFuzzJobRollback")),
+          @core.MatchOp::eq(Json::string("CreateFuzzJobRollback")),
         ),
       ),
     ),
@@ -978,7 +978,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("RetryFuzzJob")),
+            @core.MatchOp::eq(Json::string("RetryFuzzJob")),
           ),
         ),
       ),
@@ -993,7 +993,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("CancelFuzzJobDirect")),
+              @core.MatchOp::eq(Json::string("CancelFuzzJobDirect")),
             ),
           ),
         ),
@@ -1029,7 +1029,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     due_at_property="sla_due_at",
     fence_property=Some("sla_fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("queued"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("queued"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
@@ -1055,13 +1055,13 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     on_started=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+        expr=@core.FieldPatchExpr::literal(Json::string("running")),
       ),
     ],
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="held_credits",
@@ -1079,7 +1079,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     on_failed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @core.FieldPatchSpec::new(
         property="held_credits",
@@ -1101,7 +1101,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     on_cancelled=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("cancelled")),
+        expr=@core.FieldPatchExpr::literal(Json::string("cancelled")),
       ),
       @core.FieldPatchSpec::new(
         property="held_credits",
@@ -1115,7 +1115,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     on_expired=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
       @core.FieldPatchSpec::new(
         property="held_credits",

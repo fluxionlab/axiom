@@ -95,7 +95,7 @@ async fn verify_q04_c1_r1_realtime_suite(
     base_entity="RtTask",
     match_exp=@core.BoolExp::atom(
       "is_expired",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let config_item = @core.Entity::new("RtConfig", properties=[
@@ -813,7 +813,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -1885,7 +1885,7 @@ async fn verify_d_c11_realtime_regressions(
         base_entity="C12RtEmp",
         match_exp=@core.BoolExp::atom(
           "active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Entity::new("C12RtTag", properties=[@core.Property::string("code")]),
@@ -2420,7 +2420,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
         base_entity="P2CTask",
         match_exp=@core.BoolExp::atom(
           "active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
     ],
@@ -2468,7 +2468,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
         cardinality=@core.Cardinality::ManyToMany,
         match_exp=@core.BoolExp::atom(
           "weight",
-          @core.MatchOp::Gte(Json::number(5.0)),
+          @core.MatchOp::gte(Json::number(5.0)),
         ),
       ),
       @core.Relation::new(
@@ -2513,7 +2513,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "meta.tier",
-                      @core.MatchOp::Eq(Json::string("vip")),
+                      @core.MatchOp::eq(Json::string("vip")),
                     ),
                   ),
                 ),
@@ -2539,7 +2539,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "owner.meta.tier",
-                      @core.MatchOp::Eq(Json::string("vip")),
+                      @core.MatchOp::eq(Json::string("vip")),
                     ),
                   ),
                 ),
@@ -2553,7 +2553,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                     @core.BoolExp::not_(
                       @core.BoolExp::atom(
                         "meta.tier",
-                        @core.MatchOp::Eq(Json::string("vip")),
+                        @core.MatchOp::eq(Json::string("vip")),
                       ),
                     ),
                   ),
@@ -2580,7 +2580,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "score",
-                      @core.MatchOp::Gt(Json::null()),
+                      @core.MatchOp::gt(Json::null()),
                     ),
                   ),
                 ),
@@ -2594,7 +2594,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                     @core.BoolExp::not_(
                       @core.BoolExp::atom(
                         "score",
-                        @core.MatchOp::Gt(Json::null()),
+                        @core.MatchOp::gt(Json::null()),
                       ),
                     ),
                   ),
@@ -2609,11 +2609,11 @@ async fn verify_d_c11_deps_and_custom_regressions(
                     @core.BoolExp::or_(
                       @core.BoolExp::atom(
                         "score",
-                        @core.MatchOp::Gt(Json::null()),
+                        @core.MatchOp::gt(Json::null()),
                       ),
                       @core.BoolExp::atom(
                         "active",
-                        @core.MatchOp::Eq(Json::boolean(true)),
+                        @core.MatchOp::eq(Json::boolean(true)),
                       ),
                     ),
                   ),
@@ -2640,7 +2640,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "source.vip",
-                      @core.MatchOp::Eq(Json::boolean(true)),
+                      @core.MatchOp::eq(Json::boolean(true)),
                     ),
                   ),
                 ),
@@ -2653,7 +2653,7 @@ async fn verify_d_c11_deps_and_custom_regressions(
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "source.org.tier",
-                      @core.MatchOp::Eq(Json::string("gold")),
+                      @core.MatchOp::eq(Json::string("gold")),
                     ),
                   ),
                 ),
@@ -3381,7 +3381,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
         base_entity="C13Ord",
         match_exp=@core.BoolExp::atom(
           "active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Entity::new("C13Item", properties=[@core.Property::string("sku")]),
@@ -3461,7 +3461,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
         cardinality=@core.Cardinality::ManyToMany,
         match_exp=@core.BoolExp::atom(
           "qty",
-          @core.MatchOp::Gte(Json::number(5.0)),
+          @core.MatchOp::gte(Json::number(5.0)),
         ),
       ),
       // Scenario 3: InlineForeignKey + FilteredRelation over InlineForeignKey
@@ -3483,7 +3483,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
         cardinality=@core.Cardinality::ManyToOne,
         match_exp=@core.BoolExp::atom(
           "source.active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       // Scenario 4: JoinTable 1:1 relation on FilteredEntity (with link property to force JoinTable layout)
@@ -4078,7 +4078,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
       computation=Some(
         @core.ComputationSpec::Custom({
           name: cname,
-          data_deps: mirror_dep,
+          data_deps: ReadOnlyArray::from_array(mirror_dep),
           event_deps: [],
           attribute_query: [],
           use_last_value: false,
@@ -4108,7 +4108,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
         base_entity="C13AOrd",
         match_exp=@core.BoolExp::atom(
           "active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Entity::new("C13AItem", properties=[@core.Property::string("sku")]),
@@ -4141,7 +4141,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
         cardinality=@core.Cardinality::ManyToOne,
         match_exp=@core.BoolExp::atom(
           "source.active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Relation::new(

@@ -54,7 +54,10 @@ fn kmc_schema() -> @core.Schema raise {
         @core.Entity::filtered(
           "Shown",
           base_entity="Note",
-          match_exp=@core.BoolExp::atom("text", Eq(Json::string("n"))),
+          match_exp=@core.BoolExp::atom(
+            "text",
+            @core.MatchOp::eq(Json::string("n")),
+          ),
         ),
       ],
       relations=[
@@ -389,53 +392,14 @@ async test "the mapping the hook of a cleanup has: changed, the kernel writes as
 }
 
 ///|
-/// The arrays inside of the conditions a schema declares: the pairs by which a view joins, what
-/// the check of an entity and of a relation reads, and for which values a unique constraint of
-/// each, and a unique index, holds.
-priv struct KmcConditions {
-  pairs : Array[@core.KeyEquiJoinPair]
-  checks : Array[Array[@core.ScalarExpr]]
-  values : Array[Array[Json]]
-}
-
-///|
-fn KmcConditions::add_check(
-  self : KmcConditions,
-  check : @core.ScalarExpr,
-) -> Unit {
-  if check is Compare(lhs=Coalesce(items), ..) {
-    self.checks.push(items)
-  }
-}
-
-///|
-fn KmcConditions::add_where(
-  self : KmcConditions,
-  condition : @core.BoolExp?,
-) -> Unit {
-  if condition is Some(Atom({ op: In(values), .. })) {
-    self.values.push(values)
-  }
-}
-
-///|
-/// Those of a mapping.
-fn kmc_conditions_of(map : @storage.EntityToTableMap) -> KmcConditions {
+/// The pairs by which a view of a mapping joins. What a mapping has of the conditions of
+/// constraints, checks and indexes are the read-only values of the schema.
+fn kmc_joins_of(
+  map : @storage.EntityToTableMap,
+) -> Array[@core.KeyEquiJoinPair] {
   guard! map.views.get("Granted").unwrap().resolved_match_exp
     is Exists(join_pairs~, ..)
-  let out : KmcConditions = { pairs: join_pairs, checks: [], values: [], }
-  let user = map.entities.get("User").unwrap()
-  let keeps = map.relations.get("Keeps").unwrap()
-  for spec in [..user.managed_constraints, ..keeps.managed_constraints] {
-    if spec.check_expr is Some(check) {
-      out.add_check(check)
-    }
-    out.add_where(spec.where_clause)
-  }
-  for spec in [..user.indexes, ..keeps.indexes] {
-    out.add_where(spec.where_clause)
-  }
-  out
+  join_pairs
 }
 
 ///|
@@ -450,7 +414,7 @@ fn kmc_conditions_schema() -> @core.Schema raise {
     )
   }
   let only = (column : String, value : Json) => {
-    Some(@core.BoolExp::atom(column, In([value])))
+    Some(@core.BoolExp::atom(column, @core.MatchOp::in_([value])))
   }
   @core.Schema::compile([
     @core.SchemaModule::new(
@@ -667,34 +631,17 @@ async fn kmc_conditions_kept(
 
 ///|
 /// What an application may do to the conditions of a mapping of its own, one kind at a time.
-let kmc_condition_changes : Array[(String, (KmcConditions) -> Unit)] = [
+let kmc_condition_changes : Array[
+  (String, (Array[@core.KeyEquiJoinPair]) -> Unit),
+] = [
   ("nothing", _ => ()),
   (
     "by which a view joins",
-    found => {
-      found.pairs[0] = @core.KeyEquiJoinPair::new(
+    pairs => {
+      pairs[0] = @core.KeyEquiJoinPair::new(
         host_property="other",
         source_property="who",
       )
-    },
-  ),
-  (
-    "what the checks read",
-    found => {
-      for items in found.checks {
-        items[0] = IntLit(-1L)
-      }
-    },
-  ),
-  (
-    "for which values the unique ones hold",
-    found => {
-      for values in found.values {
-        values[0] = match values[0] {
-          Number(_, ..) => Json::number(1)
-          _ => Json::string("z")
-        }
-      }
     },
   ),
 ]
@@ -702,7 +649,7 @@ let kmc_condition_changes : Array[(String, (KmcConditions) -> Unit)] = [
 ///|
 async fn kmc_conditions_on_both(
   prefix : String,
-  conditions : (@core.Schema) -> KmcConditions,
+  joins : (@core.Schema) -> Array[@core.KeyEquiJoinPair],
 ) -> (String, String) {
   let seen : Array[String] = []
   let declared : Array[String] = []
@@ -711,13 +658,9 @@ async fn kmc_conditions_on_both(
       kmc_on_both(prefix, async fn(driver, on) {
         let what = "\{on}, \{change.0}, before the setup: \{before_setup}"
         let kept = kmc_conditions_kept(driver, before_setup~, schema => {
-          let found = conditions(schema)
-          assert_true(
-            found.pairs.length() == 1 &&
-            found.checks.length() == 2 &&
-            found.values.length() == 3,
-          ) catch {
-            _ => seen.push("not all conditions were found")
+          let found = joins(schema)
+          assert_eq(found.length(), 1) catch {
+            _ => seen.push("not one pair was found")
           }
           (change.1)(found)
         })
@@ -736,7 +679,7 @@ async fn kmc_conditions_on_both(
 /// them, the kernel makes the tables, writes and propagates as it is declared.
 async test "a mapping of the application's own: its conditions changed, the kernel goes by those declared" {
   let (seen, declared) = kmc_conditions_on_both("kmc_conditions", schema => {
-    kmc_conditions_of(@storage.EntityToTableMap::from_schema(schema))
+    kmc_joins_of(@storage.EntityToTableMap::from_schema(schema))
   })
   assert_eq(seen, declared)
 }
@@ -748,7 +691,13 @@ async test "a mapping of the application's own: its conditions changed, the kern
 #cfg(target="js")
 fn kmc_every_condition_schema() -> @core.Schema raise {
   let one_of = (column : String) => {
-    @core.BoolExp::atom(column, In([Json::string("a"), Json::string("b")]))
+    @core.BoolExp::atom(
+      column,
+      In([
+        @core.JsonLiteral::new(Json::string("a")),
+        @core.JsonLiteral::new(Json::string("b")),
+      ]),
+    )
   }
   let joined = @core.KeyEquiJoinPair::new(
     host_property="name",
@@ -756,7 +705,13 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
   )
   let object = Json::object(Map([("a", Json::array([Json::number(1)]))]))
   let one_of_arrays = (column : String) => {
-    @core.BoolExp::atom(column, In([Json::array([Json::string("a")]), object]))
+    @core.BoolExp::atom(
+      column,
+      In([
+        @core.JsonLiteral::new(Json::array([Json::string("a")])),
+        @core.JsonLiteral::new(object),
+      ]),
+    )
   }
   let constraints = (column : String) => {
     [
@@ -767,8 +722,14 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
           Or(
             Not(Or(one_of(column), one_of_arrays(column))),
             And(
-              Atom({ key: column, op: Ne(object), }),
-              Atom({ key: column, op: NotIn([object, Json::string("c")]), }),
+              Atom({ key: column, op: @core.MatchOp::ne(object), }),
+              Atom({
+                key: column,
+                op: NotIn([
+                  @core.JsonLiteral::new(object),
+                  @core.JsonLiteral::new(Json::string("c")),
+                ]),
+              }),
             ),
           ),
         ),
@@ -818,7 +779,7 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
         @core.Property::json(
           "data",
           nullable=true,
-          default_value=Some(Literal(object)),
+          default_value=Some(@core.DefaultValueSpec::literal(object)),
         ),
       ],
       constraints=constraints("name"),
@@ -887,7 +848,7 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
         @core.Entity::filtered(
           "WithData",
           base_entity="User",
-          match_exp=@core.BoolExp::atom("data", Eq(object)),
+          match_exp=@core.BoolExp::atom("data", @core.MatchOp::eq(object)),
         ),
       ],
       relations=[
@@ -934,10 +895,11 @@ type KmcJs
 fn[T] kmc_js(value : T) -> KmcJs = "%identity"
 
 ///|
-/// How many arrays and maps are reached from `a`, and by which paths those that `b` reaches too.
+/// How many arrays and maps are reached from `a`, and by which paths those that `b` reaches too
+/// and `read_only`, of whose types none can be changed in place, does not.
 #cfg(target="js")
-extern "js" fn kmc_shared(a : KmcJs, b : KmcJs) -> String =
-  #| (a, b) => {
+extern "js" fn kmc_shared(a : KmcJs, b : KmcJs, read_only : KmcJs) -> String =
+  #| (a, b, read_only) => {
   #|   const reached = root => {
   #|     const seen = new Map(), next = [[root, '']];
   #|     while (next.length) {
@@ -949,27 +911,27 @@ extern "js" fn kmc_shared(a : KmcJs, b : KmcJs) -> String =
   #|     return seen;
   #|   };
   #|   const mutable = o => Array.isArray(o) || ArrayBuffer.isView(o) || ('entries' in o && ('head' in o || 'size' in o));
-  #|   const of_a = [...reached(a)].filter(([o]) => mutable(o)), of_b = reached(b);
-  #|   const both = of_a.filter(([o]) => of_b.has(o)).map(([, path]) => path);
+  #|   const of_a = [...reached(a)].filter(([o]) => mutable(o)), of_b = reached(b), fixed = reached(read_only);
+  #|   const both = of_a.filter(([o]) => of_b.has(o) && !fixed.has(o)).map(([, path]) => path);
   #|   return (of_a.length > 200 ? 'over 200' : of_a.length) + ' reached, shared: ' + (both.length > 200 ? 'over 200' : both.length ? both.sort().join('\n') : 'none');
   #| }
 
 ///|
 /// Not by a list of what there is: whatever can be changed in place and is reached from the mapping
-/// the kernel writes by is asked whether it is reached from what an application has.
+/// the kernel writes by is asked whether it is reached from what an application has. What the
+/// schema holds is read-only, and mappings made of it share it.
 #cfg(target="js")
-test "the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema" {
+test "the mapping of the kernel: nothing of it that can be changed is shared with a mapping of the application" {
   let schema = kmc_every_condition_schema()
   let kernel = @storage.ERStorage::new(schema, Sqlite).table_map(
     @kernel.Cap::mint(),
   )
   let own = @storage.EntityToTableMap::from_schema(schema)
   assert_eq(kernel, own)
-  assert_eq([kernel, own].map(map => kmc_shared(kmc_js(kernel), kmc_js(map))), [
-    "over 200 reached, shared: over 200", "over 200 reached, shared: none",
-  ])
   assert_eq(
-    kmc_shared(kmc_js(kernel), kmc_js(schema)),
-    "over 200 reached, shared: none",
+    [kernel, own].map(map => {
+      kmc_shared(kmc_js(kernel), kmc_js(map), kmc_js(schema))
+    }),
+    ["over 200 reached, shared: over 200", "over 200 reached, shared: none"],
   )
 }

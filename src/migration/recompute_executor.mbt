@@ -143,7 +143,7 @@ fn resolve_default_backfill_value(
   )
   match prop.default_value {
     Some(@core.DefaultValueSpec::Literal(j)) =>
-      json_literal_to_sql_value(j, logical_kind)
+      json_literal_to_sql_value(j.to_json(), logical_kind)
     Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
     Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
       match handlers.default_generators.get(gen_name) {
@@ -343,14 +343,14 @@ fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
     }
   }
   match tag {
-    "Eq" => @core.MatchOp::Eq(req_val())
-    "Ne" => @core.MatchOp::Ne(req_val())
-    "Gt" => @core.MatchOp::Gt(req_val())
-    "Gte" => @core.MatchOp::Gte(req_val())
-    "Lt" => @core.MatchOp::Lt(req_val())
-    "Lte" => @core.MatchOp::Lte(req_val())
-    "In" => @core.MatchOp::In(req_arr_val())
-    "NotIn" => @core.MatchOp::NotIn(req_arr_val())
+    "Eq" => @core.MatchOp::eq(req_val())
+    "Ne" => @core.MatchOp::ne(req_val())
+    "Gt" => @core.MatchOp::gt(req_val())
+    "Gte" => @core.MatchOp::gte(req_val())
+    "Lt" => @core.MatchOp::lt(req_val())
+    "Lte" => @core.MatchOp::lte(req_val())
+    "In" => @core.MatchOp::in_(req_arr_val())
+    "NotIn" => @core.MatchOp::not_in(req_arr_val())
     "IsNull" => @core.MatchOp::IsNull
     "IsNotNull" => @core.MatchOp::IsNotNull
     "Contains" => @core.MatchOp::Contains(req_str_val())
@@ -517,7 +517,7 @@ fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
       }
       @core.BoolExp::HierarchyMatch(
         parent_key~,
-        root_id~,
+        root_id=@core.JsonLiteral::new(root_id),
         direction~,
         include_self~,
         max_depth~,
@@ -583,9 +583,17 @@ fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
           )
       }
       if tag == "Exists" {
-        @core.BoolExp::Exists(target_entity~, join_pairs~, filter~)
+        @core.BoolExp::Exists(
+          target_entity~,
+          join_pairs=ReadOnlyArray::from_array(join_pairs),
+          filter~,
+        )
       } else {
-        @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~)
+        @core.BoolExp::NotExists(
+          target_entity~,
+          join_pairs=ReadOnlyArray::from_array(join_pairs),
+          filter~,
+        )
       }
     }
     _ =>
@@ -1504,10 +1512,7 @@ fn find_schema_computation_binding(
       @core.BindingTarget::Property(record~, property~) =>
         @runtime.ComputationTarget::Property(entity=record, property~)
       @core.BindingTarget::Properties(record~, properties~) =>
-        @runtime.ComputationTarget::Properties(
-          record~,
-          properties=properties.copy(),
-        )
+        @runtime.ComputationTarget::Properties(record~, properties~)
     }
     if bt.source_key() == want_key {
       return Some(b)
@@ -1533,10 +1538,7 @@ fn find_schema_computation_spec(
       @core.BindingTarget::Property(record~, property~) =>
         @runtime.ComputationTarget::Property(entity=record, property~)
       @core.BindingTarget::Properties(record~, properties~) =>
-        @runtime.ComputationTarget::Properties(
-          record~,
-          properties=properties.copy(),
-        )
+        @runtime.ComputationTarget::Properties(record~, properties~)
     }
     if bt.source_key() == want_key {
       return Some(b.spec)
@@ -1602,7 +1604,7 @@ fn computation_target_from_manifest(
     "properties" =>
       @runtime.ComputationTarget::Properties(
         record=c.target_record,
-        properties=c.target_properties.copy(),
+        properties=ReadOnlyArray::from_array(c.target_properties),
       )
     _ => @runtime.ComputationTarget::Global(c.target_record)
   }
@@ -1783,7 +1785,7 @@ fn strip_property_from_record(
 ///|
 fn strip_properties_from_record(
   rec : @storage.Record,
-  prop_names : Array[String],
+  prop_names : ArrayView[String],
 ) -> @storage.Record {
   let fields : Map[String, @driver.SqlValue] = Map([])
   rec.fields.each(fn(k, v) { if !prop_names.contains(k) { fields.set(k, v) } })
@@ -2134,7 +2136,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       (entity, [property])
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      (record, properties.copy())
+      (record, [..properties])
     _ => return
   }
   match schema_spec_opt {
@@ -2441,7 +2443,7 @@ fn assert_rsm_state_value_legal(
   host_id : String,
   val : @driver.SqlValue,
   allowed_set : Map[String, Bool],
-  allowed_states : Array[String],
+  allowed_states : ArrayView[String],
 ) -> Unit raise MigrationError {
   match val {
     @driver.SqlValue::Text(s) if allowed_set.contains(s) => ()
@@ -2451,7 +2453,7 @@ fn assert_rsm_state_value_legal(
         data_context~,
         host_id~,
         persisted_state=actual,
-        allowed_states~,
+        allowed_states=[..allowed_states],
         message="RecordStateMachine EventRebuildHandler for '" +
           data_context +
           "' (host '" +
@@ -3261,13 +3263,13 @@ async fn apply_event_rebuild_properties_row_in_tx(
   data_context : String,
   owner : @runtime.ComputationOwner,
   record : String,
-  properties : Array[String],
+  properties : ArrayView[String],
   col_by_prop : Map[String, @storage.ColumnMapping],
   rec : @storage.Record,
   is_prop_takeover : Bool,
   rsm_opt : @core.RecordStateMachineSpec?,
   rsm_allowed_set : Map[String, Bool],
-  rsm_allowed_states : Array[String],
+  rsm_allowed_states : ArrayView[String],
   handler_fn : async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
   item_events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
@@ -4188,7 +4190,7 @@ async fn run_migration_recomputations_in_tx(
 
 ///|
 fn seq_lookup_override_path(
-  scope_paths : Array[(String, String)],
+  scope_paths : ArrayView[(String, String)],
   scope_name : String,
 ) -> String? {
   for pair in scope_paths {
@@ -4316,8 +4318,8 @@ fn seq_encode_scope_json_for_row(
   table_map : @storage.EntityToTableMap,
   record_name : String,
   seq_name : String,
-  scope : Array[@core.ScopedSequenceScopeItem],
-  scope_paths_override : Array[(String, String)],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
+  scope_paths_override : ArrayView[(String, String)],
   rec : @storage.Record,
 ) -> String raise MigrationError {
   let encoded : Array[Json] = []
@@ -4564,8 +4566,8 @@ fn seq_encode_scope_json_for_row(
 fn build_seq_seed_attribute_query(
   table_map : @storage.EntityToTableMap,
   record_name : String,
-  scope : Array[@core.ScopedSequenceScopeItem],
-  scope_paths_override : Array[(String, String)],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
+  scope_paths_override : ArrayView[(String, String)],
 ) -> @storage.AttributeQuery {
   let rel_fields : Map[String, Array[String]] = Map([])
   for item in scope {

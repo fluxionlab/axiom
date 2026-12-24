@@ -37,7 +37,7 @@ fn build_reverse_fk_and_cycle_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string("name"),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
 
@@ -459,7 +459,7 @@ fn build_managed_constraints_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::string("handle", nullable=true),
       @core.Property::boolean(
         "active",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
       @core.Property::string("status", nullable=true),
       @core.Property::int("deleted_at", nullable=true),
@@ -476,7 +476,7 @@ fn build_managed_constraints_schema() -> @core.Schema raise @core.SchemaError {
         "uniq_active_handle",
         ["handle"],
         where_clause=Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
         violation_code=Some("ACTIVE_HANDLE_TAKEN"),
       ),
@@ -487,7 +487,7 @@ fn build_managed_constraints_schema() -> @core.Schema raise @core.SchemaError {
           @core.BoolExp::and_(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::In([Json::string("open"), Json::string("pending")]),
+              @core.MatchOp::in_([Json::string("open"), Json::string("pending")]),
             ),
             @core.BoolExp::atom("deleted_at", @core.MatchOp::IsNull),
           ),

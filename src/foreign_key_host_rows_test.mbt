@@ -69,7 +69,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
       base_entity=base,
       match_exp=@core.BoolExp::atom(
         "kind",
-        @core.MatchOp::Eq(Json::string("a")),
+        @core.MatchOp::eq(Json::string("a")),
       ),
     )
   }

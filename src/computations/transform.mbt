@@ -689,7 +689,7 @@ async fn TransformHandle::load_data_source_records(
   _self : TransformHandle,
   ctx : @runtime.ComputationContext,
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
   if ctx
     .table_map(@kernel.Cap::mint())
@@ -712,7 +712,7 @@ async fn TransformHandle::load_single_data_source_record(
   ctx : @runtime.ComputationContext,
   record_name : String,
   record_id : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
 ) -> @storage.Record? raise @runtime.RuntimeError {
   if ctx
     .table_map(@kernel.Cap::mint())

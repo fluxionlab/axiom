@@ -116,7 +116,7 @@ fn build_codec_test_schema() -> @core.Schema raise {
     base_entity="Member",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let personal_acct = @core.Entity::new("PersonalAccount", properties=[
@@ -1032,7 +1032,7 @@ async fn run_storage_codec_db_roundtrip(
     base_entity="LedgerItem",
     match_exp=@core.BoolExp::atom(
       "settled",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let root_org = @core.Entity::new("DbOrg", properties=[
@@ -1357,7 +1357,7 @@ fn build_merged_data_payload_codec_schema() -> @core.Schema raise {
     base_entity="LedgerAccount",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let personal_wallet = @core.Entity::new("PersonalWallet", properties=[

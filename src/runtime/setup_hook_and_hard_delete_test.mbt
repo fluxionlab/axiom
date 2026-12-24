@@ -351,7 +351,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
     base_entity="Item",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let merged_work = @core.Entity::merged(
@@ -369,7 +369,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
     @core.Property::string("status"),
     @core.Property::boolean(
       "removeFlag",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::boolean(@core.hard_deletion_property_name),
   ])

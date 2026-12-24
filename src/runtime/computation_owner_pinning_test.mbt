@@ -230,7 +230,7 @@ async test "computation owner pinning: the owner the kernel keeps does not chang
       handle_id: "declared_on_name",
       reported: @runtime.ComputationTarget::Properties(
         record="Acct",
-        properties=kept_by_application,
+        properties=ReadOnlyArray::from_array(kept_by_application),
       ),
       other: None,
       calls: Ref(0),
@@ -245,13 +245,6 @@ async test "computation owner pinning: the owner the kernel keeps does not chang
   assert_eq(resolved.target().source_key(), "properties:Acct.[name]")
   kept_by_application.push("note")
   assert_eq(resolved.target().source_key(), "properties:Acct.[name]")
-  // Growing the array a previous `target()` call handed out changes nothing either.
-  match resolved.target() {
-    @runtime.ComputationTarget::Properties(properties~, ..) =>
-      properties.push("note")
-    _ => ()
-  }
-  assert_eq(resolved.target().source_key(), "properties:Acct.[name]")
 }
 
 ///|
@@ -259,15 +252,18 @@ async test "computation owner pinning: a factory that widens the declared target
   let (_schema, binding) = owner_probe_properties_binding()
   let registry = @runtime.ComputationRegistry::new()
   registry.register_custom_factory("probe", fn(_id, target, _spec) {
-    // The factory grows the target value it was given and reports it.
-    match target {
-      @runtime.ComputationTarget::Properties(properties~, ..) =>
-        properties.push("note")
-      _ => ()
+    // The factory reports a target with one column more than the one it was given.
+    let wider = match target {
+      @runtime.ComputationTarget::Properties(record~, properties~) =>
+        @runtime.ComputationTarget::Properties(
+          record~,
+          properties=ReadOnlyArray::from_array([..properties, "note"]),
+        )
+      other => other
     }
     OwnerProbeHandle::{
       handle_id: "declared_on_name",
-      reported: target,
+      reported: wider,
       other: None,
       calls: Ref(0),
       write_entity: "Acct",

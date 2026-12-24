@@ -121,7 +121,10 @@ fn tki_schema() -> @core.Schema raise @core.SchemaError {
     bindings.push(
       binding(
         "on_list_\{i}",
-        @core.BindingTarget::Properties(record="Acct", properties=columns),
+        @core.BindingTarget::Properties(
+          record="Acct",
+          properties=ReadOnlyArray::from_array(columns),
+        ),
       ),
     )
   }
@@ -178,7 +181,7 @@ fn tki_targets(
   count : Int32,
 ) -> Array[@runtime.ComputationTarget] {
   let on_acct = fn(properties : Array[String]) -> @runtime.ComputationTarget {
-    Properties(record="Acct", properties~)
+    Properties(record="Acct", properties=ReadOnlyArray::from_array(properties))
   }
   let targets : Array[@runtime.ComputationTarget] = [
     // The declared columns, in another order or repeated.
@@ -238,7 +241,9 @@ fn tki_targets(
       } else {
         "Acct"
       }
-      targets.push(Properties(record~, properties=columns))
+      targets.push(
+        Properties(record~, properties=ReadOnlyArray::from_array(columns)),
+      )
     } else if roll < 6 {
       targets.push(
         Property(
@@ -261,7 +266,10 @@ fn tki_targets(
         columns.push(tki_pick(state, tki_names))
       }
       targets.push(
-        Properties(record=tki_pick(state, tki_records), properties=columns),
+        Properties(
+          record=tki_pick(state, tki_records),
+          properties=ReadOnlyArray::from_array(columns),
+        ),
       )
     }
   }
@@ -353,7 +361,9 @@ async test "async target key: a definition is admitted exactly on a declared tar
 async test "async target key: two targets have one key exactly when they are one target" {
   let targets = tki_targets(Ref(tki_seed), 20000)
   for columns in tki_declared {
-    targets.push(Properties(record="Acct", properties=columns))
+    targets.push(
+      Properties(record="Acct", properties=ReadOnlyArray::from_array(columns)),
+    )
   }
   let failures : Array[String] = []
   let target_of_key : Map[String, @runtime.ComputationTarget] = Map([])

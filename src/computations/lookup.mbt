@@ -34,7 +34,7 @@ priv enum LookupJoinMode {
 priv struct LookupProjectionMeta {
   host_property : String
   target_property : String
-  default_json : Json?
+  default_json : @core.JsonLiteral?
   logical_kind : @storage.ColumnLogicalKind?
   default_sql_value : @driver.SqlValue?
 }
@@ -419,7 +419,8 @@ fn LookupHandle::from_table_map(
           all_non_null_col_default = false
         }
         let default_sql_value = match proj.default_value {
-          Some(j) => lookup_convert_json_default_best_effort(j, logical_kind)
+          Some(j) =>
+            lookup_convert_json_default_best_effort(j.to_json(), logical_kind)
           None => Some(@driver.SqlValue::Null)
         }
         projections.push({
@@ -778,7 +779,8 @@ fn LookupHandle::resolve_projection_kind_and_default(
     Some(v) => v
     None =>
       match proj.default_json {
-        Some(j) => lookup_convert_json_default(self.handle_id, j, logical_kind)
+        Some(j) =>
+          lookup_convert_json_default(self.handle_id, j.to_json(), logical_kind)
         None => @driver.SqlValue::Null
       }
   }

@@ -342,7 +342,7 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("publish_file")),
+                  @core.MatchOp::eq(Json::string("publish_file")),
                 ),
               ),
               target_id_path="payload.file_id",
@@ -1289,7 +1289,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("finish_item")),
+                    @core.MatchOp::eq(Json::string("finish_item")),
                   ),
                 ),
                 target_id_path="payload.item_id",

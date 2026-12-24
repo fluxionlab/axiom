@@ -122,7 +122,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
             match_exp=Some(
               @core.BoolExp::atom(
                 "pub_post_count",
-                @core.MatchOp::Gt(Json::number(0.0)),
+                @core.MatchOp::gt(Json::number(0.0)),
               ),
             ),
           ),
@@ -153,7 +153,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
     base_entity="Post",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("published")),
+      @core.MatchOp::eq(Json::string("published")),
     ),
   )
 
@@ -231,7 +231,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "strength",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
   // Self-symmetric n:n relation
@@ -289,7 +289,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
           match_exp=Some(
             @core.BoolExp::atom(
               "active_team_count",
-              @core.MatchOp::Gt(Json::number(0.0)),
+              @core.MatchOp::gt(Json::number(0.0)),
             ),
           ),
         ),
@@ -871,7 +871,7 @@ fn build_c1_a2_summation_schema() -> @core.Schema raise Error {
     @core.Property::float("price", nullable=true),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
   let active_product = @core.Entity::filtered(
@@ -879,7 +879,7 @@ fn build_c1_a2_summation_schema() -> @core.Schema raise Error {
     base_entity="Product",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let order = @core.Entity::new("Order", properties=[
@@ -991,7 +991,7 @@ fn build_c1_a2_summation_schema() -> @core.Schema raise Error {
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("paid")),
+      @core.MatchOp::eq(Json::string("paid")),
     ),
   )
   let customer_orders = @core.Relation::new(
@@ -1753,7 +1753,7 @@ fn build_c1_a3_average_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "graded",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -1781,7 +1781,7 @@ fn build_c1_a3_average_schema() -> @core.Schema raise Error {
     base_entity="Course",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let submission = @core.Entity::new("Submission", properties=[
@@ -2414,11 +2414,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
               @core.BoolExp::and_(
                 @core.BoolExp::atom(
                   "enabled",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
                 @core.BoolExp::atom(
                   "source.paid",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -2436,7 +2436,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "source.paid",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -2456,11 +2456,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "enabled",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "source.paid",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -2479,7 +2479,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "source.paid",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -2493,7 +2493,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
     base_entity="Sku",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let cart = @core.Entity::new("Cart", properties=[
@@ -2512,11 +2512,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
               @core.BoolExp::and_(
                 @core.BoolExp::atom(
                   "enabled",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
                 @core.BoolExp::atom(
                   "target.active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -2535,7 +2535,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
             match_exp=Some(
               @core.BoolExp::atom(
                 "enabled",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
             attribute_query=["price"],
@@ -2556,11 +2556,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
               @core.BoolExp::and_(
                 @core.BoolExp::atom(
                   "enabled",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
                 @core.BoolExp::atom(
                   "target.category.name",
-                  @core.MatchOp::Eq(Json::string("books")),
+                  @core.MatchOp::eq(Json::string("books")),
                 ),
               ),
             ),
@@ -2579,7 +2579,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.active",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -2600,11 +2600,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "enabled",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "target.active",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -2625,11 +2625,11 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "enabled",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "target.active",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -2649,7 +2649,7 @@ fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "enabled",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -3858,7 +3858,7 @@ fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
     base_entity="CollSku",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let coll_cart = @core.Entity::new("CollCart", properties=[
@@ -3874,7 +3874,7 @@ fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
             match_exp=Some(
               @core.BoolExp::atom(
                 "active",
-                @core.MatchOp::Eq(Json::boolean(false)),
+                @core.MatchOp::eq(Json::boolean(false)),
               ),
             ),
           ),
@@ -3980,7 +3980,7 @@ fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
     base_entity="CollOrd",
     match_exp=@core.BoolExp::atom(
       "paid",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let coll_prod = @core.Entity::new("CollProd", properties=[
@@ -3996,7 +3996,7 @@ fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
             match_exp=Some(
               @core.BoolExp::atom(
                 "active",
-                @core.MatchOp::Eq(Json::boolean(false)),
+                @core.MatchOp::eq(Json::boolean(false)),
               ),
             ),
           ),
