@@ -7,7 +7,7 @@ mechanism: value-codec
 module: core, storage, runtime, computations, async_computations, migration
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 4b4599a072ec1d9aaef0af0afdc9039731e2c884
+fix-commit: 8ffc5696e4a95258433c0fd363e963fe0df6f4cc
 ```
 
 `2026-12-24-half-a-surrogate-pair-ends-a-native-process.md` 的独立检查查出的。
@@ -27,7 +27,7 @@ fix-commit: 4b4599a072ec1d9aaef0af0afdc9039731e2c884
 
 ## 修复
 
-写 JSON 在 `32130ee9`、`bd8f8d61` 与 `1459faa1`；读 JSON 与第二次检查的其余各条在元数据所记的提交。
+写 JSON 在 `32130ee9`、`bd8f8d61` 与 `1459faa1`；读 JSON 与第二次检查的其余各条在 `8ffc5696`，即元数据所记的。
 
 - **写 JSON 只有一处**：`src/internal/text` 的 `json_text`。没有半个字符时就是 `Json::stringify`，字节不变；有时原样写出，不中止。74 处全部改用它；剩下的 `stringify` 只有 `json_text` 自己的，与 `storage/atomic.mbt` 里只写数的一处。
 - **值：拒绝。** 文本交给驱动的，由驱动拒绝（`22021`），不另设一处。不经过驱动的，在写成 JSON 之前核对，键名也算：
@@ -54,7 +54,7 @@ fix-commit: 4b4599a072ec1d9aaef0af0afdc9039731e2c884
 - `src/internal/text/text_test.mbt`：11 种记号长到四个的全部文本，读得出或报错，没有半个字符的与 `@json.parse` 相同；native、js 与 wasm-gc 都跑。
 - `src/migration/half_a_surrogate_pair_wbtest.mbt`：默认值生成器抛出的六种错误。
 
-测试里的失败不打印这样的文本：native 上带半个字符的那一行打不出来，`moon` 就当作没有这条测试，看不出它失败了。
+native 上，失败信息里带半个字符的那一行打不出来，`moon` 就当作没有这条测试，只少报一条，看不出它失败了。所以第二次检查时新写的断言不打印这样的文本；其余的靠条数核对：全部 320 个测试文件里，声明的条数与 native 实跑的相同，只有一条例外，它只在 js 上编译。
 
 **red-first 证明，写 JSON**（修复前 `42fe12d3`；命令是 `bash scripts/escape-proof.sh --target <t> src 42fe12d3 "<测试名>"`，进程会结束，所以逐个跑。修复后是在本分支上用 `moon test -f` 跑的同一批测试）
 
@@ -83,15 +83,15 @@ fix-commit: 4b4599a072ec1d9aaef0af0afdc9039731e2c884
 | `json: an entry does not keep…` | red | red | green |
 | migration：`an error a migration ends with…` | red | red | green |
 
-`json: a value to compare…` 停在第一个断言，字典返回了 `false`；JSON 列上的中止，是检查者的探针复现的。`recompute_executor.mbt` 与 `scheduled_trigger.mbt` 里读 JSON 的地方也改用了 `parse_json`，没有逐处另写测试。
+`json: a value to compare…` 停在第一个断言，字典返回了 `false`；JSON 列上的中止，是检查者的探针复现的。`json: a payload whose key is read…` 与 `json: other text with half…` 在第一个入口就中止；其余入口（事件源、大文本列、`MigrationManifest`、`MigrationBatchCheckpoint`、`scope_key`）的中止，也是检查者复现的。`recompute_executor.mbt` 与 `scheduled_trigger.mbt` 里读 JSON 的地方也改用了 `parse_json`，没有逐处另写测试。
 
 `json: a document…` 与 `json: an answer…` 在第一个断言就停下，没有走到会中止的那几种文本；从这两个入口中止，是检查者的探针复现的。
 
-检查者第二次检查的探针在 `4b4599a0` 上两个目标都重跑过：读 JSON 的各个入口与对照都只报错，两个目标结果相同；处理器自己抛出 `22021` 时，发件箱里只有那句固定文字，六次之后进死信；迁移交出的错误里没有半个字符。
+检查者第二次检查的探针在修复后两个目标上都重跑过：载荷等价比较的 2016 次派发与修复之前逐行相同；读 JSON 的各个入口与对照都只报错，两个目标结果相同；处理器自己抛出 `22021` 时，发件箱里只有那句固定文字，六次之后进死信；迁移交出的错误里没有半个字符。
 
 检查者第一次检查的探针在当时的修复后两个目标上重跑：16 个入口都不再中止；98 种会引用调用方文本的写法（不涉及数据库的在内，SQLite 与 PostgreSQL 各跑一遍）没有一个错误里还留着半个字符；遥测的探针里机密值与大文本都不再出现。
 
-**核心库的普查。** 从核心库一侧列起：先在它的源码里找出判断代理项的地方与会中止的地方，再把框架用到的、以及容易想到的 50 种文本操作各写一个探针，用前半个字符、后半个字符、引号、反斜杠、换行与字母这六种单元，长到三位的全部文本（前后不接与接上 40 个字符各一遍）在两个目标上跑。
+**核心库的普查。** 从核心库一侧列起：先在它的源码里找出判断代理项的地方与会中止的地方，再把框架用到的、以及容易想到的 60 种文本操作各写一个探针，用前半个字符、后半个字符、引号、反斜杠、换行与字母这六种单元，长到三位的全部文本（前后不接与接上 40 个字符各一遍）在两个目标上跑。
 
 | 核心库的函数 | 遇到半个字符 | `src` 里的用处 | 处置 |
 |---|---|---|---|
@@ -102,12 +102,13 @@ fix-commit: 4b4599a072ec1d9aaef0af0afdc9039731e2c884
 | `char_length`、`char_length_eq`、`char_length_ge` | 前半个后面不是后半个时中止 | 不用 | 无 |
 | 用数组模式匹配字符串（`[c, .. rest]`、`[.. "a", c, ..]`） | 同上，编译器生成的代码用到它们 | 不用；数组模式匹配的都是数组 | 无 |
 | `lexscan`、`lexmatch` 与正则 | 光标停在后半个上时中止 | 不用 | 无 |
-| 切片 `s[a:b]`、`split_at`、`unsafe_substring` | 不中止。`s[a:b]` 的切点落在一对中间时，把这一对整个留在外面 | 切点都在 ASCII 的前缀或分隔符旁 | 无 |
+| 切片 `s[a:b]` | 不中止，也不造出半个：切点落在一对中间时，把这一对整个留在外面 | 切点都在 ASCII 的前缀或分隔符旁 | 无 |
+| `split_at`、`unsafe_substring` | 不中止；后者按单元切，切在一对中间会造出半个 | 不用 `split_at`；`unsafe_substring` 只在 `text.mbt` 与内部键的编解码里，切在要转义的字符旁，或逐个单元照抄再拼回 | 无 |
 | `trim`、`split`、`replace_all`、`contains`、`find`、`has_prefix` 等、大小写、`rev`、`repeat`、`join`、拼接与插值 | 不中止 | 多处 | 无 |
 | 按字符遍历、`to_array`、`get_char`、`code_unit_at`、`StringBuilder` | 不中止，读出半个 | 多处 | 无 |
 | 比较、散列、排序、`Map` 与 `SortedMap` 的键 | 不中止，不同的文本仍然不同 | 多处 | 无 |
 | `Debug`、`Show`、`println`、`@utf8.decode_lossy` | 不中止；native 的 `println` 会漏掉那一行，见「测试」末尾 | 多处 | 无 |
-| 数字解析（`strconv`） | 没有试 | 不用：整数与十进制数是自己逐字符读的，浮点数经 `parse_json` | 无 |
+| 数字解析 `@string.parse_int`、`parse_int64`、`parse_uint`、`parse_uint64`、`parse_double`、`parse_bool`、`parse_bigint` | 不中止，报错 | 不用：整数与十进制数是自己逐字符读的，浮点数经 `parse_json` | 无 |
 
 没有半个字符的文本，放在哪里都不会让 `@json.parse` 中止：12 种单元长到五位的 115462 种都试过，所以事先核对就够了。
 
