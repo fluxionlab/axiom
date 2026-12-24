@@ -14,7 +14,7 @@ fix-commit: ff297a27
 
 ## Escaped defect
 
-- 症状：`Lookup` 把声明了 `ExternalBlobRef` 的列抄进一个普通列，抄过去的是一段描述，不是内容；动作把读回来的描述写进普通列、JSON 列也一样。读的人看到一段 `{"$axiom_blob":true,…}`，内核则不知道那里有一个引用：原来那一行删掉，内容就可能被删，副本指着没有的东西。
+- 症状：`Lookup` 把声明了 `ExternalBlobRef` 的列抄进一个普通列，抄过去的是一段描述，不是内容；动作把读回来的描述写进普通列、JSON 列也一样。读的人看到一段 `{"__axiom_blob_ref__":true,…}`，内核则不知道那里有一个引用：原来那一行删掉，内容就可能被删，副本指着没有的东西。
 - 证据（测试输出，修复之前，native 与 js 相同）：`compiled`，应为 `Lookup copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not`；写进普通列与 JSON 列的两种都是 `written`，应为 `refused`。
 - 层：core（编译时能看出的）、storage（写入时）。
 - 根因（机制，而不是看得见的失败）：`ExternalBlobRef` 只管「写进这一列的长内容存到哪里」，没有人管它的描述又被写到哪里。
