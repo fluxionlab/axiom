@@ -554,10 +554,10 @@ fn Array::push_conditions(
         })
       }
     }
-    And(left, right) | Or(left, right) => {
-      self.push_conditions(left, items, refuse)
-      self.push_conditions(right, items, refuse)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conditions.terms() {
+        self.push_conditions(term, items, refuse)
+      }
     Not(inner) => self.push_conditions(inner, items, refuse)
   }
 }

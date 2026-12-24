@@ -211,7 +211,9 @@ fn retry_backoff_delay_ms(backoff : Array[Int32], retry_index : Int32) -> Int32 
 /// Executes `run_attempt` inside a retryable database transaction boundary.
 /// - Validates driver transaction & isolation capability up front and upon `Serializable` upgrade.
 /// - Rolls back the database transaction cleanly on every failed attempt before retrying.
-/// - Upgrades isolation to `Serializable` on `RuntimeError::RequireSerializableRetry`.
+/// - Upgrades isolation to `Serializable` on `RuntimeError::RequireSerializableRetry`. That one
+///   attempt, which is made at most once, takes none of `options.max_retries`: nothing was lost
+///   to another transaction. Asked for again at `Serializable`, it is a retry like any other.
 /// - Retries up to `options.max_retries` times on retryable conflicts, raising
 ///   `RuntimeError::TransactionRetryExhausted` once attempts are exhausted.
 /// - Gives the value, the attempts and the isolation only to what comes after the commit.
@@ -237,6 +239,7 @@ async fn[T] run_with_transaction_retry(
     err => raise RuntimeError::Driver(err)
   }
   let mut attempt = 0
+  let mut raised = 0
   for ;; {
     attempt = attempt + 1
     let mut attempt_tx_id : Int64? = None
@@ -258,28 +261,22 @@ async fn[T] run_with_transaction_retry(
           None => ()
         }
         let lifted = lift_runtime_error(operation, err)
-        if is_require_serializable_retry(lifted) {
+        if is_require_serializable_retry(lifted) &&
+          !(current_isolation is Serializable) {
           let next_iso = @driver.IsolationLevel::Serializable
           caps.check_isolation(next_iso) catch {
             cap_err => raise RuntimeError::Driver(cap_err)
           }
           current_isolation = next_iso
-          if attempt < max_attempts {
-            continue
-          }
-          let generic : Error = lifted
-          raise RuntimeError::TransactionRetryExhausted(
-            operation~,
-            attempts=attempt,
-            isolation=current_isolation,
-            last_error=generic.to_string(),
-          )
+          raised = 1
+          continue
         }
-        if is_retryable_runtime_error(lifted) {
-          if attempt < max_attempts {
+        if is_retryable_runtime_error(lifted) ||
+          is_require_serializable_retry(lifted) {
+          if attempt < max_attempts + raised {
             let delay = retry_backoff_delay_ms(
               options.retry_backoff_ms,
-              attempt - 1,
+              attempt - 1 - raised,
             )
             if delay > 0 {
               @async.sleep(delay)

@@ -44,6 +44,8 @@ pub fn number_text(Double, String?) -> String
 
 pub fn parse_json(String) -> @json.Json raise JsonTextError
 
+pub fn parse_json_of_any_depth(String) -> @json.Json raise JsonTextError
+
 pub fn split_written_number(String) -> (Bool, String, Int64)?
 
 pub let too_deep : String

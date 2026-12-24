@@ -685,10 +685,10 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
   match exp {
     @core.BoolExp::True => MatchExp::All
     @core.BoolExp::False => MatchExp::Not(MatchExp::All)
-    @core.BoolExp::And(l, r) =>
-      MatchExp::And(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
-    @core.BoolExp::Or(l, r) =>
-      MatchExp::Or(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(bool_exp_to_match_exp, (l, r) => MatchExp::And(l, r))
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(bool_exp_to_match_exp, (l, r) => MatchExp::Or(l, r))
     @core.BoolExp::Not(inner) => MatchExp::Not(bool_exp_to_match_exp(inner))
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
       MatchExp::FieldRef(
@@ -885,10 +885,10 @@ fn collect_match_exp_keys(
       collect_match_exp_keys(link_m, prefix, out)
       collect_match_exp_keys(target_m, next_prefix, out)
     }
-    MatchExp::And(l, r) | MatchExp::Or(l, r) => {
-      collect_match_exp_keys(l, prefix, out)
-      collect_match_exp_keys(r, prefix, out)
-    }
+    MatchExp::And(_, _) | MatchExp::Or(_, _) =>
+      for term in exp.terms() {
+        collect_match_exp_keys(term, prefix, out)
+      }
     MatchExp::Not(inner) => collect_match_exp_keys(inner, prefix, out)
   }
 }

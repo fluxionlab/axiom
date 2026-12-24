@@ -387,23 +387,17 @@ fn compile_scalar_expr_ddl(
         exact_literal: None,
       }
     }
-    @core.ScalarExpr::And(l, r) => {
-      let lc = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, l)
-      let rc = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, r)
-      {
-        sql: "(" + lc.sql + " AND " + rc.sql + ")",
-        decimal_scale: None,
-        exact_literal: None,
-      }
-    }
-    @core.ScalarExpr::Or(l, r) => {
-      let lc = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, l)
-      let rc = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, r)
-      {
-        sql: "(" + lc.sql + " OR " + rc.sql + ")",
-        decimal_scale: None,
-        exact_literal: None,
-      }
+    @core.ScalarExpr::And(_, _) | @core.ScalarExpr::Or(_, _) => {
+      let word = if expr is And(_, _) { " AND " } else { " OR " }
+      let sql = expr
+        .leveled()
+        .fold_terms(
+          term => {
+            compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, term).sql
+          },
+          (l, r) => "(" + l + word + r + ")",
+        )
+      { sql, decimal_scale: None, exact_literal: None, }
     }
     @core.ScalarExpr::Not(inner) => {
       let c = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, inner)
@@ -729,33 +723,20 @@ fn eval_scalar_expr_on_fields(
         _ => EvalScalarValue::Null
       }
     }
-    // As the databases do, the right one is computed only where the left one does not decide.
-    @core.ScalarExpr::And(l, r) => {
-      let lv = eval_scalar_expr_on_fields(l, fields, beyond)
-      if lv is EvalScalarValue::Bool(false) {
-        return lv
+    // As the databases do, a term is computed only where those before it do not decide.
+    @core.ScalarExpr::And(_, _) | @core.ScalarExpr::Or(_, _) => {
+      let decides = expr is Or(_, _)
+      let mut known = true
+      for term in expr.terms() {
+        match eval_scalar_expr_on_fields(term, fields, beyond) {
+          Bool(b) => if b == decides { return Bool(decides) }
+          _ => known = false
+        }
       }
-      let rv = eval_scalar_expr_on_fields(r, fields, beyond)
-      match (lv, rv) {
-        (EvalScalarValue::Bool(false), _) | (_, EvalScalarValue::Bool(false)) =>
-          EvalScalarValue::Bool(false)
-        (EvalScalarValue::Bool(true), EvalScalarValue::Bool(true)) =>
-          EvalScalarValue::Bool(true)
-        _ => EvalScalarValue::Null
-      }
-    }
-    @core.ScalarExpr::Or(l, r) => {
-      let lv = eval_scalar_expr_on_fields(l, fields, beyond)
-      if lv is EvalScalarValue::Bool(true) {
-        return lv
-      }
-      let rv = eval_scalar_expr_on_fields(r, fields, beyond)
-      match (lv, rv) {
-        (EvalScalarValue::Bool(true), _) | (_, EvalScalarValue::Bool(true)) =>
-          EvalScalarValue::Bool(true)
-        (EvalScalarValue::Bool(false), EvalScalarValue::Bool(false)) =>
-          EvalScalarValue::Bool(false)
-        _ => EvalScalarValue::Null
+      if known {
+        Bool(!decides)
+      } else {
+        Null
       }
     }
     @core.ScalarExpr::Not(inner) =>

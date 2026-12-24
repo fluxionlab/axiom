@@ -84,6 +84,23 @@ fn SecretCheck::walk(
 }
 
 ///|
+/// Refuses `exp`, a condition the caller sent about `record_name`, if it is nested too deep to be
+/// gone into, or if it names a secret column.
+fn SecretCheck::condition(
+  self : SecretCheck,
+  record_name : String,
+  exp : @storage.MatchExp,
+) -> Unit raise RuntimeError {
+  if exp.is_nested_too_deep() {
+    raise InvalidPayload(
+      interaction=self.interaction,
+      detail="more than \{@core.MAX_NESTED_CONDITIONS} conditions of the query are nested in one another",
+    )
+  }
+  self.match_exp(record_name, exp)
+}
+
+///|
 fn SecretCheck::match_exp(
   self : SecretCheck,
   record_name : String,
@@ -130,10 +147,10 @@ fn SecretCheck::match_exp(
       }
       self.match_exp(target_entity, filter)
     }
-    And(left, right) | Or(left, right) => {
-      self.match_exp(record_name, left)
-      self.match_exp(record_name, right)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in exp.terms() {
+        self.match_exp(record_name, term)
+      }
     Not(inner) => self.match_exp(record_name, inner)
   }
 }
@@ -165,7 +182,7 @@ fn SecretCheck::attribute_query(
       is Some(endpoint) else {
       continue
     }
-    self.match_exp(endpoint.target_entity, relation.match_exp)
+    self.condition(endpoint.target_entity, relation.match_exp)
     self.modifier(endpoint.target_entity, relation.modifier)
     // A node may be reached from more than one record
     let seen : Map[(Int32, String), Bool] = Map([])
@@ -179,7 +196,7 @@ fn SecretCheck::attribute_query(
         continue
       }
       seen[(index, owner)] = true
-      self.match_exp(endpoint.target_entity, node.match_exp)
+      self.condition(endpoint.target_entity, node.match_exp)
       self.modifier(endpoint.target_entity, node.modifier)
       for child in node.child_indices {
         pending.push((child, endpoint.target_entity))
@@ -201,7 +218,7 @@ fn Controller::admit_get_query(
   let admitted = query.detached()
   let check : SecretCheck = { controller: self, interaction, }
   if admitted.match_exp is Some(exp) {
-    check.match_exp(record_name, exp)
+    check.condition(record_name, exp)
   }
   if admitted.attribute_query is Some(attributes) {
     check.attribute_query(record_name, attributes)

@@ -313,6 +313,73 @@ async test "sequence: a row with a number of its own needs no scope" {
 }
 
 ///|
+/// Documents are there before they are numbered.
+fn gsn_late_schema(numbered : Bool) -> @core.Schema raise Error {
+  let sequence = @core.ScopedSequenceSpec::new(
+    name="no",
+    scope=[ScalarScope(name="book", scalar_type=String, path="book")],
+    initial_value=1L,
+    step=1L,
+    allow_manual_value=true,
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "late",
+      entities=[
+        @core.Entity::new("Doc", properties=[
+          @core.Property::string("book", nullable=true),
+          @core.Property::int("no", nullable=true),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Write",
+          action=@core.Action::new("Write", kind=Custom("Write")),
+        ),
+      ],
+      computation_bindings=if numbered {
+        [
+          @core.ComputationBinding::new(
+            target=Property(record="Doc", property="no"),
+            spec=ScopedSequence(sequence),
+          ),
+        ]
+      } else {
+        []
+      },
+    ),
+  ])
+}
+
+///|
+async test "sequence: which row it is that waits for a number and is in no scope" {
+  wtw_on_both("gsn_no_scope", async fn(db, on) {
+    let before = @axiom.new_managed_controller(gsn_late_schema(false), db)
+    before.setup()
+    before.controller.register_action("Write", async fn(w, _ctx) {
+      for id in ["one", "stray", "two"] {
+        let doc : Map[String, @driver.SqlValue] = Map([("id", Text(id))])
+        if id != "stray" {
+          doc["book"] = Text("a")
+        }
+        ignore(w.create_fact("Doc", doc))
+      }
+    })
+    ignore(before.dispatch("Write", @runtime.InteractionContext::new()))
+    let told = try {
+      @axiom.new_managed_controller(gsn_late_schema(true), db).setup()
+      "each was given one"
+    } catch {
+      err => @debug.to_string(err)
+    }
+    if !told.contains("ComputationFailed") ||
+      !told.contains("in the row 'stray' of 'Doc'") {
+      fail("\{on}: \{told}")
+    }
+  })
+}
+
+///|
 async test "sequence: one that has no number left says which, and in which scope" {
   let rt = gsn_runtime(@driver.SqliteDriver::open_memory())
   gsn_write(rt, [{ "book": "a", "no": 9223372036854775807 }])

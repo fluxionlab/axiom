@@ -364,16 +364,14 @@ fn compile_admission_bool_exp(
     @core.BoolExp::False => @storage.MatchExp::Not(@storage.MatchExp::All)
     @core.BoolExp::Not(inner) =>
       @storage.MatchExp::Not(compile_admission_bool_exp(inner))
-    @core.BoolExp::And(l, r) =>
-      @storage.MatchExp::And(
-        compile_admission_bool_exp(l),
-        compile_admission_bool_exp(r),
-      )
-    @core.BoolExp::Or(l, r) =>
-      @storage.MatchExp::Or(
-        compile_admission_bool_exp(l),
-        compile_admission_bool_exp(r),
-      )
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(compile_admission_bool_exp, (l, r) => {
+        @storage.MatchExp::And(l, r)
+      })
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(compile_admission_bool_exp, (l, r) => {
+        @storage.MatchExp::Or(l, r)
+      })
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
       if segs.length() == 1 {
@@ -445,10 +443,10 @@ fn collect_condition_admission_locks(
           }
         None => ()
       }
-    @core.Conditions::And(l, r) | @core.Conditions::Or(l, r) => {
-      collect_condition_admission_locks(l, out)
-      collect_condition_admission_locks(r, out)
-    }
+    @core.Conditions::And(_, _) | @core.Conditions::Or(_, _) =>
+      for term in conds.terms() {
+        collect_condition_admission_locks(term, out)
+      }
     @core.Conditions::Not(inner) =>
       collect_condition_admission_locks(inner, out)
   }

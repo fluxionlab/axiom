@@ -284,15 +284,16 @@ fn compile_constraint_bool_exp(
         @driver.Dialect::Sqlite => "1 = 0"
         @driver.Dialect::Postgres => "FALSE"
       }
-    @core.BoolExp::And(l, r) => {
-      let ls = compile_constraint_bool_exp(dialect, col_by_prop, owner_name, l)
-      let rs = compile_constraint_bool_exp(dialect, col_by_prop, owner_name, r)
-      "(" + ls + " AND " + rs + ")"
-    }
-    @core.BoolExp::Or(l, r) => {
-      let ls = compile_constraint_bool_exp(dialect, col_by_prop, owner_name, l)
-      let rs = compile_constraint_bool_exp(dialect, col_by_prop, owner_name, r)
-      "(" + ls + " OR " + rs + ")"
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) => {
+      let word = if exp is And(_, _) { " AND " } else { " OR " }
+      exp
+      .leveled()
+      .fold_terms(
+        term => {
+          compile_constraint_bool_exp(dialect, col_by_prop, owner_name, term)
+        },
+        (l, r) => "(" + l + word + r + ")",
+      )
     }
     @core.BoolExp::Not(inner) => {
       let s = compile_constraint_bool_exp(
@@ -515,10 +516,10 @@ fn eval_constraint_bool_exp(
   match exp {
     @core.BoolExp::True => true
     @core.BoolExp::False => false
-    @core.BoolExp::And(l, r) =>
-      eval_constraint_bool_exp(l, fields) && eval_constraint_bool_exp(r, fields)
-    @core.BoolExp::Or(l, r) =>
-      eval_constraint_bool_exp(l, fields) || eval_constraint_bool_exp(r, fields)
+    @core.BoolExp::And(_, _) =>
+      exp.terms().all(term => eval_constraint_bool_exp(term, fields))
+    @core.BoolExp::Or(_, _) =>
+      exp.terms().any(term => eval_constraint_bool_exp(term, fields))
     @core.BoolExp::Not(inner) => !eval_constraint_bool_exp(inner, fields)
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
       match (fields.get(lhs), fields.get(rhs)) {

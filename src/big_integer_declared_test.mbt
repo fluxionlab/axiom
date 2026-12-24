@@ -1389,6 +1389,61 @@ async test "requests and subjects that integers of the payload name are told apa
 }
 
 ///|
+/// One key with two integers in the JSON of the payload is two requests, and with one integer the
+/// same again.
+async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let schema = bid_schema([], interactions=[
+    @core.Interaction::public(
+      name="Ask",
+      action=@core.Action::new("ask"),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new("key", Scalar(String)),
+          @core.PayloadItem::new("doc", Scalar(Json)),
+        ]),
+      ),
+      idempotency=Some(@core.IdempotencySpec::new("payload.key")),
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, db)
+  ctrl.setup()
+  let said = async fn(key : Int64, n : Int64) -> String {
+    let ctx = @runtime.InteractionContext::new(payload={
+      "key": Text("k\{key}"),
+      "doc": Text("{\"n\":\{n}}"),
+    })
+    try ctrl.dispatch("Ask", ctx) catch {
+      @runtime.RuntimeError::Idempotency(code=PayloadMismatch, ..) => "another"
+      err => raise err
+    } noraise {
+      { outcome: Some(Applied), .. } => "applied"
+      { outcome: Some(Replayed), .. } => "the same"
+      { outcome: None, .. } => "no key"
+    }
+  }
+  let rows = bid_rows()
+  for key in rows {
+    assert_eq((key, said(key, key)), (key, "applied"))
+    for n in rows {
+      let expected = if n == key { "the same" } else { "another" }
+      assert_eq((key, n, said(key, n)), (key, n, expected))
+    }
+  }
+}
+
+///|
+async test "a key with another integer in the payload is another request (SQLite)" {
+  bid_on_sqlite(bid_payload_of_key)
+}
+
+///|
+async test "a key with another integer in the payload is another request (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_payload", async fn(db) {
+    bid_payload_of_key(db)
+  })
+}
+
+///|
 /// For each operation a timer, a message, a process that starts and one that settles where it
 /// holds.
 async fn bid_timers_and_processes(
@@ -1894,7 +1949,11 @@ async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
     for host in hosts {
       let row = ctrl.find_one(host.0, All).unwrap()
       for column in host.1 {
-        let said = bid_text(row.get(column.0.name))
+        // PostgreSQL writes a space into its JSON.
+        let said = bid_text(row.get(column.0.name)).replace_all(
+          old="\": ",
+          new="\":",
+        )
         if said != column.2 {
           wrong.push(
             "\{when}: \{host.0}.\{column.0.name}, \{said} for \{column.2}",

@@ -36,6 +36,11 @@ impl @driver.TransactionConn for MclTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for MclTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for MclTx with fn dialect(self) {
   self.inner.dialect()
 }

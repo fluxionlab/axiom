@@ -8,6 +8,10 @@ import {
 }
 
 // Values
+pub const MAX_NESTED_CONDITIONS : Int32 = 32
+
+pub const MAX_NESTED_EXPRESSIONS : Int32 = 100
+
 pub fn canonical_json_stringify(@json.Json) -> String
 
 pub fn canonical_target_properties(ArrayView[String]) -> Array[String]
@@ -70,6 +74,7 @@ pub(all) suberror SchemaError {
   InvalidIndex(owner~ : String, index~ : String, detail~ : String)
   InvalidOutbox(outbox~ : String, detail~ : String)
   InvalidScheduledTrigger(trigger~ : String, detail~ : String)
+  NestedTooDeep(owner~ : String, part~ : String, limit~ : Int32)
 }
 
 // Types and methods
@@ -169,7 +174,7 @@ pub(all) enum BindingTarget {
 }
 pub fn BindingTarget::canonical_key(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum BoolExp {
   True
   False
@@ -188,11 +193,15 @@ pub fn BoolExp::any(ArrayView[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
 pub fn BoolExp::exists(target_entity~ : String, join_pairs~ : ArrayView[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::field_ref(String, ScalarCompareOp, String) -> Self
+pub fn[T] BoolExp::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
+pub fn BoolExp::leveled(Self) -> Self
 pub fn BoolExp::not_(Self) -> Self
 pub fn BoolExp::not_exists(target_entity~ : String, join_pairs~ : ArrayView[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
 pub fn BoolExp::referenced_keys(Self) -> Array[String]
+pub fn BoolExp::terms(Self) -> Array[Self]
+pub impl Eq for BoolExp
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Cardinality {
@@ -238,7 +247,7 @@ pub(all) struct CompiledSchemaPlan {
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
-  max_binding_isolation : ExecutionIsolation
+  serializable_computation_ids : ReadOnlyArray[String]
 }
 pub fn CompiledSchemaPlan::empty() -> Self
 pub fn CompiledSchemaPlan::explain(Self) -> String
@@ -319,7 +328,7 @@ pub(all) struct Condition {
 pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?, record_guard? : RecordGuardSpec?, status_hint? : Int32?) -> Self
 pub fn Condition::record_guard(name~ : String, record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?, status_hint? : Int32?, extra_locks? : ArrayView[AdmissionLockMode]) -> Self
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum Conditions {
   Single(Condition)
   And(Conditions, Conditions)
@@ -327,9 +336,12 @@ pub(all) enum Conditions {
   Not(Conditions)
 }
 pub fn Conditions::and_(Self, Self) -> Self
+pub fn[T] Conditions::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn Conditions::not_(Self) -> Self
 pub fn Conditions::or_(Self, Self) -> Self
 pub fn Conditions::single(Condition) -> Self
+pub fn Conditions::terms(Self) -> Array[Self]
+pub impl Eq for Conditions
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CountSpec {
@@ -1152,7 +1164,7 @@ pub(all) enum ScalarCompareOp {
   Lte
 }
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub(all) enum ScalarExpr {
   Column(String)
   IntLit(Int64)
@@ -1181,10 +1193,12 @@ pub fn ScalarExpr::decimal(DecimalValue) -> Self
 pub fn ScalarExpr::div(Self, Self) -> Self
 pub fn ScalarExpr::eq(Self, Self) -> Self
 pub fn ScalarExpr::float(Double) -> Self
+pub fn[T] ScalarExpr::fold_terms(Self, (Self) -> T raise?, (T, T) -> T raise?) -> T raise?
 pub fn ScalarExpr::gt(Self, Self) -> Self
 pub fn ScalarExpr::gte(Self, Self) -> Self
 pub fn ScalarExpr::if_(cond~ : Self, then_expr~ : Self, else_expr~ : Self) -> Self
 pub fn ScalarExpr::int(Int64) -> Self
+pub fn ScalarExpr::leveled(Self) -> Self
 pub fn ScalarExpr::lt(Self, Self) -> Self
 pub fn ScalarExpr::lte(Self, Self) -> Self
 pub fn ScalarExpr::mul(Self, Self) -> Self
@@ -1194,6 +1208,8 @@ pub fn ScalarExpr::or_(Self, Self) -> Self
 pub fn ScalarExpr::referenced_columns(Self) -> Array[String]
 pub fn ScalarExpr::str(String) -> Self
 pub fn ScalarExpr::sub(Self, Self) -> Self
+pub fn ScalarExpr::terms(Self) -> Array[Self]
+pub impl Eq for ScalarExpr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScalarType {

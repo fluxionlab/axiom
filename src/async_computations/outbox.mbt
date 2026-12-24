@@ -424,10 +424,10 @@ fn eval_bool_exp_on_fields(
   match expr {
     @core.BoolExp::True => true
     @core.BoolExp::False => false
-    @core.BoolExp::And(a, b) =>
-      eval_bool_exp_on_fields(a, fields) && eval_bool_exp_on_fields(b, fields)
-    @core.BoolExp::Or(a, b) =>
-      eval_bool_exp_on_fields(a, fields) || eval_bool_exp_on_fields(b, fields)
+    @core.BoolExp::And(_, _) =>
+      expr.terms().all(term => eval_bool_exp_on_fields(term, fields))
+    @core.BoolExp::Or(_, _) =>
+      expr.terms().any(term => eval_bool_exp_on_fields(term, fields))
     @core.BoolExp::Not(inner) => !eval_bool_exp_on_fields(inner, fields)
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
       let (lj_opt, lsv_opt) = lookup_field_as_json(fields, lhs)

@@ -103,6 +103,7 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
   let encoded = encode_idempotency_result_json(
     "ev-100",
     "op_ledger",
+    "digest",
     events,
     Map([]),
     [],
@@ -143,6 +144,7 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
   let scrubbed_json = encode_idempotency_result_json(
     "ev-200",
     "op_secret",
+    "digest",
     [nested_secret_ev],
     Map([("api_secret", true)]),
     ["sk-plain-tok"],

@@ -673,16 +673,10 @@ fn eval_bool_exp_with_lookup(
     @core.BoolExp::False => TriBool::False
     @core.BoolExp::Not(inner) =>
       tri_not(eval_bool_exp_with_lookup(inner, lookup))
-    @core.BoolExp::And(l, r) =>
-      tri_and(
-        eval_bool_exp_with_lookup(l, lookup),
-        eval_bool_exp_with_lookup(r, lookup),
-      )
-    @core.BoolExp::Or(l, r) =>
-      tri_or(
-        eval_bool_exp_with_lookup(l, lookup),
-        eval_bool_exp_with_lookup(r, lookup),
-      )
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(term => eval_bool_exp_with_lookup(term, lookup), tri_and)
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(term => eval_bool_exp_with_lookup(term, lookup), tri_or)
     @core.BoolExp::Atom(atom) => eval_match_op_tri(lookup(atom.key), atom.op)
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
       eval_field_ref_tri(lookup(lhs), op, lookup(rhs))
@@ -703,15 +697,15 @@ fn eval_bool_exp_with_atom_tri(
     @core.BoolExp::False => TriBool::False
     @core.BoolExp::Not(inner) =>
       tri_not(eval_bool_exp_with_atom_tri(inner, eval_atom, lookup_field~))
-    @core.BoolExp::And(l, r) =>
-      tri_and(
-        eval_bool_exp_with_atom_tri(l, eval_atom, lookup_field~),
-        eval_bool_exp_with_atom_tri(r, eval_atom, lookup_field~),
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(
+        term => eval_bool_exp_with_atom_tri(term, eval_atom, lookup_field~),
+        tri_and,
       )
-    @core.BoolExp::Or(l, r) =>
-      tri_or(
-        eval_bool_exp_with_atom_tri(l, eval_atom, lookup_field~),
-        eval_bool_exp_with_atom_tri(r, eval_atom, lookup_field~),
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(
+        term => eval_bool_exp_with_atom_tri(term, eval_atom, lookup_field~),
+        tri_or,
       )
     @core.BoolExp::Atom(atom) => eval_atom(atom)
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
@@ -828,8 +822,8 @@ fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
     | @core.BoolExp::Exists(..)
     | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
-    @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
-      bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      exp.terms().any(bool_exp_has_null_order_cmp)
     @core.BoolExp::Atom(atom) =>
       match atom.op {
         @core.MatchOp::Gt(bound)

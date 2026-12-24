@@ -484,6 +484,11 @@ impl @driver.TransactionConn for FaultInjectingTxConn with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for FaultInjectingTxConn with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for FaultInjectingTxConn with fn dialect(self) {
   self.inner.dialect()
 }

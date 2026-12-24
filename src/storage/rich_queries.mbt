@@ -451,23 +451,18 @@ fn ERStorage::compile_having_exp(
       self.dialect.placeholder(params.length()) +
       ")"
     }
-    HavingExp::And(l, r) => {
-      let ls = self.compile_having_exp(
-        mapping, root_alias, group_col_map, metric_map, l, params,
+    HavingExp::And(_, _) | HavingExp::Or(_, _) => {
+      let word = if exp is And(_, _) { " AND " } else { " OR " }
+      exp
+      .leveled()
+      .fold_terms(
+        term => {
+          self.compile_having_exp(
+            mapping, root_alias, group_col_map, metric_map, term, params,
+          )
+        },
+        (l, r) => "(" + l + word + r + ")",
       )
-      let rs = self.compile_having_exp(
-        mapping, root_alias, group_col_map, metric_map, r, params,
-      )
-      "(" + ls + " AND " + rs + ")"
-    }
-    HavingExp::Or(l, r) => {
-      let ls = self.compile_having_exp(
-        mapping, root_alias, group_col_map, metric_map, l, params,
-      )
-      let rs = self.compile_having_exp(
-        mapping, root_alias, group_col_map, metric_map, r, params,
-      )
-      "(" + ls + " OR " + rs + ")"
     }
     HavingExp::Not(inner) => {
       let s = self.compile_having_exp(
@@ -744,6 +739,10 @@ async fn ERStorage::aggregate_with_query_fn(
     ""
   }
   let having_clause = match request.having {
+    Some(h) if having_exp_is_deeper(h, @core.MAX_NESTED_CONDITIONS) =>
+      raise StorageError::InvalidQuery(
+        "more than \{@core.MAX_NESTED_CONDITIONS} conditions of HAVING are nested in one another",
+      )
     Some(h) =>
       " HAVING " +
       self.compile_having_exp(

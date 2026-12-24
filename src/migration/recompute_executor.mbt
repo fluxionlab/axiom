@@ -359,6 +359,20 @@ fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
 
 ///|
 fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
+  if flat_parts(j) is Some((tag, terms, shape)) {
+    let join = if tag == "And" {
+      @core.BoolExp::and_
+    } else {
+      @core.BoolExp::or_
+    }
+    guard join_in_shape(terms.map(decode_bool_exp_json), shape, join)
+      is Some(whole) else {
+      raise MigrationError::ManifestCorrupted(
+        message="'$shape' in BoolExp::\{tag} JSON does not join its terms",
+      )
+    }
+    return whole
+  }
   let obj = match j {
     Object(m) => m
     _ =>
@@ -4677,7 +4691,8 @@ async fn number_rows_of_sequence_in_tx(
         row.get(property) is (None | Some(Null))
       })
       if !giving {
-        handle.take_in_rows(ctx, with_number) catch {
+        // Its own copies: the last of `rows` tells where the next batch begins.
+        handle.take_in_rows(ctx, with_number.map(row => row.clone())) catch {
           err => raise MigrationError::Runtime(err)
         }
       } else {
