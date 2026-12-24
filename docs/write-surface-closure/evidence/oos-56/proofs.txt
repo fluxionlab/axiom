@@ -1,0 +1,57 @@
+$ escape-proof.sh --target native src/driver 0e28eaad '*'
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:84 ("a second transaction waits for the first, and all go in the order they came") failed: fluxionlab/axiom/driver.DriverError.TransactionCapability
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:120 ("a statement that waits for the transaction it is run in is refused, and not run") failed: src/driver/statements_beside_a_transaction_test.mbt:149:9-149:39@fluxionlab/axiom FAILED: shielded
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:280 ("closing the driver answers whoever waits") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:296:3-296:79
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:164 ("a statement whose task is cancelled while it waits is not run, and blocks nobody") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:183:3-183:51
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:60 ("what another task writes on the driver outlives a transaction that is taken back") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:70:3-70:53
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:75 ("what another task reads on the driver has been committed") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:79:3-79:38
+Total tests: 35, passed: 29, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/driver 0e28eaad '*'
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:84 ("a second transaction waits for the first, and all go in the order they came") failed: fluxionlab/axiom/driver.DriverError.TransactionCapability
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:120 ("a statement that waits for the transaction it is run in is refused, and not run") failed: src/driver/statements_beside_a_transaction_test.mbt:149:9-149:39@fluxionlab/axiom FAILED: shielded
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:280 ("closing the driver answers whoever waits") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:296:3-296:79
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:164 ("a statement whose task is cancelled while it waits is not run, and blocks nobody") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:183:3-183:51
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:60 ("what another task writes on the driver outlives a transaction that is taken back") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:70:3-70:53
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:75 ("what another task reads on the driver has been committed") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:79:3-79:38
+Total tests: 34, passed: 28, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/migration 0e28eaad '*handler*'
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:241 ("the controller of a handler is of no use once the transaction has ended") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:257:5-257:73@fluxionlab/axiom FAILED: SQLite, one transaction
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:194 ("what would open a transaction of its own in a handler is refused at once") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:224:5-233:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:174 ("a handler reads what its migration has written, also in a table the migration has locked") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:184:5-188:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 0e28eaad, one test
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:194 ("what would open a transaction of its own in a handler is refused at once") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:224:5-233:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 0e28eaad, the other test
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:241 ("the controller of a handler is of no use once the transaction has ended") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:257:5-257:73@fluxionlab/axiom FAILED: SQLite, one transaction
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/async_computations 326b87a7 'no statement of a round*'
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:303 ("no statement of a round of the outbox given up for a long transaction counts against the entry") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Job, statement 2 of 3: the round ended with Driver(ConnectionBusy("the statement was not run: the connection of this SQL
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:327 ("no statement of a round of the timers given up for a long transaction counts against the timer") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:337:11-337:50@fluxionlab/axiom FAILED: Job, statement 1 of 2
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/async_computations 326b87a7 'no statement of a round*'
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:303 ("no statement of a round of the outbox given up for a long transaction counts against the entry") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Job, statement 0 of 4: the round ended with Driver(ConnectionBusy("the statement was not run: the connection of this SQL
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:327 ("no statement of a round of the timers given up for a long transaction counts against the timer") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Call, statement 0 of 5: the round ended with Runtime(Driver(ConnectionBusy("the statement was not run: the connection of
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+

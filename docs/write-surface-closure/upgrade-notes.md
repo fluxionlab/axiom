@@ -437,6 +437,14 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **发件箱按每次写各发一条**，以前合成一条。消费方要能接受多出的消息；中间那条带的是只改了一半的行。带 `match_exp` 的，按每一条各自的行判断。
 - **要求两列在同一次变更里都变的条件，不再命中**，例如状态机的 `trigger_match` 同时比较两列的 `old_record` 与 `record`。要它命中，把两处改动放进同一次 `update_fact`：先用 `find_one` 加锁读出这一行，算好新值，一次写入。`trigger_keys` 是列出的列有一个变就算，不受影响，但两次写都改到所列的列时会触发两次。
 
+### 3.2 SQLite：事务之外的语句要等事务结束
+
+`SqliteDriver` 只有一条连接。以前一个事务开着时，别的任务直接在 driver 上执行的语句会落进这个事务，随它回滚，调用方却得到成功（OOS-56）；同时开始的第二个事务立刻被拒绝。现在它们都等前一个事务结束，先到先得，读也一样要等。PostgreSQL 没有变。
+
+- 等满 5 秒放弃，报 `DriverError::ConnectionBusy`。那条语句没有执行，可以再执行一次；框架不替你重试。
+- **事务的回调里不要直接用 driver 或外层的 `Controller`**，用回调收到的连接、作用域或上下文。以前这样写碰巧落在同一个事务里，现在会等自己的事务，5 秒后报 `ConnectionBusy`。
+- 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
+
 ## 4. 接住写失败的代码
 
 - **一次写要么整个生效，要么一行不留。** 动作或计算接住一次失败的写之后继续，这次写不留下行，也不引起下游计算，派发可以提交，PostgreSQL 上也一样。以前 SQLite 上会留下写了一半的行，而派生值不更新。
@@ -521,6 +529,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
+- SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领，处理器可能因此再执行一次。计时器的结果是 `FailedRetry`，`attempts` 不变，`next_due_at_ms` 是租约到期的时间。直接调用 `drain_due_triggers`、`claim_outbox_batch` 的，认领时遇到它仍会抛出，自己的循环要接住。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上 `trigger_errors`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
@@ -568,6 +577,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 计算接管合并实体的一个输入时，待批准的行只列这个输入的，比以前短；以前的批准要重做。
 - 换了计算 id 或换了计算的列，前一个计算没有应用的异步任务会作废。
 - 重算交回的值与行上的全都相同时，不再有更新事件。
+- **处理器收到的 `controller` 只经这次迁移的事务读**，两种库相同（`2026-12-24-a-migration-handler-reads-beside-its-migration.md`）：
+  - PostgreSQL 上，单事务的迁移里，处理器现在读得到这次迁移已写的内容，以前读不到；读被这次迁移锁住的表也不再一直等。读失败时，迁移的事务也跟着失败，不能接住错误接着做。
+  - 派发、擦除、`setup` 与任何写立刻报 `DriverError::TransactionCapability`。SQLite 上本来就拒绝；PostgreSQL 上以前能成，而且单独提交，迁移回滚时不跟着回滚。这些事改到迁移前后做。
+  - 迁移的事务结束之后，留下来的 `controller` 不能再用。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除
@@ -580,7 +593,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
@@ -625,7 +638,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移要改一列的类型、可空性，或改表的 `CheckConstraint` 时，会重建整张表，新表只有 schema 里声明的列。**手工加在这张表上的列连同数据一起消失**，差异里不列，也不要求批准。PostgreSQL 上这些列还在。迁移之前核对有没有声明之外的列，要留的先声明进 schema，或搬到别的表（OOS-62）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
-- SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
+- 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 
