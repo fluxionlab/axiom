@@ -2792,24 +2792,18 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                         ),
                       )
                     }
-                    let dict_key = external_process_settled_dict_key(
+                    let settled = external_process_settlement_in_tx(
+                      controller.storage(@kernel.Cap::mint()),
+                      tx,
                       proc.name,
                       entry.record_id,
+                      entry.generation_fence,
                     )
-                    let settled_val = controller
-                      .storage(@kernel.Cap::mint())
-                      .get_global_value_in_tx(tx, dict_key) catch {
-                        err => raise @runtime.RuntimeError::Storage(err)
-                      }
-                    if is_external_process_fence_terminally_settled(
-                        settled_val,
-                        entry.generation_fence,
-                      ) ||
+                    if settled is Terminal(_) ||
                       external_process_host_left_inflight_state(
                         proc,
                         host_rec.fields,
-                        settled_val,
-                        entry.generation_fence,
+                        settled,
                       )
                       is Some(_) {
                       let _ = mark_trigger_status_in_tx(
@@ -3810,20 +3804,6 @@ fn external_process_settled_dict_key(
 }
 
 ///|
-/// Checks whether a `_RealDictionary_` settlement marker indicates a terminal outcome
-/// for `attempt_fence`. Delegates to the single authoritative
-/// `parse_external_process_settled_marker` parser in `external_process.mbt`.
-fn is_external_process_fence_terminally_settled(
-  stored : @driver.SqlValue?,
-  attempt_fence : Int64,
-) -> Bool raise @runtime.RuntimeError {
-  match parse_external_process_settled_marker(stored, attempt_fence) {
-    ExternalProcessSettledMarker::Terminal(_) => true
-    _ => false
-  }
-}
-
-///|
 /// Executes an `ExternalProcessTimeout` due trigger atomically inside a single retryable
 /// framework transaction, enforcing `attempt_fence == generation_fence` and `_RealDictionary_`
 /// terminal idempotency.
@@ -3928,19 +3908,14 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         )
       }
 
-      let dict_key = external_process_settled_dict_key(
+      let settled = external_process_settlement_in_tx(
+        controller.storage(@kernel.Cap::mint()),
+        tx,
         proc.name,
         entry.record_id,
+        entry.generation_fence,
       )
-      let settled_val = controller
-        .storage(@kernel.Cap::mint())
-        .get_global_value_in_tx(tx, dict_key) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
-      if is_external_process_fence_terminally_settled(
-          settled_val,
-          entry.generation_fence,
-        ) {
+      if settled is Terminal(_) {
         let _ = mark_trigger_status_in_tx(
           tx,
           entry.id,
@@ -3971,8 +3946,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         external_process_host_left_inflight_state(
           proc,
           host_rec.fields,
-          settled_val,
-          entry.generation_fence,
+          settled,
         ) {
         Some(cur_state) => {
           let _ = mark_trigger_status_in_tx(
@@ -4152,7 +4126,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       .set_global_value_in_tx(
         @kernel.Cap::mint(),
         tx,
-        dict_key,
+        external_process_settled_dict_key(proc.name, entry.record_id),
         @driver.SqlValue::Text(entry.generation_fence.to_string() + ":expired"),
       ) catch {
         err => raise @runtime.RuntimeError::Storage(err)

@@ -515,11 +515,19 @@ fn encode_external_process_started_marker(
 ///|
 /// The one parser of the settlement markers in `_RealDictionary_`. It raises where what is stored
 /// tells of `attempt_fence`, or of an attempt that cannot be read, and is none of the known forms:
-/// whether the attempt is settled is then not known, and may not be taken for "it is not".
-fn parse_external_process_settled_marker(
-  stored : @driver.SqlValue?,
+/// whether the attempt is settled is then not known, and may not be taken for "it is not". The
+/// error says which row it is, by its key.
+async fn external_process_settlement_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  process_name : String,
+  record_id : String,
   attempt_fence : Int64,
 ) -> ExternalProcessSettledMarker raise @runtime.RuntimeError {
+  let key = external_process_settled_dict_key(process_name, record_id)
+  let stored = storage.get_global_value_in_tx(tx, key) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
   guard stored is Some(value) else { return NotForFence }
   if value is Text(raw) &&
     raw.find(":") is Some(at) &&
@@ -545,7 +553,7 @@ fn parse_external_process_settled_marker(
   }
   raise @runtime.RuntimeError::ComputationFailed(
     computation="external_process",
-    message="what is stored of the settlement of attempt \{attempt_fence} cannot be read",
+    message="the row of _RealDictionary_ with the key '\{key}', which says whether attempt \{attempt_fence} is settled, cannot be read",
   )
 }
 
@@ -594,17 +602,15 @@ fn extract_external_process_started_states(
 fn external_process_host_left_inflight_state(
   proc : @core.ExternalProcessSpec,
   host_fields : Map[String, @driver.SqlValue],
-  settled_val : @driver.SqlValue?,
-  attempt_fence : Int64,
-) -> String? raise @runtime.RuntimeError {
+  settled : ExternalProcessSettledMarker,
+) -> String? {
   match (proc.state_property, proc.trigger_state) {
     (Some(sp), Some(ts)) => {
       let (static_started_states, _) = extract_external_process_started_states(
         proc,
       )
-      let recorded_started_state : String? = match
-        parse_external_process_settled_marker(settled_val, attempt_fence) {
-        ExternalProcessSettledMarker::Started(actual_state~) => actual_state
+      let recorded_started_state : String? = match settled {
+        Started(actual_state~) => actual_state
         _ => None
       }
       match host_fields.get(sp) {
@@ -1496,12 +1502,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
         proc.attempt_fence_property,
       ).unwrap_or(0L)
       let mut left_active = match
-        external_process_host_left_inflight_state(
-          proc,
-          rec.fields,
-          None,
-          current_fence,
-        ) {
+        external_process_host_left_inflight_state(proc, rec.fields, NotForFence) {
         None => false
         Some(_) => {
           let (_, has_dynamic_started) = extract_external_process_started_states(
@@ -1516,19 +1517,14 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
                 s
               }
             }
-            let dict_key = external_process_settled_dict_key(
+            let settled = external_process_settlement_in_tx(
+              storage,
+              tx,
               proc.name,
               entry.record_id,
-            )
-            let settled_val = storage.get_global_value_in_tx(tx, dict_key) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
-            external_process_host_left_inflight_state(
-              proc,
-              rec.fields,
-              settled_val,
               current_fence,
             )
+            external_process_host_left_inflight_state(proc, rec.fields, settled)
             is Some(_)
           } else {
             true
@@ -1595,7 +1591,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_schedul
 priv enum ExternalProcessAttempt {
   /// Whatever its handler answers, it is told this and nothing is written.
   Over(SettleOutcome)
-  Open(host~ : @storage.Record, settled_val~ : @driver.SqlValue?)
+  Open(host~ : @storage.Record, settled~ : ExternalProcessSettledMarker)
 }
 
 ///|
@@ -1644,24 +1640,17 @@ async fn external_process_attempt_in_tx(
       ),
     )
   }
-  let settled_val = controller
-    .storage(@kernel.Cap::mint())
-    .get_global_value_in_tx(
-      tx,
-      external_process_settled_dict_key(proc.name, record_id),
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
-  let settled_as = match
-    parse_external_process_settled_marker(settled_val, attempt_fence) {
+  let settled = external_process_settlement_in_tx(
+    controller.storage(@kernel.Cap::mint()),
+    tx,
+    proc.name,
+    record_id,
+    attempt_fence,
+  )
+  let settled_as = match settled {
     Terminal(kind~) => Some(kind)
     Started(..) | NotForFence =>
-      external_process_host_left_inflight_state(
-        proc,
-        host.fields,
-        settled_val,
-        attempt_fence,
-      )
+      external_process_host_left_inflight_state(proc, host.fields, settled)
   }
   match settled_as {
     Some(settled_as) =>
@@ -1674,7 +1663,7 @@ async fn external_process_attempt_in_tx(
           settled_as~,
         ),
       )
-    None => Open(host~, settled_val~)
+    None => Open(host~, settled~)
   }
 }
 
@@ -1769,7 +1758,7 @@ async fn settle_external_process_impl(
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
     async fn(tx, _iso, _attempt, records) {
-      let (host_rec, settled_val) = match
+      let (host_rec, settled) = match
         external_process_attempt_in_tx(
           controller,
           tx,
@@ -1779,12 +1768,10 @@ async fn settle_external_process_impl(
           for_update=supports_for_update,
         ) {
         Over(outcome) => return (outcome, [])
-        Open(host~, settled_val~) => (host, settled_val)
+        Open(host~, settled~) => (host, settled)
       }
       records.has_read(@kernel.Cap::mint(), proc.host_entity, host_rec)
-      if outcome == ExternalProcessOutcome::Started &&
-        parse_external_process_settled_marker(settled_val, attempt_fence)
-        is Started(..) {
+      if outcome == ExternalProcessOutcome::Started && settled is Started(..) {
         return (
           SettleOutcome::AlreadySettled(
             process_name=proc.name,
