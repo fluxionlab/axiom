@@ -4856,7 +4856,11 @@ async fn Controller::dispatch_event_source_claimed(
       Some(p) => resolve_plan_isolation(p.isolation, options)
       None => options
     }
-    let participation = resolve_event_source_idempotency_participation(es, ctx)
+    let participation = resolve_event_source_idempotency_participation(
+      self.schema,
+      es,
+      ctx,
+    )
     let now_ms = self.clock.now_ms()
 
     let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {

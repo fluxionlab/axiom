@@ -1,5 +1,24 @@
 ///|
+/// `key` as it is stored and told. One that is JSON is kept without the fields that are called as a
+/// secret column is, and with the hash of the whole, by which it is told from others.
+fn idempotency_key_without_secrets(
+  schema : @core.Schema,
+  key : String,
+) -> String {
+  let clean = @secret_values.SecretValues::new().redact_json_text(
+    key,
+    collect_all_schema_secret_keys(schema),
+  )
+  if clean == key {
+    key
+  } else {
+    "\{clean} sha256:\{@core.sha256_hex(key)}"
+  }
+}
+
+///|
 fn resolve_idempotency_spec_participation(
+  schema : @core.Schema,
   spec : @core.IdempotencySpec?,
   op_name : String,
   event_source_name : String,
@@ -12,6 +31,7 @@ fn resolve_idempotency_spec_participation(
       match extract_context_path_string(ctx, idem.key_path) {
         None => None
         Some(key) => {
+          let key = idempotency_key_without_secrets(schema, key)
           let scope_namespace = match idem.scope {
             @core.IdempotencyScope::EventSourceScope =>
               "event_source:" + event_source_name
@@ -65,6 +85,7 @@ fn resolve_idempotency_participation(
     None => None
   }
   resolve_idempotency_spec_participation(
+    schema,
     spec,
     interaction.name,
     es_name,
@@ -76,10 +97,12 @@ fn resolve_idempotency_participation(
 ///|
 /// Resolves `(scope_namespace, idempotency_key)` for `Controller::dispatch_event_source`.
 fn resolve_event_source_idempotency_participation(
+  schema : @core.Schema,
   es : @core.EventSource,
   ctx : InteractionContext,
 ) -> (String, String)? raise RuntimeError {
   resolve_idempotency_spec_participation(
+    schema,
     es.idempotency,
     es.name,
     es.name,

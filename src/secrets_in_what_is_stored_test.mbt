@@ -290,3 +290,30 @@ async test "secrets in what is stored: a secret that is the name of a field" {
     actual, "{\"more\":{\"a [REDACTED] 2\":1,\"a [REDACTED]\":2,\"in\":{\"[REDACTED]\":3},\"text\":\"{\\\"[REDACTED]\\\":4}\"}}, again true, stored in '', refusal tells false",
   )
 }
+
+///|
+/// The key of idempotency is the text of an item that is JSON with such a field. Keys that differ
+/// in it alone are still two.
+async test "secrets in what is stored: the key of idempotency" {
+  let actual = rcl_on_both("sst_key", async fn(db) {
+    let managed = sst_app(db)
+    let mut calls = 0
+    managed.controller.register_action("Put", (_writer, _ctx) => calls += 1)
+    let said : Array[String] = []
+    for pin in [sst_secret, sst_secret, sst_secret + "-other"] {
+      let _ = managed.dispatch_internal(
+        "Put",
+        @runtime.InteractionContext::new(
+          payload=Map([("key", rcl_text("{\"order\":7,\"pin\":\"\{pin}\"}"))]),
+        ),
+      )
+      said.push(calls.to_string())
+    }
+    let order = db.query(
+      "SELECT 1 AS n FROM \"_DispatchIdempotency_\" WHERE \"idempotency_key\" LIKE '{\"order\":7}%'",
+      [],
+    )
+    "calls \{said.join(" ")}, stored in '\{sst_found(db, sst_secret).join(" ")}', \{order.length()} keys"
+  })
+  assert_eq(actual, "calls 1 1 2, stored in '', 2 keys")
+}
