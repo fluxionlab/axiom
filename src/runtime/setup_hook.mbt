@@ -33,6 +33,18 @@ pub(open) trait SetupAcceptanceHook {
     &@driver.DatabaseDriver,
     SetupMode,
   ) -> SetupAction raise RuntimeError
+  /// Asked on SQLite when every `before_setup` has let the setup proceed, right before the first
+  /// table is made. The connection has been taken for the setup by then: no other task runs
+  /// anything on it until `after_setup` has returned, so what is found now stays. The driver given
+  /// is the one to use; the application's own would wait for this setup. On PostgreSQL there is no
+  /// such time, and this is not asked.
+  async fn before_install(
+    Self,
+    @core.Schema,
+    @storage.ERStorage,
+    &@driver.DatabaseDriver,
+    SetupMode,
+  ) -> SetupAction raise RuntimeError = _
   async fn after_setup(
     Self,
     @core.Schema,
@@ -40,4 +52,15 @@ pub(open) trait SetupAcceptanceHook {
     &@driver.DatabaseDriver,
     SetupMode,
   ) -> Unit raise RuntimeError
+}
+
+///|
+impl SetupAcceptanceHook with fn before_install(
+  _self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+  SetupAction::Proceed
 }

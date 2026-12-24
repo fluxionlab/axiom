@@ -496,6 +496,94 @@ async test "a timer for a row that is not there, or is of another record, is ski
 }
 
 ///|
+/// The links of a relation stored as a foreign key are values in a column of an entity. A timer
+/// for one of them would never find its row, so it is refused when it is set; one on no row, told
+/// apart by its name, fires.
+async test "a timer for a link that is stored as a foreign key is refused when it is set" {
+  for cardinality in [@core.Cardinality::ManyToOne, OneToMany, OneToOne] {
+    css_on_both("ct_fk", async fn(driver) {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "ct_fk",
+          entities=[
+            @core.Entity::new("CtA", properties=[]),
+            @core.Entity::new("CtB", properties=[]),
+            @core.Entity::new("CtCmd", properties=[
+              @core.Property::string("mode"),
+              @core.Property::string("host"),
+            ]),
+          ],
+          relations=[
+            @core.Relation::new(
+              name=Some("CtFk"),
+              source="CtA",
+              source_property="to",
+              target="CtB",
+              target_property="from",
+              cardinality~,
+            ),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("timed"),
+              target=@core.BindingTarget::Relation("CtFk"),
+              spec=@core.ComputationSpec::Custom(
+                @core.CustomComputationSpec::new(name="ct_cb"),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let fired : Array[String?] = []
+      let (ctrl, engine) = ct_controller(driver, schema, target => {
+        target,
+        other_ticks: Ref(0),
+        on_command: async fn(
+          ctx,
+          mode,
+          host,
+        ) -> Unit raise @runtime.RuntimeError {
+          let _ = ctx.create_owned_relation("CtFk", "a", "b", [])
+          if mode == "named" {
+            ctx.schedule_timer(host_id=None, name=Some(host), due_at_ms=1_000L)
+          } else {
+            ctx.schedule_timer(
+              host_id=Some(host),
+              due_at_ms=1_000L,
+              cancel=mode == "cancel",
+            )
+          }
+        },
+        on_timer: fn(_ctx, timer, _current) {
+          fired.push(timer.name)
+          @runtime.ComputationOutput::Skip
+        },
+      })
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let _ = tw.create_fact("CtA", Map([("id", css_text("a"))]))
+      let _ = tw.create_fact("CtB", Map([("id", css_text("b"))]))
+      for mode in ["set", "cancel"] {
+        for host in ["a", "b", "a->b"] {
+          let outcome = css_outcome(async fn() raise Error {
+            ct_command(ctrl, mode, host)
+          })
+          assert_true(outcome.contains("has no rows of its own"))
+        }
+      }
+      // Refused whole: neither the link nor a timer is there.
+      assert_eq(ctrl.find_relations("CtFk").length(), 0)
+      assert_eq(engine.list_triggers(driver).length(), 0)
+      ct_command(ctrl, "named", "a")
+      assert_eq(
+        ct_outcomes(engine.drain_due_triggers(ctrl, now_ms=Some(1_500L))),
+        [("__global__", "fired")],
+      )
+      assert_eq(fired, [Some("a")])
+    })
+  }
+}
+
+///|
 /// Stores a timer as the older version did: under a key that names the
 /// computation and the host with a colon between them.
 async fn ct_store_older_timer(

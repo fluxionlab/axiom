@@ -1,0 +1,8 @@
+== native
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+Total tests: 1, passed: 1, failed: 0.
+== js
+ZZ2 SQLite: ack told true; it saw 2 rows; its own dispatch refused; the transaction taken back; the entry is leased; rows 1
+ZZ2 PostgreSQL: ack told true; it saw 1 rows; its own dispatch ok; the transaction taken back; the entry is acked; rows 2
+Total tests: 1, passed: 1, failed: 0.

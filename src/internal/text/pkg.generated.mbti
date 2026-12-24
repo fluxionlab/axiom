@@ -22,6 +22,8 @@ pub fn json_has_half_pair(@json.Json) -> Bool
 
 pub fn json_is_too_deep(@json.Json, limit? : Int32) -> Bool
 
+pub fn json_of_int(Int64) -> @json.Json
+
 pub fn json_text(@json.Json) -> String
 
 pub fn json_text_is_too_deep(String) -> Bool
@@ -30,7 +32,11 @@ pub fn json_to_tell(@json.Json) -> @json.Json
 
 pub fn json_within_depth(@json.Json) -> @json.Json
 
+pub fn number_text(Double, String?) -> String
+
 pub fn parse_json(String) -> @json.Json raise JsonTextError
+
+pub fn split_written_number(String) -> (Bool, String, Int64)?
 
 pub let too_deep : String
 

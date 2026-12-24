@@ -1831,6 +1831,8 @@ fn describe_wp_storage_error(err : @storage.StorageError) -> String {
           "Driver.RetryableConflict(" + message + ")"
         @driver.DriverError::TransactionCapability(m) =>
           "Driver.TransactionCapability(" + m + ")"
+        @driver.DriverError::ConnectionBusy(m) =>
+          "Driver.ConnectionBusy(" + m + ")"
         @driver.DriverError::Closed => "Driver.Closed"
         @driver.DriverError::Unsupported(m) => "Driver.Unsupported(" + m + ")"
       }

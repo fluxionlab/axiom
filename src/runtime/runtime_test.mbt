@@ -743,6 +743,14 @@ impl @runtime.RuntimeHook for MockLifecycleHook with fn after_commit(
 }
 
 ///|
+impl @runtime.RuntimeHook for MockLifecycleHook with fn keeps_tasks_of(
+  _self,
+  _target,
+) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
   self,
   ctx,

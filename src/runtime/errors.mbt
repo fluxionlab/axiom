@@ -63,6 +63,17 @@ pub fn PolicyDecision::deny(
 }
 
 ///|
+/// What a computation leaves to a hook of the controller.
+#derive(Eq, Debug)
+pub(all) enum KeptWork {
+  /// The timers it sets: `RuntimeHook::keeps_timers`.
+  Timers
+  /// The tasks of its asynchronous output: `RuntimeHook::keeps_tasks_of` and
+  /// `AsyncTaskLifecycleHook::keeps_tasks_of`.
+  AsyncTasks
+}
+
+///|
 /// Structured errors emitted by the Axiom runtime scheduler and controller.
 #derive(Eq, Debug)
 pub(all) suberror RuntimeError {
@@ -92,6 +103,10 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
+  /// `computation` leaves `work` to a hook, and no hook of the controller keeps it, so nothing
+  /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
+  /// `AsyncComputationEngine` that defines the computation) before `setup`.
+  KeeperMissing(computation~ : String, work~ : KeptWork)
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,

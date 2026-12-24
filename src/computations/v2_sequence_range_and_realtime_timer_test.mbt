@@ -20,7 +20,7 @@
 ///    - `None` -> finite re-arm -> strictly higher `generation_fence`
 ///    - `Global`, `Entity` property, and `Relation` property hosts
 ///    - Transaction rollback atomicity of timer state & `generation_fence`
-///    - Zero-overhead no-hook compatibility
+///    - Refused while nothing keeps the timers; no timer row when the application polls
 
 ///|
 priv suberror V2M032TestAbort {
@@ -80,6 +80,11 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_async_scheduled(
   _payload,
 ) {
   ()
+}
+
+///|
+impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn keeps_timers(_self) {
+  true
 }
 
 ///|
@@ -1780,7 +1785,7 @@ async fn verify_m032_realtime_schedule_timer_suite(
 }
 
 ///|
-async fn verify_m032_realtime_no_hook_compat(
+async fn verify_m032_realtime_polled(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let task = @core.Entity::new("RtNoHookTask", properties=[
@@ -1836,7 +1841,16 @@ async fn verify_m032_realtime_no_hook_compat(
       callbacks=Some(cbs),
     ),
   )
-  // Zero RuntimeHooks registered!
+  // Nothing keeps the timers, and nobody has said that they need no keeping.
+  let refused = try {
+    ctrl.setup()
+    None
+  } catch {
+    @runtime.RuntimeError::KeeperMissing(work~, ..) => Some(work)
+    err => raise err
+  }
+  assert_eq(refused, Some(@runtime.KeptWork::Timers))
+  ctrl.register_hook(PolledTimers::{ })
   ctrl.setup()
   let t_raw = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1863,16 +1877,16 @@ async fn verify_m032_realtime_no_hook_compat(
 }
 
 ///|
-async test "RealTimeHandle schedule_timer lifecycle, rollback, and no-hook compat (SQLite + PostgreSQL)" {
+async test "RealTimeHandle schedule_timer lifecycle, rollback, and timers the application polls (SQLite + PostgreSQL)" {
   let drv_sq : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   verify_m032_realtime_schedule_timer_suite(drv_sq)
-  verify_m032_realtime_no_hook_compat(drv_sq)
+  verify_m032_realtime_polled(drv_sq)
   drv_sq.close()
 
   @driver.with_isolated_pg_db("v2_rt_timer_hook", async fn(pg) {
     let drv_pg : &@driver.DatabaseDriver = (pg : &@driver.DatabaseDriver)
     verify_m032_realtime_schedule_timer_suite(drv_pg)
-    verify_m032_realtime_no_hook_compat(drv_pg)
+    verify_m032_realtime_polled(drv_pg)
   })
 }

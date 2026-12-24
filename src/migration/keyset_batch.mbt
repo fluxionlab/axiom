@@ -1142,7 +1142,7 @@ async fn run_batched_short_tx_phase2(
                 )
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 let hctx = MigrationHandlerContext::new(
-                  controller,
+                  controller.reading_in(@kernel.Cap::mint(), tx),
                   item.data_context,
                   record=None,
                 )
@@ -1471,7 +1471,7 @@ async fn run_batched_short_tx_phase2(
                   None
                 }
                 let hctx = MigrationHandlerContext::new(
-                  controller,
+                  controller.reading_in(@kernel.Cap::mint(), tx),
                   item.data_context,
                   record=None,
                   persisted_state=pstate,
@@ -1524,7 +1524,7 @@ async fn run_batched_short_tx_phase2(
                   None
                 }
                 let hctx = MigrationHandlerContext::new(
-                  controller,
+                  controller.reading_in(@kernel.Cap::mint(), tx),
                   item.data_context,
                   record=None,
                   persisted_state=pstate,

@@ -208,24 +208,7 @@ fn write_canonical_scalar(buf : StringBuilder, value : Json) -> Unit {
     Null => buf.write_string("null")
     True => buf.write_string("true")
     False => buf.write_string("false")
-    Number(n, ..) =>
-      if n.is_nan() {
-        buf.write_string("\"[NaN]\"")
-      } else if n.is_inf() {
-        if n > 0.0 {
-          buf.write_string("\"[Infinity]\"")
-        } else {
-          buf.write_string("\"[-Infinity]\"")
-        }
-      } else if n == 0.0 {
-        buf.write_string("0")
-      } else if n.floor() == n &&
-        n >= -9007199254740991.0 &&
-        n <= 9007199254740991.0 {
-        buf.write_string(n.to_int64().to_string())
-      } else {
-        buf.write_string(n.to_string())
-      }
+    Number(n, repr~) => buf.write_string(@text.number_text(n, repr))
     String(s) => buf.write_string(@text.json_text(Json::string(s)))
     Array(_) | Object(_) => ()
   }
@@ -234,6 +217,8 @@ fn write_canonical_scalar(buf : StringBuilder, value : Json) -> Unit {
 ///|
 /// Serializes a `Json` value into canonical compact JSON with lexicographically sorted
 /// object keys and deterministic numeric formatting across `native`, `js`, and `wasm-gc` targets.
+/// A number that has its text with it keeps its value, also where no
+/// `Double` holds it, and one value is always written in the same way: `1`, `1.0` and `1e0` are `1`.
 /// Half a surrogate pair is written as it is; a database refuses such text.
 pub fn canonical_json_stringify(value : Json) -> String {
   let buf = StringBuilder()

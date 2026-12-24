@@ -242,6 +242,17 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn event_dep_sources
 }
 
 ///|
+pub impl @runtime.ComputationHandle for RealTimeHandle with fn needs_keeper(
+  self,
+) {
+  if self.spec.next_recompute_name is Some(_) {
+    Some(Timers)
+  } else {
+    None
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
   self,
   event,

@@ -409,50 +409,6 @@ fn extract_ref_id_checked(
 }
 
 ///|
-/// Strict overflow-safe signed 64-bit integer parser (rejects empty strings,
-/// non-digits, decimals, and values outside `[Int64::min_value, Int64::max_value]`).
-fn seq_parse_int64_strict(raw : String) -> Int64? {
-  if raw.length() == 0 {
-    return None
-  }
-  let chars = raw.to_array()
-  let mut neg = false
-  let mut idx = 0
-  if chars[0] == '-' {
-    neg = true
-    idx = 1
-  } else if chars[0] == '+' {
-    idx = 1
-  }
-  if idx >= chars.length() {
-    return None
-  }
-  // Accumulate negatively so Int64::min_value (-9223372036854775808) parses without overflow.
-  let min_limit : Int64 = if neg {
-    -9223372036854775807L - 1L
-  } else {
-    -9223372036854775807L
-  }
-  let mut acc : Int64 = 0L
-  for i = idx; i < chars.length(); i = i + 1 {
-    let ch = chars[i]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let d = (ch.to_int() - '0'.to_int()).to_int64()
-    if acc < (min_limit + d) / 10L {
-      return None
-    }
-    acc = acc * 10L - d
-  }
-  if neg {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
-}
-
-///|
 fn seq_parse_finite_double_strict(raw : String) -> Double? {
   let trimmed = raw.trim().to_owned()
   if trimmed.length() == 0 {
@@ -497,22 +453,10 @@ fn seq_normalize_hex_opt(raw : String) -> String? {
 }
 
 ///|
-fn seq_json_number_to_exact_int64(n : Double) -> Int64? {
-  if n.is_nan() || n.is_inf() {
-    return None
-  }
-  // 9223372036854775808.0 == 2^63 (exact IEEE-754 double).
-  if n < -9223372036854775808.0 || n >= 9223372036854775808.0 {
-    return None
-  }
-  if n.floor() != n {
-    return None
-  }
-  let iv = n.to_int64()
-  if iv.to_double() == n {
-    Some(iv)
-  } else {
-    None
+fn seq_json_number_to_exact_int64(n : Double, repr : String?) -> Int64? {
+  match @exact_int.from_json_number(n, repr) {
+    Ok(value) => Some(value)
+    Err(_) => None
   }
 }
 
@@ -973,7 +917,7 @@ fn try_validate_canonical_scope_array(
                   @core.ScalarType::Int | @core.ScalarType::Timestamp =>
                     match tuple[2] {
                       String(s) =>
-                        match seq_parse_int64_strict(s) {
+                        match @exact_int.from_text(s) {
                           Some(iv) =>
                             canonical_items.push(
                               Json::array([
@@ -1225,8 +1169,8 @@ fn encode_scope_item_from_json_value(
                 Json::string("id"),
                 Json::string(s),
               ])
-            Number(n, ..) =>
-              match seq_json_number_to_exact_int64(n) {
+            Number(n, repr~) =>
+              match seq_json_number_to_exact_int64(n, repr) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1251,8 +1195,8 @@ fn encode_scope_item_from_json_value(
           }
         @core.ScalarType::Int | @core.ScalarType::Timestamp =>
           match val {
-            Number(n, ..) =>
-              match seq_json_number_to_exact_int64(n) {
+            Number(n, repr~) =>
+              match seq_json_number_to_exact_int64(n, repr) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1268,7 +1212,7 @@ fn encode_scope_item_from_json_value(
                   )
               }
             String(s) =>
-              match seq_parse_int64_strict(s.trim().to_owned()) {
+              match @exact_int.from_text(s.trim().to_owned()) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1353,7 +1297,7 @@ fn encode_scope_item_from_json_value(
                 Json::string(parsed.to_string()),
               ])
             }
-            Number(n, ..) =>
+            Number(n, repr~) =>
               if n.is_nan() || n.is_inf() {
                 raise @runtime.RuntimeError::ComputationFailed(
                   computation=handle_id,
@@ -1362,7 +1306,7 @@ fn encode_scope_item_from_json_value(
                     "' must be a finite decimal value",
                 )
               } else {
-                let raw_s = match seq_json_number_to_exact_int64(n) {
+                let raw_s = match seq_json_number_to_exact_int64(n, repr) {
                   Some(iv) => iv.to_string()
                   None => n.to_string()
                 }
@@ -1436,8 +1380,8 @@ fn encode_scope_item_from_json_value(
             name,
             Some(@driver.SqlValue::Text(s)),
           )
-        Number(n, ..) =>
-          match seq_json_number_to_exact_int64(n) {
+        Number(n, repr~) =>
+          match seq_json_number_to_exact_int64(n, repr) {
             Some(iv) => iv.to_string()
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
@@ -1507,7 +1451,7 @@ fn encode_scope_item_from_raw_text(
             ])
           }
         @core.ScalarType::Int | @core.ScalarType::Timestamp =>
-          match seq_parse_int64_strict(raw_text.trim().to_owned()) {
+          match @exact_int.from_text(raw_text.trim().to_owned()) {
             Some(iv) =>
               Json::array([
                 Json::string(name),

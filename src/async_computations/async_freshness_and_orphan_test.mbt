@@ -1235,8 +1235,7 @@ async test "freshness-key vs data-context invalidation decoupling, equal-value s
 ///      - outer BT abort MUST rollback detachment.
 /// - Orphaned-record delivery protocol:
 ///   `orphaned-record` (marks `skipped`, zero `async_return` calls) -> `already-handled` ->
-///   worker blind-write resurrection back to `success` -> STILL intercepted as `orphaned-record`
-///   with zero `async_return` calls!
+///   a worker that completes the task again is given 0 rows -> still `already-handled`.
 /// - `OrphanTaskPolicy::DeleteOnHostDelete` boundary:
 ///   unapplied (`pending`/`success`) tasks are physically deleted on host delete while
 ///   terminal (`applied`) tasks are detached (`host_record_id = NULL`) and preserved.
@@ -1609,7 +1608,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
       @async_computations.AsyncReturnSkipReason::AlreadyHandled,
     ),
   )
-  // Worker blind-write resurrects parked orphan T1 back to `success` -> STILL OrphanedRecord!
+  // A worker that completes the parked orphan T1 again changes nothing: T1 stays skipped.
   assert_eq(
     engine.complete_task_as_worker(
       driver,
@@ -1617,15 +1616,8 @@ async fn run_c1_s5_orphan_parking_and_displacement(
       t1_id,
       Json::string("revived-1"),
     ),
-    1L,
+    0L,
   )
-  assert_eq(
-    engine.handle_async_return(controller, "prop:Job.output", t1_id),
-    @async_computations.AsyncReturnOutcome::Skipped(
-      @async_computations.AsyncReturnSkipReason::OrphanedRecord,
-    ),
-  )
-  assert_eq(job_return_calls.val, calls_before)
   assert_eq(
     engine.find_task(driver, "prop:Job.output", t1_id).unwrap().status,
     @async_computations.AsyncTaskStatus::Skipped,
@@ -1636,6 +1628,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
       @async_computations.AsyncReturnSkipReason::AlreadyHandled,
     ),
   )
+  assert_eq(job_return_calls.val, calls_before)
 
   // Orphan guard priority over StaleTask: T2 displaced by T3 in SAME partition "fk-k2"
   let j1_upd2 : Map[String, @driver.SqlValue] = Map([])
@@ -1768,17 +1761,20 @@ async fn run_c1_s5_orphan_parking_and_displacement(
     ),
   )
   assert_eq(rel_return_calls.val, rel_calls_before)
-  // Resurrection blind-write on orphaned relation task STILL blocked
-  let _ = engine.complete_task_as_worker(
-    driver,
-    "prop:Membership.badge",
-    mt2_id,
-    Json::string("revived-lead-badge"),
+  // A worker that completes the orphaned relation task again changes nothing.
+  assert_eq(
+    engine.complete_task_as_worker(
+      driver,
+      "prop:Membership.badge",
+      mt2_id,
+      Json::string("revived-lead-badge"),
+    ),
+    0L,
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Membership.badge", mt2_id),
     @async_computations.AsyncReturnOutcome::Skipped(
-      @async_computations.AsyncReturnSkipReason::OrphanedRecord,
+      @async_computations.AsyncReturnSkipReason::AlreadyHandled,
     ),
   )
   assert_eq(rel_return_calls.val, rel_calls_before)

@@ -371,6 +371,17 @@ priv struct CckHook {
 }
 
 ///|
+/// The others are of the engine.
+impl @runtime.RuntimeHook for CckHook with fn keeps_tasks_of(_self, target) {
+  target is Property(property="planned", ..)
+}
+
+///|
+impl @runtime.RuntimeHook for CckHook with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for CckHook with fn on_setup(_self, _storage, _driver) {
   ()
 }

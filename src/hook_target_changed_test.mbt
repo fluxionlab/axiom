@@ -7,6 +7,8 @@
 /// What an application does with the target each method of its hook is given.
 priv struct HtcHook {
   given : (String, @runtime.ComputationTarget) -> Unit
+  /// Whether it keeps the tasks that `RuntimeHook::on_async_scheduled` gives it.
+  keeper : Bool
 }
 
 ///|
@@ -22,6 +24,12 @@ impl @runtime.RuntimeHook for HtcHook with fn before_commit(_self, _tx, _evs) {
 ///|
 impl @runtime.RuntimeHook for HtcHook with fn after_commit(_self, _id, _evs) {
   ()
+}
+
+///|
+impl @runtime.RuntimeHook for HtcHook with fn keeps_tasks_of(self, target) {
+  (self.given)("runtime keeps", target)
+  self.keeper
 }
 
 ///|
@@ -129,6 +137,7 @@ fn htc_changing(place : String, columns : Array[String]) -> HtcHook {
         own.append(columns)
       }
     },
+    keeper: false,
   }
 }
 
@@ -437,9 +446,11 @@ async fn htc_two_hooks(
       see("first", method_, target)
       (changing.given)(method_, target)
     },
+    keeper: true,
   }
   let second : HtcHook = {
     given: (method_, target) => see("second", method_, target),
+    keeper: false,
   }
   for hook in [first, second] {
     ctrl.register_hook(hook)
@@ -461,9 +472,9 @@ async test "what a hook does to the target it was given is not seen by another h
   let cells : Array[(String, String, String)] = []
   for
     given in [
-      ("plan", ["runtime scheduled", "keeps", "scheduled"]),
-      ("schedule", ["runtime scheduled", "keeps", "scheduled"]),
-      ("patch", ["keeps", "output"]),
+      ("plan", ["runtime keeps", "keeps", "runtime scheduled", "scheduled"]),
+      ("schedule", ["runtime keeps", "keeps", "runtime scheduled", "scheduled"]),
+      ("patch", ["runtime keeps", "keeps", "output"]),
     ] {
     let (way, methods) = given
     let expected : Array[String] = []

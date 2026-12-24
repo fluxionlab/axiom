@@ -494,6 +494,9 @@ impl @driver.TransactionConn for FaultInjectingTxConn with fn query(
   sql,
   params,
 ) {
+  if sql == foreign_keys_sql {
+    return self.inner.query(sql, params)
+  }
   self.state.maybe_fault_before("tx.query", sql)
   let rows = self.inner.query(sql, params)
   self.state.maybe_fault_after("tx.query", sql)
@@ -506,9 +509,16 @@ impl @driver.TransactionConn for FaultInjectingTxConn with fn execute(
   sql,
   params,
 ) {
-  self.state.maybe_fault_before("tx.execute", sql)
+  // `@driver.with_connection_held` begins and ends its transactions by statements: they are
+  // treated as the calls of the driver are.
+  if sql is ("BEGIN" | "BEGIN IMMEDIATE" | "ROLLBACK") ||
+    sql == foreign_keys_on_sql {
+    return self.inner.execute(sql, params)
+  }
+  let op = if sql == "COMMIT" { "commit" } else { "tx.execute" }
+  self.state.maybe_fault_before(op, sql)
   let res = self.inner.execute(sql, params)
-  self.state.maybe_fault_after("tx.execute", sql)
+  self.state.maybe_fault_after(op, sql)
   res
 }
 
@@ -569,8 +579,7 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn execute(
   sql,
   params,
 ) {
-  if sql.contains(migration_lock_table_name) ||
-    sql == "PRAGMA foreign_keys = ON" {
+  if sql.contains(migration_lock_table_name) {
     return self.inner.execute(sql, params)
   }
   self.state.maybe_fault_before("execute", sql)
