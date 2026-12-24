@@ -892,7 +892,7 @@ fn validate_approved_diff_pure(
           raise MigrationError::InvalidApprovedDiff(
             message="Computation takeover strategy 'takeover-preserve-existing' is not for " +
               data_context +
-              " without the state of the projection: which sources each of its rows is from is kept there and nowhere else. Keep the state under its id, if there is any",
+              " without the state of the projection: which sources each of its rows is from is kept there and nowhere else. Decide to keep the state under its id; where there is none, the rows cannot stay",
           )
         }
         if takeover_target_type_for_comp(comp) != target_type {

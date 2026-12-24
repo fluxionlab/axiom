@@ -130,16 +130,22 @@ pub fn ERStorage::physical_names(
   for name, entity in self.table_map.entities {
     let owner = "entity '\{name}'"
     require_distinct_parts(owner, entity.columns, entity.managed_constraints)
-    let made = [
-      self.compile_create_table_sql(entity, Map([]), []),
-      ..self.compile_entity_indexes_sql(
-        entity,
-        ignore_unsupported_index_methods=true,
-      ),
-    ] catch {
-      _ => []
+    let table = Some(self.compile_create_table_sql(entity, Map([]), [])) catch {
+      Unsupported(_) => None
+      err => raise err
     }
-    for sql in made {
+    match table {
+      Some(sql) => names.claim_statement(sql, owner)
+      None => names.claim(entity.table_name, owner)
+    }
+    let indexes = self.compile_entity_indexes_sql(
+      entity,
+      ignore_unsupported_index_methods=true,
+    ) catch {
+      Unsupported(_) => []
+      err => raise err
+    }
+    for sql in indexes {
       names.claim_statement(sql, owner)
     }
   }
@@ -154,7 +160,11 @@ pub fn ERStorage::physical_names(
       relation,
       ignore_unsupported_index_methods=true,
     ) catch {
-      _ => []
+      Unsupported(_) => []
+      err => raise err
+    }
+    if made.is_empty() && relation.layout is JoinTable(table_name~, ..) {
+      names.claim(table_name, owner)
     }
     for sql in made {
       names.claim_statement(sql, owner)

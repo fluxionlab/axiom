@@ -21,7 +21,9 @@ fn require_distinct_physical_names(
         ignore_unsupported_index_methods=true,
       ) catch {
         // Refused by what makes it.
-        _ => []
+        MigrationError::Storage(Unsupported(_))
+        | MigrationError::DialectCapability(..) => []
+        err => raise err
       }
       if made is [_, by_source, by_target, ..] {
         for sql in [by_source, by_target] {

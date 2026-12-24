@@ -119,6 +119,29 @@ async test "two things of a schema with one name in the database are refused bef
       ["'\{index}'", "entity 'Foo'", "entity '\{index}'"],
     ),
     (
+      // A number SQLite does not have: that table cannot be made there, and
+      // still the names are looked at first.
+      "a unique index of a table with a number the database may not have",
+      [
+        @core.Entity::new(
+          "Foo",
+          properties=[
+            @core.Property::string("label", nullable=true),
+            @core.Property::decimal(
+              "wide",
+              precision=20,
+              scale=2,
+              nullable=true,
+            ),
+          ],
+          constraints=[unique],
+        ),
+        oon_entity(index),
+      ],
+      [],
+      ["'\{index}'", "entity 'Foo'", "entity '\{index}'"],
+    ),
+    (
       "a table and a primary key",
       [oon_entity("Foo"), oon_entity("Foo_pkey")],
       [],
