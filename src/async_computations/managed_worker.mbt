@@ -449,7 +449,15 @@ pub async fn ManagedWorker::poll_outbox_once(
         }
       } catch {
         err => {
-          let msg = @text.without_half_pairs(err.to_string())
+          // `to_string` tells only the name of an error of the framework. Those of
+          // the driver have their text told as well, which repeats no value; one
+          // of a declared patch may, and is still told by its name.
+          let msg = @text.without_half_pairs(
+            match err {
+              AsyncError::Driver(_) as refused => async_error_message(refused)
+              _ => err.to_string()
+            },
+          )
           outbox_errors.push(msg)
           let _ = outbox_eng.fail_outbox(
             driver,

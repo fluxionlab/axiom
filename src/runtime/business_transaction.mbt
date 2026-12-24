@@ -546,7 +546,7 @@ pub async fn BusinessTransactionScope::dispatch(
             err => raise RuntimeError::Driver(err)
           }
           if plan.emit_telemetry && self.controller.telemetry_sink is Some(_) {
-            let payload_json = self.controller.telemetry_payload_json(
+            let payload_json = self.controller.interaction_telemetry_payload_json(
               interaction,
               plan_opt,
               ctx.payload,
@@ -705,7 +705,7 @@ pub async fn BusinessTransactionScope::dispatch(
         let payload_json = match final_payload_json {
           Some(s) => s
           None =>
-            self.controller.telemetry_payload_json(
+            self.controller.interaction_telemetry_payload_json(
               interaction,
               plan_opt,
               ctx.payload,

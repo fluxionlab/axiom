@@ -2,9 +2,8 @@
 /// Structured telemetry event delivered to `TelemetrySink` when an interaction or
 /// event source compiles with `plan.emit_telemetry == true`
 /// (`EventPersistence::TelemetryStream`).
-/// All `@secret` payload items are redacted prior to emission. A payload that cannot be
-/// written as it would be stored is left out: `payload_json` is then
-/// `{"__axiom_payload_omitted__":true}`.
+/// All `@secret` payload items are redacted prior to emission. An item that cannot be
+/// written as it would be stored is `{"__axiom_payload_omitted__":true}` in `payload_json`.
 #derive(Eq, Debug)
 pub(all) struct TelemetryEvent {
   interaction_name : String

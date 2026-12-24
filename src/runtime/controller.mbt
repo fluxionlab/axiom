@@ -3041,52 +3041,177 @@ fn refuse_item_with_half_pair(
 }
 
 ///|
-/// The `payload_json` of a telemetry event whose payload could not be told as it
-/// would be stored. Nothing of the payload is in it: what failed may be the very
-/// step that keeps a secret or a large text out.
-const OMITTED_PAYLOAD_JSON : String = "{\"__axiom_payload_omitted__\":true}"
+/// Stands in telemetry for an item of a payload that cannot be told as it would
+/// be stored. Why is not looked into: what failed may be the very step that
+/// keeps a large text out.
+fn omitted_payload_item() -> Json {
+  Json::object(Map([("__axiom_payload_omitted__", Json::boolean(true))]))
+}
 
 ///|
 /// The payload for telemetry, which is told of what has happened and so cannot
-/// refuse it.
+/// refuse it. It leaves out the same `withheld` items as what is stored, and
+/// keeps the same large ones elsewhere.
 async fn Controller::telemetry_payload_json(
+  self : Controller,
+  name : String,
+  payload : Map[String, @driver.SqlValue],
+  withheld~ : Map[String, Bool],
+  blob_thresholds~ : Map[String, Int32],
+) -> String noraise {
+  let obj : Map[String, Json] = Map([])
+  for item, value in payload {
+    if withheld.contains(item) {
+      continue
+    }
+    let json = self.payload_item_json(
+      name,
+      item,
+      value,
+      blob_thresholds.get(item),
+    ) catch {
+      _ => omitted_payload_item()
+    }
+    // In the descriptor of a blob the half may have been escaped.
+    let told = if @text.json_has_half_pair(json) {
+      omitted_payload_item()
+    } else {
+      json
+    }
+    obj.set(@text.without_half_pairs(item), told)
+  }
+  @text.json_text(Json::object(obj))
+}
+
+///|
+/// `Controller::telemetry_payload_json` for an interaction.
+async fn Controller::interaction_telemetry_payload_json(
   self : Controller,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
   payload : Map[String, @driver.SqlValue],
 ) -> String noraise {
-  let json = self.serialize_interaction_payload_json(
-    interaction, plan_opt, payload,
-  ) catch {
-    _ => return OMITTED_PAYLOAD_JSON
-  }
-  // From the descriptor of a blob, where the half was escaped.
-  if @text.has_half_pair(json) {
-    OMITTED_PAYLOAD_JSON
-  } else {
-    json
-  }
+  self.telemetry_payload_json(
+    interaction.name,
+    payload,
+    withheld=self.withheld_payload_items(interaction, plan_opt),
+    blob_thresholds=payload_blob_thresholds(interaction),
+  )
 }
 
 ///|
-/// `Controller::telemetry_payload_json` for an event source.
-fn Controller::event_source_telemetry_payload_json(
+/// `Controller::telemetry_payload_json` for an event source, which declares no
+/// item to be kept elsewhere.
+async fn Controller::event_source_telemetry_payload_json(
   self : Controller,
   es : @core.EventSource,
   payload : Map[String, @driver.SqlValue],
-) -> String {
-  serialize_payload_json(
+) -> String noraise {
+  let withheld : Map[String, Bool] = Map([])
+  for item in self.collect_event_source_secret_columns(es) {
+    withheld.set(item, true)
+  }
+  self.telemetry_payload_json(
     es.name,
     payload,
-    self.collect_event_source_secret_columns(es),
-  ) catch {
-    _ => OMITTED_PAYLOAD_JSON
+    withheld~,
+    blob_thresholds=Map([]),
+  )
+}
+
+///|
+/// The payload items of `interaction` that are neither stored nor told: those
+/// declared secret, and those that have the name of a secret column and are not
+/// declared public.
+fn Controller::withheld_payload_items(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+) -> Map[String, Bool] {
+  let withheld : Map[String, Bool] = Map([])
+  let explicit_public : Map[String, Bool] = Map([])
+  if interaction.payload is Some(spec) {
+    for item in spec.items {
+      match item.sensitivity {
+        @core.FieldSensitivity::Secret
+        | @core.FieldSensitivity::SecretPii(..) => withheld.set(item.name, true)
+        @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
+        @core.FieldSensitivity::Pii(..) => ()
+      }
+    }
   }
+  for rp in self.schema.plan().record_plans {
+    for col in rp.redacted_secret_columns {
+      if !explicit_public.contains(col) {
+        withheld.set(col, true)
+      }
+    }
+  }
+  if plan_opt is Some(plan) {
+    for item in plan.redacted_payload_items {
+      withheld.set(item, true)
+    }
+  }
+  withheld
+}
+
+///|
+/// For each payload item declared `ExternalBlobRef`, how many bytes it may have
+/// and still be kept with the others.
+fn payload_blob_thresholds(
+  interaction : @core.Interaction,
+) -> Map[String, Int32] {
+  let thresholds : Map[String, Int32] = Map([])
+  if interaction.payload is Some(spec) {
+    for item in spec.items {
+      if item.storage_mode
+        is @core.StorageMode::ExternalBlobRef(max_inline_bytes~) {
+        thresholds.set(item.name, max_inline_bytes)
+      }
+    }
+  }
+  thresholds
+}
+
+///|
+/// The JSON of one payload item. One that has a threshold and is beyond it goes
+/// to the blob store, and its descriptor stands in its place.
+async fn Controller::payload_item_json(
+  self : Controller,
+  interaction_name : String,
+  item : String,
+  value : @driver.SqlValue,
+  max_inline_bytes : Int32?,
+) -> Json raise RuntimeError {
+  refuse_item_with_half_pair(interaction_name, item, value)
+  guard max_inline_bytes is Some(max_inline_bytes) else {
+    return sql_value_to_json(value)
+  }
+  let json = match value {
+    @driver.SqlValue::Null => return Json::null()
+    @driver.SqlValue::Text(s) =>
+      match @storage.ExternalBlobDescriptor::parse(s) {
+        Some(desc) => return desc.to_json()
+        None => sql_value_to_json(value)
+      }
+    _ => sql_value_to_json(value)
+  }
+  let raw = match value {
+    @driver.SqlValue::Text(s) => @storage.utf8_encode_string(s)
+    @driver.SqlValue::Bytes(b) => b
+    _ => @storage.utf8_encode_string(@text.json_text(json))
+  }
+  if raw.length() <= max_inline_bytes {
+    return json
+  }
+  let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
+  let desc = store.put(raw) catch { err => raise RuntimeError::Storage(err) }
+  desc.to_json()
 }
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 JSON while:
-/// 1. Stripping all Pass 4 `@secret` payload items (`redacted_payload_items`), and
+/// 1. Stripping all Pass 4 `@secret` payload items (`withheld_payload_items`), and
 /// 2. Automatically offloading Pass 4 `@storageMode(ExternalBlobRef)` payload items
 ///    whose UTF-8 or raw byte length exceeds `max_inline_bytes` into `ExternalBlobStore`,
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
@@ -3096,107 +3221,18 @@ async fn Controller::serialize_interaction_payload_json(
   plan_opt : @core.InteractionExecutionPlan?,
   payload : Map[String, @driver.SqlValue],
 ) -> String raise RuntimeError {
-  let secret_set : Map[String, Bool] = Map([])
-  let explicit_public : Map[String, Bool] = Map([])
-  let blob_thresholds : Map[String, Int32] = Map([])
-  match interaction.payload {
-    Some(spec) =>
-      for item in spec.items {
-        match item.sensitivity {
-          @core.FieldSensitivity::Secret
-          | @core.FieldSensitivity::SecretPii(..) =>
-            secret_set.set(item.name, true)
-          @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
-          @core.FieldSensitivity::Pii(..) => ()
-        }
-        match item.storage_mode {
-          @core.StorageMode::ExternalBlobRef(max_inline_bytes~) =>
-            blob_thresholds.set(item.name, max_inline_bytes)
-          @core.StorageMode::Inline => ()
-        }
-      }
-    None => ()
-  }
-  for rp in self.schema.plan().record_plans {
-    for col in rp.redacted_secret_columns {
-      if !explicit_public.contains(col) {
-        secret_set.set(col, true)
-      }
-    }
-  }
-  match plan_opt {
-    Some(p) =>
-      for r in p.redacted_payload_items {
-        secret_set.set(r, true)
-      }
-    None => ()
-  }
-  let has_blob_items = match plan_opt {
-    Some(p) =>
-      p.external_blob_payload_items.length() > 0 || blob_thresholds.length() > 0
-    None => blob_thresholds.length() > 0
-  }
-  if !has_blob_items {
-    let redacted : Array[String] = []
-    secret_set.each(fn(k, _v) { redacted.push(k) })
-    return serialize_payload_json(interaction.name, payload, redacted)
-  }
+  let withheld = self.withheld_payload_items(interaction, plan_opt)
+  let thresholds = payload_blob_thresholds(interaction)
   let obj : Map[String, Json] = Map([])
-  let entries : Array[(String, @driver.SqlValue)] = []
-  payload.each(fn(k, v) { entries.push((k, v)) })
-  for entry in entries {
-    let (k, v) = entry
-    if secret_set.contains(k) {
-      continue
-    }
-    refuse_item_with_half_pair(interaction.name, k, v)
-    match blob_thresholds.get(k) {
-      None => obj.set(k, sql_value_to_json(v))
-      Some(max_inline_bytes) =>
-        match v {
-          @driver.SqlValue::Null => obj.set(k, Json::null())
-          @driver.SqlValue::Text(s) =>
-            match @storage.ExternalBlobDescriptor::parse(s) {
-              Some(desc) => obj.set(k, desc.to_json())
-              None => {
-                let raw = @storage.utf8_encode_string(s)
-                if raw.length() > max_inline_bytes {
-                  let store = self.storage.ensure_blob_store(
-                    @kernel.Cap::mint(),
-                  )
-                  let desc = store.put(raw) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                  obj.set(k, desc.to_json())
-                } else {
-                  obj.set(k, sql_value_to_json(v))
-                }
-              }
-            }
-          @driver.SqlValue::Bytes(b) =>
-            if b.length() > max_inline_bytes {
-              let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
-              let desc = store.put(b) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              obj.set(k, desc.to_json())
-            } else {
-              obj.set(k, sql_value_to_json(v))
-            }
-          _ => {
-            let jv = sql_value_to_json(v)
-            let raw = @storage.utf8_encode_string(@text.json_text(jv))
-            if raw.length() > max_inline_bytes {
-              let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
-              let desc = store.put(raw) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              obj.set(k, desc.to_json())
-            } else {
-              obj.set(k, jv)
-            }
-          }
-        }
+  for item, value in payload {
+    if !withheld.contains(item) {
+      let json = self.payload_item_json(
+        interaction.name,
+        item,
+        value,
+        thresholds.get(item),
+      )
+      obj.set(item, json)
     }
   }
   @text.json_text(Json::object(obj))
@@ -4223,7 +4259,7 @@ async fn Controller::dispatch_with_post_commit_depth(
           secret_values,
         )
         if emit_telemetry && self.telemetry_sink is Some(_) {
-          let payload_json = self.telemetry_payload_json(
+          let payload_json = self.interaction_telemetry_payload_json(
             interaction,
             plan_opt,
             ctx.payload,
@@ -4327,7 +4363,12 @@ async fn Controller::dispatch_with_post_commit_depth(
     if emit_telemetry && self.telemetry_sink is Some(_) {
       let payload_json = match persisted_payload_json {
         Some(s) => s
-        None => self.telemetry_payload_json(interaction, plan_opt, ctx.payload)
+        None =>
+          self.interaction_telemetry_payload_json(
+            interaction,
+            plan_opt,
+            ctx.payload,
+          )
       }
       self.emit_telemetry_best_effort({
         interaction_name,

@@ -72,6 +72,7 @@ fn hsj_schema() -> @core.Schema raise Error {
       "hsj",
       entities=[
         @core.Entity::new("Job", properties=[
+          @core.Property::string("name", nullable=true),
           @core.Property::string("status", nullable=true),
           @core.Property::string("pin", nullable=true, sensitivity=Secret),
           @core.Property::json("doc", nullable=true),
@@ -253,7 +254,7 @@ async test "json: a column with half a surrogate pair anywhere is refused" {
   hsj_on_both("hsj_column", async fn(on, rt, _db) {
     let runs : Array[async () -> Unit raise Error] = []
     for text in hsj_broken() {
-      for property in ["status", "doc"] {
+      for property in ["name", "doc"] {
         runs.push(async fn() {
           rt.controller.register_action("Act", async fn(w, _ctx) {
             let patch = Map([(property, rcl_text(text))])
@@ -353,7 +354,11 @@ async test "json: a handler that answers with half a surrogate pair fails, and i
       assert_true(report.outbox_errors.iter().all(hsp_is_whole))
       let entry = entries.list_entries(db)[0]
       assert_eq((on, asked, entry.attempts), (on, round, round))
-      assert_true(entry.last_error.unwrap().contains("half a surrogate pair"))
+      let reason = entry.last_error.unwrap()
+      assert_eq(
+        (on, reason, reason.contains("half a surrogate pair")),
+        (on, reason, true),
+      )
       assert_eq(
         (on, round, entry.status is DeadLetter),
         (on, round, round > retries),
@@ -410,59 +415,59 @@ async fn hsj_telemetry(
 }
 
 ///|
-/// Telemetry is told of what has happened, so it refuses nothing; and what it
-/// cannot tell as it would be stored it leaves out. It used to tell it with the
-/// secret and the large text in it.
-async test "json: telemetry tells no secret and no large text of a payload it cannot write" {
-  let of = fn(body : String) {
-    Map([
-      ("pin", rcl_text("the-pin")),
-      ("note", rcl_text("a note")),
-      ("body", rcl_text(body)),
-    ])
+/// Telemetry is told of what has happened, so it refuses nothing; an item that
+/// it cannot tell as it would be stored it leaves out, and only that. It used to
+/// tell the whole payload another way, with the secret and the large text in it.
+async test "json: telemetry leaves out what it cannot write, and tells no secret with the rest" {
+  let large = "a text of more than eight bytes "
+  let kept = () => {
+    let store : &@storage.ExternalBlobStore = @storage.InMemoryBlobStore::new()
+    store
   }
-  let body = "a text of more than eight bytes "
-  let names = ["Read", "Read", "Act", "Act", "told"]
-  let whole = hsj_telemetry(@storage.InMemoryBlobStore::new(), of(body))
-  assert_eq(whole.map(told => told.0), names)
-  for told in whole {
-    let (name, json) = told
-    assert_true(json.contains("a note"))
-    assert_false(json.contains("the-pin"))
-    // An event source declares no item, and so none that is kept elsewhere.
-    assert_eq((name, json.contains(body)), (name, name == "told"))
-  }
-  let omitted = [
-    (
-      "half",
-      hsj_telemetry(
-        @storage.InMemoryBlobStore::new(),
-        of(body + hsj_units([0xD83D])),
-      ),
-    ),
+  let omitted : Json = { "__axiom_payload_omitted__": true }
+  // The event source declares no item, and so none that is kept elsewhere.
+  let cases : Array[(String, &@storage.ExternalBlobStore, String, Json?, Json)] = [
+    ("whole", kept(), large, None, Json::string(large)),
+    ("half", kept(), large + hsj_units([0xD83D]), Some(omitted), omitted),
+    ("no store", HsjNoBlobs::{ }, large, Some(omitted), Json::string(large)),
     (
       "half, escaped",
-      hsj_telemetry(
-        @storage.InMemoryBlobStore::new(),
-        of("line\n" + hsj_units([0xDE00])),
-      ),
-    ),
-    (
-      "no store",
-      hsj_telemetry(HsjNoBlobs::{ }, of(body)).filter(told => told.0 != "told"),
+      kept(),
+      "line\n" + hsj_units([0xDE00]),
+      Some(omitted),
+      omitted,
     ),
   ]
-  for case in omitted {
-    let (why, told) = case
-    assert_eq(
-      (why, told.map(t => t.0)),
-      (why, names[:told.length()].to_owned()),
+  for case in cases {
+    let (why, store, body, by_interaction, by_event_source) = case
+    let events = hsj_telemetry(
+      store,
+      Map([
+        ("pin", rcl_text("the-pin")),
+        ("note", rcl_text("a note")),
+        ("body", rcl_text(body)),
+      ]),
     )
-    for event in told {
-      assert_eq(
-        (why, event),
-        (why, (event.0, "{\"__axiom_payload_omitted__\":true}")),
-      )
+    assert_eq(
+      (why, events.map(event => event.0)),
+      (why, ["Read", "Read", "Act", "Act", "told"]),
+    )
+    for event in events {
+      let (name, json) = event
+      guard @json.parse(json) is Object(payload) else {
+        fail("\{why}, \{name}: not an object")
+      }
+      let keys = payload.keys().collect()
+      assert_eq((why, name, keys), (why, name, ["note", "body"]))
+      assert_eq(payload.get("note"), Some(Json::string("a note")))
+      let told = payload.get("body")
+      if name == "told" {
+        assert_eq((why, told), (why, Some(by_event_source)))
+      } else if by_interaction is Some(_) {
+        assert_eq((why, name, told), (why, name, by_interaction))
+      } else {
+        assert_true(told is Some(Object({ "__axiom_blob_ref__": True, .. })))
+      }
     }
   }
 }
