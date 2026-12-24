@@ -34,6 +34,7 @@ fix-commit: fe714f41
   | 处理函数回答 `Started`，而条目确认不成 | 已知，登记为 OOS-128，会再调用一次：记下的 `Started` 分不出是处理函数的回答，还是它做到一半自己报的；后者中断了要再调用才能做完。升级说明要求把 `record_id` 与 `attempt_fence` 作为幂等键交给对方 |
 
 - 现在的做法：`external_process_attempt_in_tx` 是唯一判断一次尝试是否了结的地方，结算与工人都问它。结算记录认不出写法的报错，不再当成没有结算。
+- 报告里的文字，在 `4733fff4` 补正：了结之后确认不成的，以前写成「它的处理函数已经办完」，而处理函数可能一次也没有调用过；结算记录认不得的，以前不说是哪一行，这个过程的超时计时器也只是停着。现在前者分开写，后者写出 `_RealDictionary_` 的键。回归测试 `told of a process: *` 两条；`bash scripts/escape-proof.sh --target native|js src 89979e99 'told of a process: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，修复之后 native 与 js 都通过。
 - red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 1a4a06f2 'settled process: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条全部失败；修复之后两种库、native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
