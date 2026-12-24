@@ -177,8 +177,10 @@ pub async fn ERStorage::atomic_increment_in_tx(
 
 ///|
 /// Adds `delta` to the dictionary entry `key`, which starts at zero, and gives
-/// the sum. Where `events` is given, it gets the event of the change: what the
-/// entry was before is read under the lock the sum is written under.
+/// the sum: an integer while both are, else a float. An entry that holds
+/// anything but an integer, a float or a null is refused and stays as it is.
+/// Where `events` is given, it gets the event of the change: what the entry was
+/// before is read under the lock the sum is written under.
 async fn ERStorage::increment_global_row(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -192,209 +194,14 @@ async fn ERStorage::increment_global_row(
       "atomic_increment global key must not be empty",
     )
   }
-  let older = self.admit_key(
-    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
-    d,
-    key,
-  )
-  let key_params = [@driver.SqlValue::Text(key)]
-  if older is Some(older_key) {
-    key_params.push(@driver.SqlValue::Text(older_key))
-  }
-  let qdict = d.quote_identifier(real_dictionary_table_name)
-  let qk = d.quote_identifier("key")
-  let qvt = d.quote_identifier("value_type")
-  let qvi = d.quote_identifier("value_int")
-  let qvf = d.quote_identifier("value_float")
-  let qvs = d.quote_identifier("value_text")
-  let qvb = d.quote_identifier("value_bytes")
-  let before = async fn(
-    seeded : @driver.ExecResult,
-  ) -> @driver.SqlValue? raise StorageError {
-    if events is None || seeded.rows_affected > 0L {
-      return None
-    }
-    self
-    .select_global_row(
-      async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
-      d,
-      key,
-      for_update=d == Postgres,
-    )
-    .map(decode_global_row)
-  }
-  let (old_value, new_value) = match delta {
-    @driver.SqlValue::Int(n) => {
-      let seed_sql = "INSERT INTO " +
-        qdict +
-        " (" +
-        qk +
-        ", " +
-        qvt +
-        ", " +
-        qvi +
-        ") SELECT " +
-        d.placeholder(1) +
-        ", 'int', 0 WHERE " +
-        (if older is Some(_) {
-          no_older_row_sql(d, d.placeholder(2))
-        } else {
-          "1 = 1"
-        }) +
-        " ON CONFLICT (" +
-        qk +
-        ") DO NOTHING"
-      let seeded = tx.execute(seed_sql, key_params) catch {
-        err => raise StorageError::Driver(err)
-      }
-      let old_value = before(seeded)
-      let delta_expr = match d {
-        @driver.Dialect::Postgres => d.placeholder(1) + "::BIGINT"
-        @driver.Dialect::Sqlite => d.placeholder(1)
-      }
-      let upd_sql = "UPDATE " +
-        qdict +
-        " SET " +
-        qvt +
-        " = 'int', " +
-        qvi +
-        " = COALESCE(" +
-        qvi +
-        ", 0) + " +
-        delta_expr +
-        ", " +
-        qvf +
-        " = NULL, " +
-        qvs +
-        " = NULL, " +
-        qvb +
-        " = NULL WHERE " +
-        qk +
-        " = " +
-        d.placeholder(2) +
-        (if older is Some(_) {
-          " AND " + no_older_row_sql(d, d.placeholder(3))
-        } else {
-          ""
-        }) +
-        " RETURNING " +
-        qvi +
-        " AS " +
-        d.quote_identifier("value")
-      let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {
-        err => raise StorageError::Driver(err)
-      }
-      if rows.length() == 0 {
-        // Refuses when it was the older format that kept the row out.
-        let _ = self.get_global_value_in_tx(tx, key)
-        raise StorageError::InvalidRecord(
-          "atomic_increment failed to update global key '" + key + "'",
-        )
-      }
-      let sum = match rows[0].get_at(0) {
-        Some(@driver.SqlValue::Int(v)) => @driver.SqlValue::Int(v)
-        _ =>
-          raise StorageError::InvalidRecord(
-            "atomic_increment returned non-integer value for global key '" +
-            key +
-            "'",
-          )
-      }
-      (old_value, sum)
-    }
-    @driver.SqlValue::Float(f) => {
+  match delta {
+    Int(_) => ()
+    Float(f) =>
       if f.is_nan() || f.is_inf() {
         raise StorageError::InvalidRecord(
           "atomic_increment float delta must be finite",
         )
       }
-      let seed_sql = "INSERT INTO " +
-        qdict +
-        " (" +
-        qk +
-        ", " +
-        qvt +
-        ", " +
-        qvf +
-        ") SELECT " +
-        d.placeholder(1) +
-        ", 'float', 0.0 WHERE " +
-        (if older is Some(_) {
-          no_older_row_sql(d, d.placeholder(2))
-        } else {
-          "1 = 1"
-        }) +
-        " ON CONFLICT (" +
-        qk +
-        ") DO NOTHING"
-      let seeded = tx.execute(seed_sql, key_params) catch {
-        err => raise StorageError::Driver(err)
-      }
-      let old_value = before(seeded)
-      let (coalesce_expr, delta_expr) = match d {
-        @driver.Dialect::Postgres =>
-          (
-            "COALESCE(" +
-            qvf +
-            ", CAST(" +
-            qvi +
-            " AS DOUBLE PRECISION), 0.0::DOUBLE PRECISION)",
-            d.placeholder(1) + "::DOUBLE PRECISION",
-          )
-        @driver.Dialect::Sqlite =>
-          ("COALESCE(" + qvf + ", " + qvi + ", 0.0)", d.placeholder(1))
-      }
-      let upd_sql = "UPDATE " +
-        qdict +
-        " SET " +
-        qvt +
-        " = 'float', " +
-        qvi +
-        " = NULL, " +
-        qvf +
-        " = " +
-        coalesce_expr +
-        " + " +
-        delta_expr +
-        ", " +
-        qvs +
-        " = NULL, " +
-        qvb +
-        " = NULL WHERE " +
-        qk +
-        " = " +
-        d.placeholder(2) +
-        (if older is Some(_) {
-          " AND " + no_older_row_sql(d, d.placeholder(3))
-        } else {
-          ""
-        }) +
-        " RETURNING " +
-        qvf +
-        " AS " +
-        d.quote_identifier("value")
-      let rows = tx.query(upd_sql, [@driver.SqlValue::Float(f), ..key_params]) catch {
-        err => raise StorageError::Driver(err)
-      }
-      if rows.length() == 0 {
-        // Refuses when it was the older format that kept the row out.
-        let _ = self.get_global_value_in_tx(tx, key)
-        raise StorageError::InvalidRecord(
-          "atomic_increment failed to update global key '" + key + "'",
-        )
-      }
-      let sum = match rows[0].get_at(0) {
-        Some(@driver.SqlValue::Float(v)) => @driver.SqlValue::Float(v)
-        Some(@driver.SqlValue::Int(v)) => @driver.SqlValue::Float(v.to_double())
-        _ =>
-          raise StorageError::InvalidRecord(
-            "atomic_increment returned non-float value for global key '" +
-            key +
-            "'",
-          )
-      }
-      (old_value, sum)
-    }
     _ =>
       raise StorageError::InvalidRecord(
         "atomic_increment requires Int or Float delta for global key '" +
@@ -402,11 +209,118 @@ async fn ERStorage::increment_global_row(
         "'",
       )
   }
+  let query = async fn(sql, params) raise @driver.DriverError {
+    tx.query(sql, params)
+  }
+  let older = self.admit_key(query, d, key)
+  let key_params = [@driver.SqlValue::Text(key)]
+  if older is Some(older_key) {
+    key_params.push(@driver.SqlValue::Text(older_key))
+  }
+  let seeded = tx.execute(
+    build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),
+    key_params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  let old_value : @driver.SqlValue? = if events is None ||
+    seeded.rows_affected > 0L {
+    None
+  } else {
+    self
+    .select_global_row(query, d, key, for_update=d == Postgres)
+    .map(decode_global_row)
+  }
+  let params : Array[@driver.SqlValue] = []
+  let sql = build_increment_global_sql(d, delta, key_params, params)
+  let rows = tx.query(sql, params) catch {
+    err => raise StorageError::Driver(err)
+  }
+  guard rows is [row, ..] else {
+    // Refuses when it was the older format that kept the row out.
+    let held = self.get_global_value_in_tx(tx, key)
+    raise StorageError::InvalidRecord(
+      match held {
+        None | Some(Null | Int(_) | Float(_)) =>
+          "atomic_increment failed to update global key '" + key + "'"
+        Some(_) =>
+          "atomic_increment cannot add to global key '" +
+          key +
+          "': it holds neither an integer nor a float"
+      },
+    )
+  }
+  let new_value = decode_global_row(row)
+  guard new_value is (Int(_) | Float(_)) else {
+    raise StorageError::InvalidRecord(
+      "atomic_increment gave no number for global key '" + key + "'",
+    )
+  }
   if events is Some(events) &&
     global_change_event(key, old_value, new_value) is Some(event) {
     events.push(event)
   }
   new_value
+}
+
+///|
+/// Adds `delta` to the row of a key, and gives the row after it. No row when
+/// there is none that holds an integer, a float or a null. A parameter is used
+/// once, as SQLite numbers them by place; `params` gets them.
+fn build_increment_global_sql(
+  d : @driver.Dialect,
+  delta : @driver.SqlValue,
+  key_params : Array[@driver.SqlValue],
+  params : Array[@driver.SqlValue],
+) -> String {
+  let ty = d.quote_identifier("value_type")
+  let int = d.quote_identifier("value_int")
+  let float = d.quote_identifier("value_float")
+  let param = fn(value : @driver.SqlValue, pg_type : String) {
+    params.push(value)
+    d.placeholder(params.length()) +
+    (if d is Postgres { "::" + pg_type } else { "" })
+  }
+  let is_float = "CASE " + ty + " WHEN 'float' THEN "
+  let assignments = if delta is Int(_) {
+    [
+      ty + " = " + is_float + "'float' ELSE 'int' END",
+      int +
+      (" = " + is_float + "NULL ELSE COALESCE(" + int + ", 0) + ") +
+      param(delta, "BIGINT") +
+      " END",
+      float +
+      (" = " + is_float + "COALESCE(" + float + ", 0.0) + ") +
+      param(delta, "BIGINT") +
+      " END",
+    ]
+  } else {
+    [
+      ty + " = 'float'",
+      int + " = NULL",
+      float +
+      (" = COALESCE(" + float + ", " + int + ", 0.0) + ") +
+      param(delta, "DOUBLE PRECISION"),
+    ]
+  }
+  let keys = key_params.map(key => param(key, "TEXT"))
+  "UPDATE " +
+  d.quote_identifier(real_dictionary_table_name) +
+  " SET " +
+  assignments.join(", ") +
+  " WHERE " +
+  d.quote_identifier("key") +
+  " = " +
+  keys[0] +
+  " AND " +
+  ty +
+  " IN ('int', 'float', 'null')" +
+  (match keys.get(1) {
+    Some(older) => " AND " + no_older_row_sql(d, older)
+    None => ""
+  }) +
+  " RETURNING " +
+  [ty, int, float].join(", ")
 }
 
 ///|

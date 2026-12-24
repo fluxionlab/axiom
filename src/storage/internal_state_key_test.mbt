@@ -281,6 +281,7 @@ async fn isk_put_raw(
 
 ///|
 /// Every way to read or write the dictionary by key, by name.
+/// Text comes after the increments, which add to numbers only.
 let isk_accesses : Array[
   (
     String,
@@ -301,12 +302,6 @@ let isk_accesses : Array[
     "write in a transaction",
     async fn(s, tx, key) {
       s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Int(1L))
-    },
-  ),
-  (
-    "write text in a transaction",
-    async fn(s, tx, key) {
-      s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Text("x"))
     },
   ),
   (
@@ -331,6 +326,12 @@ let isk_accesses : Array[
         Float(1.5),
         [],
       )
+    },
+  ),
+  (
+    "write text in a transaction",
+    async fn(s, tx, key) {
+      s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Text("x"))
     },
   ),
   (
