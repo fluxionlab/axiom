@@ -301,21 +301,27 @@ fn undeclared_parts(
   }
   let declared = columns.map(c => ascii_to_lower(c.column_name))
   let kept : Array[SqlitePart] = []
+  let changed_by_hand : Array[String] = []
   for column in definition.columns {
     guard column.name is Some(name) && declared.contains(ascii_to_lower(name)) else {
       kept.push(column)
       continue
     }
-    for token in column.tokens[1:] {
-      if token.is_keyword([
+    if column.tokens[1:]
+      .iter()
+      .any(token => {
+        token.is_keyword([
           "CHECK", "COLLATE", "DEFAULT", "UNIQUE", "GENERATED", "AS", "ON",
-        ]) {
-        raise refuse_sqlite_rebuild(
-          live.name,
-          "the definition of its declared column '\{name}' was changed by hand: \{column.text}. Take out what the schema does not declare first",
-        )
-      }
+        ])
+      }) {
+      changed_by_hand.push(column.text)
     }
+  }
+  if !changed_by_hand.is_empty() {
+    raise refuse_sqlite_rebuild(
+      live.name,
+      "the definitions of these declared columns were changed by hand: \{changed_by_hand.join("; ")}. Take out what the schema does not declare first",
+    )
   }
   // The rows of a join table are unique by their ends, which the framework
   // writes without a name.
@@ -392,20 +398,15 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
     if rescaled.is_empty() {
       continue
     }
-    let refuse = fn(what : String) -> MigrationError {
-      refuse_sqlite_rebuild(
-        table,
-        "\{what}, which the schema does not declare, uses a column whose stored numbers change (\{rescaled.join(", ")}). Drop it before the migration, and make it again afterwards for the new numbers",
-      )
-    }
+    let in_the_way : Array[String] = []
     for column in parts.columns {
       if sql_mentions(column.tokens[1:], rescaled) {
-        raise refuse("the column '\{column.name.unwrap_or("")}'")
+        in_the_way.push("the column '\{column.name.unwrap_or("")}'")
       }
     }
     for constraint in parts.constraints {
       if sql_mentions(constraint.tokens, rescaled) {
-        raise refuse("the constraint \{constraint.text}")
+        in_the_way.push("the constraint \{constraint.text}")
       }
     }
     for name, index in live.indexes {
@@ -413,7 +414,7 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
         !is_managed_secondary_index_name(name) &&
         parse_index_columns_and_where(index.definition).1 is Some(condition) &&
         sql_statement_mentions(condition, rescaled) {
-        raise refuse("the condition of the index '\{name}'")
+        in_the_way.push("the condition of the index '\{name}'")
       }
     }
     for dependent in catalog.sqlite_dependents {
@@ -422,8 +423,14 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
           sql_statement_mentions(dependent.definition, [ascii_to_lower(table)])
         ) &&
         sql_statement_mentions(dependent.definition, rescaled) {
-        raise refuse("the \{dependent.kind} '\{dependent.name}'")
+        in_the_way.push("the \{dependent.kind} '\{dependent.name}'")
       }
+    }
+    if !in_the_way.is_empty() {
+      raise refuse_sqlite_rebuild(
+        table,
+        "these, which the schema does not declare, use a column whose stored numbers change (\{rescaled.join(", ")}): \{in_the_way.join("; ")}. Drop them before the migration, and make them again afterwards for the new numbers",
+      )
     }
   }
 }

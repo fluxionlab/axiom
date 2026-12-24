@@ -269,11 +269,19 @@ async test "a migration SQLite cannot do without losing something undeclared is 
     ),
     ("view", ["CREATE VIEW \"v\" AS SELECT N FROM \"Item\""], "'v'"),
     (
+      "several at once",
+      [
+        "ALTER TABLE \"Item\" ADD COLUMN \"half\" REAL AS (\"n\" / 2.0) VIRTUAL",
+        "CREATE INDEX \"big\" ON \"Item\" (\"m\") WHERE \"n\" > 10", "CREATE VIEW \"v\" AS SELECT N FROM \"Item\"",
+      ],
+      "the column 'half'; the condition of the index 'big'; the view 'v'",
+    ),
+    (
       "declared column",
       [
         "ALTER TABLE \"Item\" DROP COLUMN \"name\"", "ALTER TABLE \"Item\" ADD COLUMN \"name\" TEXT DEFAULT 'none'",
       ],
-      "'name'",
+      "\"name\" TEXT DEFAULT 'none'",
     ),
   ]
   for case in cases {
