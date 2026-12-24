@@ -48,6 +48,13 @@ fix-commit: 4b369a86
   - 现在的做法：哪些实体名是同一张表、一条关系在哪一端叫什么，只由 `Schema::entity_tables` 与 `Relation::ends` 回答，存储层的表映射与 `SchemaSecrets` 都用它们。两个名字各有一条同名的关系时，载荷里是哪一条说不准，两条的机密都去。
   - 回归测试：`src/secrets_under_every_name_of_a_table_test.mbt`，两种库。十二个名字（实体、视图、视图的视图、合并实体、以视图为输入的、嵌套的）乘声明在每个名字上的关系，再加从对端走进来的，乘三种派发与每个出口；计算的读取乘同样的格子。该去哪些不写在测试里，由存储层回答：它在这个名字下读得到的就要去，读不到的照原样留着。
   - red-first：在 `a1fe6f0e` 上只换上这个测试文件与它用到的 `src/secrets_in_a_record_of_a_payload_test.mbt`，SQLite，native 与 js 都是 3 条全部失败，都红在断言上：第一条列出每个出口多出来的机密，第二条列出没有拒绝的路径。
+  - 幂等键的摘要用的是同一份，因此只差这种机密的两份载荷以前得到 `PayloadMismatch`，短的机密能从摘要试出来。回归测试 `a secret behind a relation makes no payload another one, under no name of the table`，在 `2f0e4b8b` 加上；在 `a1fe6f0e` 上，SQLite，native 与 js 都失败，红在断言上。
+- 同一处的第四个后续，修在 `2f0e4b8b`：
+  - 症状：事件源与交互同名，交互把 `token` 声明为普通的项，另一个交互有机密项也叫 `token`。经事件源来的载荷里 `token` 照样不存、不交给回调，也不进摘要：两次通知只差 `token` 时，第二次得到 `Replayed`，没有办，也没有人知道。
+  - 根因：事件源的顶层项总是按名字去，不看同名交互的声明；实体里的机密列却照它的声明去，同一份载荷用了两种规则。
+  - 现在的做法：有同名交互的，与那个交互完全相同；没有的，仍按名字去。事件行、遥测、回调、摘要与编译时对计算读取的检查都用这一份。
+  - 回归测试：`what is no secret in a record of a payload is kept, whatever it is called` 加了没有同名交互的事件源；新加 `what is no secret in a payload makes it another one, whatever it is called`；`src/core/payload_reads_test.mbt` 两条各加一格。
+  - red-first：在 `cee0c5d4` 上只换上这三个测试文件，SQLite，native 与 js 相同：`src` 的 9 条里失败的正是上面两条，`src/core` 的 2 条里失败的是 `a computation can read in an event what is no secret`，都红在断言上。
 - 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103；关系以另一个关系作端点的，归 OOS-146。
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。

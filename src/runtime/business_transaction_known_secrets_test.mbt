@@ -872,14 +872,14 @@ async test "known secret values: no error of a business transaction carries one 
 }
 
 ///|
-async test "known secret values: a later dispatch gives back and keeps none (SQLite)" {
+async test "known secret values: a later dispatch gives back what was given (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_later_dispatch_suite(db)
   db.close()
 }
 
 ///|
-async test "known secret values: a later dispatch gives back and keeps none (PostgreSQL)" {
+async test "known secret values: a later dispatch gives back what was given (PostgreSQL)" {
   @driver.with_isolated_pg_db("bt_later_dispatch_secrets", async fn(pg) {
     run_later_dispatch_suite(pg)
   })
