@@ -35,6 +35,7 @@ fn cpl_refusal(place : String, exp : @core.BoolExp) -> String? raise {
   let processes : Array[@core.ExternalProcessSpec] = []
   let timers : Array[@core.ScheduledTriggerSpec] = []
   let indexes : Array[@core.IndexSpec] = []
+  let constraints : Array[@core.UniqueConstraint] = []
   let match_exp = Some(exp)
   let on_doc = @core.DataDepSpec::new(
     "docs",
@@ -218,6 +219,10 @@ fn cpl_refusal(place : String, exp : @core.BoolExp) -> String? raise {
       indexes.push(
         @core.IndexSpec::new("by_level", ["level"], where_clause=match_exp),
       )
+    "UniqueConstraint" =>
+      constraints.push(
+        @core.UniqueConstraint::new("one", ["level"], where_clause=match_exp),
+      )
     "MatchLock" => admission_snapshot = Some(locks)
     "MatchLock of a condition" => conditions = Some(Single(condition))
     "MatchLock of a policy" =>
@@ -234,7 +239,7 @@ fn cpl_refusal(place : String, exp : @core.BoolExp) -> String? raise {
       @core.SchemaModule::new(
         "cpl",
         entities=[
-          @core.Entity::new("Doc", properties=doc, indexes~),
+          @core.Entity::new("Doc", properties=doc, indexes~, constraints~),
           @core.Entity::new("Made", properties=[
             @core.Property::string("title", nullable=true),
           ]),
@@ -282,6 +287,8 @@ fn cpl_refusal(place : String, exp : @core.BoolExp) -> String? raise {
   } catch {
     InvalidComputation(detail~, ..)
     | InvalidIndex(detail~, ..)
+    | InvalidConstraint(detail~, ..)
+    | UnknownReference(owner_kind="UniqueConstraintWhere", ref_name=detail, ..)
     | InvalidExternalProcess(detail~, ..)
     | InvalidScheduledTrigger(detail~, ..)
     | InvalidInteraction(detail~, ..) => Some(detail)
@@ -330,18 +337,20 @@ test "a condition that cannot be asked where it is declared does not compile" {
     ("above", @core.BoolExp::hierarchy_match(parent_key="title", root_id=text)),
   ]
   let of_a_computation = "list decimal custom many path relation parent join in-text json+ref null+exists"
+  // One that is asked of a row that changes, and of the database at first
+  let of_an_aggregation = of_a_computation + " exists above"
   let of_a_row = "many path relation parent join in-text json+ref null+exists exists above"
   let of_a_process = "list null decimal custom many path relation parent join json json-far json-ref in-text json+ref null+exists"
   let of_a_lock = "list null decimal custom many path relation parent join json json-far json-ref in-text json+ref null+exists text"
   let of_an_index = "fits null decimal many path relation parent join json json-far json-ref in-text json+ref null+exists ref exists above"
   let places = [
-    ("Count", of_a_computation),
-    ("Summation", of_a_computation),
-    ("WeightedSummation", of_a_computation),
-    ("Average", of_a_computation),
-    ("Min", of_a_computation),
-    ("Max", of_a_computation),
-    ("LatestBy", of_a_computation),
+    ("Count", of_an_aggregation),
+    ("Summation", of_an_aggregation),
+    ("WeightedSummation", of_an_aggregation),
+    ("Average", of_an_aggregation),
+    ("Min", of_an_aggregation),
+    ("Max", of_an_aggregation),
+    ("LatestBy", of_an_aggregation),
     ("Any", of_a_row),
     ("Every", of_a_row),
     ("KeyedProjection", of_a_computation),
@@ -352,6 +361,7 @@ test "a condition that cannot be asked where it is declared does not compile" {
     ("trigger_match", of_a_process),
     ("settle_host_match", of_a_process + " exists above"),
     ("IndexSpec", of_an_index),
+    ("UniqueConstraint", of_an_index),
     ("MatchLock", of_a_lock),
     ("MatchLock of a condition", of_a_lock),
     ("MatchLock of a policy", of_a_lock),
@@ -510,4 +520,288 @@ test "a condition on the links of a computation goes no further than their ends"
     "target.author.title yes no", "target.author.meta.a yes no", "target.shared.title no no",
     "above no",
   ])
+}
+
+///|
+/// Compiles an aggregation of `Doc` on `Host` that finds its rows by `links`.
+fn cpl_aggregation(
+  kind : String,
+  links : String,
+  exp : @core.BoolExp,
+) -> Bool raise {
+  let record_name = "Doc"
+  let value_field = "level"
+  let match_exp = Some(exp)
+  let (property_name, join_key) : (String?, @core.JoinKeySpec?) = match links {
+    "all" => (None, None)
+    "equal" =>
+      (
+        None,
+        Some(
+          KeyEquiJoin(pairs=[
+            @core.KeyEquiJoinPair::new(
+              host_property="title",
+              source_property="title",
+            ),
+          ]),
+        ),
+      )
+    "path of the row" =>
+      (
+        None,
+        Some(@core.JoinKeySpec::relation_path("Owner", direction=FromTarget)),
+      )
+    "path apart" => (None, Some(@core.JoinKeySpec::relation_path("Shelf")))
+    property => (Some(property), None)
+  }
+  let (scalar, computation) : (@core.ScalarType, @core.ComputationSpec) = match
+    kind {
+    "Count" =>
+      (
+        Int,
+        Count(@core.CountSpec::new(record_name~, property_name~, match_exp~)),
+      )
+    "Summation" =>
+      (
+        Int,
+        Summation(
+          @core.SummationSpec::new(
+            record_name~,
+            property_name~,
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "WeightedSummation" =>
+      (
+        Float,
+        WeightedSummation(
+          @core.WeightedSummationSpec::new(
+            record_name~,
+            property_name~,
+            weight_field="level",
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "Average" =>
+      (
+        Float,
+        Average(
+          @core.AverageSpec::new(
+            record_name~,
+            property_name~,
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "Min" =>
+      (
+        Int,
+        Min(
+          @core.MinSpec::new(
+            record_name~,
+            property_name~,
+            join_key~,
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "Max" =>
+      (
+        Int,
+        Max(
+          @core.MaxSpec::new(
+            record_name~,
+            property_name~,
+            join_key~,
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "LatestBy" =>
+      (
+        Int,
+        LatestBy(
+          @core.LatestBySpec::new(
+            record_name~,
+            property_name~,
+            join_key~,
+            order_field="level",
+            value_field~,
+            match_exp~,
+          ),
+        ),
+      )
+    "Any" =>
+      (
+        Boolean,
+        Any(@core.AnySpec::new(record_name~, property_name~, match_exp~)),
+      )
+    "Every" =>
+      (
+        Boolean,
+        Every(@core.EverySpec::new(record_name~, property_name~, match_exp~)),
+      )
+    _ => fail(kind)
+  }
+  let relation = fn(
+    name : String,
+    from_host : Bool,
+    cardinality : @core.Cardinality,
+    properties : Array[@core.Property],
+  ) {
+    let (source, target) = if from_host {
+      ("Host", "Doc")
+    } else {
+      ("Doc", "Host")
+    }
+    let on_host = name.to_lower()
+    @core.Relation::new(
+      name=Some(name),
+      source~,
+      source_property=if from_host { on_host } else { on_host + "_of" },
+      target~,
+      target_property=if from_host { on_host + "_of" } else { on_host },
+      cardinality~,
+      properties~,
+    )
+  }
+  let words = [
+    @core.Property::string("title", nullable=true),
+    @core.Property::int("level", nullable=true),
+    @core.Property::custom("tag", cpl_type(), nullable=true),
+    @core.Property::json("meta", nullable=true),
+  ]
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "cpl",
+        entities=[
+          @core.Entity::new("Doc", properties=words),
+          @core.Entity::new("Person", properties=words),
+          @core.Entity::new("Host", properties=[
+            @core.Property::string("title", nullable=true),
+            @core.Property::new(
+              "found",
+              Scalar(scalar),
+              nullable=true,
+              computation=Some(computation),
+            ),
+          ]),
+        ],
+        relations=[
+          @core.Relation::new(
+            name=Some("Author"),
+            source="Doc",
+            source_property="author",
+            target="Person",
+            target_property="written",
+            cardinality=ManyToOne,
+          ),
+          relation("Owner", false, ManyToOne, []),
+          relation("Held", true, OneToMany, []),
+          relation("Paired", false, OneToOne, []),
+          relation("Current", true, ManyToOne, []),
+          relation("Only", true, OneToOne, []),
+          relation("Shelf", true, ManyToMany, []),
+          relation("Noted", false, ManyToOne, [@core.Property::string("note")]),
+          relation("Part", false, ManyToOne, []),
+          relation("Other", false, ManyToOne, []),
+          @core.Relation::new(
+            name=Some("Whole"),
+            source="Doc",
+            source_property="whole_of",
+            target="Host",
+            target_property="whole",
+            cardinality=ManyToOne,
+            merged=Some(
+              @core.MergedRelationSpec::new(input_relations=["Part", "Other"]),
+            ),
+          ),
+          @core.Relation::filtered(
+            name="Seen",
+            base_relation="Owner",
+            source="Doc",
+            source_property="seen_of",
+            target="Host",
+            target_property="seen",
+            cardinality=ManyToOne,
+            match_exp=@core.BoolExp::atom("source.level", IsNotNull),
+          ),
+        ],
+        custom_property_types=[cpl_type()],
+      ),
+    ])
+    true
+  } catch {
+    InvalidComputation(..) => false
+    err => raise err
+  }
+}
+
+///|
+test "what a condition of an aggregation may ask depends on where its links are" {
+  let text = Json::string("x")
+  let list = fn(path : String) {
+    @core.BoolExp::atom(path, @core.MatchOp::in_([text]))
+  }
+  let conditions : Array[(String, @core.BoolExp)] = [
+    ("far", @core.BoolExp::atom("author.title", @core.MatchOp::eq(text))),
+    ("far-ref", FieldRef(lhs="title", op=Eq, rhs="author.title")),
+    ("list", list("tag")),
+    ("far-list", list("author.tag")),
+    ("json+list", And(@core.BoolExp::atom("meta.a", IsNotNull), list("tag"))),
+    ("above", @core.BoolExp::hierarchy_match(parent_key="title", root_id=text)),
+  ]
+  let of_the_row = [
+    "all", "owner", "held", "paired", "equal", "path of the row",
+  ]
+  let of_the_host = ["current", "only"]
+  let apart = ["shelf", "noted", "seen", "part", "path apart"]
+  // Whether the database is asked, or the rows are, with what they lead to or
+  // without
+  let database = "list far-list above"
+  let rows = "far-list above"
+  let rows_alone = "far-ref far-list above"
+  let wrong : Array[String] = []
+  for
+    kind in [
+      ("Count", database, rows),
+      ("WeightedSummation", database, rows),
+      ("Average", database, rows),
+      ("Summation", database, database),
+      ("Min", database, rows_alone),
+      ("Max", database, rows_alone),
+      ("LatestBy", database, rows_alone),
+      ("Any", rows, rows),
+      ("Every", rows, rows),
+    ] {
+    for
+      group in [
+        (of_the_row, kind.1),
+        (of_the_host, kind.2),
+        (apart, rows_alone),
+      ] {
+      for links in group.0 {
+        if links is ("equal" | "path of the row" | "path apart") &&
+          !(kind.0 is ("Min" | "Max" | "LatestBy")) {
+          continue
+        }
+        let refused = conditions
+          .filter(condition => !cpl_aggregation(kind.0, links, condition.1))
+          .map(condition => condition.0)
+          .join(" ")
+        if refused != group.1 {
+          wrong.push("\{kind.0} by \{links}: \{refused}")
+        }
+      }
+    }
+  }
+  assert_eq(wrong, [])
 }

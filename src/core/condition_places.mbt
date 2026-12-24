@@ -19,18 +19,79 @@ fn RecordPaths::validate_condition(
 }
 
 ///|
-/// How the condition `exp` of a computation or a sequence is asked: of the
-/// database, or of the rows if they are links, or if it asks what the database
-/// is not asked.
+/// Where an aggregation finds the links between its host and the rows it is of.
+priv enum LinksOf {
+  /// On the row, or it is of all rows, or of those with equal columns.
+  Row
+  /// On the host.
+  Host
+  /// In a table of their own, or in a view of links.
+  Apart
+}
+
+///|
+/// Where `host` finds its links by the relation it has as `property_name`, or by
+/// `join_key`.
+fn RecordPaths::links_of(
+  self : RecordPaths,
+  host : String?,
+  property_name : String?,
+  join_key : JoinKeySpec?,
+) -> LinksOf {
+  let of_source = (relation : Relation) => {
+    host is Some(host) &&
+    relation.source_property == property_name.unwrap_or("") &&
+    self.root_of(relation.source) == self.root_of(host)
+  }
+  let of_target = (relation : Relation) => {
+    host is Some(host) &&
+    relation.target_property == property_name.unwrap_or("") &&
+    self.root_of(relation.target) == self.root_of(host)
+  }
+  let found = match join_key {
+    Some(RelationPath(relation_name~, direction~)) =>
+      self.relations
+      .get(relation_name)
+      .map(relation => (relation, direction is FromSource))
+    _ =>
+      self.relations
+      .values()
+      .find_first(relation => of_source(relation) || of_target(relation))
+      .map(relation => (relation, of_source(relation)))
+  }
+  match found {
+    None => Row
+    Some((relation, from_source)) =>
+      if self.relation_roots[relation.name] != relation.name ||
+        !self.is_foreign_key(relation.name) {
+        Apart
+      } else if from_source == (relation.cardinality is OneToMany) {
+        Row
+      } else {
+        Host
+      }
+  }
+}
+
+///|
+fn RecordPaths::root_of(self : RecordPaths, entity : String) -> String {
+  self.entity_roots.get_or_default(entity, entity)
+}
+
+///|
+/// How the condition `exp` of a computation or a sequence is asked: as `used`,
+/// but of the rows if they are links, or if it asks what the database is not
+/// asked.
 fn RecordPaths::computed_use(
   self : RecordPaths,
   record_name : String,
   exp : BoolExp,
+  used : ConditionUse,
 ) -> ConditionUse {
   if self.relations.contains(record_name) || self.needs_rows(record_name, exp) {
     InMemory(joined=false)
   } else {
-    Read
+    used
   }
 }
 
@@ -74,10 +135,18 @@ fn validate_condition_places(
     paths.validate_computation_conditions(binding)
   }
   for entity in schema.entities {
-    paths.validate_index_conditions(entity.name, entity.indexes)
+    paths.validate_index_conditions(
+      entity.name,
+      entity.indexes,
+      entity.constraints,
+    )
   }
   for relation in schema.relations {
-    paths.validate_index_conditions(relation.name, relation.indexes)
+    paths.validate_index_conditions(
+      relation.name,
+      relation.indexes,
+      relation.constraints,
+    )
   }
   for timer in schema.scheduled_triggers {
     paths.validate_condition(timer.host_entity, timer.match_exp, Read, detail => {
@@ -111,15 +180,18 @@ fn RecordPaths::validate_computation_conditions(
   let refuse = (detail : String) => {
     SchemaError::InvalidComputation(owner~, detail~)
   }
-  let check = fn(record_name : String, exp : BoolExp?) raise SchemaError {
+  let host = binding_owner_record(binding.target)
+  let check_as = fn(
+    record_name : String,
+    exp : BoolExp?,
+    used : ConditionUse,
+  ) raise SchemaError {
     guard exp is Some(asked) else { return }
-    let used = self.computed_use(record_name, asked)
+    let used = self.computed_use(record_name, asked, used)
     self.validate_condition(record_name, exp, used, refuse)
   }
-  let check_rows = fn(record_name : String, exp : BoolExp?) raise SchemaError {
-    guard exp is Some(asked) else { return }
-    let joined = self.computed_use(record_name, asked) is Read
-    self.validate_condition(record_name, exp, InMemory(joined~), refuse)
+  let check = fn(record_name : String, exp : BoolExp?) raise SchemaError {
+    check_as(record_name, exp, Read)
   }
   let check_deps = fn(deps : ReadOnlyArray[DataDepSpec]) raise SchemaError {
     for dep in deps {
@@ -129,15 +201,43 @@ fn RecordPaths::validate_computation_conditions(
     }
   }
   match binding.spec {
-    Count(spec) => check(spec.record_name, spec.match_exp)
-    Summation(spec) => check(spec.record_name, spec.match_exp)
-    WeightedSummation(spec) => check(spec.record_name, spec.match_exp)
-    Average(spec) => check(spec.record_name, spec.match_exp)
-    Min(spec) => check(spec.record_name, spec.match_exp)
-    Max(spec) => check(spec.record_name, spec.match_exp)
-    LatestBy(spec) => check(spec.record_name, spec.match_exp)
-    Any(spec) => check_rows(spec.record_name, spec.match_exp)
-    Every(spec) => check_rows(spec.record_name, spec.match_exp)
+    Count({ record_name, property_name, match_exp, .. })
+    | WeightedSummation({ record_name, property_name, match_exp, .. })
+    | Average({ record_name, property_name, match_exp, .. }) =>
+      check_as(
+        record_name,
+        match_exp,
+        match self.links_of(host, property_name, None) {
+          Row => Aggregated
+          Host => InMemory(joined=true)
+          Apart => InMemory(joined=false)
+        },
+      )
+    Summation(spec) =>
+      check_as(
+        spec.record_name,
+        spec.match_exp,
+        match self.links_of(host, spec.property_name, None) {
+          Row | Host => Aggregated
+          Apart => InMemory(joined=false)
+        },
+      )
+    Min({ record_name, property_name, join_key, match_exp, .. })
+    | Max({ record_name, property_name, join_key, match_exp, .. })
+    | LatestBy({ record_name, property_name, join_key, match_exp, .. }) =>
+      check_as(
+        record_name,
+        match_exp,
+        match self.links_of(host, property_name, join_key) {
+          Row => Aggregated
+          Host | Apart => InMemory(joined=false)
+        },
+      )
+    Any({ record_name, property_name, match_exp, .. })
+    | Every({ record_name, property_name, match_exp, .. }) => {
+      let links = self.links_of(host, property_name, None)
+      check_as(record_name, match_exp, InMemory(joined=!(links is Apart)))
+    }
     KeyedProjection(spec) => {
       for source in spec.sources {
         check(source.record_name, source.match_exp)
@@ -145,7 +245,7 @@ fn RecordPaths::validate_computation_conditions(
       check_deps(spec.data_deps)
     }
     ScopedSequence(spec) => {
-      if binding_owner_record(binding.target) is Some(host) {
+      if host is Some(host) {
         check(host, spec.match_exp)
       }
       if spec.initialize_from is Some(from) {
@@ -164,7 +264,13 @@ fn RecordPaths::validate_index_conditions(
   self : RecordPaths,
   owner : String,
   indexes : ReadOnlyArray[IndexSpec],
+  constraints : ReadOnlyArray[UniqueConstraint],
 ) -> Unit raise SchemaError {
+  for unique in constraints {
+    self.validate_condition(owner, unique.where_clause, Indexed, detail => {
+      InvalidConstraint(owner~, constraint=unique.name, detail~)
+    })
+  }
   for index in indexes {
     self.validate_condition(owner, index.where_clause, Indexed, detail => {
       InvalidIndex(owner~, index=index.name, detail~)

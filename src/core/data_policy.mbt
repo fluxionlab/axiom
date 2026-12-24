@@ -404,29 +404,29 @@ priv enum ConditionUse {
   Read
   /// Like `Read`, of the records to lock, which are not looked for by a pattern.
   Locked
-  /// Of rows that are read already. A path may go on into a column of JSON.
-  /// Nothing is asked of the database any more, so a column is compared with
-  /// one of another record only if `joined`.
+  /// Like `Read`, by an aggregation, which asks a row that changes by itself.
+  Aggregated
+  /// Of rows that are read already. A path may go on into a column of JSON. The
+  /// database is asked only for what a relation leads to, and a column is
+  /// compared with one of another record only if `joined`.
   InMemory(joined~ : Bool)
-  /// By an index, of the row alone.
+  /// By an index or a unique constraint, of the row alone.
   Indexed
 }
 
 ///|
-/// Why the column `path`, of `kind`, cannot be asked `op`, whatever its value
-/// is. Which other operators a custom type has is known only to its codec.
+/// Why the column `path`, of `kind`, cannot be asked `op` by the database,
+/// whatever its value is. Which other operators a custom type has is known only
+/// to its codec.
 fn operator_problem(
   path : String,
   kind : PropertyKind,
   op : MatchOp,
   used : ConditionUse,
 ) -> String? {
-  if used is InMemory(..) {
-    return None
-  }
   let literals = match op {
     Gt(literal) | Gte(literal) | Lt(literal) | Lte(literal) => {
-      if literal.is_null() {
+      if literal.is_null() && !(used is InMemory(..)) {
         return Some("'\{path}' cannot be more or less than null")
       }
       [literal]
@@ -556,7 +556,7 @@ fn RecordPaths::comparable_problem(
 ) -> String? {
   match self.asked_column(record_name, path, true, used) {
     Err(problem) => Some(problem)
-    Ok(Custom(kind)) if used is (Read | Locked) =>
+    Ok(Custom(kind)) if used is (Read | Locked | Aggregated) =>
       Some("'\{path}' of type '\{kind.name}' cannot be compared with a column")
     Ok(_) if used is InMemory(joined=false) &&
       !self.is_of_the_row(record_name, path) =>
@@ -620,6 +620,9 @@ fn RecordPaths::match_problem(
     Atom(atom) =>
       match self.asked_column(record_name, atom.key, false, used) {
         Err(problem) => Some(problem)
+        // In memory every column of the row can be asked anything
+        Ok(_) if used is InMemory(..) &&
+          self.is_of_the_row(record_name, atom.key) => None
         Ok(kind) => operator_problem(atom.key, kind, atom.op, used)
       }
     And(left, right) | Or(left, right) =>
@@ -633,9 +636,9 @@ fn RecordPaths::match_problem(
         None => self.comparable_problem(record_name, rhs, used)
         problem => problem
       }
-    HierarchyMatch(..) | Exists(..) | NotExists(..) if used is InMemory(..) =>
+    HierarchyMatch(..) | Exists(..) | NotExists(..) if !(used is (Read | Locked)) =>
       Some(
-        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not asked of the database",
+        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not, or not always, asked of the database",
       )
     HierarchyMatch(parent_key~, ..) =>
       self.hierarchy_problem(record_name, parent_key)
