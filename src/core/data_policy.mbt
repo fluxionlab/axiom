@@ -398,13 +398,32 @@ fn RecordPaths::column(
 }
 
 ///|
+/// How a condition is asked, which decides what it may ask.
+priv enum ConditionUse {
+  /// By the database, of the records that are read.
+  Read
+  /// Like `Read`, of the records to lock, which are not looked for by a pattern.
+  Locked
+  /// Of rows that are read already. A path may go on into a column of JSON.
+  /// Nothing is asked of the database any more, so a column is compared with
+  /// one of another record only if `joined`.
+  InMemory(joined~ : Bool)
+  /// By an index, of the row alone.
+  Indexed
+}
+
+///|
 /// Why the column `path`, of `kind`, cannot be asked `op`, whatever its value
 /// is. Which other operators a custom type has is known only to its codec.
 fn operator_problem(
   path : String,
   kind : PropertyKind,
   op : MatchOp,
+  used : ConditionUse,
 ) -> String? {
+  if used is InMemory(..) {
+    return None
+  }
   let literals = match op {
     Gt(literal) | Gte(literal) | Lt(literal) | Lte(literal) => {
       if literal.is_null() {
@@ -414,13 +433,15 @@ fn operator_problem(
     }
     Eq(literal) | Ne(literal) => [literal]
     In(literals) | NotIn(literals) => {
-      if kind is Custom(desc) {
+      if kind is Custom(desc) && !(used is Indexed) {
         return Some(
           "'\{path}' of type '\{desc.name}' cannot be looked for in a list",
         )
       }
       [..literals]
     }
+    Contains(_) | StartsWith(_) | EndsWith(_) if used is Locked =>
+      return Some("'\{path}' of a lock cannot be asked for a part of its text")
     IsNull | IsNotNull | Contains(_) | StartsWith(_) | EndsWith(_) => []
   }
   if kind is Scalar(Decimal(precision~, scale~)) {
@@ -464,16 +485,84 @@ fn JsonLiteral::fits_decimal(
 }
 
 ///|
-/// Like `column`, for the paths that are compared with another column.
+/// Like `column`, as `used` reads it.
+fn RecordPaths::asked_column(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+  to_one : Bool,
+  used : ConditionUse,
+) -> Result[PropertyKind, String] {
+  match used {
+    Indexed if path.contains(".") =>
+      Err("'\{path}' is not a column of '\{record_name}' itself")
+    InMemory(..) if self.json_column(record_name, path, to_one) is Some(kind) =>
+      Ok(kind)
+    _ => self.column(record_name, path, to_one)
+  }
+}
+
+///|
+/// The kind of the column of JSON that `path` goes on into, if it does.
+fn RecordPaths::json_column(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+  to_one : Bool,
+) -> PropertyKind? {
+  if self.column(record_name, path, to_one) is Ok(_) {
+    return None
+  }
+  let mut rest = path
+  while rest.rev_find(".") is Some(at) {
+    rest = rest[:at].to_owned()
+    if self.column(record_name, rest, to_one) is Ok(kind) {
+      return if kind is (Scalar(Json) | JsonObject) { Some(kind) } else { None }
+    }
+  }
+  None
+}
+
+///|
+/// Whether `path` leads to a column of the row itself or, if the row is a link,
+/// of one of its ends.
+fn RecordPaths::is_of_the_row(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+) -> Bool {
+  let (entity, path) = match (self.relations.get(record_name), path) {
+    (Some(relation), [.. "source.", .. rest]) =>
+      (relation.source, rest.to_owned())
+    (Some(relation), [.. "target.", .. rest]) =>
+      (relation.target, rest.to_owned())
+    (Some(_), _) => return true
+    (None, _) => (record_name, path)
+  }
+  let root = self.entity_roots.get_or_default(entity, entity)
+  guard path.find(".") is Some(at) && self.hops.get(root) is Some(hops) else {
+    return true
+  }
+  !hops.contains(path[:at].to_owned())
+}
+
+///|
+/// Like `asked_column`, for the paths that are compared with another column.
 fn RecordPaths::comparable_problem(
   self : RecordPaths,
   record_name : String,
   path : String,
+  used : ConditionUse,
 ) -> String? {
-  match self.column(record_name, path, true) {
+  match self.asked_column(record_name, path, true, used) {
     Err(problem) => Some(problem)
-    Ok(Custom(kind)) =>
+    Ok(Custom(kind)) if used is (Read | Locked) =>
       Some("'\{path}' of type '\{kind.name}' cannot be compared with a column")
+    Ok(_) if used is InMemory(joined=false) &&
+      !self.is_of_the_row(record_name, path) =>
+      Some(
+        "'\{path}' of another record cannot be compared with a column here, where the condition is not asked of the database",
+      )
     Ok(_) => None
   }
 }
@@ -519,30 +608,35 @@ fn RecordPaths::hierarchy_problem(
 }
 
 ///|
-/// Why no read of `record_name` can apply `exp`, if none can.
+/// Why no record of `record_name` can be asked `exp`, if none can.
 fn RecordPaths::match_problem(
   self : RecordPaths,
   record_name : String,
   exp : BoolExp,
+  used : ConditionUse,
 ) -> String? {
   match exp {
     True | False => None
     Atom(atom) =>
-      match self.column(record_name, atom.key, false) {
+      match self.asked_column(record_name, atom.key, false, used) {
         Err(problem) => Some(problem)
-        Ok(kind) => operator_problem(atom.key, kind, atom.op)
+        Ok(kind) => operator_problem(atom.key, kind, atom.op, used)
       }
     And(left, right) | Or(left, right) =>
-      match self.match_problem(record_name, left) {
-        None => self.match_problem(record_name, right)
+      match self.match_problem(record_name, left, used) {
+        None => self.match_problem(record_name, right, used)
         problem => problem
       }
-    Not(inner) => self.match_problem(record_name, inner)
+    Not(inner) => self.match_problem(record_name, inner, used)
     FieldRef(lhs~, rhs~, ..) =>
-      match self.comparable_problem(record_name, lhs) {
-        None => self.comparable_problem(record_name, rhs)
+      match self.comparable_problem(record_name, lhs, used) {
+        None => self.comparable_problem(record_name, rhs, used)
         problem => problem
       }
+    HierarchyMatch(..) | Exists(..) | NotExists(..) if used is InMemory(..) =>
+      Some(
+        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not asked of the database",
+      )
     HierarchyMatch(parent_key~, ..) =>
       self.hierarchy_problem(record_name, parent_key)
     Exists(target_entity~, join_pairs~, filter~)
@@ -553,16 +647,16 @@ fn RecordPaths::match_problem(
         )
       }
       for pair in join_pairs {
-        if self.comparable_problem(record_name, pair.host_property)
+        if self.comparable_problem(record_name, pair.host_property, used)
           is Some(problem) {
           return Some(problem)
         }
-        if self.comparable_problem(target_entity, pair.source_property)
+        if self.comparable_problem(target_entity, pair.source_property, used)
           is Some(problem) {
           return Some(problem)
         }
       }
-      self.match_problem(target_entity, filter)
+      self.match_problem(target_entity, filter, used)
     }
   }
 }
@@ -584,7 +678,7 @@ fn RecordPaths::validate_policy(
     )
   }
   if policy.match_exp is Some(exp) &&
-    self.match_problem(record_name, exp) is Some(problem) {
+    self.match_problem(record_name, exp, Read) is Some(problem) {
     refuse("match_exp", problem)
   }
   let link_columns = if self.relations.contains(record_name) {
@@ -655,7 +749,7 @@ fn RecordPaths::validate_view(
   name : String,
   exp : BoolExp,
 ) -> Unit raise SchemaError {
-  if self.match_problem(name, exp) is Some(detail) {
+  if self.match_problem(name, exp, Read) is Some(detail) {
     raise SchemaError::ConflictingDeclaration(kind~, name~, detail~)
   }
 }

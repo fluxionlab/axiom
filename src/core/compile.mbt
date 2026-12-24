@@ -4012,6 +4012,7 @@ pub fn Schema::compile(
   validate_outboxes(draft, idx)
   validate_scheduled_triggers(draft, idx)
   validate_external_processes(draft, idx)
+  validate_condition_places(draft, idx)
 
   // 5. Theorem 1: Global unique derived owner (+ ExternalProcess/RecordStateMachine co-ownership exception)
   enforce_theorem_1_unique_owners(draft)

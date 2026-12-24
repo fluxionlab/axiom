@@ -381,6 +381,7 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
 - 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
 - SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
+- 关系的端点声明在视图上，而且是一对一或多对一，对面那一侧的聚合（计数、求和等）：来源离开视图时没有减，回来时又加了一次。只有同时有别的声明要读来源的这一列时才对。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -713,6 +714,32 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
+### 7.4 别处的条件：在声明的地方问不了的，也编译不过
+
+`Schema::compile` 对下面这些位置也拒绝第 7.3 节表里的写法。以前编译通过，之后 `setup` 报错，或者有关的记录每次写入、结算、派发都报错，或者条件悄悄恒不成立。报的错写明是哪一个声明：
+
+| 位置 | 与第 7.3 节的表不同的地方 | 报错 |
+|---|---|---|
+| `Count`、`Summation`、`WeightedSummation`、`Average`、`Min`、`Max`、`LatestBy` 的条件，`KeyedProjection` 的来源，`RecordDep`，`ScopedSequence` 与 `ScopedSequenceInitializer` | 路径可以走进 JSON 列（`meta.tag`），也可以与 null 比大小（没有一行符合）。用了这两样之一，或来源是关系时，见下面 | `InvalidComputation` |
+| `Any`、`Every` 的条件 | 同上；不能用 `Exists`、`NotExists`、`HierarchyMatch`；自定义类型与十进制列的写法照旧 | `InvalidComputation` |
+| `ScheduledTriggerSpec` 的条件，`ExternalProcessSpec` 的 `trigger_match`、`settle_host_match` | 没有不同，路径不能走进 JSON 列 | `InvalidScheduledTrigger`、`InvalidExternalProcess` |
+| `MatchLock`、`HierarchyLock`，写在交互上或条件里 | 还不能用 `Contains`、`StartsWith`、`EndsWith` | `InvalidInteraction` |
+| `IndexSpec` 的 `where_clause` | 只能用这一行自己的列，不能经过关系，也不能走进 JSON 列；自定义类型的列可以用 `In`，也可以与列比较 | `InvalidIndex` |
+
+**计算与序列的条件，有三种情形不经数据库，在内存里求值**：来源是关系；有一条路径走进 JSON 列；有一处与 null 比大小。这时 `Exists`、`NotExists`、`HierarchyMatch`，以及一边在别的记录上的 `FieldRef`（来源是关系时，两端自己的列可以，再走一步的不行），以前恒不成立，计数是 0，也不报错；现在编译不过。改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
+
+还有几种写法以前不报错，现在也拒绝，因为问的不是写的那件事：
+
+- 路径走进一列，而那一列不是 JSON，例如 `title.a`：当作没有值。
+- `Any`、`Every` 的条件写对多的关系的名字，例如 `readers`：当作没有值，`IsNull` 总成立。
+- `ExternalProcessSpec` 与 `ScheduledTriggerSpec` 的条件与 null 比大小：以前比这一行自己的列时没有一行符合，比别的记录的列时报错；在 `ExternalProcessSpec` 里外面再加 `Not` 时却成立，与计算里相反。
+- `ExternalProcessSpec` 的条件拿十进制列与不是十进制数的值比较：从来不成立。
+- `HierarchyLock`、`HierarchyMatch` 的 `parent_key` 写指向别的记录的关系：拿别的记录的 id 当上级。
+
+状态机的 `trigger_match`、`host_match`、`initial_state_rules` 与 `OutboxSpec` 的条件没有变：在内存里对事件求值，路径不通的当作没有值。
+
+编译仍然看不到的：`IndexSpec` 的 `where_clause` 用 `Contains`、`StartsWith`、`EndsWith`，在 SQLite 上 `setup` 报错。
+
 ## 8. 迁移
 
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
@@ -754,6 +781,21 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除
+
+**合并实体与合并关系：`Secret`、`Pii`、`ExternalBlobRef` 标在哪里都对每个输入的行生效。** 几个输入共用一张表，标在合并者自己的属性或 `common_properties` 上的，以前有几处不认：
+
+| 标的 | 以前 | 现在 |
+|---|---|---|
+| `Secret` | 发件箱的载荷带出原值；有一个输入是视图时，`Get` 读输入也交回原值，还能按它筛选。标在一个输入上、合并者有视图作输入时，别的输入的同名列也交回 | 都抹去，都不能用来筛选 |
+| `Pii` | `erase_subject` 一行也不擦，报告里是 0 行 | 每个输入的行都擦。标在一个输入上的，仍只管那个输入的行 |
+| `ExternalBlobRef` | 有一个输入是视图时，大的值留在行里，没有外存 | 都外存；几处上限不同时取最小的 |
+
+升级之后：
+
+- 用过合并者上的 `Pii` 的，**以前执行过的擦除要重做一遍**，那些行没有擦。
+- 发件箱里已有的载荷、已经投递出去的，带着原值的要自己处理。
+- 已经留在行里的大值不会自动搬走，读出来照旧；下一次写这一列时才外存。
+- `Secret` 与 `ExternalBlobRef` 按列算：输入 `One` 上标了，输入 `Two` 的同名列也算。
 
 | 原来 | 现在 |
 |---|---|
