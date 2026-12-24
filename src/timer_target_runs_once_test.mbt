@@ -1,6 +1,7 @@
 // What a due trigger dispatches takes effect once, and not at all once the trigger is taken from
 // the worker that fires it: the lease and the row the trigger is for are looked at in the
-// transaction that writes the effect.
+// transaction that writes the effect. A trigger that is not to be fired any more leaves nothing at
+// all, and does not count as a failure.
 //
 // Every scenario runs on SQLite and on PostgreSQL.
 
@@ -94,7 +95,15 @@ let tro_targets : Array[TroTargets] = [
 ]
 
 ///|
+/// What the handler of `expire` does besides counting its calls and writing its row of `Note`.
+priv struct TroExpire {
+  mut calls : Int32
+  mut also : (async (@runtime.ActionWriteContext) -> Unit raise Error)?
+}
+
+///|
 priv struct TroApp {
+  expire : TroExpire
   db : &@driver.DatabaseDriver
   meanwhile : TroMeanwhile
   ctrl : @runtime.Controller
@@ -102,45 +111,93 @@ priv struct TroApp {
 }
 
 ///|
+/// One open `Job`, due. Where `keyed`, both targets are idempotent by the id of the row, and what
+/// they record is also written to the outbox. `patched` adds a patch to what the trigger does.
 async fn tro_app(
   db : &@driver.DatabaseDriver,
   targets : TroTargets,
+  keyed~ : Bool = false,
+  patched~ : Bool = false,
 ) -> TroApp raise Error {
+  let idempotency = if keyed {
+    Some(@core.IdempotencySpec::new("record_id"))
+  } else {
+    None
+  }
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
       "tro",
       entities=[
         @core.Entity::new("Job", properties=[
-          @core.Property::int("due_at"),
+          @core.Property::int("due_at", nullable=true),
           @core.Property::int("fence"),
+          @core.Property::string("status"),
+          @core.Property::string("mark", nullable=true),
         ]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
         @core.Entity::new("Ring", properties=[
           @core.Property::string("event_source_name", nullable=true),
+          @core.Property::string("record_id", nullable=true),
         ]),
       ],
       interactions=[
         @core.Interaction::internal(
           name="expire",
           action=@core.Action::new("expire"),
+          idempotency~,
         ),
       ],
       event_sources=[
         @core.EventSource::new(
           "rang",
           "Ring",
+          idempotency~,
           persistence=TransactionalAudit(
             capture_result_ids=false,
             retention_ttl_ms=None,
           ),
         ),
       ],
+      outboxes=if keyed {
+        [
+          @core.OutboxSpec::new(
+            name="expired",
+            topic="expired",
+            source_record=@core.interaction_event_entity_name,
+            mutation_types=[Create],
+          ),
+          @core.OutboxSpec::new(
+            name="rung",
+            topic="rung",
+            source_record="Ring",
+            mutation_types=[Create],
+          ),
+        ]
+      } else {
+        []
+      },
       scheduled_triggers=[
         @core.ScheduledTriggerSpec::new(
           name="due",
           host_entity="Job",
           due_at_property="due_at",
           fence_property=Some("fence"),
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "status",
+              @core.MatchOp::eq(Json::string("open")),
+            ),
+          ),
+          on_due_patches=if patched {
+            [
+              @core.FieldPatchSpec::new(
+                property="mark",
+                expr=Literal(@core.JsonLiteral::new(Json::string("patched"))),
+              ),
+            ]
+          } else {
+            []
+          },
           target_interaction=if targets.interaction {
             Some("expire")
           } else {
@@ -161,8 +218,14 @@ async fn tro_app(
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)
+  @axiom.OutboxEngine::new(schema, clock~).attach(ctrl)
+  let expire : TroExpire = { calls: 0, also: None, }
   ctrl.register_action("expire", async fn(writer, _ctx) {
+    expire.calls += 1
     let _ = writer.create_fact("Note", Map([("text", css_text("expired"))]))
+    if expire.also is Some(also) {
+      also(writer)
+    }
   })
   ctrl.setup()
   let _ = ctrl
@@ -173,14 +236,15 @@ async fn tro_app(
         ("id", css_text("j1")),
         ("due_at", css_int(500L)),
         ("fence", css_int(1L)),
+        ("status", css_text("open")),
       ]),
     )
-  { db, meanwhile, ctrl, engine, }
+  { db, meanwhile, ctrl, engine, expire, }
 }
 
 ///|
 async fn TroApp::rows(self : TroApp, table : String) -> Int32 raise Error {
-  self.db.query("SELECT \"id\" FROM \"" + table + "\"", []).length()
+  self.db.query("SELECT 1 AS \"one\" FROM \"" + table + "\"", []).length()
 }
 
 ///|
@@ -314,6 +378,313 @@ async test "a worker that is gone after the target has committed leaves nothing 
       assert_eq(app.rows("Note"), if targets.interaction { 1 } else { 0 })
       assert_eq(app.rows("Ring"), if targets.event_source { 1 } else { 0 })
       assert_eq(app.trigger().0, "fired")
+    })
+  }
+}
+
+///|
+/// Ways in which a trigger that a worker has taken stops being one to fire, and what it then is.
+let tro_refusals : Array[(String, String)] = [
+  ("reclaimed", "pending"),
+  ("cancelled", "cancelled"),
+  ("UPDATE \"Job\" SET \"fence\" = 2", "stale_fence_skipped"),
+  ("UPDATE \"Job\" SET \"due_at\" = 900000", "stale_fence_skipped"),
+  ("UPDATE \"Job\" SET \"due_at\" = NULL", "stale_fence_skipped"),
+  ("UPDATE \"Job\" SET \"status\" = 'closed'", "stale_fence_skipped"),
+  ("DELETE FROM \"Job\"", "stale_fence_skipped"),
+]
+
+///|
+async test "a trigger that is refused at the last moment leaves nothing and is no failure" {
+  for targets in tro_targets {
+    css_on_both("tro_refused", async fn(db) {
+      for refusal in tro_refusals {
+        let (how, status) = refusal
+        for
+          table in [
+            "Job", "Note", "Ring", "_InteractionEvent_", "_DispatchIdempotency_",
+            "_Outbox_", "_ScheduledTrigger_",
+          ] {
+          let _ = db.execute("DROP TABLE IF EXISTS \"" + table + "\"", [])
+        }
+        let app = tro_app(db, targets, keyed=true)
+        let done = app.between(false, async fn() raise Error {
+          match how {
+            "reclaimed" => {
+              let _ = app.engine.reclaim_expired_leases(
+                db,
+                now_ms=Some(9_000_000L),
+              )
+            }
+            "cancelled" => {
+              let _ = app.engine.cancel_trigger(db, "spec:due:j1")
+            }
+            sql => {
+              let _ = db.execute(sql, [])
+            }
+          }
+        })
+        let outcomes = app.engine.drain_due_triggers(app.ctrl)
+        assert_true(done.val)
+        let skipped = outcomes is [StaleFenceSkipped(..)]
+        assert_eq(
+          (how, outcomes.length(), skipped),
+          (
+            how,
+            if status == "stale_fence_skipped" {
+              1
+            } else {
+              0
+            },
+            status == "stale_fence_skipped",
+          ),
+        )
+        let rows = db.query(
+          "SELECT \"status\", \"attempts\", \"last_error\" FROM \"_ScheduledTrigger_\"",
+          [],
+        )
+        assert_eq(rows.length(), 1)
+        assert_eq(
+          (how, rows[0].get("status"), rows[0].get("attempts")),
+          (how, Some(css_text(status)), Some(css_int(0L))),
+        )
+        assert_true(rows[0].get("last_error") is (None | Some(Null)))
+        assert_eq((how, app.expire.calls), (how, 0))
+        for
+          table in [
+            "Note", "Ring", "_InteractionEvent_", "_DispatchIdempotency_", "_Outbox_",
+          ] {
+          assert_eq((how, table, app.rows(table)), (how, table, 0))
+        }
+      }
+    })
+  }
+}
+
+///|
+/// The same trigger when nobody comes in between: each of the things counted above is there.
+async test "a trigger that is fired leaves its events, its idempotency records and its outbox entries" {
+  css_on_both("tro_fired", async fn(db) {
+    let app = tro_app(
+      db,
+      { interaction: true, event_source: true, },
+      keyed=true,
+    )
+    assert_true(app.engine.drain_due_triggers(app.ctrl) is [Fired(..)])
+    assert_eq(app.expire.calls, 1)
+    for
+      expected in [
+        ("Note", 1),
+        ("Ring", 1),
+        ("_InteractionEvent_", 1),
+        ("_DispatchIdempotency_", 2),
+        ("_Outbox_", 2),
+      ] {
+      assert_eq((expected.0, app.rows(expected.0)), expected)
+    }
+  })
+}
+
+///|
+/// A worker whose target has failed has lost the trigger to another one by the time it writes the
+/// failure down.
+async test "a worker that has lost the trigger does not write its failure on it" {
+  css_on_both("tro_failure", async fn(db) {
+    let app = tro_app(db, { interaction: true, event_source: false, })
+    app.expire.also = Some(fn(_writer) raise Error {
+      raise Failure::Failure("the target fails")
+    })
+    let taken = Ref(false)
+    app.meanwhile.at_begin = Some(async fn() raise Error {
+      if app.expire.calls == 0 {
+        return false
+      }
+      let _ = db.execute(
+        "UPDATE \"_ScheduledTrigger_\" SET \"lease_owner\" = 'next', \"dispatch_progress_json\" = '{\"inter_done\":true}'",
+        [],
+      )
+      taken.val = true
+      true
+    })
+    let first = app.engine.drain_due_triggers(app.ctrl, lease_owner="first")
+    assert_true(taken.val)
+    assert_eq(first.length(), 0)
+    let rows = db.query("SELECT * FROM \"_ScheduledTrigger_\"", [])
+    assert_eq(rows[0].get("status"), Some(css_text("leased")))
+    assert_eq(rows[0].get("lease_owner"), Some(css_text("next")))
+    assert_eq(rows[0].get("attempts"), Some(css_int(0L)))
+    assert_true(rows[0].get("last_error") is (None | Some(Null)))
+    assert_eq(
+      rows[0].get("dispatch_progress_json"),
+      Some(css_text("{\"inter_done\":true}")),
+    )
+  })
+}
+
+///|
+/// The interaction itself closes the job at another fence, or deletes it. That is no reason not to
+/// go on with the same firing, whether the same worker does or, after it is gone, the next one.
+async test "a target that moves the row of its trigger on does not keep the next target from running" {
+  for gone in [false, true] {
+    for deletes in [false, true] {
+      css_on_both("tro_own_move", async fn(db) {
+        // A row that is deleted is not there to be patched.
+        let app = tro_app(
+          db,
+          { interaction: true, event_source: true, },
+          patched=!deletes,
+        )
+        let job = @storage.MatchExp::Eq("id", css_text("j1"))
+        app.expire.also = Some(async fn(writer) raise Error {
+          if deletes {
+            let _ = writer.delete_fact("Job", job)
+          } else {
+            let _ = writer.update_fact(
+              "Job",
+              job,
+              Map([("status", css_text("closed")), ("fence", css_int(2L))]),
+            )
+          }
+        })
+        if gone {
+          let reclaimed = app.between(true, async fn() raise Error {
+            let _ = app.engine.reclaim_expired_leases(
+              db,
+              now_ms=Some(9_000_000L),
+            )
+          })
+          assert_eq(app.engine.drain_due_triggers(app.ctrl).length(), 0)
+          assert_true(reclaimed.val)
+        }
+        assert_true(app.engine.drain_due_triggers(app.ctrl) is [Fired(..)])
+        assert_eq(app.expire.calls, 1)
+        assert_eq(app.rows("Note"), 1)
+        assert_eq(app.rows("Ring"), 1)
+        assert_eq(app.trigger().0, "fired")
+        if !deletes {
+          let jobs = db.query("SELECT \"mark\" FROM \"Job\"", [])
+          assert_eq(jobs[0].get("mark"), Some(css_text("patched")))
+        }
+      })
+    }
+  }
+}
+
+///|
+/// Somebody else moves the row on between the two targets, without arming the trigger again.
+async test "a row that somebody else has moved on is not one to go on for" {
+  css_on_both("tro_foreign_move", async fn(db) {
+    let app = tro_app(db, { interaction: true, event_source: true, })
+    let moved = app.between(true, async fn() raise Error {
+      let _ = db.execute("UPDATE \"Job\" SET \"fence\" = 7", [])
+    })
+    assert_true(
+      app.engine.drain_due_triggers(app.ctrl)
+      is [StaleFenceSkipped(actual_fence=Some(7L), ..)],
+    )
+    assert_true(moved.val)
+    assert_eq(app.rows("Note"), 1)
+    assert_eq(app.rows("Ring"), 0)
+  })
+}
+
+///|
+/// What a worker that is gone after the commit leaves undone: the application runs it again by
+/// name, for either kind of target.
+async test "the post-commit handlers of what a trigger dispatched can be run again" {
+  css_on_both("tro_rerun", async fn(db) {
+    let app = tro_app(db, { interaction: true, event_source: true, })
+    let ran : Array[String] = []
+    for name in ["expire", "rang"] {
+      app.ctrl.register_post_commit(name, fn(_ctx) {
+        ran.push(name)
+        None
+      })
+    }
+    assert_true(app.engine.drain_due_triggers(app.ctrl) is [Fired(..)])
+    assert_eq(ran, ["expire", "rang"])
+    for name in ["expire", "rang"] {
+      let rerun = app.ctrl.rerun_post_commit(
+        name,
+        @runtime.InteractionContext::new(),
+      )
+      assert_true(rerun.post_commit_phase.is_complete())
+    }
+    assert_eq(ran, ["expire", "rang", "expire", "rang"])
+    assert_eq(app.rows("Note"), 1)
+    assert_eq(app.rows("Ring"), 1)
+  })
+}
+
+///|
+/// Targets that write nothing: a `Get` that only reads, and an event source that keeps nothing.
+/// The trigger still comes to its end, and one that was cancelled before is not dispatched.
+async test "a trigger whose targets write nothing is fired once and not after it was cancelled" {
+  for cancelled in [false, true] {
+    css_on_both("tro_silent", async fn(db) {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "tro_silent",
+          entities=[
+            @core.Entity::new("Job", properties=[@core.Property::int("due_at")]),
+            @core.Entity::new("Ring", properties=[
+              @core.Property::string("event_source_name", nullable=true),
+            ]),
+          ],
+          interactions=[
+            @core.Interaction::internal(
+              name="look",
+              action=@core.Action::new("look", kind=Get),
+              data=Some(@core.Data::new("Job")),
+            ),
+          ],
+          event_sources=[
+            @core.EventSource::new("hum", "Ring", persistence=Ephemeral),
+          ],
+          scheduled_triggers=[
+            @core.ScheduledTriggerSpec::new(
+              name="due",
+              host_entity="Job",
+              due_at_property="due_at",
+              target_interaction=Some("look"),
+              target_event_source=Some("hum"),
+            ),
+          ],
+        ),
+      ])
+      let meanwhile : TroMeanwhile = { at_begin: None, }
+      let driver : TroDriver = { inner: db, meanwhile, }
+      let clock = @runtime.ManualClock::new(initial_ms=1000L)
+      let ctrl = @runtime.Controller::new(schema, driver, clock~)
+      let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+      engine.attach(ctrl)
+      ctrl.setup()
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Job",
+          Map([("id", css_text("j1")), ("due_at", css_int(500L))]),
+        )
+      let status = async fn() raise Error {
+        engine.find_trigger_by_key(db, "spec:due:j1").unwrap().status
+      }
+      if cancelled {
+        meanwhile.at_begin = Some(async fn() raise Error {
+          if status() != Leased {
+            return false
+          }
+          engine.cancel_trigger(db, "spec:due:j1")
+        })
+      }
+      let outcomes = engine.drain_due_triggers(ctrl)
+      if cancelled {
+        assert_eq(outcomes.length(), 0)
+        assert_eq(status(), Cancelled)
+      } else {
+        assert_true(outcomes is [Fired(..)])
+        assert_eq(status(), Fired)
+      }
+      assert_eq(engine.drain_due_triggers(ctrl).length(), 0)
     })
   }
 }

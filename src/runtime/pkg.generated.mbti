@@ -24,6 +24,8 @@ pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @st
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 
+pub fn deferred_trigger_due_at_ms(Map[String, @json.Json]) -> Int64?
+
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
 pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
@@ -405,7 +407,9 @@ pub fn Controller::decode_interaction_payload_json(Self, String, @json.Json, all
 pub fn Controller::dialect(Self) -> @driver.Dialect
 pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_event_source_under_claim(Self, @kernel.Cap, String, InteractionContext, DispatchClaim, options? : DispatchOptions) -> DispatchResult? raise RuntimeError
 pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_under_claim(Self, @kernel.Cap, String, InteractionContext, DispatchClaim, options? : DispatchOptions) -> DispatchResult? raise RuntimeError
 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
 pub fn Controller::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
@@ -493,6 +497,11 @@ pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
 pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
+
+pub(all) struct DispatchClaim {
+  take : async (&@driver.TransactionConn, Bool) -> Bool
+  settle : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent], Map[String, @json.Json]) -> Unit
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DispatchOptions {
