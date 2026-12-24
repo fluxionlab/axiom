@@ -811,7 +811,10 @@ async fn run_c3_z3_coexistence_contract(
     "async:CompatItem.async_enriched",
     prop_tasks[0].id,
   )
-  assert_eq(out_prop, @async_computations.AsyncReturnOutcome::Applied)
+  assert_eq(
+    out_prop,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+  )
   assert_true(hook.before_commit_calls > bc_before)
   assert_true(hook.after_commit_calls > ac_before)
 
@@ -952,7 +955,7 @@ async fn run_c3_z3_multi_instance_isolation_and_guards(
 
   assert_eq(
     eng_a.handle_async_return(ctrl_a, "shared:IsoDoc.out", tasks_a[0].id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     ctrl_a
@@ -994,7 +997,7 @@ async fn run_c3_z3_multi_instance_isolation_and_guards(
   )
   assert_eq(
     eng_b.handle_async_return(ctrl_b, "shared:IsoDoc.out", tasks_b[0].id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     ctrl_b

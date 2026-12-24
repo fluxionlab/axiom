@@ -227,8 +227,8 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
   ctrl.register_action("RearmHeteroOrder", async fn(wctx, ictx) {
     let _ = wctx.update_fact(
       "HeteroCasOrder",
-      @axiom.MatchExp::Eq("id", ictx.payload["order_id"]),
-      Map([("due_at_ms", ictx.payload["due_at_ms"])]),
+      @axiom.MatchExp::Eq("id", ictx.payload.get("order_id").unwrap()),
+      Map([("due_at_ms", ictx.payload.get("due_at_ms").unwrap())]),
     )
   })
   ctrl.setup()

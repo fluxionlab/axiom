@@ -605,3 +605,73 @@ async test "worker handlers: a program without the definition of a task cannot q
     assert_eq(calls, 0)
   })
 }
+
+///|
+/// The second handler, or the second timer, dispatches in a program that cannot. What the first has
+/// done is committed, so the round tells it, and the next round raises.
+async test "worker handlers: a round that ends at what the program cannot do tells what it has done" {
+  css_on_both("wh_round", async fn(db) {
+    let schema = wh_schema(process=false)
+    let app = wh_program(db, schema)
+    app.rt.setup()
+    let writer = app.rt.controller.test_writer(@test_support.TestCap::mint())
+    for id in ["o1", "o2"] {
+      let _ = writer.create_fact(
+        "Order",
+        Map([("id", wh_text(id)), ("due", @axiom.SqlValue::Int(2000L))]),
+      )
+    }
+    let cannot = @axiom.RuntimeError::HandlersMissing(needed_by="dispatch", missing=[])
+    let program = wh_program(db, schema, lacks=["made"])
+    let mut calls = 0
+    program.worker.register_outbox_handler("made", _e => {
+      calls += 1
+      if calls > 1 {
+        raise cannot
+      }
+    })
+    program.rt.controller.register_action("Expire", (_w, _c) => {
+      calls += 1
+      if calls > 1 {
+        raise cannot
+      }
+    })
+    let left = async fn(table : String) {
+      db
+      .query(
+        "SELECT status, attempts, lease_owner FROM \"\{table}\" WHERE status = 'pending'",
+        [],
+      )
+      .map(row => {
+        (row.get("status"), row.get("attempts"), row.get("lease_owner"))
+      })
+    }
+    let untouched = [
+      (
+        Some(wh_text("pending")),
+        Some(@axiom.SqlValue::Int(0L)),
+        Some(@axiom.SqlValue::Null),
+      ),
+    ]
+    let report = program.worker.poll_outbox_once()
+    assert_eq((report.outbox_claimed, report.outbox_acked), (2, 1))
+    assert_eq(report.outbox_failed, 0)
+    assert_eq(report.outbox_errors.length(), 1)
+    hn_names("outbox", report.outbox_errors[0], ["dispatch"])
+    assert_eq(left("_Outbox_"), untouched)
+    let said = hn_said_later(() => ignore(program.worker.poll_outbox_once()))
+    hn_names("outbox again", said, ["dispatch"])
+    assert_eq(left("_Outbox_"), untouched)
+    calls = 0
+    let report = program.worker.poll_triggers_once()
+    match report.trigger_outcomes {
+      [Fired(..), FailedRetry(attempts=0, error~, ..)] =>
+        hn_names("timers", error, ["dispatch"])
+      other => fail(@debug.to_string(other))
+    }
+    assert_eq(left("_ScheduledTrigger_"), untouched)
+    let said = hn_said_later(() => ignore(program.worker.poll_triggers_once()))
+    hn_names("timers again", said, ["dispatch"])
+    assert_eq(left("_ScheduledTrigger_"), untouched)
+  })
+}

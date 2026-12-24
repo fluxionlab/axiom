@@ -1016,7 +1016,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> Int64 raise AsyncError {
   let entry = self.admitted_entry(computation_id, controller_tables(controller))
-  let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "invalidateAsyncTasks:" + entry.task_table_name,
     async fn(tx, _iso, _attempt) {
@@ -1026,7 +1026,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  removed
+  committed.then(done => done.0)
 }
 
 ///|
@@ -1095,11 +1095,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
   }
   let use_for_update = controller.capabilities().supports_for_update
   let op_name = "asyncReturn:" + entry.task_table_name
-  let ((outcome, emitted), _attempts, _iso) : (
-    (AsyncReturnOutcome, Array[@storage.RecordMutationEvent]),
-    Int32,
-    @driver.IsolationLevel,
-  ) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     op_name,
     async fn(tx, isolation, attempt) {
@@ -1329,18 +1325,24 @@ pub async fn AsyncComputationEngine::handle_async_return(
         now_ms=Some(comp_ctx.now_ms),
       )
       controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
-      (AsyncReturnOutcome::Applied, emitted)
+      (AsyncReturnOutcome::Applied(post_commit_failures=[]), emitted)
     },
     options~,
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  if outcome == AsyncReturnOutcome::Applied {
-    controller.notify_after_commit(op_name + ":" + task_id.to_string(), emitted) catch {
-      err => raise AsyncError::Runtime(err)
+  committed.then(async fn(done) noraise {
+    let ((outcome, emitted), _, _) = done
+    if outcome is Applied(post_commit_failures~) {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          op_name + ":" + task_id.to_string(),
+          @kept_events.KeptEvents::new(emitted),
+        ),
+      )
     }
-  }
-  outcome
+    outcome
+  })
 }
 
 ///|
@@ -1576,7 +1578,9 @@ async fn cleanup_single_task_table_in_tx(
   // Step C: Emit task-row Delete mutation events and invoke delete hooks / downstream
   // computations inside the same retryable transaction (supporting SERIALIZABLE upgrade).
   let deleted_events : Array[@storage.RecordMutationEvent] = []
-  if deleted_tasks.length() > 0 {
+  // Counted before the callback has the list
+  let removed = deleted_tasks.length().to_int64()
+  if removed > 0L {
     for task in deleted_tasks {
       deleted_events.push(
         @storage.RecordMutationEvent::new(
@@ -1614,7 +1618,7 @@ async fn cleanup_single_task_table_in_tx(
     )
   }
 
-  (deleted_tasks.length().to_int64(), deleted_events)
+  (removed, deleted_events)
 }
 
 ///|
@@ -1716,6 +1720,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
   on_tasks_deleted~ : (async (AsyncCleanupHookContext) -> Unit)? = None,
 ) -> Array[AsyncCleanupTableReport] raise AsyncError {
+  let options = options.detached()
   if statuses.length() == 0 {
     raise AsyncError::InvalidCleanupStatus([])
   }
@@ -1741,11 +1746,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   for entry in entries {
     let op_name = "cleanup_async_tasks:" + entry.task_table_name
     try {
-      let ((removed, deleted_events), _attempts, _iso) : (
-        (Int64, Array[@storage.RecordMutationEvent]),
-        Int32,
-        @driver.IsolationLevel,
-      ) = controller.run_in_retryable_framework_transaction(
+      let committed = controller.run_in_retryable_framework_transaction(
         @kernel.Cap::mint(),
         op_name,
         async fn(tx, isolation, attempt) {
@@ -1763,14 +1764,22 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
         },
         options~,
       )
-      reports.push({
-        computation_id: entry.def.id,
-        task_table_name: entry.task_table_name,
-        removed,
+      committed.then(async fn(done) noraise {
+        let ((removed, deleted_events), _, _) = done
+        reports.push({
+          computation_id: entry.def.id,
+          task_table_name: entry.task_table_name,
+          removed,
+          post_commit_failures: if deleted_events.is_empty() {
+            []
+          } else {
+            controller.notify_after_commit(
+              op_name,
+              @kept_events.KeptEvents::new(deleted_events),
+            )
+          },
+        })
       })
-      if deleted_events.length() > 0 {
-        controller.notify_after_commit(op_name, deleted_events)
-      }
     } catch {
       err =>
         failures.push({

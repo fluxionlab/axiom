@@ -551,7 +551,7 @@ async fn run_c2_r1_retention_contract_on_driver(
       "prop:RetItem.summary",
       t_r1_list[0].id,
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   let bc_before_invalid = audit_hook.before_commit_calls
@@ -733,11 +733,11 @@ async fn run_c2_r1_retention_contract_on_driver(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:RetItem.summary", t_r3_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:RetItem.summary", t_r4_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -822,7 +822,7 @@ async fn run_c2_r1_retention_contract_on_driver(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:RetItem.summary", t_h2_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let _ = engine.complete_task_as_worker(
     driver,
@@ -832,7 +832,7 @@ async fn run_c2_r1_retention_contract_on_driver(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:RetItem.summary", t_h3_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   // Now: shared_part = [t_h1 (pending, linked to H1), t_h2 (applied, linked to H2)]
@@ -943,7 +943,7 @@ async fn run_c2_r1_retention_contract_on_driver(
   )
   assert_eq(
     engine.handle_async_return(controller, "relprop:RetEdge.edge_tag", et2_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   // Mark older et1 as `success` (undelivered!) to verify `success` ALSO protects the partition
   let _ = engine.complete_task_as_worker(
@@ -1001,7 +1001,7 @@ async fn run_c2_r1_retention_contract_on_driver(
       "global:ret_global_summary",
       g_tasks[1].id,
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   // Entity: older ent_tasks[0] is `pending`, newer ent_tasks[1] is `applied`
@@ -1017,7 +1017,7 @@ async fn run_c2_r1_retention_contract_on_driver(
       "entity:RetDerivedRow",
       ent_tasks[1].id,
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   // Relation: older rel_tasks[0] is `pending`, newer rel_tasks[1] is `applied`
@@ -1033,7 +1033,7 @@ async fn run_c2_r1_retention_contract_on_driver(
       "relation:RetDerivedLink",
       rel_tasks[1].id,
     ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   // Cleanup MUST remove 0 rows from ALL 4 tables because every partition has an undelivered row!
@@ -1271,7 +1271,9 @@ async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, a
     }
     assert_eq(
       deliver_out,
-      Some(@async_computations.AsyncReturnOutcome::Applied),
+      Some(
+        @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+      ),
     )
     assert_eq(cleanup_rep.unwrap()[0].removed, 0L)
     // Verify newer applied row survived and blocks older pending row from resurrection
@@ -1500,7 +1502,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
           )
           assert_eq(
             engine.handle_async_return(controller, comp_id, t.id),
-            @async_computations.AsyncReturnOutcome::Applied,
+            @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
           )
         }
       }

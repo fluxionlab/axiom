@@ -16,6 +16,17 @@ pub(all) struct AuditRecordDelta {
 }
 
 ///|
+/// A delta that shares no mutable part with this one.
+fn AuditRecordDelta::detached(self : AuditRecordDelta) -> AuditRecordDelta {
+  {
+    ..self,
+    old_record: self.old_record.map(row => row.clone()),
+    record: self.record.map(row => row.clone()),
+    changed_keys: self.changed_keys.copy(),
+  }
+}
+
+///|
 /// Internal registration entry for a `TransactionalAudit` batch callback.
 priv struct TransactionalAuditHandlerEntry {
   name : String
@@ -24,7 +35,7 @@ priv struct TransactionalAuditHandlerEntry {
 
 ///|
 /// Context passed once before SQL `COMMIT` to each registered `TransactionalAudit`
-/// callback, which observes the transaction and writes nothing: it reads the
+/// callback, each its own, which observes the transaction and writes nothing: it reads the
 /// deltas and, as a `RecordReader`, the live transaction connection, and an error
 /// it raises rolls the transaction back. `dispatch` raises `NestedDispatch`.
 /// Strictly Perceus cycle-free (holds no reference to `Controller`).
@@ -572,14 +583,19 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
     interaction_ctx: clean_ctx,
     occurred_at_ms,
     isolation,
-    deltas,
-    interaction_names: eff_names,
-    event_ids: eff_event_ids,
+    deltas: [],
+    interaction_names: [],
+    event_ids: [],
     business_transaction_name,
   }
   for entry in self.transactional_audit_callbacks {
     let _ = entry.name
-    (entry.handler)(audit_ctx) catch {
+    (entry.handler)({
+      ..audit_ctx,
+      deltas: deltas.map(AuditRecordDelta::detached),
+      interaction_names: eff_names.copy(),
+      event_ids: eff_event_ids.copy(),
+    }) catch {
       err => {
         collect_secret_values_from_events(
           self.schema.plan(),

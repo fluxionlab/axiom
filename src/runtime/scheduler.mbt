@@ -1635,7 +1635,7 @@ async fn tell_async_scheduled(
     ctx.lend(@kernel.Cap::mint(), "hook", "on_async_scheduled", async fn(
       lent,
     ) raise RuntimeError {
-      hook.on_async_scheduled(
+      (hook.on_async_scheduled)(
         lent,
         handle.id(),
         handle.target(),

@@ -299,13 +299,13 @@ fn em_actions(ctrl : @runtime.Controller) -> Unit raise {
   }
   if has("make_job") {
     ctrl.register_action("make_job", async fn(w, ctx) {
-      let _ = w.create_fact("Job", ctx.payload)
+      let _ = w.create_fact("Job", ctx.payload.to_map())
     })
     ctrl.register_action("make_peer", async fn(w, ctx) {
-      let _ = w.create_fact("Peer", ctx.payload)
+      let _ = w.create_fact("Peer", ctx.payload.to_map())
     })
     ctrl.register_action("change_job", async fn(w, ctx) {
-      let patch = ctx.payload.copy()
+      let patch = ctx.payload.to_map()
       let id = patch.get("id").unwrap()
       patch.remove("id")
       let _ = w.update_fact("Job", @storage.MatchExp::Eq("id", id), patch)
@@ -313,7 +313,7 @@ fn em_actions(ctrl : @runtime.Controller) -> Unit raise {
   }
   if has("make_card") {
     ctrl.register_action("make_card", async fn(w, ctx) {
-      let _ = w.create_fact("Card", ctx.payload)
+      let _ = w.create_fact("Card", ctx.payload.to_map())
     })
   }
 }

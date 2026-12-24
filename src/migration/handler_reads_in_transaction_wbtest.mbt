@@ -289,7 +289,6 @@ fn hrt_ways(ctrl : @runtime.Controller) -> Array[(String, async () -> Unit)] {
       "rerun_create_mutation_side_effects",
       () => ignore(ctrl.rerun_create_mutation_side_effects("Case", "none")),
     ),
-    ("notify_after_commit", () => ctrl.notify_after_commit("none", [])),
     (
       "write",
       () => {

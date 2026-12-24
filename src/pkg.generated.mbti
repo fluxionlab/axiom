@@ -87,8 +87,6 @@ pub let external_blob_uri_prefix : String
 
 pub fn extract_constrained_interaction_names(@core.BoolExp?) -> Array[String]?
 
-pub fn extract_deferred_trigger_due_at_ms(@runtime.DispatchResult) -> Int64?
-
 pub fn get_env(String) -> String?
 
 pub let hard_deletion_property_name : String
@@ -182,8 +180,6 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
-
-pub let scheduled_trigger_defer_due_at_key : String
 
 pub let scheduled_trigger_table_name : String
 
@@ -641,6 +637,8 @@ pub using @core {type Interaction}
 pub using @runtime {type InteractionContext}
 
 pub using @core {type InteractionExecutionPlan}
+
+pub using @runtime {type InteractionFields}
 
 pub using @migration {type InteractionManifest}
 

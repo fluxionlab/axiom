@@ -443,6 +443,30 @@ async test "a trigger whose lease is taken back is dispatched by the next worker
 }
 
 ///|
+/// The transaction of the next target cannot be begun, after the lease was taken back: that is no
+/// failed attempt of the trigger, which another worker has by now.
+async test "a worker that fails once its lease is taken back leaves the trigger as it is" {
+  for second in [false, true] {
+    css_on_both("tro_late_failure", async fn(db) {
+      let app = tro_app(db, { interaction: true, event_source: true, })
+      let taken = app.between(second, async fn() raise Error {
+        let _ = app.engine.reclaim_expired_leases(db, now_ms=Some(9_000_000L))
+        app.meanwhile.at_begin = None
+        fail("the connection is gone")
+      })
+      let first = app.engine.drain_due_triggers(app.ctrl, lease_owner="first")
+      assert_false(taken.val)
+      assert_eq(first.length(), 0)
+      assert_eq(app.trigger(), ("pending", second))
+      let next = app.engine.drain_due_triggers(app.ctrl, lease_owner="next")
+      assert_true(next is [Fired(..)])
+      assert_eq(app.rows("Note"), 1)
+      assert_eq(app.rows("Ring"), 1)
+    })
+  }
+}
+
+///|
 async test "a trigger that cancel_trigger said it cancelled dispatches nothing more" {
   for targets in tro_targets {
     for second in [false, true] {

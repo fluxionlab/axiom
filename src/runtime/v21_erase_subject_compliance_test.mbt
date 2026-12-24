@@ -1022,7 +1022,7 @@ async fn verify_external_blob_and_context_hook_contract(
 }
 
 ///|
-async fn verify_external_blob_delete_error_propagates(
+async fn verify_external_blob_not_deleted_is_told_beside_the_erasure(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let user = @core.Entity::new("BlobErrUser", properties=[
@@ -1076,21 +1076,23 @@ async fn verify_external_blob_delete_error_propagates(
         ),
       ]),
     )
-  let mut caught_storage_err = false
-  try {
-    let _ = ctrl.erase_subject(
-      "BlobErrUser",
-      "u_err",
-      @runtime.PiiErasureMode::Erase,
-    )
-  } catch {
-    @runtime.RuntimeError::Storage(_) => caught_storage_err = true
-    err => {
-      let e : Error = err
-      fail("expected RuntimeError::Storage, got: " + e.to_string())
-    }
-  }
-  assert_true(caught_storage_err)
+  let scan = ctrl.find_records("BlobErrDoc")[0]
+    .get("scan")
+    .unwrap()
+    .as_text()
+    .unwrap()
+  let blob = @storage.ExternalBlobDescriptor::parse(scan).unwrap().uri
+  let report = ctrl.erase_subject(
+    "BlobErrUser",
+    "u_err",
+    @runtime.PiiErasureMode::Erase,
+  )
+  assert_eq(report.fact_rows_erased, 1)
+  assert_eq(ctrl.find_records("BlobErrDoc").length(), 0)
+  assert_true(failing_store.inner.contains(blob))
+  assert_eq(report.post_commit_failures.length(), 1)
+  assert_eq(report.post_commit_failures[0].name, "external_blob_delete")
+  assert_true(report.post_commit_failures[0].message.contains(blob))
 }
 
 ///|
@@ -1226,9 +1228,9 @@ async test "erase_subject ExternalBlobRef post-commit reclamation, rollback pres
 }
 
 ///|
-async test "erase_subject ExternalBlobStore delete error propagates as RuntimeError::Storage (SQLite)" {
+async test "erase_subject tells of an external blob it could not delete beside the committed erasure (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
-  verify_external_blob_delete_error_propagates(drv)
+  verify_external_blob_not_deleted_is_told_beside_the_erasure(drv)
   @driver.DatabaseDriver::close(drv)
 }
 

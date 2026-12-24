@@ -67,9 +67,12 @@ pub fn AsyncReturnSkipReason::to_reason_string(
 
 ///|
 /// Result of attempting to deliver a persisted async task via `handle_async_return`.
+///
+/// `post_commit_failures` are the errors of the hooks that were told of the commit. The result is
+/// applied all the same, and is not to be delivered again.
 #derive(Eq, Debug)
 pub(all) enum AsyncReturnOutcome {
-  Applied
+  Applied(post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
   Skipped(AsyncReturnSkipReason)
 }
 
@@ -154,6 +157,8 @@ pub(all) struct AsyncCleanupTableReport {
   computation_id : String
   task_table_name : String
   removed : Int64
+  /// The errors of the hooks that were told of the removal, which has committed.
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure]
 }
 
 ///|

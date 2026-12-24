@@ -640,7 +640,7 @@ async fn run_v21_auto_create_host_matrix(
   ])
   let ctrl = @computations.new_controller(schema, drv)
   ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
+    let _ = wctx.create_fact("AcMatEvent", ictx.payload.to_map())
   })
   ctrl.setup()
 
