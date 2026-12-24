@@ -36,12 +36,12 @@ fix-commit: 4b369a86
   | 幂等键 | 编译拒绝 |
 
 - 现在的做法：编译时把每个实体、每个关系的机密列与通往机密的关系排成一张平的表（`CompiledSchemaPlan.secret_records`，互相用编号指着，关系可以绕回来）。载荷里的记录只由 `record_text_without` 一个函数沿这张表走，既交出去掉之后的内容，也交出见过的机密值；`collect_secret_values_from_context` 与 `redact_interaction_context_secrets` 都用它。读不懂的在准入时以 `InvalidPayload` 拒绝，不带原文；`rerun_post_commit` 不经准入，读不懂的整项不交出去。
-- 同一处的两个后续，查复查者的探针时改的：
+- 同一处的两个后续，由复查查出，修在 `7488fbb5`：
   - 关系的机密列原先直接并进对端实体的机密列。对端实体有同名的普通列时，那一列从事件行与各个回调里悄悄丢了（`4b369a86` 引入，没有发布过）；写在 `&` 或 `link` 下面的关系列则没有去掉。现在对端实体自己声明的列、`id` 与关系属性都照实体的声明，`&` 与 `link` 指向关系这条记录。
   - 提交后处理函数与审计回调收到的载荷，最外层的项原先按「与任何机密同名」去掉，另一个交互的机密项叫 `token`，这个交互的普通项 `token` 就收不到。现在与事件行用同一份 `PayloadSecrets`。
   - 回归测试：`what is no secret in a record of a payload is kept, whatever it is called`，与前面几条里新加的两种传法；`src/core/payload_reads_test.mbt` 两条各加了用例。
-  - red-first：`bash scripts/escape-proof.sh --target native|js src 887d8ceb '*a record of*payload*'` → 【证明8】
-  - red-first：`bash scripts/escape-proof.sh --target native|js src/core 887d8ceb 'a computation can*in an event*'` → 【证明9】
+  - red-first：`bash scripts/escape-proof.sh --target native|js src 887d8ceb '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条里 3 条失败，读不懂的那一条本来就对（测试取自 `7488fbb5`；下一条相同）。
+  - red-first：`bash scripts/escape-proof.sh --target native|js src/core 887d8ceb 'a computation can*in an event*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，2 条全部失败。
 - 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103。
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。
